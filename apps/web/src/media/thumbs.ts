@@ -3,6 +3,7 @@
 import type { MediaRef } from "@app/engine-client";
 import type { MediaCache } from "./cache";
 import type { MediaHost } from "./host";
+import { pace } from "./pace";
 import { emitThumb } from "./thumbBus";
 
 export const THUMB_W = 160;
@@ -29,6 +30,10 @@ export class ThumbService {
   private active = 0;
   onChange: () => void = () => undefined;
   readonly stats = { generated: 0, fromCache: 0 };
+  /** When each bitmap arrived (`performance.now()`), so the timeline can fade it in over the placeholder instead of popping it (r16 DESK-12). A WeakMap: no bookkeeping when a bitmap is evicted. */
+  private born = new WeakMap<ImageBitmap, number>();
+  /** Milliseconds since `bmp` arrived (large for one that has been there a while). */
+  age(bmp: ImageBitmap, now: number): number { const t = this.born.get(bmp); return t === undefined ? 1e9 : now - t; }
 
   constructor(private host: MediaHost, private cache: MediaCache) {}
 
@@ -65,6 +70,7 @@ export class ThumbService {
         try { bmp = await createImageBitmap(new Blob([stored as unknown as BlobPart], { type: "image/webp" })); this.stats.fromCache++; } catch { bmp = null; }
       }
       if (!bmp) {
+        await pace(); // decoding a frame runs on this thread: give the event loop back first, and wait while the user plays or drags (a cached frame is cheap and does not wait)
         bmp = await this.host.thumbnail(media, k * INTERVALS[iv]!, THUMB_W, THUMB_H);
         this.stats.generated++;
         void this.store(blobKey, bmp);
@@ -72,6 +78,7 @@ export class ThumbService {
       let m = this.bitmaps.get(fp);
       if (!m) this.bitmaps.set(fp, (m = new Map()));
       m.set(key, bmp);
+      this.born.set(bmp, performance.now());
       if (++this.count > MAX_BITMAPS) this.evict(fp);
       emitThumb(media.id, k * INTERVALS[iv]!, bmp);
       this.onChange();
