@@ -3,7 +3,7 @@
  * again with no relink. `docs/adr/0015-media-copies.md`. Everything fails soft: where OPFS or a Worker is missing, or the budget is spent, the file is
  * simply not kept and today's relink flow applies. Nothing here touches the network.
  */
-import { fitsBudget, keepLimit, keptKey, unusedKeys, type KeptEntry, type KeptMeta } from "./keep-plan";
+import { fitsBudget, keepLimit, keptKey, unusedKeys, type KeptEntry, type KeptMeta, type OtherUse } from "./keep-plan";
 
 const DIR = "overcut-media";
 
@@ -112,10 +112,10 @@ export async function removeKept(keys: readonly string[]): Promise<void> {
   }
 }
 
-/** "Remove unused media copies": copies the open project does not use (and copies of deleted projects). Returns how many bytes were freed. */
-export async function freeUnused(inUse: ReadonlySet<string>, projectIds: ReadonlySet<string>, current: string | null): Promise<number> {
+/** "Remove unused media copies": copies the open project does not use (and copies of deleted projects), never one another project uses. Returns how many bytes were freed. */
+export async function freeUnused(inUse: ReadonlySet<string>, projectIds: ReadonlySet<string>, current: string | null, others?: OtherUse): Promise<number> {
   const entries = await listKept();
-  const gone = new Set(unusedKeys(entries, inUse, projectIds, current));
+  const gone = new Set(unusedKeys(entries, inUse, projectIds, current, others));
   await removeKept([...gone]);
   return entries.filter((e) => gone.has(e.key)).reduce((n, e) => n + e.size, 0);
 }

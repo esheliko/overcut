@@ -29,6 +29,8 @@ export interface ProjectEntry {
   colour?: string;
   /** A small preview picture of the project (`data:image/jpeg;base64,...`, 320x180, under 15 KB), refreshed when the project is left or after edits. Absent = the card draws a placeholder. */
   poster?: string;
+  /** Keys of the on-device media copies (`kept:<key>` uris) the project uses, so "Remove unused media copies" never frees a copy a duplicate or an imported copy still needs. Absent = unknown (an entry written before this field, until that project is opened and left once). */
+  kept?: string[];
 }
 
 export interface RegistryData {
@@ -58,7 +60,7 @@ export function summarize(p: Project): Pick<ProjectEntry, "width" | "height" | "
 }
 
 /** The sequence length (end of the last clip, ticks) and the first track colour of a project, for its list card. */
-export function summarizeExtra(p: Project): Pick<ProjectEntry, "ticks" | "colour"> {
+export function summarizeExtra(p: Project): Pick<ProjectEntry, "ticks" | "colour" | "kept"> {
   const seq = p.sequences[0];
   let ticks = 0;
   let colour: string | undefined;
@@ -66,7 +68,8 @@ export function summarizeExtra(p: Project): Pick<ProjectEntry, "ticks" | "colour
     colour ??= typeof t.colour === "string" && /^#[0-9a-fA-F]{6}$/.test(t.colour) ? t.colour : undefined;
     for (const c of t.clips) ticks = Math.max(ticks, c.start + c.duration);
   }
-  return { ticks, colour };
+  const kept = [...new Set((p.media ?? []).flatMap((m) => (typeof m.uri === "string" && m.uri.startsWith("kept:") ? [m.uri.slice(5)] : [])))];
+  return { ticks, colour, kept };
 }
 
 /** A fresh flat id: `p` + time + randomness. Never `default` or `registry`. */

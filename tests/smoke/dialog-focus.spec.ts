@@ -58,10 +58,14 @@ test("Delete and Redo hand keyboard focus to the timeline instead of losing it",
   await expect(cv).toBeFocused();
   await page.getByRole("button", { name: /^Undo/ }).focus();
   await page.keyboard.press("Enter"); // undo the delete: Redo turns on
-  await page.getByRole("button", { name: /^Redo/ }).focus();
+  const redo = page.getByRole("button", { name: /^Redo/ });
+  await expect(redo).toBeEnabled(); // the undo has landed: focusing a still-disabled Redo would leave focus on Undo and press it twice
+  await expect(page.locator("#tl-summary")).not.toContainText("0 clips");
+  await redo.focus();
   await page.keyboard.press("Enter"); // redo it: Redo turns off again
   await expect(page.locator("#tl-summary")).toContainText("0 clips");
-  expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true);
+  await expect(redo).toBeDisabled();
+  await expect.poll(() => page.evaluate(() => document.activeElement !== document.body)).toBe(true); // the hand-over runs in a microtask after the redo renders
 });
 
 /** a11y r12 (WCAG 2.4.3 / 2.4.11 / 4.1.2). */

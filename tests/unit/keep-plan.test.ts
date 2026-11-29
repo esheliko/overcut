@@ -30,6 +30,16 @@ test("unused copies: not in the open project, or owned by a deleted project; oth
   assert.deepEqual(unusedKeys(entries, new Set(["a"]), new Set(["p1", "p2"]), "p1"), ["b", "d"]);
 });
 
+test("a copy another project still uses is never freed (duplicate, deleted source)", () => {
+  const e = (key: string, owner: string): KeptEntry => ({ key, size: 1, meta: { name: key, size: 1, owner } });
+  const entries = [e("a", "p1"), e("b", "p1"), e("d", "gone")];
+  // p2 is a duplicate of p1 and uses b; d belonged to a deleted project that p2 was copied from
+  const others = { keys: new Set(["b", "d"]), unknown: false };
+  assert.deepEqual(unusedKeys(entries, new Set(["a"]), new Set(["p1", "p2"]), "p1", others), []);
+  // another project whose use is unknown (entry from before the field): nothing is freed
+  assert.deepEqual(unusedKeys(entries, new Set(), new Set(["p1", "p2"]), "p1", { keys: new Set(), unknown: true }), []);
+});
+
 test("the poster cache evicts the least recently used picture first", async () => {
   const c = new MediaCache(new MemoryStore(), 25);
   await c.put("poster/a", new Uint8Array(10));

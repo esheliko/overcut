@@ -4,7 +4,7 @@
  * from the top. This hands focus to the nearest sensible control instead (WCAG 2.4.3 Focus Order; an a11y r12 finding).
  *
  * Only acts when ALL of these hold: the control that had focus is now disabled or gone, focus is on <body>, and the user pressed a key or clicked less
- * than a second ago (so it never steals focus from somebody who moved on). The target: the timeline canvas for the timeline toolbar; otherwise the
+ * than 3 seconds ago (a slow phone can take over a second to apply an edit on a big project) (so it never steals focus from somebody who moved on). The target: the timeline canvas for the timeline toolbar; otherwise the
  * next enabled control of the same group (`toolbar`, a field row, a form, a dialog or a panel).
  */
 const GROUPS = '[data-testid="tl-bar"], .insp-field, .insp-row, [role="toolbar"], [role="group"], form, dialog, section';
@@ -33,7 +33,7 @@ export function installKeepFocus(doc: Document = document): () => void {
   let queued = false;
   const check = () => {
     queued = false;
-    if (!last || now() - actedAt > 1000) return;
+    if (!last || now() - actedAt > 3000) return;
     const gone = !last.isConnected || (last as HTMLButtonElement).disabled === true;
     if (!gone || (doc.activeElement && doc.activeElement !== doc.body)) return;
     const target = fallbackFor(last, group);

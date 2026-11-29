@@ -13,6 +13,7 @@ test("accent: pick a colour beside the theme, it applies at once, is remembered 
   await expect(picker).toBeVisible();
   const swatches = picker.getByRole("menuitemradio");
   await expect(swatches).toHaveCount(7);
+  await picker.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished))); // measure the settled popover, not a frame of its open animation (43.99998 px mid-scale)
   for (const s of await swatches.all()) expect((await s.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   const before = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim());
   await page.getByTestId("accent-violet").click();
