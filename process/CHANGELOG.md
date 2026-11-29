@@ -2,6 +2,13 @@
 
 Every change to a rule, instruction, hook, CI or deploy mechanism gets an entry here (newest first) with an expected effect and a review-by date, so a change is judged by what happened, not by feel. Format and workflow: `.claude/skills/process/SKILL.md`. Checked by `tests/unit/process-changelog.test.ts`.
 
+## 2026-11-29 · #267 #84 · M1 freeze lifted
+What: rule `m1-freeze` removed (CLAUDE.md, session hook); the freeze sentence removed from step 5 of `branch-pr`.
+Why: owner asked for M2 to be merged into main (2026-11-29, #120 merged) and for this change to be made directly ("Do all yourself").
+Expected effect: M2.1 and later work merges into `main` through the normal branch + PR flow; no session refuses a non-M1 PR because of the freeze.
+Review by: 2026-12-13
+Status: pending
+
 ## 2026-11-27 · #201 #199 · Preview URL parsing, service worker freshness
 What: `preview.yml` takes the URL from `scripts/vercel-url.mjs` (exact `https://*.vercel.app` match) and the PR comment says a Vercel sign-in is needed; `sw.js` races network vs cached shell (3 s), cache name stamped with the build hash (Vite plugin), old caches deleted on activate; `/assets/*` served `immutable`.
 Why: preview job reported "no deployment URL" although Vercel deployed (CLI 66 output); a slow network blocked app start and stale caches could linger.
