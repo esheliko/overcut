@@ -134,7 +134,7 @@
   .insp-sec .insp-field { flex-wrap: wrap; align-items: center; column-gap: 6px; padding-inline: 4px 0; }
   .insp-sec .insp-fl { display: contents; }
   .insp-sec .insp-fl > .insp-name { order: 1; flex: 0 0 66px; min-inline-size: 0; }
-  .insp-sec .insp-field input.insp-slider { order: 2; flex: 1 1 90px; inline-size: auto; min-inline-size: 0; }
+  .insp-sec .insp-field input.insp-slider { order: 2; flex: 1 1 0; inline-size: auto; min-inline-size: 48px; } /* basis 0: the slider takes what is left, so the diamond stays on the row */
   .insp-sec .insp-fl input { order: 3; flex: 0 0 52px; inline-size: 52px; }
   .insp-sec .insp-fl > em { order: 4; flex: none; inline-size: 1em; }
   .insp-sec .insp-fieldreset { order: 5; }
@@ -195,3 +195,6 @@
 .save-state { cursor: pointer; }
 .save-state:hover { background: var(--surface-3); color: var(--fg); }
 .save-state[data-just] .dot { background: var(--ok); }
+
+/* A focused value shows its ring on the number box only, not around the whole row. */
+.insp-sec .insp-field:focus-within { box-shadow: none; }
