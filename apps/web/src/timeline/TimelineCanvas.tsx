@@ -456,21 +456,11 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     else if (g.k === "scrub") sec = fr.current / fps;
     bubble.current = sec >= 0 ? { sec, text: timecode(Math.round(sec * fps), fps) } : null;
     trimPreview.set(trimTo);
-    const pr = o.press; // press feedback (r16 PHONE-10): the clip under the finger lights up at once; a touch that can pick it up fills a ring over the long-press time
-    if (g.k === "press" && g.tapClip >= 0 && !g.lifted) {
-      if (pr.clip !== g.tapClip) { pr.clip = g.tapClip; pr.t0 = performance.now(); }
-      pr.x = g.sx; pr.y = g.sy; pr.ring = g.then === "pan";
-      if (pr.ring && !ringRaf.current) {
-        const step = () => { ringRaf.current = 0; if (ui.current.press.clip < 0 || !ui.current.press.ring) return; invalidate(); if (performance.now() - ui.current.press.t0 < PICKUP_MS + 40) ringRaf.current = requestAnimationFrame(step); };
-        ringRaf.current = requestAnimationFrame(step);
-      }
-    } else pr.clip = -1;
+    o.press.clip = g.k === "press" && g.tapClip >= 0 && !g.lifted ? g.tapClip : -1; // press feedback (r16 PHONE-10): the clip under the finger lights up at once
     setCursor(cursorFor(g));
     invalidate();
   };
   useEffect(() => () => trimPreview.set(null), []);
-  const ringRaf = useRef(0);
-  useEffect(() => () => cancelAnimationFrame(ringRaf.current), []);
   const setCursor = (c: string) => { const el = canvas.current; if (el && el.style.cursor !== c) el.style.cursor = c; };
   const run = (r: { g: Gesture; fx: Effects }) => { gest.current = r.g; syncPreview(r.g); applyFx(r.fx); };
 
