@@ -4,6 +4,7 @@ import { Icon } from "../icons";
 import { announce } from "../a11y/announcer";
 import { useProjectStore, useStore } from "../store/projectStore";
 import { newGestureKey } from "./transformModel";
+import { touchSlide } from "./touchSlide";
 import { audioOf, audioOp, maxFadeTicks, muteOps, mutableSounds, percent, seconds, soundTarget, TICKS, MAX_VOLUME, type AudioValues } from "./audioModel";
 
 type Field = "volume" | "fadeIn" | "fadeOut";
@@ -18,6 +19,7 @@ export function AudioSection(): ReactNode {
   const selection = useProjectStore((s) => s.selection);
   const readOnly = useProjectStore((s) => s.readOnly);
   const key = useRef<number | undefined>(undefined);
+  const slide = useRef<Parameters<typeof touchSlide>[0]["current"]>(null); // a touch drag along a slider track (touchSlide.ts)
   const [note, setNote] = useState("");
   const target = soundTarget(project, selection);
   if (!target) return <p className="insp-empty" data-testid="audio-none">{t("audio.none")}</p>;
@@ -60,7 +62,7 @@ export function AudioSection(): ReactNode {
         const disabled = readOnly || (r.f !== "volume" && r.max === 0);
         const again = () => { key.current = undefined; set(r.f, r.reset); };
         return (
-          <div className="insp-field" key={r.f}>
+          <div className="insp-field" key={r.f} {...(disabled ? {} : touchSlide(slide, { begin: () => { key.current = newGestureKey(); }, set: (x) => set(r.f, x), end: () => { key.current = undefined; } }))}>
             <label className="insp-fl">
               <span onDoubleClick={again}>{r.label}</span>
               <input

@@ -27,6 +27,7 @@
 - **Tests.** `tests/unit/transform-model.test.ts` (clamps, coalescing key, keyframes kept), `tests/smoke/inspector.spec.ts` (fields, undo, reset, desktop drag = one undo step).
 
 ## Keyboard and scrub (M2 UX r12)
+- **Touch scrolls, it does not edit.** On a touch screen a finger edits a value (slider track, number or label scrub) only after it has moved 10 px and mostly sideways; a swipe that goes vertical first scrolls the panel and changes nothing. The range input takes no touch (`pointer-events: none` on coarse pointers), so touching the track never jumps the value; a sideways drag on it moves the value from where it is (`inspector/touchSlide.ts`, also used by the Audio tab; `tests/unit/touch-slide.test.ts`). Mouse and keyboard are unchanged.
 - The selected picture's frame on the preview takes focus (click it, or Tab): arrow keys move it 1 canvas pixel, Shift+arrow 10. Commands `picture.nudge*` (context `preview`, remappable, not in the palette). A burst of presses (600 ms apart at most) is one undo step; the arrows do not step the playhead while the frame is focused.
 - Details numbers scrub from the number itself as well as the label: 4 px = one step, Shift x10, Alt x0.1, Escape puts the old value back, one drag = one undo step; a tap focuses the field for typing; Shift/Alt+Up/Down step a focused field x10 / x0.1.
 

@@ -34,7 +34,22 @@ test("details sections: slider + number, a drag is one undo step, per-section re
   await expect(page.getByTestId("insp-secreset-transform")).toBeDisabled();
 
   if (phone) {
-    await slider.fill("60");
+    // Touch: a vertical swipe that starts on the slider scrolls the panel and edits nothing (owner report); a sideways drag moves the value, one undo step.
+    await slider.scrollIntoViewIfNeeded();
+    const b = (await slider.boundingBox())!;
+    const cdp = await page.context().newCDPSession(page);
+    const swipe = async (x0: number, y0: number, x1: number, y1: number) => {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x0, y: y0 }] });
+      for (let i = 1; i <= 10; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x0 + ((x1 - x0) * i) / 10, y: y0 + ((y1 - y0) * i) / 10 }] });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    };
+    const cy = b.y + b.height / 2;
+    await swipe(b.x + b.width * 0.3, cy, b.x + b.width * 0.3 + 6, cy - 120);
+    await expect(opacity).toHaveValue("100");
+    await slider.scrollIntoViewIfNeeded();
+    const c = (await slider.boundingBox())!;
+    await swipe(c.x + c.width * 0.8, c.y + c.height / 2, c.x + c.width * 0.3, c.y + c.height / 2 + 3);
+    await cdp.detach();
   } else {
     // A real pointer drag along the slider: many input events, one undo step.
     await slider.scrollIntoViewIfNeeded();

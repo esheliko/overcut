@@ -115,6 +115,8 @@
 .insp-slider:active::-webkit-slider-thumb { transform: scale(1.15); }
 .insp-slider:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
 .insp-slider:disabled { opacity: var(--disabled-opacity); cursor: default; }
+/* Touch: the track ignores the finger (no jump on contact) so a vertical swipe always scrolls the panel; a sideways drag on it moves the value (touchSlide.ts). */
+@media (pointer: coarse) { .insp-field { touch-action: pan-y pinch-zoom; } .insp-field input.insp-slider { pointer-events: none; } }
 @media (pointer: coarse) { .insp-field input.insp-slider { block-size: 44px; min-block-size: 44px; } .insp-sec .insp-fl input { min-block-size: 44px; block-size: 44px; } .insp-sec .insp-fl input { inline-size: 72px; } }
 .insp-field .insp-sub { order: 6; }
 .insp[data-anim] .insp-field:not(:has(.insp-sub)) { padding-block-end: 0; }

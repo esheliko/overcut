@@ -3,6 +3,7 @@ import type { Clip, ClipTransform, Fit, Op, Project } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
 import { useProjectStore, useStore } from "../store/projectStore";
+import { intentOf, touchSlide } from "./touchSlide";
 import { isIdentity, newGestureKey, setField, setFit, toggleFlip, valuesOf, RESET, rangeOf, type NumKey } from "./transformModel";
 import { SpeedSection } from "./Speed";
 import { AudioControls } from "./AudioControls";
@@ -162,7 +163,8 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
   });
   const edit = useTransformEdit();
   const key = useRef<number | undefined>(undefined);
-  const drag = useRef<{ x: number; v: number; moved: boolean; off(): void } | null>(null); // a drag-scrub in progress (`off` removes its Escape listener)
+  const drag = useRef<{ x: number; y: number; v: number; moved: boolean; touch: boolean; off(): void } | null>(null); // a drag-scrub in progress (`off` removes its Escape listener)
+  const slide = useRef<Parameters<typeof touchSlide>[0]["current"]>(null); // a touch drag along a slider track (touchSlide.ts)
   const [clamped, setClamped] = useState<{ key: NumKey; text: string } | null>(null); // F-01: the field a typed number was limited on, and why
   const tr = clip.transform;
   const tol = ticksPerFrame(rate) / 2;
@@ -220,12 +222,18 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
         e.currentTarget.setPointerCapture(e.pointerId);
         const esc = (ev: KeyboardEvent) => { if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); cancel(); } };
         window.addEventListener("keydown", esc, true);
-        drag.current = { x: e.clientX, v: shown, moved: false, off: () => window.removeEventListener("keydown", esc, true) };
+        drag.current = { x: e.clientX, y: e.clientY, v: shown, moved: false, touch: e.pointerType === "touch", off: () => window.removeEventListener("keydown", esc, true) };
         key.current = newGestureKey();
       },
       onPointerMove: (e: PointerEvent<HTMLElement>) => {
         const d = drag.current;
-        if (!d || !e.currentTarget.hasPointerCapture(e.pointerId) || (!d.moved && Math.abs(e.clientX - d.x) < 3)) return;
+        if (!d || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+        if (!d.moved) {
+          // A finger must go clearly sideways before it scrubs; a swipe that goes vertical first scrolls the panel and edits nothing.
+          const intent = d.touch ? intentOf(e.clientX - d.x, e.clientY - d.y) : Math.abs(e.clientX - d.x) < 3 ? "pending" : "edit";
+          if (intent === "scroll") { d.off(); drag.current = null; key.current = undefined; e.currentTarget.releasePointerCapture(e.pointerId); return; }
+          if (intent === "pending") return;
+        }
         d.moved = true;
         const mult = e.shiftKey ? 10 : e.altKey ? 0.1 : 1;
         typed(Math.round((d.v + ((e.clientX - d.x) / 4) * f.step * mult) * 100) / 100);
@@ -242,7 +250,12 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
       onClick: (e: React.MouseEvent) => { if (drag.current?.moved) e.preventDefault(); drag.current = null; }, // a drag is not a click: do not focus the field
     });
     return (
-      <div key={f.key} className="insp-field" data-keystate={state}>
+      <div
+        key={f.key}
+        className="insp-field"
+        data-keystate={state}
+        {...(readOnly ? {} : touchSlide(slide, { begin: () => { key.current = newGestureKey(); }, set: (x) => typed(x), end: () => { key.current = undefined; } }))}
+      >
         <label className="insp-fl">
           <span className="insp-name" {...scrub(false)}>{name}</span>
           <input
