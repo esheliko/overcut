@@ -18,13 +18,18 @@ export interface KeptMeta { name: string; size: number; owner: string }
 
 export interface KeptEntry { key: string; size: number; meta: KeptMeta }
 
+/** What the other projects on this device use: the union of their copy keys, and whether any of them is unknown (its list entry predates the `kept` field). */
+export interface OtherUse { keys: ReadonlySet<string>; unknown: boolean }
+
 /**
- * Copies nobody needs: those whose project is gone, and those the open project no longer lists. A copy of another project that still exists is never
- * touched (its media list is not open here). `inUse` holds the keys the open project references.
+ * Copies nobody needs: those whose project is gone, and those the open project no longer lists, but never a copy another existing project still uses
+ * (a duplicate or an imported `.overcut` shares its source's copies). `inUse` holds the keys the open project references. When another project's use
+ * is unknown nothing is freed: a copy it might need is worth more than the space.
  */
-export function unusedKeys(entries: readonly KeptEntry[], inUse: ReadonlySet<string>, projects: ReadonlySet<string>, current: string | null): string[] {
+export function unusedKeys(entries: readonly KeptEntry[], inUse: ReadonlySet<string>, projects: ReadonlySet<string>, current: string | null, others: OtherUse = { keys: new Set(), unknown: false }): string[] {
+  if (others.unknown) return [];
   return entries
-    .filter((e) => !inUse.has(e.key) && (!projects.has(e.meta.owner) || e.meta.owner === current))
+    .filter((e) => !inUse.has(e.key) && !others.keys.has(e.key) && (!projects.has(e.meta.owner) || e.meta.owner === current))
     .map((e) => e.key);
 }
 

@@ -265,8 +265,12 @@ function StorageLine({ refresh }: { refresh: string }) {
   if (!use || use.count === 0) return null;
   const free = async () => {
     const inUse = new Set((project?.media ?? []).flatMap((m) => { const k = keptKey(m.uri); return k ? [k] : []; }));
-    const ids = new Set((await (await getRegistry()).list()).map((e) => e.id));
-    const freed = await freeUnused(inUse, ids, getKeptOwner()).catch(() => 0);
+    const list = await (await getRegistry()).list();
+    const current = getKeptOwner();
+    const ids = new Set(list.map((e) => e.id));
+    const rest = list.filter((e) => e.id !== current);
+    const others = { keys: new Set(rest.flatMap((e) => e.kept ?? [])), unknown: rest.some((e) => !e.kept) };
+    const freed = await freeUnused(inUse, ids, current, others).catch(() => 0);
     setNote(freed > 0 ? t("media.storage.freed", { size: formatBytes(freed) }) : t("media.storage.nothing"));
     setUse(await keptUse());
   };

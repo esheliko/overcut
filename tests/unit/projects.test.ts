@@ -110,8 +110,13 @@ test("a project's row facts are counted from the project itself", () => {
 
 test("a project's length and tint for its card come from the project", () => {
   const project = { sequences: [{ tracks: [{ colour: null, clips: [{ start: 0, duration: 100 }] }, { colour: "#ff8800", clips: [{ start: 50, duration: 400 }] }] }] } as unknown as Project;
-  assert.deepEqual(summarizeExtra(project), { ticks: 450, colour: "#ff8800" });
-  assert.deepEqual(summarizeExtra({ sequences: [] } as unknown as Project), { ticks: 0, colour: undefined });
+  assert.deepEqual(summarizeExtra(project), { ticks: 450, colour: "#ff8800", kept: [] });
+  assert.deepEqual(summarizeExtra({ sequences: [] } as unknown as Project), { ticks: 0, colour: undefined, kept: [] });
+});
+
+test("a project's row lists the on-device media copies it uses, once each", () => {
+  const media = [{ uri: "kept:m1" }, { uri: "fs:h2" }, { uri: "kept:m3" }, { uri: "kept:m1" }];
+  assert.deepEqual(summarizeExtra({ sequences: [], media } as unknown as Project).kept, ["m1", "m3"]);
 });
 
 test("list view helpers: first screen, real canvas shape, relative times", () => {
