@@ -7,14 +7,15 @@
     "source": "run 45370707326, values copied from the job's compare table (rounded)"
   },
   "notes": {
-    "rust": "5000 clips on 5 tracks"
+    "rust": "5000 clips on 5 tracks",
+    "sizes_m2": "2026-11-29: shell JS and engine WASM sizes re-based to the M2 merge (main c101166, CI run 46256053851): M2 added the multi-track timeline, inspector, keyframes, palette, shortcuts and project library. Both stay inside the PERFORMANCE.md budgets (shell <= 250 KB gzip, wasm <= 2.5 MB gzip). Every other metric keeps its M1 baseline."
   },
   "metrics": {
     "ops.apply_ms": 0.0031,
     "ops.evaluate_ms": 0.0002,
-    "size.shell_js_gzip_kb": 123,
+    "size.shell_js_gzip_kb": 199,
     "size.engine_js_gzip_kb": 29.56,
-    "size.engine_wasm_gzip_kb": 1191,
+    "size.engine_wasm_gzip_kb": 1351,
     "startup.cold_ms": 529,
     "startup.warm_ms": 206,
     "timeline.desktop.min_fps": 60.0,
