@@ -163,13 +163,12 @@ export interface Overlay {
   audio: AudioPreview;
   /** The commit cue (commitCue.ts): where an edit landed and when it started (`performance.now()`); `t0 < 0` = none. One record, mutated, never reallocated. */
   cue: { sec: number; t0: number; kind: string };
-  /** A clip under a finger or the mouse button that has not become a drag yet (r16 PHONE-10): `clip` (-1 none), when it went down (`performance.now()`), where (canvas px), and whether a
-   *  touch long press can pick it up (the ring fills over `PICKUP_MS`). One record, mutated. */
-  press: { clip: number; t0: number; x: number; y: number; ring: boolean };
+  /** A clip under a finger or the mouse button that has not become a drag yet (r16 PHONE-10): `clip` (-1 none). It is lit while held; no progress indicator. One record, mutated. */
+  press: { clip: number };
 }
-/** How long a touch must rest on a clip to pick it up (the canvas's long-press timer uses the same number) and the beat before the ring appears, so a tap or a pan does not flash it. */
-export const PICKUP_MS = 380, RING_AFTER = 70;
-export const newOverlay = (): Overlay => ({ selected: null, ghosts: null, ghostDSec: 0, ghostTracks: null, trimClip: -1, trimEnd: false, trimSec: 0, trimRight: -1, ghostLabel: null, lane: -1, newTrack: 0, marquee: null, guideSec: null, trackDrag: null, markerDrag: null, press: { clip: -1, t0: 0, x: 0, y: 0, ring: false }, cue: { sec: 0, t0: -1, kind: "" }, audio: newAudioPreview() });
+/** How long a touch must rest on a clip to pick it up (the canvas's long-press timer). */
+export const PICKUP_MS = 250;
+export const newOverlay = (): Overlay => ({ selected: null, ghosts: null, ghostDSec: 0, ghostTracks: null, trimClip: -1, trimEnd: false, trimSec: 0, trimRight: -1, ghostLabel: null, lane: -1, newTrack: 0, marquee: null, guideSec: null, trackDrag: null, markerDrag: null, press: { clip: -1 }, cue: { sec: 0, t0: -1, kind: "" }, audio: newAudioPreview() });
 
 const NO_UI: Overlay = newOverlay();
 
@@ -455,7 +454,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
     if (ui.trimRight >= 0) ghost(ctx, v, p, scene.clipTrack[ui.trimRight]!, ui.trimSec, scene.end[ui.trimRight]!, scene.trackKind[scene.clipTrack[ui.trimRight]!] === 1, "", false, scene.clipKind[ui.trimRight]!, media, scene, ui.trimRight); // a seam: the right clip follows the boundary
   }
 
-  if (ui.press.clip >= 0 && ui.press.clip < scene.clipCount) { // r16 PHONE-10: the clip under a finger answers at once (a light wash and a keyline); a touch that can pick it up fills a ring
+  if (ui.press.clip >= 0 && ui.press.clip < scene.clipCount) { // r16 PHONE-10: the clip under a finger answers at once (a light wash and a keyline)
     const i = ui.press.clip, tr = scene.clipTrack[i]!, y = RULER + tr * LANE - v.scrollY;
     const x = timeToX(v, scene.start[i]!) + 1, w = Math.max(1, (scene.end[i]! - scene.start[i]!) * v.pps - 2);
     const a = Math.max(x, gut(v)), b = Math.min(x + w, W);
@@ -464,17 +463,6 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
       ctx.globalAlpha = 0.22; ctx.fillStyle = "#fff"; ctx.fill();
       ctx.globalAlpha = 0.9; ctx.strokeStyle = p.accent; ctx.lineWidth = 2; ctx.stroke();
       ctx.restore();
-    }
-    if (ui.press.ring) {
-      const k = Math.min(1, (performance.now() - ui.press.t0 - RING_AFTER) / (PICKUP_MS - RING_AFTER));
-      if (k > 0) {
-        const cx = ui.press.x, cy = Math.min(Math.max(ui.press.y - 34, RULER + 22), H - 22); // above the fingertip, so the finger does not hide it
-        ctx.save(); ctx.lineCap = "round";
-        ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.beginPath(); ctx.arc(cx, cy, 17, 0, Math.PI * 2); ctx.fill();
-        ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,255,255,0.3)"; ctx.beginPath(); ctx.arc(cx, cy, 12, 0, Math.PI * 2); ctx.stroke();
-        ctx.strokeStyle = p.accent; ctx.beginPath(); ctx.arc(cx, cy, 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k); ctx.stroke();
-        ctx.restore();
-      }
     }
   }
 
