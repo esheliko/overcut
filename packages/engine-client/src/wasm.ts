@@ -1,6 +1,7 @@
 import { createEditing } from "./editing";
 import { probeHost } from "./probe";
 import { createExportApi, type WorkerLike } from "./export/job";
+import { opfsJobStore } from "./export/job-store";
 import { opfsStorage } from "./export/storage";
 import { createWebMedia, type WasmMediaClass } from "./decode/media";
 import type { GpuRenderer as GpuRendererClass } from "@app/wasm-pkg-gpu";
@@ -98,6 +99,7 @@ export async function createWasmEngine(opts: { spawnExportWorker: () => WorkerLi
       spawn: opts.spawnExportWorker,
       project: () => editing.project(),
       storage: opfsStorage,
+      jobs: opfsJobStore,
     }),
     capabilities: async () => parseCapabilities(wasm.capabilities(await probeHost())),
   };
