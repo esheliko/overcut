@@ -122,6 +122,11 @@ pub enum Op {
         speed: Rational,
         #[serde(default, skip_serializing_if = "is_false")]
         ripple: bool,
+        /// `links` (H-03): the clip's linked partners on unlocked tracks get the same speed, and the ripple (with `ripple`) moves later
+        /// clips with their linked partners, from each member's old end, by the clip's own length change (see `RippleTrim`). Absent =
+        /// false = the old behaviour.
+        #[serde(default, skip_serializing_if = "is_false")]
+        links: bool,
     },
     /// Add a track to a sequence at stack position `index` (0 = bottom, `tracks.len()` = top). Its id must be new. A track that carries
     /// clips is allowed (the inverse of `RemoveTrack` restores them); the clips are checked like `InsertClip`.
@@ -271,16 +276,28 @@ pub enum Op {
         links: bool,
     },
     /// Roll: move the cut between two touching clips of one track (`left` ends where `right` starts) to `to`; total length is unchanged.
+    /// `links` (H-02): every clip whose start moves takes its linked partners' starts along (and every clip whose end moves, its
+    /// partners' ends), and a touching neighbour of such a partner gives or takes the difference, so no picture leaves its sound. See
+    /// timeline-ops.md "Linked roll and slide". Absent = false = the old behaviour.
     Roll {
         left: ClipId,
         right: ClipId,
         to: Time,
+        #[serde(default, skip_serializing_if = "is_false")]
+        links: bool,
     },
     /// Slip: show a different part of the source through the same window. `source_in` moves by `delta` source ticks; start and length stay.
     Slip { clip: ClipId, delta: Time },
     /// Slide: move `clip` by `delta` timeline ticks; a neighbour that touches it gives or takes the difference at its adjacent edge, so the
     /// total length of the three clips is unchanged. A neighbour that does not touch is left alone (and must not be overrun).
-    Slide { clip: ClipId, delta: Time },
+    /// `links` (H-02): the clip's linked partners slide with it, and the neighbours whose edge moves take their partners' edges along
+    /// (as in a linked `Roll`).
+    Slide {
+        clip: ClipId,
+        delta: Time,
+        #[serde(default, skip_serializing_if = "is_false")]
+        links: bool,
+    },
 }
 
 /// Ops that undo an applied op, in the order they must be applied.
