@@ -7,15 +7,20 @@ Freeze frame and reverse are stretch goals (see the end); this page covers const
 - The user selects a clip and picks a preset (0.5, 1, 1.5, 2) or types a value (0.25 to 4). The inspector's Speed section says "Keep pitch".
 - The clip keeps its **start** and its **source window**. Its timeline length becomes `source length / speed`: 2x halves it, 0.5x doubles it.
 - **Default: no overlap.** Slowing a clip so that it would run into the next clip on its track is refused whole (`Overlap`), and the UI says
-  so. With **ripple** (the user's choice) the clips that start at or after the old end shift by the change on the clip's own track.
-- Linked clips (video + its audio) change together: the editing layer sends one list of `set_clip_speed` ops for the pair, one undo step.
+  so. With **ripple** (the user's choice) the clips that start at or after the old end shift by the change.
+- **Linked** (H-03): the editor sends ONE `set_clip_speed` with `links: true`. Its linked partners on unlocked tracks (video + its audio) get the
+  same speed, and the ripple moves the clips after each of them by the clip's length change, every moved clip taking its linked partners along
+  (as a linked `ripple_trim`, `timeline-ops.md`). So speeding up a soundless clip moves the next picture AND its sound; an unlinked clip on
+  another track (music) stays where it is. Before H-03 the editor sent one op per partner, each rippling only its own track: a soundless
+  clip's change moved the next picture without its sound.
 - Speed is not animated (no keyframes) and is the same for the whole clip. To change speed mid-clip, split first.
 
 ## Data model
 `Clip.speed` already exists (`Rational`, positive, 1/1 by default, schema v4): source length = `duration * speed`. No schema bump.
 
 New ops (wire: `packages/engine-client/schema/edit-contract.json`):
-- `set_clip_speed { clip, speed, ripple? }`: compound; expands to one `set_clip` (plus `set_clip` shifts when `ripple`). Atomic, one undo step.
+- `set_clip_speed { clip, speed, ripple?, links? }`: compound; expands to one `set_clip` per member (plus `set_clip` shifts when `ripple`).
+  Atomic, one undo step. `links` absent = false = the old behaviour (the clip alone, its own track ripples), so older journals replay unchanged.
 - `set_clip` gains optional `speed` (absent = unchanged). The inverse of `set_clip_speed` uses it, so undo restores speed and geometry exactly.
 
 Errors: `BadSpeed` (outside `1/4..=4`, zero, negative), `Overlap`, `EmptyClip` (nothing left), `BeyondMedia` (cannot happen when slowing:
@@ -58,8 +63,10 @@ the window only shrinks), `TrackLocked`.
 
 ## Test plan
 Engine: exact length and source window at several speeds, ripple on/off, overlap refusal, bad speeds, undo restores byte for byte,
+H-03 `a_linked_speed_ripple_moves_later_pictures_with_their_sound` and the linked property test (`a_linked_edit_keeps_every_linked_pair_in_sync`),
 proptest (read never exceeds the old window, source mapping monotonic, undo exact), the op in the S7 generator and the wire contract,
-`npm run test:e2`. Playback/export and UI tests as listed above; smoke step for the inspector section.
+`npm run test:e2`. Playback/export and UI tests as listed above; smoke step for the inspector section; smoke `ripple-linked.spec.ts` (a
+soundless clip's speed change with "move later clips" keeps the next picture and its sound together, desktop and phone).
 
 ## Stretch (only after constant speed ships)
 Freeze frame (hold one source frame for N ticks) and reverse (negative direction; needs a decode scheduler that reads backwards).

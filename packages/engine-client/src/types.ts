@@ -286,8 +286,10 @@ export type Op =
    * Set a clip's playback speed, 1/4..4 (anything else is refused, `BadSpeed`). The clip keeps its start and source window, so its length becomes
    * `source length / speed`, rounded down to the whole ticks that speed reads exactly (under a millisecond lost). Without `ripple` the clip must
    * still fit its neighbours (`Overlap`); with it the later clips of the same track shift by the change. One undo step.
+   * `links` (H-03): the clip's linked partners on unlocked tracks get the same speed, and the ripple moves every later clip with its linked
+   * partners (as `ripple_trim` with `links`), so a soundless clip's speed change never pulls the next picture off its sound.
    */
-  | { op: "set_clip_speed"; clip: ClipId; speed: Rational; ripple?: boolean }
+  | { op: "set_clip_speed"; clip: ClipId; speed: Rational; ripple?: boolean; links?: boolean }
   | { op: "set_media"; media: MediaId; uri: string; hash: string | null }
   | { op: "set_media_tags"; media: MediaId; tags: string[] }
   | { op: "add_media"; media: MediaRef }
@@ -316,12 +318,15 @@ export type Op =
   | { op: "ripple_delete"; clip: ClipId; all_tracks?: boolean; links?: boolean }
   /** Close the empty gap on `track` that contains `at` (also the gap before the first clip). Refused (`NotInGap`) when `at` is on a clip or after the last one. */
   | { op: "close_gap"; track: TrackId; at: Time; all_tracks?: boolean; links?: boolean }
-  /** Roll: move the cut between two touching clips of a track (`left` ends where `right` starts) to `to`. Refused (`NotAdjacent`) otherwise. */
-  | { op: "roll"; left: ClipId; right: ClipId; to: Time }
+  /** Roll: move the cut between two touching clips of a track (`left` ends where `right` starts) to `to`. Refused (`NotAdjacent`) otherwise.
+   *  `links` (H-02): every clip whose start (or end) moves takes its linked partners' start (or end) along, and a clip touching such a partner
+   *  gives or takes the difference, so no picture leaves its sound. Absent = the old behaviour. */
+  | { op: "roll"; left: ClipId; right: ClipId; to: Time; links?: boolean }
   /** Slip: shift the clip's source window by `delta` SOURCE ticks; position and length stay. */
   | { op: "slip"; clip: ClipId; delta: Time }
-  /** Slide: move the clip by `delta` ticks; neighbours that touch it give/take the difference at their adjacent edge. */
-  | { op: "slide"; clip: ClipId; delta: Time };
+  /** Slide: move the clip by `delta` ticks; neighbours that touch it give/take the difference at their adjacent edge.
+   *  `links` (H-02): its linked partners slide with it and the neighbours' partners follow their edges (as in `roll`). */
+  | { op: "slide"; clip: ClipId; delta: Time; links?: boolean };
 
 /**
  * A track patch (`set_track_props`): leave a field out to keep it. `height` / `colour`: a value sets it, `null` resets to the default.

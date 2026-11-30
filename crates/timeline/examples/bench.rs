@@ -127,6 +127,7 @@ fn mixed(per: i64) -> (f64, f64) {
             5 => Op::Slide {
                 clip: c,
                 delta: t(0),
+                links: false,
             },
             6 => Op::SetClipTransform {
                 clip: c,

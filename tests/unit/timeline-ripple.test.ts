@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { TICKS, mediaRef, type Probed } from "../../apps/web/src/media/plan";
 import { pointerDown, pointerMove, pointerUp, type Ctx, type PEvent } from "../../apps/web/src/timeline/interact";
-import { closeGapOps, cutAt, rippleDeleteOps, rippleRange, rippleTrimOps, rollCuts, rollOps, rollRangeAll, slideOps, slideRange, slipOps, slipRange, snapTo } from "../../apps/web/src/timeline/ripple";
+import { closeGapOps, cutAt, linkedMoves, rippleDeleteOps, rippleRange, rippleTrimOps, rollCuts, rollOps, rollRangeAll, slideOps, slideRange, slipOps, slipRange, snapTo } from "../../apps/web/src/timeline/ripple";
 import { handleAt } from "../../apps/web/src/timeline/hit";
 import { flagsOf } from "../../apps/web/src/timeline/edit";
 import { buildScene } from "../../apps/web/src/timeline/scene";
@@ -46,7 +46,7 @@ test("roll: only a cut between touching clips; the range is the shorter of what 
   const r = rollRangeAll(scene, cuts);
   assert.equal(r.lo, -(sec(4) - ft)); // a can shrink to a frame; b can reveal 6 s
   assert.equal(r.hi, sec(4) - ft); // b can shrink to a frame; a has 14 s of source after it
-  assert.deepEqual(rollOps(scene, cuts, ft), [{ op: "roll", left: scene.id[A], right: scene.id[B], to: sec(4) + ft }]);
+  assert.deepEqual(rollOps(scene, cuts, ft), [{ op: "roll", left: scene.id[A], right: scene.id[B], to: sec(4) + ft, links: true }]);
 });
 
 test("slip stays inside the media; slide is bounded by what touching neighbours can give and by walls", () => {
@@ -60,7 +60,7 @@ test("slip stays inside the media; slide is bounded by what touching neighbours 
   const sc = slideRange(scene, C)!; // gap on the left, nothing on the right
   assert.equal(sc.lo, -sec(2));
   assert.equal(sc.hi, Infinity);
-  assert.deepEqual(slideOps(scene, B, -ft), [{ op: "slide", clip: scene.id[B], delta: -ft }]);
+  assert.deepEqual(slideOps(scene, B, -ft), [{ op: "slide", clip: scene.id[B], delta: -ft, links: true }]);
   assert.equal(snapTo(scene, ft * 3.4, { lo: -ft, hi: 2 * ft }), 2 * ft, "whole frames, clamped");
 });
 
@@ -151,4 +151,38 @@ test("scene.keys: the keyframe times (seconds) of clips that have some, for the 
   const sc = buildScene(p);
   assert.deepEqual(sc.keys.get(0), [2, 5]);
   assert.equal(sc.keys.has(1), false, "no keys: no entry");
+});
+
+/** H-02: V1 = m 0-4 s (no sound) then p 4-8 s; A1 = x 0-3 s (unlinked) then s 4-8 s, p's linked sound. */
+function linked() {
+  const p = structuredClone(newProject("x"));
+  p.media.push(mediaRef("m1", "v.mp4", "u", video, null));
+  const [v1, a1] = p.sequences[0]!.tracks;
+  v1!.clips.push(clip("m", 0, 2, 4), { ...clip("p", 4, 6, 4), link: "l1" });
+  a1!.clips.push(clip("x", 0, 0, 3), { ...clip("s", 4, 6, 4), link: "l1" });
+  const sc = buildScene(p);
+  const at = (id: string) => sc.id.indexOf(id.padStart(32, "0"));
+  return { sc, M: at("m"), P: at("p"), S: at("s"), X: at("x") };
+}
+
+test("H-02: a roll against a picture with linked sound moves that sound's start too, and its range is what the sound allows", () => {
+  const { sc, M, P, S, X } = linked();
+  const cuts = rollCuts(sc, M, "end");
+  assert.deepEqual(cuts, [[M, P]]);
+  const moves = linkedMoves(sc, [[M, 2], [P, 1]]);
+  assert.deepEqual([...moves.keys()].sort(), [M, P, S].sort(), "the neighbour's sound follows; the unlinked clip before it does not");
+  assert.equal(moves.has(X), false);
+  const r = rollRangeAll(sc, cuts);
+  assert.equal(r.lo, -sec(1), "the sound can only grow back into the 1 s gap before it");
+  assert.equal(r.hi, sec(4) - sc.frameTicks);
+  assert.deepEqual(rollOps(sc, cuts, -sc.frameTicks), [{ op: "roll", left: sc.id[M], right: sc.id[P], to: sec(4) - sc.frameTicks, links: true }]);
+});
+
+test("H-02: a slide next to a picture with linked sound is one linked op; the range counts the sound and its neighbours", () => {
+  const { sc, M, P } = linked();
+  const m = slideRange(sc, M)!;
+  assert.deepEqual([m.lo, m.hi], [0, sec(4) - sc.frameTicks], "start of track on the left; p and its sound each keep a frame");
+  const p = slideRange(sc, P)!;
+  assert.deepEqual([p.lo, p.hi], [-sec(1), sec(14)], "the sound slides with p up to the unlinked clip; m grows into its 14 s of source");
+  assert.deepEqual(slideOps(sc, P, sc.frameTicks), [{ op: "slide", clip: sc.id[P], delta: sc.frameTicks, links: true }]);
 });
