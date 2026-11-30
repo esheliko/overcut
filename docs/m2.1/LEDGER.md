@@ -19,11 +19,11 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 ## Items
 | ID | What | Source | Lane | State |
 |---|---|---|---|---|
-| T1-01 | Proxy job: background, resumable, per-device policy, cache limit; accept ADR 0016 | PM-05, M2-020/027 | media | open |
+| T1-01 | Proxy job: background, resumable, per-device policy, cache limit; accept ADR 0016 | PM-05, M2-020/027 | media | in progress (lane M, `m21-proxies`, with the basic T1-02 part and R-05) |
 | T1-02 | Preview on proxies + adaptive quality ladder, never drop audio | PV-02, M2-028 | media | open |
 | T1-03 | A/V drift method + VFR policy (ADR 0017), VFR-to-CFR pts table | TL-22, M2-021/023 | media | open |
 | T1-04 | E3/E4 fixtures: synthetic 30 min 4K and 2 h drift generators, metrics | M2-034 | perf | open |
-| T1-05 | Export resume + queue persistence (ADR 0018), queue engine | EX-03, M2-022/031 | export | open |
+| T1-05 | Export resume + queue persistence (ADR 0018), queue engine | EX-03, M2-022/031 | export | in progress (lane E, `m21-export-resume`, with R-03/R-04) |
 | T1-06 | Export queue UI: panel, pause/resume/cancel, estimates | EX-03, M2-050 | export | open |
 | T1-07 | GIF, animated WebP, APNG, still frame, image sequence | EX-05, M2-032 | export | open |
 | T1-08 | Format support matrix + clear message for unsupported formats | PM-04, M2-033 | media | open |
@@ -45,8 +45,11 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | F-03 | Device run 2: Windows laptop + S24 at exit | kickoff | owner | open |
 | F-04 | S24 cached upload measurement is stale; re-measure on version change | M2-STATUS 4 | media | open |
 | A-00 | Baseline journey audit (lane 0) -> `journeys.md` | lead | audit | done (`journeys.md`, this PR) |
-| A-01 | Lane-0 prep: split `en.json` per area | lead | prep | in progress (worker, branch `m21-i18n-split`) |
-| H-01 | **P0** Ripple trim (Magnetic on) moves the next picture but leaves its linked sound behind (~3 s desync) | PHONE-1 | hotfix | in progress (worker, branch `m21-ripple-linked`) |
+| A-01 | Lane-0 prep: split `en.json` per area | lead | prep | done #275 |
+| H-01 | **P0** Ripple trim (Magnetic on) moves the next picture but leaves its linked sound behind (~3 s desync) | PHONE-1 | hotfix | done #277 |
+| H-02 | Roll/slide against a neighbour with linked sound moves its picture but not its sound | H-01 worker | hotfix | in progress (worker, branch `m21-linked-roll-speed`) |
+| H-03 | Speed change with "move later clips" is not link-aware (desyncs the next pair) | H-01 worker | hotfix | in progress (same worker) |
+| P-01 | Fresh worker containers lack `wasm-bindgen` 0.2.130 and a Playwright Chromium path for smoke | H-01 worker | process | filed as a process-request issue |
 | R-01 | **P1** Reload while a big file is still being copied turns the clip into missing media (511 MB re-pick, no warning) | FMT-4 | keep | open |
 | R-02 | **P1** A small MP3 counted as kept comes back "Media missing" after a reload | PHONE-2 | keep | open |
 | R-03 | Export running: warn before unload; dialog says "Editing is paused" but Hide allows editing; ETA optimistic late; "MP4: sound may not play" on every export; preset named "X" | DESK-7/8, PHONE-7/12, FMT-8 | export | open (with T1-05/T1-06) |
@@ -64,7 +67,8 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | U-07 | Tablet portrait/landscape: media panel cut off while space under the timeline is empty; Projects link 85x36 | TAB-1/2/3, PHONE-14 | ui | proposed (P2) |
 
 ## Lead handoff
-- **Wave:** 0 (baseline audit done; prep and P0 hotfix running).
-- **Running:** lane 0 prep `session_01VHHsobvCTnUa51YunUt2ur` (A-01), hotfix `session_01VHHsodZTLvdVK4nb4kU1Bf` (H-01).
-- **Next step:** after A-01 merges, wave 1 = media (T1-01 proxy job + R-05 hint), export (T1-05 resume/queue engine + R-03/R-04), keep (R-01/R-02). Editing tier 2 (T2-01/T2-02) waits for wave 2 with T1-03/T1-04.
+- **Wave:** 1 (started 2026-11-30 23:22 IST).
+- **Running:** lane M `session_01VHHsodXbiGBkWg6ErzVF16` (T1-01, T1-02 basic, R-05), lane E `session_01VHHsodRzceiXTxu7mKKj6y` (T1-05, R-03, R-04), hotfix 2 `session_01VHHsodkU8L8qgEJc73CGfM` (H-02, H-03).
+- **Next step:** when a slot frees, lane K (R-01/R-02, files `apps/web/src/media/{keep-plan,keep-worker,kept,sources,cache}.ts`, `persistence.tsx`). After wave 1: ci-status, smoke on main, one auditor re-runs D1/D2/D4/P1/P2/F3.
 - **Open owner asks:** the proposed rows U-01..U-07 (batched in the wave-1 status).
+- **Cost note:** the H-01 worker cost about $7 (budget $2.50): briefs for timeline ops should be narrower.
