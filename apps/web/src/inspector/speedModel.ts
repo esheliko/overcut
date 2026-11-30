@@ -37,8 +37,10 @@ export function speedTarget(project: Project | null, selection: ReadonlySet<stri
   return { clip: first, group, still };
 }
 
-/** One `set_clip_speed` per clip of the group, in one undo step (the caller sends the array). */
-export const speedOps = (group: readonly Clip[], speed: Rational, ripple: boolean): Op[] => group.map((c) => ({ op: "set_clip_speed", clip: c.id, speed, ripple }));
+/** ONE linked `set_clip_speed` for the group (H-03): the engine gives the clip's linked partners the same speed and, with `ripple`, moves every later
+ *  clip with its linked partners, so a speed change never pulls a later picture off its sound (one op per member rippled each track on its own). */
+export const speedOps = (group: readonly Clip[], speed: Rational, ripple: boolean): Op[] =>
+  group.slice(0, 1).map((c) => ({ op: "set_clip_speed", clip: c.id, speed, ripple, links: true }));
 
 const TICKS = 705_600_000;
 const tcOf = (ticks: number): string => { const sec = ticks / TICKS; return `${Math.floor(sec / 60)}:${(sec % 60).toFixed(2).padStart(5, "0")}`; };

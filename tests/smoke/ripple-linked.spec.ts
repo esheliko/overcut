@@ -5,6 +5,8 @@ import { resolve } from "node:path";
  * H-01 (audit PHONE-1): with Magnetic on, ripple-trimming the first clip moves the next clip's picture AND its linked sound by the same amount.
  * The audit's timeline: a picture WITHOUT sound first on V1, then a clip with sound (picture on V1, linked sound on A1), plus music on its own track.
  * Before the fix only V1 rippled, so the second picture moved and its sound stayed. Desktop drags with the mouse, the phone with real touch events.
+ * H-02/H-03: the same timeline for a roll of the cut, a slide of the soundless clip and its speed change with "move later clips": the next picture
+ * and its sound start together after each (before, only the picture moved).
  */
 const F = (n: string) => resolve("crates/media/tests/fixtures", n);
 const SOUNDLESS = F("colour_full.mp4"); // 1 s, picture only
@@ -81,3 +83,101 @@ for (const edge of ["end", "start"] as const) {
     expect((await state(page)).snd).toBe(TPS);
   });
 }
+
+/** Import the audit timeline and wait for the zoom to settle; the V1 lane's geometry for drags. */
+async function open(page: Page) {
+  await page.goto("/?e2e=bare");
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  await page.getByTestId("media-input").setInputFiles([SOUNDLESS, WITH_SOUND]);
+  await expect(page.locator("#tl-summary")).toContainText("2 clips", { timeout: 30_000 });
+  await page.getByTestId("media-input").setInputFiles(MUSIC);
+  await expect(page.locator("#tl-summary")).toContainText("3 clips", { timeout: 30_000 });
+  const before = await state(page);
+  expect([before.pic, before.snd]).toEqual([TPS, TPS]);
+  return before;
+}
+async function lane(page: Page) {
+  const canvas = page.getByTestId("timeline-canvas");
+  let pps = 0;
+  await expect.poll(async () => { const a = Number(await canvas.getAttribute("data-pps")); await page.waitForTimeout(150); const b = Number(await canvas.getAttribute("data-pps")); pps = b; return a === b && b > 0; }).toBe(true);
+  const box = (await canvas.boundingBox())!;
+  const gutter = Number((await canvas.getAttribute("data-gutter")) ?? 48);
+  return { pps, x: (sec: number) => box.x + gutter + sec * pps, y: box.y + 30 + 30 };
+}
+/** A drag with the mouse, or with real touch events on the phone. */
+async function drag(page: Page, phone: boolean, x0: number, x1: number, y: number) {
+  if (phone) {
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", x: number) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+    await touch("touchStart", x0);
+    for (let k = 1; k <= 8; k++) await touch("touchMove", x0 + ((x1 - x0) * k) / 8);
+    await touch("touchEnd", x1);
+  } else {
+    await page.mouse.move(x0, y);
+    await page.mouse.down();
+    await page.mouse.move(x1, y, { steps: 8 });
+    await page.mouse.up();
+  }
+}
+async function pickTool(page: Page, tool: "roll" | "slide") {
+  await page.getByTestId("tl-tool").click();
+  await page.getByTestId(`tl-tool-${tool}`).click();
+  await expect(page.getByTestId("tl-tool")).toHaveAttribute("data-tool", tool);
+}
+const ids = async (page: Page) => (await tracks(page)).flatMap((t) => t.clips);
+async function undoBack(page: Page, pic: number) {
+  await page.getByRole("button", { name: /^Undo/ }).first().click();
+  await expect.poll(async () => (await state(page)).pic).toBe(pic);
+  expect((await state(page)).snd).toBe(pic);
+}
+
+test("H-02 roll: rolling the cut after a soundless clip moves the next picture's sound with it; music stays; undo restores", async ({ page }, info) => {
+  const phone = info.project.name === "phone";
+  const before = await open(page);
+  // Shorten the soundless clip first (a linked ripple), so it has source to roll into: the pair now starts at 0.5 s.
+  const mute = (await ids(page)).find((c) => !c.link && c.start === 0 && c.duration === TPS)!;
+  await page.evaluate(async ([id, d]) => { await (window as unknown as { __overcutStore: { apply(ops: unknown[]): Promise<unknown> } }).__overcutStore.apply([{ op: "ripple_trim", clip: id, edge: "out", delta: d, links: true }]); }, [mute.id, -TPS / 2] as const);
+  await expect.poll(async () => (await state(page)).pic).toBe(TPS / 2);
+  await pickTool(page, "roll");
+  const { pps, x, y } = await lane(page);
+  if (phone) {
+    await page.touchscreen.tap(x(1.5), y); // a touch rolls the SELECTED clip's edge
+    await expect(page.getByTestId("tl-clip-list").locator("li", { hasText: "selected" })).not.toHaveCount(0);
+  }
+  await drag(page, phone, x(0.5) + 2, x(0.5) + 2 + 0.25 * pps, y);
+  await expect.poll(async () => (await state(page)).pic).toBeGreaterThan(TPS / 2);
+  const after = await state(page);
+  expect(after.snd).toBe(after.pic);
+  expect(after.music).toEqual(before.music);
+  await undoBack(page, TPS / 2);
+});
+
+test("H-02 slide: sliding the soundless clip later moves the next picture's start and its sound together; music stays; undo restores", async ({ page }, info) => {
+  const phone = info.project.name === "phone";
+  const before = await open(page);
+  await pickTool(page, "slide");
+  const { pps, x, y } = await lane(page);
+  await drag(page, phone, x(0.5), x(0.5) + 0.25 * pps, y);
+  await expect.poll(async () => (await state(page)).pic).toBeGreaterThan(TPS);
+  const after = await state(page);
+  expect(after.snd).toBe(after.pic);
+  expect(after.music).toEqual(before.music);
+  await undoBack(page, TPS);
+});
+
+test("H-03 speed: 2x on the soundless clip with 'move later clips' moves the next picture and its sound together; music stays; undo restores", async ({ page }, info) => {
+  const phone = info.project.name === "phone";
+  const before = await open(page);
+  const { x, y } = await lane(page);
+  if (phone) await page.touchscreen.tap(x(0.5), y);
+  else await page.mouse.click(x(0.5), y);
+  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  await page.getByRole("tab", { name: "Speed" }).click();
+  await expect(page.getByTestId("speed-ripple")).toBeChecked(); // follows Magnetic (on)
+  await page.getByTestId("speed-preset-2").click();
+  await expect.poll(async () => (await state(page)).pic).toBe(TPS / 2);
+  const after = await state(page);
+  expect(after.snd).toBe(after.pic);
+  expect(after.music).toEqual(before.music);
+  await undoBack(page, TPS);
+});
