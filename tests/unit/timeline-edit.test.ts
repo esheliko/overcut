@@ -342,7 +342,7 @@ test("a seam between two touching clips moves the boundary as a roll: the left e
   assert.ok(s.tDur[0]! + far >= ft);
   assert.ok(snapTo(s, -ft * 10, range) === 0, "clamped at the seam");
   const ops = rollOps(s, cuts, ft * 10);
-  assert.deepEqual(ops, [{ op: "roll", left: s.id[0], right: s.id[1], to: at + ft * 10 }]);
+  assert.deepEqual(ops, [{ op: "roll", left: s.id[0], right: s.id[1], to: at + ft * 10, links: true }]);
 });
 
 test("pressing a seam in the Select tool trims the clip on the pointer's side; Alt rolls the cut (UX r15 DESK-1)", () => {
@@ -370,7 +370,7 @@ test("pressing a seam in the Select tool trims the clip on the pointer's side; A
   assert.ok(down.g.seam);
   const to = x + 2.2 * s.frameTicks / TICKS_PER_SECOND * v.pps;
   const up = pointerUp(k, pointerMove(k, down.g, mouse(to, y)).g, mouse(to, y));
-  assert.deepEqual(up.fx.ops, [{ op: "roll", left: s.id[0], right: s.id[1], to: s.tStart[1]! + 2 * s.frameTicks }]);
+  assert.deepEqual(up.fx.ops, [{ op: "roll", left: s.id[0], right: s.id[1], to: s.tStart[1]! + 2 * s.frameTicks, links: true }]);
 });
 
 test("ripple edits (on by default): shortening a clip's end is a ripple trim that closes the gap, on every track; off, it is a plain trim (UX r15, owner direction)", () => {

@@ -122,6 +122,7 @@ enum Step {
         num: u8,
         den: u8,
         ripple: bool,
+        links: bool,
     },
     AddTrack {
         video: bool,
@@ -148,19 +149,23 @@ enum Step {
         out: bool,
         delta: i8,
         all: bool,
+        links: bool,
     },
     RippleDelete {
         clip: usize,
         all: bool,
+        links: bool,
     },
     CloseGap {
         track: usize,
         at: u8,
         all: bool,
+        links: bool,
     },
     Roll {
         clip: usize,
         delta: i8,
+        links: bool,
     },
     Slip {
         clip: usize,
@@ -169,6 +174,7 @@ enum Step {
     Slide {
         clip: usize,
         delta: i8,
+        links: bool,
     },
     /// M2-003: values may be out of range on purpose (bad ones must error and change nothing).
     Transform {
@@ -308,18 +314,18 @@ fn step() -> impl Strategy<Value = Step> {
         3 => (any::<usize>(), 0..4usize, 0..70u8).prop_map(|(clip, track, start)| Step::Move { clip, track, start }),
         2 => any::<usize>().prop_map(|clip| Step::Delete { clip }),
         1 => (any::<usize>(), 0..60u8, 0..30u8, 0..25u8).prop_map(|(clip, start, source_in, dur)| Step::SetClip { clip, start, source_in, dur }),
-        3 => (any::<usize>(), 0..20u8, 1..9u8, any::<bool>()).prop_map(|(clip, num, den, ripple)| Step::SetSpeed { clip, num, den, ripple }),
+        3 => (any::<usize>(), 0..20u8, 1..9u8, any::<bool>(), any::<bool>()).prop_map(|(clip, num, den, ripple, links)| Step::SetSpeed { clip, num, den, ripple, links }),
         1 => (any::<bool>(), any::<usize>(), any::<bool>()).prop_map(|(video, index, with_clip)| Step::AddTrack { video, index, with_clip }),
         1 => any::<usize>().prop_map(|track| Step::RemoveTrack { track }),
         1 => (any::<usize>(), any::<usize>()).prop_map(|(track, index)| Step::MoveTrack { track, index }),
         2 => (any::<usize>(), any::<Option<bool>>(), any::<Option<bool>>(), any::<Option<bool>>(), any::<Option<bool>>(), prop::option::of(prop::option::of(0..450u32)))
             .prop_map(|(track, muted, solo, locked, hidden, height)| Step::TrackProps { track, muted, solo, locked, hidden, height }),
-        2 => (any::<usize>(), any::<bool>(), -8..8i8, any::<bool>()).prop_map(|(clip, out, delta, all)| Step::RippleTrim { clip, out, delta, all }),
-        1 => (any::<usize>(), any::<bool>()).prop_map(|(clip, all)| Step::RippleDelete { clip, all }),
-        1 => (0..4usize, 0..70u8, any::<bool>()).prop_map(|(track, at, all)| Step::CloseGap { track, at, all }),
-        2 => (any::<usize>(), -8..8i8).prop_map(|(clip, delta)| Step::Roll { clip, delta }),
+        2 => (any::<usize>(), any::<bool>(), -8..8i8, any::<bool>(), any::<bool>()).prop_map(|(clip, out, delta, all, links)| Step::RippleTrim { clip, out, delta, all, links }),
+        1 => (any::<usize>(), any::<bool>(), any::<bool>()).prop_map(|(clip, all, links)| Step::RippleDelete { clip, all, links }),
+        1 => (0..4usize, 0..70u8, any::<bool>(), any::<bool>()).prop_map(|(track, at, all, links)| Step::CloseGap { track, at, all, links }),
+        2 => (any::<usize>(), -8..8i8, any::<bool>()).prop_map(|(clip, delta, links)| Step::Roll { clip, delta, links }),
         2 => (any::<usize>(), -8..8i8).prop_map(|(clip, delta)| Step::Slip { clip, delta }),
-        2 => (any::<usize>(), -8..8i8).prop_map(|(clip, delta)| Step::Slide { clip, delta }),
+        2 => (any::<usize>(), -8..8i8, any::<bool>()).prop_map(|(clip, delta, links)| Step::Slide { clip, delta, links }),
         3 => (any::<usize>(), -8..8i8, -2..8i8, -400..400i16, -2..12i8, -2..12i8, any::<bool>())
             .prop_map(|(clip, pos, scale, rot, opacity, crop, flip)| Step::Transform { clip, pos, scale, rot, opacity, crop, flip }),
         2 => (any::<usize>(), -2..26i8, -1..14i8, -1..14i8)
@@ -449,10 +455,12 @@ fn resolve(s: &Step, p: &Project, ids: &mut SeqIds) -> Option<Op> {
             num,
             den,
             ripple,
+            links,
         } => Op::SetClipSpeed {
             clip: pick(clip)?.id,
             speed: Rational::new(i64::from(num), i64::from(den)).unwrap(), // reduced, as on the wire
             ripple,
+            links,
         },
         Step::AddTrack {
             video,
@@ -521,22 +529,31 @@ fn resolve(s: &Step, p: &Project, ids: &mut SeqIds) -> Option<Op> {
             out,
             delta,
             all,
+            links,
         } => Op::RippleTrim {
             clip: pick(clip)?.id,
             edge: if out { Edge::Out } else { Edge::In },
             delta: t(i64::from(delta)),
             all_tracks: all,
+            links,
         },
-        Step::RippleDelete { clip, all } => Op::RippleDelete {
+        Step::RippleDelete { clip, all, links } => Op::RippleDelete {
             clip: pick(clip)?.id,
             all_tracks: all,
+            links,
         },
-        Step::CloseGap { track, at, all } => Op::CloseGap {
+        Step::CloseGap {
+            track,
+            at,
+            all,
+            links,
+        } => Op::CloseGap {
             track: tracks[track % tracks.len()].id,
             at: t(i64::from(at)),
             all_tracks: all,
+            links,
         },
-        Step::Roll { clip, delta } => {
+        Step::Roll { clip, delta, links } => {
             let l = pick(clip)?;
             let end = l.end().unwrap();
             let r = tracks
@@ -547,15 +564,17 @@ fn resolve(s: &Step, p: &Project, ids: &mut SeqIds) -> Option<Op> {
                 left: l.id,
                 right: r.id,
                 to: Time::from_ticks(end.ticks() + i64::from(delta) * U),
+                links,
             }
         }
         Step::Slip { clip, delta } => Op::Slip {
             clip: pick(clip)?.id,
             delta: t(i64::from(delta)),
         },
-        Step::Slide { clip, delta } => Op::Slide {
+        Step::Slide { clip, delta, links } => Op::Slide {
             clip: pick(clip)?.id,
             delta: t(i64::from(delta)),
+            links,
         },
         Step::Transform {
             clip,
@@ -3253,6 +3272,7 @@ fn ripple_trim_out_shifts_what_follows_on_its_own_track_only() {
             edge: Edge::Out,
             delta: t(-4),
             all_tracks: false,
+            links: false,
         },
     );
     assert_eq!(geom(&after, a), (0, 10, 6));
@@ -3267,6 +3287,7 @@ fn ripple_trim_out_shifts_what_follows_on_its_own_track_only() {
             edge: Edge::Out,
             delta: t(5),
             all_tracks: false,
+            links: false,
         },
     );
     assert_eq!(geom(&after, a), (0, 10, 15));
@@ -3283,6 +3304,7 @@ fn ripple_trim_in_keeps_the_start_and_moves_the_source() {
             edge: Edge::In,
             delta: t(3),
             all_tracks: false,
+            links: false,
         },
     );
     assert_eq!(geom(&after, b), (10, 33, 7));
@@ -3296,6 +3318,7 @@ fn ripple_trim_in_keeps_the_start_and_moves_the_source() {
             edge: Edge::In,
             delta: t(-2),
             all_tracks: false,
+            links: false,
         },
     );
     assert_eq!(geom(&after, b), (10, 28, 12));
@@ -3310,6 +3333,7 @@ fn ripple_all_tracks_shifts_other_unlocked_tracks_and_skips_locked_ones() {
         Op::RippleDelete {
             clip: a,
             all_tracks: true,
+            links: false,
         },
     );
     assert_eq!(
@@ -3337,6 +3361,7 @@ fn ripple_all_tracks_shifts_other_unlocked_tracks_and_skips_locked_ones() {
         Op::RippleDelete {
             clip: a,
             all_tracks: true,
+            links: false,
         },
     );
     assert_eq!(geom(&after, o), (15, 0, 10));
@@ -3359,6 +3384,7 @@ fn ripple_that_would_overlap_is_refused_whole() {
         Op::RippleDelete {
             clip: a,
             all_tracks: true,
+            links: false,
         },
     );
     assert!(matches!(r, Err(OpError::Overlap { .. })), "{r:?}");
@@ -3376,6 +3402,7 @@ fn ripple_edges_at_zero_and_at_the_source_limits() {
             edge: Edge::In,
             delta: t(-11),
             all_tracks: false,
+            links: false,
         },
     );
     assert_eq!(r, Err(OpError::OutOfRange));
@@ -3386,6 +3413,7 @@ fn ripple_edges_at_zero_and_at_the_source_limits() {
             edge: Edge::In,
             delta: t(-10),
             all_tracks: false,
+            links: false,
         },
     );
     // Trimming away the whole clip is refused; the media is 100 long so b can open its tail to 100 - 30 = 70... b ends at source 40.
@@ -3397,6 +3425,7 @@ fn ripple_edges_at_zero_and_at_the_source_limits() {
                 edge: Edge::Out,
                 delta: t(-10),
                 all_tracks: false,
+                links: false,
             }
         ),
         Err(OpError::EmptyClip)
@@ -3409,6 +3438,7 @@ fn ripple_edges_at_zero_and_at_the_source_limits() {
                 edge: Edge::Out,
                 delta: t(61),
                 all_tracks: false,
+                links: false,
             }
         ),
         Err(OpError::BeyondMedia)
@@ -3423,6 +3453,7 @@ fn ripple_delete_and_close_gap_pull_everything_left() {
         Op::RippleDelete {
             clip: b,
             all_tracks: false,
+            links: false,
         },
     );
     assert_eq!(geom(&after, a), (0, 10, 10));
@@ -3432,6 +3463,7 @@ fn ripple_delete_and_close_gap_pull_everything_left() {
         Op::RippleDelete {
             clip: b,
             all_tracks: false,
+            links: false,
         },
     )
     .unwrap();
@@ -3452,6 +3484,7 @@ fn ripple_delete_and_close_gap_pull_everything_left() {
                 track: v1,
                 at: t(at),
                 all_tracks: false,
+                links: false,
             },
         );
         assert_eq!(geom(&after, c), (10, 50, 10), "gap 10..24 closes");
@@ -3464,7 +3497,8 @@ fn ripple_delete_and_close_gap_pull_everything_left() {
                 Op::CloseGap {
                     track: v1,
                     at: t(at),
-                    all_tracks: false
+                    all_tracks: false,
+                    links: false,
                 }
             ),
             Err(OpError::NotInGap)
@@ -3483,6 +3517,7 @@ fn close_gap_before_the_first_clip_and_after_the_last_is_nothing() {
             track: v1,
             at: t(2),
             all_tracks: false,
+            links: false,
         },
     );
     assert_eq!(geom(&after, b), (0, 30, 10));
@@ -3492,7 +3527,8 @@ fn close_gap_before_the_first_clip_and_after_the_last_is_nothing() {
             Op::CloseGap {
                 track: v1,
                 at: t(25),
-                all_tracks: false
+                all_tracks: false,
+                links: false,
             }
         ),
         Err(OpError::NotInGap)
@@ -3509,6 +3545,7 @@ fn roll_moves_the_cut_and_keeps_total_length() {
                 left: a,
                 right: b,
                 to: t(to),
+                links: false,
             },
         );
         assert_eq!(geom(&after, a), (0, 10, to));
@@ -3522,7 +3559,8 @@ fn roll_moves_the_cut_and_keeps_total_length() {
             Op::Roll {
                 left: a,
                 right: b,
-                to: t(to)
+                to: t(to),
+                links: false,
             }
         )
         .is_err());
@@ -3533,7 +3571,8 @@ fn roll_moves_the_cut_and_keeps_total_length() {
             Op::Roll {
                 left: a,
                 right: c,
-                to: t(5)
+                to: t(5),
+                links: false,
             }
         ),
         Err(OpError::NotAdjacent)
@@ -3544,7 +3583,8 @@ fn roll_moves_the_cut_and_keeps_total_length() {
             Op::Roll {
                 left: b,
                 right: a,
-                to: t(5)
+                to: t(5),
+                links: false,
             }
         ),
         Err(OpError::NotAdjacent)
@@ -3608,6 +3648,7 @@ fn slide_moves_the_clip_and_its_touching_neighbours_give_and_take() {
         Op::Slide {
             clip: b,
             delta: t(4),
+            links: false,
         },
     );
     assert_eq!(geom(&after, a), (0, 10, 14));
@@ -3618,6 +3659,7 @@ fn slide_moves_the_clip_and_its_touching_neighbours_give_and_take() {
         Op::Slide {
             clip: b,
             delta: t(-3),
+            links: false,
         },
     );
     assert_eq!(geom(&after, a), (0, 10, 7));
@@ -3629,7 +3671,8 @@ fn slide_moves_the_clip_and_its_touching_neighbours_give_and_take() {
             &mut p,
             Op::Slide {
                 clip: b,
-                delta: t(10)
+                delta: t(10),
+                links: false,
             }
         ),
         Err(OpError::EmptyClip)
@@ -3638,7 +3681,8 @@ fn slide_moves_the_clip_and_its_touching_neighbours_give_and_take() {
         &mut p,
         Op::Slide {
             clip: a,
-            delta: t(-1)
+            delta: t(-1),
+            links: false,
         }
     )
     .is_err());
@@ -3661,6 +3705,7 @@ fn slide_leaves_a_non_touching_neighbour_alone_and_never_overruns_it() {
         Op::Slide {
             clip: b,
             delta: t(2),
+            links: false,
         },
     );
     assert_eq!(geom(&after, b), (12, 30, 8));
@@ -3675,7 +3720,8 @@ fn slide_leaves_a_non_touching_neighbour_alone_and_never_overruns_it() {
             &mut p,
             Op::Slide {
                 clip: b,
-                delta: t(3)
+                delta: t(3),
+                links: false,
             }
         ),
         Err(OpError::Overlap { .. })
@@ -3704,22 +3750,26 @@ fn compound_ops_refuse_a_locked_track_and_unknown_ids() {
         Op::RippleDelete {
             clip: a,
             all_tracks: true,
+            links: false,
         },
         Op::RippleTrim {
             clip: a,
             edge: Edge::Out,
             delta: t(-1),
             all_tracks: false,
+            links: false,
         },
         Op::CloseGap {
             track: v1,
             at: t(0),
             all_tracks: false,
+            links: false,
         },
         Op::Roll {
             left: a,
             right: b,
             to: t(5),
+            links: false,
         },
         Op::Slip {
             clip: a,
@@ -3728,6 +3778,7 @@ fn compound_ops_refuse_a_locked_track_and_unknown_ids() {
         Op::Slide {
             clip: b,
             delta: t(1),
+            links: false,
         },
     ] {
         assert!(
@@ -3745,7 +3796,8 @@ fn compound_ops_refuse_a_locked_track_and_unknown_ids() {
             &mut p,
             Op::RippleDelete {
                 clip: ghost,
-                all_tracks: false
+                all_tracks: false,
+                links: false,
             }
         ),
         Err(OpError::UnknownClip(_))
@@ -4463,6 +4515,7 @@ fn set_speed_keeps_the_source_window_and_changes_the_length() {
             clip: a,
             speed: rat(2, 1),
             ripple: false,
+            links: false,
         },
     );
     assert_eq!(geom(&after, a), (0, 10, 5));
@@ -4476,6 +4529,7 @@ fn set_speed_keeps_the_source_window_and_changes_the_length() {
             clip: a,
             speed: rat(1, 2),
             ripple: false,
+            links: false,
         },
     );
     assert!(
@@ -4490,6 +4544,7 @@ fn set_speed_keeps_the_source_window_and_changes_the_length() {
             clip: a,
             speed: rat(1, 2),
             ripple: true,
+            links: false,
         },
     );
     assert_eq!(geom(&after, a), (0, 10, 20));
@@ -4503,6 +4558,7 @@ fn set_speed_keeps_the_source_window_and_changes_the_length() {
             clip: a,
             speed: rat(4, 1),
             ripple: true,
+            links: false,
         },
     );
     assert_eq!(speed_of(&after, a), rat(4, 1));
@@ -4525,6 +4581,7 @@ fn set_speed_rounds_down_to_whole_ticks_and_refuses_bad_values() {
             clip: c,
             speed: rat(3, 2),
             ripple: false,
+            links: false,
         },
     );
     let clip = all_clips(&after).into_iter().find(|x| x.id == c).unwrap();
@@ -4537,6 +4594,7 @@ fn set_speed_rounds_down_to_whole_ticks_and_refuses_bad_values() {
                 clip: c,
                 speed: bad,
                 ripple: false,
+                links: false,
             },
         );
         assert!(matches!(e, Err(OpError::BadSpeed)), "{bad:?}: {e:?}");
@@ -4548,7 +4606,8 @@ fn set_speed_rounds_down_to_whole_ticks_and_refuses_bad_values() {
             Op::SetClipSpeed {
                 clip: c,
                 speed: rat(1, 0),
-                ripple: false
+                ripple: false,
+                links: false,
             }
         ),
         Err(OpError::BadSpeed)
@@ -4559,7 +4618,8 @@ fn set_speed_rounds_down_to_whole_ticks_and_refuses_bad_values() {
         Op::SetClipSpeed {
             clip: c,
             speed: rat(4, 1),
-            ripple: false
+            ripple: false,
+            links: false,
         }
     )
     .is_ok());
@@ -4581,7 +4641,7 @@ proptest! {
         p.sequences[0].tracks[0].clips = vec![c];
         let before = p.clone();
         let old_src = i128::from(dur) * i128::from(U);
-        let Ok(inv) = apply(&mut p, Op::SetClipSpeed { clip: id, speed: rat(num, den), ripple }) else {
+        let Ok(inv) = apply(&mut p, Op::SetClipSpeed { clip: id, speed: rat(num, den), ripple, links: false }) else {
             prop_assert_eq!(&p, &before);
             return Ok(());
         };
@@ -4725,4 +4785,390 @@ fn a_clip_with_audio_survives_the_file_round_trip_and_a_plain_one_writes_nothing
     let back: Project = serde_json::from_str(&json).unwrap();
     assert_eq!(back, p);
     assert!(audio_of(&back, b).is_default());
+}
+
+// ---- H-01 (audit PHONE-1): a ripple never pulls a picture away from its linked sound -----------------------------------------------
+
+/// The audit's timeline: V1 = a picture WITHOUT sound (0..8) then a picture with its linked sound (8..20, the sound on A1); A2 = music
+/// that is linked to nothing (0..30). Tracks: V1, V2, A1, A2.
+fn audit_timeline() -> (Project, SeqIds, [ClipId; 4]) {
+    let (mut p, mut ids) = base();
+    p.sequences[0]
+        .tracks
+        .push(new_track(&mut ids, TrackKind::Audio, "A2"));
+    let (v, a) = (p.media[0].id, p.media[1].id);
+    let link = LinkId::new(&mut ids);
+    let mute = clip(&mut ids, v, 0, 20, 8);
+    let mut pic = clip(&mut ids, v, 8, 30, 12);
+    let mut snd = clip(&mut ids, v, 8, 30, 12);
+    let music = clip(&mut ids, a, 0, 0, 30);
+    pic.link = Some(link);
+    snd.link = Some(link);
+    let out = [mute.id, pic.id, snd.id, music.id];
+    p.sequences[0].tracks[0].clips = vec![mute, pic];
+    p.sequences[0].tracks[2].clips = vec![snd];
+    p.sequences[0].tracks[3].clips = vec![music];
+    p.validate().unwrap();
+    (p, ids, out)
+}
+
+#[test]
+fn a_linked_ripple_moves_the_next_picture_and_its_sound_together_and_leaves_unlinked_music() {
+    let (base_p, _, [mute, pic, snd, music]) = audit_timeline();
+    let trims = [
+        (Edge::Out, -3, 5),
+        (Edge::In, 3, 5),
+        (Edge::Out, 2, 10),
+        (Edge::In, -2, 10),
+    ];
+    for (edge, delta, want) in trims {
+        // Without `links` (the old op): only V1 shifts and the sound stays at 8: the desync the audit saw.
+        let mut p = base_p.clone();
+        let op = |links| Op::RippleTrim {
+            clip: mute,
+            edge,
+            delta: t(delta),
+            all_tracks: false,
+            links,
+        };
+        apply(&mut p, op(false)).unwrap();
+        assert_eq!((geom(&p, pic).0, geom(&p, snd).0), (want, 8));
+        // With `links`: the sound follows its picture; the music (linked to nothing) stays where it was.
+        let p = do_undo(&mut base_p.clone(), op(true));
+        assert_eq!(geom(&p, pic).0, want, "{edge:?} {delta}");
+        assert_eq!(geom(&p, snd).0, want, "{edge:?} {delta}");
+        assert_eq!(geom(&p, music), (0, 0, 30));
+    }
+    // Ripple delete and gap close of the soundless picture: same rule.
+    let p = do_undo(
+        &mut base_p.clone(),
+        Op::RippleDelete {
+            clip: mute,
+            all_tracks: false,
+            links: true,
+        },
+    );
+    assert_eq!((geom(&p, pic).0, geom(&p, snd).0), (0, 0));
+    assert_eq!(geom(&p, music), (0, 0, 30));
+    let mut p = base_p.clone();
+    apply(&mut p, Op::Delete { clip: mute }).unwrap();
+    let v1 = p.sequences[0].tracks[0].id;
+    let p = do_undo(
+        &mut p,
+        Op::CloseGap {
+            track: v1,
+            at: t(4),
+            all_tracks: false,
+            links: true,
+        },
+    );
+    assert_eq!((geom(&p, pic).0, geom(&p, snd).0), (0, 0));
+    assert_eq!(geom(&p, music), (0, 0, 30));
+}
+
+#[test]
+fn a_linked_ripple_of_one_half_trims_both_and_ripples_both_tracks_in_one_op() {
+    let (mut p, mut ids, [mute, pic, snd, music]) = audit_timeline();
+    // Put a second pair after the first one so both tracks have something to shift.
+    let link = LinkId::new(&mut ids);
+    let m = p.media[0].id;
+    let mut pic2 = clip(&mut ids, m, 20, 0, 5);
+    let mut snd2 = clip(&mut ids, m, 20, 0, 5);
+    pic2.link = Some(link);
+    snd2.link = Some(link);
+    let (p2, s2) = (pic2.id, snd2.id);
+    p.sequences[0].tracks[0].clips.push(pic2);
+    p.sequences[0].tracks[2].clips.push(snd2);
+    p.validate().unwrap();
+    // One op on the SOUND grows both halves by 2 at their end; the next pair moves 2 later on both tracks.
+    let p = do_undo(
+        &mut p,
+        Op::RippleTrim {
+            clip: snd,
+            edge: Edge::Out,
+            delta: t(2),
+            all_tracks: false,
+            links: true,
+        },
+    );
+    assert_eq!(geom(&p, pic), (8, 30, 14));
+    assert_eq!(geom(&p, snd), (8, 30, 14));
+    assert_eq!((geom(&p, p2).0, geom(&p, s2).0), (22, 22));
+    assert_eq!(geom(&p, mute), (0, 20, 8));
+    assert_eq!(geom(&p, music), (0, 0, 30));
+    // A ripple delete of the picture takes its sound with it; the next pair closes up on both tracks.
+    let p = do_undo(
+        &mut p.clone(),
+        Op::RippleDelete {
+            clip: pic,
+            all_tracks: false,
+            links: true,
+        },
+    );
+    assert!(all_clips(&p).iter().all(|c| c.id != pic && c.id != snd));
+    assert_eq!((geom(&p, p2).0, geom(&p, s2).0), (8, 8));
+    // A partner on a locked track is neither trimmed nor moved (locked tracks never change), and the op still applies.
+    let (mut p, _, [mute, pic, snd, _]) = audit_timeline();
+    p.sequences[0].tracks[2].locked = true;
+    apply(
+        &mut p,
+        Op::RippleTrim {
+            clip: mute,
+            edge: Edge::Out,
+            delta: t(-3),
+            all_tracks: false,
+            links: true,
+        },
+    )
+    .unwrap();
+    assert_eq!((geom(&p, pic).0, geom(&p, snd).0), (5, 8));
+}
+
+/// A random timeline for the H-01 property: back-to-back or gapped pictures on V1, each with or without a linked sound on A1 or A2
+/// (same start and length), plus a 60-unit music clip on A3 linked to nothing. Tracks: V1, V2, A1, A2, A3.
+fn linked_timeline(spec: &[(u8, u8, u8, u8)]) -> Project {
+    let (mut p, mut ids) = base();
+    for name in ["A2", "A3"] {
+        p.sequences[0]
+            .tracks
+            .push(new_track(&mut ids, TrackKind::Audio, name));
+    }
+    let (v, a) = (p.media[0].id, p.media[1].id);
+    let mut at = 0;
+    for &(gap, dur, src, sound) in spec {
+        at += i64::from(gap % 4);
+        let (dur, src) = (2 + i64::from(dur % 11), i64::from(src % 30));
+        let mut pic = clip(&mut ids, v, at, src, dur);
+        if sound % 3 != 0 {
+            let link = LinkId::new(&mut ids);
+            let mut snd = clip(&mut ids, v, at, src, dur);
+            pic.link = Some(link);
+            snd.link = Some(link);
+            p.sequences[0].tracks[1 + usize::from(sound % 3)]
+                .clips
+                .push(snd);
+        }
+        p.sequences[0].tracks[0].clips.push(pic);
+        at += dur;
+    }
+    p.sequences[0].tracks[4].clips = vec![clip(&mut ids, a, 0, 0, 40)];
+    p.validate().unwrap();
+    p
+}
+
+/// For every link id: the start of each of its clips, relative to the first one.
+fn link_offsets(p: &Project) -> std::collections::BTreeMap<LinkId, Vec<i64>> {
+    let mut by: std::collections::BTreeMap<LinkId, Vec<i64>> = Default::default();
+    for c in all_clips(p) {
+        if let Some(l) = c.link {
+            by.entry(l).or_default().push(c.start.ticks());
+        }
+    }
+    for v in by.values_mut() {
+        let first = v[0];
+        v.iter_mut().for_each(|s| *s -= first);
+    }
+    by
+}
+
+proptest! {
+    /// H-01: after a linked ripple trim, ripple delete or gap close (what the editor sends with Magnetic on), every linked picture and sound
+    /// that is left keeps the same start offset; the unlinked music track never moves (`all_tracks` off: other tracks are free).
+    /// H-02/H-03: the same for a linked roll, slide and speed change that moves later clips.
+    #[test]
+    fn a_linked_edit_keeps_every_linked_pair_in_sync(
+        spec in prop::collection::vec((any::<u8>(), any::<u8>(), any::<u8>(), any::<u8>()), 1..6),
+        which in any::<usize>(),
+        kind in 0..6u8,
+        out in any::<bool>(),
+        delta in -6..6i64,
+        at in 0..80i64,
+    ) {
+        let p0 = linked_timeline(&spec);
+        let clips: Vec<Clip> = all_clips(&p0).into_iter().filter(|c| c.media == p0.media[0].id).cloned().collect();
+        let target = clips[which % clips.len()].id;
+        // The clip that touches the target's end on its track (a roll's right side), if any.
+        let next = all_clips(&p0).into_iter().find(|c| Some(c.start) == clips[which % clips.len()].end() && c.media == p0.media[0].id
+            && track_of(&p0, c.id) == track_of(&p0, target)).map(|c| c.id);
+        let op = match kind {
+            0 => Op::RippleTrim { clip: target, edge: if out { Edge::Out } else { Edge::In }, delta: t(delta), all_tracks: false, links: true },
+            1 => Op::RippleDelete { clip: target, all_tracks: false, links: true },
+            2 => Op::CloseGap { track: p0.sequences[0].tracks[0].id, at: t(at), all_tracks: false, links: true },
+            // H-02: a linked roll of the target's end cut (a slide when it has no touching neighbour) and a linked slide.
+            3 if next.is_some() => Op::Roll { left: target, right: next.unwrap(), to: t(geom(&p0, target).0 + geom(&p0, target).2 + delta), links: true },
+            3 | 4 => Op::Slide { clip: target, delta: t(delta), links: true },
+            // H-03: a linked speed change that moves the later clips.
+            _ => Op::SetClipSpeed { clip: target, speed: Rational::new(4 + delta.rem_euclid(9), 6).unwrap(), ripple: true, links: true },
+        };
+        let mut p = p0.clone();
+        match apply(&mut p, op) {
+            Ok(inv) => {
+                prop_assert!(p.validate().is_ok());
+                let (before, after) = (link_offsets(&p0), link_offsets(&p));
+                for (l, offs) in &after {
+                    prop_assert_eq!(Some(offs), before.get(l), "link {:?} drifted", l);
+                }
+                prop_assert_eq!(&p.sequences[0].tracks[4], &p0.sequences[0].tracks[4], "the unlinked music moved");
+                let mut back = p.clone();
+                apply_all(&mut back, &inv.0).unwrap();
+                prop_assert_eq!(back, p0);
+            }
+            Err(_) => prop_assert_eq!(p, p0),
+        }
+    }
+}
+
+fn track_of(p: &Project, id: ClipId) -> usize {
+    p.sequences[0]
+        .tracks
+        .iter()
+        .position(|tr| tr.clips.iter().any(|c| c.id == id))
+        .unwrap()
+}
+
+// ---- H-02: a roll or slide against a neighbour with linked sound moves that sound with its picture -----------------------------------
+
+#[test]
+fn a_linked_roll_moves_the_neighbours_sound_with_its_picture() {
+    let (base_p, _, [mute, pic, snd, music]) = audit_timeline();
+    for (to, want) in [(10, 10), (5, 5)] {
+        let op = |links| Op::Roll {
+            left: mute,
+            right: pic,
+            to: t(to),
+            links,
+        };
+        // Without `links` (the old op): the picture's start moves, its sound stays at 8: the desync H-02 found.
+        let mut p = base_p.clone();
+        apply(&mut p, op(false)).unwrap();
+        assert_eq!((geom(&p, pic).0, geom(&p, snd).0), (want, 8));
+        // With `links`: the sound's start (and its source) follows; the unlinked music stays.
+        let p = do_undo(&mut base_p.clone(), op(true));
+        assert_eq!(geom(&p, pic), (want, 30 + want - 8, 20 - want));
+        assert_eq!(geom(&p, snd), geom(&p, pic));
+        assert_eq!(geom(&p, mute), (0, 20, want));
+        assert_eq!(geom(&p, music), (0, 0, 30));
+    }
+    // A touching unlinked clip before the sound gives the room (as in a plain roll); one with a gap that is too small refuses the whole op.
+    let (mut p, mut ids, [mute, pic, snd, _]) = audit_timeline();
+    let v = p.media[0].id;
+    let before_snd = clip(&mut ids, v, 2, 0, 6);
+    let b = before_snd.id;
+    p.sequences[0].tracks[2].clips.insert(0, before_snd);
+    let q = do_undo(
+        &mut p.clone(),
+        Op::Roll {
+            left: mute,
+            right: pic,
+            to: t(6),
+            links: true,
+        },
+    );
+    assert_eq!(
+        (geom(&q, pic).0, geom(&q, snd).0, geom(&q, b)),
+        (6, 6, (2, 0, 4))
+    );
+    p.sequences[0].tracks[2].clips[0].duration = t(5);
+    let before = p.clone();
+    assert!(apply(
+        &mut p,
+        Op::Roll {
+            left: mute,
+            right: pic,
+            to: t(6),
+            links: true
+        }
+    )
+    .is_err());
+    assert_eq!(p, before);
+}
+
+#[test]
+fn a_linked_slide_moves_the_neighbours_sound_with_its_picture() {
+    let (base_p, _, [mute, pic, snd, music]) = audit_timeline();
+    let op = |links| Op::Slide {
+        clip: mute,
+        delta: t(2),
+        links,
+    };
+    let mut p = base_p.clone();
+    apply(&mut p, op(false)).unwrap();
+    assert_eq!((geom(&p, pic).0, geom(&p, snd).0), (10, 8));
+    let p = do_undo(&mut base_p.clone(), op(true));
+    assert_eq!(geom(&p, mute), (2, 20, 8));
+    assert_eq!(geom(&p, pic), (10, 32, 10));
+    assert_eq!(geom(&p, snd), geom(&p, pic));
+    assert_eq!(geom(&p, music), (0, 0, 30));
+    // Sliding the picture that has sound: its sound slides with it in one op, the soundless clip before gives the room.
+    let p = do_undo(
+        &mut base_p.clone(),
+        Op::Slide {
+            clip: pic,
+            delta: t(-3),
+            links: true,
+        },
+    );
+    assert_eq!((geom(&p, pic), geom(&p, snd)), ((5, 30, 12), (5, 30, 12)));
+    assert_eq!(geom(&p, mute), (0, 20, 5));
+    // A picture with sound before the slid clip: its end and its sound's end follow together.
+    let (mut p, mut ids, [mute, pic, snd, _]) = audit_timeline();
+    let v = p.media[0].id;
+    let link = LinkId::new(&mut ids);
+    let (mut p3, mut s3) = (clip(&mut ids, v, 20, 0, 6), clip(&mut ids, v, 20, 0, 6));
+    p3.link = Some(link);
+    s3.link = Some(link);
+    let (p3, s3) = ((p3.id, p3), (s3.id, s3));
+    p.sequences[0].tracks[0].clips.push(p3.1);
+    p.sequences[0].tracks[2].clips.push(s3.1);
+    let p = do_undo(
+        &mut p,
+        Op::Slide {
+            clip: pic,
+            delta: t(1),
+            links: true,
+        },
+    );
+    assert_eq!(geom(&p, mute), (0, 20, 9));
+    assert_eq!((geom(&p, pic).0, geom(&p, snd).0), (9, 9));
+    assert_eq!((geom(&p, p3.0), geom(&p, s3.0)), ((21, 1, 5), (21, 1, 5)));
+}
+
+// ---- H-03: a speed change that moves later clips moves each later picture with its sound ---------------------------------------------
+
+#[test]
+fn a_linked_speed_ripple_moves_later_pictures_with_their_sound() {
+    let (base_p, _, [mute, pic, snd, music]) = audit_timeline();
+    let op = |links| Op::SetClipSpeed {
+        clip: mute,
+        speed: Rational::new(2, 1).unwrap(),
+        ripple: true,
+        links,
+    };
+    let mut p = base_p.clone();
+    apply(&mut p, op(false)).unwrap();
+    assert_eq!((geom(&p, pic).0, geom(&p, snd).0), (4, 8));
+    let p = do_undo(&mut base_p.clone(), op(true));
+    assert_eq!(geom(&p, mute), (0, 20, 4));
+    assert_eq!((geom(&p, pic).0, geom(&p, snd).0), (4, 4));
+    assert_eq!(geom(&p, music), (0, 0, 30));
+    // The picture with sound: ONE linked op changes both (same speed, same length), slower = longer.
+    let p = do_undo(
+        &mut base_p.clone(),
+        Op::SetClipSpeed {
+            clip: pic,
+            speed: Rational::new(1, 2).unwrap(),
+            ripple: true,
+            links: true,
+        },
+    );
+    assert_eq!((geom(&p, pic), geom(&p, snd)), ((8, 30, 24), (8, 30, 24)));
+    let sp = |id| {
+        all_clips(&p)
+            .into_iter()
+            .find(|c| c.id == id)
+            .unwrap()
+            .speed
+    };
+    assert_eq!(sp(snd), Rational::new(1, 2).unwrap());
+    assert_eq!(geom(&p, music), (0, 0, 30));
 }

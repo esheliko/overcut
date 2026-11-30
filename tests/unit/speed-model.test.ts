@@ -34,12 +34,10 @@ test("the target is one clip with its linked partners; a still is flagged; mixed
   assert.equal(speedTarget(project, new Set(["nope"])), null);
 });
 
-test("one set_clip_speed per clip of the group", () => {
+test("ONE linked set_clip_speed for the group: the engine changes the partners and ripples link-aware (H-03)", () => {
   const t = speedTarget(project, new Set(["a"]))!;
-  assert.deepEqual(speedOps(t.group, { num: 2, den: 1 }, true), [
-    { op: "set_clip_speed", clip: "a", speed: { num: 2, den: 1 }, ripple: true },
-    { op: "set_clip_speed", clip: "b", speed: { num: 2, den: 1 }, ripple: true },
-  ]);
+  assert.deepEqual(speedOps(t.group, { num: 2, den: 1 }, true), [{ op: "set_clip_speed", clip: "a", speed: { num: 2, den: 1 }, ripple: true, links: true }]);
+  assert.deepEqual(speedOps(t.group, { num: 1, den: 2 }, false), [{ op: "set_clip_speed", clip: "a", speed: { num: 1, den: 2 }, ripple: false, links: true }]);
 });
 
 test("clipSpan reads the clip's current span (after a speed change the end moves)", () => {

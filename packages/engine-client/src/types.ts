@@ -286,8 +286,10 @@ export type Op =
    * Set a clip's playback speed, 1/4..4 (anything else is refused, `BadSpeed`). The clip keeps its start and source window, so its length becomes
    * `source length / speed`, rounded down to the whole ticks that speed reads exactly (under a millisecond lost). Without `ripple` the clip must
    * still fit its neighbours (`Overlap`); with it the later clips of the same track shift by the change. One undo step.
+   * `links` (H-03): the clip's linked partners on unlocked tracks get the same speed, and the ripple moves every later clip with its linked
+   * partners (as `ripple_trim` with `links`), so a soundless clip's speed change never pulls the next picture off its sound.
    */
-  | { op: "set_clip_speed"; clip: ClipId; speed: Rational; ripple?: boolean }
+  | { op: "set_clip_speed"; clip: ClipId; speed: Rational; ripple?: boolean; links?: boolean }
   | { op: "set_media"; media: MediaId; uri: string; hash: string | null }
   | { op: "set_media_tags"; media: MediaId; tags: string[] }
   | { op: "add_media"; media: MediaRef }
@@ -308,18 +310,23 @@ export type Op =
    * Ripple trim (TL-04): move one edge of the clip by `delta` ticks (positive = later) and shift everything that starts at/after its old end by the
    * length change. `in` keeps the start and moves `source_in`. `all_tracks`: also shift the other UNLOCKED tracks (sync); locked tracks never move.
    * An edit that would overlap anything, run past the media or empty the clip is refused whole.
+   * `links` (H-01): the clip's linked partners on unlocked tracks get the same trim, and every clip that shifts takes its linked partners
+   * along, so a linked picture and sound never drift apart. Absent = the old behaviour (links not read).
    */
-  | { op: "ripple_trim"; clip: ClipId; edge: "in" | "out"; delta: Time; all_tracks?: boolean }
-  /** Delete the clip and pull everything after it earlier by its length (`all_tracks` as in `ripple_trim`). */
-  | { op: "ripple_delete"; clip: ClipId; all_tracks?: boolean }
+  | { op: "ripple_trim"; clip: ClipId; edge: "in" | "out"; delta: Time; all_tracks?: boolean; links?: boolean }
+  /** Delete the clip and pull everything after it earlier by its length (`all_tracks`, `links` as in `ripple_trim`: with `links` its partners go too). */
+  | { op: "ripple_delete"; clip: ClipId; all_tracks?: boolean; links?: boolean }
   /** Close the empty gap on `track` that contains `at` (also the gap before the first clip). Refused (`NotInGap`) when `at` is on a clip or after the last one. */
-  | { op: "close_gap"; track: TrackId; at: Time; all_tracks?: boolean }
-  /** Roll: move the cut between two touching clips of a track (`left` ends where `right` starts) to `to`. Refused (`NotAdjacent`) otherwise. */
-  | { op: "roll"; left: ClipId; right: ClipId; to: Time }
+  | { op: "close_gap"; track: TrackId; at: Time; all_tracks?: boolean; links?: boolean }
+  /** Roll: move the cut between two touching clips of a track (`left` ends where `right` starts) to `to`. Refused (`NotAdjacent`) otherwise.
+   *  `links` (H-02): every clip whose start (or end) moves takes its linked partners' start (or end) along, and a clip touching such a partner
+   *  gives or takes the difference, so no picture leaves its sound. Absent = the old behaviour. */
+  | { op: "roll"; left: ClipId; right: ClipId; to: Time; links?: boolean }
   /** Slip: shift the clip's source window by `delta` SOURCE ticks; position and length stay. */
   | { op: "slip"; clip: ClipId; delta: Time }
-  /** Slide: move the clip by `delta` ticks; neighbours that touch it give/take the difference at their adjacent edge. */
-  | { op: "slide"; clip: ClipId; delta: Time };
+  /** Slide: move the clip by `delta` ticks; neighbours that touch it give/take the difference at their adjacent edge.
+   *  `links` (H-02): its linked partners slide with it and the neighbours' partners follow their edges (as in `roll`). */
+  | { op: "slide"; clip: ClipId; delta: Time; links?: boolean };
 
 /**
  * A track patch (`set_track_props`): leave a field out to keep it. `height` / `colour`: a value sets it, `null` resets to the default.

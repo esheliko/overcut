@@ -37,6 +37,7 @@ M0 Foundations ──► M1 First cut ──► M2 Real editing ──► M3 Sou
 - PM-04/05, PV-02, TL-22, EX-03/05, PM-09, XT-06b (local part), speed freeze/reverse/loop, keyframe graph editor; **moved from M2 by the lead on 2026-11-27**: TL-05 group/ungroup + Batch, AU-03 detach/attach, TL-20 replace/extend/overwrite/insert, M2-049 stylus/palm rejection, PV-06 dedicated work (edit-during-play already works through the normal op path); background image fill (TL-19 remainder); plan items M2-020 (ADR 0016 done), M2-021..023, M2-027/028, M2-031..034, M2-050, M2-052/053.
 - **Carried in (field validation, not done in M2)**: Mac and iPhone 14 device numbers, the 5-person activation test (owner cannot arrange them now; the automated proxy `tests/smoke/activation.spec.ts` passes in CI). The Windows laptop and Galaxy S24 numbers of 2026-11-27 show export 0.58x on the laptop and playback 11.2 fps plus an export crash on the S24 (M2-STATUS section 4; fixes in progress, owner re-runs; issue #88). E3 and E4 live here.
 - **Exit**: a 30 min 4K project edits smoothly with proxies on the reference laptop; A/V sync drift < 1 frame over 2 h; a killed export resumes; formats outside the support matrix get a clear message.
+- **Kickoff (owner, 2026-11-30)**: exit in testable words, tiers and device runs are in [m2.1/LEDGER.md](m2.1/LEDGER.md). M2-049 stylus/palm rejection **moved to M5**; the XT-06b remote endpoint (ADR 0019) **moved to M3 or later** (M2.1 builds local-only crash reports). Lands on `main` in small PRs.
 
 ## M3 Sound and words (~8 weeks) **Public beta**
 **Goal**: audio and text at CapCut level, including auto captions.
@@ -52,7 +53,7 @@ M0 Foundations ──► M1 First cut ──► M2 Real editing ──► M3 Sou
 
 ## M5 Mobile (~8 weeks, in parallel with M3/M4 once M2 lands) **Mobile beta**
 **Goal**: the same editor as an app on iOS and Android with phone-grade UX.
-- Tauri mobile targets initialised; store builds; XT-07; UX-02/12 polished; phone layouts for every M1-M4 flow; share sheet; background export rules; memory management on 3-4 GB devices.
+- Tauri mobile targets initialised; store builds; XT-07; UX-02/12 polished; phone layouts for every M1-M4 flow; share sheet; background export rules; memory management on 3-4 GB devices. Stylus and palm rejection (M2-049, moved from M2.1 by the owner 2026-11-30).
 - **Exit**: all M1-M4 smoke flows pass on the device lab (2 iOS, 3 Android incl. one low-end); 1080p30 export of a 5 min project completes in <= 5 min on the low-end Android reference; install size < 80 MB (models excluded).
 
 ## M6 Smart (~10 weeks)

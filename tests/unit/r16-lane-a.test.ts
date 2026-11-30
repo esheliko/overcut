@@ -135,7 +135,7 @@ function lifted(): Project {
   return p;
 }
 
-test("lifting a V1 clip to V2 closes its hole on V1 and moves its sound along, closing that hole too (DESK-5)", () => {
+test("lifting a V1 clip to V2 closes its hole on V1 and moves its sound along; the later sounds follow their pictures into that hole (DESK-5, H-01)", () => {
   const p = lifted();
   const sc = buildScene(p);
   const sel = [...Array(sc.clipCount).keys()].filter((i) => sc.id[i] === id("b") || sc.id[i] === id("sb"));
@@ -144,8 +144,8 @@ test("lifting a V1 clip to V2 closes its hole on V1 and moves its sound along, c
   const plan = lanePlan(sc, sel, flagsOf(sc, sel), mv, 0, true)!;
   const ops = [...laneOps(sc, sel, mv, plan.delta, plan), ...liftCloseOps(sc, sel, plan.to)];
   const gaps = ops.filter((o) => o.op === "close_gap");
-  assert.equal(gaps.length, 2, "one on V1, one on the audio lane the sound left");
-  assert.ok(gaps.some((g) => g.op === "close_gap" && g.track === p.sequences[0]!.tracks[0]!.id && g.at === sec(6)));
+  // ONE linked close on V1: c moves into b's place and takes its sound sc along, which fills the hole sb left on A1 (a second close there would move sc twice).
+  assert.deepEqual(gaps, [{ op: "close_gap", track: p.sequences[0]!.tracks[0]!.id, at: sec(6), links: true }]);
   // the sound left A1 for another lane: a new audio track is made
   assert.ok(ops.some((o) => o.op === "add_track" && o.track.kind === "audio"));
   // without the magnetic main track nothing is closed
