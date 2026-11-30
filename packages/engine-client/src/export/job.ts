@@ -1,6 +1,8 @@
 import type { Project } from "../model.generated";
 import { planExport } from "./plan";
 import type { ExportStorage } from "./storage";
+import type { JobStore } from "./job-store";
+import type { Project as StoredProject } from "../model.generated";
 import { ExportError, type ExportFailureDetail, type ExportApi, type ExportJob, type ExportProgress, type ExportResult, type FromWorker, type ToWorker } from "./types";
 
 /** The slice of `Worker` the host uses; `spawn` returns a real one in the browser and a loopback in tests. */
@@ -22,6 +24,8 @@ export interface ExportHost {
   stallMs?: number;
   /** How long to wait after a worker's `error` event for the worker's own, more detailed, report (default 150 ms). */
   crashGraceMs?: number;
+  /** Persisted jobs (ADR 0018): with a store, exports survive a reload and `resumable` / `resume` work. */
+  jobs?: JobStore;
 }
 
 /** Highest `ExportSettings.safeLevel` the host tries after failures (see `presets.ts`). */
@@ -40,11 +44,41 @@ const retryable = (e: ExportError): boolean => e.code === "encode_failed";
  * reported with every attempt's stage, error and encoder config in `ExportError.detail`.
  */
 export function createExportApi(host: ExportHost): ExportApi {
-  return {
-    async start(settings) {
+  const outputs = (jobId: string): string[] => ["mp4", "webm"].map((ext) => `overcut-exports/${jobId}.${ext}`);
+  const api: ExportApi = {
+    async start(settings, opts) {
       const project = await host.project();
       planExport(project, settings); // fail fast, on this thread, before a worker exists
-      const id = newId();
+      return run(project, settings, newId(), false, opts?.label);
+    },
+    async resumable() {
+      const list = (await host.jobs?.list().catch(() => [])) ?? [];
+      return list.map((r) => ({ id: r.id, label: r.label, createdAt: r.createdAt, safeFrames: r.state === "done" ? r.totalFrames : r.safeFrames, totalFrames: r.totalFrames, done: r.state === "done", media: Object.keys(r.sources) }));
+    },
+    async resume(recordId, sources) {
+      const jobs = host.jobs;
+      const rec = await jobs?.readRecord(recordId);
+      const json = rec && (await jobs?.readProject(recordId));
+      if (!jobs || !rec || !json) throw new ExportError("invalid_settings", "This export can no longer be resumed.");
+      if (rec.state === "done" && rec.output) {
+        const o = rec.output;
+        const result: ExportResult = { mime: o.mime, fileName: o.fileName, fileBytes: o.fileBytes, stats: o.stats as ExportResult["stats"], warnings: o.warnings, file: () => host.storage.open(o.path), remove: async () => { await host.storage.remove(o.path); await jobs.remove(recordId); } };
+        return { id: recordId, result: Promise.resolve(result), onProgress: () => () => undefined, cancel: () => undefined };
+      }
+      const project = JSON.parse(json) as StoredProject;
+      const settings = { ...rec.settings, sources };
+      planExport(project, settings);
+      return run(project, settings, recordId.replace(/-l\d$/, ""), true, rec.label);
+    },
+    async discard(recordId) {
+      for (const p of outputs(recordId)) await host.storage.remove(p).catch(() => undefined);
+      await host.jobs?.remove(recordId);
+    },
+  };
+  return api;
+
+  function run(project: StoredProject, settings: Parameters<ExportApi["start"]>[0], id: string, resuming: boolean, label: string | undefined): ExportJob {
+    {
       const listeners = new Set<(p: ExportProgress) => void>();
       let cancelled = false;
       let settled = false;
@@ -52,7 +86,8 @@ export function createExportApi(host: ExportHost): ExportApi {
       let worker: WorkerLike | undefined;
       let currentJobId = id;
       const removePartial = (jobId: string): void => {
-        for (const ext of ["mp4", "webm"]) void host.storage.remove(`overcut-exports/${jobId}.${ext}`).catch(() => undefined);
+        for (const p of outputs(jobId)) void host.storage.remove(p).catch(() => undefined);
+        void host.jobs?.remove(jobId).catch(() => undefined);
       };
       let resolve!: (r: ExportResult) => void;
       let reject!: (e: ExportError) => void;
@@ -128,7 +163,10 @@ export function createExportApi(host: ExportHost): ExportApi {
               stats: { ...data.stats, safeLevel: level, failedAttempts: attempts.length ? [...attempts] : undefined },
               warnings: level > 0 ? [...data.warnings, "This device's video encoder rejected the best settings, so the file uses compatibility settings (a little larger or slower)."] : data.warnings,
               file: () => host.storage.open(data.path),
-              remove: () => host.storage.remove(data.path),
+              remove: async () => {
+                await host.storage.remove(data.path);
+                await host.jobs?.remove(jobId).catch(() => undefined);
+              },
             });
           } else if (data.type === "error") {
             fail(new ExportError(data.code, data.message, data.detail));
@@ -145,7 +183,7 @@ export function createExportApi(host: ExportHost): ExportApi {
         };
         stopAttempt = finishAttempt;
         arm();
-        w.postMessage({ type: "start", jobId, project, settings: level ? { ...settings, safeLevel: level } : settings });
+        w.postMessage({ type: "start", jobId, project, settings: level ? { ...settings, safeLevel: level } : settings, resume: resuming && level === (settings.safeLevel ?? 0), label });
       };
       attempt(settings.safeLevel ?? 0);
 
@@ -170,11 +208,14 @@ export function createExportApi(host: ExportHost): ExportApi {
         },
       };
       return job;
-    },
-  };
+    }
+  }
 }
 
 /** `Engine.export` where native encoding does not exist yet (Tauri until M1-015): starting always rejects with the typed `not_yet`. */
 export const exportNotYet: ExportApi = {
+  resumable: async () => [],
+  resume: () => Promise.reject(new ExportError("not_yet", "Exporting is not available here yet.")),
+  discard: async () => undefined,
   start: () => Promise.reject(new ExportError("not_yet", "Exporting in the desktop and mobile apps is not available yet. Use the web app, or wait for the native encoder.")),
 };

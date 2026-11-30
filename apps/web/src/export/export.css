@@ -49,3 +49,9 @@
 .export-done-footer .export-actions { flex-wrap: nowrap; }
 .export-done-footer .export-actions > * { flex: 1 1 0; min-inline-size: 0; padding-inline: var(--space-3); }
 .ex-alert p strong, .ex-alert p span { display: block; } .ex-alert p span { color: var(--muted); font-size: var(--text-sm); }
+/* Resume an interrupted export (ADR 0018): the card above the settings. */
+.ex-resume { display: grid; gap: 6px; }
+.ex-resume p { margin: 0; }
+.ex-resume-name { color: var(--fg-muted, inherit); font-weight: 400; }
+.ex-resume-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 4px; }
+.ex-resume-actions > button { min-block-size: 44px; }

@@ -3,5 +3,7 @@ import { reportWorkerNetwork } from "../net-report";
 reportWorkerNetwork();
 import { openWasmEvaluator, openWasmRenderer } from "../wasm";
 import { serveExportWorker, type WorkerScope } from "./worker";
+import { opfsStorage } from "./storage";
+import { opfsJobStore } from "./job-store";
 
-serveExportWorker(self as unknown as WorkerScope, openWasmEvaluator, (canvas) => openWasmRenderer(canvas));
+serveExportWorker(self as unknown as WorkerScope, openWasmEvaluator, (canvas) => openWasmRenderer(canvas), opfsStorage, opfsJobStore);

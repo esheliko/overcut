@@ -85,12 +85,20 @@ export const opfsStorage: ExportStorage = {
   },
 };
 
-/** Deletes every file under `overcut-exports/` (call at app start: nothing is exporting yet). */
+/**
+ * Deletes what a crashed session left under `overcut-exports/` (call at app start, before anything exports), except stored jobs (ADR 0018) and their
+ * output files: those are offered as "Resume export" until the person resumes or discards them (`ExportApi.discard`).
+ */
 export async function cleanupStaleExports(): Promise<void> {
   try {
     const root = await navigator.storage.getDirectory();
     const dir = await root.getDirectoryHandle(DIR);
-    for await (const name of (dir as unknown as { keys(): AsyncIterable<string> }).keys()) await dir.removeEntry(name).catch(() => undefined);
+    const { opfsJobStore } = await import("./job-store");
+    const keep = new Set((await opfsJobStore.list()).map((r) => r.id));
+    for await (const name of (dir as unknown as { keys(): AsyncIterable<string> }).keys()) {
+      if (name === "jobs" || keep.has(name.replace(/\.(mp4|webm)$/, ""))) continue;
+      await dir.removeEntry(name).catch(() => undefined);
+    }
   } catch {
     /* no directory yet, or no OPFS: nothing to clean */
   }

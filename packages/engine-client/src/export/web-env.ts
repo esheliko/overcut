@@ -9,7 +9,10 @@ import { outputFrameTimes, type ExportEnv } from "./pipeline";
 import { planExport, type ExportPlan } from "./plan";
 import { describeAudioConfig, describeVideoConfig, resolvePreset, webCodecsProbe, type CodecProbe, type ResolvedPreset } from "./presets";
 import type { ExportStorage } from "./storage";
-import { createWebOutput } from "./web-output";
+import { createWebOutput, type WebOutput } from "./web-output";
+import { createSegmentedOutput, type Journal } from "./segmented-output";
+import type { JobStore } from "./job-store";
+import { newRecord, resumeProblem } from "./resume";
 import { ExportError, type ExportSettings } from "./types";
 
 /**
@@ -36,6 +39,12 @@ export interface WebEnvInput {
   probe?: CodecProbe;
   /** Called as each step of the start-up begins (`ExportFailureDetail.stage`), so a crash can say where it happened. */
   onStage?(stage: string, info?: { video?: string; audio?: string }): void;
+  /** Persisted jobs (ADR 0018): with a store the export is resumable (segments, chunk logs, a record); without one it streams straight into the muxer. */
+  jobs?: JobStore;
+  /** Continue the stored job `jobId` from its last safe segment (it starts over, with a warning, when the record no longer fits). */
+  resume?: boolean;
+  /** A name for the job in the resume prompt. */
+  label?: string;
 }
 
 export interface WebEnv {
@@ -50,6 +59,10 @@ export interface WebEnv {
   capture(): "readback" | "canvas";
   /** Releases decoders; call once the job is over, success or not. */
   dispose(): void;
+  /** Set for a resumable job: its persisted state. */
+  journal?: Journal;
+  /** Why a resume had to start over (shown as a warning), if it did. */
+  restarted?: string;
 }
 
 /** Media a plan uses, opened up front. */
@@ -133,10 +146,31 @@ export async function createWebEnv(input: WebEnvInput): Promise<WebEnv> {
   stage("file");
   const file = await input.storage.create(fileName);
   stage("encoders");
-  let output;
+  let output: WebOutput;
+  let journal: Journal | undefined;
+  let restarted: string | undefined;
   try {
-    output = await createWebOutput(plan, preset, file, signal, settings.creationTime);
+    if (input.jobs) {
+      const codecs = `${preset.video.codec} + ${preset.audio.codec}`;
+      const jobs = input.jobs;
+      let record = input.resume ? await jobs.readRecord(input.jobId) : null;
+      if (record) {
+        restarted = resumeProblem(record, project, plan, codecs, settings.sources) ?? undefined;
+        if (restarted) record = { ...newRecord(input.jobId, project, { ...settings, creationTime: record.settings.creationTime }, plan, codecs, Date.now(), input.label), seq: record.seq };
+      } else {
+        record = newRecord(input.jobId, project, settings, plan, codecs, Date.now(), input.label);
+        await jobs.writeProject(input.jobId, JSON.stringify(project));
+      }
+      const [video, audio] = await Promise.all([jobs.openLog(input.jobId, "video"), jobs.openLog(input.jobId, "audio")]);
+      video.truncate(record.videoBytes); // a segment the killed tab did not finish
+      audio.truncate(0); // the sound is redone whole
+      record = await jobs.writeRecord(record);
+      journal = { store: jobs, record, video, audio };
+      output = await createSegmentedOutput(plan, preset, file, signal, journal);
+    } else output = await createWebOutput(plan, preset, file, signal, settings.creationTime);
   } catch (e) {
+    journal?.video.close();
+    journal?.audio.close();
     await file.abort();
     closeAll();
     throw e instanceof ExportError ? e : new ExportError("encode_failed", `Could not start encoding: ${e instanceof Error ? e.message : String(e)}`);
@@ -188,6 +222,7 @@ export async function createWebEnv(input: WebEnvInput): Promise<WebEnv> {
     now: () => performance.now(),
     peakQueue: () => output.peakQueue(),
     timing: () => ({ decode: spent.decode, composite: spent.composite }),
+    segments: journal ? { from: journal.record.safeFrames, size: journal.record.segmentFrames } : undefined,
   };
-  return { env, plan, preset, fileName, path: file.path, mime: () => mime, capture: () => capture, dispose: closeAll };
+  return { env, plan, preset, fileName, path: file.path, mime: () => mime, capture: () => capture, dispose: () => { journal?.video.close(); journal?.audio.close(); closeAll(); }, journal, restarted };
 }

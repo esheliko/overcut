@@ -21,7 +21,7 @@ Format: Context, Decision, Consequences, Status (`proposed` -> `accepted` -> may
 | [0015](0015-keyframes.md) | Keyframes and animatable properties (spike S9, M2-001) | **accepted** (bars met: wasm = native over 1M samples, ~100 ns per bezier eval) |
 | [0016](0016-proxies.md) | Proxies: codec, resolution, storage, resume (S10, M2-020) | accepted 2026-11-30 (M2.1 T1-01, measured in the app; device bars are calibrated estimates until a device run) |
 | 0017 | A/V drift measurement and VFR policy (S11, M2-021) | proposed (engineering) |
-| 0018 | Export queue and resume (S12, M2-022) | proposed (engineering) |
+| [0018](0018-export-queue.md) | Export queue and resume (S12, M2-022) | **accepted** (web; bar met: reload mid-export -> resumed file byte-identical to an uninterrupted one; desktop not resumable yet) |
 | 0019 | Optional crash-report endpoint (XT-06b, M2-053) | **deferred to M3 or later** (owner 2026-11-30: M2.1 ships local-only crash reports, no server) |
 | [0020](0020-op-patches.md) | Edits report what they changed (op patches, M2 UX P-4) | **accepted** (engineering; additive, no ABI bump; bars met in UX round 10) |
 | [0021](0021-media-copies.md) | Keeping copies of imported media on the device (UX r16 F) | **accepted** (owner approved: within a 2 GB / half-quota budget, with a way to free space) |

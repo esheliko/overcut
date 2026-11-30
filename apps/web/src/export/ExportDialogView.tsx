@@ -90,15 +90,22 @@ export interface DialogProps {
   onBack(): void;
   onClose(): void;
   onTuck(): void;
+  /** An export a reload or a closed tab interrupted (ADR 0018): offered above the settings. */
+  resume?: ResumeOffer | null;
 }
 
-export function Dialog({ src, gaps, offline, onShowGap, state, locale, onStart, onCancel, onBack, onClose, onTuck }: DialogProps) {
+export interface ResumeOffer { done: boolean; percent: number; label?: string; onResume(): void; onDiscard(): void }
+
+export function Dialog({ src, gaps, offline, onShowGap, state, locale, onStart, onCancel, onBack, onClose, onTuck, resume }: DialogProps) {
   const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
   const head = useRef<HTMLHeadingElement>(null);
   const running = state.phase === "running";
   const [shot] = useState<string | null>(snapshotPreview);
   const lastSettings = useRef<ReturnType<typeof buildSettings> | null>(null);
+  // While one export runs, "Export another" shows the settings again; pressing Export there queues the new one.
+  const [another, setAnother] = useState(false);
+  useEffect(() => { if (!running) setAnother(false); }, [running]);
   useReturnFocus();
 
   useEffect(() => {
@@ -108,19 +115,20 @@ export function Dialog({ src, gaps, offline, onShowGap, state, locale, onStart, 
     return () => { d?.close(); back(); };
   }, []);
   // A new view (progress, done, error, back to settings) starts at its heading, so a screen reader reads where it is.
-  useEffect(() => { head.current?.focus({ preventScroll: true }); }, [state.phase]);
+  useEffect(() => { head.current?.focus({ preventScroll: true }); }, [state.phase, another]);
 
   // Esc and the close button: while exporting they tuck the dialog away (the export goes on); otherwise they close it.
   const dismiss = () => (running ? onTuck() : onClose());
   useBackClose(true, dismiss); // Back / swipe-back is the phone's close: a running export goes to the background, as with the X
-  const start = (s: ReturnType<typeof buildSettings>) => { lastSettings.current = s; onStart(s); };
+  const start = (s: ReturnType<typeof buildSettings>) => { lastSettings.current = s; setAnother(false); onStart(s); };
 
   let body: ReactNode;
   let title = t("export.title");
-  if (state.phase === "running") { title = t("export.running.title"); body = <Progress state={state} src={src} shot={shot} onCancel={onCancel} onTuck={onTuck} />; }
+  if (state.phase === "running" && another) body = <Setup src={src} shot={shot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onStart={start} />;
+  else if (state.phase === "running") { title = t("export.running.title"); body = <Progress state={state} src={src} shot={shot} onCancel={onCancel} onTuck={onTuck} onAnother={() => setAnother(true)} />; }
   else if (state.phase === "done") { title = t("export.done.title"); body = <Done state={state} src={src} shot={shot} locale={locale} onClose={onClose} onAgain={onBack} />; }
   else if (state.phase === "failed") { title = t("export.failed.title"); body = <Failed error={state.error} onRetry={() => lastSettings.current && start(lastSettings.current)} onBack={onBack} />; }
-  else body = <Setup src={src} shot={shot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onStart={start} />;
+  else body = <>{resume && <ResumeCard offer={resume} />}<Setup src={src} shot={shot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onStart={start} /></>;
 
   return (
     <dialog ref={ref} className="export-dialog" aria-labelledby="export-title" data-testid="export-dialog" data-phase={state.phase} onCancel={(e) => { e.preventDefault(); dismiss(); }}>
@@ -130,6 +138,22 @@ export function Dialog({ src, gaps, offline, onShowGap, state, locale, onStart, 
       </header>
       <div className="export-body">{body}</div>
     </dialog>
+  );
+}
+
+/** "Your last export stopped at 37%": continue it from where it was saved, or throw it away (ADR 0018). */
+function ResumeCard({ offer }: { offer: ResumeOffer }) {
+  const { t } = useI18n();
+  return (
+    <div className="ex-alert ex-resume" role="status" data-testid="export-resume">
+      <p><strong>{t(offer.done ? "export.resume.doneTitle" : "export.resume.title", { percent: offer.percent })}</strong></p>
+      {offer.label ? <p className="ex-resume-name">{offer.label}</p> : null}
+      <p className="export-fine">{t(offer.done ? "export.resume.doneText" : "export.resume.text")}</p>
+      <div className="ex-resume-actions">
+        <button className="primary" onClick={offer.onResume} data-testid="export-resume-go">{t(offer.done ? "export.resume.open" : "export.resume.go")}</button>
+        <button className="export-secondary" onClick={offer.onDiscard} data-testid="export-resume-discard">{t("export.resume.discard")}</button>
+      </div>
+    </div>
   );
 }
 
@@ -281,7 +305,7 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onStart }: { src: 
 
       {format && choice.capBytes !== undefined && <p className="export-note" data-testid="export-cap-note">{t("export.cap.aims", { cap: formatBytes(choice.capBytes, locale) })}</p>}
       {format && presetWarnings(preset, choice, src, format, locale).map((w) => <p key={w.key} className="export-note" role="status" data-testid={w.key === "export.warn.cap" ? "export-cap-warning" : "export-duration-warning"}>{t(w.key, w.values)}</p>)}
-      {format?.warnings.map((w) => <p key={w} className="export-note" data-testid="export-format-warning">{t("export.warn.limited")}</p>)}
+      {format && format.container === "mp4" && format.audioCodec === "opus" && <p className="export-note" data-testid="export-format-warning">{t("export.warn.limited")}</p>}
       {format && formatNote(format, fmts?.options ?? []) && <p className="export-note" data-testid="export-format-note">{t(formatNote(format, fmts?.options ?? [])!)}</p>}
       <div className="export-footer">
         {offline.clips > 0 && <p className="ex-why" id="export-why" data-testid="export-why">{t("export.offline.why", { count: offline.clips })}</p>}
@@ -311,7 +335,7 @@ function useKeepAwake(): boolean {
 }
 
 // ---- 2. progress ----
-function Progress({ state, src, shot, onCancel, onTuck }: { state: Extract<ExportState, { phase: "running" }>; src: Source; shot: string | null; onCancel(): void; onTuck(): void }) {
+function Progress({ state, src, shot, onCancel, onTuck, onAnother }: { state: Extract<ExportState, { phase: "running" }>; src: Source; shot: string | null; onCancel(): void; onTuck(): void; onAnother(): void }) {
   const { t, locale } = useI18n();
   const p = state.progress;
   const fraction = p?.fraction ?? 0;
@@ -336,6 +360,7 @@ function Progress({ state, src, shot, onCancel, onTuck }: { state: Extract<Expor
       <p className="export-note ex-awake" data-testid="export-awake" role={away ? "alert" : undefined}>{t(away ? "export.awake.paused" : "export.awake")}</p>
       <div className="export-actions">
         <button className="export-secondary" onClick={onTuck} data-testid="export-minimize">{t("export.keepEditing")}</button>
+        <button className="export-secondary" onClick={onAnother} data-testid="export-another">{t("export.another")}</button>
         <button className="export-secondary export-danger" onClick={onCancel} data-testid="export-cancel">{t("export.cancel")}</button>
       </div>
     </>
@@ -474,7 +499,10 @@ function Done({ state, src, shot, locale, onClose, onAgain }: { state: Extract<E
         <div><dt>{t("export.fact.length")}</dt><dd>{formatClock(result.stats.durationSeconds || src.seconds)}</dd></div>
         <div><dt>{t("export.fact.format")}</dt><dd>{kind}</dd></div>
       </dl>
-      {result.warnings.length > 0 && <p className="export-note">{t("export.warn.limited")}</p>}
+      {/* Only what is true of this file: Opus sound inside an MP4 (no AAC encoder here), compatibility settings after an encoder failure, a resume that had to start over. */}
+      {result.mime.startsWith("video/mp4") && /opus/i.test(`${result.stats.codecs} ${result.mime}`) && <p className="export-note" data-testid="export-done-limited">{t("export.warn.limited")}</p>}
+      {(result.stats.safeLevel ?? 0) > 0 && <p className="export-note">{t("export.warn.compat")}</p>}
+      {result.warnings.some((w) => w.startsWith("The saved export could not be continued")) && <p className="export-note">{t("export.warn.restarted")}</p>}
       {failed && <p className="export-error" role="alert" data-testid="export-save-error">{t("export.err.save")}</p>}
       {note && <p className="export-note" role="status" data-testid="export-note">{note}</p>}
       <div className="export-footer export-done-footer">

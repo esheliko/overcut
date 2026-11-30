@@ -12,6 +12,8 @@ export interface VideoPort<F extends { close(): void }> {
   /** Resolves when the encoder and muxer can take more (encode queue small, muxer writes caught up). Rejects on an encoder error. */
   ready(): Promise<void>;
   flush(): Promise<void>;
+  /** Segmented exports (ADR 0018): frames `[0, framesDone)` are all encoded; flush them to storage and start the next segment with a fresh encoder. */
+  segmentEnd?(framesDone: number): Promise<void>;
 }
 
 export interface AudioPort {
@@ -39,6 +41,11 @@ export interface ExportEnv<F extends { close(): void }> {
   now(): number;
   /** Most frames that were waiting in the video encoder at any moment. */
   peakQueue(): number;
+  /**
+   * A resumable export (ADR 0018): the picture is encoded in segments of `size` frames (each starts with a keyframe and ends with `video.segmentEnd`),
+   * starting at frame `from` (a segment boundary; > 0 when resuming), and the sound is encoded in one pass after the picture.
+   */
+  segments?: { from: number; size: number };
   /** Optional finer split of `render` (decode vs composite) in ms since the start, for the stats. */
   timing?(): Record<string, number>;
 }
@@ -82,6 +89,9 @@ export async function runExport<F extends { close(): void }>(env: ExportEnv<F>, 
     if (signal.aborted) throw new ExportError("cancelled", "The export was cancelled.");
   };
 
+  const seg = env.segments;
+  const from = seg?.from ?? 0;
+  if (from > 0) history[0] = [t0, from];
   const timing: Record<string, number> = { evaluate: 0, render: 0, encode: 0, audio: 0, wait: 0 };
   const lap = (key: string, since: number): number => {
     const t = env.now();
@@ -106,7 +116,7 @@ export async function runExport<F extends { close(): void }>(env: ExportEnv<F>, 
   };
 
   try {
-    for (let i = 0; i < plan.totalFrames; i++) {
+    for (let i = from; i < plan.totalFrames; i++) {
       checkCancelled();
       let t = env.now();
       const desc = await env.evaluate(frameTicks(plan.startFrame + i, plan.fpsNum, plan.fpsDen), 0);
@@ -114,11 +124,18 @@ export async function runExport<F extends { close(): void }>(env: ExportEnv<F>, 
       const frame = await env.render(desc, i);
       t = lap("render", t);
       try {
-        env.video.encode(frame, i % plan.keyframeEvery === 0);
+        env.video.encode(frame, i % plan.keyframeEvery === 0 || (seg !== undefined && i % seg.size === 0));
       } finally {
         frame.close();
       }
       t = lap("encode", t);
+      if (seg) {
+        await env.video.ready();
+        lap("wait", t);
+        if (i + 1 === plan.totalFrames || (i + 1) % seg.size === 0) await env.video.segmentEnd?.(i + 1);
+        emit(i + 1, "encoding", i === plan.totalFrames - 1);
+        continue;
+      }
       const target = i === plan.totalFrames - 1 ? plan.totalSamples : Number((BigInt(i + 1) * BigInt(plan.sampleRate) * BigInt(plan.fpsDen) * 2n + BigInt(plan.fpsNum)) / (BigInt(plan.fpsNum) * 2n));
       await feedAudio(target);
       t = lap("audio", t);
@@ -128,7 +145,17 @@ export async function runExport<F extends { close(): void }>(env: ExportEnv<F>, 
     }
     checkCancelled();
     emit(plan.totalFrames, "finalizing", true);
-    await Promise.all([env.video.flush(), env.audio.flush()]);
+    if (seg) {
+      // The sound, in one pass after the picture: cheap next to video, and redone whole when a tab died during it.
+      const t = env.now();
+      while (audioDone < plan.totalSamples) {
+        checkCancelled();
+        await feedAudio(audioDone + AUDIO_BLOCK * 8);
+        await env.audio.ready();
+      }
+      lap("audio", t);
+      await env.audio.flush();
+    } else await Promise.all([env.video.flush(), env.audio.flush()]);
     checkCancelled();
     const { fileBytes } = await env.finish();
     const split = Object.fromEntries(Object.entries({ ...timing, ...env.timing?.() }).map(([k, v]) => [k, Math.round(v)]));
