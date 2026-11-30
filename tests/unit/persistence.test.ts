@@ -69,7 +69,7 @@ function fakeEngine() {
     capabilities: async () => { throw new Error("not used"); },
     editing,
     media: { open: async () => { throw new Error("not used"); } },
-    export: { start: async () => { throw new Error("not used"); } },
+    export: { start: async () => { throw new Error("not used"); }, resumable: async () => [], resume: async () => { throw new Error("not used"); }, discard: async () => undefined },
     peaks: { begin: async () => { throw new Error("not used"); }, open: async () => { throw new Error("not used"); } },
     openProject: async (bytes) => ({ project: JSON.parse(decode(bytes)) as Project, readOnly: decode(bytes).includes('"newer":true'), foundVersion: 1, migrated: false, entries: [] }),
     saveProject: async (p) => encode(JSON.stringify(p)),

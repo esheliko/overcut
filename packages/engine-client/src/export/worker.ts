@@ -5,6 +5,7 @@ import { runExport } from "./pipeline";
 import { opfsStorage, type ExportStorage } from "./storage";
 import { ExportError, type ExportFailureDetail, type FromWorker, type ToWorker } from "./types";
 import { createWebEnv } from "./web-env";
+import type { JobStore } from "./job-store";
 
 /** The slice of a worker global this file uses (so tests can pass a fake). */
 export interface WorkerScope {
@@ -24,7 +25,7 @@ export type OpenEvaluator = (projectJson: string) => Promise<{ evaluate(sequence
 /** Creates the GPU compositor on the export's own `OffscreenCanvas` (the wasm backend's `openWasmRenderer`). */
 export type OpenRenderer = (canvas: OffscreenCanvas) => Promise<GpuRenderer>;
 
-export function serveExportWorker(scope: WorkerScope, openEvaluator: OpenEvaluator, openRenderer: OpenRenderer, storage: ExportStorage = opfsStorage): void {
+export function serveExportWorker(scope: WorkerScope, openEvaluator: OpenEvaluator, openRenderer: OpenRenderer, storage: ExportStorage = opfsStorage, jobStore?: JobStore): void {
   const jobs = new Map<string, AbortController>();
   let current: { jobId: string; stage: string; video?: string; audio?: string } | undefined;
   // Anything thrown outside the job's try/catch (a wasm trap in a callback, a rejected promise nobody awaited) used to surface on the page as an
@@ -56,18 +57,16 @@ export function serveExportWorker(scope: WorkerScope, openEvaluator: OpenEvaluat
     try {
       stage("loading-engine");
       engine = await openEvaluator(JSON.stringify(msg.project));
-      web = await createWebEnv({ jobId, project: msg.project, settings: msg.settings, signal: ctl.signal, storage, evaluate: engine.evaluate, stretch: engine.stretch, media: engine.media, openRenderer, onStage: stage });
+      web = await createWebEnv({ jobId, project: msg.project, settings: msg.settings, signal: ctl.signal, storage, evaluate: engine.evaluate, stretch: engine.stretch, media: engine.media, openRenderer, onStage: stage, jobs: jobStore, resume: msg.resume, label: msg.label });
       stage("encoding");
       const r = await runExport(web.env, ctl.signal, (progress) => scope.postMessage({ type: "progress", jobId, progress }));
       const seconds = (web.plan.totalFrames * web.plan.fpsDen) / web.plan.fpsNum;
-      scope.postMessage({
-        type: "done",
-        jobId,
+      const done = {
         mime: web.mime(),
         path: web.path,
         fileName: web.fileName,
         fileBytes: r.fileBytes,
-        warnings: web.preset.warnings,
+        warnings: web.restarted ? [...web.preset.warnings, `The saved export could not be continued (${web.restarted}), so it started over.`] : web.preset.warnings,
         stats: {
           frames: r.frames,
           durationSeconds: seconds,
@@ -79,10 +78,24 @@ export function serveExportWorker(scope: WorkerScope, openEvaluator: OpenEvaluat
           safeLevel: msg.settings.safeLevel ?? 0,
           timingMs: r.timingMs,
           capture: web.capture(),
+          resumedFrom: web.journal && !web.restarted && web.env.segments?.from ? web.env.segments.from : undefined,
         },
-      });
+      };
+      const j = web.journal;
+      if (j) {
+        // The file is complete: the logs are no longer needed, the record keeps where the file is (a reload before saving still finds it).
+        j.video.truncate(0);
+        j.audio.truncate(0);
+        j.record = await j.store.writeRecord({ ...j.record, state: "done", videoBytes: 0, output: { path: done.path, fileName: done.fileName, mime: done.mime, fileBytes: done.fileBytes, warnings: done.warnings, stats: done.stats } });
+      }
+      scope.postMessage({ type: "done", jobId, ...done });
     } catch (e) {
       const err = e instanceof ExportError ? e : new ExportError("encode_failed", e instanceof Error ? e.message : String(e));
+      if (jobStore) {
+        web?.journal?.video.close();
+        web?.journal?.audio.close();
+        await jobStore.remove(jobId).catch(() => undefined); // a job that failed (or was cancelled) is not resumable
+      }
       scope.postMessage({ type: "error", jobId, code: err.code, message: err.message, detail: { stage: cur.stage, video: cur.video, audio: cur.audio, ...detailOf(e), ...err.detail } });
     } finally {
       web?.dispose();

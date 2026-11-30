@@ -64,18 +64,21 @@ test("photo length: whole frames, 0.1 to 3600 s, one trim_out", () => {
   assert.equal(secondsText(1_764_000_000), "2.5");
 });
 
-test("the time left only counts down, however the rate wobbles", () => {
+// Stale since M2.1 R-03 (DESK-7): the figure used to be allowed only to move earlier, which made it optimistic late in a job that slowed down. The rule now:
+// a steady rate counts down without climbing; a real slow-down moves the finish later (gradually), instead of being hidden.
+test("the time left counts down on a steady rate and follows a real slow-down", () => {
   const s = newEta();
   let now = 0;
   let f = 0;
   const seen: number[] = [];
-  const speeds = [0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.002, 0.002, 0.002, 0.002, 0.02, 0.02, 0.002, 0.002]; // fraction per second: a stall, then a burst
+  const speeds = [0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.002, 0.002, 0.002, 0.002, 0.002, 0.002, 0.002, 0.002]; // fraction per second: steady, then 5x slower
   for (const sp of speeds) {
-    for (let i = 0; i < 2; i++) { now += 500; f += sp / 2; const v = stepEta(s, now, f); if (v !== null) seen.push(v * 1000); }
+    for (let i = 0; i < 2; i++) { now += 500; f += sp / 2; const v = stepEta(s, now, f); seen.push(v === null ? NaN : v * 1000); }
   }
-  assert.ok(seen.length > 0);
-  // the shown figure is derived from a deadline that can only move earlier; whole seconds left never climb while time passes
-  for (let i = 1; i < seen.length; i++) assert.ok(seen[i]! <= seen[i - 1]! + 1000, `${seen[i - 1]} -> ${seen[i]}`);
+  const steady = seen.slice(6, 16).filter((v) => !Number.isNaN(v));
+  assert.ok(steady.length > 0);
+  for (let i = 1; i < steady.length; i++) assert.ok(steady[i]! <= steady[i - 1]! + 1000, `steady: ${steady[i - 1]} -> ${steady[i]}`);
+  assert.ok(seen.at(-1)! > steady.at(-1)!, `after the slow-down the time left grows: ${steady.at(-1)} -> ${seen.at(-1)}`);
   assert.equal(stepEta(newEta(), 100, 0), null); // no rate yet
   assert.equal(etaSeconds(400), 1);
 });

@@ -235,8 +235,10 @@ export function etaSeconds(etaMs: number): number {
 }
 
 /**
- * The time left, smoothed (UX r16): the rate over the last 10 s is folded into a moving average (alpha 0.3, one fold per half second), and the finish time
- * it implies can only move earlier, so the figure counts down and never climbs back up. Returns whole seconds (see `etaSeconds`) or null while there is no rate yet.
+ * The time left (UX r16, fixed in M2.1 R-03): the rate over the last 10 s, folded into a moving average (alpha 0.5, one fold per half second), gives
+ * an estimate; the shown finish time follows it only when the two differ by more than 10% (then halfway each step), so a steady job counts down without
+ * jitter, and a job that slows down late moves the finish time later instead of promising it early (the old figure could only move earlier: "38 s left"
+ * at 68% when 75 s remained, DESK-7). Returns whole seconds (see `etaSeconds`) or null while there is no rate yet.
  */
 export interface EtaState { samples: { at: number; f: number }[]; rate: number; deadline: number | null }
 export const newEta = (): EtaState => ({ samples: [], rate: 0, deadline: null });
@@ -248,9 +250,11 @@ export function stepEta(s: EtaState, now: number, fraction: number): number | nu
     const first = s.samples[0]!;
     if (now - first.at >= 3_000 && fraction > first.f) {
       const inst = (fraction - first.f) / (now - first.at);
-      s.rate = s.rate > 0 ? 0.3 * inst + 0.7 * s.rate : inst;
-      const finish = now + (1 - fraction) / s.rate;
-      s.deadline = s.deadline === null ? finish : Math.min(s.deadline, finish);
+      s.rate = s.rate > 0 ? 0.5 * inst + 0.5 * s.rate : inst;
+      const estimate = (1 - fraction) / s.rate;
+      const shown = s.deadline === null ? null : s.deadline - now;
+      if (shown === null) s.deadline = now + estimate;
+      else if (Math.abs(estimate - shown) > 0.1 * estimate) s.deadline = now + shown + 0.5 * (estimate - shown);
     }
   }
   return s.deadline === null ? null : etaSeconds(s.deadline - now);

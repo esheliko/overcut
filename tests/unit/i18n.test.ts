@@ -91,12 +91,13 @@ test("every catalog key is used (no dead strings)", () => {
   assert.deepEqual(dead, []);
 });
 
-test("catalogue split: merged en equals the pre-split en.json (1052 keys, same values), and a duplicate key across files throws", async () => {
+// Pinned snapshot of the merged catalogue; it changes with every copy change (M2.1 T1-05/R-03: +14 export keys, "X" preset and editing-note copy).
+test("catalogue split: merged en equals the pinned catalogue (1066 keys, same values), and a duplicate key across files throws", async () => {
   const { default: merged, EN_PARTS, mergeParts } = await import("../../apps/web/src/i18n/en");
   const keys = Object.keys(merged);
-  assert.equal(keys.length, 1052);
+  assert.equal(keys.length, 1066);
   const digest = createHash("sha256").update(JSON.stringify(Object.entries(merged).sort(([a], [b]) => (a < b ? -1 : 1)))).digest("hex");
-  assert.equal(digest, "5e7f28862a2e240040ecad4c5b0fe8fff4933e4d47072b665d1670f382d32896"); // captured from en.json before the split
+  assert.equal(digest, "c0dd2594f7f4224d443fa92facb17b32281441f645ac84b4c5f8652d347f3a14"); // before the split: 5e7f2886... (1052 keys); updated with T1-05/R-03
   assert.equal(Object.values(EN_PARTS).reduce((n, p) => n + Object.keys(p).length, 0), keys.length);
   assert.throws(() => mergeParts({ a: { x: "1" }, b: { x: "2" } }), /duplicate key "x" in en\/b\.json/);
 });

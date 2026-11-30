@@ -124,6 +124,8 @@ export interface ExportStats {
   safeLevel?: number;
   /** Attempts that failed before this one worked (empty or absent when the first one did). */
   failedAttempts?: ExportFailureDetail[];
+  /** Frame the job continued from after a reload or a killed tab (absent when it ran in one go). ADR 0018. */
+  resumedFrom?: number;
 }
 
 export interface ExportResult {
@@ -150,17 +152,39 @@ export interface ExportJob {
   readonly result: Promise<ExportResult>;
 }
 
+/** A stored export (ADR 0018) that a reload or a closed tab interrupted, or that finished but was not saved yet. */
+export interface ResumableExport {
+  id: string;
+  label?: string;
+  createdAt: number;
+  /** Frames already safe on storage, of `totalFrames`. */
+  safeFrames: number;
+  totalFrames: number;
+  /** True when the file is complete (only saving is left). */
+  done: boolean;
+  /** Media ids whose files the resume needs (`ExportApi.resume`'s `sources`). */
+  media: string[];
+}
+
 export interface ExportApi {
   /**
    * Starts exporting the sequence of the open project. Runs in a Worker; the UI thread only receives progress.
    * Rejects with `ExportError` when the settings are invalid or the platform cannot export yet (Tauri: `not_yet`).
+   * `opts.label` names the job in the resume prompt.
    */
-  start(settings: ExportSettings): Promise<ExportJob>;
+  start(settings: ExportSettings, opts?: { label?: string }): Promise<ExportJob>;
+  /** Exports a reload or a closed tab interrupted (ADR 0018), newest first. Empty where jobs are not persisted. */
+  resumable(): Promise<ResumableExport[]>;
+  /** Continues a stored export from its last safe segment, with the same project snapshot and settings. `sources`: the files of `media`. */
+  resume(id: string, sources: Record<string, Blob>): Promise<ExportJob>;
+  /** Deletes a stored export and its partial or finished file. */
+  discard(id: string): Promise<void>;
 }
 
 /** Message protocol between the host (`job.ts`) and the export worker (`worker.ts`). */
 export type ToWorker =
-  | { type: "start"; jobId: string; project: Project; settings: ExportSettings }
+  /** `resume`: continue the stored job `jobId` from its last safe segment (ADR 0018). */
+  | { type: "start"; jobId: string; project: Project; settings: ExportSettings; resume?: boolean; label?: string }
   | { type: "cancel"; jobId: string };
 
 export type FromWorker =

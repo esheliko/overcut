@@ -219,6 +219,10 @@ export async function createNativeEnv(
 /** `Engine.export` for the desktop shell: the same loop and progress contract as the browser, with libav encoding and the file written by Rust. */
 export function createNativeExportApi(host: NativeExportHost): ExportApi {
   return {
+    // Desktop jobs are not persisted yet (ADR 0018: the native encoder writes the MP4 itself and gives no encoded chunks to log); a closed app starts over.
+    resumable: async () => [],
+    resume: () => Promise.reject(new ExportError("not_yet", "Resuming an export is not available in the desktop app yet. Start the export again.")),
+    discard: async () => undefined,
     async start(settings) {
       nativeContainer(settings);
       const project = await host.project();

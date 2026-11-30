@@ -64,10 +64,13 @@ export interface HarnessOutcome {
 async function opfsFileCount(): Promise<number> {
   try {
     const root = await navigator.storage.getDirectory();
-    const dir = await root.getDirectoryHandle("overcut-exports");
-    let n = 0;
-    for await (const name of (dir as unknown as { keys(): AsyncIterable<string> }).keys()) n += name ? 1 : 0;
-    return n;
+    // Files anywhere below, so a stored job (ADR 0018: overcut-exports/jobs/<id>/...) left behind counts too; empty folders do not.
+    const count = async (dir: FileSystemDirectoryHandle): Promise<number> => {
+      let n = 0;
+      for await (const [, h] of (dir as unknown as { entries(): AsyncIterable<[string, FileSystemHandle]> }).entries()) n += h.kind === "directory" ? await count(h as FileSystemDirectoryHandle) : 1;
+      return n;
+    };
+    return await count(await root.getDirectoryHandle("overcut-exports"));
   } catch {
     return 0;
   }

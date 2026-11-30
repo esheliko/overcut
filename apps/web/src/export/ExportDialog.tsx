@@ -98,16 +98,39 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
     return out;
   }, [store, fileOf]);
 
+  const sourcesOf = useCallback(async (media: string[]): Promise<Record<string, Blob>> => {
+    const out: Record<string, Blob> = {};
+    for (const id of media) {
+      const f = await fileOf(id);
+      if (!f) throw new ExportError("media_unavailable", "A clip's file is not available.");
+      out[id] = f;
+    }
+    return out;
+  }, [fileOf]);
+
   const onPhase = useCallback((s: ExportState) => {
-    store.setReadOnly(s.phase === "running");
     if (s.phase === "done" || s.phase === "failed") {
       if (!openRef.current) setOpen(true); // finished while the dialog was tucked away: bring it back, the file needs saving
       announce(s.phase === "done" ? t("export.announce.done") : t("export.announce.failed"), s.phase === "failed" ? "assertive" : "polite");
     }
   }, [store, t]);
-  const ex = useExport(engine, sources, onPhase);
-  const running = ex.state.phase === "running" ? ex.state : null;
+  const ex = useExport(engine, sources, sourcesOf, onPhase);
+  const running = ex.running;
   const percent = running?.progress ? Math.floor(running.progress.fraction * 100) : 0;
+  // Editing waits while an export runs (the job uses the project as it was when it started; the dialog says so).
+  useEffect(() => { store.setReadOnly(ex.active); }, [store, ex.active]);
+  useEffect(() => () => store.setReadOnly(false), [store]);
+  // "Added to the export queue (2nd)": the dialog tucks away so the note and the progress chip are both in view.
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => { if (!note) return; const h = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(h); }, [note]);
+  const queued = (place: number) => {
+    if (place <= 1) return;
+    setOpen(false);
+    const msg = t("export.queued", { place });
+    setNote(msg);
+    announce(msg);
+  };
+  const resumeFirst = ex.resumable[0] ?? null;
 
   // Say the progress every quarter, not every update (a screen reader would never finish a sentence).
   const spoken = useRef(0);
@@ -118,6 +141,7 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
   }, [running, percent, t]);
 
   const close = () => { setOpen(false); if (ex.state.phase !== "running") ex.reset(); };
+  const resumePercent = resumeFirst ? Math.floor((resumeFirst.safeFrames / Math.max(1, resumeFirst.totalFrames)) * 100) : 0;
 
   return (
     <>
@@ -125,6 +149,10 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
         <button className="primary export-chip" data-testid="export-chip" onClick={() => setOpen(true)} aria-label={t("export.chip.label", { percent })}>
           <span className="export-chip-bar" style={{ inlineSize: `${percent}%` }} aria-hidden="true" />
           <span className="export-chip-text">{t("export.chip.text", { percent })}</span>
+        </button>
+      ) : resumeFirst && ex.state.phase === "idle" ? (
+        <button className="primary export-chip" data-testid="export-resume-chip" onClick={() => setOpen(true)} aria-label={t("export.resume.chip.label", { percent: resumePercent })}>
+          <Icon name="export" size={18} /><span className="export-chip-text">{t(resumeFirst.done ? "export.resume.chip.done" : "export.resume.chip", { percent: resumePercent })}</span>
         </button>
       ) : (
         <button className="primary" data-testid="export-open" onPointerEnter={warm} onFocus={warm} onTouchStart={warm} disabled={!engine || !src} title={!src ? t("export.needClip") : withKey(t("export.go"), "app.export")} onClick={() => setOpen(true)}>
@@ -139,13 +167,15 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
           onShowGap={showGap}
           state={ex.state}
           locale={locale}
-          onStart={(s) => void ex.start(project.sequences[0]!.id, s)}
+          onStart={(s) => queued(ex.start(project.sequences[0]!.id, s, projectName ?? undefined))}
+          resume={resumeFirst && ex.state.phase === "idle" ? { done: resumeFirst.done, percent: resumePercent, label: resumeFirst.label, onResume: () => queued(ex.resume(resumeFirst)), onDiscard: () => ex.drop(resumeFirst) } : null}
           onCancel={ex.cancel}
           onBack={ex.reset}
           onClose={close}
           onTuck={() => setOpen(false)}
         />
       )}
+      {note && <div className="toast export-toast" role="status" data-testid="export-toast">{note}</div>}
     </>
   );
 }
