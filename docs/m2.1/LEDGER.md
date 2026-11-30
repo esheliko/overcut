@@ -44,10 +44,27 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | F-02 | Device run 1: Windows laptop + S24 after the proxy/playback wave | kickoff | owner | open |
 | F-03 | Device run 2: Windows laptop + S24 at exit | kickoff | owner | open |
 | F-04 | S24 cached upload measurement is stale; re-measure on version change | M2-STATUS 4 | media | open |
-| A-00 | Baseline journey audit (lane 0) -> `journeys.md` | lead | audit | open |
+| A-00 | Baseline journey audit (lane 0) -> `journeys.md` | lead | audit | done (`journeys.md`, this PR) |
+| A-01 | Lane-0 prep: split `en.json` per area | lead | prep | in progress (worker, branch `m21-i18n-split`) |
+| H-01 | **P0** Ripple trim (Magnetic on) moves the next picture but leaves its linked sound behind (~3 s desync) | PHONE-1 | hotfix | in progress (worker, branch `m21-ripple-linked`) |
+| R-01 | **P1** Reload while a big file is still being copied turns the clip into missing media (511 MB re-pick, no warning) | FMT-4 | keep | open |
+| R-02 | **P1** A small MP3 counted as kept comes back "Media missing" after a reload | PHONE-2 | keep | open |
+| R-03 | Export running: warn before unload; dialog says "Editing is paused" but Hide allows editing; ETA optimistic late; "MP4: sound may not play" on every export; preset named "X" | DESK-7/8, PHONE-7/12, FMT-8 | export | open (with T1-05/T1-06) |
+| R-04 | UI thread p95 50 ms and a 333 ms hitch while an export runs hidden (phone) | PHONE-8 | export | open (with T1-05) |
+| R-05 | 4K playback ~6 fps / 0.6-0.9 s seeks with no visible hint or proxy offer | DESK-1, PHONE-4 | media | open (with T1-01/T1-02) |
+| R-06 | Unsupported-codec message blames the container and suggests damage; ProRes shown as a fourcc; animated GIF imports as a 5 s still silently | FMT-1/2/3 | media | open (with T1-08) |
+| R-07 | VFR: frame step repeats a picture every third step in the 30 fps part | FMT-5 | media | open (with T1-03) |
+| R-08 | Export failure details have no Copy button | FMT-6 | shell | open (with T3-04) |
+| U-01 | The first clip silently sets the project canvas (a 4K clip makes a 4K project) | DESK-9 | edit | proposed (P2) |
+| U-02 | Toasts and a tooltip cover the transport/lanes or clip at the window edge | DESK-13/14, PHONE-13 | ui | proposed (P3, with T2-06) |
+| U-03 | Export offers no 60 fps and no 1080p/4K choice beyond project size/720p/480p | DESK-5, FMT-9 | export | proposed (P3) |
+| U-04 | Music longer than the pictures: offer loop/fade/trim at import | PHONE-9 | - | proposed: lead recommends moving to M3 (sound) |
+| U-05 | Trim handle hit zone ~32 px on touch (< 44 px) | PHONE-10 | ui | proposed (P2) |
+| U-06 | Phone media sheet covers preview + timeline; no per-tile actions; a 511 MB file is copied in full into the 2 GB store | PHONE-11 | media | proposed (P2; the copy policy goes with T1-01 proxies) |
+| U-07 | Tablet portrait/landscape: media panel cut off while space under the timeline is empty; Projects link 85x36 | TAB-1/2/3, PHONE-14 | ui | proposed (P2) |
 
 ## Lead handoff
-- **Wave:** kickoff done; lane 0 (baseline journey audit) next.
-- **Running:** nothing.
-- **Next step:** build `main`, run up to 3 Sonnet auditors, write `journeys.md`, add findings as rows, plan wave 1 (T1-01/T1-03/T1-05 spikes-first: three separate lanes).
-- **Open owner asks:** none.
+- **Wave:** 0 (baseline audit done; prep and P0 hotfix running).
+- **Running:** lane 0 prep `session_01VHHsobvCTnUa51YunUt2ur` (A-01), hotfix `session_01VHHsodZTLvdVK4nb4kU1Bf` (H-01).
+- **Next step:** after A-01 merges, wave 1 = media (T1-01 proxy job + R-05 hint), export (T1-05 resume/queue engine + R-03/R-04), keep (R-01/R-02). Editing tier 2 (T2-01/T2-02) waits for wave 2 with T1-03/T1-04.
+- **Open owner asks:** the proposed rows U-01..U-07 (batched in the wave-1 status).
