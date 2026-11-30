@@ -19,6 +19,7 @@ export function ProxyHint() {
     <span className="proxy-hint" role="status" data-testid="proxy-hint" title={text}>
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" pathLength="100" className="prep-track" /><circle cx="12" cy="12" r="9" pathLength="100" className="prep-arc" strokeDasharray={`${arc} 100`} /></svg>
       <span className="proxy-hint-text">{text}</span>
+      <span className="proxy-hint-pc" aria-hidden="true">{pc}</span>
     </span>
   );
 }

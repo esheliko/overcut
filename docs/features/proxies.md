@@ -22,8 +22,8 @@ preview plays and scrubs from it; **export always reads the original**. While it
 - **Export never sees a proxy**: the export job takes its files from the bin (`fileOf`), and the proxy exists only inside the preview Worker.
 - **Status (R-05, audit DESK-1 / PHONE-4)**: while a proxy is being made, the media card shows "Making a lighter copy for smooth editing… 34%"
   (`data-testid="bin-proxy-progress"`, `role="status"`) and the player bar shows a small ring with the same sentence next to the transport
-  (`data-testid="proxy-hint"`; on a narrow player bar only the ring shows, the sentence stays its accessible name and tooltip; hidden in full
-  screen). Never a modal, never on the picture. Progress counts frames, so it moves inside a segment.
+  (`data-testid="proxy-hint"`; where the player bar is narrower than 1060 px, as on a 1440 px desktop with both side panels open and on
+  phones, it shows the ring and "34%", and the sentence stays its accessible name and tooltip; hidden in full screen). Never a modal, never on the picture. Progress counts frames, so it moves inside a segment.
 - **Storage line**: "Lighter copies for editing: 120 MB" with **Clear lighter copies** in the media panel (shown once proxies take space). Clearing
   stops every build and deletes every proxy on this device; nothing is rebuilt in this session unless an item is switched on (the next session's
   policy makes them again).
@@ -73,13 +73,23 @@ manifest of another version or shape, and the build continues at the first missi
   progress never back to 0, HD gets none unless switched on, "Clear" deletes everything and does not rebuild); the hint's percent.
 - Smoke `tests/smoke/proxies.spec.ts` (desktop and phone): import the 4K-class fixture, see the hint and the card progress (no modal, no horizontal
   scroll), reload once the first segment is finished, see the job **resume** (first report after the reload >= the finished segments) and finish,
-  the preview reports `source: "proxy"` and answers seeks; then a 1080p export through the export dialog keeps the fixture's 2-px stripes
-  (contrast between neighbouring pixels > 60; ~170 from the 4K original, ~5 from a 720p copy): **export read the original**.
+  the preview reports `source: "proxy"` and answers seeks; then (desktop viewport) a 1080p export of the first 2 s through the export dialog,
+  decoded in the page, keeps the fixture's 2-px stripes (mean contrast between neighbouring pixels > 60; 251 measured, ~5 when the same 1080p
+  picture is made from a 720p copy): **export read the original**.
 - Fixture `tests/fixtures/uhd4k.mp4` (3.3 MB, `tests/fixtures/make.sh`): 3840x2160, 15 fps, 12 s (three proxy segments), GOP 60 with B-frames,
   a stripe patch for the export check, a 440 Hz tone.
 
 ## Measured cost (container: 4 shared vCPU, headless Chromium, software decode and encode, SwiftShader GL; NOT representative of a device)
-MEASURED_TABLE
+Fixture `tests/fixtures/uhd4k.mp4` (3840x2160, 15 fps, 12 s, GOP 60 with B-frames, 2.2 Mbps); proxy 1280x720, GOP 30, 3 segments. Two runs each,
+30 seeded random seeks waiting for the exact frame, then 4 s of playback from frame 0 (same page, same method; "before" = the item switched off).
+| | Original (before) | Proxy (after) |
+|---|---|---|
+| Seek p50 / p95 (ms) | 301 / 828, 272 / 416 | 54 / 165, 53 / 77 |
+| Play (fps of a 15 fps clip; dropped frames in 4 s) | 9.3 (17), 9.7 (16) | 14.5 (0), 14.5 (0) |
+| Build time / size | n/a | 10.3 s for 12 s of 4K (~1.2x realtime, waits while playing) / 596 KB (300 kbps floor: the fixture is only 2.2 Mbps) |
+Memory: the proxy reader keeps at most 3 segment decoders open (each a 720p decoder); the builder holds one 720p canvas and one encoder. No
+per-frame allocation added to playback (`createProxyHandle` wraps each frame in one small object, as the native bridge does). Startup: nothing
+(the planner loads with the Worker's wasm module the first time a video is registered).
 
 ## Not done
 - Desktop webview wiring of `native_proxy_segment` for files opened by path (the commands exist and share the Rust job logic; the Worker's

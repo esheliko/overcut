@@ -264,6 +264,8 @@ function ProxyLine({ id, selected }: { id: string; selected: boolean }) {
   const active = p.state === "queued" || p.state === "building" || p.state === "waiting";
   const on = p.mode === "on" || (p.mode === "auto" && (p.reason === "resolution" || p.reason === "decode-cost") && p.state !== "unsupported");
   const showSwitch = selected || active || p.mode !== "auto" || p.state === "ready";
+  const inUse = p.source === "proxy";
+  const tip = inUse ? `${t("media.proxy.inUse")}. ${t("media.proxy.toggleHint")}` : t("media.proxy.toggleHint");
   return (
     <>
       {active && <span className="bin-proxy" role="status" data-testid="bin-proxy-progress">{t("media.proxy.making", { percent: percent(p.progress).replace("%", "") })}</span>}
@@ -271,7 +273,7 @@ function ProxyLine({ id, selected }: { id: string; selected: boolean }) {
       {showSwitch && (
         <button
           type="button" role="switch" aria-checked={on} className="bin-link bin-proxy-switch" data-testid="bin-proxy-switch" data-source={p.source}
-          title={p.source === "proxy" ? `${t("media.proxy.inUse")}. ${t("media.proxy.toggleHint")}` : t("media.proxy.toggleHint")}
+          title={tip}
           onClick={(e) => { e.stopPropagation(); setProxyMode(id, on ? "off" : "on"); }}
         >
           <span className="bin-proxy-knob" aria-hidden="true" />{t("media.proxy.toggle")}

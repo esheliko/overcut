@@ -33,7 +33,16 @@ Transcode speed is dominated by the 4K software decode, not the encode, so every
 
 **Measured in the app (M2.1 T1-01, container: 4 shared vCPU, headless Chromium, software decode and WebCodecs encode, SwiftShader GL; not a device).**
 4K-class fixture `tests/fixtures/uhd4k.mp4` (3840x2160, 15 fps, 12 s, GOP 60 with B-frames), proxy 1280x720, GOP 30, 3 segments of 4 s:
-MEASURED_ADR
+Fixture `tests/fixtures/uhd4k.mp4` (3840x2160, 15 fps, 12 s, GOP 60 with B-frames, 2.2 Mbps); proxy 1280x720, GOP 30, 3 segments. Two runs each,
+30 seeded random seeks waiting for the exact frame, then 4 s of playback from frame 0 (same page, same method; "before" = the item switched off).
+| | Original (before) | Proxy (after) |
+|---|---|---|
+| Seek p50 / p95 (ms) | 301 / 828, 272 / 416 | 54 / 165, 53 / 77 |
+| Play (fps of a 15 fps clip; dropped frames in 4 s) | 9.3 (17), 9.7 (16) | 14.5 (0), 14.5 (0) |
+| Build time / size | n/a | 10.3 s for 12 s of 4K (~1.2x realtime, waits while playing) / 596 KB (300 kbps floor: the fixture is only 2.2 Mbps) |
+Memory: the proxy reader keeps at most 3 segment decoders open (each a 720p decoder); the builder holds one 720p canvas and one encoder. No
+per-frame allocation added to playback (`createProxyHandle` wraps each frame in one small object, as the native bridge does). Startup: nothing
+(the planner loads with the Worker's wasm module the first time a video is registered).
 **Deviations from the spike, all engineering-level.** (1) The encoder is reached through the container library export already ships
 (Mediabunny `CanvasSource`, WebCodecs underneath), not a second muxer. (2) The job logic (policy, shape, resume rule, state machine) is Rust
 (`app_media::proxy`) behind JSON doors, called by the web Worker (wasm) and the desktop shell (Tauri commands) alike. (3) Proxy frame `i` = source

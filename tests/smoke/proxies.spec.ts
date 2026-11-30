@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 
@@ -36,6 +36,7 @@ async function showBin(page: Page) {
 
 test("a 4K clip gets a lighter copy in the background that survives a reload, then the preview plays from it and export reads the original", async ({ page }, info) => {
   test.setTimeout(420_000);
+  await page.addInitScript(() => { delete (window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker; }); // "Save" downloads (as in export-dialog.spec.ts)
   await page.goto("/?e2e=bare"); // the store hook (to shorten the export below), no seeded media
   await ready(page);
   await expect(page.getByTestId("preview-import")).toBeEnabled({ timeout: 20_000 });
@@ -108,11 +109,26 @@ test("a 4K clip gets a lighter copy in the background that survives a reload, th
   await expect(page.getByTestId("export-done")).toBeVisible({ timeout: 180_000 });
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-save").click()]);
   const out = (await download.path())!;
-  const gray = execFileSync("ffmpeg", ["-v", "error", "-i", out, "-vf", "select=eq(n\\,10),scale=1920:1080,format=gray", "-frames:v", "1", "-f", "rawvideo", "-"]);
-  let sum = 0;
-  let n = 0;
-  for (let y = 840; y < 980; y += 10) for (let x = 100; x < 379; x++) { sum += Math.abs(gray[y * 1920 + x + 1]! - gray[y * 1920 + x]!); n++; }
-  const contrast = sum / n;
+  // Decode frame 10 of the exported file in the page (a <video> element, no ffmpeg needed) and read the stripe patch at 1920x1080.
+  const b64 = readFileSync(out).toString("base64");
+  const contrast = await page.evaluate(async (b64) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const v = document.createElement("video");
+    v.muted = true;
+    v.src = URL.createObjectURL(new Blob([bytes], { type: "video/mp4" }));
+    await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error("video cannot decode the export")); });
+    v.currentTime = 10.5 / 15;
+    await new Promise((res) => { v.onseeked = res; });
+    const c = new OffscreenCanvas(1920, 1080);
+    const g = c.getContext("2d")!;
+    g.drawImage(v, 0, 0, 1920, 1080);
+    const px = g.getImageData(0, 0, 1920, 1080).data;
+    const lum = (x: number, y: number) => { const i = (y * 1920 + x) * 4; return 0.299 * px[i]! + 0.587 * px[i + 1]! + 0.114 * px[i + 2]!; };
+    let sum = 0;
+    let n = 0;
+    for (let y = 840; y < 980; y += 10) for (let x = 100; x < 379; x++) { sum += Math.abs(lum(x + 1, y) - lum(x, y)); n++; }
+    return sum / n;
+  }, b64);
   info.annotations.push({ type: "export stripe contrast", description: contrast.toFixed(1) });
   expect(contrast).toBeGreaterThan(60);
   // and the preview still decodes from the proxy afterwards
