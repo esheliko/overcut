@@ -33,7 +33,7 @@ test("ripple range: a clip keeps a frame and stays inside its media; neighbours 
   const inn = rippleRange(scene, B, "start")!;
   assert.equal(inn.lo, -sec(6)); // 6 s of source before the clip
   assert.equal(inn.hi, sec(4) - ft);
-  assert.deepEqual(rippleTrimOps(scene, A, "start", ft), [{ op: "ripple_trim", clip: scene.id[A], edge: "in", delta: ft }]);
+  assert.deepEqual(rippleTrimOps(scene, A, "start", ft), [{ op: "ripple_trim", clip: scene.id[A], edge: "in", delta: ft, links: true }]);
   assert.equal(rippleTrimOps(scene, A, "end", -ft)[0]!.op, "ripple_trim");
 });
 
@@ -66,7 +66,7 @@ test("slip stays inside the media; slide is bounded by what touching neighbours 
 
 test("ripple delete and close gap", () => {
   assert.deepEqual(rippleDeleteOps(scene, [A, B]).map((o) => o.op), ["ripple_delete", "ripple_delete"]);
-  assert.deepEqual(closeGapOps(scene, [C]), [{ op: "close_gap", track: scene.trackId[0], at: sec(9) }]);
+  assert.deepEqual(closeGapOps(scene, [C]), [{ op: "close_gap", track: scene.trackId[0], at: sec(9), links: true }]);
   assert.deepEqual(closeGapOps(scene, [B]), [], "b touches a: no gap");
   assert.deepEqual(closeGapOps(scene, []), []);
 });
