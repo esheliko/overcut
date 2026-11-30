@@ -33,6 +33,7 @@
 > - One worker per vertical slice or set of related items; a follow-up goes to the session that holds the context; a docs-only edit is done directly, not by a new session.
 > - **Handoff, not marathons.** A worker hands off at ~200k context or ~$2.50: push, then a short note (state, next step, branch) to a fresh session. Prompt cache lasts 1 hour: an ACTIVE session (woken within the hour) stays cheap, but one idle longer re-writes its whole context when woken, so above ~150k context hand off to a fresh session instead of waking it after a long idle. An orchestrator that is kept active retires only at ~600k context or when it starts losing track; do not retire it earlier.
 > - Workers report once, in their final reply; the orchestrator does not poll them or message them one by one.
+> - **Milestone leads** run `/lead` (`.claude/skills/lead/SKILL.md`: kickoff ask, one ledger, waves, merge train, one exit claim) and brief every worker with `process/worker-brief.md`.
 <!-- rules:end -->
 
 ## What this project is

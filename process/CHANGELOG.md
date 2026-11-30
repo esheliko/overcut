@@ -2,6 +2,13 @@
 
 Every change to a rule, instruction, hook, CI or deploy mechanism gets an entry here (newest first) with an expected effect and a review-by date, so a change is judged by what happened, not by feel. Format and workflow: `.claude/skills/process/SKILL.md`. Checked by `tests/unit/process-changelog.test.ts`.
 
+## 2026-11-30 · owner · Milestone lead playbook and worker brief (M2 retro)
+What: new `/lead` skill (`.claude/skills/lead/SKILL.md`), worker template `process/worker-brief.md`, retro `docs/m2/retro.md`; one pointer line in rule `orchestration`.
+Why: M2 claimed "done" three times, ~25 UX PRs came after the second claim, parallel merges turned `m2` red (#206), lanes shared files (#257), scope grew after #219.
+Expected effect: in the next milestone (M2.1): one exit claim; no red `main` from two lane merges on one commit; no item re-found in a later round without a ledger row; every pull-in recorded in the ledger and ROADMAP.
+Review by: 2026-12-21
+Status: pending
+
 ## 2026-11-29 · #267 #84 · M1 freeze lifted
 What: rule `m1-freeze` removed (CLAUDE.md, session hook); the freeze sentence removed from step 5 of `branch-pr`.
 Why: owner asked for M2 to be merged into main (2026-11-29, #120 merged) and for this change to be made directly ("Do all yourself").
