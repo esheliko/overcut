@@ -194,5 +194,8 @@
   "sheet.detent.peek": "Small",
   "sheet.detent.half": "Half",
   "sheet.detent.full": "Full",
-  "tl.height.reset": "Preview and timeline sizes reset"
+  "tl.height.reset": "Preview and timeline sizes reset",
+  "keep.unfinished.one": "Saving a copy of {name} on this device… {percent}%.",
+  "keep.unfinished.many": "Saving copies of {count} files on this device… {percent}%.",
+  "keep.unfinished.stay": "Keep this page open until it is done."
 }

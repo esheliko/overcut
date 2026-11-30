@@ -95,7 +95,7 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
   const { default: merged, EN_PARTS, mergeParts } = await import("../../apps/web/src/i18n/en");
   const keys = Object.keys(merged);
   // Keys added after the split (by prefix) are left out of the comparison with the pre-split file; everything else must be unchanged.
-  const ADDED_AFTER_SPLIT = ["media.proxy."];
+  const ADDED_AFTER_SPLIT = ["media.proxy.", "keep.unfinished."];
   const old = Object.entries(merged).filter(([k]) => !ADDED_AFTER_SPLIT.some((p) => k.startsWith(p)));
   assert.equal(old.length, 1052);
   const digest = createHash("sha256").update(JSON.stringify(old.sort(([a], [b]) => (a < b ? -1 : 1)))).digest("hex");

@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { reportSaveStatus } from "./errorScreen/crash";
 import { useI18n } from "./i18n";
 import { Icon } from "./icons";
-import { setKeptOwner } from "./media/kept";
+import { onUnfinished, setKeptOwner, unfinishedCopies } from "./media/kept";
+import type { Unfinished } from "./media/keep-plan";
 import { longSampleProject, sampleProject } from "./timeline/fixture";
 
 type Hook = { session: ProjectSession; engine: Engine; kill(): void; storageKind: string };
@@ -90,19 +91,46 @@ export function usePersistence(engine: Engine | null, projectId: string | null) 
   return { ready: session !== null, session, epoch, recovered, status, problem, undoRecovery, dismiss };
 }
 
-/** Small, non-blocking notes: what was recovered (with an undo) and why saving is not working. */
+/** Copies of imported media that are still being saved on the device (ADR 0021, M2.1 R-01). */
+function useUnfinishedCopies(): Unfinished[] {
+  const [list, setList] = useState<Unfinished[]>(unfinishedCopies);
+  useEffect(() => onUnfinished(setList), []);
+  return list;
+}
+
+/**
+ * "Saving a copy of clip.mp4… 55%": shown while a big copy runs, so the person knows leaving now stops it (the browser also asks before the page is
+ * left). A copy cut short goes on by itself after a reload where the browser remembered the file; elsewhere the file has to be chosen again.
+ */
+function UnfinishedNote({ list }: { list: Unfinished[] }) {
+  const { t } = useI18n();
+  if (list.length === 0) return null;
+  const percent = Math.min(...list.map((u) => u.percent));
+  const what = list.length === 1 ? t("keep.unfinished.one", { name: list[0]?.name ?? "", percent }) : t("keep.unfinished.many", { count: list.length, percent });
+  return (
+    <div className="persist-note" role="status" data-testid="keep-unfinished">
+      <span>{what} {t("keep.unfinished.stay")}</span>
+    </div>
+  );
+}
+
+/** Small, non-blocking notes: what was recovered (with an undo), why saving is not working, and a media copy that is not finished yet. */
 export function PersistenceNotes({ state, extra }: { state: ReturnType<typeof usePersistence>; extra?: ReactNode }) {
   const { t } = useI18n();
   const { recovered, problem, undoRecovery, dismiss } = state;
+  const copies = useUnfinishedCopies();
+  // A small copy is finished before anyone could leave: only one that takes a moment is worth a note.
+  const slow = copies.filter((c) => c.percent > 0);
   useEffect(() => {
     if (!recovered) return;
     const h = setTimeout(dismiss, 6000); // the note is a courtesy: it leaves on its own so it never sits over the lowest tracks
     return () => clearTimeout(h);
   }, [recovered, dismiss]);
-  if (!recovered && !problem && !extra) return null;
+  if (!recovered && !problem && !extra && slow.length === 0) return null;
   return (
     <div className="persist-notes">
       {extra}
+      <UnfinishedNote list={slow} />
       {problem && <div className="persist-note danger" role="alert" data-testid="save-problem">{problem}</div>}
       {recovered && (
         <div className="persist-note" role="status" data-testid="recovery-note">

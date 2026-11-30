@@ -46,3 +46,4 @@ Tauri commands are compile-checked by `desktop-check` only (no webview in CI). R
 ## M2 UX r16 (lane B): Save now and the project name
 - **Save now** (`App.tsx saveNow`): `session.whenDurable()` then `checkpoint()`; Ctrl/Cmd+S, the "Save" menu row and a click on the save chip all do it. The chip reads "Saved just now" for 2.5 s, then "Saved on this device". Autosave is unchanged; "Save project as..." is the file copy.
 - **Project name**: written to the library on input (400 ms pause), on Enter / Go and on blur, so a reload right after renaming keeps it.
+- **Copy not finished** (M2.1 R-01): `PersistenceNotes` also shows "Saving a copy of <file> on this device… n%. Keep this page open until it is done." while a kept media copy runs, and the page asks before it is left; details and the resume after a reload in `media-bin.md` ("A reload in the middle of a copy").

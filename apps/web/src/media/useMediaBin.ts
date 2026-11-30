@@ -108,7 +108,10 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
     }
     // A reopened project: files whose stored handle still has permission come back by themselves; the rest show "Relink".
     for (const m of p.media) {
-      if (live.current.has(m.id)) continue;
+      // Already loaded by the preview or the sound (fileOf) while this loop awaited earlier files: the card must say so too (M2.1 R-02, audit
+      // PHONE-2: a reloaded MP3 stayed "Media missing" because the audio side read it first).
+      const loaded = live.current.get(m.id);
+      if (loaded) { setItems((all) => all.map((i) => (i.id === m.id && i.status === "offline" ? { ...i, status: "ready", size: loaded.file.size } : i))); continue; }
       // Another project opened in this window: a file already open under the same name (and the size the fingerprint records) is the same file.
       const same = [...live.current.values()].find((l) => l.file.name === m.name && (!m.hash || fingerprintSize(m.hash) === l.file.size));
       if (same) {
