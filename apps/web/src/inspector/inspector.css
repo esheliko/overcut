@@ -139,8 +139,8 @@
   .insp-sec .insp-field input.insp-slider { order: 2; flex: 1 1 0; inline-size: auto; min-inline-size: 48px; } /* basis 0: the slider takes what is left, so the diamond stays on the row */
   .insp-sec .insp-fl input { order: 3; flex: 0 0 52px; inline-size: 52px; }
   .insp-sec .insp-fl > em { order: 4; flex: none; inline-size: 1em; }
-  .insp-sec .insp-fieldreset { order: 5; }
-  .insp-sec .insp-diamond { order: 6; }
+  .insp-sec .insp-diamond { order: 5; }
+  .insp-sec .insp-fieldreset { order: 6; } /* the reset's slot (empty at the default) goes after the diamond, so the diamond sits right by the number */
   .insp-sec .insp-note { order: 7; }
   .insp-sec .insp-sub { flex-basis: 100%; }
 }
