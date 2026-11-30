@@ -1,7 +1,7 @@
 // M1 (menu wording): the ⋯ menu uses plain everyday words, no developer detail.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import en from "../../apps/web/src/i18n/en.json" with { type: "json" };
+import en from "../../apps/web/src/i18n/en";
 
 const menu = en as Record<string, string>;
 

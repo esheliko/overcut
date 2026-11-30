@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { percentile, rng, summarize } from "../../apps/web/src/diagnostics/stats";
 import { buildReport, sentence, verdict } from "../../apps/web/src/diagnostics/report";
 import { createTranslator } from "../../apps/web/src/i18n/core";
-import en from "../../apps/web/src/i18n/en.json";
+import en from "../../apps/web/src/i18n/en";
 import type { TestResult } from "../../apps/web/src/diagnostics/types";
 
 const ok = (id: TestResult["id"], metrics: TestResult["metrics"]): TestResult => ({ id, status: "ok", metrics, took_ms: 10 });
