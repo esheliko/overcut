@@ -323,3 +323,27 @@ impl MediaFile {
             .ok_or_else(|| media_err(&MediaError::Invalid("decoder not attached".into())))
     }
 }
+
+// ---- proxies (ADR 0016): the job logic lives in `app_media::proxy`; these are its JSON doors ----
+
+/// `ProxyInput` JSON -> `ProxyPlan` JSON (policy, shape, storage key).
+#[wasm_bindgen]
+pub fn proxy_plan(input_json: &str) -> Result<String, String> {
+    app_media::proxy::plan_json(input_json)
+}
+
+/// A plan's shape, the stored manifest (`""` = none) and the segments whose files exist -> `{job, drop}` JSON.
+#[wasm_bindgen]
+pub fn proxy_resume(
+    shape_json: &str,
+    manifest_json: &str,
+    files: &[u32],
+) -> Result<String, String> {
+    app_media::proxy::resume_json(shape_json, manifest_json, files)
+}
+
+/// Applies one event to a job; rejects an invalid transition.
+#[wasm_bindgen]
+pub fn proxy_step(job_json: &str, event_json: &str) -> Result<String, String> {
+    app_media::proxy::step_json(job_json, event_json)
+}

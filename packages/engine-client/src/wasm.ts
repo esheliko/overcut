@@ -7,6 +7,7 @@ import { createWebMedia, type WasmMediaClass } from "./decode/media";
 import type { GpuRenderer as GpuRendererClass } from "@app/wasm-pkg-gpu";
 import type { Stretcher } from "./audio-stretch";
 import { wrapRenderer, type GpuRenderer } from "./render";
+import { wasmProxyPlanner, type ProxyPlanner } from "./proxy";
 import { parseCapabilities, parseEngineInfo, parseOpenedProject, toProjectFileError, type Engine, type FrameDescription, type MediaApi } from "./types";
 
 /** Browser backend: loads the UI-thread WebAssembly build once (no GPU code: the compositing Workers load `@app/wasm-pkg-gpu` below). Run the engine inside a Web Worker when it starts doing real work (see docs). */
@@ -43,6 +44,7 @@ export async function createWasmEngine(opts: { spawnExportWorker: () => WorkerLi
   return {
     backend: "wasm",
     media: createWebMedia(wasm.MediaFile as unknown as WasmMediaClass),
+    proxies: wasmProxyPlanner(wasm),
     info: async () => parseEngineInfo(wasm.engine_info()),
     openProject: async (bytes) => {
       try {
@@ -190,4 +192,11 @@ export async function openWasmMedia(): Promise<MediaApi> {
   const wasm = await import("@app/wasm-pkg-gpu");
   await wasm.default();
   return createWebMedia(wasm.MediaFile as unknown as WasmMediaClass);
+}
+
+/** The proxy job logic for a Worker (the preview Worker builds proxies). */
+export async function openWasmProxyPlanner(): Promise<ProxyPlanner> {
+  const wasm = await import("@app/wasm-pkg-gpu");
+  await wasm.default();
+  return wasmProxyPlanner(wasm);
 }

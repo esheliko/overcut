@@ -14,6 +14,7 @@ mod cache;
 mod demux;
 mod fake;
 mod host;
+pub mod proxy;
 mod traits;
 
 pub use cache::{CacheStats, FrameCache};

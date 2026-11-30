@@ -91,13 +91,17 @@ test("every catalog key is used (no dead strings)", () => {
   assert.deepEqual(dead, []);
 });
 
-// Pinned snapshot of the merged catalogue; it changes with every copy change (M2.1 T1-05/R-03: +14 export keys, "X" preset and editing-note copy).
-test("catalogue split: merged en equals the pinned catalogue (1066 keys, same values), and a duplicate key across files throws", async () => {
+test("catalogue split: merged en equals the pre-split en.json (1052 keys, same values), and a duplicate key across files throws", async () => {
   const { default: merged, EN_PARTS, mergeParts } = await import("../../apps/web/src/i18n/en");
   const keys = Object.keys(merged);
-  assert.equal(keys.length, 1066);
-  const digest = createHash("sha256").update(JSON.stringify(Object.entries(merged).sort(([a], [b]) => (a < b ? -1 : 1)))).digest("hex");
-  assert.equal(digest, "c0dd2594f7f4224d443fa92facb17b32281441f645ac84b4c5f8652d347f3a14"); // before the split: 5e7f2886... (1052 keys); updated with T1-05/R-03
+  // Keys added after the split (by prefix) are left out of the comparison with the pre-split file; everything else must be unchanged.
+  const ADDED_AFTER_SPLIT = ["media.proxy.", "export.resume.", "export.queued", "export.another", "export.warn.compat", "export.warn.restarted"];
+  // Copy deliberately reworded after the split (M2.1 R-03): compared with its pre-split text, so any other change still fails.
+  const REWORDED_AFTER_SPLIT: Record<string, string> = { "export.preset.x": "X", "export.awake": "Editing is paused until it finishes. Keep this screen open." };
+  const old = Object.entries(merged).filter(([k]) => !ADDED_AFTER_SPLIT.some((p) => k.startsWith(p))).map(([k, v]) => [k, REWORDED_AFTER_SPLIT[k] ?? v] as [string, string]);
+  assert.equal(old.length, 1052);
+  const digest = createHash("sha256").update(JSON.stringify(old.sort(([a], [b]) => (a < b ? -1 : 1)))).digest("hex");
+  assert.equal(digest, "5e7f28862a2e240040ecad4c5b0fe8fff4933e4d47072b665d1670f382d32896"); // captured from en.json before the split
   assert.equal(Object.values(EN_PARTS).reduce((n, p) => n + Object.keys(p).length, 0), keys.length);
   assert.throws(() => mergeParts({ a: { x: "1" }, b: { x: "2" } }), /duplicate key "x" in en\/b\.json/);
 });

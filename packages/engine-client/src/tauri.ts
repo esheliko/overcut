@@ -6,6 +6,7 @@ import { probeHost } from "./probe";
 import { createNativeExportApi } from "./export/native";
 import { toStorageError, type ProjectStorage } from "./persist/storage";
 import { createTauriExportBackend, createTauriMedia } from "./native-media";
+import { tauriProxyPlanner } from "./proxy";
 import { parseCapabilities, parseEngineInfo, parseOpenedProject, toProjectFileError, type Engine } from "./types";
 
 /** Native backend: the Rust engine runs in the Tauri shell process; commands are defined in apps/desktop/src-tauri/src/lib.rs. */
@@ -29,6 +30,7 @@ export function createTauriEngine(): Engine {
     backend: "tauri",
     desktop: createDesktopApi(invoke, (event, handler) => listen(event, handler)),
     media,
+    proxies: tauriProxyPlanner(invoke),
     info: async () => parseEngineInfo(await invoke<string>("engine_info")),
     openProject: async (bytes) => {
       try {

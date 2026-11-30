@@ -71,5 +71,13 @@
   "overlay.title": "Choose an overlay",
   "overlay.hint": "It goes on a new track above, at the playhead.",
   "overlay.none": "Import a video or photo first, then choose it here.",
-  "overlay.use": "Use {name} as the overlay"
+  "overlay.use": "Use {name} as the overlay",
+  "media.proxy.making": "Making a lighter copy for smooth editing… {percent}%",
+  "media.proxy.toggle": "Make a lighter copy for editing",
+  "media.proxy.toggleHint": "A small copy kept on this device makes playing and scrubbing smooth. Export always uses the original.",
+  "media.proxy.inUse": "Smooth editing copy in use",
+  "media.proxy.unsupported": "This device cannot make a lighter copy.",
+  "media.proxy.used": "Lighter copies for editing: {used}",
+  "media.proxy.clear": "Clear lighter copies",
+  "media.proxy.cleared": "Lighter copies cleared."
 }

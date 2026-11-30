@@ -9,6 +9,7 @@ import type { WorkerLike } from "./export/job";
 import type { GpuRenderer } from "./render";
 import type { Evaluator } from "./wasm";
 import type { Stretcher } from "./audio-stretch";
+import type { ProxyPlanner } from "./proxy";
 export { probeExportFormats, type ExportFormatId, type ExportFormatOption, type ExportFormats } from "./export/options";
 export { defaultVideoBitrate } from "./export/presets";
 export { cleanupStaleExports, opfsStorage, type ExportStorage } from "./export/storage";
@@ -50,6 +51,11 @@ export async function openStretcher(): Promise<Stretcher> {
   return (await import("./wasm")).openWasmStretcher();
 }
 export { ClipStretchCache, MAX_STRETCH_SECONDS, type ReadPlanar, type Stretcher } from "./audio-stretch";
+/** The proxy job logic (ADR 0016) for a Worker or the desktop webview (same wasm module). */
+export async function openProxyPlanner(): Promise<ProxyPlanner> {
+  return (await import("./wasm")).openWasmProxyPlanner();
+}
+export { canEncodeProxy, createProxyHandle, createProxySegmentWriter, tauriProxyPlanner, type ProxySegmentWriter, wasmProxyPlanner, type ProxyEvent, type ProxyHandle, type ProxyInput, type ProxyJob, type ProxyJobState, type ProxyMode, type ProxyPlan, type ProxyPlanner, type ProxyReason, type ProxyResumed, type ProxySegments, type ProxyShape, type ProxyTier } from "./proxy";
 export { segmentGain, type GainSegment } from "./audio-gain";
 export * from "./model.generated";
 export { codecName } from "./decode/errors";
