@@ -19,11 +19,11 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 ## Items
 | ID | What | Source | Lane | State |
 |---|---|---|---|---|
-| T1-01 | Proxy job: background, resumable, per-device policy, cache limit; accept ADR 0016 | PM-05, M2-020/027 | media | in progress (lane M, `m21-proxies`, with the basic T1-02 part and R-05) |
-| T1-02 | Preview on proxies + adaptive quality ladder, never drop audio | PV-02, M2-028 | media | open |
+| T1-01 | Proxy job: background, resumable, per-device policy, cache limit; accept ADR 0016 | PM-05, M2-020/027 | media | done #281 (web; ADR 0016 accepted; container seek p50 272-301 -> 53-54 ms) |
+| T1-02 | Preview on proxies + adaptive quality ladder, never drop audio | PV-02, M2-028 | media | basic part done #281 (preview plays the proxy, export the original); adaptive ladder open (wave 2) |
 | T1-03 | A/V drift method + VFR policy (ADR 0017), VFR-to-CFR pts table | TL-22, M2-021/023 | media | open |
 | T1-04 | E3/E4 fixtures: synthetic 30 min 4K and 2 h drift generators, metrics | M2-034 | perf | open |
-| T1-05 | Export resume + queue persistence (ADR 0018), queue engine | EX-03, M2-022/031 | export | in progress (lane E, `m21-export-resume`, with R-03/R-04) |
+| T1-05 | Export resume + queue persistence (ADR 0018), queue engine | EX-03, M2-022/031 | export | done #278 (web; byte-identical resume in the container; queue engine + toast) |
 | T1-06 | Export queue UI: panel, pause/resume/cancel, estimates | EX-03, M2-050 | export | open |
 | T1-07 | GIF, animated WebP, APNG, still frame, image sequence | EX-05, M2-032 | export | open |
 | T1-08 | Format support matrix + clear message for unsupported formats | PM-04, M2-033 | media | open |
@@ -50,12 +50,14 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | H-02 | Roll/slide against a neighbour with linked sound moves its picture but not its sound | H-01 worker | hotfix | done #280 |
 | H-03 | Speed change with "move later clips" is not link-aware (desyncs the next pair) | H-01 worker | hotfix | done #280 |
 | H-04 | Drag-reorder (`hopOps`) moves the clips it jumps over without their linked sound (same desync class) | H-02 worker (#280) | edit | open: first item of the wave-2 edit lane |
+| D-01 | Desktop (Tauri) webview does not yet drive the native proxy builder for files opened by path | #281 | media | open (wave 2 media lane) |
+| D-02 | Desktop export resume: the native encoder writes the MP4 itself, so nothing is resumable on desktop | #278 | export | open (wave 2 export lane) |
 | P-01 | Fresh worker containers lack `wasm-bindgen` 0.2.130 and a Playwright Chromium path for smoke | H-01 worker | process | filed #279 (process-request) |
-| R-01 | **P1** Reload while a big file is still being copied turns the clip into missing media (511 MB re-pick, no warning) | FMT-4 | keep | in progress (lane K, `m21-media-reload`) |
-| R-02 | **P1** A small MP3 counted as kept comes back "Media missing" after a reload | PHONE-2 | keep | in progress (lane K) |
-| R-03 | Export running: warn before unload; dialog says "Editing is paused" but Hide allows editing; ETA optimistic late; "MP4: sound may not play" on every export; preset named "X" | DESK-7/8, PHONE-7/12, FMT-8 | export | open (with T1-05/T1-06) |
-| R-04 | UI thread p95 50 ms and a 333 ms hitch while an export runs hidden (phone) | PHONE-8 | export | open (with T1-05) |
-| R-05 | 4K playback ~6 fps / 0.6-0.9 s seeks with no visible hint or proxy offer | DESK-1, PHONE-4 | media | open (with T1-01/T1-02) |
+| R-01 | **P1** Reload while a big file is still being copied turns the clip into missing media (511 MB re-pick, no warning) | FMT-4 | keep | done #282 |
+| R-02 | **P1** A small MP3 counted as kept comes back "Media missing" after a reload | PHONE-2 | keep | done #282 |
+| R-03 | Export running: warn before unload; dialog says "Editing is paused" but Hide allows editing; ETA optimistic late; "MP4: sound may not play" on every export; preset named "X" | DESK-7/8, PHONE-7/12, FMT-8 | export | done #278 |
+| R-04 | UI thread p95 50 ms and a 333 ms hitch while an export runs hidden (phone) | PHONE-8 | export | open (not done in #278; wave 2 export lane) |
+| R-05 | 4K playback ~6 fps / 0.6-0.9 s seeks with no visible hint or proxy offer | DESK-1, PHONE-4 | media | done #281 (quiet progress on the card and near the transport) |
 | R-06 | Unsupported-codec message blames the container and suggests damage; ProRes shown as a fourcc; animated GIF imports as a 5 s still silently | FMT-1/2/3 | media | open (with T1-08) |
 | R-07 | VFR: frame step repeats a picture every third step in the 30 fps part | FMT-5 | media | open (with T1-03) |
 | R-08 | Export failure details have no Copy button | FMT-6 | shell | open (with T3-04) |
