@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { errorText, openFailureKind } from "../../apps/web/src/openError";
-import en from "../../apps/web/src/i18n/en.json" with { type: "json" };
+import en from "../../apps/web/src/i18n/en";
 
 const copy = en as Record<string, string>;
 

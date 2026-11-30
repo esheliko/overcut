@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import en from "./en.json";
+import en from "./en";
 import { createTranslator, DEFAULT_LOCALE, negotiateLocale, pseudoLocalize, type Catalog, type Translator, type Values } from "./core";
 
 export const EN: Catalog = en;

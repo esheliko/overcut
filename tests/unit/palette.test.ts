@@ -1,7 +1,7 @@
 /** Command palette (M2-041): what it lists, how it ranks, and the recent list. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import en from "../../apps/web/src/i18n/en.json" with { type: "json" };
+import en from "../../apps/web/src/i18n/en";
 import { whyNot } from "../../apps/web/src/commands/availability";
 import { PALETTE_COMMANDS, RECENT_MAX, pushRecent, searchCommands } from "../../apps/web/src/commands/palette";
 

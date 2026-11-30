@@ -1,8 +1,6 @@
+import enCatalog from "../../apps/web/src/i18n/en";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { ExportFormatOption } from "../../packages/engine-client/src/export/options";
 import { probeExportFormats } from "../../packages/engine-client/src/export/options";
 import { planExport } from "../../packages/engine-client/src/export/plan";
@@ -15,7 +13,6 @@ import {
   type Choice, type Source,
 } from "../../apps/web/src/export/model";
 
-const here = dirname(fileURLToPath(import.meta.url));
 const HD: Source = { width: 1920, height: 1080, fps: 30, seconds: 60 };
 const SMALL: Source = { width: 1280, height: 720, fps: 29.97, seconds: 10 };
 const PHONE: Source = { width: 1080, height: 1920, fps: 60, seconds: 20 };
@@ -325,7 +322,7 @@ test("a remembered capped preset is by name only; an old stored 'vertical' keeps
 
 // E4: for a 720p project the three platform presets must not read the same. Each line names what that platform's preset does.
 test("export presets at 720p: YouTube, X and Facebook each get their own true line", () => {
-  const en = JSON.parse(readFileSync(resolve(here, "../../apps/web/src/i18n/en.json"), "utf8")) as Record<string, string>;
+  const en = enCatalog;
   const P720: Source = { width: 1280, height: 720, fps: 30, seconds: 60 };
   const line = (id: "youtube" | "x" | "facebook") => {
     const h = presetHint(id, P720);
@@ -339,7 +336,7 @@ test("export presets at 720p: YouTube, X and Facebook each get their own true li
 
 // E1: MP4 is the format we name first; WebM is said plainly, and the copy never contradicts itself.
 test("export format copy: MP4 never says 'plays everywhere' next to a limited mark; WebM says what it is for", async () => {
-  const en = JSON.parse(readFileSync(resolve(here, "../../apps/web/src/i18n/en.json"), "utf8")) as Record<string, string>;
+  const en = enCatalog;
   assert.equal(en["export.format.mp4-h264"], "MP4 · works in most apps and phones"); // r16: plain words, no codec names
   assert.equal(en["export.format.mp4-h264.opus"], "MP4 · the sound may not play in some apps"); // Opus in MP4: no "works in most apps" claim; the label names the sound, the note says what plays
   assert.match(en["export.warn.limited"]!, /^Plays in browsers, VLC and most phones\. Some older apps \(e\.g\. QuickTime\) may play it without sound\.$/);
