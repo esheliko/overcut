@@ -24,6 +24,14 @@ async function openClip(page: Page) {
   await page.getByTestId("preview-input").setInputFiles(CLIP);
   await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
   await expect.poll(() => page.evaluate(async () => (await (window as unknown as { __overcutPreview: { media(): Promise<unknown[]> } }).__overcutPreview.media()).length), { timeout: 20_000 }).toBeGreaterThan(0);
+  // This test is about the strip: switch the clip's lighter copy off (on a 4-core "mid" device the long GOP would get a proxy, ADR 0016, which supersedes the strip).
+  await page.evaluate(async () => {
+    const h = (window as unknown as { __overcutPreview: { rpc(r: { name: string }): Promise<{ items: { id: string }[] } | null> } }).__overcutPreview;
+    let id: string | undefined;
+    for (let i = 0; i < 200 && !id; i++) { id = (await h.rpc({ name: "proxy" }))?.items[0]?.id; if (!id) await new Promise((r) => setTimeout(r, 25)); }
+    localStorage.setItem("overcut.proxyModes", JSON.stringify({ [id!]: "off" }));
+    window.dispatchEvent(new Event("overcut:proxy-config"));
+  });
 }
 
 /** 40 seeded random seeks, each waiting for its exact frame: p50 / p95 of the first visible update and of the exact frame (ms). */

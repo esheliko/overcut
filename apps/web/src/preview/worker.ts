@@ -204,8 +204,8 @@ async function addMedia(id: string, file: File | { path: string }, fp?: string):
   const h = "path" in file ? await (remote ??= createRemoteMedia(callNative)).openPath(file.path) : await mediaApi.open(file, { audioRate: 48_000 });
   if (handles.has(id)) return void h.close();
   handles.set(id, h);
-  // A clip that gets a proxy does not need a scrub strip too (ADR 0016: the proxy supersedes it).
-  if (fp) void proxies.register(id, h, fp, "size" in file ? file.size : 0).then((proxied) => { if (!proxied && handles.get(id) === h) strips.register(id, h, fp); }, () => { if (handles.get(id) === h) strips.register(id, h, fp); });
+  // The scrub strip gives instant stand-ins while a proxy is still being made; once the proxy is ready the player stops asking it (ADR 0016).
+  if (fp) { strips.register(id, h, fp); void proxies.register(id, h, fp, "size" in file ? file.size : 0); }
   player?.reconfigure({}); // redraw with the new picture
 }
 

@@ -18,7 +18,8 @@ preview plays and scrubs from it; **export always reads the original**. While it
   `@app/engine-client`): pictures from the segment that holds the frame (same frame indices as the original), everything else (info, timing,
   rotation, audio, GOP) from the original. A segment that cannot be read (evicted) falls back to the original for that segment and the job is
   re-queued for it. The layer keeps the original's display size (`Player.layer` passes `display`), so the picture lands exactly where the original
-  would. A clip that gets a proxy gets **no scrub strip** (the proxy supersedes it, ADR 0016 point 6); the strip stays for everything else.
+  would. The scrub strip is still built (it is small and gives instant stand-ins while the proxy is being made); once the proxy is ready the player
+  stops asking the strip for that clip (the proxy supersedes it, ADR 0016 point 6).
 - **Export never sees a proxy**: the export job takes its files from the bin (`fileOf`), and the proxy exists only inside the preview Worker.
 - **Status (R-05, audit DESK-1 / PHONE-4)**: while a proxy is being made, the media card shows "Making a lighter copy for smooth editing… 34%"
   (`data-testid="bin-proxy-progress"`, `role="status"`) and the player bar shows a small ring with the same sentence next to the transport
