@@ -1,0 +1,10 @@
+/* The proxy hint next to the transport (docs/features/proxies.md, R-05): quiet text, muted colour, no motion beyond the ring filling. */
+.proxy-hint { display: inline-flex; align-items: center; gap: 6px; min-block-size: 32px; max-inline-size: 22rem; color: var(--muted); font-size: var(--text-xs); line-height: 1.2; }
+.proxy-hint svg { flex: none; transform: rotate(-90deg); }
+.proxy-hint circle { fill: none; stroke-width: 3; }
+.proxy-hint .prep-track { stroke: var(--line); }
+.proxy-hint .prep-arc { stroke: var(--accent); }
+.proxy-hint-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A narrow player bar keeps the ring; the sentence stays the accessible name (role=status) and the tooltip. */
+@container stage (max-width: 760px) { .proxy-hint-text { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+.stage:fullscreen .proxy-hint, .stage[data-fs="overlay"] .proxy-hint { display: none; }

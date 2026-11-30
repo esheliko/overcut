@@ -68,6 +68,7 @@ version = "0.1.0"
 dependencies = [
  "app-audio",
  "app-core",
+ "app-media",
  "app-model",
  "app-native-media",
  "app-store",
@@ -84,6 +85,8 @@ name = "app-media"
 version = "0.1.0"
 dependencies = [
  "app-model",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -1,0 +1,304 @@
+/**
+ * The proxy manager (preview Worker, docs/features/proxies.md): asks the Rust planner per media item whether it gets a lighter copy (4K and up, or a
+ * slow-seeking clip, unless the user switched it off; on when the user asked), resumes what storage already holds, builds one item at a time
+ * while the foreground is quiet, and hands the player a proxy-backed `MediaHandle` once a proxy is complete. Fail-soft everywhere: any failure
+ * means the original keeps playing.
+ */
+import { canEncodeProxy, createProxyHandle, openProxyPlanner, type MediaApi, type MediaHandle, type ProxyHandle, type ProxyJob, type ProxyMode, type ProxyPlan, type ProxyPlanner } from "@app/engine-client";
+import { MediaCache, MemoryStore, OpfsStore, type BlobStore } from "../../media/cache";
+import { deviceTier, estimateSeekP95, type Tier } from "../strip/policy";
+import { buildProxy, manifestKey, segmentKey } from "./builder";
+import type { ProxyItemState, ProxyStatus } from "./status";
+
+export const PROXY_STORE = "overcut-proxies";
+/** ADR 0016: 2 GB, least recently used first; the UI lowers it so proxies and kept copies share the device budget (ADR 0021). */
+export const PROXY_CAP_DEFAULT = 2 * 1024 * 1024 * 1024;
+
+interface Entry {
+  id: string;
+  handle: MediaHandle;
+  fp: string;
+  size: number;
+  mode: ProxyMode;
+  plan?: ProxyPlan;
+  job?: ProxyJob;
+  state: ProxyItemState;
+  /** Frames encoded into the segment being built. */
+  partial?: number;
+  proxy?: ProxyHandle;
+  /** "Clear proxies" ran: no rebuild in this session unless the user turns the item on. */
+  cleared?: boolean;
+}
+
+export interface ProxyDeps {
+  /** True when the foreground is quiet (not playing, not scrubbing). */
+  idle(): boolean;
+  /** Opens a segment file (the Worker's decoder). */
+  media(): MediaApi | undefined;
+  /** State or progress changed (throttled for progress). */
+  status(s: ProxyStatus): void;
+  /** A proxy became usable or stopped being usable for `id`: the player must redraw from the new source. */
+  swapped(id: string): void;
+  /** Test hooks. */
+  store?: () => BlobStore;
+  planner?: () => Promise<ProxyPlanner>;
+  canEncode?: typeof canEncodeProxy;
+  tier?: Tier;
+}
+
+const dec = new TextDecoder();
+
+function defaultTier(): { tier: Tier; memoryGb: number | null } {
+  const n = navigator as Navigator & { deviceMemory?: number };
+  return { tier: deviceTier({ cores: n.hardwareConcurrency, memoryGb: n.deviceMemory, mobile: /Android|iPhone|iPad|Mobile/i.test(n.userAgent) }), memoryGb: n.deviceMemory ?? null };
+}
+
+export class ProxyManager {
+  private entries = new Map<string, Entry>();
+  private queue: Entry[] = [];
+  private running: Entry | undefined;
+  private generation = 0;
+  private capBytes = PROXY_CAP_DEFAULT;
+  private cache: MediaCache;
+  private store: BlobStore;
+  private planner: Promise<ProxyPlanner> | undefined;
+  private modes: Record<string, ProxyMode> = {};
+  private lastPost = 0;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private readonly device: { tier: Tier; memoryGb: number | null };
+
+  constructor(private deps: ProxyDeps) {
+    this.device = deps.tier ? { tier: deps.tier, memoryGb: null } : defaultTier();
+    this.store = this.makeStore();
+    this.cache = new MediaCache(this.store, this.capBytes);
+  }
+
+  private makeStore(): BlobStore {
+    try {
+      return this.deps.store ? this.deps.store() : typeof navigator !== "undefined" && typeof navigator.storage?.getDirectory === "function" ? new OpfsStore(PROXY_STORE) : new MemoryStore();
+    } catch { return new MemoryStore(); }
+  }
+
+  private plannerOf(): Promise<ProxyPlanner> {
+    this.planner ??= (this.deps.planner ?? openProxyPlanner)();
+    return this.planner;
+  }
+
+  /** The handle the player should decode `id` from: the proxy when one is complete (and not switched off), else undefined (use the original). */
+  handle(id: string): ProxyHandle | undefined {
+    const e = this.entries.get(id);
+    return e && e.state === "ready" && e.mode !== "off" ? e.proxy : undefined;
+  }
+
+  /** A media item is open. Resolves true when it has or will get a proxy (the scrub strip is then not needed). */
+  async register(id: string, handle: MediaHandle, fp: string, size: number): Promise<boolean> {
+    const e: Entry = { id, handle, fp, size, mode: this.modes[id] ?? "auto", state: "none" };
+    this.entries.set(id, e);
+    await this.consider(e);
+    return this.entries.get(id) === e && e.state !== "none" && e.state !== "unsupported" && e.state !== "failed";
+  }
+
+  forget(id: string): void {
+    const e = this.entries.get(id);
+    if (!e) return;
+    this.entries.delete(id);
+    this.queue = this.queue.filter((q) => q !== e);
+    if (this.running === e) this.generation++;
+    void e.proxy?.close();
+    this.post(true);
+  }
+
+  /** The per-item switches and the storage cap (bytes). */
+  configure(modes: Record<string, ProxyMode>, capBytes: number): void {
+    this.modes = { ...modes };
+    this.capBytes = Math.max(0, capBytes);
+    void this.cache.setLimit(Math.max(1, this.capBytes));
+    for (const e of this.entries.values()) {
+      const mode = modes[e.id] ?? "auto";
+      if (mode === e.mode) continue;
+      e.mode = mode;
+      if (mode === "on") e.cleared = false;
+      if (mode === "off") {
+        this.queue = this.queue.filter((q) => q !== e);
+        if (this.running === e) this.generation++;
+        if (e.state !== "ready") e.state = "none";
+        this.deps.swapped(e.id);
+      } else {
+        if (e.state === "ready") this.deps.swapped(e.id);
+        else void this.consider(e);
+      }
+    }
+    this.post(true);
+  }
+
+  /** "Clear proxies": stops every build and deletes every proxy on this device. Nothing is rebuilt this session unless an item is switched on. */
+  async clear(): Promise<void> {
+    this.generation++;
+    this.queue = [];
+    const had = [...this.entries.values()].filter((e) => e.proxy);
+    for (const e of this.entries.values()) {
+      void e.proxy?.close();
+      e.proxy = undefined;
+      e.job = undefined;
+      e.state = "none";
+      e.cleared = true;
+    }
+    try {
+      for (const f of await this.store.list()) await this.store.delete(f.key);
+    } catch { /* best effort */ }
+    this.cache = new MediaCache(this.store, Math.max(1, this.capBytes));
+    for (const e of had) this.deps.swapped(e.id);
+    this.post(true);
+  }
+
+  status(): ProxyStatus {
+    return {
+      bytes: this.cache.bytes,
+      capBytes: this.capBytes,
+      items: [...this.entries.values()].map((e) => ({
+        id: e.id, state: e.state, progress: e.state === "ready" ? 1 : progressOf(e.job, e.state === "building" ? e.partial ?? 0 : 0), reason: e.cleared ? "cleared" : e.plan?.reason ?? "none", mode: e.mode,
+        source: this.handle(e.id) ? "proxy" : "original",
+      })),
+    };
+  }
+
+  dispose(): void {
+    this.generation++;
+    this.queue = [];
+    for (const e of this.entries.values()) void e.proxy?.close();
+    this.entries.clear();
+    if (this.timer) clearTimeout(this.timer);
+  }
+
+  // --- internals ---------------------------------------------------------------------------------------------------
+
+  private async consider(e: Entry): Promise<void> {
+    if (e.state === "queued" || e.state === "building" || e.state === "waiting") return;
+    try {
+      const v = e.handle.info.video;
+      const frames = v?.packets ?? 0;
+      if (!v || frames < 2) { e.state = "none"; return; }
+      const planner = await this.plannerOf();
+      const gop = e.handle.gop?.();
+      const seconds = e.handle.info.durationTicks / 705_600_000;
+      const plan = await planner.plan({
+        width: v.width, height: v.height, fpsNum: v.fps?.num ?? 30, fpsDen: v.fps?.den ?? 1, frames,
+        bitrate: seconds > 0 ? Math.round((e.size * 8) / seconds) : 0,
+        seekP95Ms: gop ? estimateSeekP95(gop, v.width, v.height, this.device.tier) : null,
+        tier: this.device.tier, memoryGb: this.device.memoryGb, mode: e.mode, fingerprint: e.fp,
+      });
+      if (this.entries.get(e.id) !== e) return;
+      e.plan = plan;
+      // What storage holds: segment files present + the manifest, through the Rust resume rule (unlisted files are dropped).
+      const files: number[] = [];
+      for (let s = 0; s < plan.shape.segments; s++) if (await this.cache.has(segmentKey(plan.key, s))) files.push(s);
+      const m = await this.cache.get(manifestKey(plan.key));
+      const r = await planner.resume(plan.shape, m ? dec.decode(m) : "", files);
+      for (const s of r.drop) await this.cache.remove(segmentKey(plan.key, s));
+      if (this.entries.get(e.id) !== e) return;
+      e.job = r.job;
+      if (r.job.state.kind === "ready") { this.ready(e); return; }
+      if (!plan.build || (e.cleared && e.mode !== "on")) { e.state = "none"; return; }
+      // Would the whole proxy fit the cap? (bitrate x duration, with room to spare)
+      if ((plan.shape.bitrate / 8) * seconds > this.capBytes * 0.8) { e.state = "none"; return; }
+      if (!(await (this.deps.canEncode ?? canEncodeProxy)(plan.shape))) { e.state = "unsupported"; return; }
+      e.job = await planner.step(e.job, { kind: "queue" });
+      e.state = "queued";
+      this.queue.push(e);
+      this.post(true);
+      void this.pump();
+    } catch {
+      e.state = "failed";
+      this.post(true);
+    }
+  }
+
+  private ready(e: Entry): void {
+    const plan = e.plan!;
+    const segs = {
+      segFrames: plan.shape.segFrames,
+      frames: plan.shape.frames,
+      has: (s: number) => e.job?.done.includes(s) ?? false,
+      open: async (s: number) => {
+        const api = this.deps.media();
+        const bytes = await this.cache.get(segmentKey(plan.key, s));
+        if (!api || !bytes) throw new Error("proxy segment missing");
+        return api.open(new Blob([bytes as BlobPart], { type: "video/mp4" }), { audioRate: 48_000 });
+      },
+      lost: (s: number) => void this.lost(e, s),
+    };
+    e.state = "ready";
+    void e.proxy?.close();
+    e.proxy = createProxyHandle(e.handle, segs);
+    this.deps.swapped(e.id);
+    this.post(true);
+  }
+
+  /** A finished segment could not be read (evicted): back to the original for the item, and rebuild what is missing when the policy still says so. */
+  private async lost(e: Entry, s: number): Promise<void> {
+    if (!e.job?.done.includes(s) || this.entries.get(e.id) !== e) return;
+    try {
+      e.job = await (await this.plannerOf()).step(e.job, { kind: "evicted", segment: s });
+      await this.cache.put(manifestKey(e.plan!.key), new TextEncoder().encode(JSON.stringify(e.job)));
+    } catch { /* keep going */ }
+    if (e.state === "ready") {
+      e.state = "none";
+      void e.proxy?.close();
+      e.proxy = undefined;
+      this.deps.swapped(e.id);
+    }
+    void this.consider(e);
+  }
+
+  private async pump(): Promise<void> {
+    if (this.running) return;
+    const e = this.queue.shift();
+    if (!e) { this.post(true); return; }
+    this.running = e;
+    const gen = this.generation;
+    e.state = "building";
+    this.post(true);
+    let res: Awaited<ReturnType<typeof buildProxy>> = "failed";
+    try {
+      res = await buildProxy({
+        handle: e.handle, plan: e.plan!, planner: await this.plannerOf(), cache: this.cache, job: e.job!,
+        cancelled: () => gen !== this.generation || this.entries.get(e.id) !== e || e.mode === "off",
+        idle: () => this.deps.idle(),
+        partial: (n) => { e.partial = n; this.post(); },
+        onJob: (job) => {
+          e.job = job;
+          const kind = job.state.kind;
+          e.state = kind === "waiting" ? "waiting" : kind === "building" ? "building" : e.state;
+          this.post(kind !== "building" || job.done.length === 0);
+        },
+      });
+    } catch { res = "failed"; }
+    this.running = undefined;
+    if (this.entries.get(e.id) === e) {
+      if (res === "done") this.ready(e);
+      else if (res === "cancelled") {
+        try { e.job = await (await this.plannerOf()).step(e.job!, { kind: "cancel" }); } catch { /* fine */ }
+        e.state = "none";
+      } else e.state = "failed";
+    }
+    this.post(true);
+    void this.pump();
+  }
+
+  private post(now = false): void {
+    const t = performance.now();
+    if (!now && t - this.lastPost < 200) {
+      this.timer ??= setTimeout(() => { this.timer = undefined; this.post(true); }, 200);
+      return;
+    }
+    this.lastPost = t;
+    this.deps.status(this.status());
+  }
+}
+
+function progressOf(job: ProxyJob | undefined, partial = 0): number {
+  if (!job || job.frames <= 0) return 0;
+  let done = partial;
+  for (const s of job.done) done += Math.max(0, Math.min(job.segFrames, job.frames - s * job.segFrames));
+  return Math.min(1, done / job.frames);
+}

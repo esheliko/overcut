@@ -22,6 +22,7 @@ tauri = { version = "2", features = [] }
 # Native open / save / folder dialogs, used from Rust only (no JavaScript permission is granted).
 tauri-plugin-dialog = "2"
 app-audio = { path = "../../../crates/audio" }
+app-media = { path = "../../../crates/media" }
 app-core = { path = "../../../crates/core" }
 app-model = { path = "../../../crates/model" }
 app-timeline = { path = "../../../crates/timeline" }

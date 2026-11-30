@@ -1,5 +1,5 @@
 # 0016 Proxies: codec, resolution, storage, resume
-**Status**: proposed (spike S10, M2-020). Container-measurable bars are met; the two device bars (transcode >= 2x and seek p50 on the Windows laptop / low-tier proxy) are **calibrated estimates until a device run** (ADR 0013). Accept after `/diagnostics` plus a proxy build on the laptop.
+**Status**: **accepted** (M2.1 T1-01, 2026-11-30) with the shape below, built and measured in the app (`docs/features/proxies.md`, numbers in "Measured in the app"). The device bars (transcode >= 2x and seek p50 on the Windows laptop / low tier) stay **calibrated estimates until a device run** (ADR 0013); the container numbers meet the container-measurable bars. Was: proposed (spike S10, M2-020).
 
 **Context.** Editing 4K phone footage (long GOP, B-frames) needs seeks and reverse play that do not decode a 150-frame GOP of 8 MP pictures (PM-05, PV-02, exit criterion E3). Today's scrub strip (`docs/features/preview.md`) fixes only the first picture of a scrub; the exact frame and reverse play still decode the original. Spike question: which codec, resolution, container, storage and resume rule, and does it make seek cheap.
 
@@ -30,3 +30,12 @@ Transcode speed is dominated by the 4K software decode, not the encode, so every
 **Alternatives.** (a) Scrub strip only (today): exact frame and reverse stay slow; kept as fallback and for clips without H.264 encode. (b) All-intra: simplest seek, 4-9x size. (c) One long fragmented MP4: one file, but resume needs a fragment-aware repair and a crash can corrupt the tail. (d) A smaller 4K cap instead of proxies: lowers quality for everyone. **Open (owner-level): none.**
 
 **Not measured here.** Any device, WebCodecs encode speed (ADR 0004 S3 has 1080p container numbers), real footage proxy bitrate, OPFS write throughput, B-frame-free proxies of VFR media (S11).
+
+**Measured in the app (M2.1 T1-01, container: 4 shared vCPU, headless Chromium, software decode and WebCodecs encode, SwiftShader GL; not a device).**
+4K-class fixture `tests/fixtures/uhd4k.mp4` (3840x2160, 15 fps, 12 s, GOP 60 with B-frames), proxy 1280x720, GOP 30, 3 segments of 4 s:
+MEASURED_ADR
+**Deviations from the spike, all engineering-level.** (1) The encoder is reached through the container library export already ships
+(Mediabunny `CanvasSource`, WebCodecs underneath), not a second muxer. (2) The job logic (policy, shape, resume rule, state machine) is Rust
+(`app_media::proxy`) behind JSON doors, called by the web Worker (wasm) and the desktop shell (Tauri commands) alike. (3) Proxy frame `i` = source
+frame `i` (no re-timing to CFR: the original's pts table picks the frame, so VFR needs no proxy-side mapping). (4) The cap is 2 GB and never more
+than half the browser quota minus kept copies (ADR 0021). (5) Building waits for the player's idle rule, as the scrub strip does.

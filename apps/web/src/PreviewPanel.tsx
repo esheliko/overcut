@@ -24,6 +24,7 @@ import { useHoldRepeat } from "./preview/holdRepeat";
 import { trimPreview } from "./timeline/trimPreview";
 import { useProjectStore, useStore } from "./store/projectStore";
 import type { Clip } from "@app/engine-client";
+import { ProxyHint } from "./preview/proxy/ProxyHint";
 
 const IDLE = { rate: { num: 30, den: 1 } as Rate, size: { width: 1920, height: 1080 }, endTicks: 60 * TICKS_PER_SECOND };
 
@@ -442,6 +443,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
           <button className="icon-btn" aria-label={t("player.end")} title={tip(t("player.end"), "End")} onClick={() => p()?.seek(p()!.endFrame)}><Icon name="forward" size={20} /></button>
         </div>
         <div className="player-extras">
+          <ProxyHint />
           {prepShown && prep !== null && (
             <span className="prep-ring" role="status" data-testid="scrub-prep" title={t("scrub.preparing", { percent: prep })}>
               <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" pathLength="100" className="prep-track" /><circle cx="12" cy="12" r="9" pathLength="100" className="prep-arc" strokeDasharray={`${prep} 100`} /></svg>

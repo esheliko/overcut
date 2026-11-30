@@ -356,7 +356,12 @@ export class Player {
 
   private async layer(l: FrameDescription["layers"][number], frame: DecodedFrame, media: MediaHandle, slot: number): Promise<RenderLayer> {
     const source = this.d.upload ? await this.d.upload(frame, slot) : frame.kind === "gpu" ? frame.frame : { rgba: frame.rgba };
-    return layerOf(l, { source, width: frame.width, height: frame.height, rotation: media.info.video?.rotation ?? 0 }, this.d.size);
+    const v = media.info.video;
+    const rotation = v?.rotation ?? 0;
+    // A proxy frame is smaller than the original: the layer keeps the original's display size, so the picture lands exactly where the original would.
+    const turned = rotation === 90 || rotation === 270;
+    const display = v && (v.width !== frame.width || v.height !== frame.height) ? { width: turned ? v.height : v.width, height: turned ? v.width : v.height } : undefined;
+    return layerOf(l, { source, width: frame.width, height: frame.height, rotation, display }, this.d.size);
   }
 
   /** A filmstrip thumbnail as a layer: it is upright already (rotation 0) and small, so the layer's scale grows by display size / thumbnail size. */

@@ -329,6 +329,24 @@ fn peaks_view_close(state: State<'_, Mutex<PeaksState>>, id: u32) -> Result<(), 
     })
 }
 
+/// Proxy plan (ADR 0016): `ProxyInput` JSON -> `ProxyPlan` JSON. Same code as the web (`app_media::proxy`).
+#[tauri::command]
+fn proxy_plan(input: String) -> Result<String, String> {
+    app_media::proxy::plan_json(&input)
+}
+
+/// Proxy resume: a plan's shape, the stored manifest and the segment files present -> `{job, drop}` JSON.
+#[tauri::command]
+fn proxy_resume(shape: String, manifest: String, files: Vec<u32>) -> Result<String, String> {
+    app_media::proxy::resume_json(&shape, &manifest, &files)
+}
+
+/// One event applied to a proxy job; rejects an invalid transition.
+#[tauri::command]
+fn proxy_step(job: String, event: String) -> Result<String, String> {
+    app_media::proxy::step_json(&job, &event)
+}
+
 macro_rules! handlers {
     ($($extra:path),*) => {
         tauri::generate_handler![
@@ -372,6 +390,9 @@ macro_rules! handlers {
             desktop::desktop_save_project,
             desktop::desktop_reveal,
             desktop::desktop_codecs,
+            proxy_plan,
+            proxy_resume,
+            proxy_step,
             desktop::desktop_enable_h264,
             desktop::desktop_cancel_h264 $(, $extra)*]
     };
@@ -413,7 +434,10 @@ pub fn run() {
         native::native_export_finish,
         native::native_export_cancel,
         native::native_export_read,
-        native::native_export_remove
+        native::native_export_remove,
+        native::native_proxy_segment,
+        native::native_proxy_files,
+        native::native_proxy_clear
     ]);
     #[cfg(not(feature = "native-media"))]
     let builder = builder.invoke_handler(handlers![]);
