@@ -6,7 +6,7 @@ import ts from "typescript";
 
 /**
  * Fails when a component in apps/web/src hard-codes user-visible English: JSX text, or a string in an
- * accessible-name attribute (aria-label, title, placeholder, alt, ...). Move the string into i18n/en.json and use t("key").
+ * accessible-name attribute (aria-label, title, placeholder, alt, ...). Move the string into i18n/en/<area>.json and use t("key").
  */
 const ROOT = new URL("../../apps/web/src", import.meta.url).pathname;
 const ATTRS = new Set(["aria-label", "aria-valuetext", "aria-description", "aria-placeholder", "aria-roledescription", "title", "placeholder", "alt", "label"]);
@@ -54,10 +54,10 @@ function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? walk(join(dir, f)) : [join(dir, f)]));
 }
 
-test("no hard-coded user-visible strings in apps/web components (use t(\"key\") and i18n/en.json)", () => {
+test("no hard-coded user-visible strings in apps/web components (use t(\"key\") and i18n/en/<area>.json)", () => {
   const files = walk(ROOT).filter((p) => p.endsWith(".tsx") && !p.endsWith("icons.tsx"));
   const found = files.flatMap((f) => findHardcoded(f, readFileSync(f, "utf8")));
-  assert.deepEqual(found, [], "move these strings into apps/web/src/i18n/en.json and render them with t(\"key\")");
+  assert.deepEqual(found, [], "move these strings into apps/web/src/i18n/en/<area>.json and render them with t(\"key\")");
 });
 
 test("the detector catches JSX text, attributes and template strings, and accepts t() calls", () => {

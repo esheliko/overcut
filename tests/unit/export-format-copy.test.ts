@@ -1,12 +1,10 @@
+import enCatalog from "../../apps/web/src/i18n/en";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { formatLabelKey } from "../../apps/web/src/export/model";
 
 /** Audit A6: the Export dialog never says an MP4 "works in most apps" while its heads-up says it may not play, and the heads-up does not send people to WebM for "the widest support". */
-const en = JSON.parse(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../../apps/web/src/i18n/en.json"), "utf8")) as Record<string, string>;
+const en: Record<string, string> = enCatalog;
 
 test("MP4 with AAC keeps its 'works in most apps' label; MP4 that only got Opus sound is named plainly", () => {
   assert.equal(formatLabelKey({ id: "mp4-h264", audioCodec: "aac" }), "export.format.mp4-h264");

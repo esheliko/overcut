@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { confirmBodyKey, toastDuration } from "../../apps/web/src/projectConfirm";
-import en from "../../apps/web/src/i18n/en.json" with { type: "json" };
+import en from "../../apps/web/src/i18n/en";
 
 const copy = en as Record<string, string>;
 const read = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import en from "../../apps/web/src/i18n/en.json" with { type: "json" };
+import en from "../../apps/web/src/i18n/en";
 import { parseSettings } from "../../apps/web/src/commands/keymap";
 import { COMMANDS, DEFAULT_SETTINGS, PRESETS, bind, buildKeymap, chordLabel, chordOf, conflictsFor, findConflicts, reset, resolveKey, type KeyLike } from "../../apps/web/src/commands/registry";
 

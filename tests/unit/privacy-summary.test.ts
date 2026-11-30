@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import en from "../../apps/web/src/i18n/en.json" with { type: "json" };
+import en from "../../apps/web/src/i18n/en";
 
 const copy = en as Record<string, string>;
 const src = readFileSync(new URL("../../apps/web/src/privacy/NetworkLog.tsx", import.meta.url), "utf8");
