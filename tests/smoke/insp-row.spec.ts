@@ -5,7 +5,7 @@ import { gutterShift } from "./timeline-geometry";
 /** Phone: each value is one row (label | slider | number | reset | keyframe diamond); the diamond must not wrap to a line of its own. */
 const FLASH = resolve("crates/media/tests/fixtures/flash_click.mp4");
 
-test("phone: the keyframe diamond sits on the same row as its value", async ({ page }, info) => {
+test("phone: the keyframe diamond sits on the same row as its value, right after the number", async ({ page }, info) => {
   test.skip(info.project.name !== "phone", "phone only");
   await page.goto("/");
   await expect(page.getByTestId("preview-import")).toBeEnabled({ timeout: 20_000 });
@@ -21,7 +21,14 @@ test("phone: the keyframe diamond sits on the same row as its value", async ({ p
     const d = (await page.getByTestId(`insp-key-${key}`).boundingBox())!;
     return Math.abs(d.y + d.height / 2 - (n.y + n.height / 2));
   };
+  // ...and right after the number and its unit (no empty reset slot between them).
+  const gap = async (key: string) => {
+    const n = (await page.getByTestId(`insp-${key}`).boundingBox())!;
+    const d = (await page.getByTestId(`insp-key-${key}`).boundingBox())!;
+    return d.x - (n.x + n.width);
+  };
   for (const key of ["position_x", "position_y", "rotation", "opacity"]) await expect.poll(() => offRow(key), { message: key }).toBeLessThan(4);
+  for (const key of ["position_x", "rotation", "opacity"]) expect(await gap(key), key).toBeLessThan(32);
   await page.getByTestId("insp-rotation").focus(); // a focused value rings the number box only, not the whole row
   if (process.env.SHOT) await page.waitForTimeout(800);
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
