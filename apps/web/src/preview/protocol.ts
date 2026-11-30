@@ -4,6 +4,7 @@
  */
 import type { RendererInfo } from "@app/engine-client";
 import type { NativeOp } from "./nativeMedia";
+import type { ProxyStatus } from "./proxy/status";
 import type { Rate } from "./timing";
 
 export type PreviewCommand =
@@ -22,6 +23,8 @@ export type PreviewRpc =
   | { name: "position" }
   | { name: "gpu" }
   | { name: "strip" }
+  /** Proxy jobs and where each media item's pictures come from (`proxy/`, docs/features/proxies.md). */
+  | { name: "proxy" }
   | { name: "bench"; width: number; height: number; frames: number }
   | { name: "parity"; frame: number }
   /** The presented canvas as RGBA (test only): `{ width, height, data }`. Seek and wait for the exact frame first. */
@@ -48,6 +51,10 @@ export type ToPreview =
   | { type: "strip-config"; enabled: boolean; capBytes: number }
   /** A file that stays on disk (desktop): the Worker cannot hold it, so it asks the UI thread's native decoder for frames (`NativeOp`). */
   | { type: "media-native"; id: string; path: string }
+  /** Proxy settings (docs/features/proxies.md): the per-item switch (`auto` when absent) and the storage cap in bytes (shared with kept copies). */
+  | { type: "proxy-config"; modes: Record<string, "auto" | "on" | "off">; capBytes: number }
+  /** "Clear proxies": stop every build and delete every proxy on this device (they are rebuilt when the policy still asks for them). */
+  | { type: "proxy-clear" }
   | { type: "unmedia"; id: string }
   /** A filmstrip thumbnail the timeline made (upright, transferred): kept as a scrub stand-in for media `media` at `seconds`. */
   | { type: "thumb"; media: string; seconds: number; bitmap: ImageBitmap }
@@ -66,6 +73,8 @@ export type FromPreview =
   | { type: "state"; playing: boolean; rate: number }
   /** Background scrub-strip work: overall progress 0..1 while something is being prepared, null when nothing is. */
   | { type: "strip"; progress: number | null }
+  /** Proxy jobs changed (state, progress, storage). */
+  | { type: "proxy"; status: ProxyStatus }
   | { type: "error"; message: string }
   | { type: "audio"; left: Float32Array<ArrayBuffer>; right: Float32Array<ArrayBuffer>; when: number }
   | { type: "audio-stop" }

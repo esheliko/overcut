@@ -94,8 +94,11 @@ test("every catalog key is used (no dead strings)", () => {
 test("catalogue split: merged en equals the pre-split en.json (1052 keys, same values), and a duplicate key across files throws", async () => {
   const { default: merged, EN_PARTS, mergeParts } = await import("../../apps/web/src/i18n/en");
   const keys = Object.keys(merged);
-  assert.equal(keys.length, 1052);
-  const digest = createHash("sha256").update(JSON.stringify(Object.entries(merged).sort(([a], [b]) => (a < b ? -1 : 1)))).digest("hex");
+  // Keys added after the split (by prefix) are left out of the comparison with the pre-split file; everything else must be unchanged.
+  const ADDED_AFTER_SPLIT = ["media.proxy."];
+  const old = Object.entries(merged).filter(([k]) => !ADDED_AFTER_SPLIT.some((p) => k.startsWith(p)));
+  assert.equal(old.length, 1052);
+  const digest = createHash("sha256").update(JSON.stringify(old.sort(([a], [b]) => (a < b ? -1 : 1)))).digest("hex");
   assert.equal(digest, "5e7f28862a2e240040ecad4c5b0fe8fff4933e4d47072b665d1670f382d32896"); // captured from en.json before the split
   assert.equal(Object.values(EN_PARTS).reduce((n, p) => n + Object.keys(p).length, 0), keys.length);
   assert.throws(() => mergeParts({ a: { x: "1" }, b: { x: "2" } }), /duplicate key "x" in en\/b\.json/);

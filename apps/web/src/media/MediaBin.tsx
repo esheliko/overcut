@@ -12,6 +12,8 @@ import { useProjectStore } from "../store/projectStore";
 import { freeUnused, getKeptOwner, keptSupported, keptUse, type KeptUse } from "./kept";
 import { keptKey } from "./keep-plan";
 import { getRegistry } from "../projects";
+import { clearProxies, proxyItem, setProxyMode, useProxyStatus } from "./proxy-state";
+import { percent } from "../preview/proxy/status";
 import "./media.css";
 
 type Props = {
@@ -130,6 +132,7 @@ function Card({ item, tags, onTimeline, uses, selected, stop, onSelect, onAdd, o
         <strong title={item.name}>{breakable(item.name)}</strong>
         {item.status === "probing" && <span role="status">{t("media.reading")}</span>}
         {!!item.keeping && <span className="bin-keeping" data-testid="bin-keeping">{t("media.keeping", { percent: Math.round(item.keeping * 100) })}</span>}
+        {ready && item.kind === "video" && <ProxyLine id={item.id} selected={selected} />}
         {ready && (
           <span className="bin-line">
             {onTimeline && <span className="bin-on-timeline" data-testid="bin-on-timeline" title={t("media.onTimeline")}><Icon name="check" size={12} strokeWidth={3} aria-hidden="true" /><span className="bin-on-label">{t("media.onTimeline")}{uses > 1 ? ` ×${uses}` : ""}</span></span>}
@@ -247,6 +250,51 @@ function FilterPop({ anchor, label, onClose, children }: { anchor: RefObject<HTM
   return createPortal(
     <div ref={box} id="bin-filter-panel" className="bin-filters" role="group" aria-label={label} data-testid="bin-filter-panel" style={{ left: pos?.left ?? -9999, top: pos?.top ?? 0 }}>{children}</div>,
     document.body,
+  );
+}
+
+/**
+ * The lighter editing copy of one video (docs/features/proxies.md): "Making a lighter copy for smooth editing… 34%" while it is made (quiet, no modal),
+ * and the switch "Make a lighter copy for editing" (shown once the item has a proxy, work, or a choice, and on the selected card).
+ */
+function ProxyLine({ id, selected }: { id: string; selected: boolean }) {
+  const { t } = useI18n();
+  const p = proxyItem(useProxyStatus(), id);
+  if (!p) return null;
+  const active = p.state === "queued" || p.state === "building" || p.state === "waiting";
+  const on = p.mode === "on" || (p.mode === "auto" && (p.reason === "resolution" || p.reason === "decode-cost") && p.state !== "unsupported");
+  const showSwitch = selected || active || p.mode !== "auto" || p.state === "ready";
+  const inUse = p.source === "proxy";
+  const tip = inUse ? `${t("media.proxy.inUse")}. ${t("media.proxy.toggleHint")}` : t("media.proxy.toggleHint");
+  return (
+    <>
+      {active && <span className="bin-proxy" role="status" data-testid="bin-proxy-progress">{t("media.proxy.making", { percent: percent(p.progress).replace("%", "") })}</span>}
+      {p.state === "unsupported" && on && <span className="bin-proxy">{t("media.proxy.unsupported")}</span>}
+      {showSwitch && (
+        <button
+          type="button" role="switch" aria-checked={on} className="bin-link bin-proxy-switch" data-testid="bin-proxy-switch" data-source={p.source}
+          title={tip}
+          onClick={(e) => { e.stopPropagation(); setProxyMode(id, on ? "off" : "on"); }}
+        >
+          <span className="bin-proxy-knob" aria-hidden="true" />{t("media.proxy.toggle")}
+        </button>
+      )}
+    </>
+  );
+}
+
+/** "Lighter copies for editing: 120 MB" with "Clear lighter copies": shown once proxies take space on this device. */
+function ProxyStorageLine() {
+  const { t } = useI18n();
+  const s = useProxyStatus();
+  const [note, setNote] = useState("");
+  if (!s || (s.bytes === 0 && !note)) return null;
+  return (
+    <div className="bin-storage" data-testid="bin-proxy-storage">
+      {s.bytes > 0 && <span>{t("media.proxy.used", { used: formatBytes(s.bytes) })}</span>}
+      {s.bytes > 0 && <button className="bin-link" onClick={() => { clearProxies(); setNote(t("media.proxy.cleared")); }} data-testid="bin-clear-proxies">{t("media.proxy.clear")}</button>}
+      {note && <span role="status">{note}</span>}
+    </div>
   );
 }
 
@@ -389,6 +437,7 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
             : settled.length > 0 && <ul className="bin-list" data-view={view} aria-label={t("media.list")}>{settled.map(card)}</ul>}
         </>
       )}
+      <ProxyStorageLine />
       <StorageLine refresh={items.map((i) => `${i.id}${i.keeping === undefined ? "" : "*"}`).join(",")} />
       {editItem && meta.has(editItem.id) && <TagsDialog item={editItem} tags={meta.get(editItem.id)!.tags} onTags={onTags} onClose={() => setEditing(null)} />}
     </div>

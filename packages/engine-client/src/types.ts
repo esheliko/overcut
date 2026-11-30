@@ -2,6 +2,7 @@ import type { ExportApi } from "./export/types";
 import type { Background, Clip, ClipAudio, ClipId, ClipTransform, Easing, Fit, Keyframe, LinkId, Marker, MarkerId, MarkerKind, MediaId, MediaRef, Project, Rational, Resolution, SequenceId, Time, TimeRange, Track, TrackId } from "./model.generated";
 import type { Capabilities } from "./capabilities";
 import type { EditPatch } from "./patch";
+import type { ProxyPlanner } from "./proxy";
 
 export * from "./capabilities";
 
@@ -43,6 +44,8 @@ export interface Engine {
    * smaller): cheap for multi-GB files. Used on import and to relink moved media (`fingerprintFile`, `relinkMedia`).
    */
   fingerprintMedia(size: number, first: Uint8Array, last: Uint8Array): Promise<string>;
+  /** Proxy job logic (ADR 0016): policy, shape, resume and the job state machine, the same Rust code on every backend. */
+  readonly proxies?: ProxyPlanner;
   /** Opens video/audio files for decoding (M1-016). */
   readonly media: MediaApi;
   /** Waveform peaks (M1-013): extract from PCM, then read min/max columns for drawing. */

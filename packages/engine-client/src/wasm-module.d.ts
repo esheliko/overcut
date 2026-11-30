@@ -51,6 +51,10 @@ declare module "@app/wasm-pkg" {
   export function capabilities(probe_json: string): string;
   /** Pitch-keeping time stretch by `num/den`; `planar` and the result hold `channels` equal-length channels one after the other. */
   export function stretch_audio(planar: Float32Array, channels: number, rate: number, num: number, den: number): Float32Array;
+  /** Proxy job logic (ADR 0016). Mirrors `proxy_plan` / `proxy_resume` / `proxy_step` in crates/wasm/src/media.rs; JSON in and out. */
+  export function proxy_plan(input_json: string): string;
+  export function proxy_resume(shape_json: string, manifest_json: string, files: Uint32Array): string;
+  export function proxy_step(job_json: string, event_json: string): string;
   /** A waveform extraction. Mirrors `PeaksJob` in crates/wasm/src/lib.rs. */
   export class PeaksJob {
     constructor(sampleRate: number, channels: number, resume: Uint8Array);

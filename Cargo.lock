@@ -60,6 +60,8 @@ name = "app-media"
 version = "0.1.0"
 dependencies = [
  "app-model",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

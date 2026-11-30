@@ -13,6 +13,7 @@ import { NativeMediaBridge, type NativeOp } from "./nativeMedia";
 import { onThumb } from "../media/thumbBus";
 import { UPLOAD_STORE } from "./uploadPath";
 import { SCRUB_PREP_EVENT, scrubPrepConfig } from "./strip/setting";
+import { PROXY_CLEAR_EVENT, PROXY_CONFIG_EVENT, currentProxyModes, proxyCapBytes, setProxyStatus } from "../media/proxy-state";
 
 function readUpload(key: string): unknown {
   try { return (JSON.parse(localStorage.getItem(UPLOAD_STORE) ?? "{}") as Record<string, unknown>)[key] ?? null; } catch { return null; }
@@ -74,6 +75,11 @@ export class PreviewHost {
     this.sendStrip();
     this.stripListener = () => this.sendStrip();
     window.addEventListener(SCRUB_PREP_EVENT, this.stripListener);
+    this.proxyListener = () => this.sendProxy();
+    this.clearListener = () => this.send({ type: "proxy-clear" });
+    window.addEventListener(PROXY_CONFIG_EVENT, this.proxyListener);
+    window.addEventListener(PROXY_CLEAR_EVENT, this.clearListener);
+    this.sendProxy();
     this.offThumb = onThumb((media, seconds, bmp) => {
       // A copy: the timeline keeps its own bitmap. Transferred, so the Worker owns it.
       void createImageBitmap(bmp).then((copy) => (this.disposed ? copy.close() : this.send({ type: "thumb", media, seconds, bitmap: copy }, [copy])), () => undefined);
@@ -82,6 +88,10 @@ export class PreviewHost {
   private offThumb: (() => void) | undefined;
   private stripListener: (() => void) | undefined;
   private sendStrip(): void { this.send({ type: "strip-config", ...scrubPrepConfig() }); }
+  private proxyListener: (() => void) | undefined;
+  private clearListener: (() => void) | undefined;
+  /** The per-item proxy switches and the cap shared with kept copies (computed here: the kept-copy numbers live on this thread). */
+  private sendProxy(): void { void proxyCapBytes().then((capBytes) => this.send({ type: "proxy-config", modes: currentProxyModes(), capBytes })); }
   private onReady: { resolve(i: RendererInfo): void; reject(e: Error): void } | undefined;
 
   send(m: ToPreview, transfer: Transferable[] = []): void {
@@ -118,6 +128,9 @@ export class PreviewHost {
     this.disposed = true;
     this.offThumb?.();
     if (this.stripListener) window.removeEventListener(SCRUB_PREP_EVENT, this.stripListener);
+    if (this.proxyListener) window.removeEventListener(PROXY_CONFIG_EVENT, this.proxyListener);
+    if (this.clearListener) window.removeEventListener(PROXY_CLEAR_EVENT, this.clearListener);
+    setProxyStatus(null);
     this.stopClock();
     this.audio?.stop();
     this.worker.terminate();
@@ -150,6 +163,7 @@ export class PreviewHost {
         return;
       case "error": this.h.onError(m.message); return;
       case "strip": this.h.onStrip?.(m.progress); return;
+      case "proxy": setProxyStatus(m.status); return;
       case "audio": this.audio?.schedule(m.left, m.right, m.when); return;
       case "audio-stop": this.audio?.stop(); return;
       case "request":

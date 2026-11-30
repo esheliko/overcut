@@ -250,3 +250,104 @@ pub fn native_export_remove(file_name: String, app: tauri::AppHandle) -> Result<
     let _ = std::fs::remove_file(crate::desktop::exports_dir(&app).join(file_name));
     Ok(())
 }
+
+// ---- proxies (ADR 0016, docs/features/proxies.md): the same job as the web, built with libav decode + the platform H.264 encoder ----
+
+/// `<app data>/proxies/<key with every character outside [A-Za-z0-9._-] replaced>`: one folder per proxy, `<n>.mp4` per finished segment.
+fn proxy_dir(app: &tauri::AppHandle, key: &str) -> Result<PathBuf, String> {
+    let safe: String = key.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '_' }).collect();
+    if safe.is_empty() || safe.chars().all(|c| c == '.') {
+        return Err("invalid proxy key".into());
+    }
+    Ok(crate::desktop::app_data(app)?.join("proxies").join(safe))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProxySegmentArgs {
+    /// A `native_media_open` id of the original.
+    media: u32,
+    key: String,
+    segment: u32,
+    shape: app_media::proxy::ProxyShape,
+}
+
+/// Builds one segment: source frames `segment x segFrames ..` decoded, scaled to the proxy size and encoded (keyframe first, closed GOP of
+/// `shape.gop`, no audio) into `<n>.tmp.mp4`, renamed to `<n>.mp4` only when complete. Returns the segment's path.
+#[tauri::command]
+pub async fn native_proxy_segment(args: ProxySegmentArgs, app: tauri::AppHandle, state: State<'_, NativeState>) -> Result<String, String> {
+    let m = media_of(&state, args.media)?;
+    let dir = proxy_dir(&app, &args.key)?;
+    blocking(move || {
+        let s = args.shape;
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let tmp = dir.join(format!("{}.tmp.mp4", args.segment));
+        let done = dir.join(format!("{}.mp4", args.segment));
+        let first = args.segment.checked_mul(s.seg_frames).ok_or("segment out of range")?;
+        let end = s.frames.min(first.saturating_add(s.seg_frames));
+        if first >= end {
+            return Err("segment out of range".into());
+        }
+        let mut e = NativeExport::begin(ExportParams {
+            path: tmp.clone(),
+            container: Container::Mp4,
+            width: s.width,
+            height: s.height,
+            fps_num: s.fps_num,
+            fps_den: s.fps_den,
+            video_bitrate: s.bitrate,
+            keyframe_seconds: s.gop as f64 * s.fps_den as f64 / s.fps_num.max(1) as f64,
+            audio_rate: 48_000,
+            audio_channels: 2,
+            audio_bitrate: 128_000,
+            has_audio: false,
+            prefer_software: false,
+            creation_time: None,
+        })?;
+        for i in first..end {
+            let frame = lock(&m)?.video_frame(i as i64).map_err(|e| e.to_string());
+            let pushed = frame.and_then(|(w, h, px)| app_media::proxy::scale_rgba(&px, w, h, s.width, s.height)).and_then(|small| e.push_video(&small));
+            if let Err(err) = pushed {
+                e.abort();
+                let _ = std::fs::remove_file(&tmp);
+                return Err(err);
+            }
+        }
+        e.finish()?;
+        std::fs::rename(&tmp, &done).map_err(|e| e.to_string())?;
+        Ok(done.to_string_lossy().into_owned())
+    })
+    .await
+}
+
+/// The finished segments of a proxy (`<n>.mp4`) and their total size; partial `<n>.tmp.mp4` files are deleted (resume rule).
+#[tauri::command]
+pub fn native_proxy_files(key: String, app: tauri::AppHandle) -> Result<String, String> {
+    let dir = proxy_dir(&app, &key)?;
+    let mut files = vec![];
+    let mut bytes = 0u64;
+    if let Ok(rd) = std::fs::read_dir(&dir) {
+        for entry in rd.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.ends_with(".tmp.mp4") {
+                let _ = std::fs::remove_file(entry.path());
+            } else if let Some(n) = name.strip_suffix(".mp4").and_then(|n| n.parse::<u32>().ok()) {
+                files.push(n);
+                bytes += entry.metadata().map(|m| m.len()).unwrap_or(0);
+            }
+        }
+    }
+    files.sort_unstable();
+    Ok(serde_json::json!({"dir": dir, "files": files, "bytes": bytes}).to_string())
+}
+
+/// "Clear lighter copies": deletes every proxy on this device (they are derived data; the originals are untouched).
+#[tauri::command]
+pub fn native_proxy_clear(app: tauri::AppHandle) -> Result<(), String> {
+    let dir = crate::desktop::app_data(&app)?.join("proxies");
+    match std::fs::remove_dir_all(&dir) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e.to_string()),
+    }
+}

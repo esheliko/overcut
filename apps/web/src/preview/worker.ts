@@ -9,6 +9,7 @@ import { frameStartTicks } from "./timing";
 import { ThumbStore } from "./scrubCache";
 import { createRemoteMedia, type NativeCall } from "./nativeMedia";
 import { StripManager } from "./strip/manager";
+import { ProxyManager } from "./proxy/manager";
 import { chooseUploadPath, median, parseChoice, uploadKey, UPLOAD_PATHS, type UploadChoice, type UploadPath } from "./uploadPath";
 
 reportWorkerNetwork(); // visible network log (XT-06)
@@ -51,6 +52,13 @@ const rgbaSlots: Uint8Array[] = [];
 const thumbs = new ThumbStore<ImageBitmap>();
 /** Background scrub strips for clips that seek slowly (`strip/`, docs/features/preview.md "Smooth scrubbing"). Waits while the player is busy. */
 const strips = new StripManager({ idle: () => player?.isIdle() ?? true, progress: (progress) => post({ type: "strip", progress }) });
+/** Background proxies for heavy media (`proxy/`, docs/features/proxies.md): once complete, the player decodes from them; export never does. */
+const proxies = new ProxyManager({
+  idle: () => player?.isIdle() ?? true,
+  media: () => mediaApi,
+  status: (status) => post({ type: "proxy", status }),
+  swapped: () => player?.reconfigure({}), // drops the decode feeds and redraws from the new source
+});
 
 /**
  * p50 of each upload path (ms), measured on a scratch compositor (never presented, so it can read back; the 64x64 readback waits for the GPU) with
@@ -196,7 +204,8 @@ async function addMedia(id: string, file: File | { path: string }, fp?: string):
   const h = "path" in file ? await (remote ??= createRemoteMedia(callNative)).openPath(file.path) : await mediaApi.open(file, { audioRate: 48_000 });
   if (handles.has(id)) return void h.close();
   handles.set(id, h);
-  if (fp) strips.register(id, h, fp);
+  // The scrub strip gives instant stand-ins while a proxy is still being made; once the proxy is ready the player stops asking it (ADR 0016).
+  if (fp) { strips.register(id, h, fp); void proxies.register(id, h, fp, "size" in file ? file.size : 0); }
   player?.reconfigure({}); // redraw with the new picture
 }
 
@@ -207,6 +216,7 @@ function removeMedia(id: string): void {
   player?.dropMedia(id);
   thumbs.dropMedia(id);
   strips.forget(id);
+  proxies.forget(id);
   player?.reconfigure({}); // closes the decode feeds first
   void h.close();
 }
@@ -220,10 +230,10 @@ function startPlayer(c: PreviewConfig): void {
     sequence: c.sequence,
     evaluate: async (ticks, n) => (ev && cfg?.sequence ? ev.evaluate(cfg.sequence, ticks, n) : idleDescription(ticks, n)),
     stretch: (planar, rate, num, den) => (ev?.stretch ? ev.stretch(planar, rate, num, den) : planar),
-    media: (id) => handles.get(id),
+    media: (id) => proxies.handle(id) ?? handles.get(id),
     upload: uploadSource,
     standIn: (id, seconds) => thumbs.nearest(id, seconds),
-    strip: (id, index) => strips.picture(id, index),
+    strip: (id, index) => (proxies.handle(id) ? Promise.resolve(undefined) : strips.picture(id, index)),
     onSeek: (id, ms) => strips.noteSeek(id, ms),
     renderer: {
       render: (layers, seq, background) => {
@@ -255,6 +265,7 @@ async function rpc(r: PreviewRpc): Promise<unknown> {
     case "position": return { frame: player?.frame ?? 0, playing: player?.isPlaying ?? false, ticks: player?.position() ?? 0 };
     case "frames": return [...handles.values()].map((h) => h.stats());
     case "strip": return strips.stats();
+    case "proxy": return proxies.status();
     case "gpu": return { info: gpu?.info, alloc: gpu?.allocStats(), canvas: backing, upload, uploadState };
     case "probe": return probe(r.x, r.y);
     case "shot": { const d = await settledShot(); return { width: d.width, height: d.height, data: d.data }; }
@@ -496,6 +507,12 @@ async function handle(m: ToPreview): Promise<void> {
     case "unmedia":
       removeMedia(m.id);
       return;
+    case "proxy-config":
+      proxies.configure(m.modes, m.capBytes);
+      return;
+    case "proxy-clear":
+      void proxies.clear();
+      return;
     case "strip-config":
       strips.setCap(m.capBytes);
       strips.setEnabled(m.enabled);
@@ -537,6 +554,7 @@ async function handle(m: ToPreview): Promise<void> {
       player?.dispose();
       player = undefined;
       strips.dispose();
+      proxies.dispose();
       for (const h of handles.values()) void h.close();
       handles = new Map();
       ev?.free();

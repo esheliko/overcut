@@ -1,0 +1,14 @@
+/* The proxy hint next to the transport (docs/features/proxies.md, R-05): quiet text, muted colour, no motion beyond the ring filling. */
+.proxy-hint { display: inline-flex; align-items: center; gap: 6px; min-block-size: 32px; max-inline-size: 22rem; color: var(--muted); font-size: var(--text-xs); line-height: 1.2; }
+.proxy-hint svg { flex: none; transform: rotate(-90deg); }
+.proxy-hint circle { fill: none; stroke-width: 3; }
+.proxy-hint .prep-track { stroke: var(--line); }
+.proxy-hint .prep-arc { stroke: var(--accent); }
+.proxy-hint-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The full sentence only where the player bar has room for it; otherwise the ring and "34%" (the sentence stays the accessible name and tooltip). */
+.proxy-hint-pc { display: none; font-variant-numeric: tabular-nums; }
+@container stage (max-width: 1060px) {
+  .proxy-hint-text { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .proxy-hint-pc { display: inline; }
+}
+.stage:fullscreen .proxy-hint, .stage[data-fs="overlay"] .proxy-hint { display: none; }
