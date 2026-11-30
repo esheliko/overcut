@@ -237,26 +237,38 @@ pub enum Op {
     /// starts at or after the clip's old end by the length change, so no gap opens or closes around it. `In` keeps the clip's start and moves
     /// its `source_in`; `Out` keeps its start and changes its length. `all_tracks`: also shift the clips after that point on every other
     /// unlocked track of the sequence (sync); otherwise only the clip's own track.
+    /// `links` (H-01): the clip's linked partners on unlocked tracks get the same trim and their tracks ripple too, and every clip that
+    /// shifts takes its linked partners along (wherever they are), so no linked picture and sound drift apart. Absent = false = the
+    /// pre-H-01 behaviour (links not read), so older journals replay unchanged.
     RippleTrim {
         clip: ClipId,
         edge: Edge,
         delta: Time,
         #[serde(default, skip_serializing_if = "is_false")]
         all_tracks: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        links: bool,
     },
     /// Delete `clip` and close the hole: clips that start at or after its end move earlier by its length (see `RippleTrim` for `all_tracks`).
+    /// `links`: also delete its linked partners on unlocked tracks and close their holes by the same length, shifted clips taking their
+    /// partners along (see `RippleTrim`).
     RippleDelete {
         clip: ClipId,
         #[serde(default, skip_serializing_if = "is_false")]
         all_tracks: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        links: bool,
     },
     /// Close the empty gap on `track` that contains time `at` (between two clips, or between 0 and the first clip): everything after it
     /// moves earlier by the gap length. `NotInGap` when `at` is on a clip or after the last one.
+    /// `links`: every clip that moves takes its linked partners along (see `RippleTrim`).
     CloseGap {
         track: TrackId,
         at: Time,
         #[serde(default, skip_serializing_if = "is_false")]
         all_tracks: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        links: bool,
     },
     /// Roll: move the cut between two touching clips of one track (`left` ends where `right` starts) to `to`; total length is unchanged.
     Roll {

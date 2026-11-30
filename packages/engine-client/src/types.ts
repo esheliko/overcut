@@ -308,12 +308,14 @@ export type Op =
    * Ripple trim (TL-04): move one edge of the clip by `delta` ticks (positive = later) and shift everything that starts at/after its old end by the
    * length change. `in` keeps the start and moves `source_in`. `all_tracks`: also shift the other UNLOCKED tracks (sync); locked tracks never move.
    * An edit that would overlap anything, run past the media or empty the clip is refused whole.
+   * `links` (H-01): the clip's linked partners on unlocked tracks get the same trim, and every clip that shifts takes its linked partners
+   * along, so a linked picture and sound never drift apart. Absent = the old behaviour (links not read).
    */
-  | { op: "ripple_trim"; clip: ClipId; edge: "in" | "out"; delta: Time; all_tracks?: boolean }
-  /** Delete the clip and pull everything after it earlier by its length (`all_tracks` as in `ripple_trim`). */
-  | { op: "ripple_delete"; clip: ClipId; all_tracks?: boolean }
+  | { op: "ripple_trim"; clip: ClipId; edge: "in" | "out"; delta: Time; all_tracks?: boolean; links?: boolean }
+  /** Delete the clip and pull everything after it earlier by its length (`all_tracks`, `links` as in `ripple_trim`: with `links` its partners go too). */
+  | { op: "ripple_delete"; clip: ClipId; all_tracks?: boolean; links?: boolean }
   /** Close the empty gap on `track` that contains `at` (also the gap before the first clip). Refused (`NotInGap`) when `at` is on a clip or after the last one. */
-  | { op: "close_gap"; track: TrackId; at: Time; all_tracks?: boolean }
+  | { op: "close_gap"; track: TrackId; at: Time; all_tracks?: boolean; links?: boolean }
   /** Roll: move the cut between two touching clips of a track (`left` ends where `right` starts) to `to`. Refused (`NotAdjacent`) otherwise. */
   | { op: "roll"; left: ClipId; right: ClipId; to: Time }
   /** Slip: shift the clip's source window by `delta` SOURCE ticks; position and length stay. */

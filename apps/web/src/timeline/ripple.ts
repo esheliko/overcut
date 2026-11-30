@@ -1,8 +1,10 @@
 /** Pure planning for the ripple / roll / slip / slide tools (TL-04, M2-045): limits and the engine ops. Never mutates; the engine owns the project (ADR 0006).
  *  All values are integer ticks. The engine refuses an edit that does not fit whole, so every range here is conservative (rounded inwards).
- *  Linked partners (picture + sound) get the same edit in the same op list, because the engine does not read links; the range is what ALL of them allow. */
+ *  Ripples (trim, delete, gap close) are ONE op with `links: true` (H-01): the engine trims or deletes the linked partners too and every clip it shifts takes
+ *  its linked partners along, so no ripple can pull a picture away from its sound. Roll, slip and slide send the same edit for each partner in one op list;
+ *  every range is what ALL of them allow. */
 import type { Op } from "@app/engine-client";
-import { flagsOf, laneChanger, laneOps, lanePlan, laneStepOps, partnersOf, snapDelta } from "./edit";
+import { flagsOf, groupReps, laneChanger, laneOps, lanePlan, laneStepOps, partnersOf, snapDelta } from "./edit";
 import type { Scene } from "./scene";
 
 export type Tool = "select" | "ripple" | "roll" | "slip" | "slide";
@@ -38,19 +40,19 @@ function across(scene: Scene, i: number, of: (j: number) => Range | null): Range
 
 // ---- ripple delete / close gap ----
 
-/** One `ripple_delete` per clip: the clips after it move earlier on its own track. A linked pair that is selected together ripples each track by the same length. */
-export const rippleDeleteOps = (scene: Scene, sel: readonly number[]): Op[] => sel.map((i) => ({ op: "ripple_delete" as const, clip: scene.id[i]! }));
+/** One linked `ripple_delete` per selected clip or linked pair: it goes with its partners, and the clips after it (with their linked partners) move earlier by its length. */
+export const rippleDeleteOps = (scene: Scene, sel: readonly number[]): Op[] => groupReps(scene, sel).map((i) => ({ op: "ripple_delete" as const, clip: scene.id[i]!, links: true }));
 
-/** `close_gap` for the empty stretch just before each clip of the first selected clip's group (the gap before the first clip counts too). Empty when there is no gap. */
+/** A linked `close_gap` for the empty stretch just before the first clip of the first selected clip's group that has one (the gap before the first clip counts
+ *  too): the clips after it move earlier with their linked partners, so its sound comes along. Empty when there is no gap. */
 export function closeGapOps(scene: Scene, sel: readonly number[]): Op[] {
   if (sel.length === 0) return [];
-  const ops: Op[] = [];
   for (const j of group(scene, sel[0]!)) {
     const t = scene.clipTrack[j]!, lo = scene.trackFirst[t]!;
     const prevEnd = j > lo ? endOf(scene, j - 1) : 0;
-    if (scene.tStart[j]! > prevEnd) ops.push({ op: "close_gap", track: scene.trackId[t]!, at: Math.floor((prevEnd + scene.tStart[j]!) / 2) });
+    if (scene.tStart[j]! > prevEnd) return [{ op: "close_gap", track: scene.trackId[t]!, at: Math.floor((prevEnd + scene.tStart[j]!) / 2), links: true }];
   }
-  return ops;
+  return [];
 }
 
 // ---- ripple trim ----
@@ -61,8 +63,9 @@ export function rippleRange(scene: Scene, i: number, edge: "start" | "end"): Ran
   const ft = scene.frameTicks;
   return across(scene, i, (j) => (edge === "end" ? { lo: -(scene.tDur[j]! - ft), hi: tailRoom(scene, j) } : { lo: -reveal(scene, j), hi: scene.tDur[j]! - ft }));
 }
+/** ONE linked `ripple_trim`: the engine trims the clip's unlocked partners by the same amount and every clip after them moves with its linked partners. */
 export const rippleTrimOps = (scene: Scene, i: number, edge: "start" | "end", delta: number): Op[] =>
-  group(scene, i).map((j) => ({ op: "ripple_trim" as const, clip: scene.id[j]!, edge: edge === "start" ? ("in" as const) : ("out" as const), delta }));
+  [{ op: "ripple_trim" as const, clip: scene.id[i]!, edge: edge === "start" ? ("in" as const) : ("out" as const), delta, links: true }];
 
 // ---- magnetic main track (UX r15) ----
 
@@ -94,35 +97,29 @@ export function leavesHole(scene: Scene, movers: readonly number[]): boolean {
 
 /**
  * The holes a lift leaves on the magnetic main track (UX r16, DESK-5): when clips of the main track move to another lane, the later clips follow, so no black
- * stretch stays. `rows` is where each clip of `sel` lands (parallel; a row that differs from its own lane means it left it). The linked sounds that left their
- * lane with a lifted picture close their hole too, so sound and picture stay together. Ops to append after the lane change; empty when nothing left the main track.
+ * stretch stays. `rows` is where each clip of `sel` lands (parallel; a row that differs from its own lane means it left it). The gap closes are linked (H-01):
+ * every later picture takes its linked sound along, so the hole a lifted sound left on its lane closes with them and no pair drifts apart. Unlinked clips on
+ * other tracks stay. Ops to append after the lane change; empty when nothing left the main track.
  */
 export function liftCloseOps(scene: Scene, sel: readonly number[], rows: readonly number[]): Op[] {
   const main = mainTrack(scene);
   if (main < 0) return [];
   const left = new Set(sel.filter((i, k) => rows[k] !== scene.clipTrack[i]));
   if (![...left].some((i) => scene.clipTrack[i] === main)) return [];
-  const close = new Set<number>([main]);
-  for (const i of left) {
-    const r = scene.clipTrack[i]!;
-    if (scene.trackKind[r] === 1 && partnersOf(scene, i).some((j) => left.has(j) && scene.clipTrack[j] === main)) close.add(r);
-  }
   const ops: Op[] = [];
-  for (const row of close) {
-    const lo = scene.trackFirst[row]!, hi = scene.trackFirst[row + 1]!;
-    const runs: [number, number][] = []; // maximal runs of clips that left this lane
-    for (let j = lo; j < hi; j++) {
-      if (!left.has(j)) continue;
-      let k = j;
-      while (k + 1 < hi && left.has(k + 1)) k++;
-      runs.push([j, k]);
-      j = k;
-    }
-    for (const [a, b] of runs.reverse()) { // right to left: closing one hole never moves the ones before it
-      if (b + 1 >= hi) continue; // nothing after the run: no hole to close
-      const prevEnd = a > lo ? endOf(scene, a - 1) : 0, nextStart = scene.tStart[b + 1]!;
-      if (nextStart > prevEnd) ops.push({ op: "close_gap", track: scene.trackId[row]!, at: Math.floor((prevEnd + nextStart) / 2) });
-    }
+  const lo = scene.trackFirst[main]!, hi = scene.trackFirst[main + 1]!;
+  const runs: [number, number][] = []; // maximal runs of clips that left this lane
+  for (let j = lo; j < hi; j++) {
+    if (!left.has(j)) continue;
+    let k = j;
+    while (k + 1 < hi && left.has(k + 1)) k++;
+    runs.push([j, k]);
+    j = k;
+  }
+  for (const [a, b] of runs.reverse()) { // right to left: closing one hole never moves the ones before it
+    if (b + 1 >= hi) continue; // nothing after the run: no hole to close
+    const prevEnd = a > lo ? endOf(scene, a - 1) : 0, nextStart = scene.tStart[b + 1]!;
+    if (nextStart > prevEnd) ops.push({ op: "close_gap", track: scene.trackId[main]!, at: Math.floor((prevEnd + nextStart) / 2), links: true });
   }
   return ops;
 }

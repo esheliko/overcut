@@ -118,6 +118,7 @@ fn mixed(per: i64) -> (f64, f64) {
                 edge: Edge::Out,
                 delta: t(-2),
                 all_tracks: i % 16 == 3,
+                links: false,
             },
             4 => Op::Slip {
                 clip: c,
