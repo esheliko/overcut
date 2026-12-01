@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useI18n } from "../i18n";
 import { Icon, type IconName } from "../icons";
 import { canNotify, notifyOn, setNotify } from "./notify";
+import { LivePicture } from "./LivePicture";
 
 export type QueueRowState = "queued" | "running" | "pausing" | "paused" | "done" | "failed";
 export interface QueueRow {
@@ -20,6 +21,8 @@ export interface QueueRow {
   onCancel?(): void;
   onRemove?(): void;
   onOpen?(): void;
+  /** The running job: shows the frame it is on (T2-06). */
+  live?: boolean;
 }
 
 /** Phones and tablets suspend a page in the background: there the panel says to keep it open. */
@@ -40,10 +43,11 @@ export function QueuePanel({ rows }: { rows: QueueRow[] }) {
       case "failed": return t("export.queue.failed");
     }
   };
+  // W3-2: every action says what it does in words (not only an icon), with the job's name in its accessible name and a tooltip.
   const act = (r: QueueRow, kind: "pause" | "resume" | "cancel" | "remove" | "open", icon: IconName, fn?: () => void) =>
     fn ? (
-      <button className="icon-btn ex-q-btn" onClick={fn} data-testid={`export-q-${kind}`} aria-label={t("export.queue.action", { action: t(`export.queue.${kind}`), name: r.label ?? t("export.queue.untitled") })} title={t(`export.queue.${kind}`)}>
-        <Icon name={icon} size={18} />
+      <button className="export-secondary ex-q-btn" onClick={fn} data-testid={`export-q-${kind}`} aria-label={t("export.queue.action", { action: t(`export.queue.${kind}`), name: r.label ?? t("export.queue.untitled") })} title={t(`export.queue.${kind}.tip`)}>
+        <Icon name={icon} size={18} /><span>{t(`export.queue.${kind}`)}</span>
       </button>
     ) : null;
   return (
@@ -52,8 +56,9 @@ export function QueuePanel({ rows }: { rows: QueueRow[] }) {
       <ul className="ex-q-list">
         {rows.map((r) => (
           <li key={r.key} className="ex-q-row" data-testid="export-q-row" data-state={r.state}>
+            {r.live ? <LivePicture className="ex-q-thumb" testid="export-q-live" /> : null}
             <div className="ex-q-text">
-              <span className="ex-q-name">{r.label ?? t("export.queue.untitled")}</span>
+              <span className="ex-q-name" data-testid="export-q-name" title={r.label ?? t("export.queue.untitled")}>{r.label ?? t("export.queue.untitled")}</span>
               <span className="ex-q-status" data-testid="export-q-status">{status(r)}</span>
               {r.state === "running" || r.state === "pausing" || r.state === "paused" ? <span className="ex-q-bar" aria-hidden="true"><span style={{ inlineSize: `${r.percent}%` }} /></span> : null}
             </div>

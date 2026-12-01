@@ -31,13 +31,7 @@ async function boot(page: Page): Promise<void> {
   await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
 }
 
-test("export resume: reload mid-export, resume, and the file equals an uninterrupted export (exact length, same frames, same bytes)", async ({ page }, info) => {
-  test.setTimeout(300_000);
-  if (SHOTS) await page.setViewportSize(info.project.name === "phone" ? { width: 390, height: 844 } : { width: 1440, height: 900 });
-  else test.skip(info.project.name !== "desktop", "export does not depend on the viewport");
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  await boot(page);
+async function nineClips(page: Page): Promise<void> {
   await page.getByTestId("media-input").setInputFiles(CLIP);
   await expect(page.locator("#tl-summary")).toContainText("1 clip");
   await page.evaluate(async ({ TICKS, COPIES }) => {
@@ -52,6 +46,16 @@ test("export resume: reload mid-export, resume, and the file equals an uninterru
     await w.__overcutStore.apply(ops);
   }, { TICKS, COPIES });
   await expect(page.locator("#tl-summary")).toContainText(`${COPIES} clips`); // V1 x9 (the first one with its linked sound)
+}
+
+test("export resume: reload mid-export, resume, and the file equals an uninterrupted export (exact length, same frames, same bytes)", async ({ page }, info) => {
+  test.setTimeout(300_000);
+  if (SHOTS) await page.setViewportSize(info.project.name === "phone" ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+  else test.skip(info.project.name !== "desktop", "export does not depend on the viewport");
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await boot(page);
+  await nineClips(page);
   const bytes = readFileSync(CLIP).toString("base64");
   // The file as the media input hands it over (name and modified time from disk): after the reload the app gives the export its kept copy instead,
   // whose modified time is the copy's (W1-2: the resume used to treat that as "a clip's file changed" and start over at 0%).
@@ -175,5 +179,72 @@ test("export resume: reload mid-export, resume, and the file equals an uninterru
   expect(r.maxSame, "resumed vs uninterrupted, worst frame").toBeLessThan(4);
   expect(r.apart, "two different frames of the project differ clearly (the export-parity rule)").toBeGreaterThan(2 * r.maxSame + 2);
   expect(r.shaEqual, `byte-identical (sizes ${r.sizes.join(" vs ")})`).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test("W3-2: pause takes effect at the next frame, not the next 4 s segment end, and the resume is exact (every frame, same pictures)", async ({ page }, info) => {
+  test.setTimeout(300_000);
+  test.skip(info.project.name !== "desktop", "export does not depend on the viewport");
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await boot(page);
+  await nineClips(page);
+  const bytes = readFileSync(CLIP).toString("base64");
+  const r = await page.evaluate(async ({ bytes, s, FRAMES }) => {
+    type Job = { id: string; result: Promise<{ file(): Promise<File>; remove(): Promise<void>; stats: { frames: number; encodedFrames?: number; resumedFrom?: number } }>; onProgress(l: (p: { framesDone: number }) => void): () => void; pause(): void };
+    type E = { editing: { project(): Promise<unknown> }; export: { start(s: unknown): Promise<Job>; resume(id: string, src: Record<string, Blob>): Promise<Job> }; media: { open(b: Blob, o: unknown): Promise<H> } };
+    type H = { info: { video?: { packets: number } }; videoFrame(i: number): Promise<{ rgba: Uint8Array; width: number; height: number; release(): void }>; close(): Promise<void> };
+    const engine = (window as unknown as { __overcut: { engine: E } }).__overcut.engine;
+    const p = (await engine.editing.project()) as { media: { id: string }[]; sequences: { id: string }[] };
+    const sources = { [p.media[0]!.id]: new Blob([Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0))], { type: "video/mp4" }) };
+    // Pause once a few frames past the first segment end (frame 120): the old pause ran on to frame 240.
+    const job = await engine.export.start({ ...s, sequence: p.sequences[0]!.id, sources });
+    let askedAt = -1;
+    let askedMs = 0;
+    job.onProgress((q) => { if (askedAt < 0 && q.framesDone >= 125) { askedAt = q.framesDone; askedMs = performance.now(); job.pause(); } });
+    const code = await job.result.then(() => "done", (e: { code?: string }) => e.code);
+    const pauseMs = Math.round(performance.now() - askedMs);
+    const jobs = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("overcut-exports")).getDirectoryHandle("jobs");
+    const dir = await jobs.getDirectoryHandle(job.id);
+    let rec: { seq: number; safeFrames: number; pausedAt?: number; segmentFrames: number } | null = null;
+    for (const n of ["record-0.json", "record-1.json"]) {
+      try { const x = JSON.parse(await (await (await dir.getFileHandle(n)).getFile()).text()); if (!rec || x.seq > rec.seq) rec = x; } catch { /* missing slot */ }
+    }
+    const resumed = await (await engine.export.resume(job.id, sources)).result;
+    const whole = await (await engine.export.start({ ...s, sequence: p.sequences[0]!.id, sources })).result;
+    const W = 64, Hh = 36;
+    const decode = async (f: Blob) => {
+      const h = await engine.media.open(f, { gpu: false, audioRate: 48_000 });
+      const out: Float64Array[] = [];
+      for (let i = 0; i < h.info.video!.packets; i++) {
+        const fr = await h.videoFrame(i);
+        const small = new Float64Array(W * Hh * 3), cnt = new Float64Array(W * Hh);
+        for (let y = 0; y < fr.height; y++) for (let x = 0; x < fr.width; x++) {
+          const o = Math.min(Hh - 1, Math.floor((y * Hh) / fr.height)) * W + Math.min(W - 1, Math.floor((x * W) / fr.width));
+          for (let c = 0; c < 3; c++) small[o * 3 + c] = small[o * 3 + c]! + fr.rgba[(y * fr.width + x) * 4 + c]!;
+          cnt[o] = cnt[o]! + 1;
+        }
+        for (let o = 0; o < W * Hh; o++) for (let c = 0; c < 3; c++) small[o * 3 + c] = small[o * 3 + c]! / cnt[o]!;
+        fr.release();
+        out.push(small);
+      }
+      await h.close();
+      return out;
+    };
+    const a = await decode(await resumed.file()), b = await decode(await whole.file());
+    const mad = (x: Float64Array, y: Float64Array) => { let t = 0; for (let i = 0; i < x.length; i++) t += Math.abs(x[i]! - y[i]!); return t / x.length; };
+    const out = { code, askedAt, pauseMs, rec, frames: [a.length, b.length], maxSame: Math.max(...a.map((f, i) => (b[i] ? mad(f, b[i]!) : 255))), stats: resumed.stats, total: FRAMES };
+    await resumed.remove();
+    await whole.remove();
+    return out;
+  }, { bytes, s: SETTINGS, FRAMES });
+  console.log("export pause:", JSON.stringify(r));
+  expect(r.code).toBe("paused");
+  expect(r.rec!.pausedAt, "the pause ended the segment where it was asked (the early-end path), not at a segment end").toBe(r.rec!.safeFrames);
+  expect(r.rec!.safeFrames).toBeGreaterThanOrEqual(r.askedAt);
+  expect(r.stats.resumedFrom).toBe(r.rec!.safeFrames);
+  expect(r.stats.encodedFrames).toBe(FRAMES - r.rec!.safeFrames);
+  expect(r.frames).toEqual([FRAMES, FRAMES]); // exact length
+  expect(r.maxSame, "resumed vs uninterrupted, worst frame").toBeLessThan(4);
   expect(errors).toEqual([]);
 });

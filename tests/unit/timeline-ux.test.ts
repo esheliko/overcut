@@ -64,7 +64,7 @@ test("lengths on the drag ghost read short", () => {
 test("clip context menu: rows and why a row is unavailable (T-03)", () => {
   const ids = (s: Parameters<typeof clipMenuItems>[0]) => clipMenuItems(s).map((i) => `${i.id}${i.disabled ? "!" : ""}`);
   const one = { clips: 1, anyLinked: false, allLocked: false, still: false, sound: true, muted: false };
-  assert.deepEqual(ids(one), ["split", "duplicate", "delete", "rippleDelete", "unlink!", "mute", "speed:0.5", "speed:1", "speed:1.5", "speed:2"]);
+  assert.deepEqual(ids(one), ["split", "duplicate", "delete", "rippleDelete", "replace", "extend", "unlink!", "mute", "speed:0.5", "speed:1", "speed:1.5", "speed:2"]);
   assert.equal(clipMenuItems(one).find((i) => i.id === "unlink")!.why, "linked");
   assert.deepEqual(ids({ ...one, anyLinked: true }).filter((x) => x.startsWith("unlink")), ["unlink"]);
   const many = ids({ ...one, clips: 3 });

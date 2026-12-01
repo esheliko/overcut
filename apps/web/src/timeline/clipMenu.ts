@@ -4,7 +4,7 @@ import { SPEED_PRESETS } from "../inspector/speedModel";
 import type { SoundWhy } from "./detach";
 import type { GroupWhy } from "./edit";
 
-export type ClipMenuId = "split" | "duplicate" | "delete" | "rippleDelete" | "unlink" | "detachAudio" | "attachAudio" | "group" | "ungroup" | "mute" | `speed:${number}`;
+export type ClipMenuId = "split" | "duplicate" | "delete" | "rippleDelete" | "unlink" | "detachAudio" | "attachAudio" | "group" | "ungroup" | "mute" | "replace" | "extend" | `speed:${number}`;
 /** Why a row is unavailable: an i18n key suffix (`timeline.why.<reason>`). */
 export type ClipMenuWhy = "select" | "linked" | "one" | "still" | "locked" | "silent" | "ungrouped" | SoundWhy | GroupWhy;
 export interface ClipMenuItem { id: ClipMenuId; section?: "clip" | "speed"; disabled: boolean; why?: ClipMenuWhy }
@@ -35,6 +35,7 @@ export function clipMenuItems(s: ClipMenuState): ClipMenuItem[] {
   const speedWhy: ClipMenuWhy | undefined = none ? "select" : s.clips > 1 ? "one" : s.still ? "still" : s.allLocked ? "locked" : undefined;
   return [
     edit("split", "clip"), edit("duplicate"), edit("delete"), edit("rippleDelete"),
+    edit("replace"), edit("extend"), // T2-03: "Replace with…" (asks which media) and "Extend edit to playhead"
     { id: "unlink", disabled: none || !s.anyLinked, why: none ? "select" : !s.anyLinked ? "linked" : undefined },
     ...(s.detach === undefined ? [] : [{ id: "detachAudio" as const, disabled: s.detach !== null, why: s.detach ?? undefined }]),
     ...(s.attach === undefined ? [] : [{ id: "attachAudio" as const, disabled: s.attach !== null, why: s.attach ?? undefined }]),

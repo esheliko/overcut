@@ -10,8 +10,8 @@ export function requestDetails(d: DetailsRequest): void { pending = d; window.di
 export function takeDetailsRequest(): DetailsRequest | null { const d = pending; pending = null; return d; }
 
 /** Names from `icons.tsx` (this file stays free of the React icon module so the unit tests can load it; the strip checks the names at compile time). */
-export type StripIcon = "media" | "overlay" | "split" | "canvas" | "edit" | "chevronLeft" | "speed" | "crop" | "duplicate" | "trash" | "unlink" | "link" | "keyframe";
-export type StripId = "media" | "overlay" | "split" | "canvas" | "edit" | "back" | "speed" | "crop" | "duplicate" | "delete" | "detach" | "attach" | "group" | "ungroup" | "keyframe";
+export type StripIcon = "media" | "overlay" | "split" | "canvas" | "edit" | "chevronLeft" | "speed" | "crop" | "duplicate" | "trash" | "unlink" | "link" | "keyframe" | "film" | "toolRoll";
+export type StripId = "media" | "overlay" | "split" | "canvas" | "edit" | "back" | "speed" | "crop" | "duplicate" | "delete" | "detach" | "attach" | "group" | "ungroup" | "keyframe" | "replace" | "extend";
 export interface StripTool { id: StripId; icon: StripIcon; /** i18n key of the visible label (and the accessible name). */ label: string; /** i18n key of a shorter visible text when the label is long (the accessible name stays the full label). */ short?: string; /** Icon only (a narrow slot): the label stays as the accessible name and the tooltip. */ iconOnly?: boolean; /** Registry id of the shortcut, when it has one (the tooltip shows it). */ key?: string }
 
 const T: Record<StripId, StripTool> = {
@@ -30,6 +30,10 @@ const T: Record<StripId, StripTool> = {
   group: { id: "group", icon: "link", label: "cmd.clip.group", short: "strip.group", key: "clip.group" },
   ungroup: { id: "ungroup", icon: "unlink", label: "cmd.clip.ungroup", short: "strip.ungroup", key: "clip.ungroup" },
   keyframe: { id: "keyframe", icon: "keyframe", label: "strip.keyframe", key: "clip.keyframeAtPlayhead" },
+  // Classic edits (T2-03): the selected clip's media swapped (a picker of the library), its nearest edge to the playhead. Insert and overwrite
+  // are in a library card's menu (a long press on the phone).
+  replace: { id: "replace", icon: "film", label: "timeline.replaceWith", short: "strip.replace" },
+  extend: { id: "extend", icon: "toolRoll", label: "timeline.extendEdit", short: "strip.extend", key: "edit.extend" },
 };
 
 /** Nothing selected: the global tools. A clip selected: a compact way back, then the tools of that clip. Edit is in both (it is the Details sheet). */
@@ -38,5 +42,5 @@ const T: Record<StripId, StripTool> = {
 export function stripTools(sel: { count: number; linked: boolean; overlay: boolean; detach?: boolean; attach?: boolean; group?: boolean; grouped?: boolean }): StripTool[] {
   if (sel.count === 0) return [T.media, ...(sel.overlay ? [T.overlay] : []), T.split, T.canvas, T.edit];
   // Most-used first (UX r15 PHONE-6): Split and Delete are in the first visible slots; Back is a compact chevron, not a full slot.
-  return [T.back, T.split, T.delete, T.speed, T.edit, T.crop, T.duplicate, ...((sel.detach ?? sel.linked) ? [T.detach] : []), ...(sel.attach ? [T.attach] : []), ...(sel.group ? [T.group] : []), ...(sel.grouped ? [T.ungroup] : []), T.keyframe];
+  return [T.back, T.split, T.delete, T.speed, T.edit, T.crop, T.duplicate, T.replace, T.extend, ...((sel.detach ?? sel.linked) ? [T.detach] : []), ...(sel.attach ? [T.attach] : []), ...(sel.group ? [T.group] : []), ...(sel.grouped ? [T.ungroup] : []), T.keyframe];
 }

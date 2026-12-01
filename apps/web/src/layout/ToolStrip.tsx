@@ -64,6 +64,8 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onE
     group: () => send({ c: "group" }),
     ungroup: () => send({ c: "ungroup" }),
     keyframe: () => send({ c: "keyframe" }),
+    replace: () => send({ c: "replace" }),
+    extend: () => send({ c: "extend" }),
   };
   return (
     <nav className="tools tool-strip" aria-label={t("tools.nav")} data-mode={selection.size > 0 ? "clip" : "global"} data-testid="tool-strip">

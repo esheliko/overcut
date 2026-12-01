@@ -3,14 +3,14 @@ import type { GpuRenderer } from "../render";
 import type { Stretcher } from "../audio-stretch";
 import { runExport } from "./pipeline";
 import { opfsStorage, type ExportStorage } from "./storage";
-import { ExportError, type ExportFailureDetail, type FromWorker, type ToWorker } from "./types";
+import { EXPORT_PICTURE_WIDTH, ExportError, type ExportFailureDetail, type FromWorker, type ToWorker } from "./types";
 import { createWebEnv, type WebEnv } from "./web-env";
 import { createImageEnv, type ImageCodec, type ImageEnv } from "./image-env";
 import type { JobStore } from "./job-store";
 
 /** The slice of a worker global this file uses (so tests can pass a fake). */
 export interface WorkerScope {
-  postMessage(m: FromWorker): void;
+  postMessage(m: FromWorker, transfer?: Transferable[]): void;
   addEventListener(type: "message", l: (e: { data: ToWorker }) => void): void;
   /** Optional so test fakes need not provide them: a real worker scope reports uncaught errors and rejections here. */
   addEventListener(type: "error", l: (e: { message?: string; filename?: string; lineno?: number; colno?: number; error?: unknown }) => void): void;
@@ -56,6 +56,18 @@ export function serveExportWorker(scope: WorkerScope, openEvaluator: OpenEvaluat
     else if (data.type === "start") void runJob(data);
   });
 
+  /** A small copy of the frame being exported (T2-06): a `VideoFrame` (video) or the RGBA readback (pictures), resized by the browser. */
+  async function picture(jobId: string, f: unknown, plan: { width: number; height: number }): Promise<void> {
+    const opts: ImageBitmapOptions = { resizeWidth: Math.min(EXPORT_PICTURE_WIDTH, plan.width), resizeQuality: "low" };
+    let bitmap: ImageBitmap | undefined;
+    if (typeof VideoFrame !== "undefined" && f instanceof VideoFrame) bitmap = await createImageBitmap(f, opts);
+    else {
+      const data = (f as { data?: Uint8Array }).data;
+      if (data && data.byteLength === plan.width * plan.height * 4) bitmap = await createImageBitmap(new ImageData(new Uint8ClampedArray(data.buffer as ArrayBuffer, data.byteOffset, data.byteLength), plan.width, plan.height), opts);
+    }
+    if (bitmap) scope.postMessage({ type: "picture", jobId, bitmap }, [bitmap]);
+  }
+
   async function runJob(msg: Extract<ToWorker, { type: "start" }>): Promise<void> {
     const { jobId } = msg;
     const ctl = new AbortController();
@@ -80,6 +92,7 @@ export function serveExportWorker(scope: WorkerScope, openEvaluator: OpenEvaluat
       if (web.journal) env.pauseRequested = () => pausing.has(jobId);
       // While the person uses the app, a gap after each frame leaves the cores and the GPU to the UI (R-04); full speed again once they stop.
       env.pace = () => (performance.now() < interactiveUntil ? new Promise((r) => setTimeout(r, YIELD_GAP_MS)) : Promise.resolve());
+      if (typeof createImageBitmap === "function" && msg.settings.picture !== false) (web.env as { snapshot?: (f: unknown) => Promise<void> }).snapshot = (f) => picture(jobId, f, web!.plan);
       const r = "preset" in web ? await runExport(web.env, ctl.signal, (progress) => scope.postMessage({ type: "progress", jobId, progress })) : await runExport(web.env, ctl.signal, (progress) => scope.postMessage({ type: "progress", jobId, progress }));
       const info = "preset" in web ? { warnings: web.preset.warnings, codecs: `${web.preset.video.codec} + ${web.preset.audio.codec}` } : { warnings: web.warnings, codecs: web.codecs };
       const seconds = (web.plan.totalFrames * web.plan.fpsDen) / web.plan.fpsNum;

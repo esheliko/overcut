@@ -80,6 +80,7 @@ export function createExportApi(host: ExportHost): ExportApi {
   function run(project: StoredProject, settings: Parameters<ExportApi["start"]>[0], id: string, resuming: boolean, label: string | undefined): ExportJob {
     {
       const listeners = new Set<(p: ExportProgress) => void>();
+      const pictures = new Set<(b: ImageBitmap) => void>();
       let cancelled = false;
       let pausing = false;
       let lastYield = 0;
@@ -105,6 +106,7 @@ export function createExportApi(host: ExportHost): ExportApi {
         clearTimeout(killTimer);
         worker?.terminate();
         listeners.clear();
+        pictures.clear();
       };
       const attempts: ExportFailureDetail[] = [];
 
@@ -161,6 +163,10 @@ export function createExportApi(host: ExportHost): ExportApi {
           } else if (data.type === "progress") {
             frames = data.progress.framesDone;
             for (const l of listeners) l(data.progress);
+          } else if (data.type === "picture") {
+            const [first] = pictures;
+            if (first) for (const l of pictures) l(data.bitmap);
+            else data.bitmap.close();
           } else if (data.type === "done") {
             finishAttempt();
             end();
@@ -201,6 +207,10 @@ export function createExportApi(host: ExportHost): ExportApi {
         onProgress(l) {
           listeners.add(l);
           return () => void listeners.delete(l);
+        },
+        onPicture(l) {
+          pictures.add(l);
+          return () => void pictures.delete(l);
         },
         cancel() {
           if (settled || cancelled) return;

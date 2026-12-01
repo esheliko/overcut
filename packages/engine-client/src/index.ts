@@ -73,3 +73,4 @@ export { frameAt as vfrFrameAt, vfrTolerance, VFR_TOLERANCE_CAP_TICKS, VFR_TOLER
 export { E3_CLIP, makeTestClip, type TestClipOptions } from "./decode/testclip";
 export { ReverseReader, reverseChunk, type ReverseStats } from "./decode/reverse";
 export { createProxyFrameWriter, encoderScalesFrames, type ProxyFrameWriter } from "./proxy";
+export { imageBytesPerPixel, type ImageSample } from "./export/image-formats";

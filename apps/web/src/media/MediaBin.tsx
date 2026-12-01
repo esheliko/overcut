@@ -15,7 +15,15 @@ import { getRegistry } from "../projects";
 import { useSheetClearance } from "../layout/sheetClearance";
 import { clearProxies, proxyItem, retryProxy, setProxyMode, useProxyStatus } from "./proxy-state";
 import { percent } from "../preview/proxy/status";
+import { ToolbarMenu, type MenuItem } from "../timeline/ToolbarMenu";
+import { setBinState } from "../timeline/binChoice";
+import { COMMAND_EVENT } from "../commands/palette";
+import type { Command } from "../commands/registry";
 import "./media.css";
+
+const send = (c: Command) => window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: c }));
+/** A touch held this long on a card opens its menu (the phone's right-click). */
+const LONG_PRESS_MS = 500;
 
 type Props = {
   items: BinItem[];
@@ -62,11 +70,12 @@ export function useImportPicker(onImport: (s: Source[]) => void, testId = "media
 
 /** The keys of one bin card (it is the grid's single tab stop): arrows move to the neighbouring card (rows in a grid), Home/End jump, Enter adds to the timeline,
  *  Shift+Enter adds as an overlay, T / the context-menu key / Shift+F10 edit tags. */
-function cardKey(e: React.KeyboardEvent<HTMLElement>, id: string, a: { onAdd: (id: string) => void; onAddOverlay?: (id: string) => void; onEditTags?: (id: string) => void }): void {
+function cardKey(e: React.KeyboardEvent<HTMLElement>, id: string, a: { onAdd: (id: string) => void; onAddOverlay?: (id: string) => void; onEditTags?: (id: string) => void; onMenu?: (id: string, at: DOMRect) => void }): void {
   if (e.target !== e.currentTarget) return; // a button inside the card keeps its own keys
   const k = e.key;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (k === "Enter") { e.preventDefault(); if (e.shiftKey && a.onAddOverlay) a.onAddOverlay(id); else a.onAdd(id); return; }
+  if ((k === "ContextMenu" || (k === "F10" && e.shiftKey)) && a.onMenu) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); a.onMenu(id, new DOMRect(r.left + 16, r.top + r.height / 2, 1, 1)); return; }
   if (k === "ContextMenu" || (k === "F10" && e.shiftKey) || ((k === "t" || k === "T") && !e.shiftKey)) { if (a.onEditTags) { e.preventDefault(); a.onEditTags(id); } return; }
   const to = binNeighbour(e.currentTarget, k);
   if (to) { e.preventDefault(); to.focus(); to.scrollIntoView?.({ block: "nearest" }); }
@@ -96,8 +105,10 @@ export function binNeighbour(from: HTMLElement, key: string): HTMLElement | null
   return row;
 }
 
-function Card({ item, tags, onTimeline, uses, selected, stop, onSelect, onAdd, onAddOverlay, onRemove, onRelink, onAllow, onEditTags }: { item: BinItem; tags: readonly string[]; onTimeline: boolean; uses: number; selected: boolean; /** The one tab stop of the grid (roving tabindex): arrows move between cards, Enter adds, T edits tags. */ stop: boolean; onSelect: (id: string) => void; onEditTags?: (id: string) => void } & Pick<Props, "onAdd" | "onAddOverlay" | "onRemove" | "onRelink" | "onAllow">) {
+function Card({ item, tags, onTimeline, uses, selected, stop, onSelect, onAdd, onAddOverlay, onRemove, onRelink, onAllow, onEditTags, onMenu }: { item: BinItem; tags: readonly string[]; onTimeline: boolean; uses: number; selected: boolean; /** The one tab stop of the grid (roving tabindex): arrows move between cards, Enter adds, T edits tags. */ stop: boolean; onSelect: (id: string) => void; onEditTags?: (id: string) => void; /** The card's menu (T2-03): right-click, a long press, the menu key. */ onMenu?: (id: string, at: DOMRect) => void } & Pick<Props, "onAdd" | "onAddOverlay" | "onRemove" | "onRelink" | "onAllow">) {
   const { t } = useI18n();
+  const press = useRef<{ timer: number; x: number; y: number } | null>(null);
+  const endPress = () => { if (press.current) { clearTimeout(press.current.timer); press.current = null; } };
   const ready = item.status === "ready";
   // The duration is a badge on the poster; the meta line keeps what does not fit there (size first, so a narrow panel cuts the codec, never the size). The full line is the tooltip.
   const duration = ready && item.kind !== "image" ? formatDuration(item.durationTicks) : "";
@@ -122,7 +133,17 @@ function Card({ item, tags, onTimeline, uses, selected, stop, onSelect, onAdd, o
       onClick={ready ? () => onSelect(item.id) : undefined}
       onDoubleClick={ready ? (e) => { if (!(e.target as Element).closest("button, a, summary")) onAdd(item.id); } : undefined}
       onFocus={ready ? (e) => { if (e.target === e.currentTarget) onSelect(item.id); } : undefined}
-      onKeyDown={ready ? (e) => cardKey(e, item.id, { onAdd, onAddOverlay: item.kind !== "audio" ? onAddOverlay : undefined, onEditTags }) : undefined}
+      onKeyDown={ready ? (e) => cardKey(e, item.id, { onAdd, onAddOverlay: item.kind !== "audio" ? onAddOverlay : undefined, onEditTags, onMenu }) : undefined}
+      onContextMenu={ready && onMenu ? (e) => { if ((e.target as Element).closest("button, a, summary")) return; e.preventDefault(); endPress(); onSelect(item.id); onMenu(item.id, new DOMRect(e.clientX, e.clientY, 1, 1)); } : undefined}
+      onPointerDown={ready && onMenu ? (e) => {
+        if (e.pointerType !== "touch" || (e.target as Element).closest("button, a, summary")) return;
+        endPress();
+        const el = e.currentTarget, x = e.clientX, y = e.clientY;
+        press.current = { x, y, timer: window.setTimeout(() => { press.current = null; onSelect(item.id); const r = el.getBoundingClientRect(); onMenu(item.id, new DOMRect(r.left + 16, r.top + r.height / 2, 1, 1)); }, LONG_PRESS_MS) };
+      } : undefined}
+      onPointerMove={(e) => { const p = press.current; if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) endPress(); }}
+      onPointerUp={endPress}
+      onPointerCancel={endPress}
       onDragStart={(e) => { e.dataTransfer.setData(BIN_DRAG_TYPE, item.id); e.dataTransfer.effectAllowed = "copy"; }}
     >
       <span className="bin-thumb" aria-hidden="true">
@@ -374,8 +395,22 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
   const editItem = editing ? items.find((i) => i.id === editing) : undefined;
   // Roving tabindex: the bin's cards are ONE tab stop (the card last focused, else the first ready one); arrows move between them.
   const [rove, setRove] = useState<string | null>(null);
+  // T2-03: the timeline's Insert / Overwrite / Replace read which card is picked and whether a video has sound (the project does not know that).
+  useEffect(() => { setBinState(items.map((i) => ({ id: i.id, ready: i.status === "ready", hasAudio: i.kind === "audio" || !!i.hasAudio })), selected); }, [items, selected]);
+  const [menu, setMenu] = useState<{ id: string; anchor: DOMRect } | null>(null);
+  const openMenu = (id: string, anchor: DOMRect) => setMenu({ id, anchor });
+  const selection = useProjectStore((s) => s.selection);
+  const menuItem = menu ? items.find((i) => i.id === menu.id && i.status === "ready") : undefined;
+  const menuRows: MenuItem[] = menuItem ? [
+    { id: "add", label: t("media.addShort"), testid: "bin-menu-add", onSelect: () => onAdd(menuItem.id) },
+    { id: "insert", label: t("timeline.insertAtPlayhead"), testid: "bin-menu-insert", onSelect: () => send({ c: "place", mode: "insert", media: menuItem.id }) },
+    { id: "overwrite", label: t("timeline.overwriteAtPlayhead"), testid: "bin-menu-overwrite", onSelect: () => send({ c: "place", mode: "overwrite", media: menuItem.id }) },
+    { id: "replace", label: t("timeline.replaceSelected"), testid: "bin-menu-replace", disabled: selection.size === 0, reason: selection.size === 0 ? t("timeline.why.select") : undefined, onSelect: () => send({ c: "replace", media: menuItem.id }) },
+    ...(onAddOverlay && menuItem.kind !== "audio" ? [{ id: "overlay", label: t("media.addOverlayShort"), testid: "bin-menu-overlay", onSelect: () => onAddOverlay(menuItem.id) }] : []),
+    ...(meta.has(menuItem.id) ? [{ id: "tags", label: t("media.tags.editShort"), testid: "bin-menu-tags", onSelect: () => setEditing(menuItem.id) }] : []),
+  ] : [];
   const stopId = (shown.some((i) => i.id === rove && i.status === "ready") ? rove : shown.find((i) => i.status === "ready")?.id) ?? null;
-  const card = (i: BinItem) => <Card key={i.id} item={i} stop={stopId === i.id} tags={meta.get(i.id)?.tags ?? []} onTimeline={uses.has(i.id)} uses={uses.get(i.id) ?? 0} selected={selected === i.id} onSelect={(id) => { setSelected(id); setRove(id); }} onAdd={onAdd} onAddOverlay={onAddOverlay} onRemove={onRemove} onRelink={onRelink} onAllow={onAllow} onEditTags={meta.has(i.id) ? setEditing : undefined} />;
+  const card = (i: BinItem) => <Card key={i.id} item={i} stop={stopId === i.id} tags={meta.get(i.id)?.tags ?? []} onTimeline={uses.has(i.id)} uses={uses.get(i.id) ?? 0} selected={selected === i.id} onSelect={(id) => { setSelected(id); setRove(id); }} onAdd={onAdd} onAddOverlay={onAddOverlay} onRemove={onRemove} onRelink={onRelink} onAllow={onAllow} onEditTags={meta.has(i.id) ? setEditing : undefined} onMenu={openMenu} />;
   const pending = shown.filter((i) => !meta.has(i.id));
   const settled = shown.filter((i) => meta.has(i.id));
   const long = settled.length > WINDOW_FROM; // a long bin is the windowed list (only the rows in view exist in the DOM); posters in a grid would all be rendered
@@ -453,6 +488,7 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
       )}
       <ProxyStorageLine />
       <StorageLine refresh={items.map((i) => `${i.id}${i.keeping === undefined ? "" : "*"}`).join(",")} />
+      {menuItem && <ToolbarMenu name={t("timeline.binMenu.name")} anchor={menu!.anchor} onClose={() => setMenu(null)} testid="bin-menu" items={menuRows} />}
       {editItem && meta.has(editItem.id) && <TagsDialog item={editItem} tags={meta.get(editItem.id)!.tags} onTags={onTags} onClose={() => setEditing(null)} />}
     </div>
   );

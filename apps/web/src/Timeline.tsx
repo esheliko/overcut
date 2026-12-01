@@ -34,6 +34,8 @@ import { globalCommand, type Command } from "./timeline/shortcuts";
 import { clampPps, fitPps, gut, ppsToSlider, shouldAutoFit, sliderToPps } from "./timeline/view";
 import { loadZoom, saveZoom, zoomStore } from "./timeline/zoomStore";
 import { clipMenuItems } from "./timeline/clipMenu";
+import { extendOps, placeOps, replaceOps, sourceOf, targetClip } from "./timeline/classicEdits";
+import { binChoice, binHasAudio } from "./timeline/binChoice";
 import { muteOps, mutableSounds } from "./inspector/audioModel";
 import { selectedVideoClip } from "./inspector/Inspector";
 import { opacityKeyOps } from "./inspector/keyframeModel";
@@ -88,9 +90,12 @@ const LABELS: Record<string, string> = { "timeline.say.split": "timeline.label.s
   "timeline.say.cut": "timeline.label.cut", "timeline.say.unlinked": "timeline.label.unlinked", "timeline.say.detached": "timeline.label.detached", "timeline.say.attached": "timeline.label.attached", "timeline.say.linked": "timeline.label.linked", "timeline.say.pasted": "timeline.label.pasted", "timeline.say.timed": "timeline.label.timed",
   "timeline.say.laneMoved": "timeline.label.laneMoved", "timeline.say.volume": "timeline.label.volume", "timeline.say.fadeIn": "timeline.label.fade", "timeline.say.fadeOut": "timeline.label.fade",  "timeline.say.rippled": "timeline.label.rippled", "timeline.say.rolled": "timeline.label.rolled", "timeline.say.slipped": "timeline.label.slipped", "timeline.say.slid": "timeline.label.slid",
   "timeline.say.rippleDeleted": "timeline.label.rippleDeleted", "timeline.say.gapClosed": "timeline.label.gapClosed",
+  "timeline.say.replaced": "timeline.label.replaced", "timeline.say.inserted": "timeline.label.inserted", "timeline.say.overwritten": "timeline.label.overwritten", "timeline.say.extended": "timeline.label.extended",
   "timeline.say.track.added": "timeline.label.track.added", "timeline.say.track.removed": "timeline.label.track.removed", "timeline.say.track.moved": "timeline.label.track.edited", "timeline.say.track.renamed": "timeline.label.track.edited",
   ...Object.fromEntries(TRACK_SAY_KEYS.map((k) => [k, "timeline.label.track.edited"])) };
 /** The first key of a registry command as shown to the user ("" when it has none). */
+/** Where a menu opened from the keyboard or the palette sits: near the timeline's top left corner. */
+const canvasAnchor = (): DOMRect => { const r = document.querySelector("[data-testid=timeline-canvas]")?.getBoundingClientRect(); return new DOMRect((r?.left ?? 0) + 80, (r?.top ?? 0) + 40, 1, 1); };
 const keyHint = (id: string): string => { const k = currentKeymap().get(id)?.[0]; return k ? chordLabel(k) : ""; };
 const DONE = { undo: ["timeline.say.undo", "timeline.say.nothing.undo"], redo: ["timeline.say.redo", "timeline.say.nothing.redo"] } as const;
 const TOOL_ICON: Record<Tool, IconName> = { select: "toolSelect", ripple: "toolRipple", roll: "toolRoll", slip: "toolSlip", slide: "toolSlide" };
@@ -179,6 +184,11 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
   const closeMarkerList = useCallback(() => setMarkerList(null), []);
   const [clipMenu, setClipMenu] = useState<DOMRect | null>(null);
   const closeClipMenu = useCallback(() => setClipMenu(null), []);
+  /** "Replace with…" (T2-03): the clip being replaced and where its media picker opens (where the clip menu was, else over the timeline). */
+  const [replaceMenu, setReplaceMenu] = useState<{ clip: string; anchor: DOMRect } | null>(null);
+  const closeReplaceMenu = useCallback(() => setReplaceMenu(null), []);
+  const clipMenuAnchor = useRef<DOMRect | null>(null);
+  clipMenuAnchor.current = clipMenu;
   const closeDialog = useCallback(() => setDialog(null), []); // the native dialog hands focus back to the button that opened it
   const lengthSec = Math.max(endFrame / fps, scene.endSec);
   const lengthRef = useRef(lengthSec);
@@ -488,6 +498,38 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
         commit(r.ops, say("timeline.say.grouped", { count: groupReps(sc, mine).length }));
         break;
       }
+      case "place": case "replace": case "extend": {
+        const p0 = live.current.proj.project;
+        if (!p0) { onNotice(t("timeline.notReady")); break; }
+        const no = (why: string) => { const m = say(`timeline.why.${why}`); speak(m); onNotice(t(m.key)); };
+        const nameOf = (id: string) => p0.media.find((m) => m.id === id)?.name ?? "";
+        const time = timecode(f);
+        if (cmd.c === "extend") {
+          const r = extendOps(p0, sel, tick);
+          if ("why" in r) { no(r.why); break; }
+          commit(r.ops, say("timeline.say.extended", { time }));
+          break;
+        }
+        if (cmd.c === "replace") {
+          const target = cmd.clip ?? (() => { const x = targetClip(p0, sel); return "why" in x ? null : x.clip.id; })();
+          if (!target) { no(locked ? "locked" : "select"); break; }
+          if (!cmd.media) { setReplaceMenu({ clip: target, anchor: clipMenuAnchor.current ?? canvasAnchor() }); break; }
+          const src = sourceOf(p0, cmd.media, binHasAudio(cmd.media));
+          const r = src ? replaceOps(p0, target, src) : { why: "noMedia" as const };
+          if ("why" in r) { no(r.why); break; }
+          const was = sc.id.indexOf(target);
+          commit(r.ops, say("timeline.say.replaced", { name: was >= 0 ? sc.name[was] ?? "" : "", media: nameOf(cmd.media) }), () => setSelected(expandLinks(live.current.scene, [target])));
+          break;
+        }
+        const id = cmd.media ?? binChoice();
+        const src = id ? sourceOf(p0, id, binHasAudio(id)) : null;
+        if (!id || !src) { no("noMedia"); break; }
+        const r = placeOps(p0, src, tick, cmd.mode, selectedTrack(p0, sel) ?? armed.current, newClipId);
+        if ("why" in r) { no(r.why); break; }
+        const mineIds = new Set(r.ops.flatMap((o) => (o.op === "batch" ? o.ops : [o])).flatMap((o) => (o.op === "insert_edit" || o.op === "overwrite_edit" ? o.clips.map((x) => x.clip.id) : [])));
+        commit(r.ops, say(cmd.mode === "insert" ? "timeline.say.inserted" : "timeline.say.overwritten", { media: nameOf(id), time }), () => setSelected(mineIds));
+        break;
+      }
       case "ungroup": {
         const ops = ungroupOps(sc, mine);
         if (ops.length === 0) { const m = say("timeline.why.ungrouped"); speak(m); onNotice(t(m.key)); break; }
@@ -652,12 +694,24 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
           detach: detachOps(scene, project, editable(scene, oneIdx), () => "x").why, attach: attachOps(scene, editable(scene, oneIdx), "x").why,
           group: groupOps(scene, oneIdx, "x").why, grouped: ungroupOps(scene, oneIdx).length > 0 }).map((it) => {
           const speed = it.id.startsWith("speed:") ? Number(it.id.slice(6)) : null;
-          const label = speed !== null ? formatSpeed(speed) : it.id === "split" ? t("timeline.split") : it.id === "duplicate" ? t("timeline.duplicate") : it.id === "delete" ? t("timeline.delete") : it.id === "rippleDelete" ? t("timeline.rippleDelete") : it.id === "mute" ? t(muteSounds.length > 0 && muteSounds.every((c) => (c.audio?.volume ?? 1) === 0) ? "audio.unmute" : "audio.mute") : it.id === "detachAudio" ? t("timeline.detachAudio") : it.id === "attachAudio" ? t("timeline.attachAudio") : it.id === "group" ? t("clip.menu.group") : it.id === "ungroup" ? t("clip.menu.ungroup") : t("timeline.unlink");
-          const hint = it.id === "split" ? KEYS.split : it.id === "duplicate" ? KEYS.dup : it.id === "delete" ? KEYS.del : it.id === "rippleDelete" ? KEYS.rippleDel : speed === 2 ? keyHint("clip.speed2x") : speed === 0.5 ? keyHint("clip.speedHalf") : speed === 1 ? keyHint("clip.speedNormal") : it.id === "detachAudio" ? keyHint("clip.detachAudio") : it.id === "group" ? keyHint("clip.group") : it.id === "ungroup" ? keyHint("clip.ungroup") : "";
-          const cmd: Command | null = it.id === "split" ? { c: "split" } : it.id === "duplicate" ? { c: "duplicate" } : it.id === "delete" ? { c: "delete" } : it.id === "rippleDelete" ? { c: "rippleDelete" } : it.id === "unlink" ? { c: "unlink" } : it.id === "detachAudio" ? { c: "detachAudio" } : it.id === "attachAudio" ? { c: "attachAudio" } : it.id === "group" ? { c: "group" } : it.id === "ungroup" ? { c: "ungroup" } : null;
+          const label = speed !== null ? formatSpeed(speed) : it.id === "split" ? t("timeline.split") : it.id === "duplicate" ? t("timeline.duplicate") : it.id === "delete" ? t("timeline.delete") : it.id === "rippleDelete" ? t("timeline.rippleDelete") : it.id === "mute" ? t(muteSounds.length > 0 && muteSounds.every((c) => (c.audio?.volume ?? 1) === 0) ? "audio.unmute" : "audio.mute") : it.id === "detachAudio" ? t("timeline.detachAudio") : it.id === "attachAudio" ? t("timeline.attachAudio") : it.id === "replace" ? t("timeline.replaceWith") : it.id === "extend" ? t("timeline.extendEdit") : it.id === "group" ? t("clip.menu.group") : it.id === "ungroup" ? t("clip.menu.ungroup") : t("timeline.unlink");
+          const hint = it.id === "split" ? KEYS.split : it.id === "duplicate" ? KEYS.dup : it.id === "delete" ? KEYS.del : it.id === "rippleDelete" ? KEYS.rippleDel : speed === 2 ? keyHint("clip.speed2x") : speed === 0.5 ? keyHint("clip.speedHalf") : speed === 1 ? keyHint("clip.speedNormal") : it.id === "detachAudio" ? keyHint("clip.detachAudio") : it.id === "extend" ? keyHint("edit.extend") : it.id === "group" ? keyHint("clip.group") : it.id === "ungroup" ? keyHint("clip.ungroup") : "";
+          const cmd: Command | null = it.id === "split" ? { c: "split" } : it.id === "duplicate" ? { c: "duplicate" } : it.id === "delete" ? { c: "delete" } : it.id === "rippleDelete" ? { c: "rippleDelete" } : it.id === "unlink" ? { c: "unlink" } : it.id === "detachAudio" ? { c: "detachAudio" } : it.id === "attachAudio" ? { c: "attachAudio" } : it.id === "replace" ? { c: "replace" } : it.id === "extend" ? { c: "extend" } : it.id === "group" ? { c: "group" } : it.id === "ungroup" ? { c: "ungroup" } : null;
           return { id: it.id, section: it.id === "split" ? t("timeline.more.clip") : speed === SPEED_PRESETS[0] ? t("timeline.speed.section") : undefined, label, hint, disabled: it.disabled, reason: it.why ? t(`timeline.why.${it.why}`) : undefined,
             testid: `tl-clip-${it.id.replace(":", "-")}`, onSelect: () => (cmd ? run(cmd) : it.id === "mute" ? toggleMute() : setSpeed(speed!)) };
         })} />}
+      {replaceMenu && project && <ToolbarMenu name={t("timeline.replacePicker")} anchor={replaceMenu.anchor} onClose={closeReplaceMenu} testid="tl-replace-menu"
+        items={(() => {
+          const ready = new Set(readyIds ? readyIds.split(",") : []);
+          const rows = project.media.filter((m) => ready.size === 0 || ready.has(m.id)).map((m) => {
+            const src = sourceOf(project, m.id, binHasAudio(m.id));
+            const r = src ? replaceOps(project, replaceMenu.clip, src) : { why: "noMedia" as const };
+            return { m, why: "why" in r ? r.why : null };
+          }).filter((x) => x.why !== "same");
+          if (rows.length === 0) return [{ id: "none", label: t("timeline.why.noOther"), disabled: true, onSelect: () => undefined }];
+          return rows.map(({ m, why }) => ({ id: m.id, label: m.name, disabled: why !== null, reason: why ? t(`timeline.why.${why}`) : undefined, testid: "tl-replace-item",
+            onSelect: () => run({ c: "replace", media: m.id, clip: replaceMenu.clip }) }));
+        })()} />}
       {markerMenu && scene.markers.find((m) => m.id === markerMenu.id) && <MarkerMenu marker={scene.markers.find((m) => m.id === markerMenu.id)!} anchor={markerMenu.anchor} onAct={markerAction} onClose={closeMarkerMenu} />}
       {markerList && scene.markers.length > 0 && <MarkerList markers={scene.markers} fps={fps} anchor={markerList} onAct={markerAction} onClose={closeMarkerList}
         onJump={(m) => { const f = Math.round(m.sec * fps); onFrame(f); speak(say("timeline.say.markerJumped", { name: m.name || t("marker.unnamed"), time: timecode(f, fps) })); }} />}
