@@ -10,7 +10,7 @@ import { useI18n } from "./i18n";
 import { Icon } from "./icons";
 import { FPS, timecode } from "./timecode";
 import { copyClips, duplicateAt, planPlacement, selectedTrack, type Held } from "./timeline/clipboard";
-import { clampN, closeStartGap, deleteOps, expandLinks, groupReps, linkedTrimOps, mirrorTrims, type Say, editable, indicesOf, moveOps, moveRoom, newClipId, snapDelta, splitOps, splittable, trimRange, trimTarget, linkOps, unlinkOps } from "./timeline/edit";
+import { clampN, closeStartGap, deleteOps, expandLinks, groupReps, linkedTrimOps, mirrorTrims, type Say, editable, indicesOf, moveOps, moveRoom, newClipId, snapDelta, splitOps, splittable, trimRange, trimTarget, linkOps, unlinkOps, groupOps, ungroupOps } from "./timeline/edit";
 import { closeGapOps, mainTrack, laneStep, magneticTrimOps, newLaneKind, onMagnetic, rollCuts, rollRangeAll, rollOps, rippleDeleteOps, slideOps, slideRange, slipOps, slipRange, snapTo, TOOLS, type Tool } from "./timeline/ripple";
 import { clipboardState } from "./commands/availability";
 import { COMMAND_EVENT, EXPORT_EVENT, PALETTE_EVENT, PLAY_RANGE_EVENT } from "./commands/palette";
@@ -482,6 +482,18 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
         commit(r.ops, cmd.c === "detachAudio" ? say("timeline.say.detached", { count: r.ops.filter((o) => o.op === "detach_audio").length }) : say("timeline.say.attached"));
         break;
       }
+      case "group": {
+        const r = groupOps(sc, mine, newClipId());
+        if (r.ops.length === 0) { const m = say(`timeline.why.${r.why ?? "select"}`); speak(m); onNotice(t(m.key)); break; }
+        commit(r.ops, say("timeline.say.grouped", { count: groupReps(sc, mine).length }));
+        break;
+      }
+      case "ungroup": {
+        const ops = ungroupOps(sc, mine);
+        if (ops.length === 0) { const m = say("timeline.why.ungrouped"); speak(m); onNotice(t(m.key)); break; }
+        commit(ops, say("timeline.say.ungrouped"));
+        break;
+      }
       case "unlink": {
         const ops = unlinkOps(sc, mine);
         if (ops.length === 0) break;
@@ -637,11 +649,12 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
         onApply={(ops, field, name) => commit(mirrorTrims(scene, ops), say("timeline.say.timed", { field, name }))} /></Suspense>}
       {clipMenu && <ToolbarMenu name={t("timeline.clipMenu")} anchor={clipMenu} onClose={closeClipMenu} testid="tl-clip-menu"
         items={clipMenuItems({ clips: clipCount, anyLinked, allLocked: oneIdx.length > 0 && editable(scene, oneIdx).length === 0, still: speedTarget(project, selected)?.still ?? false, sound: muteSounds.length > 0, muted: muteSounds.length > 0 && muteSounds.every((c) => (c.audio?.volume ?? 1) === 0),
-          detach: detachOps(scene, project, editable(scene, oneIdx), () => "x").why, attach: attachOps(scene, editable(scene, oneIdx), "x").why }).map((it) => {
+          detach: detachOps(scene, project, editable(scene, oneIdx), () => "x").why, attach: attachOps(scene, editable(scene, oneIdx), "x").why,
+          group: groupOps(scene, oneIdx, "x").why, grouped: ungroupOps(scene, oneIdx).length > 0 }).map((it) => {
           const speed = it.id.startsWith("speed:") ? Number(it.id.slice(6)) : null;
-          const label = speed !== null ? formatSpeed(speed) : it.id === "split" ? t("timeline.split") : it.id === "duplicate" ? t("timeline.duplicate") : it.id === "delete" ? t("timeline.delete") : it.id === "rippleDelete" ? t("timeline.rippleDelete") : it.id === "mute" ? t(muteSounds.length > 0 && muteSounds.every((c) => (c.audio?.volume ?? 1) === 0) ? "audio.unmute" : "audio.mute") : it.id === "detachAudio" ? t("timeline.detachAudio") : it.id === "attachAudio" ? t("timeline.attachAudio") : t("timeline.unlink");
-          const hint = it.id === "split" ? KEYS.split : it.id === "duplicate" ? KEYS.dup : it.id === "delete" ? KEYS.del : it.id === "rippleDelete" ? KEYS.rippleDel : speed === 2 ? keyHint("clip.speed2x") : speed === 0.5 ? keyHint("clip.speedHalf") : speed === 1 ? keyHint("clip.speedNormal") : it.id === "detachAudio" ? keyHint("clip.detachAudio") : "";
-          const cmd: Command | null = it.id === "split" ? { c: "split" } : it.id === "duplicate" ? { c: "duplicate" } : it.id === "delete" ? { c: "delete" } : it.id === "rippleDelete" ? { c: "rippleDelete" } : it.id === "unlink" ? { c: "unlink" } : it.id === "detachAudio" ? { c: "detachAudio" } : it.id === "attachAudio" ? { c: "attachAudio" } : null;
+          const label = speed !== null ? formatSpeed(speed) : it.id === "split" ? t("timeline.split") : it.id === "duplicate" ? t("timeline.duplicate") : it.id === "delete" ? t("timeline.delete") : it.id === "rippleDelete" ? t("timeline.rippleDelete") : it.id === "mute" ? t(muteSounds.length > 0 && muteSounds.every((c) => (c.audio?.volume ?? 1) === 0) ? "audio.unmute" : "audio.mute") : it.id === "detachAudio" ? t("timeline.detachAudio") : it.id === "attachAudio" ? t("timeline.attachAudio") : it.id === "group" ? t("clip.menu.group") : it.id === "ungroup" ? t("clip.menu.ungroup") : t("timeline.unlink");
+          const hint = it.id === "split" ? KEYS.split : it.id === "duplicate" ? KEYS.dup : it.id === "delete" ? KEYS.del : it.id === "rippleDelete" ? KEYS.rippleDel : speed === 2 ? keyHint("clip.speed2x") : speed === 0.5 ? keyHint("clip.speedHalf") : speed === 1 ? keyHint("clip.speedNormal") : it.id === "detachAudio" ? keyHint("clip.detachAudio") : it.id === "group" ? keyHint("clip.group") : it.id === "ungroup" ? keyHint("clip.ungroup") : "";
+          const cmd: Command | null = it.id === "split" ? { c: "split" } : it.id === "duplicate" ? { c: "duplicate" } : it.id === "delete" ? { c: "delete" } : it.id === "rippleDelete" ? { c: "rippleDelete" } : it.id === "unlink" ? { c: "unlink" } : it.id === "detachAudio" ? { c: "detachAudio" } : it.id === "attachAudio" ? { c: "attachAudio" } : it.id === "group" ? { c: "group" } : it.id === "ungroup" ? { c: "ungroup" } : null;
           return { id: it.id, section: it.id === "split" ? t("timeline.more.clip") : speed === SPEED_PRESETS[0] ? t("timeline.speed.section") : undefined, label, hint, disabled: it.disabled, reason: it.why ? t(`timeline.why.${it.why}`) : undefined,
             testid: `tl-clip-${it.id.replace(":", "-")}`, onSelect: () => (cmd ? run(cmd) : it.id === "mute" ? toggleMute() : setSpeed(speed!)) };
         })} />}

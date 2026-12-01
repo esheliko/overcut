@@ -12,7 +12,8 @@ import { useProjectStore } from "../store/projectStore";
 import { freeUnused, getKeptOwner, keptSupported, keptUse, type KeptUse } from "./kept";
 import { keptKey } from "./keep-plan";
 import { getRegistry } from "../projects";
-import { clearProxies, proxyItem, setProxyMode, useProxyStatus } from "./proxy-state";
+import { useSheetClearance } from "../layout/sheetClearance";
+import { clearProxies, proxyItem, retryProxy, setProxyMode, useProxyStatus } from "./proxy-state";
 import { percent } from "../preview/proxy/status";
 import "./media.css";
 
@@ -263,13 +264,24 @@ function ProxyLine({ id, selected }: { id: string; selected: boolean }) {
   if (!p) return null;
   const active = p.state === "queued" || p.state === "building" || p.state === "waiting";
   const on = p.mode === "on" || (p.mode === "auto" && (p.reason === "resolution" || p.reason === "decode-cost") && p.state !== "unsupported");
-  const showSwitch = selected || active || p.mode !== "auto" || p.state === "ready";
+  const stopped = p.state === "failed" && on; // W3-1: a build that stopped says so and offers Retry (it also retries by itself a few times)
+  const showSwitch = selected || active || p.mode !== "auto" || p.state === "ready" || stopped;
   const inUse = p.source === "proxy";
   const tip = inUse ? `${t("media.proxy.inUse")}. ${t("media.proxy.toggleHint")}` : t("media.proxy.toggleHint");
   return (
     <>
       {active && <span className="bin-proxy" role="status" data-testid="bin-proxy-progress">{t("media.proxy.making", { percent: percent(p.progress).replace("%", "") })}</span>}
       {p.state === "unsupported" && on && <span className="bin-proxy">{t("media.proxy.unsupported")}</span>}
+      {stopped && (
+        <span className="bin-proxy bin-proxy-stopped" role="status" data-testid="bin-proxy-stopped">
+          {t(p.retrying ? "media.proxy.stoppedRetrying" : "media.proxy.stopped", { percent: percent(p.progress).replace("%", "") })}
+          {!p.retrying && (
+            <button type="button" className="bin-link bin-proxy-retry" data-testid="bin-proxy-retry" onClick={(e) => { e.stopPropagation(); retryProxy(id); }}>
+              {t("media.proxy.retry")}
+            </button>
+          )}
+        </span>
+      )}
       {showSwitch && (
         <button
           type="button" role="switch" aria-checked={on} className="bin-link bin-proxy-switch" data-testid="bin-proxy-switch" data-source={p.source}
@@ -335,6 +347,8 @@ function StorageLine({ refresh }: { refresh: string }) {
 export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOverlay, onRemove, onRelink, onAllow, onRelinkAll }: Props) {
   const { t } = useI18n();
   const { open, field } = useImportPicker(onImport);
+  const [binRoot, setBinRoot] = useState<HTMLDivElement | null>(null);
+  useSheetClearance(binRoot); // W3-6: the phone sheet's scroll area clears the bottom tab bar
   const project = useProjectStore((s) => s.project);
   /** Media already placed on a timeline: its card offers no "+" (adding it again only duplicates the clip). */
   const uses = useMemo(() => {
@@ -380,7 +394,7 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
     );
   }
   return (
-    <div className="bin" data-view={view}>
+    <div className="bin" data-view={view} ref={setBinRoot}>
       {field}
       {/* Import and Filter and sort share one row, so the media starts higher in the panel */}
       <div className="bin-bar">

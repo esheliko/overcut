@@ -202,7 +202,9 @@ h2, p { margin: 0; }
   .persist-note:has(.failure-details) { flex-wrap: wrap; inline-size: auto; max-inline-size: none; }
   .persist-note:has(.failure-details) > span { flex: 1 1 0; display: block; }
   .persist-note > .failure-details { flex-basis: 100%; }
-  .persist-notes, .refusal-note { bottom: calc(env(safe-area-inset-bottom) + 76px); }
+  /* Above the tool strip (72 px: 56 px tools + padding + border) with room to spare for the 8 px slide-in (toast-in), on the toast's line (84 px). At 76 px the note rested
+     4.6 px above the strip and overlapped it by up to 3.4 px while sliding in. */
+  .persist-notes, .refusal-note { bottom: calc(env(safe-area-inset-bottom) + 84px); }
   .refusal-note { padding: 4px 4px 4px 12px; align-items: center; }
   .refusal-note::before { margin-block-start: 0; align-self: center; }
 }

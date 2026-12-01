@@ -46,16 +46,21 @@ playing; the sound is never on the ladder (product rule: never drop audio, drop 
   `light` (+ a quarter, and a layer whose decoded picture is late shows the scrub strip's small picture of that frame instead of holding the old one).
 - **Policy**: every 0.5 s of forward 1x playback the player feeds one window (presented, dropped, layer stalls, layer draws). Bad (more than 15%
   of the frames due dropped, or more than 25% of layer draws stalled) = **down one rung**; the window after any move is skipped (the new source
-  primes); windows with fewer than 6 frames due say nothing. Clean (under 3% and 5%) for `upAfter` windows in a row (default 4 = 2 s) = **up one
-  rung**. **Hysteresis**: a step up followed by a bad window within 2 windows failed, and doubles `upAfter` (up to 32 = 16 s); a step up that
+  primes); windows with fewer than 6 frames due say nothing. Clean (under 6% dropped and 10% stalled) for `upAfter` windows (default 4 = 2 s) =
+  **up one rung**; a window between clean and bad neither counts nor resets the count, only a bad window does (W3-3: with "under 3%/5%, in a
+  row" the few late pictures the lower rungs' own resizing leaves reset the count every few windows, and the ladder ended on `light` for good,
+  stepped down 3, up 0). **Relief**: when a clip's lighter copy becomes complete (`Player.relieve`, from the Worker's `swapped`), the ladder goes
+  straight back to `proxy` (with a complete copy it reads the same pictures as `full`), counted as a try upwards; the normal rule then tries
+  `full`. **Hysteresis**: a step up followed by a bad window within 2 windows failed, and doubles `upAfter` (up to 32 = 16 s); a step up that
   holds resets it to 4. The rung is kept between plays (the same device will need it again) and starts at `full` for a new preview.
 - **Video gives way to audio**: when less than 0.25 s of sound is scheduled ahead, the next video frame is not drawn (counted in `dropped` and
   `yieldedToAudio`) so the audio loop gets the thread. The first chunk of sound of every play is mixed **before** the clock starts (it was mixed
   after, and a slow first decode cut the start: `audioUnderruns` = chunks scheduled after their start had passed, must stay 0).
-- **Full quality** switch (player bar, shown when a lighter copy is in use and the player is paused; `quality.ts`, local to the device, off by
+- **Full quality** toggle (player bar, a button with `aria-pressed` and a ring that fills with the accent colour when on, W3-7; shown when a lighter copy is in use and the player is paused; `quality.ts`, local to the device, off by
   default): on = paused frames and stills come from the original at full resolution; off = from the complete lighter copy (fast scrubbing, ADR
   0016). Playback is never affected. **Indicator**: while playing below `full`, a quiet "Lighter preview" chip next to the transport (tooltip:
   paused frames and export use full quality). Phone: both sit in the short row under the transport, like the proxy ring (W1-5).
+  Smoke: `proxies.spec.ts` asserts the rung is `full` or `proxy` again when playing after the copy is complete.
 - Stats: `ladder` (rung, name, downs, ups, upAfter), `rungs` (`[frame, rung]` per move), `audioUnderruns`, `yieldedToAudio`, `layerDraws`,
   `lightPictures`. Export never sees any of it (it decodes its own frames).
 - **Measured (container, headless Chromium, software decode, SwiftShader; NOT a device; 6 s of play right after import, no lighter copy yet)**:

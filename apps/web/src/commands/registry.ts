@@ -10,6 +10,8 @@ export type Command =
   | { c: "undo" } | { c: "redo" } | { c: "split" } | { c: "delete" } | { c: "selectAll" } | { c: "clear" } | { c: "pick" } | { c: "copy" } | { c: "cut" } | { c: "paste" } | { c: "duplicate" } | { c: "unlink" } | { c: "link" }
   /** Detach a picture's sound into a clip of its own, or attach a picture and its sound back (T2-02). */
   | { c: "detachAudio" } | { c: "attachAudio" }
+  /** Group the selected clips so they select, move, trim and delete together, or dissolve their group (T2-01). */
+  | { c: "group" } | { c: "ungroup" }
   /** Add an empty video or audio track (UX r15); switch snapping or the magnetic main track on or off; open the file picker; put keyboard focus on the timeline. */
   | { c: "addTrack"; kind: "video" | "audio" } | { c: "toggle"; what: "snap" | "magnetic" } | { c: "import" } | { c: "focus" }
   /** Ripple delete (pull the rest of the track in) and close the empty gap before the selection. */
@@ -92,6 +94,9 @@ export const COMMANDS: readonly CommandDef[] = [
   /** T2-02: the picture's sound becomes a clip of its own (Final Cut's key); attach has no default key (palette, clip menu, phone strip). */
   D("clip.detachAudio", "global", ["Mod+Shift+S"], { c: "detachAudio" }),
   D("clip.attachAudio", "global", [], { c: "attachAudio" }),
+  /** T2-01: no preset binds G with Ctrl/Cmd, so the common editor keys work everywhere. */
+  D("clip.group", "global", ["Mod+G"], { c: "group" }),
+  D("clip.ungroup", "global", ["Mod+Shift+G"], { c: "ungroup" }),
   D("track.addVideo", "global", [], { c: "addTrack", kind: "video" }),
   D("track.addAudio", "global", [], { c: "addTrack", kind: "audio" }),
   D("view.snap", "global", ["Alt+S"], { c: "toggle", what: "snap" }),

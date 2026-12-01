@@ -126,6 +126,10 @@ typed_id!(
     /// Id shared by the clips that move and trim together (a video clip and the sound of the same import): `Clip::link`.
     LinkId
 );
+typed_id!(
+    /// Id shared by the clips the person grouped (T2-01): `Clip::group`. Moving, trimming or deleting one member edits them all.
+    GroupId
+);
 
 #[cfg(test)]
 mod tests {

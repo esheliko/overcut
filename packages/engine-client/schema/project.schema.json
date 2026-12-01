@@ -122,6 +122,17 @@
           "description": "Length on the timeline (source length is `duration * speed`).",
           "$ref": "#/$defs/Time"
         },
+        "group": {
+          "description": "Clips sharing a group move, trim and delete together (T2-01, `docs/features/timeline-ops.md`): any clips the person grouped, each\npicture always with its linked sound. `None` = not grouped. Editing layer only, like `link`. Absent in files made before groups.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GroupId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "id": {
           "$ref": "#/$defs/ClipId"
         },
@@ -369,6 +380,10 @@
           "const": "stretch"
         }
       ]
+    },
+    "GroupId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
     },
     "Keyframe": {
       "type": "object",

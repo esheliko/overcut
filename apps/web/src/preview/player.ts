@@ -151,6 +151,8 @@ interface Feed {
   closed: boolean;
   max: number;
   failed: boolean;
+  /** When the last frame was taken from the decoder (test pacing only, see `Player.decodePace`). */
+  pacedAt?: number;
 }
 
 export class Player {
@@ -188,6 +190,11 @@ export class Player {
   private win = { at: 0, presented: 0, dropped: 0, stalls: 0, layerDraws: 0 };
   /** Bitmaps made for this draw (scaled pictures, light pictures): closed after the compositor took them. */
   private temp: ImageBitmap[] = [];
+  /**
+   * Test hook (`decode-pace` RPC, smoke only): the decoder hands over at most one frame per this many ms, so a test can make "the device cannot
+   * decode this in time" happen on any machine instead of relying on the CI runner being slow (proxies.spec.ts, the quality ladder). 0 = off.
+   */
+  private decodePaceMs = 0;
 
   constructor(private d: PlayerDeps) {
     this.clock = d.fallbackClock;
@@ -197,6 +204,9 @@ export class Player {
       this.stats.ladder.upAfter = this.ladder.upAfter;
     }
   }
+
+  /** Test hook: pace every decoder to at most one frame per `ms` (0 = off). See `decodePaceMs`. */
+  setDecodePace(ms: number): void { this.decodePaceMs = Math.max(0, ms); }
 
   /** The rung pictures are played at now (full when the ladder is off). */
   get rung(): RungSpec { return this.ladder?.spec ?? RUNGS[0]!; }
@@ -224,6 +234,17 @@ export class Player {
   private resetWindow(now = this.d.fallbackClock.now()): void {
     const s = this.stats;
     this.win = { at: now, presented: s.presented, dropped: s.dropped, stalls: s.stalls, layerDraws: s.layerDraws };
+  }
+
+  /** A clip's source got lighter (its lighter copy is complete): the ladder goes back up at once instead of waiting out its hysteresis (W3-3). */
+  relieve(): void {
+    const l = this.ladder;
+    if (!l || l.relief() === "stay") return;
+    this.resetWindow();
+    const s = this.stats;
+    s.ladder = { rung: l.rung, name: l.spec.name, downs: l.downs, ups: l.ups, upAfter: l.upAfter };
+    s.rungs.push([this.frameNo, l.rung]);
+    this.d.onRung?.(l.rung, l.spec);
   }
 
   /** A media item left the project: its cached frames go. */
@@ -713,6 +734,12 @@ export class Player {
         const fr = await f.stream.next();
         if (!fr) break;
         if (f.closed) { fr.release(); break; }
+        if (this.decodePaceMs > 0) {
+          const wait = (f.pacedAt ?? 0) + this.decodePaceMs - performance.now();
+          if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+          f.pacedAt = performance.now();
+          if (f.closed) { fr.release(); break; }
+        }
         f.queue.push(fr);
       }
     } catch (e) {

@@ -61,7 +61,7 @@ const proxies = new ProxyManager({
   media: () => mediaApi,
   status: (status) => post({ type: "proxy", status }),
   swapped: (id) => {
-    if (proxies.handle(id)) strips.forget(id); // the complete copy supersedes the strip (ADR 0016 point 6): stop building it
+    if (proxies.handle(id)) { strips.forget(id); player?.relieve(); } // the complete copy supersedes the strip (ADR 0016 point 6); the ladder climbs back (W3-3)
     player?.reconfigure({}); // drops the decode feeds and redraws from the new source
   },
 });
@@ -284,6 +284,7 @@ async function rpc(r: PreviewRpc): Promise<unknown> {
     case "bench": return bench(r.width, r.height, r.frames);
     case "parity": return parity(r.frame);
     case "poster": return poster();
+    case "decode-pace": player?.setDecodePace(r.ms); return null;
   }
 }
 
@@ -532,6 +533,9 @@ async function handle(m: ToPreview): Promise<void> {
       break;
     case "proxy-clear":
       void proxies.clear();
+      return;
+    case "proxy-retry":
+      proxies.retry(m.id);
       return;
     case "strip-config":
       strips.setCap(m.capBytes);

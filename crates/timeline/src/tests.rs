@@ -6,8 +6,8 @@
 use crate::apply::MAX_TRACKS;
 use crate::*;
 use app_model::{
-    Animated, Clip, ClipId, IdSource, LinkId, MediaId, MediaKind, MediaRef, Project, Rational,
-    Resolution, SeqIds, SequenceId, Time, Track, TrackId, TrackKind,
+    Animated, Clip, ClipId, GroupId, IdSource, LinkId, MediaId, MediaKind, MediaRef, Project,
+    Rational, Resolution, SeqIds, SequenceId, Time, Track, TrackId, TrackKind,
 };
 use proptest::prelude::*;
 
@@ -74,6 +74,7 @@ fn clip(ids: &mut SeqIds, media: MediaId, start: i64, source_in: i64, dur: i64) 
         duration: t(dur),
         speed: Rational::new(1, 1).unwrap(),
         link: None,
+        group: None,
         transform: Default::default(),
         audio: Default::default(),
     }
@@ -82,6 +83,45 @@ fn clip(ids: &mut SeqIds, media: MediaId, start: i64, source_in: i64, dur: i64) 
 /// A random step, resolved against the live project so that most ops address something real.
 #[derive(Clone, Debug)]
 enum Step {
+    Batch {
+        clip: usize,
+        delta: i8,
+    },
+    SetGroup {
+        clip: usize,
+        group: Option<u8>,
+    },
+    Group {
+        a: usize,
+        b: usize,
+    },
+    Ungroup {
+        clip: usize,
+    },
+    Replace {
+        clip: usize,
+        media: usize,
+        shift: i8,
+        links: bool,
+    },
+    Extend {
+        clip: usize,
+        out: bool,
+        delta: i8,
+        links: bool,
+    },
+    Overwrite {
+        track: usize,
+        media: usize,
+        start: u8,
+        dur: u8,
+    },
+    InsertAt {
+        track: usize,
+        media: usize,
+        at: usize,
+        dur: u8,
+    },
     Insert {
         track: usize,
         media: usize,
@@ -324,6 +364,14 @@ fn easing_of(n: u8) -> app_model::Easing {
 
 fn step() -> impl Strategy<Value = Step> {
     prop_oneof![
+        2 => (any::<usize>(), -6..6i8).prop_map(|(clip, delta)| Step::Batch { clip, delta }),
+        1 => (any::<usize>(), prop::option::of(0..3u8)).prop_map(|(clip, group)| Step::SetGroup { clip, group }),
+        2 => (any::<usize>(), any::<usize>()).prop_map(|(a, b)| Step::Group { a, b }),
+        1 => any::<usize>().prop_map(|clip| Step::Ungroup { clip }),
+        2 => (any::<usize>(), 0..4usize, -4..6i8, any::<bool>()).prop_map(|(clip, media, shift, links)| Step::Replace { clip, media, shift, links }),
+        2 => (any::<usize>(), any::<bool>(), -6..6i8, any::<bool>()).prop_map(|(clip, out, delta, links)| Step::Extend { clip, out, delta, links }),
+        2 => (0..4usize, 0..4usize, 0..60u8, 1..20u8).prop_map(|(track, media, start, dur)| Step::Overwrite { track, media, start, dur }),
+        2 => (0..4usize, 0..4usize, any::<usize>(), 1..20u8).prop_map(|(track, media, at, dur)| Step::InsertAt { track, media, at, dur }),
         4 => (0..4usize, 0..4usize, 0..60u8, 0..30u8, 1..25u8, any::<bool>())
             .prop_map(|(track, media, start, source_in, dur, append)| Step::Insert { track, media, start, source_in, dur, append }),
         2 => (any::<usize>(), 1..100u8).prop_map(|(clip, frac)| Step::Split { clip, frac }),
@@ -355,7 +403,7 @@ fn step() -> impl Strategy<Value = Step> {
             .prop_map(|(clip, prop, t, v, easing)| Step::SetKey { clip, prop, t, v, easing }),
         2 => (0..2usize, 0..3usize, 0..4i8, 0..4i8, prop::option::of(-2..6i8))
             .prop_map(|(clip, prop, from, to, v)| Step::MoveKey { clip, prop, from, to, v }),
-        2 => (0..2usize, 0..3usize, 0..4i8)
+        4 => (0..2usize, 0..3usize, 0..4i8)
             .prop_map(|(clip, prop, t)| Step::DeleteKey { clip, prop, t }),
         2 => (0..2usize, 0..3usize, 0..4i8, any::<u8>())
             .prop_map(|(clip, prop, t, easing)| Step::SetEase { clip, prop, t, easing }),
@@ -401,7 +449,99 @@ fn resolve(s: &Step, p: &Project, ids: &mut SeqIds) -> Option<Op> {
         let cs = all_clips(p);
         (!cs.is_empty()).then(|| cs[i % cs.len()].clone())
     };
+    let placed = |ids: &mut SeqIds, track: usize, media: usize, start: i64, dur: u8| {
+        let tr = &tracks[track % tracks.len()];
+        let m = p.media.get(media % p.media.len().max(1))?;
+        Some(Placed {
+            track: tr.id,
+            clip: clip(ids, m.id, start, 0, i64::from(dur)),
+        })
+    };
     Some(match *s {
+        Step::Batch { clip, delta } => {
+            let c = pick(clip)?;
+            Op::Batch {
+                ops: vec![
+                    Op::TrimOut {
+                        clip: c.id,
+                        end: t(c.end().unwrap().ticks() / U + i64::from(delta)),
+                    },
+                    Op::SetLink {
+                        clip: c.id,
+                        link: None,
+                    },
+                ],
+            }
+        }
+        Step::SetGroup { clip, group } => Op::SetGroup {
+            clip: pick(clip)?.id,
+            group: group.map(|n| GroupId(app_model::Id::from_u128(u128::from(n) + 2_000_000))),
+        },
+        Step::Group { a, b } => Op::Group {
+            clips: vec![pick(a)?.id, pick(b)?.id],
+            group: GroupId::new(ids),
+        },
+        Step::Ungroup { clip } => Op::Ungroup {
+            clips: vec![pick(clip)?.id],
+        },
+        Step::Replace {
+            clip,
+            media,
+            shift,
+            links,
+        } => {
+            let c = pick(clip)?;
+            Op::ReplaceMedia {
+                clip: c.id,
+                media: p.media.get(media % p.media.len().max(1))?.id,
+                source_in: (shift != 0)
+                    .then(|| t((c.source_in.ticks() / U + i64::from(shift)).max(0))),
+                links,
+            }
+        }
+        Step::Extend {
+            clip,
+            out,
+            delta,
+            links,
+        } => {
+            let c = pick(clip)?;
+            let edge_at = if out { c.end().unwrap() } else { c.start };
+            Op::ExtendEdit {
+                clip: c.id,
+                edge: if out { Edge::Out } else { Edge::In },
+                to: t(edge_at.ticks() / U + i64::from(delta)),
+                links,
+            }
+        }
+        Step::Overwrite {
+            track,
+            media,
+            start,
+            dur,
+        } => Op::OverwriteEdit {
+            clips: vec![placed(ids, track, media, i64::from(start), dur)?],
+        },
+        Step::InsertAt {
+            track,
+            media,
+            at,
+            dur,
+        } => {
+            // At a clip start on that track (or its end), so it often has nothing to split.
+            let tr = &tracks[track % tracks.len()];
+            let cuts: Vec<i64> = tr
+                .clips
+                .iter()
+                .flat_map(|c| [c.start.ticks() / U, c.end().unwrap().ticks() / U])
+                .chain([0])
+                .collect();
+            let at = cuts[at % cuts.len()];
+            Op::InsertEdit {
+                at: t(at),
+                clips: vec![placed(ids, track, media, at, dur)?],
+            }
+        }
         Step::Insert {
             track,
             media,
@@ -1814,7 +1954,7 @@ fn generator_applies_a_healthy_share_of_ops() {
     assert!(ok * 4 >= tried, "only {ok}/{tried} ops applied");
     assert_eq!(
         kinds.len(),
-        40,
+        48,
         "every op kind must succeed sometimes: {kinds:?}"
     );
 }
@@ -1830,7 +1970,7 @@ fn wire_format_matches_the_checked_in_contract() {
     let fixture: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let ops = fixture["ops"].as_array().unwrap();
-    assert_eq!(ops.len(), 40, "one example per Op variant");
+    assert_eq!(ops.len(), 48, "one example per Op variant");
     for raw in ops {
         let op: Op = serde_json::from_value(raw.clone()).unwrap_or_else(|e| panic!("{raw}: {e}"));
         assert_eq!(
@@ -2140,6 +2280,7 @@ fn import_ops_add_media_and_set_the_sequence_format_and_undo() {
             duration: Time::from_ticks(500),
             speed: Rational::new(1, 1).unwrap(),
             link: None,
+            group: None,
             transform: Default::default(),
             audio: Default::default(),
         };
@@ -5552,4 +5693,405 @@ fn clip_by(p: &Project, id: ClipId) -> Clip {
         .find(|c| c.id == id)
         .unwrap()
         .clone()
+}
+
+// ---- T2-01 groups and batch, T2-03 classic edits ----
+
+#[test]
+fn a_batch_is_one_undo_step_and_all_or_nothing() {
+    let (p0, _, [mute, pic, _, _]) = audit_timeline();
+    let mut p = p0.clone();
+    let mut h = History::new();
+    let ok = Op::Batch {
+        ops: vec![
+            Op::TrimOut {
+                clip: mute,
+                end: t(6),
+            },
+            Op::SetLink {
+                clip: pic,
+                link: None,
+            },
+        ],
+    };
+    h.apply(&mut p, ok.clone(), None).unwrap();
+    assert_eq!((geom(&p, mute).2, clip_by(&p, pic).link), (6, None));
+    h.undo(&mut p).unwrap();
+    assert_eq!(p, p0, "one undo takes back the whole batch");
+    assert!(!h.can_undo());
+    // A failing step: nothing changes and the error is the step's own.
+    let bad = Op::Batch {
+        ops: vec![
+            Op::TrimOut {
+                clip: mute,
+                end: t(6),
+            },
+            Op::TrimOut {
+                clip: mute,
+                end: t(30),
+            },
+        ],
+    };
+    assert!(matches!(apply(&mut p, bad), Err(OpError::Overlap { .. })));
+    assert_eq!(p, p0);
+    // Nested batches undo exactly too.
+    do_undo(&mut p0.clone(), Op::Batch { ops: vec![ok] });
+}
+
+#[test]
+fn grouping_takes_the_linked_sound_along_and_ungroup_dissolves_the_whole_group() {
+    let (p0, mut ids, [mute, pic, snd, music]) = audit_timeline();
+    let g = GroupId::new(&mut ids);
+    let p = do_undo(
+        &mut p0.clone(),
+        Op::Group {
+            clips: vec![mute, pic],
+            group: g,
+        },
+    );
+    let groups = |p: &Project| [mute, pic, snd, music].map(|c| clip_by(p, c).group);
+    assert_eq!(
+        groups(&p),
+        [Some(g), Some(g), Some(g), None],
+        "the picture's sound joins"
+    );
+    // Grouping a member with another clip joins the old group (one group, not two).
+    let g2 = GroupId::new(&mut ids);
+    let mut q = p.clone();
+    apply(
+        &mut q,
+        Op::Group {
+            clips: vec![snd, music],
+            group: g2,
+        },
+    )
+    .unwrap();
+    assert_eq!(groups(&q), [Some(g2); 4]);
+    // Ungroup of any one member clears every member; links stay.
+    let r = do_undo(&mut q.clone(), Op::Ungroup { clips: vec![music] });
+    assert_eq!(groups(&r), [None; 4]);
+    assert!(clip_by(&r, pic).link.is_some());
+    // A split piece stays in the group.
+    let mut s = p.clone();
+    let right = ClipId::new(&mut ids);
+    apply(
+        &mut s,
+        Op::Split {
+            clip: mute,
+            at: t(4),
+            new_id: right,
+            new_link: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(clip_by(&s, right).group, Some(g));
+    // Refusals: one clip alone, nothing to ungroup, a locked track.
+    for op in [
+        Op::Group {
+            clips: vec![mute],
+            group: g,
+        },
+        Op::Ungroup { clips: vec![mute] },
+    ] {
+        let mut x = p0.clone();
+        assert_eq!(apply(&mut x, op), Err(OpError::OutOfRange));
+        assert_eq!(x, p0);
+    }
+    let mut x = p0.clone();
+    x.sequences[0].tracks[3].locked = true;
+    let before = x.clone();
+    assert!(matches!(
+        apply(
+            &mut x,
+            Op::Group {
+                clips: vec![mute, music],
+                group: g
+            }
+        ),
+        Err(OpError::TrackLocked(_))
+    ));
+    assert_eq!(x, before);
+}
+
+#[test]
+fn replace_keeps_the_timing_and_switches_the_linked_sound_too() {
+    let (mut p0, mut ids, [mute, pic, snd, music]) = audit_timeline();
+    let other = media(&mut ids, MediaKind::Video, Some(200));
+    let (other_id, image) = (other.id, p0.media[2].id);
+    p0.media.push(other);
+    let p = do_undo(
+        &mut p0.clone(),
+        Op::ReplaceMedia {
+            clip: pic,
+            media: other_id,
+            source_in: Some(t(50)),
+            links: true,
+        },
+    );
+    for c in [pic, snd] {
+        assert_eq!(clip_by(&p, c).media, other_id);
+        assert_eq!(
+            geom(&p, c),
+            (8, 50, 12),
+            "same start and length, the new source"
+        );
+    }
+    assert_eq!(clip_by(&p, pic).link, clip_by(&p0, pic).link);
+    // Without links only the picture changes; the music and the first clip never do.
+    let p = do_undo(
+        &mut p0.clone(),
+        Op::ReplaceMedia {
+            clip: pic,
+            media: other_id,
+            source_in: None,
+            links: false,
+        },
+    );
+    assert_eq!(
+        (clip_by(&p, pic).media, clip_by(&p, snd).media),
+        (other_id, p0.media[0].id)
+    );
+    assert_eq!(
+        (clip_by(&p, mute), clip_by(&p, music)),
+        (clip_by(&p0, mute), clip_by(&p0, music))
+    );
+    // A still on a sound's track, or a window past the media's end, is refused whole.
+    for op in [
+        Op::ReplaceMedia {
+            clip: pic,
+            media: image,
+            source_in: None,
+            links: true,
+        },
+        Op::ReplaceMedia {
+            clip: pic,
+            media: other_id,
+            source_in: Some(t(195)),
+            links: false,
+        },
+    ] {
+        let mut x = p0.clone();
+        assert!(apply(&mut x, op).is_err());
+        assert_eq!(x, p0);
+    }
+}
+
+#[test]
+fn extend_edit_rolls_a_cut_and_trims_a_free_edge_with_the_linked_sound() {
+    let (p0, _, [mute, pic, snd, _]) = audit_timeline();
+    // mute ends where pic starts: extending mute's end to 10 rolls the cut, the sound's start follows its picture.
+    let p = do_undo(
+        &mut p0.clone(),
+        Op::ExtendEdit {
+            clip: mute,
+            edge: Edge::Out,
+            to: t(10),
+            links: true,
+        },
+    );
+    assert_eq!(
+        (geom(&p, mute), geom(&p, pic), geom(&p, snd)),
+        ((0, 20, 10), (10, 32, 10), (10, 32, 10))
+    );
+    // pic's end is free: a trim, its sound trimmed the same.
+    let p = do_undo(
+        &mut p0.clone(),
+        Op::ExtendEdit {
+            clip: pic,
+            edge: Edge::Out,
+            to: t(25),
+            links: true,
+        },
+    );
+    assert_eq!((geom(&p, pic).2, geom(&p, snd).2), (17, 17));
+    let p = do_undo(
+        &mut p0.clone(),
+        Op::ExtendEdit {
+            clip: pic,
+            edge: Edge::Out,
+            to: t(25),
+            links: false,
+        },
+    );
+    assert_eq!((geom(&p, pic).2, geom(&p, snd).2), (17, 12));
+    // mute's start is free: extending it later trims its head.
+    let p = do_undo(
+        &mut p0.clone(),
+        Op::ExtendEdit {
+            clip: mute,
+            edge: Edge::In,
+            to: t(3),
+            links: true,
+        },
+    );
+    assert_eq!(geom(&p, mute), (3, 23, 5));
+    // Past the other edge: refused, unchanged.
+    let mut x = p0.clone();
+    assert!(apply(
+        &mut x,
+        Op::ExtendEdit {
+            clip: mute,
+            edge: Edge::In,
+            to: t(25),
+            links: true
+        }
+    )
+    .is_err());
+    assert_eq!(x, p0);
+}
+
+#[test]
+fn overwrite_cuts_away_what_was_under_and_refuses_a_clip_sticking_out_both_sides() {
+    let (p0, mut ids, [mute, pic, _, music]) = audit_timeline();
+    let v1 = p0.sequences[0].tracks[0].id;
+    let m = p0.media[0].id;
+    // 5..12 over mute (0..8) and pic (8..20): mute loses its tail, pic its head (source follows).
+    let c = clip(&mut ids, m, 5, 60, 7);
+    let id = c.id;
+    let p = do_undo(
+        &mut p0.clone(),
+        Op::OverwriteEdit {
+            clips: vec![Placed { track: v1, clip: c }],
+        },
+    );
+    assert_eq!(
+        (geom(&p, mute), geom(&p, id), geom(&p, pic)),
+        ((0, 20, 5), (5, 60, 7), (12, 34, 8))
+    );
+    assert_eq!(
+        clip_by(&p, music),
+        clip_by(&p0, music),
+        "other tracks untouched"
+    );
+    // Covering a whole clip deletes it.
+    let c = clip(&mut ids, m, 0, 60, 8);
+    let p = do_undo(
+        &mut p0.clone(),
+        Op::OverwriteEdit {
+            clips: vec![Placed { track: v1, clip: c }],
+        },
+    );
+    assert!(!all_clips(&p).iter().any(|c| c.id == mute));
+    // Inside one clip: refused (the editor splits it first in the same batch).
+    let c = clip(&mut ids, m, 10, 60, 4);
+    let mut x = p0.clone();
+    assert_eq!(
+        apply(
+            &mut x,
+            Op::OverwriteEdit {
+                clips: vec![Placed {
+                    track: v1,
+                    clip: c.clone()
+                }]
+            }
+        ),
+        Err(OpError::Overlap { with: pic })
+    );
+    assert_eq!(x, p0);
+    let right = ClipId::new(&mut ids);
+    let p = do_undo(
+        &mut p0.clone(),
+        Op::Batch {
+            ops: vec![
+                Op::Split {
+                    clip: pic,
+                    at: t(10),
+                    new_id: right,
+                    new_link: None,
+                },
+                Op::OverwriteEdit {
+                    clips: vec![Placed { track: v1, clip: c }],
+                },
+            ],
+        },
+    );
+    assert_eq!((geom(&p, pic), geom(&p, right)), ((8, 30, 2), (14, 36, 6)));
+}
+
+#[test]
+fn insert_moves_later_pictures_with_their_sound_and_leaves_unlinked_music() {
+    let (p0, mut ids, [mute, pic, snd, music]) = audit_timeline();
+    let v1 = p0.sequences[0].tracks[0].id;
+    let m = p0.media[0].id;
+    let c = clip(&mut ids, m, 8, 0, 5);
+    let id = c.id;
+    let p = do_undo(
+        &mut p0.clone(),
+        Op::InsertEdit {
+            at: t(8),
+            clips: vec![Placed { track: v1, clip: c }],
+        },
+    );
+    assert_eq!(
+        (
+            geom(&p, mute).0,
+            geom(&p, id).0,
+            geom(&p, pic).0,
+            geom(&p, snd).0
+        ),
+        (0, 8, 13, 13)
+    );
+    assert_eq!(clip_by(&p, music), clip_by(&p0, music));
+    // Into the middle of a clip: refused alone, fine after a split of the pair in the same batch.
+    let c = clip(&mut ids, m, 12, 0, 5);
+    let mut x = p0.clone();
+    assert_eq!(
+        apply(
+            &mut x,
+            Op::InsertEdit {
+                at: t(12),
+                clips: vec![Placed {
+                    track: v1,
+                    clip: c.clone()
+                }]
+            }
+        ),
+        Err(OpError::Overlap { with: pic })
+    );
+    assert_eq!(x, p0);
+    let (r1, r2, l) = (
+        ClipId::new(&mut ids),
+        ClipId::new(&mut ids),
+        LinkId::new(&mut ids),
+    );
+    let p = do_undo(
+        &mut p0.clone(),
+        Op::Batch {
+            ops: vec![
+                Op::Split {
+                    clip: pic,
+                    at: t(12),
+                    new_id: r1,
+                    new_link: Some(l),
+                },
+                Op::Split {
+                    clip: snd,
+                    at: t(12),
+                    new_id: r2,
+                    new_link: Some(l),
+                },
+                Op::InsertEdit {
+                    at: t(12),
+                    clips: vec![Placed { track: v1, clip: c }],
+                },
+            ],
+        },
+    );
+    assert_eq!(
+        (geom(&p, pic).2, geom(&p, r1).0, geom(&p, r2).0),
+        (4, 17, 17),
+        "the right half and its sound both move"
+    );
+    // A clip not starting at `at` is refused.
+    let c = clip(&mut ids, m, 9, 0, 5);
+    assert_eq!(
+        apply(
+            &mut p0.clone(),
+            Op::InsertEdit {
+                at: t(8),
+                clips: vec![Placed { track: v1, clip: c }]
+            }
+        ),
+        Err(OpError::OutOfRange)
+    );
 }

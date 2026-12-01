@@ -33,6 +33,8 @@ export interface ProxyBuild {
   partial?(frames: number): void;
 }
 
+/** Runs of one segment before the build counts as failed (the manager then retries the whole build later, and the card offers Retry). */
+export const SEGMENT_TRIES = 3;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const enc = new TextEncoder();
 
@@ -59,6 +61,8 @@ export async function buildProxy(b: ProxyBuild): Promise<ProxyBuildResult> {
   /** Segments built at once: two when the encoder scales frames itself (each its own decoder and encoder), else one (the canvas path). */
   const lanes = Math.max(1, Math.min(b.lanes ?? (direct ? 2 : 1), 4));
   const flight = new Map<number, Segment>();
+  /** Failed runs per segment (each retried with a fresh decoder and encoder up to `SEGMENT_TRIES` runs). */
+  const tries = new Map<number, number>();
   let failed = false;
 
   /** Encodes segment `s` from its own decoder run (from the keyframe before it). Resolves to the MP4 bytes, or null when cancelled or failed. */
@@ -149,7 +153,16 @@ export async function buildProxy(b: ProxyBuild): Promise<ProxyBuildResult> {
         clearInterval(timer);
       }
       flight.delete(s);
-      if (!bytes) { if (b.cancelled()) return "cancelled"; failed = true; return "failed"; }
+      if (!bytes) {
+        if (b.cancelled()) return "cancelled";
+        // A segment run that ended early (the decoder or encoder was closed or reclaimed while the build waited for the player, a read error)
+        // is tried again from its keyframe with a fresh decoder and encoder before the build gives up (W3-1).
+        const n = (tries.get(s) ?? 0) + 1;
+        tries.set(s, n);
+        if (n < SEGMENT_TRIES) continue;
+        failed = true;
+        return "failed";
+      }
       await cache.put(segmentKey(plan.key, s), bytes);
       if (!(await cache.has(segmentKey(plan.key, s)))) return "failed"; // storage full or blocked: no proxy, the original still plays
       b.partial?.(0);

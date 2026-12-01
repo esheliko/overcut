@@ -227,6 +227,7 @@ mod tests {
                         duration: tk(900),
                         speed: Rational::new(1, 1).unwrap(),
                         link: None,
+                        group: None,
                         transform: Default::default(),
                         audio: Default::default(),
                     })

@@ -9,6 +9,7 @@ The M1 shape (one video + one audio track) is `Project::new`; tracks are a gener
 - **Ids**: 128-bit, typed (`ProjectId`, `SequenceId`, `TrackId`, `ClipId`, `MediaId`), serialized as 32 lowercase hex chars (a string, JS-safe). Unique across the whole document. The model never generates randomness: the host supplies an `IdSource` (`SeqIds` for tests/replay). Ops address things by id, never by index (mergeable, ADR 0006).
 - **Time**: `Time` is integer ticks (ADR 0010; JSON integer, exact in JS up to ~147 days); `frame_rate` and `speed` are `Rational`.
 - `Clip { id, media, start (timeline), source_in (in media), duration (timeline), speed }`; source length consumed = `duration * speed`.
+- `Clip.link?` (TL-05) and `Clip.group?` (T2-01, a `GroupId`): optional editing-layer ids, absent = alone / not grouped; no schema bump (files from before them load unlinked and ungrouped). Clips sharing a group select, move, trim and delete together; see `timeline-ops.md`.
 - `MediaRef { id, kind, name, uri, hash?, duration? }`: `uri` is opaque, resolved by the host; clips never embed paths.
 
 - `Track { id, kind (video | audio), name, muted, locked, hidden, solo, height?, colour?, clips }` (schema 2 added `hidden`, `solo`, `height`, `colour`; all optional in files, defaults = the M1 behaviour). A sequence's `tracks` run bottom-to-top: video draws in that order, so an overlay is simply a video track higher in the stack (TL-14). Text/effect kinds are reserved for M3/M4.
