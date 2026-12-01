@@ -109,7 +109,9 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     // M2.1 W5: plain words for every engine edit error (W5-2), Select several (W5-3).
     "timeline.err.", "timeline.multi.",
     // M2-048 rest: the keyframe graph.
-    "inspector.graph"];
+    "inspector.graph",
+    // M2-052: collect media.
+    "collect."];
   // Copy deliberately reworded after the split (M2.1 R-03): compared with its pre-split text, so any other change still fails.
   const REWORDED_AFTER_SPLIT: Record<string, string> = { "export.preset.x": "X", "export.awake": "Editing is paused until it finishes. Keep this screen open.",
     // T3-04: local-only crash reports (copy and save) replaced the diagnostics-report wording.
