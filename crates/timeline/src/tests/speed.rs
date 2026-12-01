@@ -435,3 +435,27 @@ proptest! {
         prop_assert_eq!(shown(&q, 0, dur * den, tr), whole);
     }
 }
+
+proptest! {
+    /// FP-1: a freeze anywhere inside a linked clip leaves no zero-length clip, the hold shows the picture at the playhead (not the clip
+    /// start), the picture carries on after the hold where it stopped, and later clips move by exactly the hold.
+    #[test]
+    fn a_freeze_anywhere_holds_the_frame_at_the_playhead_and_leaves_no_empty_clip(at in 1..10i64, hold in 1..8i64) {
+        let (mut p, mut ids, [pic, snd, other], _) = linked_pair();
+        let tr = p.sequences[0].tracks[0].id;
+        let fwd = shown(&p, 0, 10, tr);
+        let (op, held) = freeze_op(&p, &mut ids, pic, snd, at, hold);
+        apply(&mut p, op).unwrap();
+        p.validate().unwrap();
+        for c in p.sequences[0].tracks.iter().flat_map(|t| &t.clips) {
+            prop_assert!(c.duration.ticks() > 0, "zero-length clip {:?}", c.id);
+        }
+        let h = find(&p, held);
+        prop_assert_eq!((h.start, h.duration), (t(at), t(hold)));
+        let after = shown(&p, 0, 10 + hold, tr);
+        prop_assert_eq!(&after[..at as usize], &fwd[..at as usize]);
+        prop_assert!(after[at as usize..(at + hold) as usize].iter().all(|s| *s == fwd[at as usize]), "hold != picture at the playhead");
+        prop_assert_eq!(&after[(at + hold) as usize..], &fwd[at as usize..]);
+        prop_assert_eq!(find(&p, other).start, t(20 + hold));
+    }
+}

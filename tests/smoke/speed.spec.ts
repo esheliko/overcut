@@ -159,3 +159,39 @@ test("speed: a reversed clip plays backwards through the reverse cache (fps and 
   expect(reader, "a chunked backward reader ran").toBeTruthy();
   expect(reader.peakHeld).toBeLessThanOrEqual(120);
 });
+
+/** FP-1: with the playhead mid-clip, Freeze frame splits there, holds the picture at the playhead and puts the rest of the clip after the hold;
+ *  no clip shorter than a frame is left (it used to read the frame number as ticks: the hold went to the clip start next to a sliver clip). */
+test("speed: freeze frame with the playhead mid-clip splits there and holds that picture", async ({ page }, info) => {
+  const phone = info.project.name === "phone";
+  await openSpeed(page, phone);
+  const before = await clips(page);
+  const pic = before.video[0]! as Clip & { source_in: number };
+  const rate = await page.evaluate(async () => {
+    const { session } = (window as unknown as { __overcut: { session: { editing: { project(): Promise<unknown> } } } }).__overcut;
+    return ((await session.editing.project()) as { sequences: { frame_rate: { num: number; den: number } }[] }).sequences[0]!.frame_rate;
+  });
+  const perFrame = (705_600_000 * rate.den) / rate.num;
+  const frame = Math.floor(pic.duration / perFrame / 2);
+  await page.evaluate((f) => (window as unknown as { __overcutStore: { setPlayhead(n: number): void } }).__overcutStore.setPlayhead(f), frame);
+  const at = Math.floor(frame * perFrame);
+  // FP-3: freeze, reverse and loop are on screen as the Speed tab opens (the phone's half-height sheet included), no scrolling.
+  for (const id of ["freeze-frame", "reverse-toggle", "loop-apply"]) await expect(page.getByTestId(id), `${id} above the fold`).toBeInViewport({ ratio: 1 });
+  const el = page.getByTestId("freeze-frame");
+  await el.scrollIntoViewIfNeeded();
+  if (phone) { const b = (await el.boundingBox())!; await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); } else await el.click();
+  await expect.poll(async () => (await clips(page)).video.length).toBe(3);
+  const now = await clips(page);
+  const v = [...now.video].sort((a, b) => a.start - b.start) as (Clip & { source_in: number })[];
+  expect(v.map((c) => c.start)).toEqual([pic.start, at, at + 2 * 705_600_000]);
+  expect(v[1]!.speed?.num).toBe(0);
+  expect(v[1]!.source_in, "the hold shows the picture at the playhead").toBe(pic.source_in + at - pic.start);
+  expect(v[2]!.source_in, "the rest carries on where it stopped").toBe(pic.source_in + at - pic.start);
+  expect(v[0]!.duration + v[2]!.duration).toBe(pic.duration);
+  for (const c of [...now.video, ...now.audio]) expect(c.duration, `${c.id} is at least a frame`).toBeGreaterThanOrEqual(perFrame);
+  const a = [...now.audio].sort((x, y) => x.start - y.start);
+  expect(a.map((c) => c.start)).toEqual([pic.start, at + 2 * 705_600_000]); // the hold is silent, the sound stays with its picture
+  if (phone) await page.getByRole("button", { name: "Close panel" }).click();
+  await page.getByRole("button", { name: UNDO }).click();
+  await expect.poll(async () => JSON.stringify(await clips(page))).toBe(JSON.stringify(before));
+});
