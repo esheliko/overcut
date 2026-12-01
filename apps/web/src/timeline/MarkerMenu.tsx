@@ -4,6 +4,7 @@ import { useI18n } from "../i18n";
 import { MARKER_COLOURS } from "./markers";
 import type { SceneMarker } from "./scene";
 import { Icon } from "../icons";
+import { timecode } from "../timecode";
 
 export type MarkerAction =
   | { a: "rename"; id: string; name: string }
@@ -74,6 +75,97 @@ export function MarkerMenu({ marker, anchor, onAct, onClose }: Props) {
       {/* The single-pointer alternative to dragging the flag (WCAG 2.5.7): park the playhead, then move the marker there. */}
       <button className="menu-row" role="menuitem" data-testid="marker-to-playhead" onClick={() => act({ a: "toPlayhead", id: marker.id })}>{t("marker.toPlayhead")}</button>
       <button className="menu-row" role="menuitem" data-danger="true" data-testid="marker-delete" onClick={() => act({ a: "delete", id: marker.id })}>{t("marker.delete")}</button>
+    </div>
+  );
+}
+
+type ListProps = { markers: readonly SceneMarker[]; fps: number; anchor: DOMRect; onJump: (m: SceneMarker) => void; onAct: (a: MarkerAction) => void; onClose: () => void };
+
+/** The marker list (T2-06, opened from the More menu's Markers section): every marker in time order with its name and time; Jump moves the playhead there,
+ *  Rename edits the name in place (Enter applies, Escape cancels), Delete removes it. Up / Down move between rows, Escape closes and hands focus back. 44 px targets on touch. */
+export function MarkerList({ markers, fps, anchor, onJump, onAct, onClose }: ListProps) {
+  const { t } = useI18n();
+  const box = useRef<HTMLDivElement>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const [pos, setPos] = useState<{ left: number; top: number; maxH: number } | null>(null);
+  const [back] = useState(rememberFocus);
+  const close = () => { onClose(); back(); };
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  const editRef = useRef(editing);
+  editRef.current = editing;
+  const sorted = [...markers].sort((a, b) => a.ticks - b.ticks);
+  const time = (m: SceneMarker) => timecode(Math.round(m.sec * fps), fps);
+  const nameOf = (m: SceneMarker) => m.name || t("marker.unnamed");
+
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const w = el.offsetWidth, h = el.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+    const below = anchor.bottom + 4;
+    const top = below + h <= vh - 8 ? below : Math.max(8, vh - h - 8);
+    setPos({ left: Math.max(8, Math.min(anchor.left, vw - w - 8)), top, maxH: Math.max(160, vh - top - 8) });
+  }, [anchor]);
+  const placed = pos !== null;
+  useEffect(() => { if (placed) box.current?.querySelector<HTMLElement>("[data-jump]")?.focus({ preventScroll: true }); }, [placed]); // once placed: a hidden element cannot take focus
+  useEffect(() => {
+    const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) onClose(); };
+    const esc = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      e.preventDefault(); e.stopPropagation();
+      if (editRef.current) { setEditing(null); return; } // Escape first leaves a rename, then closes
+      closeRef.current();
+    };
+    document.addEventListener("pointerdown", away, true);
+    document.addEventListener("keydown", esc, true);
+    return () => { document.removeEventListener("pointerdown", away, true); document.removeEventListener("keydown", esc, true); };
+  }, [onClose]);
+  const refocus = useRef(-1);
+  useEffect(() => {
+    if (markers.length === 0) { closeRef.current(); return; } // the last marker was deleted
+    if (refocus.current < 0) return;
+    const rows = box.current?.querySelectorAll<HTMLElement>("[data-jump]");
+    rows?.[Math.min(refocus.current, rows.length - 1)]?.focus({ preventScroll: true }); // a deleted row hands focus to the next one, never to the page
+    refocus.current = -1;
+  }, [markers]);
+
+  const onKey = (e: KeyboardEvent) => {
+    if ((e.key !== "ArrowDown" && e.key !== "ArrowUp") || (e.target as HTMLElement).tagName === "INPUT") return;
+    const rows = [...(box.current?.querySelectorAll<HTMLElement>("[data-jump]") ?? [])];
+    const at = rows.findIndex((r) => r.closest("li")?.contains(document.activeElement));
+    e.preventDefault();
+    rows[(at + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length]?.focus();
+  };
+  const startEdit = (m: SceneMarker) => { setDraft(m.name); setEditing(m.id); };
+  const valid = draft.length <= 120 && draft === draft.trim();
+
+  return (
+    <div ref={box} className="menu-pop tl-menu marker-list" role="dialog" aria-label={t("marker.list", { count: markers.length })} data-testid="marker-list"
+      style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxBlockSize: pos?.maxH, overflowY: "auto", visibility: pos ? "visible" : "hidden" }} onKeyDown={onKey}>
+      <div className="menu-group" role="presentation">{t("marker.list", { count: markers.length })}</div>
+      <ul className="marker-rows">
+        {sorted.map((m) => (
+          <li key={m.id} className="marker-li" data-testid="marker-row">
+            {editing === m.id ? (
+              <form className="marker-edit" onSubmit={(e) => { e.preventDefault(); if (valid) { onAct({ a: "rename", id: m.id, name: draft }); setEditing(null); refocus.current = sorted.indexOf(m); } }}>
+                <input value={draft} maxLength={120} autoFocus aria-label={t("marker.name")} onChange={(e) => setDraft(e.target.value)} onFocus={(e) => e.currentTarget.select()} data-testid="marker-list-input" />
+                <button type="submit" className="menu-row" disabled={!valid}>{t("marker.rename.apply")}</button>
+              </form>
+            ) : (
+              <>
+                <button type="button" className="menu-row marker-jump" data-jump aria-label={t("marker.jumpTo", { name: nameOf(m), time: time(m) })} data-testid="marker-jump" onClick={() => onJump(m)}>
+                  <span className="marker-dot" style={m.colour ? { background: m.colour } : undefined} aria-hidden="true" />
+                  <span className="menu-grow marker-name">{nameOf(m)}</span>
+                  <span className="marker-time">{time(m)}</span>
+                </button>
+                <button type="button" className="icon-btn marker-act" aria-label={t("marker.renameNamed", { name: nameOf(m) })} title={t("marker.rename.apply")} data-testid="marker-rename" onClick={() => startEdit(m)}><Icon name="pencil" size={18} /></button>
+                <button type="button" className="icon-btn marker-act" data-danger="true" aria-label={t("marker.deleteNamed", { name: nameOf(m) })} title={t("marker.delete")} data-testid="marker-list-delete" onClick={() => { refocus.current = sorted.indexOf(m); onAct({ a: "delete", id: m.id }); }}><Icon name="trash" size={18} /></button>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

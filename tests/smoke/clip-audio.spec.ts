@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { gutterShift } from "./timeline-geometry";
+import { originShift } from "./timeline-geometry";
 
 /**
  * Clip volume and fades (AU-01, round 16): the Details Audio tab changes the sound of the selected clip (volume, fade out, Mute clip, one undo step per
@@ -36,7 +36,7 @@ test("audio tab: volume, fade out and Mute clip edit the sound of the selected p
   const phone = info.project.name === "phone";
   await openClip(page, phone);
   const box = (await page.getByTestId("timeline-canvas").boundingBox())!;
-  const dg = await gutterShift(page);
+  const dg = await originShift(page);
   if (phone) await page.touchscreen.tap(box.x + dg + 68, box.y + 56);
   else await page.mouse.click(box.x + dg + 68, box.y + 56);
   if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
@@ -77,7 +77,7 @@ test("timeline: the volume line of a selected sound is dragged to change the vol
   test.skip(info.project.name !== "desktop", "a mouse drag; the phone changes volume in Details");
   await openClip(page, false);
   const box = (await page.getByTestId("timeline-canvas").boundingBox())!;
-  const dg = await gutterShift(page);
+  const dg = await originShift(page);
   const x = box.x + dg + 48 + 150;
   await page.mouse.click(x, box.y + 30 + 60 + 30); // the sound's lane: select (the picture and the sound are linked)
   await page.getByRole("tab", { name: "Audio" }).click();

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
-import { gutterShift } from "./timeline-geometry";
+import { originShift } from "./timeline-geometry";
 
 /** UX r15 lane C: MP3 / WAV import, the compact Details panel (one Transform section, a group keyframe diamond, the curve easing menu), the Projects button and auto-named projects, the export's file name and keep-awake note. */
 const FIX = resolve("crates/media/tests/fixtures");
@@ -37,7 +37,7 @@ test("Details: Transform holds Opacity, one diamond keys the group, easing is a 
   await expect(page.locator("#tl-summary")).toContainText("1 clip");
   await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true");
   const box = (await page.getByTestId("timeline-canvas").boundingBox())!;
-  const dg = await gutterShift(page);
+  const dg = await originShift(page);
   if (phone) await page.touchscreen.tap(box.x + dg + 68, box.y + 56);
   else await page.mouse.click(box.x + dg + 68, box.y + 56);
   if (phone) await tools.getByRole("button", { name: "Edit" }).click();

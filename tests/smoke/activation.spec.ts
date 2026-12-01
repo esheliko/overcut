@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { resolve } from "node:path";
-import { gutterShift } from "./timeline-geometry";
+import { originShift, centred, scrubTo } from "./timeline-geometry";
 
 /** M1-044 automated proxy for the activation test (docs/ACTIVATION-TEST.md): the whole first-time journey (import, trim off the start, export, save)
  *  driven the way a newcomer would, through visible labelled controls only. It counts the clicks/taps (fewer is better) and bounds the wall time.
@@ -36,10 +36,17 @@ test("first-time journey: import, cut the start off, export, save", async ({ pag
   // The timeline fits itself to the new clips right after an import (a frame or two later): read the zoom once it has settled.
   let pps = 0;
   await expect.poll(async () => { const a = Number(await canvas.getAttribute("data-pps")); await page.waitForTimeout(150); const b = Number(await canvas.getAttribute("data-pps")); pps = b; return a === b && b > 0; }).toBe(true);
-  const gutter = 48 + (await gutterShift(page)), ruler = 30, lane = 60;
+  let gutter = 48 + (await originShift(page));
+  const ruler = 30, lane = 60;
   const at = (sec: number, row: number) => ({ x: box.x + gutter + sec * pps, y: box.y + ruler + lane * (row + 0.5) });
   const pointer = async (p: { x: number; y: number }) => (phone ? page.touchscreen.tap(p.x, p.y) : page.mouse.click(p.x, p.y));
-  await hit(() => pointer({ x: box.x + gutter + 1 * pps, y: box.y + ruler / 2 }));
+  // On a phone the playhead is fixed in the centre: one drag along the ruler brings 1 s under it (a tap there does not seek).
+  if (await centred(page)) {
+    await hit(() => scrubTo(page, 1));
+    await expect(page.getByRole("slider", { name: "Playhead position" })).toHaveAttribute("aria-valuenow", "30");
+    gutter = 48 + (await originShift(page)); // the content moved under the line
+  }
+  else await hit(() => pointer({ x: box.x + gutter + 1 * pps, y: box.y + ruler / 2 }));
   await hit(() => button("Split at playhead").click());
   await expect(page.locator("#tl-summary")).toContainText("2 clips");
   await hit(() => pointer(at(0.5, 0)));

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { gutterShift } from "./timeline-geometry";
+import { originShift, centred, scrubTo } from "./timeline-geometry";
 const UNDO = /^Undo( (?!recovery).+)?$/, REDO = /^Redo( .+)?$/; // the label names the step ("Undo import of clip.mp4")
 
 test("the app loads and the WebAssembly engine answers", async ({ page }) => {
@@ -192,12 +192,13 @@ test("timeline editing: select, split, delete, undo and redo go through the engi
 
   // Sample layout at the default zoom (40 px/s): gutter 48 px, ruler 30 px, lane 60 px; the first video clip spans x 48..168.
   const box = (await canvas.boundingBox())!;
-  const dg = await gutterShift(page);
+  const dg = await originShift(page);
   const at = async (x: number, y: number) => (phone ? page.touchscreen.tap(box.x + dg + x, box.y + y) : page.mouse.click(box.x + dg + x, box.y + y));
   await at(108, 30 + 26); // select the first clip
   await expect(page.getByTestId("tl-selected")).toHaveText("1 selected");
   await expect(live).toContainText("Clip 1");
-  await at(108, 10); // ruler: put the playhead inside it (1.5 s)
+  if (await centred(page)) await scrubTo(page, 1.5); // the phone's centred playhead: drag the ruler under the line (a tap there does not seek)
+  else await at(108, 10); // ruler: put the playhead inside it (1.5 s)
   await expect(page.getByRole("slider", { name: "Playhead position" })).toHaveAttribute("aria-valuenow", "45");
 
   await page.getByRole("button", { name: "Split at playhead" }).click();
@@ -391,7 +392,7 @@ test("holding Shift after selecting a clip does not outline the whole timeline; 
   await page.goto("/?sample");
   await expect(page.locator("#tl-summary")).toContainText("2 tracks, 14 clips");
   const box = (await page.getByTestId("timeline-canvas").boundingBox())!;
-  const dg = await gutterShift(page);
+  const dg = await originShift(page);
   const stageFrame = () => page.evaluate(() => getComputedStyle(document.querySelector(".tl-stage")!, "::after").boxShadow);
   await page.mouse.click(box.x + dg + 108, box.y + 26 + 26); // the first clip, as in the editing test
   await expect(page.getByTestId("tl-selected")).toHaveText("1 selected");

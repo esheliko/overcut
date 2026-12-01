@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { resolve } from "node:path";
-import { gutterShift } from "./timeline-geometry";
+import { originShift } from "./timeline-geometry";
 
 /**
  * M2 transform inspector: select the picture clip, edit position / rotation in the Details panel (a docked panel on desktop, the tool sheet on a
@@ -21,7 +21,7 @@ test("inspector: fields edit the selected clip's transform, undo reverts, reset 
 
   // Select the picture clip (its linked sound goes with it).
   const box = (await page.getByTestId("timeline-canvas").boundingBox())!;
-  const dg = await gutterShift(page);
+  const dg = await originShift(page);
   if (phone) await page.touchscreen.tap(box.x + dg + 68, box.y + 56);
   else await page.mouse.click(box.x + dg + 68, box.y + 56);
   if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
@@ -128,7 +128,7 @@ test("phone Edit sheet at 320 px: no duplicate Play row, and the picture and the
   await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true");
   await page.getByRole("button", { name: "Close panel" }).click({ timeout: 3000 }).catch(() => undefined); // the Media sheet may have closed itself
   const box = (await page.getByTestId("timeline-canvas").boundingBox())!;
-  const dg = await gutterShift(page);
+  const dg = await originShift(page);
   await page.touchscreen.tap(box.x + dg + 68, box.y + 56);
   await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
   await expect(page.getByTestId("mini-transport")).toHaveCount(0); // r16: the player bar is the only Play
