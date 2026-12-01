@@ -23,6 +23,9 @@ const THEMES = ["dark", "light", "high-contrast"] as const;
 type Found = { surface: string; id: string; impact: string; nodes: string[] };
 
 async function scan(page: Page, surface: string, out: Found[], include?: string, exclude?: string): Promise<void> {
+  // Let finite animations (a dialog's fade-in) end first: axe blends a half-faded dialog into what is behind it and reports colours no one sees
+  // at rest (the network log's Copy / Save at opacity 0.65 measured 4.1-4.4:1, 4.85:1 settled). Infinite ones (spinners) are left running.
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
   let b = new AxeBuilder({ page }).withTags(TAGS).disableRules(Object.keys(DISABLED));
   if (include) b = b.include(include);
   if (exclude) b = b.exclude(exclude);
