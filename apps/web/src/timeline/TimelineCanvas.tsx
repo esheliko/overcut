@@ -76,8 +76,7 @@ type Props = {
 };
 
 const TAP_SLOP = 8;
-/** `localStorage["overcut.playhead"] = "free"` keeps the free (desktop) playhead on a phone too: the opt-out of T2-05 for anyone who prefers it, and for tests written for that layout. */
-const freePlayhead = (): boolean => { try { return localStorage.getItem("overcut.playhead") === "free"; } catch { return false; } };
+const FLING_STALE_MS = 50;
 /** Cursor for a gesture in progress (T-05): a carried clip is grabbed, an edge or the ruler scrub is a horizontal drag, a marquee crosses. */
 const cursorFor = (g: Gesture): string => g.k === "move" || g.k === "tdrag" || (g.k === "marker" && g.moved) ? "grabbing" : g.k === "tool" ? toolCursor(g.tool) : g.k === "audio" ? (g.part === "vol" ? "ns-resize" : "ew-resize") : g.k === "trim" || g.k === "scrub" ? "ew-resize" : g.k === "marquee" ? "crosshair" : "";
 
@@ -258,7 +257,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
       const compact = w < 560 || (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches);
       dpr.current = Math.min(window.devicePixelRatio || 1, compact ? 2 : 4);
       view.current.compact = compact;
-      const centre = wantsCentre(w, typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches) && !freePlayhead();
+      const centre = wantsCentre(w, typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches);
       if (centre !== !!view.current.centre) { view.current.centre = centre; if (!centre) view.current.scrollX = Math.max(0, view.current.scrollX); }
       c.dataset.centre = centre ? "1" : ""; // test hook: the centred playhead is on
       view.current.gutter = compact ? GUTTER_COMPACT : GUTTER_WIDE;
@@ -654,7 +653,8 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
       applyFx(view.current.centre && was.k === "press" && r.fx.seek !== undefined ? { ...r.fx, seek: undefined } : r.fx); // centre mode: a tap on empty space deselects, it does not jump the timeline
       gapSelection.set(gap); // a tap on the hatched black of the main track picks that gap (T2-06); any other tap on empty space lets it go
     } else if (g.mode === "pan" && ptr.current.size === 0) {
-      if (g.moved && Math.hypot(g.vx, g.vy) > 0.05) {
+      // A finger that stopped before it lifted (no move for 50 ms) does not fling: its velocity is stale, and with the centred playhead a fling would scrub past the frame it chose.
+      if (g.moved && e.timeStamp - g.lastT < FLING_STALE_MS && Math.hypot(g.vx, g.vy) > 0.05) {
         let last = performance.now();
         const step = (now: number) => {
           const dt = now - last; last = now;

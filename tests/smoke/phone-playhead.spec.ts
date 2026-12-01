@@ -99,3 +99,22 @@ async function tapClip(page: Page, cdp: CDPSession, box: { x: number; y: number 
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await page.waitForTimeout(100);
 }
+
+test("desktop and a narrow mouse window keep the free playhead: a click on the ruler moves the line to the pointer", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "mouse only");
+  for (const width of [1280, 400]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/?sample");
+    await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+    const cv = page.getByTestId("timeline-canvas");
+    await expect(cv).toHaveAttribute("data-pps", /\d/);
+    await expect(cv).toHaveAttribute("data-centre", "");
+    const box = (await cv.boundingBox())!;
+    const [g, pps] = await Promise.all(["data-gutter", "data-pps"].map(async (k) => Number(await cv.getAttribute(k))));
+    const x = box.x + g! + 2 * pps!; // 2 s, the view at rest is not scrolled
+    await page.mouse.click(x, box.y + 12);
+    await expect(cv).toHaveAttribute("aria-valuenow", "60");
+    const head = (await page.locator(".tl-playhead-head").boundingBox())!;
+    expect(Math.abs(head.x + head.width / 2 - x)).toBeLessThanOrEqual(1);
+  }
+});

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
-import { gutterShift } from "./timeline-geometry";
+import { originShift } from "./timeline-geometry";
 
 /** UX r16 lane C: phone gizmo and pinch, Back with menus open, the timeline's default height and splitter pill, toasts clear of the transport, tooltips that wrap, hidden menu rows, the Projects home tile. Needs a build with the engine. */
 const FLASH = resolve("crates/media/tests/fixtures/flash_click.mp4");
@@ -39,7 +39,7 @@ test("phone: a selected clip shows its gizmo with no sheet, two fingers pinch it
   await ready(page);
   await importClip(page, true);
   const box = (await page.getByTestId("timeline-canvas").boundingBox())!;
-  const dg = await gutterShift(page);
+  const dg = await originShift(page);
   await page.touchscreen.tap(box.x + dg + 68, box.y + 56);
   const th = page.locator(".th");
   await expect(th).toBeVisible(); // no Edit sheet is open
@@ -60,7 +60,7 @@ test("phone: a tap on the stage outside the picture frame deselects the clip (PH
   await ready(page);
   await importClip(page, true, PORTRAIT);
   const box = (await page.getByTestId("timeline-canvas").boundingBox())!;
-  const dg = await gutterShift(page);
+  const dg = await originShift(page);
   await page.touchscreen.tap(box.x + dg + 68, box.y + 56);
   await expect(page.locator(".th")).toBeVisible();
   const stage = (await page.locator(".stage-view").boundingBox())!;

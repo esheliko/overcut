@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
-import { gutterShift } from "./timeline-geometry";
+import { originShift } from "./timeline-geometry";
 
 /** UX r15 lane B: one import rule, the overlay picker, short error cards, honest format chips, the phone shell (strip order, Back, ratio tiles) and the portrait tablet. */
 const FLASH = resolve("crates/media/tests/fixtures/flash_click.mp4"); // 3 s, picture + sound
@@ -83,7 +83,7 @@ test("phone: the clip strip leads with Split and Delete, Back deselects instead 
   await expect(page.locator("#tl-summary")).toContainText("14 clips");
   const canvas = page.getByTestId("timeline-canvas");
   const box = (await canvas.boundingBox())!;
-  await page.touchscreen.tap(box.x + (await gutterShift(page)) + 108, box.y + 56);
+  await page.touchscreen.tap(box.x + (await originShift(page)) + 108, box.y + 56);
   await expect(strip).toHaveAttribute("data-mode", "clip");
   const ids = await strip.locator("button").evaluateAll((bs) => bs.map((b) => b.getAttribute("data-testid")));
   expect(ids.slice(0, 3)).toEqual(["strip-back", "strip-split", "strip-delete"]);
@@ -96,7 +96,7 @@ test("phone: the clip strip leads with Split and Delete, Back deselects instead 
   await expect(strip).toHaveAttribute("data-mode", "global");
   expect(page.url()).toContain("localhost");
   // Edit highlights Edit, Speed highlights Speed.
-  await page.touchscreen.tap(box.x + (await gutterShift(page)) + 108, box.y + 56);
+  await page.touchscreen.tap(box.x + (await originShift(page)) + 108, box.y + 56);
   await page.getByTestId("strip-speed").click();
   await expect(page.getByTestId("strip-speed")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("strip-edit")).toHaveAttribute("aria-pressed", "false");
