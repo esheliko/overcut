@@ -8,6 +8,9 @@ import { resolve } from "node:path";
 const file = (n: string) => resolve("crates/media/tests/fixtures", n);
 const FILES = ["h264_aac.mp4", "vp9_opus.webm", "still_red.png"];
 const SHOTS = process.env.SHOT_DIR;
+// Real phones cannot write into a folder (no File System Access), so the menu offers Collect only with a fine pointer. The phone project still
+// checks the 390 px layout, as a narrow desktop window.
+test.use({ hasTouch: false, isMobile: false });
 
 async function stubPicker(page: Page) {
   await page.addInitScript(() => {
@@ -30,9 +33,19 @@ async function ready(page: Page) {
 
 async function importThree(page: Page) {
   if ((page.viewportSize()?.width ?? 0) < 720) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" }).click();
+  // `?e2e` sets up its fixture project first; importing before it lands can lose the import, so wait for its card.
+  await expect(page.getByTestId("bin-item").filter({ hasText: "e2e" }).first()).toBeVisible({ timeout: 20_000 });
   await page.getByTestId("media-input").setInputFiles(FILES.map(file));
+  await expect(page.locator("#tl-summary")).toContainText(/[3-9] clips/, { timeout: 20_000 });
+  await showBin(page); // on a phone width the Media sheet closes itself after an import onto the timeline
   await cardsReady(page);
-  await expect(page.locator("#tl-summary")).toContainText(/[3-9] clips/);
+}
+
+async function showBin(page: Page) {
+  if ((page.viewportSize()?.width ?? 0) >= 720) return;
+  const panel = page.getByTestId("panel-tool");
+  await expect(panel).toHaveAttribute("data-open", /true|false/);
+  if ((await panel.getAttribute("data-open")) === "false") await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" }).click();
 }
 
 /** The three imported cards (`?e2e` also puts its own fixture media in the bin, on no clip). */
@@ -81,7 +94,7 @@ test("collect 3 files into a folder; after a reload every clip plays from the co
   await page.evaluate(async () => { await (await navigator.storage.getDirectory()).removeEntry("overcut-media", { recursive: true }).catch(() => undefined); });
   await page.reload();
   await ready(page);
-  if ((page.viewportSize()?.width ?? 0) < 720) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" }).click();
+  await showBin(page);
   await cardsReady(page);
   for (const name of FILES) await expect(page.getByRole("button", { name: `Choose ${name} again` })).toHaveCount(0); // no relink for the collected files
   await expect(page.getByTestId("bin-needs-permission")).toHaveCount(0);
