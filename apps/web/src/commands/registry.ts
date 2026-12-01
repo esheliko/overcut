@@ -43,6 +43,9 @@ export type Command =
   | { c: "zoom"; how: "in" | "out" | "fit" | "selection" }
   /** Put a media item on the timeline at the playhead (the selected clip's media, else the newest in the bin): on its track, or as an overlay on a new video track. */
   | { c: "addMedia"; overlay: boolean }
+  /** Classic edits (T2-03): insert or overwrite a media item at the playhead (`media` absent = the bin's picked card, else its newest), replace the
+   *  selected clip's media (`media` absent = ask which; `clip` absent = the selection), extend the selected clip's nearest edge to the playhead. */
+  | { c: "place"; mode: "insert" | "overwrite"; media?: string } | { c: "replace"; media?: string; clip?: string } | { c: "extend" }
   /** Playback speed of the selected clip (a linked sound follows), one undo step: the Speed tab's preset, from the keyboard. */
   | { c: "speed"; x: number }
   /** Add (or remove) an opacity keyframe at the playhead on the selected picture clip: the inspector's diamond, from the keyboard. */
@@ -157,6 +160,12 @@ export const COMMANDS: readonly CommandDef[] = [
 
   D("media.addAtPlayhead", "global", [], { c: "addMedia", overlay: false }),
   D("media.addOverlay", "global", [], { c: "addMedia", overlay: true }),
+  // Classic edits (T2-03): W insert and D overwrite like Final Cut, E extend edit like Premiere (all three were free in every preset but CapCut's
+  // and Premiere's W, which those presets keep for trim end).
+  D("edit.insert", "global", ["W"], { c: "place", mode: "insert" }),
+  D("edit.overwrite", "global", ["D"], { c: "place", mode: "overwrite" }),
+  D("edit.extend", "global", ["E"], { c: "extend" }),
+  D("clip.replace", "global", [], { c: "replace" }),
 
   D("marker.add", "global", ["M"], { c: "marker" }),
   D("marker.edit", "global", [], { c: "markerEdit" }),

@@ -100,6 +100,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   const pcv = useRef<HTMLCanvasElement>(null); // the time bubble's layer: a transparent canvas over the timeline, shown only while a bubble is
   const hcv = useRef<HTMLCanvasElement>(null); // the playhead: a thin strip painted once and moved with a CSS transform (it never repaints while panning, zooming or playing)
   const hclip = useRef<HTMLDivElement>(null); // clips the strip at the track-header column
+  const dropHint = useRef<HTMLDivElement>(null); // drag-to-replace hint (T2-03): text set directly during the drag, no re-render per dragover
   const chip = useRef<HTMLButtonElement>(null); // "back to the playhead": shown at the edge the playhead is beyond (r16 PHONE-5)
   const chipSide = useRef<"" | "left" | "right">("");
   const headSig = useRef({ h: 0, dpr: 0, pal: null as Palette | null, tx: NaN, vis: true, left: -1, bubble: false, bw: 0, bh: 0 });
@@ -395,22 +396,44 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     const zone: "top" | "bottom" | undefined = y >= bottom && y > RULER ? "bottom" : row === 0 && v.scrollY === 0 && sc.trackKind[0] === 0 && y < RULER + NEW_TRACK_STRIP ? "top" : undefined;
     return { ...snapDrop(l.scene, raw, Math.round((fr.current / l.fps) * TICKS_PER_SECOND), (snapPx() / view.current.pps) * TICKS_PER_SECOND, ft), row: zone ? -1 : row, zone };
   };
+  /** Drag-to-replace (T2-03): the clip under a bin card dragged with Alt held, else -1. */
+  const replaceTarget = (e: React.DragEvent): number => {
+    const r = canvas.current!.getBoundingClientRect(), v = view.current;
+    const h = hitTest(live.current.scene, v, e.clientX - r.left, e.clientY - r.top, 0);
+    return h.kind === "clip" && !live.current.scene.trackLocked[h.track] ? h.clip : -1;
+  };
+  const showHint = (text: string, e?: React.DragEvent) => {
+    const el = dropHint.current;
+    if (!el) return;
+    el.hidden = !text;
+    if (el.textContent !== text) el.textContent = text;
+    if (text && e) { const r = canvas.current!.getBoundingClientRect(); el.style.left = `${Math.max(4, Math.min(e.clientX - r.left + 12, r.width - el.offsetWidth - 4))}px`; el.style.top = `${Math.max(4, e.clientY - r.top - 36)}px`; }
+  };
   const onDragOver = (e: React.DragEvent) => {
     if (!onDropMedia || !e.dataTransfer.types.includes(BIN_DRAG_TYPE)) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "copy";
+    const over = replaceTarget(e);
+    if (over >= 0) {
+      e.dataTransfer.dropEffect = e.altKey ? "move" : "copy";
+      showHint(e.altKey ? t("timeline.drop.replace", { name: live.current.scene.name[over] ?? "" }) : t("timeline.drop.replaceHint"), e);
+      if (e.altKey) { ui.current.guideSec = null; ui.current.lane = -1; ui.current.newTrack = 0; invalidate(); return; }
+    } else showHint("");
     const d = dropAt(e);
     ui.current.guideSec = d.delta / TICKS_PER_SECOND;
     ui.current.lane = d.row;
     ui.current.newTrack = d.zone === "top" ? 1 : d.zone === "bottom" ? 2 : 0;
     invalidate();
   };
-  const onDragLeave = () => { ui.current.guideSec = null; ui.current.lane = -1; ui.current.newTrack = 0; invalidate(); };
+  const onDragLeave = () => { showHint(""); ui.current.guideSec = null; ui.current.lane = -1; ui.current.newTrack = 0; invalidate(); };
   const onDrop = (e: React.DragEvent) => {
     const id = e.dataTransfer.getData(BIN_DRAG_TYPE);
     if (!onDropMedia || !id) return;
     e.preventDefault();
     e.stopPropagation();
+    showHint("");
+    const over = e.altKey ? replaceTarget(e) : -1;
+    if (over >= 0) { ui.current.guideSec = null; ui.current.lane = -1; ui.current.newTrack = 0; invalidate(); live.current.onCommand?.({ c: "replace", media: id, clip: live.current.scene.id[over]! }); return; }
     const d = dropAt(e);
     ui.current.guideSec = null; ui.current.lane = -1; ui.current.newTrack = 0; invalidate();
     onDropMedia(id, Math.round(d.delta), d.row >= 0 ? live.current.scene.trackId[d.row] : undefined, d.zone);
@@ -835,6 +858,8 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
       </button>
       <div ref={hclip} className="tl-playhead-clip" aria-hidden="true"><canvas ref={hcv} className="tl-playhead-head" /></div>
       <canvas ref={pcv} className="tl-playhead-layer" aria-hidden="true" style={{ display: "none" }} />
+      <div ref={dropHint} className="tl-drop-hint" role="status" data-testid="tl-drop-hint" hidden
+        style={{ position: "absolute", zIndex: 3, pointerEvents: "none", padding: "4px 10px", borderRadius: 8, background: "var(--surface-3)", border: "1px solid var(--accent, var(--line-strong))", color: "var(--fg)", fontSize: "var(--text-2xs, 12px)", boxShadow: "var(--elev-2)", whiteSpace: "nowrap", maxWidth: "calc(100% - 8px)", overflow: "hidden", textOverflow: "ellipsis" }} />
       <p id="tl-summary" className="sr-only">{summary} {t("timeline.keys")}</p>
       <ClipListDeferred scene={scene} selected={selected} />
     </>

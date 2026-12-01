@@ -181,5 +181,9 @@
   "cmd.transport.toStart": "Go to start",
   "cmd.transport.toEnd": "Go to end",
   "cmd.view.fullscreen": "Full-screen preview on or off",
-  "cmd.view.loop": "Loop playback on or off"
+  "cmd.view.loop": "Loop playback on or off",
+  "cmd.edit.insert": "Insert media at the playhead (later clips move along)",
+  "cmd.edit.overwrite": "Overwrite at the playhead with media",
+  "cmd.edit.extend": "Extend the edit to the playhead",
+  "cmd.clip.replace": "Replace the clip's media…"
 }
