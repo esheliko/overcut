@@ -47,7 +47,7 @@
   --dur-instant: 0.1s; --dur-fast: 0.15s; --dur-base: 0.2s; --dur-slow: 0.25s; --dur-menu: 0.12s; --dur-dialog: 0.18s; --dur-toast: 0.28s;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1); --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
   /* layout */
-  --top: 52px; --gutter: 48px; --lane: 52px; --ruler: 30px; --target: 44px;
+  --top: 52px; --strip-h: 72px; /* phone tool strip height: ToolStrip measures the real one (I-01); 72 px until then */ --gutter: 48px; --lane: 52px; --ruler: 30px; --target: 44px;
   /* r16 tokens: one disabled look, hover and press surfaces, a z-index scale, tooltip surface, and the label colour of small teal text */
   --disabled-opacity: 0.5;
   --surface-hover: color-mix(in srgb, var(--surface-2), white 6%); --surface-press: color-mix(in srgb, var(--surface-2), black 12%); --surface-4: #30303a;

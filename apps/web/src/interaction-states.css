@@ -33,3 +33,26 @@
 .zoom input[type="range"]::-moz-range-thumb { transition: transform var(--dur-fast) var(--ease-out); }
 .zoom input[type="range"]:hover::-moz-range-thumb { transform: scale(1.25); }
 .zoom input[type="range"]:active::-moz-range-thumb { transform: scale(1.4); }
+
+/*
+ * T2-06 (UX r16 "Still open", C): the controls the round-16 audit found with no hover or no pressed look. The press uses the `scale` property, not
+ * `transform`, so it composes with a control's own transform (the phone project row's "More" button is centred with translateY). tests/smoke/button-chrome
+ * hovers and presses every visible control on the editor, the Canvas and export dialogs and the project library, and fails on one that does not change.
+ */
+:is(.topbar-projects, .export-secondary, .insp-info-edit, .ex-chip, .ex-kind button, .export-adv > summary, .project-open, .project-new-tile > button, .lib-more, .tb-btn) {
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), scale var(--dur-instant) var(--ease-out);
+}
+@media (hover: hover) {
+  .ex-chip:hover:not(:disabled) { background-color: var(--surface-hover); border-color: var(--line-strong); }
+  .ex-chip[aria-checked="true"]:hover:not(:disabled) { background-color: color-mix(in srgb, var(--accent) 26%, transparent); border-color: var(--accent); }
+  .ex-kind button:hover:not(:disabled):not(.ex-kind-on) { background-color: var(--surface-hover); color: var(--fg); }
+  .ex-kind .ex-kind-on:hover { box-shadow: var(--elev-2); }
+  .export-adv > summary { border-radius: var(--radius-sm); }
+  .export-adv > summary:hover { background-color: var(--surface-hover); }
+  .project-open:hover:not(:disabled) { background-color: var(--surface-hover); }
+  .tb-btn[aria-pressed="true"]:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+  .bin .bin-list .bin-act:hover:not(:disabled) { background-color: var(--surface-hover); }
+}
+:is(.topbar-projects, .export-secondary, .insp-info-edit, .ex-chip, .ex-kind button, .lib-more, .tb-btn):active:not(:disabled) { scale: 0.96; }
+:is(.export-adv > summary, .project-open, .project-new-tile > button):active:not(:disabled) { scale: 0.99; }
+.ex-chip:disabled { opacity: var(--disabled-opacity); cursor: default; }

@@ -178,3 +178,28 @@ test("phone landscape: the backdrop reaches the bottom (no tool bar there) and l
   await tools(page).getByRole("button", { name: "Edit" }).click(); // switching tool still works with the sheet open
   await expect(page.getByTestId("panel-tool")).toHaveAttribute("aria-label", "Edit");
 });
+
+test("phone: the Media sheet and its backdrop end at the measured tool strip, never over it (I-01: 71.4 px, not 68)", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "phone only");
+  for (const size of [{ width: 360, height: 640 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(size);
+    await ready(page);
+    const strip = page.getByTestId("tool-strip");
+    await tools(page).getByRole("button", { name: "Media" }).click();
+    await expect(page.getByTestId("panel-tool")).toHaveAttribute("data-open", "true");
+    await page.waitForTimeout(400); // the sheet's rise animation
+    const m = await page.evaluate(() => {
+      const s = document.querySelector('[data-testid="tool-strip"]')!.getBoundingClientRect();
+      const sheet = document.querySelector('.library[data-open="true"]')!.getBoundingClientRect();
+      const scrim = document.querySelector(".sheet-scrim")?.getBoundingClientRect();
+      return { top: s.top, h: s.height, token: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--strip-h")), sheet: sheet.bottom, scrim: scrim?.bottom ?? null };
+    });
+    const at = `${size.width}x${size.height}`;
+    expect(Math.abs(m.token - m.h), `${at}: --strip-h is the strip's real height`).toBeLessThan(0.2);
+    expect(m.h, `${at}: the strip is not the old 68 px`).toBeGreaterThan(68);
+    expect(m.sheet, `${at}: the sheet ends on the strip`).toBeLessThanOrEqual(m.top + 0.5);
+    expect(m.sheet, `${at}: and right on it, no gap`).toBeGreaterThan(m.top - 1.5);
+    if (m.scrim !== null) expect(m.scrim, `${at}: the backdrop stops at the strip`).toBeLessThanOrEqual(m.top + 0.5);
+    await expect(strip.getByRole("button", { name: "Media" })).toBeVisible();
+  }
+});

@@ -67,7 +67,7 @@ h2, p { margin: 0; }
 
 /* Tool panel: a bottom sheet on a phone */
 .library { display: none; flex-direction: column; min-height: 0; background: var(--surface); }
-.library[data-open="true"] { display: flex; position: fixed; z-index: 20; inset-inline: 0; bottom: max(calc(env(safe-area-inset-bottom) + 68px), var(--kb, 0px)); height: var(--sheet-h, min(52dvh, 440px)); max-block-size: calc(var(--vvh, 100dvh) - var(--top, 52px) - env(safe-area-inset-top) - 8px); padding-top: 18px; border-radius: 18px 18px 0 0; transition: height var(--dur-base) ease-out; border: 1px solid var(--line); border-bottom: 0; box-shadow: var(--shadow); animation: rise var(--dur-base) ease-out; }
+.library[data-open="true"] { display: flex; position: fixed; z-index: 20; inset-inline: 0; bottom: max(calc(env(safe-area-inset-bottom) + var(--strip-h)), var(--kb, 0px)); height: var(--sheet-h, min(52dvh, 440px)); max-block-size: calc(var(--vvh, 100dvh) - var(--top, 52px) - env(safe-area-inset-top) - 8px); padding-top: 18px; border-radius: 18px 18px 0 0; transition: height var(--dur-base) ease-out; border: 1px solid var(--line); border-bottom: 0; box-shadow: var(--shadow); animation: rise var(--dur-base) ease-out; }
 .library[data-dragging="true"] { transition: none; }
 /* The grab handle of the phone sheet (layout/SheetHandle.tsx): a 44 px tall touch target, the visible bar is the span. */
 .sheet-handle { position: absolute; z-index: 2; inset-block-start: 0; inset-inline: 0; block-size: 44px; display: grid; place-items: start center; padding-block-start: 8px; touch-action: none; cursor: grab; border-radius: 18px 18px 0 0; }
@@ -81,7 +81,7 @@ h2, p { margin: 0; }
 .mini-transport > button { flex: none; } /* at 320 px the row is tight: the buttons keep their 44 px instead of giving way (Play was 43) */
 .sheet-close { position: absolute; z-index: 3; top: 12px; inset-inline-end: 8px; }
 /* Tap outside the Media sheet to close it: dims the picture and the timeline, leaves the top bar (Export) and the tool bar (switch tool) usable. */
-.sheet-scrim { position: fixed; z-index: 19; inset-inline: 0; inset-block: calc(var(--top, 52px) + env(safe-area-inset-top)) calc(68px + env(safe-area-inset-bottom)); background: var(--scrim); animation: scrim-in var(--dur-base) var(--ease-out); }
+.sheet-scrim { position: fixed; z-index: 19; inset-inline: 0; inset-block: calc(var(--top, 52px) + env(safe-area-inset-top)) calc(var(--strip-h) + env(safe-area-inset-bottom)); background: var(--scrim); animation: scrim-in var(--dur-base) var(--ease-out); }
 @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
 
 .panel-head { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 var(--panel-pad); }
@@ -202,9 +202,9 @@ h2, p { margin: 0; }
   .persist-note:has(.failure-details) { flex-wrap: wrap; inline-size: auto; max-inline-size: none; }
   .persist-note:has(.failure-details) > span { flex: 1 1 0; display: block; }
   .persist-note > .failure-details { flex-basis: 100%; }
-  /* Above the tool strip (72 px: 56 px tools + padding + border) with room to spare for the 8 px slide-in (toast-in), on the toast's line (84 px). At 76 px the note rested
-     4.6 px above the strip and overlapped it by up to 3.4 px while sliding in. */
-  .persist-notes, .refusal-note { bottom: calc(env(safe-area-inset-bottom) + 84px); }
+  /* Above the tool strip (--strip-h, measured) with room to spare for the 8 px slide-in (toast-in), on the toast's line. At a fixed 76 px the note rested
+     4.6 px above the 71.4 px strip and overlapped it by up to 3.4 px while sliding in (I-01). */
+  .persist-notes, .refusal-note { bottom: calc(env(safe-area-inset-bottom) + var(--strip-h) + 12px); }
   .refusal-note { padding: 4px 4px 4px 12px; align-items: center; }
   .refusal-note::before { margin-block-start: 0; align-self: center; }
 }
@@ -378,7 +378,7 @@ h2, p { margin: 0; }
 }
 /* r16 PHONE-3 / PHONE-13: with a sheet open the picture and the timeline shrink into the room above it (CapCut mobile), they are never covered. --sheet-h is set on the workspace by SheetHandle. */
 @container editor (max-width: 719px) and (min-height: 501px) {
-  .workspace[data-sheet] { --above: calc(var(--vvh, 100dvh) - var(--top, 52px) - env(safe-area-inset-top) - 68px - env(safe-area-inset-bottom) - var(--sheet-h, 0px)); --pv-h: max(72px, calc(var(--above) - 138px - 56px)); grid-template-rows: auto minmax(0, 1fr) auto; }
+  .workspace[data-sheet] { --above: calc(var(--vvh, 100dvh) - var(--top, 52px) - env(safe-area-inset-top) - var(--strip-h) - env(safe-area-inset-bottom) - var(--sheet-h, 0px)); --pv-h: max(72px, calc(var(--above) - 138px - 56px)); grid-template-rows: auto minmax(0, 1fr) auto; }
   .workspace[data-sheet] .timeline { margin-block-end: var(--sheet-h, 0px); min-block-size: 0; }
   .workspace[data-sheet] .library[data-open="true"] { z-index: 20; }
 }
@@ -665,8 +665,8 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 }
 /* Phone portrait with the Media sheet open: the notices (refusals, saved-work notes) sit just above the sheet, so they never cover the media they refer to. */
 @media (orientation: portrait) and (max-width: 719px) {
-  body:has(.library[data-open="true"]) { --sheet-h: min(52dvh, 440px); --above-sheet: calc(100dvh - 68px - var(--sheet-h) - env(safe-area-inset-bottom) - 16px); }
-  body:has(.library[data-open="true"]) :is(.refusal-note, .persist-notes) { bottom: calc(env(safe-area-inset-bottom) + 68px + var(--sheet-h) + 8px); max-block-size: var(--above-sheet); }
+  body:has(.library[data-open="true"]) { --sheet-h: min(52dvh, 440px); --above-sheet: calc(100dvh - var(--strip-h) - var(--sheet-h) - env(safe-area-inset-bottom) - 16px); }
+  body:has(.library[data-open="true"]) :is(.refusal-note, .persist-notes) { bottom: calc(env(safe-area-inset-bottom) + var(--strip-h) + var(--sheet-h) + 8px); max-block-size: var(--above-sheet); }
   body:has(.library[data-open="true"]) .refusal-note ul { max-block-size: min(40vh, calc(var(--above-sheet) - 24px)); }
 }
 
@@ -996,3 +996,5 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
   .marker-jump, .marker-edit input, .marker-edit .menu-row { min-height: 36px; }
   .marker-list .marker-act { --target: 36px; }
 }
+/* T2-06: the Canvas dialog's pickers are chip rows (export/Chips), each takes the full width of the dialog so every choice is visible. */
+.pj-dialog .export-fields > .ex-chips-field { grid-column: 1 / -1; }

@@ -34,8 +34,8 @@ test("canvas settings are a project edit (undo), survive an import, and new proj
   const dialog = page.getByTestId("canvas-dialog");
   await expect(dialog).toBeVisible();
   await expect(page.getByTestId("canvas-result")).toContainText("Set by your first clip");
-  await page.getByTestId("canvas-shape").selectOption("9:16");
-  await page.getByTestId("canvas-fps").selectOption("25");
+  await page.getByTestId("canvas-shape-9:16").click();
+  await page.getByTestId("canvas-fps-25").click();
   await expect(page.getByTestId("canvas-result")).toHaveText("Result: 1080 × 1920 at 25 fps");
   if (phone) expect((await page.getByTestId("canvas-apply").boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.getByTestId("canvas-apply").click();
@@ -57,7 +57,7 @@ test("canvas settings are a project edit (undo), survive an import, and new proj
   expect(await isTall(page)).toBe(true);
   // With a picture in the project "match first clip" is no longer offered as a new choice.
   await open.click();
-  await expect(page.getByTestId("canvas-dialog").getByRole("option", { name: "Match first clip" }).first()).toBeDisabled();
+  await expect(page.getByTestId("canvas-shape-match")).toBeDisabled();
   await page.getByTestId("canvas-cancel").click();
 
   // 3. Save project as .overcut (download path): a zip with the project in it.

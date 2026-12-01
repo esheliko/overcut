@@ -59,3 +59,64 @@ test("no button falls back to the browser's grey style; main actions are accent-
   expect(await browserChrome(page)).toEqual([]);
   expect(await accentFilled(page, "projects-new")).toBe(true);
 });
+
+/** Every visible control (button, tab, radio, menu item, disclosure, link) changes look under the pointer and again when pressed (UX r16 T2-06):
+ *  the hover and press tokens of interaction-states.css reach every control. Reduced motion makes the looks instant (the duration tokens are 0 s). */
+const PROPS = ["scale", "translate", "transform", "backgroundColor", "color", "borderColor", "boxShadow", "filter", "opacity", "textDecorationLine"] as const;
+const SEL = 'button:not(:disabled), [role="button"], [role="tab"], [role="radio"]:not([aria-disabled="true"]), [role="menuitem"], summary, select:not(:disabled), a[href]';
+const statesMissing = async (page: Page): Promise<string[]> => {
+  const n = await page.evaluate((sel) => {
+    document.querySelectorAll("[data-hp]").forEach((e) => e.removeAttribute("data-hp"));
+    const els = [...document.querySelectorAll<HTMLElement>(sel)].filter((e) => {
+      const r = e.getBoundingClientRect();
+      if (r.width < 4 || r.height < 4 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) return false;
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !!hit && (hit === e || e.contains(hit)); // on top, so the pointer really reaches it (not behind a modal)
+    });
+    els.forEach((e, i) => e.setAttribute("data-hp", String(i)));
+    return els.length;
+  }, SEL);
+  const missing: string[] = [];
+  for (let i = 0; i < n; i++) {
+    const el = page.locator(`[data-hp="${i}"]`);
+    const box = await el.boundingBox();
+    if (!box) continue;
+    const look = () => el.evaluate((e, props) => { const s = getComputedStyle(e) as unknown as Record<string, string>; return props.map((p) => s[p]).join("|"); }, PROPS);
+    await page.mouse.move(0, 0);
+    const rest = await look();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    const hover = await look();
+    await page.mouse.down();
+    const press = await look();
+    await page.mouse.move(0, 0); // release away from it: no click
+    await page.mouse.up();
+    if (rest === hover || hover === press) {
+      const id = await el.evaluate((e) => e.getAttribute("data-testid") || `${e.tagName.toLowerCase()}.${e.className}`);
+      missing.push(`${id}${rest === hover ? " (no hover)" : ""}${hover === press ? " (no press)" : ""}`);
+    }
+  }
+  return missing;
+};
+
+test("every visible control has a hover and a pressed look (editor, Canvas, export, projects)", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "hover is a pointer state; the phone run covers touch targets elsewhere");
+  test.setTimeout(150_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  await page.getByTestId("media-input").setInputFiles(resolve(FIX, "h264_aac.mp4"));
+  await expect(page.locator("#tl-summary")).toContainText("1 clip", { timeout: 30_000 });
+  expect(await statesMissing(page), "editor").toEqual([]);
+  await page.getByTestId("canvas-open").click();
+  await expect(page.getByTestId("canvas-apply")).toBeVisible();
+  expect(await statesMissing(page), "Canvas dialog").toEqual([]);
+  await page.keyboard.press("Escape");
+  await page.getByTestId("export-open").click();
+  await expect(page.getByTestId("export-dialog")).toBeVisible();
+  expect(await statesMissing(page), "export dialog").toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("export-dialog")).toBeHidden();
+  await page.getByTestId("topbar-projects").click();
+  await expect(page.getByTestId("project-open").first()).toBeVisible({ timeout: 15_000 });
+  expect(await statesMissing(page), "projects").toEqual([]);
+});
