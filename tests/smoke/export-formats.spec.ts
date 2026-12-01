@@ -52,6 +52,8 @@ const toFile = (slices: string[], name: string): string => {
   writeFileSync(p, Buffer.concat(slices.map((s) => Buffer.from(s, "base64"))));
   return p;
 };
+/** ffprobe is a second, independent decoder where it is installed (as in export.spec.ts; the CI runner has none): the browser's decoder always checks. */
+const HAS_FFPROBE = (() => { try { execFileSync("ffprobe", ["-version"], { stdio: "ignore" }); return true; } catch { return false; } })();
 const ffprobeFrames = (file: string): { frames: number; width: number; height: number; duration: number } => {
   const j = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries", "stream=nb_read_frames,width,height:format=duration", "-of", "json", file]).toString()) as { streams: { nb_read_frames: string; width: number; height: number }[]; format: { duration?: string } };
   const s = j.streams[0]!;
@@ -80,7 +82,7 @@ test.describe("image formats, engine level", () => {
       // each APNG delay to whole ms, so up to 1 ms per frame is the decoder's (ffprobe checks the exact length below).
       expect(Math.abs(d.durationUs - 2_000_000), JSON.stringify(d.each)).toBeLessThanOrEqual(kind === "apng" ? 30_000 : 0);
       expect(d.repetition === null || d.repetition === Infinity || d.repetition === 0 || d.repetition === -1).toBe(true);
-      if (kind !== "webp") {
+      if (kind !== "webp" && HAS_FFPROBE) {
         // ffmpeg's own demuxers agree (its WebP decoder does not read animations, so WebP is checked by the browser only).
         const f = ffprobeFrames(toFile(r.slices!, `out.${ext === "png" ? "apng" : ext}`));
         expect(f.frames).toBe(30);
@@ -104,9 +106,11 @@ test.describe("image formats, engine level", () => {
       const d = await decode(page, r.slices!, type);
       expect([d.frames, d.width, d.height]).toEqual([1, 1280, 720]);
     }
-    const png = await run(page, { image: { kind: "still", format: "png" }, range: { startFrame: 31, endFrame: 32 } });
-    const f = ffprobeFrames(toFile(png.slices!, "still.png"));
-    expect([f.frames, f.width, f.height]).toEqual([1, 1280, 720]);
+    if (HAS_FFPROBE) {
+      const png = await run(page, { image: { kind: "still", format: "png" }, range: { startFrame: 31, endFrame: 32 } });
+      const f = ffprobeFrames(toFile(png.slices!, "still.png"));
+      expect([f.frames, f.width, f.height]).toEqual([1, 1280, 720]);
+    }
 
     const seq = await run(page, { image: { kind: "sequence", format: "png" }, frameRate: { num: 10, den: 1 }, range: { startFrame: 10, endFrame: 15 }, width: 320, height: 180 });
     expect(seq.ok, seq.message).toBe(true);
