@@ -46,6 +46,7 @@ const paletteKey = (): string => chordLabel(currentKeymap().get("app.palette")?.
 import { VersionsDialog, useAutoSnapshots } from "./Versions";
 import { binMeta, type BinMeta } from "./media/binView";
 import { MediaBin } from "./media/MediaBin";
+import { refusalText } from "./media/formats";
 import { OverlayPicker } from "./media/OverlayPicker";
 import { newId, offlineReason, TICKS } from "./media/plan";
 import { TICKS_PER_SECOND } from "./preview/timing";
@@ -392,6 +393,8 @@ function Editor({ store }: { store: ProjectStore }) {
     notMedia: (n) => t("media.err.notMedia", { name: n }),
     unsupported: (n, ext, detail) => t("media.err.unsupported", { name: n, ext: ext || "?", detail }),
     failed: (n, ext) => t("media.err.failed", { name: n, ext: ext || "?" }),
+    refusal: (e) => refusalText(e.refusal, t), // M2.1 R-06: the codec in plain words and the next step (media/formats.ts)
+    note: (n) => { const m = t(n.key, n.values); announce(m); setToast(m); },
     imported: (count) => t("media.imported", { count }),
     importLabel: (name) => t("media.importLabel", { name }),
     announce,

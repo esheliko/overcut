@@ -160,3 +160,27 @@ Install Rust (rustup) and a **LGPL** libav dev build (macOS: `brew install ffmpe
 5. Battery / thermal: a 5 min 1080p30 export on battery, note the laptop temperature behaviour (S5 territory, one line is enough).
 
 *Amendment 2026-11-28 (audio-only inputs):* **MP3 and WAV (PCM)** are accepted as inputs. The MP3 patents have expired (2017) and decoding stays with the platform (WebCodecs `mp3` on the web, libav `mp3` on desktop), so nothing is bundled and the "free means free" policy holds; WAV is uncompressed and converted without a codec. Encoding is unchanged (AAC where the platform encoder exists, else Opus; no MP3 encoder). Container details: `docs/features/media-io.md`.
+
+## Format support matrix (M2.1 T1-08, 2026-12-01)
+The per-platform table promised in the Decision. Source of truth in code: `FORMAT_MATRIX` in `apps/web/src/media/formats.ts` (unit test per row, `tests/unit/formats-matrix.test.ts`); behaviour and messages: `docs/features/media-io.md` "Format support matrix". `device` = the runtime capability probe decides (`isConfigSupported` at open, the same codecs `/diagnostics` lists); M = measured in the container's headless Chromium (smoke `tests/smoke/formats.spec.ts`), U = from vendor documentation, unmeasured.
+
+| Input | Web Chromium (Chrome, Edge, Android) | Safari (macOS, iOS) | Firefox | Desktop (libav, LGPL) |
+|---|---|---|---|---|
+| Containers MP4, MOV, M4A, WebM, MKV, MP3, WAV (our Rust demuxers) | yes (M) | yes (U) | yes (U) | yes |
+| Containers AVI, MPEG-TS/PS, WMV, FLV, Ogg, FLAC, AIFF | no: "OverCut can't open AVI files yet" + convert (M for AVI, FLAC, Ogg) | no | no | no (our demuxers are shared; libav demux not wired) |
+| H.264 | yes (M) | yes (U) | yes (U) | yes |
+| H.265 (HEVC) | device: hardware on Windows, Mac, Android (U); **no in the Linux container (M)** | yes (U) | device: Windows (U) | yes, libav software (patents: platform/user licence, see Decision) |
+| VP9, VP8 | yes (M VP9) | device (U) | yes (U) | yes |
+| AV1 | yes, software dav1d (M) | device: recent Apple chips (U) | yes (U) | device (depends on dav1d in the libav build) |
+| ProRes, DNxHD, MPEG-4 Part 2, Motion JPEG, DV | no: named ("ProRes 422 HQ"), "open it in the OverCut desktop app, or convert it to H.264 (MP4)" (M for ProRes) | no | no | yes (libav decoders, LGPL, no bundled encoder) |
+| AAC / Opus / MP3 / PCM | yes (M) | yes / device / yes / yes (U) | device / yes / yes / yes (U) | yes |
+| Vorbis, FLAC in a container | yes (U) | no / device (U) | yes (U) | yes |
+| AC-3, E-AC-3, ALAC | no (named) | no | no | yes (libav; AC-3 patents expired 2017, E-AC-3 decode via the platform licence question: legal review before 1.0) |
+| JPG, PNG, WebP, BMP | yes (M) | yes (U) | yes (U) | yes (webview) |
+| GIF | still: first frame, with a note when animated (M) | still | still | still |
+| AVIF | yes (M) | device: 16+ (U) | yes (U) | device (webview) |
+| HEIC | no: "Open it in Safari, or convert it to JPG or PNG" (M) | yes (U) | no | device: macOS webview only |
+| TIFF | no | yes (U) | no | device |
+| SVG | no: "Convert it to PNG" (M) | no | no | no |
+
+No decoder or dependency was added for this table: every decoder is the platform's (WebCodecs, the browser's image decoder) or libav on desktop as decided above; the codec/patent policy is unchanged.
