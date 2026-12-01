@@ -278,6 +278,7 @@ mod tests {
             duration: Time::from_ticks(dur),
             speed,
             link: None,
+            group: None,
             transform: Default::default(),
             audio: Default::default(),
         }

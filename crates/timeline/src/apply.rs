@@ -712,6 +712,23 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
                 clip: removed,
             }]))
         }
+        Op::SetGroup { clip, group } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            let t = track_mut(p, loc.seq, loc.track);
+            let old = std::mem::replace(&mut t.clips[loc.clip].group, group);
+            Ok(Inverse(vec![Op::SetGroup { clip, group: old }]))
+        }
+        // A batch is one op: report its failing step's own error (no index), like the compound ops.
+        Op::Batch { ops } => apply_all(p, &ops).map_err(|e| match e {
+            OpError::Batch { cause, .. } => *cause,
+            other => other,
+        }),
+        op @ (Op::Group { .. }
+        | Op::Ungroup { .. }
+        | Op::ReplaceMedia { .. }
+        | Op::ExtendEdit { .. }
+        | Op::OverwriteEdit { .. }
+        | Op::InsertEdit { .. }) => crate::classic::apply_compound(p, op),
         Op::SetLink { clip, link } => {
             let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
             let t = track_mut(p, loc.seq, loc.track);
@@ -855,6 +872,8 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
                 duration: sub(end, at)?,
                 speed: c.speed,
                 link: c.link.and(new_link),
+                // Both pieces stay in the group (T2-01): a split never takes a piece out of what moves together.
+                group: c.group,
                 transform: Box::new(c.transform.split_right(left_len)),
                 // The fade in stays with the left piece and the fade out goes with the right one; the cut itself has no fade.
                 audio: ClipAudio {

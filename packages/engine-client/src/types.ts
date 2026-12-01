@@ -1,5 +1,5 @@
 import type { ExportApi } from "./export/types";
-import type { Background, Clip, ClipAudio, ClipId, ClipTransform, Easing, Fit, Keyframe, LinkId, Marker, MarkerId, MarkerKind, MediaId, MediaRef, Project, Rational, Resolution, SequenceId, Time, TimeRange, Track, TrackId } from "./model.generated";
+import type { Background, Clip, ClipAudio, ClipId, ClipTransform, Easing, Fit, GroupId, Keyframe, LinkId, Marker, MarkerId, MarkerKind, MediaId, MediaRef, Project, Rational, Resolution, SequenceId, Time, TimeRange, Track, TrackId } from "./model.generated";
 import type { Capabilities } from "./capabilities";
 import type { EditPatch } from "./patch";
 import type { ProxyPlanner } from "./proxy";
@@ -338,7 +338,29 @@ export type Op =
    *  no linked sound gets a new sound clip `sound` of the same media and timing on audio track `track` (`NoSound` when not given). */
   | { op: "detach_audio"; clip: ClipId; sound?: ClipId; track?: TrackId }
   /** Attach audio (T2-02): link a picture and a sound of the same media, speed and timing (`NotInSync` otherwise) with the new `link`. */
-  | { op: "attach_audio"; picture: ClipId; sound: ClipId; link: LinkId };
+  | { op: "attach_audio"; picture: ClipId; sound: ClipId; link: LinkId }
+  /** Batch (T2-01): several ops as ONE edit and ONE undo step, all or none (the error is the failing step's). May nest. */
+  | { op: "batch"; ops: Op[] }
+  /** One clip into a group (or out, `null`): the primitive behind `group` / `ungroup`. */
+  | { op: "set_group"; clip: ClipId; group: GroupId | null }
+  /** Group (T2-01): the clips (two or more, unlocked), their linked partners and the members of their old groups all get `group`. */
+  | { op: "group"; clips: ClipId[]; group: GroupId }
+  /** Ungroup: every clip sharing a group with one of `clips` leaves it (links stay). */
+  | { op: "ungroup"; clips: ClipId[] }
+  /** Replace (T2-03): the clip shows `media` from `source_in` (absent = its own) with the same start, length and settings. `links`: its linked
+   *  partners showing the same media switch too. Refused whole (`KindMismatch`, `BeyondMedia`). */
+  | { op: "replace_media"; clip: ClipId; media: MediaId; source_in?: Time; links?: boolean }
+  /** Extend edit (T2-03): move the clip's edge to `to`: a roll when a clip touches that edge, else a trim. `links`: partners follow. */
+  | { op: "extend_edit"; clip: ClipId; edge: "in" | "out"; to: Time; links?: boolean }
+  /** Overwrite (T2-03): put the clips on their tracks, cutting away what was under them there (a clip sticking out on both sides must be
+   *  split first, in the same batch). */
+  | { op: "overwrite_edit"; clips: Placed[] }
+  /** Insert (T2-03): every clip starts at `at`; later clips on their tracks move later by the longest one, taking linked partners along
+   *  (a clip running over `at` there must be split first, in the same batch). */
+  | { op: "insert_edit"; at: Time; clips: Placed[] };
+
+/** A clip to put on a track (`overwrite_edit`, `insert_edit`). */
+export interface Placed { track: TrackId; clip: Clip }
 
 /**
  * A track patch (`set_track_props`): leave a field out to keep it. `height` / `colour`: a value sets it, `null` resets to the default.

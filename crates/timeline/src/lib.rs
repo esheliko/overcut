@@ -13,6 +13,7 @@
 //! `evaluate` is in (M1-004, `docs/features/evaluate.md`); selection and snapping are still to come.
 
 mod apply;
+mod classic;
 mod editor;
 mod evaluate;
 mod history;
@@ -29,7 +30,7 @@ pub use evaluate::{
     evaluate, evaluate_into, AudioSegment, FrameDescription, Transform, VideoLayer,
 };
 pub use history::{journal_from_jsonl, journal_to_jsonl, replay, CoalesceKey, History};
-pub use op::{Edge, Inverse, Op};
+pub use op::{Edge, Inverse, Op, Placed};
 pub use patch::{apply_patch, diff, EditPatch, SequencePatch, Splice, TrackPatch};
 pub use recovery::Recovery;
 pub use snap::{snap, snap_span, targets_of, Snap, Target, TargetKind};

@@ -2,9 +2,9 @@
 //! id they create (the host supplies fresh ids), so applying the same op list to the same project is deterministic.
 
 use app_model::{
-    Background, Clip, ClipAudio, ClipId, ClipTransform, Easing, Keyframe, LinkId, Marker, MarkerId,
-    MarkerKind, MediaId, MediaRef, Rational, Resolution, SequenceId, Time, TimeRange, Track,
-    TrackId, TransformProp,
+    Background, Clip, ClipAudio, ClipId, ClipTransform, Easing, GroupId, Keyframe, LinkId, Marker,
+    MarkerId, MarkerKind, MediaId, MediaRef, Rational, Resolution, SequenceId, Time, TimeRange,
+    Track, TrackId, TransformProp,
 };
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -28,6 +28,13 @@ fn is_false(b: &bool) -> bool {
 pub enum Edge {
     In,
     Out,
+}
+
+/// A clip to put on a track, for the classic edits (`InsertEdit`, `OverwriteEdit`, T2-03).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Placed {
+    pub track: TrackId,
+    pub clip: Clip,
 }
 
 /// One edit. `#[non_exhaustive]` + the `op` tag leave room for new variants (with their own inverses), not changes to these.
@@ -328,6 +335,49 @@ pub enum Op {
         sound: ClipId,
         link: LinkId,
     },
+    /// Several ops applied in order as ONE edit and ONE undo step (T2-01): all or none (a failing step undoes the earlier ones; the error
+    /// is that step's). May nest. Inverse: the combined inverse. What the editor sends wherever one gesture makes several edits.
+    Batch { ops: Vec<Op> },
+    /// Put one clip in a group (`Some`) or take it out (`None`). The primitive behind `Group`/`Ungroup` and their inverses.
+    SetGroup {
+        clip: ClipId,
+        group: Option<GroupId>,
+    },
+    /// Group (T2-01): `clips` (at least two, one sequence, unlocked tracks), their linked partners on unlocked tracks and the other
+    /// members of any group they were in all get `group`, so a picture is never grouped without its sound. `NotAdjacent` when the
+    /// clips are in different sequences, `OutOfRange` with fewer than two. Inverse: the old groups.
+    Group { clips: Vec<ClipId>, group: GroupId },
+    /// Ungroup: every clip that shares a group with one of `clips` leaves it (the whole group dissolves; links stay). Inverse: the old groups.
+    Ungroup { clips: Vec<ClipId> },
+    /// Replace (T2-03): `clip` shows `media` from `source_in` (absent = the clip's own `source_in`) keeping its start, length, speed,
+    /// transform, audio, link and group. Checked like an inserted clip (`KindMismatch`, `BeyondMedia`). `links`: its linked partners on
+    /// unlocked tracks that show the same media switch too (the same source shift), so a picture's sound follows. Inverse: the old clips.
+    ReplaceMedia {
+        clip: ClipId,
+        media: MediaId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source_in: Option<Time>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        links: bool,
+    },
+    /// Extend edit (T2-03): move `clip`'s `edge` to timeline time `to`. When a clip touches that edge on the same track the cut rolls
+    /// (a `Roll`, the neighbour gives or takes); otherwise the clip is trimmed. `links`: linked partners follow (a linked roll, or the
+    /// same trim on each partner on an unlocked track). Refused like a roll or trim (`Overlap`, `BeyondMedia`, `EmptyClip`).
+    ExtendEdit {
+        clip: ClipId,
+        edge: Edge,
+        to: Time,
+        #[serde(default, skip_serializing_if = "is_false")]
+        links: bool,
+    },
+    /// Overwrite (T2-03): put each clip on its track; whatever was under it there is cut away (deleted when covered, trimmed when it
+    /// sticks out on one side). A clip that sticks out on both sides is refused (`Overlap`): the caller splits it first in the same
+    /// `Batch`. Other tracks are untouched. Inverse: the old clips back.
+    OverwriteEdit { clips: Vec<Placed> },
+    /// Insert (T2-03): every clip must start at `at`. On each of their tracks, clips that start at or after `at` move later by the longest
+    /// placed clip, taking their linked partners on unlocked tracks along (so a picture keeps its sound), then the clips go in. A clip
+    /// that runs over `at` on one of those tracks is refused (`Overlap`): the caller splits it first in the same `Batch`.
+    InsertEdit { at: Time, clips: Vec<Placed> },
 }
 
 /// Ops that undo an applied op, in the order they must be applied.

@@ -75,6 +75,7 @@ fn build(tracks_n: usize, per: i64) -> (Project, SeqIds, Vec<(usize, ClipId, i64
                 duration: t(29),
                 speed: Rational::new(1, 1).unwrap(),
                 link: None,
+                group: None,
                 transform: Default::default(),
                 audio: Default::default(),
             };
