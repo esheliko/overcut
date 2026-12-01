@@ -55,6 +55,8 @@ export type ToPreview =
   | { type: "proxy-config"; modes: Record<string, "auto" | "on" | "off">; capBytes: number }
   /** "Clear proxies": stop every build and delete every proxy on this device (they are rebuilt when the policy still asks for them). */
   | { type: "proxy-clear" }
+  /** Preview quality (`quality.ts`, `ladder.ts`): `full` = paused frames and stills from the original; `ladder` = adapt playback pictures to the device. */
+  | { type: "quality"; full: boolean; ladder: boolean }
   | { type: "unmedia"; id: string }
   /** A filmstrip thumbnail the timeline made (upright, transferred): kept as a scrub stand-in for media `media` at `seconds`. */
   | { type: "thumb"; media: string; seconds: number; bitmap: ImageBitmap }
@@ -75,6 +77,8 @@ export type FromPreview =
   | { type: "strip"; progress: number | null }
   /** Proxy jobs changed (state, progress, storage). */
   | { type: "proxy"; status: ProxyStatus }
+  /** The quality ladder moved while playing (`ladder.ts`): 0 = full pictures. */
+  | { type: "rung"; rung: number; name: string }
   | { type: "error"; message: string }
   | { type: "audio"; left: Float32Array<ArrayBuffer>; right: Float32Array<ArrayBuffer>; when: number }
   | { type: "audio-stop" }

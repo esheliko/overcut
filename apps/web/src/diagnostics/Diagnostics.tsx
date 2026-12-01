@@ -6,6 +6,7 @@ import { PIPELINE_TESTS, runPipelineTest } from "./pipeline";
 import { buildReport, sentence, verdict } from "./report";
 import { readStoredChoices } from "../preview/uploadPath";
 import { createRunner } from "./runner";
+import E3Panel from "./E3Panel";
 import { TEST_IDS, type TestId, type TestResult } from "./types";
 
 type TFn = ReturnType<typeof useI18n>["t"];
@@ -167,6 +168,8 @@ export default function Diagnostics() {
           </div>
         )}
       </section>
+
+      <E3Panel />
 
       <section aria-labelledby="diag-caps" className="diag-card">
         <h2 id="diag-caps">{t("diag.caps.heading")}</h2>

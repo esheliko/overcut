@@ -37,6 +37,37 @@ No GPU backend (neither WebGPU nor WebGL2 in the Worker): black preview and a pl
 ## Tests
 Unit `tests/unit/preview.test.ts`: frame/tick maths, timecode, clock (forward/reverse/clamp/no drift), JKL, prefetch depth, display size, canvas size, VFR timestamp selection, audio mixing; `tests/unit/project-store.test.ts`: `Player.reconfigure` takes a new length and rate. End-to-end follow-up of the shared store: `tests/smoke/project-store.spec.ts`. Unit `tests/unit/upload-scrub.test.ts`: upload path choice (faster wins, 10% rule, failed path never wins, fallback to `frame`, cached value reused, re-measure on key change, nothing measurable not stored), frame/thumbnail caches (nearest, LRU, pinning, byte budget), the **stand-in -> exact swap** on the player (thumbnail scaled and drawn before the exact frame, nearest cached frame as stand-in, latest wins, decode-ahead then a frame step with no new decode). Unit `tests/unit/scrub-strip.test.ts`: GOP from the keyframe index, device tier, the detection rule (reproduces the owner's laptop and S24 numbers; short/small never; measured outranks estimate), strip shape, nearest stored frame, segment pack/unpack and damaged data, cache keys by fingerprint and shape, LRU eviction past the cap with the manifest forgetting evicted segments, the manager (queue, skip, measured seeks wake a clip, off cancels and clears the status); the player's strip -> exact swap is in `upload-scrub.test.ts`. Smoke `tests/smoke/scrub-strip.spec.ts` (long-GOP `tests/fixtures/longgop.mp4`, made by `tests/fixtures/make.sh`): 40 seeks with the setting off, turn it on, the chip shows `Preparing smooth scrubbing... N%` and goes away, 40 seeks again (strip first picture within 1 frame, first update < 120 ms, canvas not black), the menu switch. Smoke `tests/smoke/preview.spec.ts` (new: preview == export pixels on `rotated90.mp4` and `flash_click.mp4`, no per-frame GPU allocation; fixtures in `crates/media/tests/fixtures`, `flash_click.mp4` = a white frame and a 1 kHz click both at 1.000 s): portrait rotated clip is upright and portrait-shaped; Space plays 2 s then pauses, `.`/`,` step one frame, Home, 40 random scrubs; L,L = 2x, K stops, no leaked frames.
 
+## Quality ladder (PV-02 / T1-02, M2.1 wave 3)
+Heavy media used to play at a few frames per second until its lighter copy was made (W1-1: 6 fps). Now the preview **adapts its pictures** while
+playing; the sound is never on the ladder (product rule: never drop audio, drop video frames first). Code: `preview/ladder.ts` (pure policy,
+`tests/unit/ladder.test.ts`), `Player` (`ladderTick`, `playMedia`, `layer` scaling), `worker.ts` (sources), `QualityControls.tsx` (UI).
+- **Rungs** (video only): `full` (the original, or the complete lighter copy) -> `proxy` (the lighter copy's segments finished so far, the original
+  elsewhere) -> `half` (+ pictures handed to the compositor at half the canvas's long edge, `createImageBitmap` resize; effect quality "draft") ->
+  `light` (+ a quarter, and a layer whose decoded picture is late shows the scrub strip's small picture of that frame instead of holding the old one).
+- **Policy**: every 0.5 s of forward 1x playback the player feeds one window (presented, dropped, layer stalls, layer draws). Bad (more than 15%
+  of the frames due dropped, or more than 25% of layer draws stalled) = **down one rung**; the window after any move is skipped (the new source
+  primes); windows with fewer than 6 frames due say nothing. Clean (under 3% and 5%) for `upAfter` windows in a row (default 4 = 2 s) = **up one
+  rung**. **Hysteresis**: a step up followed by a bad window within 2 windows failed, and doubles `upAfter` (up to 32 = 16 s); a step up that
+  holds resets it to 4. The rung is kept between plays (the same device will need it again) and starts at `full` for a new preview.
+- **Video gives way to audio**: when less than 0.25 s of sound is scheduled ahead, the next video frame is not drawn (counted in `dropped` and
+  `yieldedToAudio`) so the audio loop gets the thread. The first chunk of sound of every play is mixed **before** the clock starts (it was mixed
+  after, and a slow first decode cut the start: `audioUnderruns` = chunks scheduled after their start had passed, must stay 0).
+- **Full quality** switch (player bar, shown when a lighter copy is in use and the player is paused; `quality.ts`, local to the device, off by
+  default): on = paused frames and stills come from the original at full resolution; off = from the complete lighter copy (fast scrubbing, ADR
+  0016). Playback is never affected. **Indicator**: while playing below `full`, a quiet "Lighter preview" chip next to the transport (tooltip:
+  paused frames and export use full quality). Phone: both sit in the short row under the transport, like the proxy ring (W1-5).
+- Stats: `ladder` (rung, name, downs, ups, upAfter), `rungs` (`[frame, rung]` per move), `audioUnderruns`, `yieldedToAudio`, `layerDraws`,
+  `lightPictures`. Export never sees any of it (it decodes its own frames).
+- **Measured (container, headless Chromium, software decode, SwiftShader; NOT a device; 6 s of play right after import, no lighter copy yet)**:
+  | Clip | Before: fps, dropped, sound cuts | After: fps, dropped, sound cuts, rung |
+  |---|---|---|
+  | `uhd4k.mp4` fixture (3840x2160, 15 fps) | 9.2, 32, 3 | 12.0, 16, 0, `proxy` (after 2 downs, 1 up) |
+  | 30 s 4K30 (E3-like source) | 9.2, 118, 3 | 13.3-13.6, 90-91, 0, `light` |
+  Frame time at `light` here: the 4K frame's resize is ~32 ms per layer, the compositor 1 ms (uploading the 4K frame was the cost before). What
+  is left is software decode of every 4K frame (the CPU is full); a deeper cut (decoding only reference pictures at `light`) needs a `stream`
+  option on `MediaHandle` (`types.ts`): proposed as a follow-up. Memory: at `half`/`light` one small bitmap per layer per drawn frame (at most
+  480x270 here), closed right after the draw; nothing kept.
+
 ## Smooth scrubbing (scrub strip, M1 gap 4)
 Long-GOP phone footage seeks slowly (owner devices: seek p95 200-380 ms), and the stand-ins above are only as good as the thumbnails the timeline made (seconds apart). So a slow clip gets, **automatically and invisibly**, a **strip of small JPEG pictures at (almost) every frame**, built in the background; scrubbing shows the strip's picture of the asked-for frame at once, then the exact frame replaces it. Playback and export never read it. Code: `apps/web/src/preview/strip/` (`policy.ts`, `store.ts`, `builder.ts`, `reader.ts`, `manager.ts`, `setting.ts`).
 - **Detection (`policy.needsStrip`)**: never for clips under 60 frames or pictures <= 480 px on the long edge. Else: estimated random-seek p95 = 15 ms + 0.9 x longest GOP x (ms per megapixel for the device tier) x megapixels; the GOP comes from the demuxer's keyframe index (`MediaHandle.gop()`), the tier from the Worker's `hardwareConcurrency`, `deviceMemory` and user agent (`deviceTier`). The per-tier cost is fitted to the owner's `/diagnostics` numbers (0.7 ms/MP laptop -> 202 ms, 1.3 mid -> 376 ms, 4.4 low-end proxy -> 1254 ms, the last a calibrated estimate). Estimate > 120 ms (the scrub budget) = build. **Measured seeks outrank the estimate**: once 8 exact seeks of that clip were timed on this device, p95 > 120 ms builds and p95 <= 72 ms does not. Unit tests pin the rule to the owner's numbers.

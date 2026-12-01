@@ -10,6 +10,7 @@ import { limit, mixSegment, mixStretched, sampleAtTicks, sourceSamplesFor } from
 import type { RenderLayer, Renderer } from "./renderer";
 import { FrameCache, type Thumb } from "./scrubCache";
 import { AudibleLog, samplesToTicks } from "./drift";
+import { Ladder, RUNGS, shrinkTo, type LadderOptions, type RungSpec } from "./ladder";
 import { frameAtTicks, frameStartTicks, positionAt, prefetchFrames, shuttle, TICKS_PER_SECOND, type Anchor, type Rate } from "./timing";
 
 export interface Clock { now(): number }
@@ -60,6 +61,19 @@ export interface PlayerDeps {
   strip?(media: string, index: number): Promise<{ bitmap: ImageBitmap; width: number; height: number; index: number } | undefined>;
   /** An exact (uncached) seek of `media` took `ms`: the measured seek times the strip rule uses. */
   onSeek?(media: string, ms: number): void;
+  /**
+   * Quality ladder (`ladder.ts`): while playing, step to lighter pictures when frames drop and back up when it is clean again. Off when absent.
+   * Audio is never on the ladder.
+   */
+  ladder?: Partial<LadderOptions>;
+  /** The handle to PLAY `media` from at rung `spec` (e.g. the lighter copy's finished segments while it is being made); default `media(id)`. */
+  playMedia?(id: string, spec: RungSpec): MediaHandle | undefined;
+  /** The preview canvas's long edge in pixels (the ladder's picture scale is a fraction of it). */
+  canvasLong?(): number;
+  /** The picture of source frame `index` of `media` is on screen (playhead): background work (the lighter copy) goes on from there. */
+  onPicture?(media: string, index: number): void;
+  /** The ladder moved (for the indicator). */
+  onRung?(rung: number, spec: RungSpec): void;
 }
 
 export interface PlayerStats {
@@ -98,6 +112,18 @@ export interface PlayerStats {
   stripStandIns: number;
   /** Scrub draws whose exact frame was already in the cache (frame step, small scrub, after decode-ahead). */
   cacheHits: number;
+  /** Audio chunks scheduled after their start time had passed (a gap or a cut in the sound): must stay 0. Same count as `audioTrimmed`. */
+  audioUnderruns: number;
+  /** Frames not drawn so the audio could be prepared in time (video gives way to audio). Also counted in `dropped`. */
+  yieldedToAudio: number;
+  /** Layer draws while playing (stalls are a share of these). */
+  layerDraws: number;
+  /** Late layers shown with the scrub strip's small picture instead of holding the old one (ladder rung "light"). */
+  lightPictures: number;
+  /** Quality ladder: current rung (0 = full), its name, how often it stepped down / up. */
+  ladder: { rung: number; name: string; downs: number; ups: number; upAfter: number };
+  /** `[frame, rung]` at every ladder move. */
+  rungs: [number, number][];
 }
 
 const CHUNK_SECONDS = 0.2;
@@ -106,6 +132,14 @@ const AHEAD_SECONDS = 0.8;
 const START_LEAD = 0.06;
 /** Drift samples kept (about 9 minutes at 30 fps); older halves are dropped. */
 const DRIFT_KEEP = 16_384;
+/** Below this much sound scheduled ahead (seconds), the next video frame is skipped so the audio loop can run. */
+const AUDIO_LOW_SECONDS = 0.25;
+
+/** Source ticks where frame `index` of `media` starts (from its fps; only used for the drift sample of a strip picture). */
+function frameStartTicksOf(media: MediaHandle, index: number): number {
+  const fps = media.info.video?.fps;
+  return fps && fps.num > 0 ? Math.round((index * TICKS_PER_SECOND * fps.den) / fps.num) : 0;
+}
 
 interface Feed {
   clip: string;
@@ -120,7 +154,8 @@ interface Feed {
 }
 
 export class Player {
-  readonly stats: PlayerStats = { presented: 0, dropped: 0, stalls: 0, maxLateMs: 0, late: [], scrubMs: [], times: [], audioTrimmed: 0, drift: [], marks: [], firstUpdateMs: [], standIns: 0, thumbStandIns: 0, stripStandIns: 0, standInOff: [], cacheHits: 0 };
+  readonly stats: PlayerStats = { presented: 0, dropped: 0, stalls: 0, maxLateMs: 0, late: [], scrubMs: [], times: [], audioTrimmed: 0, drift: [], marks: [], firstUpdateMs: [], standIns: 0, thumbStandIns: 0, stripStandIns: 0, standInOff: [], cacheHits: 0,
+    audioUnderruns: 0, yieldedToAudio: 0, layerDraws: 0, lightPictures: 0, ladder: { rung: 0, name: "full", downs: 0, ups: 0, upAfter: 0 }, rungs: [] };
   private cache: FrameCache<DecodedFrame>;
   private warmToken = 0;
   private warmStreams = new Set<FrameStream>();
@@ -148,10 +183,47 @@ export class Player {
   private scrubbing = false;
   private disposed = false;
   private lastActive = 0;
+  private readonly ladder: Ladder | undefined;
+  /** Counters at the start of the current ladder window, and when it started (clock seconds). */
+  private win = { at: 0, presented: 0, dropped: 0, stalls: 0, layerDraws: 0 };
+  /** Bitmaps made for this draw (scaled pictures, light pictures): closed after the compositor took them. */
+  private temp: ImageBitmap[] = [];
 
   constructor(private d: PlayerDeps) {
     this.clock = d.fallbackClock;
     this.cache = new FrameCache<DecodedFrame>(d.prefetchBytes ?? 192 * 1024 * 1024, 12, (f) => (f.kind === "cpu" ? f.rgba.byteLength : f.width * f.height * 4));
+    if (d.ladder) {
+      this.ladder = new Ladder(d.ladder);
+      this.stats.ladder.upAfter = this.ladder.upAfter;
+    }
+  }
+
+  /** The rung pictures are played at now (full when the ladder is off). */
+  get rung(): RungSpec { return this.ladder?.spec ?? RUNGS[0]!; }
+
+  /** The handle a layer plays from at the current rung. */
+  private playing_(id: string): MediaHandle | undefined {
+    return this.d.playMedia?.(id, this.rung) ?? this.d.media(id);
+  }
+
+  /** Every half second of forward playback: one ladder window. */
+  private ladderTick(): void {
+    const l = this.ladder;
+    if (!l || this.rate !== 1) return;
+    const now = this.d.fallbackClock.now();
+    if (now - this.win.at < 0.5) return;
+    const s = this.stats;
+    const move = l.observe({ presented: s.presented - this.win.presented, dropped: s.dropped - this.win.dropped, stalls: s.stalls - this.win.stalls, layerDraws: s.layerDraws - this.win.layerDraws });
+    this.resetWindow(now);
+    if (move === "stay") return;
+    s.ladder = { rung: l.rung, name: l.spec.name, downs: l.downs, ups: l.ups, upAfter: l.upAfter };
+    s.rungs.push([this.frameNo, l.rung]);
+    this.d.onRung?.(l.rung, l.spec);
+  }
+
+  private resetWindow(now = this.d.fallbackClock.now()): void {
+    const s = this.stats;
+    this.win = { at: now, presented: s.presented, dropped: s.dropped, stalls: s.stalls, layerDraws: s.layerDraws };
   }
 
   /** A media item left the project: its cached frames go. */
@@ -235,16 +307,20 @@ export class Player {
     const startTicks = Math.min(this.d.endTicks, frameStartTicks(this.frameNo, this.d.rate));
     const lead = rate === 1 && this.d.audio ? START_LEAD : 0;
     const ticks = wasPlaying ? this.position() : startTicks;
+    // The first sound is mixed BEFORE the clock starts, so it can never be late (a late first chunk is a cut at the start of every play).
+    const firstChunk = rate === 1 && this.d.audio ? await this.mixChunk(ticks, 0).catch(() => undefined) : undefined;
+    if (gen !== this.audioToken || !this.playing) return;
     this.anchor = { ticks, at: this.clock.now() + lead, rate };
     this.anchored = true;
     this.presentedFrame = frameAtTicks(ticks, this.d.rate);
+    this.resetWindow();
     this.d.audio?.stop();
     if (rate === 1 && this.d.audio) {
       this.audioPos = ticks;
       this.audioWhen = this.anchor.at;
       this.audioSent = 0;
       this.audible.clear();
-      void this.audioLoop(gen);
+      void this.audioLoop(gen, firstChunk);
     }
     this.cancelRaf?.();
     this.cancelRaf = this.d.raf(this.tick);
@@ -291,7 +367,12 @@ export class Player {
     const pos = this.position();
     const end = this.anchor.rate > 0 ? pos >= this.d.endTicks : pos <= 0;
     const want = Math.min(this.endFrame, frameAtTicks(pos, this.d.rate));
-    if (want !== this.presentedFrame && !this.busy) void this.advance(want, pos);
+    this.ladderTick();
+    // Video gives way to audio: when the sound scheduled ahead is about to run out, this frame is not drawn (counted as dropped) so the audio
+    // loop gets the thread. Never the other way round.
+    const starving = this.anchor.rate === 1 && !!this.d.audio && this.audioWhen - this.clock.now() < AUDIO_LOW_SECONDS && this.audioWhen > this.anchor.at;
+    if (want !== this.presentedFrame && !this.busy && starving) { this.stats.yieldedToAudio++; }
+    else if (want !== this.presentedFrame && !this.busy) void this.advance(want, pos);
     if (end && !this.busy) {
       this.frameNo = want;
       this.pause();
@@ -341,7 +422,7 @@ export class Player {
     const desc = await this.d.evaluate(frameStartTicks(Math.min(this.endFrame - 1, from + ahead), this.d.rate), 0).catch(() => undefined);
     if (!desc || !this.playing) return;
     for (const l of desc.layers) {
-      const media = this.d.media(l.media);
+      const media = this.playing_(l.media);
       if (media?.info.video && !this.feeds.has(l.clip)) this.feed(l.clip, media, media.frameIndexAt(l.source_time));
     }
   }
@@ -354,9 +435,10 @@ export class Player {
     const layers: RenderLayer[] = [];
     const held: DecodedFrame[] = [];
     const reverse = this.rate < 0;
+    const spec = this.rung;
     try {
       for (const l of desc.layers) {
-        const media = this.d.media(l.media);
+        const media = reverse ? this.d.media(l.media) : this.playing_(l.media);
         if (!media?.info.video) continue;
         const idx = media.frameIndexAt(l.source_time);
         let frame: DecodedFrame | undefined;
@@ -366,26 +448,58 @@ export class Player {
         } else {
           const feed = this.feed(l.clip, media, idx);
           if (first) await this.prime(feed, idx);
+          if (f % 15 === 0) this.d.onPicture?.(l.media, idx);
+          const stalls = this.stats.stalls;
           frame = this.take(feed, idx);
+          if (this.playing) this.stats.layerDraws++;
+          // Rung "light": a late picture is replaced by the scrub strip's small picture of the right frame (when one is built), not held.
+          if (spec.light && this.playing && this.stats.stalls > stalls && this.d.strip) {
+            const pic = await this.d.strip(l.media, idx).catch(() => undefined);
+            if (pic) {
+              this.temp.push(pic.bitmap);
+              this.stats.lightPictures++;
+              if (layers.length === 0) this.pictureOffset = frameStartTicksOf(media, pic.index) - l.source_time;
+              layers.push(this.stripLayer(l, pic, media));
+              continue;
+            }
+          }
         }
         if (!frame) continue;
         if (layers.length === 0) this.pictureOffset = frame.ptsTicks - l.source_time; // source ticks: equal to timeline ticks at speed 1
-        layers.push(await this.layer(l, frame, media, layers.length));
+        layers.push(await this.layer(l, frame, media, layers.length, this.playing ? spec : undefined));
       }
       this.d.renderer.render(layers, this.d.size, desc.background);
     } finally {
       for (const h of held) h.release();
+      for (const b of this.temp.splice(0)) b.close();
     }
   }
 
-  private async layer(l: FrameDescription["layers"][number], frame: DecodedFrame, media: MediaHandle, slot: number): Promise<RenderLayer> {
-    const source = this.d.upload ? await this.d.upload(frame, slot) : frame.kind === "gpu" ? frame.frame : { rgba: frame.rgba };
+  private async layer(l: FrameDescription["layers"][number], frame: DecodedFrame, media: MediaHandle, slot: number, spec?: RungSpec): Promise<RenderLayer> {
     const v = media.info.video;
     const rotation = v?.rotation ?? 0;
     // A proxy frame is smaller than the original: the layer keeps the original's display size, so the picture lands exactly where the original would.
     const turned = rotation === 90 || rotation === 270;
-    const display = v && (v.width !== frame.width || v.height !== frame.height) ? { width: turned ? v.height : v.width, height: turned ? v.width : v.height } : undefined;
-    return layerOf(l, { source, width: frame.width, height: frame.height, rotation, display }, this.d.size);
+    const displayOf = (w: number, h: number) => (v && (v.width !== w || v.height !== h) ? { width: turned ? v.height : v.width, height: turned ? v.width : v.height } : undefined);
+    // Ladder rungs below "proxy": hand the compositor a smaller picture (the upload and the draw of a 4K frame are what a slow device cannot keep up with).
+    const gpuFrame = frame.kind === "gpu" ? frame.frame : undefined;
+    const small = spec && gpuFrame ? shrinkTo(spec, frame.width, frame.height, this.d.canvasLong?.() ?? 1920) : undefined;
+    if (small && gpuFrame) {
+      try {
+        const bmp = await createImageBitmap(gpuFrame, { resizeWidth: small.width, resizeHeight: small.height, resizeQuality: "low" });
+        this.temp.push(bmp);
+        return layerOf(l, { source: bmp, width: small.width, height: small.height, rotation, display: displayOf(small.width, small.height) }, this.d.size);
+      } catch { /* this browser cannot scale a VideoFrame: draw it as decoded */ }
+    }
+    const source = this.d.upload ? await this.d.upload(frame, slot) : frame.kind === "gpu" ? frame.frame : { rgba: frame.rgba };
+    return layerOf(l, { source, width: frame.width, height: frame.height, rotation, display: displayOf(frame.width, frame.height) }, this.d.size);
+  }
+
+  /** A scrub-strip picture as a layer (coded orientation, the clip's display rotation applies, display size kept). */
+  private stripLayer(l: FrameDescription["layers"][number], p: { bitmap: ImageBitmap; width: number; height: number }, media: MediaHandle): RenderLayer {
+    const v = media.info.video!;
+    const turned = v.rotation === 90 || v.rotation === 270;
+    return layerOf(l, { source: p.bitmap, width: p.width, height: p.height, rotation: v.rotation ?? 0, display: { width: turned ? v.height : v.width, height: turned ? v.width : v.height } }, this.d.size);
   }
 
   /** A filmstrip thumbnail as a layer: it is upright already (rotation 0) and small, so the layer's scale grows by display size / thumbnail size. */
@@ -435,6 +549,7 @@ export class Player {
         const idx = media.frameIndexAt(l.source_time);
         const exact = this.cache.get(l.media, idx);
         if (exact) pinned.push(exact);
+        this.d.onPicture?.(l.media, idx);
         wants.push({ l, media, idx, exact });
       }
       // The scrub strip's small picture of the exact frame index (a few ms) beats the nearest cached frame or thumbnail as the first picture.
@@ -571,7 +686,8 @@ export class Player {
 
   private feed(clip: string, media: MediaHandle, idx: number): Feed {
     let f = this.feeds.get(clip);
-    if (f && !f.closed) {
+    if (f && !f.closed && f.media !== media) this.dropFeed(f); // the ladder switched this clip's source (original <-> lighter copy)
+    else if (f && !f.closed) {
       // Jumped backwards, or the decoder fell far behind: restart at the wanted frame rather than decode through everything.
       const behind = f.current && idx < f.current.index;
       const far = f.queue.length === 0 && f.current && idx - f.current.index > Math.max(8, f.max * 2);
@@ -648,7 +764,19 @@ export class Player {
 
   // --- audio ------------------------------------------------------------------------------------------------------
 
-  private async audioLoop(gen: number): Promise<void> {
+  /** One chunk of mixed sound starting at timeline `startTicks` (the first `skip` samples left silent: they are cut). */
+  private async mixChunk(startTicks: number, skip: number): Promise<{ left: Float32Array; right: Float32Array }> {
+    const n = Math.round(CHUNK_SECONDS * (this.d.audio?.sampleRate ?? 48_000));
+    const desc = await this.d.evaluate(startTicks, n);
+    const left = new Float32Array(n);
+    const right = new Float32Array(n);
+    await Promise.all(desc.audio.map((seg) => this.mixOne(left, right, seg, skip)));
+    limit(left);
+    limit(right);
+    return { left, right };
+  }
+
+  private async audioLoop(gen: number, first?: { left: Float32Array; right: Float32Array }): Promise<void> {
     const a = this.d.audio;
     if (!a) return;
     const rate = this.d.audio?.sampleRate ?? 48_000;
@@ -659,17 +787,14 @@ export class Player {
         if (ahead > AHEAD_SECONDS) { await new Promise((r) => setTimeout(r, 40)); continue; }
         const startTicks = this.audioPos;
         if (startTicks >= this.d.endTicks) return;
-        const desc = await this.d.evaluate(startTicks, n);
-        const left = new Float32Array(n);
-        const right = new Float32Array(n);
         // The clock may have passed this chunk's start while it was prepared (slow decode): drop the late head instead of drifting.
+        const lateBefore = Math.max(0, a.clock.now() - this.audioWhen);
+        const { left, right } = first ?? (await this.mixChunk(startTicks, Math.min(n, Math.floor(lateBefore * rate))));
+        first = undefined;
+        if (gen !== this.audioToken || !this.playing) return;
         const late = Math.max(0, a.clock.now() - this.audioWhen);
         const skip = Math.min(n, Math.floor(late * rate));
-        if (skip > 0) this.stats.audioTrimmed++;
-        await Promise.all(desc.audio.map((seg) => this.mixOne(left, right, seg, skip)));
-        if (gen !== this.audioToken || !this.playing) return;
-        limit(left);
-        limit(right);
+        if (skip > 0) { this.stats.audioTrimmed++; this.stats.audioUnderruns++; }
         a.schedule(skip > 0 ? left.subarray(skip) : left, skip > 0 ? right.subarray(skip) : right, this.audioWhen + skip / rate);
         this.audible.add(this.audioWhen, startTicks);
         this.audioSent += n;

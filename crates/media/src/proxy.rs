@@ -223,6 +223,10 @@ pub struct ProxyJob {
     pub frames: u32,
     pub done: Vec<u32>,
     pub state: JobState,
+    /// The segment the playhead is in (set by the host): the build continues from there outward, so the part being edited is smooth first.
+    /// Not part of the resume rule; old manifests without it read as `None` (front to back).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<u32>,
 }
 
 /// Starting a job from what storage holds: `files` are the segments whose files exist, `listed` the manifest's `done`; `drop` are files to delete.
@@ -242,6 +246,7 @@ impl ProxyJob {
             frames: shape.frames,
             done: vec![],
             state: JobState::Idle,
+            focus: None,
         }
     }
 
@@ -284,9 +289,13 @@ impl ProxyJob {
         self.done.len() as u32 >= self.segments
     }
 
-    /// The first segment not finished yet (front to back), or `None` when complete.
+    /// The next segment to build, or `None` when complete: the first missing one at or after `focus` (the playhead's segment), else the first
+    /// missing one from the start (front to back when there is no focus).
     pub fn next_segment(&self) -> Option<u32> {
-        (0..self.segments).find(|s| !self.done.contains(s))
+        let from = self.focus.unwrap_or(0).min(self.segments);
+        (from..self.segments)
+            .chain(0..from)
+            .find(|s| !self.done.contains(s))
     }
 
     /// Source frames covered by finished segments.
@@ -650,6 +659,34 @@ mod tests {
             "a cancelled job can be queued again"
         );
         assert_eq!(j.done, vec![0, 2], "cancel keeps finished segments");
+    }
+
+    #[test]
+    fn focus_builds_from_the_playhead_outward_then_wraps() {
+        let mut j = ProxyJob::new(&shape_for(&input(3840, 2160, 720))); // 6 segments of 120 frames
+        j.focus = Some(3);
+        j.step(JobEvent::Queue).unwrap();
+        j.step(JobEvent::Begin).unwrap();
+        assert_eq!(j.state, JobState::Building { segment: 3 });
+        j.step(JobEvent::Done { segment: 3 }).unwrap();
+        assert_eq!(j.state, JobState::Building { segment: 4 });
+        j.step(JobEvent::Done { segment: 4 }).unwrap();
+        j.step(JobEvent::Done { segment: 5 }).unwrap();
+        // past the end: back to the start
+        assert_eq!(j.state, JobState::Building { segment: 0 });
+        // the playhead moved back: the next segment follows it
+        j.focus = Some(1);
+        j.step(JobEvent::Done { segment: 0 }).unwrap();
+        assert_eq!(j.state, JobState::Building { segment: 1 });
+        j.step(JobEvent::Done { segment: 1 }).unwrap();
+        j.step(JobEvent::Done { segment: 2 }).unwrap();
+        assert_eq!(j.state, JobState::Ready);
+        // a focus past the end is clamped; an old manifest without `focus` reads as front to back
+        let mut k = ProxyJob::new(&shape());
+        k.focus = Some(99);
+        assert_eq!(k.next_segment(), Some(0));
+        let old: ProxyJob = serde_json::from_str(r#"{"v":1,"segments":3,"segFrames":120,"frames":300,"done":[0],"state":{"kind":"idle"}}"#).unwrap();
+        assert_eq!((old.focus, old.next_segment()), (None, Some(1)));
     }
 
     #[test]

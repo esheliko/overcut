@@ -25,6 +25,7 @@ import { trimPreview } from "./timeline/trimPreview";
 import { useProjectStore, useStore } from "./store/projectStore";
 import type { Clip } from "@app/engine-client";
 import { ProxyHint } from "./preview/proxy/ProxyHint";
+import { QualityControls } from "./preview/QualityControls";
 
 const IDLE = { rate: { num: 30, den: 1 } as Rate, size: { width: 1920, height: 1080 }, endTicks: 60 * TICKS_PER_SECOND };
 
@@ -444,6 +445,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
         </div>
         <div className="player-extras">
           <ProxyHint />
+          <QualityControls playing={playing} />
           {prepShown && prep !== null && (
             <span className="prep-ring" role="status" data-testid="scrub-prep" title={t("scrub.preparing", { percent: prep })}>
               <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" pathLength="100" className="prep-track" /><circle cx="12" cy="12" r="9" pathLength="100" className="prep-arc" strokeDasharray={`${prep} 100`} /></svg>
