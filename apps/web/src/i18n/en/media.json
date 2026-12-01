@@ -79,5 +79,9 @@
   "media.proxy.unsupported": "This device cannot make a lighter copy.",
   "media.proxy.used": "Lighter copies for editing: {used}",
   "media.proxy.clear": "Clear lighter copies",
-  "media.proxy.cleared": "Lighter copies cleared."
+  "media.proxy.cleared": "Lighter copies cleared.",
+  "media.quality.lighter": "Lighter preview",
+  "media.quality.lighter.tip": "Playing lighter pictures so the sound and motion stay smooth on this device. Paused frames and export use full quality.",
+  "media.quality.full": "Full quality",
+  "media.quality.full.tip": "Show paused frames from the original file at full quality (slower to jump around). Playback is not affected."
 }

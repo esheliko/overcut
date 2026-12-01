@@ -12,3 +12,27 @@
   .proxy-hint-pc { display: inline; }
 }
 .stage:fullscreen .proxy-hint, .stage[data-fs="overlay"] .proxy-hint { display: none; }
+/* W1-5: on phone shapes the bar under the picture is one row and the timecode and loop button ride on the picture just above it (styles.css). The
+   ring (and the scrub-prep ring) get their own short row under the transport, and the two corner chips move up by that row, so nothing overlaps. */
+@container editor ((max-width: 719px) and (min-height: 501px)) or ((orientation: landscape) and (max-height: 500px) and (max-width: 1000px)) {
+  .player-bar:has(.proxy-hint, .prep-ring) { grid-template-areas: "ratio transport fs" "hint hint hint"; }
+  .player-bar .proxy-hint { grid-area: hint; justify-self: start; min-block-size: 28px; block-size: 28px; }
+  .player-bar .prep-ring { grid-area: hint; justify-self: end; block-size: 28px; }
+  .stage:has(.player-bar .proxy-hint, .player-bar .prep-ring) .tc { inset-block-end: 94px; }
+  .stage:has(.player-bar .proxy-hint, .player-bar .prep-ring) .loop-btn { inset-block-end: 90px; }
+}
+@container editor (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) {
+  .stage:has(.player-bar .proxy-hint, .player-bar .prep-ring) .tc { inset-block-end: 112px; }
+  .stage:has(.player-bar .proxy-hint, .player-bar .prep-ring) .loop-btn { inset-block-end: 110px; }
+}
+/* Quality ladder (QualityControls.tsx): a quiet chip while playing lighter pictures, and the "Full quality" switch for paused frames. */
+.quality-chip { display: inline-flex; align-items: center; min-block-size: 28px; padding: 0 8px; border-radius: 999px; color: var(--muted); background: var(--surface-3); font-size: var(--text-xs); white-space: nowrap; }
+.quality-full { font-size: var(--text-xs); }
+.quality-full[aria-checked="true"] { color: var(--accent); background: var(--accent-soft); }
+.stage:fullscreen .quality-chip, .stage[data-fs="overlay"] .quality-chip { display: none; }
+@container editor ((max-width: 719px) and (min-height: 501px)) or ((orientation: landscape) and (max-height: 500px) and (max-width: 1000px)) {
+  .player-bar:has(.quality-chip, .quality-full) { grid-template-areas: "ratio transport fs" "hint hint hint"; }
+  .player-bar .quality-chip, .player-bar .quality-full { grid-area: hint; justify-self: center; }
+  .stage:has(.player-bar .quality-chip, .player-bar .quality-full) .tc { inset-block-end: 94px; }
+  .stage:has(.player-bar .quality-chip, .player-bar .quality-full) .loop-btn { inset-block-end: 90px; }
+}

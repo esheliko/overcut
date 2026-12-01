@@ -3,7 +3,7 @@
  * The job logic (policy, shape, resume rule, state machine) is Rust (`app_media::proxy`), reached through `ProxyPlanner` on every platform.
  * `createProxyHandle` turns finished segments into a `MediaHandle` for the player; export never sees it (it opens the originals itself).
  */
-import { BufferTarget, CanvasSource, Mp4OutputFormat, Output, canEncodeVideo } from "mediabunny";
+import { BufferTarget, CanvasSource, EncodedPacket, EncodedVideoPacketSource, Mp4OutputFormat, Output, canEncodeVideo } from "mediabunny";
 import { MediaDecodeError } from "./decode/errors";
 import type { DecodedFrame, FrameStream, MediaHandle } from "./types";
 
@@ -76,6 +76,8 @@ export interface ProxyJob {
   frames: number;
   done: number[];
   state: ProxyJobState;
+  /** The segment the playhead is in: the build goes on from there (then wraps to the start). Absent = front to back. */
+  focus?: number;
 }
 
 export interface ProxyResumed {
@@ -315,5 +317,88 @@ export async function createProxySegmentWriter(canvas: OffscreenCanvas, shape: P
       return new Uint8Array(buf);
     },
     cancel: () => output.cancel(),
+  };
+}
+
+// ---- the fast path: the encoder scales the decoded frame itself (W1-1) ----------------------------------------------------------------------------
+
+export interface ProxyFrameWriter {
+  /** Encodes decoded frame `frame` (any size: the encoder scales it to the proxy size) as segment-local frame `k`. The caller keeps and releases `frame`. */
+  add(frame: VideoFrame, k: number): Promise<void>;
+  finish(): Promise<Uint8Array>;
+  cancel(): Promise<void>;
+}
+
+let scales: Promise<boolean> | undefined;
+/**
+ * True when this browser's H.264 encoder takes a frame larger than its configured size and scales it (Chromium does, in YUV, about 5x cheaper than
+ * drawing the frame onto a canvas first: docs/features/proxies.md "Build speed"). Checked once with a tiny frame; any error = false (canvas path).
+ */
+export function encoderScalesFrames(): Promise<boolean> {
+  return (scales ??= (async () => {
+    if (typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined") return false;
+    try {
+      let chunks = 0;
+      let failed = false;
+      const enc = new VideoEncoder({ output: () => { chunks++; }, error: () => { failed = true; } });
+      enc.configure({ codec: "avc1.42001f", width: 64, height: 64, bitrate: 200_000, framerate: 30 });
+      const data = new Uint8Array(128 * 128 * 3 / 2).fill(128);
+      const f = new VideoFrame(data, { format: "I420", codedWidth: 128, codedHeight: 128, timestamp: 0 });
+      enc.encode(f, { keyFrame: true });
+      f.close();
+      await enc.flush();
+      enc.close();
+      return !failed && chunks > 0;
+    } catch {
+      return false;
+    }
+  })());
+}
+
+/** H.264 profile/level string for the proxy size (Main, level from the macroblock count). */
+const avcCodec = (w: number, h: number, fps: number): string => {
+  const mbs = Math.ceil(w / 16) * Math.ceil(h / 16) * fps;
+  const level = mbs <= 108_000 ? "1f" : mbs <= 216_000 ? "20" : mbs <= 245_760 ? "28" : mbs <= 522_240 ? "32" : "33";
+  return `avc1.4d00${level}`;
+};
+
+/** One proxy segment from decoded frames: own `VideoEncoder` at the proxy size (the encoder scales), packets muxed into an independent MP4. */
+export async function createProxyFrameWriter(shape: ProxyShape): Promise<ProxyFrameWriter> {
+  const fps = shape.fpsNum / Math.max(1, shape.fpsDen);
+  const target = new BufferTarget();
+  const output = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target });
+  const source = new EncodedVideoPacketSource("avc");
+  output.addVideoTrack(source, { frameRate: fps });
+  await output.start();
+  let failure: Error | undefined;
+  let writing = Promise.resolve();
+  const enc = new VideoEncoder({
+    output: (chunk, meta) => { const p = EncodedPacket.fromEncodedChunk(chunk); writing = writing.then(() => source.add(p, meta)); },
+    error: (e) => { failure = e instanceof Error ? e : new Error(String(e)); },
+  });
+  enc.configure({ codec: avcCodec(shape.width, shape.height, fps), width: shape.width, height: shape.height, bitrate: shape.bitrate, framerate: fps, latencyMode: "quality", avc: { format: "avc" } });
+  const us = (k: number) => Math.round((k * 1e6) / fps);
+  return {
+    async add(frame, k) {
+      if (failure) throw failure;
+      const f = new VideoFrame(frame, { timestamp: us(k), duration: us(k + 1) - us(k) });
+      try { enc.encode(f, { keyFrame: k % shape.gop === 0 }); } finally { f.close(); }
+      while (enc.encodeQueueSize > 2 && !failure) await new Promise<void>((r) => enc.addEventListener("dequeue", () => r(), { once: true }));
+    },
+    async finish() {
+      await enc.flush();
+      if (failure) throw failure;
+      enc.close();
+      await writing;
+      source.close();
+      await output.finalize();
+      const buf = target.buffer;
+      if (!buf) throw new Error("proxy segment: no output");
+      return new Uint8Array(buf);
+    },
+    async cancel() {
+      try { if (enc.state !== "closed") enc.close(); } catch { /* closed */ }
+      await output.cancel().catch(() => undefined);
+    },
   };
 }

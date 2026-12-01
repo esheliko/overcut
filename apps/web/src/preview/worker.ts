@@ -43,6 +43,8 @@ const requestUpload = (key: string): Promise<unknown> => new Promise((res) => { 
 
 // --- how decoded frames reach the GPU: measured per device on the first real frame, cached by GPU + browser version (uploadPath.ts) ------------
 let upload: UploadChoice | undefined;
+/** Preview quality (`quality.ts`): paused frames from the original when `full`; the playback ladder on when `ladder`. */
+let quality = { full: false, ladder: true };
 let deciding: Promise<void> | undefined;
 /** The last measuring run was disturbed by playback: nothing was stored, measure again on the next idle frame. */
 let disturbed = false;
@@ -51,13 +53,17 @@ let uploadState = "none";
 const rgbaSlots: Uint8Array[] = [];
 const thumbs = new ThumbStore<ImageBitmap>();
 /** Background scrub strips for clips that seek slowly (`strip/`, docs/features/preview.md "Smooth scrubbing"). Waits while the player is busy. */
-const strips = new StripManager({ idle: () => player?.isIdle() ?? true, progress: (progress) => post({ type: "strip", progress }) });
+// It also waits while a lighter copy is being made (both decode the same heavy file: together they took 17 s for 30 s of 4K, the copy alone 11 s).
+const strips = new StripManager({ idle: () => (player?.isIdle() ?? true) && !proxies.busy(), progress: (progress) => post({ type: "strip", progress }) });
 /** Background proxies for heavy media (`proxy/`, docs/features/proxies.md): once complete, the player decodes from them; export never does. */
 const proxies = new ProxyManager({
   idle: () => player?.isIdle() ?? true,
   media: () => mediaApi,
   status: (status) => post({ type: "proxy", status }),
-  swapped: () => player?.reconfigure({}), // drops the decode feeds and redraws from the new source
+  swapped: (id) => {
+    if (proxies.handle(id)) strips.forget(id); // the complete copy supersedes the strip (ADR 0016 point 6): stop building it
+    player?.reconfigure({}); // drops the decode feeds and redraws from the new source
+  },
 });
 
 /**
@@ -230,11 +236,17 @@ function startPlayer(c: PreviewConfig): void {
     sequence: c.sequence,
     evaluate: async (ticks, n) => (ev && cfg?.sequence ? ev.evaluate(cfg.sequence, ticks, n) : idleDescription(ticks, n)),
     stretch: (planar, rate, num, den) => (ev?.stretch ? ev.stretch(planar, rate, num, den) : planar),
-    media: (id) => proxies.handle(id) ?? handles.get(id),
+    // Paused frames and stills: the complete lighter copy unless "Full quality" is on. Playback: the ladder's rung decides (`playMedia`).
+    media: (id) => (quality.full ? undefined : proxies.handle(id)) ?? handles.get(id),
+    playMedia: (id, spec) => proxies.handle(id) ?? (spec.proxy ? proxies.partial(id) : undefined) ?? handles.get(id),
+    canvasLong: () => Math.max(backing.width, backing.height),
+    ladder: quality.ladder ? {} : undefined,
+    onRung: (rung, spec) => post({ type: "rung", rung, name: spec.name }),
     upload: uploadSource,
     standIn: (id, seconds) => thumbs.nearest(id, seconds),
-    strip: (id, index) => (proxies.handle(id) ? Promise.resolve(undefined) : strips.picture(id, index)),
+    strip: (id, index) => (proxies.handle(id) && !quality.full ? Promise.resolve(undefined) : strips.picture(id, index)),
     onSeek: (id, ms) => strips.noteSeek(id, ms),
+    onPicture: (id, index) => proxies.focus(id, index),
     renderer: {
       render: (layers, seq, background) => {
         g.present(layers, seq, background);
@@ -510,6 +522,14 @@ async function handle(m: ToPreview): Promise<void> {
     case "proxy-config":
       proxies.configure(m.modes, m.capBytes);
       return;
+    case "quality":
+      if (m.full !== quality.full || m.ladder !== quality.ladder) {
+        const ladderChanged = m.ladder !== quality.ladder;
+        quality = { full: m.full, ladder: m.ladder };
+        if (ladderChanged && player && cfg) { player.dispose(); player = undefined; startPlayer(cfg); }
+        else player?.reconfigure({}); // redraw the paused frame from the other source
+      }
+      break;
     case "proxy-clear":
       void proxies.clear();
       return;

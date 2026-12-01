@@ -1,0 +1,137 @@
+/**
+ * The preview quality ladder (PV-02 / T1-02, docs/features/preview.md "Quality ladder"). While playing, the player reports every half second how
+ * many frames it presented, dropped (the clock moved on) and how often a layer's picture was late (stalls). When that goes bad, the preview steps
+ * DOWN one rung (lighter pictures); when it has been clean for a while it tries one rung UP again. Each failed try doubles the wait before the next
+ * one (hysteresis), so a device that cannot hold a rung does not flicker between two. Audio is never on the ladder: it is the clock and is never
+ * dropped; video pictures are what gives way (product rule: never drop audio, drop video frames first).
+ * Pure logic (no timers, no DOM): unit-tested in tests/unit/ladder.test.ts.
+ */
+
+export interface RungSpec {
+  /** Short name for stats and the indicator. */
+  name: "full" | "proxy" | "half" | "light";
+  /** Read pictures from the lighter copy's finished segments even while it is still being made. */
+  proxy: boolean;
+  /** Largest picture handed to the compositor, as a fraction of the preview canvas's long edge (1 = the decoded size, no scaling). */
+  scale: number;
+  /** When a layer's decoded picture is late, show the scrub strip's small picture of that frame instead of holding the old one. */
+  light: boolean;
+  /** Effect quality for this rung (the preview compositor has no costly effects yet; kept so effects follow the ladder when they come). */
+  effects: "full" | "draft";
+}
+
+export const RUNGS: readonly RungSpec[] = [
+  { name: "full", proxy: false, scale: 1, light: false, effects: "full" },
+  { name: "proxy", proxy: true, scale: 1, light: false, effects: "full" },
+  { name: "half", proxy: true, scale: 0.5, light: false, effects: "draft" },
+  { name: "light", proxy: true, scale: 0.25, light: true, effects: "draft" },
+];
+
+export const TOP = 0;
+export const BOTTOM = RUNGS.length - 1;
+
+/** One half-second of playback. */
+export interface LadderWindow {
+  presented: number;
+  dropped: number;
+  /** Layer draws whose next picture was not decoded in time. */
+  stalls: number;
+  /** Layer draws in the window (stalls are a share of these). */
+  layerDraws: number;
+}
+
+export interface LadderOptions {
+  /** A window is bad when more than this share of the frames due were dropped... */
+  dropDown: number;
+  /** ...or more than this share of the layer draws stalled. */
+  stallDown: number;
+  /** A window is clean when both shares are under these. */
+  dropUp: number;
+  stallUp: number;
+  /** Clean windows needed before the first try upwards; doubled after a try that failed, up to `maxUpAfter`. */
+  upAfter: number;
+  maxUpAfter: number;
+  /** A try upwards that is followed by a bad window within this many windows failed. */
+  probeWindows: number;
+  /** Windows with fewer frames due than this say nothing (start of playback, a pause). */
+  minFrames: number;
+}
+
+export const LADDER_DEFAULTS: LadderOptions = { dropDown: 0.15, stallDown: 0.25, dropUp: 0.03, stallUp: 0.05, upAfter: 4, maxUpAfter: 32, probeWindows: 2, minFrames: 6 };
+
+export type LadderMove = "down" | "up" | "stay";
+
+export class Ladder {
+  private r = TOP;
+  private clean = 0;
+  private wait: number;
+  /** Windows since the last try upwards (Infinity: none pending). */
+  private sinceUp = Infinity;
+  /** The first window after a change is skipped: the new source is still priming. */
+  private settle = false;
+  readonly opts: LadderOptions;
+  downs = 0;
+  ups = 0;
+
+  constructor(opts: Partial<LadderOptions> = {}, start = TOP) {
+    this.opts = { ...LADDER_DEFAULTS, ...opts };
+    this.wait = this.opts.upAfter;
+    this.r = clamp(start);
+  }
+
+  get rung(): number { return this.r; }
+  get spec(): RungSpec { return RUNGS[this.r]!; }
+  /** Clean windows currently needed before the next try upwards. */
+  get upAfter(): number { return this.wait; }
+
+  /** Feed one window; returns what the ladder did. */
+  observe(w: LadderWindow): LadderMove {
+    const due = w.presented + w.dropped;
+    if (due < this.opts.minFrames) return "stay";
+    if (this.settle) { this.settle = false; return "stay"; }
+    const drop = w.dropped / due;
+    const stall = w.layerDraws > 0 ? w.stalls / w.layerDraws : 0;
+    const bad = drop > this.opts.dropDown || stall > this.opts.stallDown;
+    const good = drop < this.opts.dropUp && stall < this.opts.stallUp;
+    if (this.sinceUp !== Infinity) this.sinceUp++;
+    if (bad) {
+      this.clean = 0;
+      // The last try upwards did not hold: wait twice as long before the next one.
+      if (this.sinceUp <= this.opts.probeWindows) this.wait = Math.min(this.opts.maxUpAfter, this.wait * 2);
+      this.sinceUp = Infinity;
+      if (this.r >= BOTTOM) return "stay";
+      this.r++;
+      this.downs++;
+      this.settle = true;
+      return "down";
+    }
+    if (!good) { this.clean = 0; return "stay"; }
+    this.clean++;
+    // A try that held for longer than the probe: the device is fine here, the wait starts over from the default.
+    if (this.sinceUp !== Infinity && this.sinceUp > this.opts.probeWindows) { this.sinceUp = Infinity; this.wait = this.opts.upAfter; }
+    if (this.r > TOP && this.clean >= this.wait) {
+      this.r--;
+      this.ups++;
+      this.clean = 0;
+      this.sinceUp = 0;
+      this.settle = true;
+      return "up";
+    }
+    return "stay";
+  }
+}
+
+const clamp = (r: number): number => Math.max(TOP, Math.min(BOTTOM, Math.round(r)));
+
+/**
+ * The size to hand a picture of `w` x `h` to the compositor at rung `spec`, given the canvas's long edge: `undefined` = as decoded (rung scale 1, or
+ * the picture is small enough already). Keeps the aspect, even sizes, never upscales.
+ */
+export function shrinkTo(spec: RungSpec, w: number, h: number, canvasLong: number): { width: number; height: number } | undefined {
+  if (spec.scale >= 1) return undefined;
+  const target = Math.max(160, Math.round(canvasLong * spec.scale));
+  const long = Math.max(w, h);
+  if (long <= target * 1.25) return undefined; // not worth a resample
+  const k = target / long;
+  return { width: Math.max(2, Math.round((w * k) / 2) * 2), height: Math.max(2, Math.round((h * k) / 2) * 2) };
+}

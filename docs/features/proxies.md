@@ -9,11 +9,19 @@ preview plays and scrubs from it; **export always reads the original**. While it
   frames. **Per item switch** on the media card, "Make a lighter copy for editing" (`role="switch"`): Off = never made and never used (files already
   made stay until cleared or evicted); On = made whatever the policy says. The choice is kept on this device only (`localStorage
   overcut.proxyModes`, by media id), never in the project file.
-- **Building** (preview Worker, `apps/web/src/preview/proxy/`): one item at a time, front to back. One sequential decode of the original
-  (`MediaHandle.stream`), each frame drawn scaled onto a reused `OffscreenCanvas` and encoded with the platform H.264 encoder (WebCodecs through
-  the container library already used by export) into an independent MP4 per 4 s segment. It **waits while the user plays or scrubs** (and 400 ms
+- **Building** (preview Worker, `apps/web/src/preview/proxy/`): one item at a time, **from the playhead outward** (the job's `focus` = the segment
+  the playhead is in, reported by the player as it draws; the next segment is the first missing one from there, then wrapping to the start), so
+  the part being edited becomes smooth first. **Fast path (W1-1)**: where the browser's H.264 encoder takes a frame larger than its configured
+  size and scales it itself (`encoderScalesFrames`, checked once with a tiny frame; Chromium does), each decoded frame goes straight to a
+  `VideoEncoder` at the proxy size (`createProxyFrameWriter`; packets muxed by the container library) and **two segments are built at once**,
+  each with its own decoder run from its keyframe and its own encoder. Otherwise (the canvas path) one segment at a time, each frame drawn
+  scaled onto an `OffscreenCanvas` and encoded from it. Each segment is an independent MP4 of 4 s. While a copy is being made the scrub strip
+  waits (both decode the same heavy file), and once the copy is complete the strip of that item is dropped (ADR 0016 point 6). It **waits while the user plays or scrubs** (and 400 ms
   after: `Player.isIdle`), the same idle rule as the scrub strip. No H.264 encoder = no proxy (never another codec): the item says "This device
   cannot make a lighter copy." when it was switched on.
+- **Partial use while building (T1-02)**: the quality ladder's rungs below "full" play from the segments finished so far
+  (`ProxyManager.partial`, the same `createProxyHandle` with `has` = the job's `done` list; the original fills the gaps), so playback over the
+  part already made is light at once.
 - **Use**: when every segment is finished, the Worker's `media(id)` hook returns a proxy-backed `MediaHandle` (`createProxyHandle` in
   `@app/engine-client`): pictures from the segment that holds the frame (same frame indices as the original), everything else (info, timing,
   rotation, audio, GOP) from the original. A segment that cannot be read (evicted) falls back to the original for that segment and the job is
@@ -92,8 +100,21 @@ Memory: the proxy reader keeps at most 3 segment decoders open (each a 720p deco
 per-frame allocation added to playback (`createProxyHandle` wraps each frame in one small object, as the native bridge does). Startup: nothing
 (the planner loads with the Worker's wasm module the first time a video is registered).
 
+## Build speed (W1-1; container: 4 shared vCPU, headless Chromium, software decode and encode: NOT a device)
+30 s 4K clip (3840x2160, 30 fps, GOP 60 with B-frames, 20 MB, made like the E3 source), proxy 1280x720, time from import to `ready`:
+| | Time | x realtime |
+|---|---|---|
+| Before (canvas draw per frame, one segment at a time, scrub strip decoding the same file at the same time) | 47.9 s | 0.63x |
+| Encoder scales the decoded frame (no canvas draw) | 19.3 s | 1.55x |
+| + two segments at once | 17.4 s | 1.73x |
+| + the scrub strip waits while the copy is made (after) | 11.1 s, 11.3 s | 2.7x |
+Where the time went before (per frame): 36 ms drawing the 4K frame onto the 720p canvas (YUV to RGB at 4K, then scale), 28 ms waiting for the
+decoder, 1.4 ms encoding; the encoder scaling an I420 4K frame and encoding it costs 6.6 ms. The owner's 3 min 4K clip (278 s in the container
+before) is therefore about 67 s here. **Device expectation**: phones and laptops decode and encode H.264 in hardware, which is the part that
+dominates here, so expect several times realtime on the Windows laptop and the S24 (unmeasured: the in-app E3 check does not make a copy).
+
 ## Not done
-- Desktop webview wiring of `native_proxy_segment` for files opened by path (the commands exist and share the Rust job logic; the Worker's
-  remote handles have no sequential decode to drive the web builder). Follow-up row proposed.
-- The adaptive quality ladder (PV-02 full, wave 2), a partial proxy in use before it is complete, playhead-outward build order, per-clip "used range
-  only", measured-seek input to the policy (the estimate decides today), an audio proxy (never planned: audio always comes from the original).
+- Desktop webview wiring of `native_proxy_segment` for files opened by path (D-01, the commands exist and share the Rust job logic; the
+  Worker's remote handles have no sequential decode to drive the web builder). Not done in M2.1 wave 3 (budget); follow-up row proposed.
+- Per-clip "used range only", measured-seek input to the policy (the estimate decides today), an audio proxy (never planned: audio always comes
+  from the original), a strip for an item whose copy later fails or is switched off (it is not rebuilt in that session).
