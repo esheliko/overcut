@@ -43,6 +43,23 @@ test("a 4K clip gets a lighter copy in the background that survives a reload, th
   await page.getByTestId("preview-input").setInputFiles(CLIP);
   await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 30_000 });
 
+  // Quality ladder (T1-02, docs/features/preview.md): played at once, before any lighter copy exists, the preview steps down to lighter pictures
+  // instead of dropping frames, and the sound never has a gap.
+  const ladder = await page.evaluate(async () => {
+    const h = (window as unknown as { __overcutPreview: { player: { toggle(): void }; stats(): Promise<{ presented: number; dropped: number; times: number[]; audioUnderruns: number; ladder: { rung: number; downs: number } }> } }).__overcutPreview;
+    const a = await h.stats();
+    h.player.toggle();
+    await new Promise((r) => setTimeout(r, 4000));
+    h.player.toggle();
+    const b = await h.stats();
+    const t = b.times.slice(a.times.length);
+    return { downs: b.ladder.downs, rung: b.ladder.rung, underruns: b.audioUnderruns - a.audioUnderruns, presented: b.presented - a.presented, dropped: b.dropped - a.dropped, fps: t.length > 1 ? (t.length - 1) / (t[t.length - 1]! - t[0]!) : 0 };
+  });
+  info.annotations.push({ type: "ladder", description: JSON.stringify(ladder) });
+  expect(ladder.downs).toBeGreaterThan(0);
+  expect(ladder.underruns).toBe(0);
+  expect(ladder.presented).toBeGreaterThan(20);
+
   // The job starts by itself (4K = the policy says yes) and says so, quietly: next to the transport and on the media item.
   await expect.poll(async () => (await status(page))?.items[0]?.reason, { timeout: 30_000 }).toBe("resolution");
   const hint = page.getByTestId("proxy-hint");

@@ -12,6 +12,7 @@ import { getNativeMedia } from "../media/sources";
 import { NativeMediaBridge, type NativeOp } from "./nativeMedia";
 import { onThumb } from "../media/thumbBus";
 import { UPLOAD_STORE } from "./uploadPath";
+import { loadFullQuality, publishRung, QUALITY_EVENT } from "./quality";
 import { SCRUB_PREP_EVENT, scrubPrepConfig } from "./strip/setting";
 import { PROXY_CLEAR_EVENT, PROXY_CONFIG_EVENT, currentProxyModes, proxyCapBytes, setProxyStatus } from "../media/proxy-state";
 
@@ -32,6 +33,8 @@ export interface HostHandlers {
   onError(message: string): void;
   /** Background scrub-strip progress 0..1, or null when nothing is being prepared. */
   onStrip?(progress: number | null): void;
+  /** The quality ladder moved (0 = full pictures). */
+  onRung?(rung: number, name: string): void;
 }
 
 /** The player as the UI sees it: synchronous reads of mirrored state, commands forwarded to the Worker. */
@@ -80,6 +83,9 @@ export class PreviewHost {
     window.addEventListener(PROXY_CONFIG_EVENT, this.proxyListener);
     window.addEventListener(PROXY_CLEAR_EVENT, this.clearListener);
     this.sendProxy();
+    this.sendQuality();
+    this.qualityListener = () => this.sendQuality();
+    window.addEventListener(QUALITY_EVENT, this.qualityListener);
     this.offThumb = onThumb((media, seconds, bmp) => {
       // A copy: the timeline keeps its own bitmap. Transferred, so the Worker owns it.
       void createImageBitmap(bmp).then((copy) => (this.disposed ? copy.close() : this.send({ type: "thumb", media, seconds, bitmap: copy }, [copy])), () => undefined);
@@ -89,6 +95,8 @@ export class PreviewHost {
   private stripListener: (() => void) | undefined;
   private sendStrip(): void { this.send({ type: "strip-config", ...scrubPrepConfig() }); }
   private proxyListener: (() => void) | undefined;
+  private qualityListener: (() => void) | undefined;
+  private sendQuality(): void { this.send({ type: "quality", full: loadFullQuality(), ladder: true }); }
   private clearListener: (() => void) | undefined;
   /** The per-item proxy switches and the cap shared with kept copies (computed here: the kept-copy numbers live on this thread). */
   private sendProxy(): void { void proxyCapBytes().then((capBytes) => this.send({ type: "proxy-config", modes: currentProxyModes(), capBytes })); }
@@ -130,6 +138,7 @@ export class PreviewHost {
     if (this.stripListener) window.removeEventListener(SCRUB_PREP_EVENT, this.stripListener);
     if (this.proxyListener) window.removeEventListener(PROXY_CONFIG_EVENT, this.proxyListener);
     if (this.clearListener) window.removeEventListener(PROXY_CLEAR_EVENT, this.clearListener);
+    if (this.qualityListener) window.removeEventListener(QUALITY_EVENT, this.qualityListener);
     setProxyStatus(null);
     this.stopClock();
     this.audio?.stop();
@@ -164,6 +173,7 @@ export class PreviewHost {
       case "error": this.h.onError(m.message); return;
       case "strip": this.h.onStrip?.(m.progress); return;
       case "proxy": setProxyStatus(m.status); return;
+      case "rung": publishRung(m.rung, m.name); this.h.onRung?.(m.rung, m.name); return;
       case "audio": this.audio?.schedule(m.left, m.right, m.when); return;
       case "audio-stop": this.audio?.stop(); return;
       case "request":

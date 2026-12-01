@@ -4,7 +4,7 @@
  * while the foreground is quiet, and hands the player a proxy-backed `MediaHandle` once a proxy is complete. Fail-soft everywhere: any failure
  * means the original keeps playing.
  */
-import { canEncodeProxy, createProxyHandle, openProxyPlanner, type MediaApi, type MediaHandle, type ProxyHandle, type ProxyJob, type ProxyMode, type ProxyPlan, type ProxyPlanner } from "@app/engine-client";
+import { canEncodeProxy, createProxyHandle, openProxyPlanner, type MediaApi, type MediaHandle, type ProxyHandle, type ProxyJob, type ProxyMode, type ProxyPlan, type ProxyPlanner, type ProxySegments } from "@app/engine-client";
 import { MediaCache, MemoryStore, OpfsStore, type BlobStore } from "../../media/cache";
 import { deviceTier, estimateSeekP95, type Tier } from "../strip/policy";
 import { buildProxy, manifestKey, segmentKey } from "./builder";
@@ -26,6 +26,10 @@ interface Entry {
   /** Frames encoded into the segment being built. */
   partial?: number;
   proxy?: ProxyHandle;
+  /** Reads the finished segments while the copy is still being made (the quality ladder plays from it; the original fills the gaps). */
+  live?: ProxyHandle;
+  /** Segment the playhead is in: the build continues from there (ADR 0016 follow-up, W1-1). */
+  focus?: number;
   /** "Clear proxies" ran: no rebuild in this session unless the user turns the item on. */
   cleared?: boolean;
 }
@@ -90,6 +94,29 @@ export class ProxyManager {
     return e && e.state === "ready" && e.mode !== "off" ? e.proxy : undefined;
   }
 
+  /**
+   * A handle over the segments finished so far while the copy is still being made (the original is read for the rest), or undefined when no
+   * segment is finished, the item is switched off, or the copy is complete (then `handle`).
+   */
+  partial(id: string): ProxyHandle | undefined {
+    const e = this.entries.get(id);
+    if (!e || e.mode === "off" || !e.plan || !e.job || e.job.done.length === 0) return undefined;
+    if (e.state === "ready") return e.proxy;
+    return (e.live ??= createProxyHandle(e.handle, this.segmentsOf(e)));
+  }
+
+  /** The playhead is at source frame `index` of `id`: the copy is built from that part outward (the part being edited becomes smooth first). */
+  focus(id: string, index: number): void {
+    const e = this.entries.get(id);
+    if (!e?.plan || !e.job || e.state === "ready") return;
+    const seg = Math.max(0, Math.floor(index / Math.max(1, e.plan.shape.segFrames)));
+    if (e.focus === seg) return;
+    e.focus = seg;
+  }
+
+  /** True while a copy is being built (other background decoding of heavy files waits). */
+  busy(): boolean { return this.running?.state === "building" || this.running?.state === "waiting"; }
+
   /** A media item is open. Resolves true when it has or will get a proxy (the scrub strip is then not needed). */
   async register(id: string, handle: MediaHandle, fp: string, size: number): Promise<boolean> {
     const e: Entry = { id, handle, fp, size, mode: this.modes[id] ?? "auto", state: "none" };
@@ -105,6 +132,7 @@ export class ProxyManager {
     this.queue = this.queue.filter((q) => q !== e);
     if (this.running === e) this.generation++;
     void e.proxy?.close();
+    void e.live?.close();
     this.post(true);
   }
 
@@ -138,7 +166,9 @@ export class ProxyManager {
     const had = [...this.entries.values()].filter((e) => e.proxy);
     for (const e of this.entries.values()) {
       void e.proxy?.close();
+      void e.live?.close();
       e.proxy = undefined;
+      e.live = undefined;
       e.job = undefined;
       e.state = "none";
       e.cleared = true;
@@ -165,7 +195,7 @@ export class ProxyManager {
   dispose(): void {
     this.generation++;
     this.queue = [];
-    for (const e of this.entries.values()) void e.proxy?.close();
+    for (const e of this.entries.values()) { void e.proxy?.close(); void e.live?.close(); }
     this.entries.clear();
     if (this.timer) clearTimeout(this.timer);
   }
@@ -213,9 +243,9 @@ export class ProxyManager {
     }
   }
 
-  private ready(e: Entry): void {
+  private segmentsOf(e: Entry): ProxySegments {
     const plan = e.plan!;
-    const segs = {
+    return {
       segFrames: plan.shape.segFrames,
       frames: plan.shape.frames,
       has: (s: number) => e.job?.done.includes(s) ?? false,
@@ -227,6 +257,12 @@ export class ProxyManager {
       },
       lost: (s: number) => void this.lost(e, s),
     };
+  }
+
+  private ready(e: Entry): void {
+    const segs = this.segmentsOf(e);
+    void e.live?.close();
+    e.live = undefined;
     e.state = "ready";
     void e.proxy?.close();
     e.proxy = createProxyHandle(e.handle, segs);
@@ -264,6 +300,7 @@ export class ProxyManager {
         handle: e.handle, plan: e.plan!, planner: await this.plannerOf(), cache: this.cache, job: e.job!,
         cancelled: () => gen !== this.generation || this.entries.get(e.id) !== e || e.mode === "off",
         idle: () => this.deps.idle(),
+        focus: () => e.focus,
         partial: (n) => { e.partial = n; this.post(); },
         onJob: (job) => {
           e.job = job;
