@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 
 /**
  * T1-06 (EX-03, W1-3): the export queue panel, desktop and phone. Three exports through the UI: the second and third are listed from the moment they
- * are queued; the first is paused (it stops at its next segment end and is listed as paused, the second starts), the second is cancelled (the
+ * are queued; the first is paused (it stops at the frame it is on and is listed as paused, the second starts), the second is cancelled (the
  * third starts), the third completes. Then the paused one is resumed from the panel: it continues from where it stopped (never from 0%) and
  * completes too.
  *
@@ -62,15 +62,27 @@ test("export queue: queued exports are listed at once; pause one, cancel one, th
   await expect(row("running")).toHaveCount(1);
   await expect(row("queued")).toHaveCount(2);
   await expect(row("queued").first().getByTestId("export-q-status")).toHaveText("Waiting (2nd in line)");
+  // W3-2: each row names the project and what it makes; its buttons say what they do (text, accessible name with the job, tooltip).
+  for (const n of await page.getByTestId("export-q-name").allTextContents()) expect(n).toMatch(/^Untitled · (MP4|WebM) 360p$/);
+  const pause = row("running").getByTestId("export-q-pause");
+  await expect(pause).toHaveText("Pause");
+  await expect(pause).toHaveAttribute("aria-label", /^Pause: Untitled · (MP4|WebM) 360p$/);
+  await expect(pause).toHaveAttribute("title", /stops within a second/);
+  await expect(row("queued").first().getByTestId("export-q-cancel")).toHaveText("Cancel");
+  // T2-06: the running row shows the frame it is on.
+  await expect(row("running").getByTestId("export-q-live")).toBeVisible({ timeout: 15_000 });
   for (const b of await page.locator(".ex-q-btn").all()) expect(Math.round((await b.boundingBox())!.height)).toBeGreaterThanOrEqual(44); // sub-pixel layout at a phone scale
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/queue-${phone ? "phone" : "desktop"}.png` });
 
-  // 2. Pause the first: it stops at its next segment end and is kept; the second starts.
+  // 2. Pause the first: it stops at the frame it is on (W3-2) and is kept; the second starts.
+  await expect(row("running").getByTestId("export-q-status")).toHaveText(/^([5-9]|[1-9]\d)% /, { timeout: 60_000 }); // partway, so the paused point is above 0%
   await row("running").getByTestId("export-q-pause").click();
   await expect(row("paused")).toHaveCount(1, { timeout: 60_000 });
   const pausedAt = Number((await row("paused").getByTestId("export-q-status").textContent())!.match(/(\d+)%/)![1]);
-  expect(pausedAt, "paused after at least one saved segment").toBeGreaterThan(0);
+  expect(pausedAt, "paused partway").toBeGreaterThan(0);
+  await expect(row("paused").getByTestId("export-q-resume")).toHaveText("Resume");
+  await expect(row("paused").getByTestId("export-q-remove")).toHaveText("Remove");
   await expect(row("running")).toHaveCount(1);
   await expect(row("queued")).toHaveCount(1);
 

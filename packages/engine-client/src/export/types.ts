@@ -30,6 +30,8 @@ export interface ExportSettings {
   creationTime?: number;
   /** How the composited frame reaches the encoder: from a GPU readback (default) or straight from the canvas. For measuring and tests; both give the same pixels. */
   capture?: "readback" | "canvas";
+  /** The picture while exporting (`ExportJob.onPicture`, T2-06); default on. `false` skips it (for measuring its cost). */
+  picture?: boolean;
   /**
    * The files behind the project's media, by media id (`File`s the user picked; cloned to the worker without copying their bytes).
    * Media without an entry here is looked up in the registered resolvers, then fails with `media_unavailable`.
@@ -187,9 +189,17 @@ export interface ExportJob {
    * serve the UI first (R-04, audit PHONE-8). Optional: backends without a worker loop ignore it.
    */
   yieldTo?(ms: number): void;
+  /**
+   * The picture while exporting (T2-06): about once a second, a small copy (`EXPORT_PICTURE_WIDTH` wide) of the frame being exported. The
+   * listener owns the bitmap (close it when replaced); with no listener it is closed at once. Optional: backends without one show no picture.
+   */
+  onPicture?(listener: (bitmap: ImageBitmap) => void): () => void;
   /** Resolves when the file is complete; rejects with `ExportError`. */
   readonly result: Promise<ExportResult>;
 }
+
+/** Width of the picture `ExportJob.onPicture` gives (height follows the output's shape). */
+export const EXPORT_PICTURE_WIDTH = 320;
 
 /** A stored export (ADR 0018) that a reload or a closed tab interrupted, or that finished but was not saved yet. */
 export interface ResumableExport {
@@ -232,6 +242,8 @@ export type ToWorker =
 
 export type FromWorker =
   | { type: "progress"; jobId: string; progress: ExportProgress }
+  /** The frame being exported, small (T2-06), about once a second; transferred. */
+  | { type: "picture"; jobId: string; bitmap: ImageBitmap }
   | { type: "done"; jobId: string; mime: string; path: string; fileName: string; fileBytes: number; stats: ExportStats; warnings: string[] }
   /** The step the worker is on now (`ExportFailureDetail.stage`): the host keeps the last one to say where a crash happened. */
   | { type: "stage"; jobId: string; stage: string; video?: string; audio?: string }

@@ -1,7 +1,7 @@
 /** Export dialog logic with no React and no DOM: presets, sizes, bitrates, the size estimate, formatting, the remembered choice, and error mapping.
  *  Unit-tested in tests/unit/export-dialog.test.ts. Rules: docs/features/export-dialog.md. */
 import { ExportError, type DesktopCodecs, type ExportErrorCode, type ExportFormatId, type ExportFormatOption, type ExportFailureDetail, type ExportFormats, type ExportSettings } from "@app/engine-client";
-import { estimateImageBytes, imageWarnings, type ImageFormatId, type ImageFormatOption } from "@app/engine-client";
+import { estimateImageBytes, imageWarnings, type ImageFormatId, type ImageFormatOption, type ImageSample } from "@app/engine-client";
 
 export type PresetId = "original" | "youtube" | "vertical" | "x" | "facebook" | "whatsapp" | "discord" | "small";
 export type QualityId = "high" | "medium" | "low";
@@ -18,6 +18,8 @@ export interface Source {
   seconds: number;
   /** The project's name, for the saved file's name (empty: the dated default). */
   name?: string;
+  /** The sequence's in/out range in seconds, when one is set (W3-5: picture exports default to it). */
+  range?: { start: number; end: number };
 }
 
 /** What the person chose, whether from a preset chip or the Advanced section. `null` size/fps/format = "same as the project" / "best this device can do". */
@@ -398,8 +400,8 @@ export interface ImageChoice {
   width: number;
   /** Output frame rate (animations and sequences). */
   fps: number;
-  /** Seconds from the playhead, or the whole edit. */
-  span: number | "all";
+  /** Seconds from the playhead, the in/out range (`Source.range`), or the whole edit. */
+  span: number | "all" | "range";
 }
 
 const IMAGE_KEY = "overcut.export.image";
@@ -417,11 +419,14 @@ export function imageFpsSteps(src: Pick<Source, "fps">, format: ImageFormatId): 
   return steps.length ? steps : [Math.max(1, Math.floor(max))];
 }
 
-export function imageSpans(src: Pick<Source, "seconds">): (number | "all")[] {
-  return [...SPANS.filter((s) => s < src.seconds), "all"];
+export function imageSpans(src: Pick<Source, "seconds" | "range">): ImageChoice["span"][] {
+  return [...(src.range ? (["range"] as const) : []), ...SPANS.filter((s) => s < src.seconds), "all"];
 }
 
-/** Defaults per format: a small, smooth-enough GIF; WebP / APNG a bit larger; stills and sequences at full size. Keeps the range of `prev`. */
+/**
+ * Defaults per format: a small, smooth-enough GIF; WebP / APNG a bit larger; stills and sequences at full size. Keeps the range of `prev`;
+ * otherwise the in/out range when one is set, else 5 s from the playhead (the whole edit when it is not longer than that) (W3-5).
+ */
 export function imageDefaults(format: ImageFormatId, src: Source, prev?: ImageChoice): ImageChoice {
   const widths = imageWidthSteps(src);
   const near = (w: number) => widths.reduce((a, b) => (Math.abs(b - w) < Math.abs(a - w) ? b : a));
@@ -429,31 +434,35 @@ export function imageDefaults(format: ImageFormatId, src: Source, prev?: ImageCh
   const fpsList = imageFpsSteps(src, format);
   const want = format === "gif" ? 15 : format.startsWith("seq") ? src.fps : 30;
   const fps = fpsList.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a));
-  const span = prev?.span ?? (src.seconds <= 10 ? "all" : 5);
+  const keep = prev && imageSpans(src).includes(prev.span) ? prev.span : undefined;
+  const span = keep ?? (src.range ? "range" : src.seconds <= 5 ? "all" : 5);
   return { format, width, fps, span };
 }
 
 /** The output frames `[start, end)` at `fps` and what they cost. `playhead` is in project frames. */
-export function imageEstimate(c: ImageChoice, opt: ImageFormatOption, src: Source, playhead: number) {
+export function imageEstimate(c: ImageChoice, opt: ImageFormatOption, src: Source, playhead: number, sample?: ImageSample | null) {
   const heightOf = (w: number) => even((w * src.height) / src.width);
   const height = heightOf(c.width);
   const atSeconds = Math.max(0, playhead / src.fps);
   if (opt.group === "still") {
     const startSeconds = Math.min(atSeconds, Math.max(0, src.seconds - 1 / src.fps));
-    const bytes = estimateImageBytes(opt.id, c.width, height, 1);
+    const bytes = estimateImageBytes(opt.id, c.width, height, 1, sample);
     return { startSeconds, seconds: 0, frames: 1, bytes, height, heightOf, warnings: [] as ("big" | "long")[] };
   }
   const total = Math.max(1, Math.ceil(src.seconds * c.fps - 1e-6));
   let start = 0;
   let end = total;
-  if (c.span !== "all") {
+  if (c.span === "range" && src.range) {
+    start = Math.min(total - 1, Math.max(0, Math.floor(src.range.start * c.fps + 1e-6)));
+    end = Math.max(start + 1, Math.min(total, Math.ceil(src.range.end * c.fps - 1e-6)));
+  } else if (typeof c.span === "number") {
     const n = Math.max(1, Math.round(c.span * c.fps));
     start = Math.floor(atSeconds * c.fps + 1e-6);
     if (start + n > total) start = Math.max(0, total - n); // near the end: the last `span` seconds instead of a stub
     end = Math.min(total, start + n);
   }
   const frames = end - start;
-  const bytes = estimateImageBytes(opt.id, c.width, height, frames);
+  const bytes = estimateImageBytes(opt.id, c.width, height, frames, sample);
   return { startSeconds: start / c.fps, seconds: frames / c.fps, frames, start, end, bytes, height, heightOf, warnings: imageWarnings(opt.id, bytes, frames / c.fps) };
 }
 
@@ -476,7 +485,8 @@ export function loadImageChoice(src: Source): ImageChoice | null {
       format: v.format as ImageFormatId,
       width: imageWidthSteps(src).includes(v.width) ? v.width : base.width,
       fps: imageFpsSteps(src, v.format as ImageFormatId).includes(v.fps) ? v.fps : base.fps,
-      span: v.span === "all" || (typeof v.span === "number" && imageSpans(src).includes(v.span)) ? v.span : base.span,
+      span: base.span, // the length follows this project (its range, else 5 s), not the last export
+
     };
   } catch {
     return null;
@@ -485,4 +495,19 @@ export function loadImageChoice(src: Source): ImageChoice | null {
 
 export function saveImageChoice(c: ImageChoice): void {
   try { localStorage.setItem(IMAGE_KEY, JSON.stringify(c)); } catch { /* private mode: not remembered */ }
+}
+
+/**
+ * The queue row's name for a job (W3-2): the project and what it makes, e.g. "Holiday · MP4 1080p", "Holiday · GIF 270p", "Holiday · PNG still
+ * 1080p", so two similar jobs can be told apart. Stored with the job, so it survives a reload.
+ */
+export function jobLabel(settings: Pick<ExportSettings, "container" | "width" | "height" | "image">, name: string): string {
+  const p = settings.width && settings.height ? ` ${Math.min(settings.width, settings.height)}p` : "";
+  const im = settings.image;
+  const what = im
+    ? im.kind === "still" || im.kind === "sequence"
+      ? `${(im.format ?? "png").toUpperCase()} ${im.kind === "still" ? "still" : "sequence"}`
+      : im.kind === "apng" ? "APNG" : im.kind === "webp" ? "WebP" : "GIF"
+    : settings.container === "webm" ? "WebM" : "MP4";
+  return `${name} · ${what.replace("WEBP", "WebP")}${p}`;
 }

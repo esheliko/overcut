@@ -60,14 +60,14 @@
 .ex-queue { display: grid; gap: 6px; margin-block-end: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
 .ex-queue-title { margin: 0; font-size: 0.95em; }
 .ex-q-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.ex-q-row { display: flex; align-items: center; gap: 8px; min-block-size: 44px; }
-.ex-q-text { flex: 1; min-inline-size: 0; display: grid; gap: 2px; }
+.ex-q-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-block-size: 44px; }
+.ex-q-text { flex: 1 1 200px; min-inline-size: 0; display: grid; gap: 2px; }
 .ex-q-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ex-q-status { font-size: var(--text-sm); color: var(--muted); }
 .ex-q-bar { display: block; block-size: 4px; border-radius: 2px; background: rgba(127, 127, 127, 0.25); overflow: hidden; }
 .ex-q-bar > span { display: block; block-size: 100%; background: var(--accent); }
-.ex-q-actions { display: flex; flex-shrink: 0; }
-.ex-q-btn { min-inline-size: 44px; min-block-size: 44px; }
+.ex-q-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-inline-start: auto; }
+.ex-q-btn { display: inline-flex; align-items: center; gap: 6px; min-inline-size: 44px; min-block-size: 44px; padding-inline: 12px; font-size: var(--text-sm); }
 .ex-q-notify { display: flex; align-items: flex-start; gap: 8px; min-block-size: 44px; cursor: pointer; }
 .ex-q-notify input { inline-size: 20px; block-size: 20px; margin-block-start: 2px; flex-shrink: 0; }
 .ex-q-hint { display: block; }
@@ -83,3 +83,19 @@
 .ex-image-warn { border-inline-start: 3px solid var(--warn, #c77700); padding-inline-start: var(--space-2); }
 .ex-image-fields label { display: flex; flex-direction: column; gap: 4px; min-inline-size: 0; color: var(--muted); font-size: var(--text-sm); }
 .ex-image-fields select { min-block-size: 44px; inline-size: 100%; }
+
+/* W3-5: the GIF & pictures setup: the picture and its size on top (as the video setup), then rows of chips instead of native selects. */
+.ex-image-fields { display: flex; flex-direction: column; gap: var(--space-3); }
+.ex-chips-field { display: flex; flex-direction: column; gap: 6px; min-inline-size: 0; }
+.ex-chips-label { color: var(--muted); font-size: var(--text-sm); }
+.ex-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ex-chip { min-block-size: 44px; min-inline-size: 44px; padding-inline: 14px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--fg); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ex-chip[aria-checked="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--fg); font-weight: 650; box-shadow: inset 0 0 0 1px var(--accent); }
+.ex-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 420px) { .ex-chip { padding-inline: 10px; } }
+.ex-image-hero .ex-frame { max-block-size: 160px; }
+
+/* T2-06: the frame being exported, over the still taken when the dialog opened; a lighter veil once it is live. */
+.ex-live { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; background: var(--stage); }
+.ex-frame:has(.ex-live) .ex-live-dim { background: color-mix(in srgb, var(--bg) 15%, transparent); }
+.ex-q-thumb { flex: 0 0 auto; inline-size: 64px; block-size: 36px; object-fit: contain; border-radius: 4px; background: var(--stage); }

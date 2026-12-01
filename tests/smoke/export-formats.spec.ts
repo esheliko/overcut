@@ -185,6 +185,14 @@ async function shoot(page: Page, phone: boolean, name: string) {
   await page.getByTestId("export-dialog").screenshot({ path: join(SHOTS, `${name}-${phone ? "phone" : "desktop"}.png`) });
 }
 
+/** Picks a picture format with the chips (W3-5): the kind first, then the format within it. */
+async function pickImage(page: Page, id: string) {
+  const kind = id.startsWith("still-") ? "still" : id.startsWith("seq-") ? "sequence" : "animated";
+  await page.getByTestId(`export-image-type-${kind}`).click();
+  await page.getByTestId(`export-image-format-${id}`).click();
+  await expect(page.getByTestId("export-image-format")).toHaveAttribute("data-value", id);
+}
+
 test("the dialog exports a 2 s edit as GIF, WebP, APNG and a still frame through the queue", async ({ page }, info) => {
   test.setTimeout(300_000);
   const phone = info.project.name === "phone";
@@ -198,9 +206,13 @@ test("the dialog exports a 2 s edit as GIF, WebP, APNG and a still frame through
   await page.getByTestId("export-kind-image").click();
   await expect(page.getByTestId("export-kind-image")).toHaveAttribute("aria-checked", "true");
   for (const b of await page.getByTestId("export-kind").getByRole("radio").all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  const fmt = page.getByTestId("export-image-format");
-  await expect(fmt).toBeVisible();
-  expect(await fmt.locator("option").allTextContents()).toEqual(expect.arrayContaining(["GIF", "Animated WebP", "Animated PNG (APNG)", "PNG still", "JPEG still", "PNG sequence"]));
+  // W3-5: chips, not native selects: every kind and format is a visible, 44 px choice.
+  await expect(page.getByTestId("export-image").locator("select")).toHaveCount(0);
+  await expect(page.getByTestId("export-image-type").getByRole("radio")).toHaveText(["Animated", "Still frame", "Sequence (ZIP)"]);
+  await expect(page.getByTestId("export-image-format").getByRole("radio")).toHaveText(["GIF", "WebP", "APNG"]);
+  for (const b of await page.getByTestId("export-image").getByRole("radio").all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await pickImage(page, "seq-png");
+  await expect(page.getByTestId("export-image-format").getByRole("radio")).toHaveText(["PNG", "JPEG"]);
   expect(await noOverflow(page)).toBeLessThanOrEqual(0);
   await shoot(page, phone, "format-picker");
 
@@ -210,13 +222,13 @@ test("the dialog exports a 2 s edit as GIF, WebP, APNG and a still frame through
       await page.getByTestId("export-again").click(); // back to the settings from the done view
       await expect(page.getByTestId("export-image-format")).toBeVisible();
     }
-    await page.getByTestId("export-image-format").selectOption(id);
+    await pickImage(page, id);
     await expect(page.getByTestId("export-image-estimate")).toContainText(/About .* (KB|MB|bytes)/);
     let frames = 1;
     let fps = 30;
     if (id !== "still-png") {
-      await page.getByTestId("export-image-range").selectOption("all");
-      fps = Number(await page.getByTestId("export-image-fps").inputValue());
+      await page.getByTestId("export-image-range-all").click();
+      fps = Number(await page.getByTestId("export-image-fps").getAttribute("data-value"));
       await expect(page.getByTestId("export-image-what")).toContainText(`0:00 to 0:02 · ${2 * fps} frames`);
       frames = 2 * fps;
     }
@@ -241,29 +253,29 @@ test("a long GIF warns before export, with its size, and the picker fits the scr
   await ready(page, 40, 1920, 1080);
   await page.getByTestId("export-open").click();
   await page.getByTestId("export-kind-image").click();
-  await page.getByTestId("export-image-format").selectOption("gif");
-  await page.getByTestId("export-image-range").selectOption("2");
+  await pickImage(page, "gif");
+  await page.getByTestId("export-image-range-2").click();
   await expect(page.getByTestId("export-image-warning")).toHaveCount(0);
   await expect(page.getByTestId("export-go")).toHaveText("Export");
-  await page.getByTestId("export-image-range").selectOption("all");
-  await page.getByTestId("export-image-size").selectOption("1920");
-  await expect(page.getByTestId("export-image-warning")).toHaveCount(2); // big and long
-  await expect(page.getByTestId("export-image-warning").first()).toContainText(/Big file\. This will be about .* MB/);
+  await page.getByTestId("export-image-range-all").click();
+  await page.getByTestId("export-image-size-1920").click();
+  // Long, always (40 s); big depends on the measured sample of this picture (W3-4), so it is not asserted here (unit-tested).
+  await expect(page.getByTestId("export-image-warning").filter({ hasText: /^Long animation\./ })).toHaveCount(1);
   await expect(page.getByTestId("export-go")).toHaveText("Export anyway");
   expect(await noOverflow(page)).toBeLessThanOrEqual(0);
-  await page.getByTestId("export-image-warning").first().scrollIntoViewIfNeeded();
+  await page.getByTestId("export-image-warning").last().scrollIntoViewIfNeeded();
   await shoot(page, phone, "size-warning");
 
   // Picture exports share the video queue (#286): a long PNG sequence runs, a 2 s GIF queued behind it is in the panel, and runs once the
   // sequence is cancelled.
-  await page.getByTestId("export-image-format").selectOption("seq-png");
+  await pickImage(page, "seq-png");
   await page.getByTestId("export-go").click();
   const dialog = page.getByTestId("export-dialog");
   await expect(dialog).toHaveAttribute("data-phase", "running", { timeout: 30_000 });
   await page.getByTestId("export-another").click();
-  await page.getByTestId("export-image-format").selectOption("gif");
-  await page.getByTestId("export-image-range").selectOption("2");
-  await page.getByTestId("export-image-size").selectOption("320");
+  await pickImage(page, "gif");
+  await page.getByTestId("export-image-range-2").click();
+  await page.getByTestId("export-image-size-320").click();
   await page.getByTestId("export-go").click();
   await expect(page.getByTestId("export-toast")).toHaveText("Added to the export queue (2nd)");
   await page.getByTestId("export-chip").click();
@@ -271,4 +283,24 @@ test("a long GIF warns before export, with its size, and the picker fits the scr
   await page.getByTestId("export-cancel").click();
   await expect(dialog).toHaveAttribute("data-phase", "done", { timeout: 60_000 });
   await expect(dialog.locator("dd").filter({ hasText: /^GIF$/ })).toHaveCount(1);
+});
+
+test("W3-5: with an in/out range set, picture exports default to it (else 5 s from the playhead)", async ({ page }) => {
+  await ready(page, 12);
+  await page.getByTestId("export-open").click();
+  await page.getByTestId("export-kind-image").click();
+  await pickImage(page, "gif");
+  await expect(page.getByTestId("export-image-range")).toHaveAttribute("data-value", "5");
+  await expect(page.getByTestId("export-image-range-range")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.evaluate(async (TICKS) => {
+    const w = window as unknown as Hooks;
+    const p = (await w.__overcut.engine.editing.project()) as { sequences: { id: string }[] };
+    await w.__overcutStore.apply([{ op: "set_range", sequence: p.sequences[0]!.id, range: { start: 3 * TICKS, end: 7 * TICKS } }]);
+  }, TICKS);
+  await page.getByTestId("export-open").click();
+  await page.getByTestId("export-kind-image").click();
+  await expect(page.getByTestId("export-image-range")).toHaveAttribute("data-value", "range");
+  await expect(page.getByTestId("export-image-range-range")).toHaveText("In/out 0:03–0:07");
+  await expect(page.getByTestId("export-image-what")).toContainText("0:03 to 0:07 · 60 frames"); // 4 s at the GIF's 15 fps
 });

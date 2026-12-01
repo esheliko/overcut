@@ -83,6 +83,8 @@ export interface ExportJobRecord {
   segmentFrames: number;
   /** Frames whose encoded chunks are all in the video log, up to `videoBytes`: where a resume starts. Always a segment boundary. */
   safeFrames: number;
+  /** Set when a pause ended a segment early (W3-2): that frame is a valid resume point although it is not a multiple of `segmentFrames`. */
+  pausedAt?: number;
   videoBytes: number;
   /** The codec strings of the encoders that wrote the log (a resume must use the same ones). */
   codecs: string;
@@ -146,7 +148,7 @@ export function resumeProblem(rec: ExportJobRecord, project: Project, plan: Expo
   if (rec.projectHash !== hashText(JSON.stringify(project))) return "the project snapshot changed";
   if (rec.totalFrames !== plan.totalFrames || rec.segmentFrames !== segmentFramesOf(plan)) return "the export length changed";
   if (rec.codecs !== codecs) return `the encoder changed (${rec.codecs} -> ${codecs})`;
-  if (rec.safeFrames % rec.segmentFrames !== 0 && rec.safeFrames !== rec.totalFrames) return "the saved point is not a segment boundary";
+  if (rec.safeFrames > rec.totalFrames || (rec.safeFrames % rec.segmentFrames !== 0 && rec.safeFrames !== rec.totalFrames && rec.safeFrames !== rec.pausedAt)) return "the saved point is not a segment boundary";
   for (const [id, fp] of Object.entries(rec.sources)) {
     const b = sources?.[id];
     if (!b) return `a clip's file is missing (${fp.name})`;

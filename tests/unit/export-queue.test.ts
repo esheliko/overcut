@@ -7,7 +7,8 @@ import { createExportQueue } from "../../packages/engine-client/src/export/queue
 import { newRecord, resumeProblem, sampleSources, segmentFramesOf } from "../../packages/engine-client/src/export/resume";
 import { ExportError, type ExportJob, type ExportProgress, type ExportResult } from "../../packages/engine-client/src/export/types";
 import type { Project } from "../../packages/engine-client/src/model.generated";
-import { newEta, stepEta } from "../../apps/web/src/export/model";
+import { jobLabel, newEta, stepEta } from "../../apps/web/src/export/model";
+import { PICTURE_EVERY_MS } from "../../packages/engine-client/src/export/pipeline";
 
 const T = Number(TICKS_PER_SECOND);
 const project = (seconds = 10): Project => ({
@@ -67,14 +68,19 @@ test("W1-2: a resumed export reports progress from the saved point at once, and 
   assert.equal(r.encodedFrames, 180);
 });
 
-test("T1-06: pause stops at the next segment end (nothing of a finished segment is lost) and the job resumes from there", async () => {
+test("W3-2: pause ends the segment at the frame being encoded (not the next 4 s boundary) and the job resumes exactly from there", async () => {
   const a = fakeEnv(10, 0, { pauseAfter: 130 });
   await assert.rejects(runExport(a.env, new AbortController().signal, () => undefined), (e: unknown) => e instanceof ExportError && e.code === "paused");
-  assert.deepEqual(a.segs, [120, 240], "asked during the second segment: it finishes that segment, then stops");
-  assert.equal(a.encoded.length, 240);
-  const b = fakeEnv(10, 240);
+  assert.deepEqual(a.segs, [120, 130], "asked during the second segment: it ends that segment early and stops");
+  assert.equal(a.encoded.length, 130);
+  const keys: number[] = [];
+  const b = fakeEnv(10, 130);
+  const enc = b.env.video.encode;
+  b.env.video.encode = (f, key) => { if (key) keys.push(f.i); enc(f, key); };
   await runExport(b.env, new AbortController().signal, () => undefined);
-  assert.equal(b.encoded.length, 60);
+  assert.deepEqual(b.encoded, Array.from({ length: 170 }, (_, k) => 130 + k), "every remaining frame once, in order");
+  assert.deepEqual(b.segs, [240, 300], "back on the regular boundaries after the early one");
+  assert.equal(keys[0], 130, "the resumed segment starts with a keyframe");
 });
 
 /** A job the test drives by hand: resolve, fail, or answer a pause the way the host does (the result rejects with `paused`). */
@@ -157,4 +163,30 @@ test("W1-4 ETA: a slow start (decoder warm-up) does not inflate the first estima
   assert.ok(first !== null);
   const truth = (360 - (at < 1500 ? at * 1.2 / 1000 : 1.8 + ((at - 1500) * 6) / 1000)) / 6;
   assert.ok(first <= truth * 1.35, `first estimate ${first} s, truth about ${truth.toFixed(0)} s`);
+});
+
+test("T2-06: the picture while exporting is taken about once a second, from the open frame, before it is encoded; a failing one is ignored", async () => {
+  const { env, encoded } = fakeEnv(10, 0);
+  let clock = 0;
+  env.now = () => (clock += 10); // every call moves 10 ms: a frame is several calls
+  const shots: number[] = [];
+  env.snapshot = async (f) => {
+    assert.equal(encoded.includes(f.i), false, "taken before the frame is encoded");
+    shots.push(f.i);
+    if (shots.length === 2) throw new Error("no bitmap");
+  };
+  const r = await runExport(env, new AbortController().signal, () => undefined);
+  assert.equal(encoded.length, 300, "every frame encoded, the failed picture did not stop it");
+  assert.equal(shots[0], 0, "the first frame at once");
+  const perSecond = shots.length / (clock / PICTURE_EVERY_MS);
+  assert.ok(perSecond > 0.8 && perSecond <= 1.05, `about one a second (${perSecond})`);
+  assert.ok("picture" in r.timingMs, "its cost is measured");
+});
+
+test("W3-2: queue rows name the project and what the job makes", () => {
+  assert.equal(jobLabel({ container: "mp4", width: 1920, height: 1080 }, "Holiday"), "Holiday · MP4 1080p");
+  assert.equal(jobLabel({ container: "webm", width: 1080, height: 1920 }, "Holiday"), "Holiday · WebM 1080p");
+  assert.equal(jobLabel({ image: { kind: "gif" }, width: 480, height: 270 }, "Trip"), "Trip · GIF 270p");
+  assert.equal(jobLabel({ image: { kind: "sequence", format: "jpeg" }, width: 1920, height: 1080 }, "Trip"), "Trip · JPEG sequence 1080p");
+  assert.equal(jobLabel({ image: { kind: "still", format: "webp" }, width: 1920, height: 1080 }, "Trip"), "Trip · WebP still 1080p");
 });
