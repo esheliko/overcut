@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { resolve } from "node:path";
-import { gutterShift } from "./timeline-geometry";
+import { originShift } from "./timeline-geometry";
 
 /** M2-008: the Speed tab: a preset changes the selected clip (and its linked sound) in one undo step; the field takes a typed value; the note says pitch is kept. */
 const FLASH = resolve("crates/media/tests/fixtures/flash_click.mp4");
@@ -16,7 +16,7 @@ test("speed: presets and the field change the selected clip, undo reverts", asyn
   await expect(page.locator("#tl-summary")).toContainText("1 clip");
   await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true");
   const box = (await page.getByTestId("timeline-canvas").boundingBox())!;
-  const dg = await gutterShift(page);
+  const dg = await originShift(page);
   if (phone) await page.touchscreen.tap(box.x + dg + 68, box.y + 56);
   else await page.mouse.click(box.x + dg + 68, box.y + 56);
   if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();

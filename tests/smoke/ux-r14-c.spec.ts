@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { resolve } from "node:path";
-import { gutterShift } from "./timeline-geometry";
+import { originShift } from "./timeline-geometry";
 
 /** UX r14 lane C: Details sections (slider + number, one undo per drag, per-section reset), the media bin's grid / list view and "On timeline" pill, the export dialog's preview frame and merged presets. */
 const FLASH = resolve("crates/media/tests/fixtures/flash_click.mp4");
@@ -21,7 +21,7 @@ test("details sections: slider + number, a drag is one undo step, per-section re
   if (!phone) await expect(page.getByTestId("insp-project-info")).toBeVisible();
 
   const box = (await page.getByTestId("timeline-canvas").boundingBox())!;
-  const dg = await gutterShift(page);
+  const dg = await originShift(page);
   if (phone) await page.touchscreen.tap(box.x + dg + 68, box.y + 56);
   else await page.mouse.click(box.x + dg + 68, box.y + 56);
   if (phone) await tools.getByRole("button", { name: "Edit" }).click();

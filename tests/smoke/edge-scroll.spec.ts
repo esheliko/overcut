@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { gutterShift } from "./timeline-geometry";
+import { originShift } from "./timeline-geometry";
 
 /** Edge auto-scroll (M2): holding a drag near an edge of the timeline scrolls it, and the clip keeps following. */
 test("mouse: a drag held at the left edge scrolls the timeline back", async ({ page }, info) => {
@@ -13,7 +13,7 @@ test("mouse: a drag held at the left edge scrolls the timeline back", async ({ p
   await expect.poll(async () => Number(await canvas.getAttribute("data-scrollx"))).toBeGreaterThan(100);
   const s0 = Number(await canvas.getAttribute("data-scrollx"));
   const box = (await canvas.boundingBox())!;
-  const dg = await gutterShift(page);
+  const dg = await originShift(page);
   const y = box.y + 30 + 26;
   await page.mouse.move(box.x + dg + 300, y);
   await page.mouse.down();

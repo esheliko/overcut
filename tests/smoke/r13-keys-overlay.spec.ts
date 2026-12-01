@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
-import { gutterShift } from "./timeline-geometry";
+import { originShift } from "./timeline-geometry";
 
 /** M2 UX round 13 (#241, #246): speed, opacity keyframe and export have keyboard commands (palette + shortcut dialog + tooltips); the Media card offers "Add as overlay". */
 const FLASH = resolve("crates/media/tests/fixtures/flash_click.mp4");
@@ -19,7 +19,7 @@ test("keyboard: T makes the selected clip 2x, Shift+D keys opacity at the playhe
   test.skip(info.project.name !== "desktop", "keyboard path");
   await ready(page, false);
   const box = (await page.getByTestId("timeline-canvas").boundingBox())!;
-  await page.mouse.click(box.x + (await gutterShift(page)) + 68, box.y + 56);
+  await page.mouse.click(box.x + (await originShift(page)) + 68, box.y + 56);
   await expect(page.getByTestId("insp-opacity")).toBeVisible();
 
   // Opacity keyframe: the diamond's tooltip names the key; Shift+D sets it, a second press takes it away.

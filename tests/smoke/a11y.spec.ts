@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
+import { originShift } from "./timeline-geometry";
 
 /**
  * M2 UX r12 (a11y lane): axe-core (WCAG 2.0/2.1/2.2 A and AA) on every surface, in dark, light and high-contrast, at a phone (390x844) and a desktop (1440x900) size.
@@ -64,7 +65,7 @@ for (const view of VIEWS) {
       }
       const cv = page.getByTestId("timeline-canvas");
       const box = (await cv.boundingBox())!;
-      const g = Number(await cv.getAttribute("data-gutter"));
+      const g = 48 + (await originShift(page)); // x of 0:00 (the phone's centred playhead leaves a lead before it)
       if (phone) await page.touchscreen.tap(box.x + g + 40, box.y + 56); else await page.mouse.click(box.x + g + 40, box.y + 56);
       await expect(page.getByTestId("tl-selected")).toContainText("1 clip");
       await scan(page, "editor with a selected clip", found);

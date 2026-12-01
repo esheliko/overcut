@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
-import { gutterShift } from "./timeline-geometry";
+import { originShift } from "./timeline-geometry";
 
 /** Multi-track (M2): a clip can be put on another track by dragging it, by keyboard, and by dropping a media card on the lane. Mouse paths: desktop only. */
 const media = resolve("crates/media/tests/fixtures", "h264_aac.mp4");
@@ -21,7 +21,7 @@ test("dragging a clip up onto the new V2 lane puts its picture there (its sound 
   await withSecondVideoTrack(page);
   await expect(onV2(page)).toHaveCount(0);
   const box = (await page.getByTestId("timeline-canvas").boundingBox())!;
-  const dg = await gutterShift(page);
+  const dg = await originShift(page);
   // V2 is the top row (0), V1 row 1, A1 row 2; the imported picture starts at 0:00 on V1.
   const x = box.x + dg + 48 + 40;
   await page.mouse.move(x, box.y + 30 + 60 + 26);
@@ -73,7 +73,7 @@ test("two selected pictures change lane together: both on V2, their sounds stay 
   await canvas.focus();
   await page.keyboard.press("Control+a");
   const box = (await canvas.boundingBox())!;
-  const dg = await gutterShift(page);
+  const dg = await originShift(page);
   const x = box.x + dg + 48 + 40;
   await page.mouse.move(x, box.y + 30 + 60 + 26);
   await page.mouse.down();
@@ -101,7 +101,7 @@ test("a lane change that also moves in time lands where dropped; the sound that 
   await page.getByTestId("track-add-video").click();
   await expect(page.locator("#tl-summary")).toContainText("3 tracks");
   const box = (await canvas.boundingBox())!;
-  const dg = await gutterShift(page);
+  const dg = await originShift(page);
   // Pick up the right half on V1 near its far end, carry it up to V2 and back in time over the first half's range on A1.
   const x = box.x + dg + 48 + 300;
   await page.mouse.click(x, box.y + 30 + 60 + 26);

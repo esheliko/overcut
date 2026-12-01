@@ -2,6 +2,7 @@
  *  unlocked audio track that is, else a NEW audio track (A2, A3 ...) at the bottom. The picture never moves because its sound clashes. Pure; the caller applies the ops
  *  together with the inserts, so it is one undo step. */
 import { addTrackOp, newTrack, type Clip, type Op, type Project } from "@app/engine-client";
+import { CK_MUSIC } from "./scene";
 
 export interface SoundSpan { readonly start: number; readonly end: number; readonly prefer?: string }
 
@@ -29,3 +30,6 @@ export function planSound(p: Project, spans: readonly SoundSpan[], newId: () => 
   });
   return { tracks, ops };
 }
+
+/** Waveform ink per clip kind (T2-06): music in `music` (the theme's `--clip-music-wave`), every other sound in the sound lane's wave colour. Pure, so it is unit-tested. */
+export const waveInk = (p: { audioWave: string; musicStrip: string }, kind: number, music: string = p.musicStrip): string => (kind === CK_MUSIC ? music : p.audioWave);

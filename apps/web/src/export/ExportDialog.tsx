@@ -9,7 +9,7 @@ import { Icon } from "../icons";
 import { TICKS } from "../media/plan";
 import { sequenceView } from "../PreviewPanel";
 import { useProjectStore, useStore } from "../store/projectStore";
-import { pictureGaps } from "../timeline/gaps";
+import { gapSelection, pictureGaps } from "../timeline/gaps";
 import { buildScene } from "../timeline/scene";
 import { jobLabel, type Source } from "./model";
 import { setNotifyTexts } from "./notify";
@@ -58,6 +58,7 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
     setOpen(false);
     if (!first || !src) return;
     store.setPlayhead(Math.max(0, Math.round(first.start * src.fps)));
+    gapSelection.set(first); // T2-06: the gap is selected, so Delete closes it
     announce(t("export.gap.shown"));
   }, [gaps, store, src, t]);
   // Opened before the chunk was here (a cold first click): fetch it, then draw the dialog.

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
+import { originShift } from "./timeline-geometry";
 
 /**
  * T2-02: detach a clip's sound into a clip of its own, move that sound, attach it back (it lines up again), then undo everything: the project
@@ -34,7 +35,7 @@ test("detach the sound, move it, attach it back, undo all: the project is as it 
   let pps = 0;
   await expect.poll(async () => { const a = Number(await canvas.getAttribute("data-pps")); await page.waitForTimeout(150); const b = Number(await canvas.getAttribute("data-pps")); pps = b; return a === b && b > 0; }).toBe(true);
   const box = (await canvas.boundingBox())!;
-  const gutter = Number((await canvas.getAttribute("data-gutter")) ?? 48);
+  const gutter = 48 + (await originShift(page)); // x of 0:00 (the centred playhead leaves a lead before it on a phone)
   const x = (sec: number) => box.x + gutter + sec * pps;
   const v1 = box.y + 30 + 30; // the middle of the V1 lane (ruler 30 px, lanes 60 px)
   const a1 = box.y + 30 + 60 + 30; // the middle of the A1 lane

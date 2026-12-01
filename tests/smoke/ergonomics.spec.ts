@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
-import { gutterShift } from "./timeline-geometry";
+import { originShift } from "./timeline-geometry";
 
 /** M2 UX round 12 (ergonomics): drag-scrub on the number itself in Details, arrow-key nudge of the picture on the preview. Desktop (mouse + keyboard). */
 const FLASH = resolve("crates/media/tests/fixtures/flash_click.mp4");
@@ -14,7 +14,7 @@ async function selectedClip(page: Page) {
   await expect(page.locator("#tl-summary")).toContainText("1 clip");
   await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true");
   const box = (await page.getByTestId("timeline-canvas").boundingBox())!;
-  await page.mouse.click(box.x + (await gutterShift(page)) + 68, box.y + 56);
+  await page.mouse.click(box.x + (await originShift(page)) + 68, box.y + 56);
   await expect(page.getByTestId("insp-position_x")).toBeVisible();
 }
 
@@ -116,7 +116,7 @@ test("an edit leaves a brief cue on the timeline (off under reduced motion), too
   await expect(page.getByTestId("tl-tool")).toHaveAttribute("aria-label", /Slip\. Change tool/);
   await expect(page.getByTestId("tl-tool").locator("xpath=..").locator(".tb-tip")).toContainText("Y");
   const b = (await canvas.boundingBox())!;
-  await page.mouse.move(b.x + (await gutterShift(page)) + 68, b.y + 56, { steps: 3 });
+  await page.mouse.move(b.x + (await originShift(page)) + 68, b.y + 56, { steps: 3 });
   expect(await canvas.evaluate((el) => (el as HTMLElement).style.cursor)).toContain("data:image/svg+xml");
   await page.keyboard.press("Escape");
   // `,` and `.` nudge the selected clip and leave the playhead where it is (they step the playhead only with nothing selected).

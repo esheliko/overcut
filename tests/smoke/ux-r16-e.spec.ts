@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
+import { centred } from "./timeline-geometry";
 
 /** UX r16 lane E: the feel of the timeline canvas: back to the playhead, a held frame step, the zoom a project opens at. Needs a build and a preview server (scripts/smoke.mjs). */
 const FLASH = resolve("crates/media/tests/fixtures/flash_click.mp4");
@@ -29,6 +30,11 @@ test("the playhead out of sight gets a chip that scrolls back to it (PHONE-5)", 
   await page.mouse.wheel(0, 0);
   for (let i = 0; i < 4; i++) { await canvas.focus(); await page.keyboard.press("+"); } // zoom in far, then scroll right: the playhead (frame 0) is left of the headers
   await page.mouse.wheel(4000, 0);
+  if (await centred(page)) { // the phone's centred playhead (T2-05) is never out of sight: scrolling moves the time under it instead, so there is no chip
+    await expect.poll(() => frameOf(page)).toBeGreaterThan(0);
+    await expect(chip).toBeHidden();
+    return;
+  }
   await expect(chip).toBeVisible();
   await expect(chip).toHaveAttribute("data-side", "left");
   await chip.click();

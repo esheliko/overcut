@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { gutterShift } from "./timeline-geometry";
+import { originShift } from "./timeline-geometry";
 
 /** UX r14 lane B: the icon toolbar (desktop) and the bottom tool strip (phone) put the actions for the selection one click away. */
 test("clip actions: an icon toolbar on desktop, a tool strip on the phone, both switch with the selection", async ({ page }, info) => {
@@ -24,7 +24,7 @@ test("clip actions: an icon toolbar on desktop, a tool strip on the phone, both 
   }
 
   const box = (await canvas.boundingBox())!; // measured now: the toolbar above may have settled
-  const dg = await gutterShift(page);
+  const dg = await originShift(page);
   if (phone) await page.touchscreen.tap(box.x + dg + 108, box.y + 56); else await page.mouse.click(box.x + dg + 108, box.y + 56); // the first clip of the sample
   if (phone) {
     await expect(strip).toHaveAttribute("data-mode", "clip");
