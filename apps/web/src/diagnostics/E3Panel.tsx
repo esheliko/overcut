@@ -3,7 +3,7 @@ import { useI18n } from "../i18n";
 import { runE3, type E3Phase, type E3Result } from "./e3";
 import { E3_BARS, TIERS, guessTier, judge, type Tier } from "./e3project";
 
-const fmt = (v: unknown): string => (typeof v !== "number" ? String(v ?? "-") : Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 1 ? v.toFixed(2) : v.toFixed(4));
+const fmt = (v: unknown): string => (typeof v !== "number" ? String(v ?? "-") : Number.isInteger(v) ? String(v) : Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 1 ? v.toFixed(2) : v.toFixed(4));
 
 /**
  * "Heavy-media check (E3)": runs tests/perf/e3.mjs's steps inside the app (`e3.ts`) and shows the numbers against the e3 bars, with a copyable
