@@ -35,8 +35,8 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | T2-06 | Round-16 polish: waveform ink per lane, ripple/roll trims drive preview, gap selection, picture while exporting, custom selects in Canvas dialog, hover/press tokens, marker list | `docs/m2/ux-r16-brief.md` | ui | marker list, gap selection, trims drive preview, waveform ink: done #293; picture while exporting: done #295; Canvas dialog selects, hover/press tokens: done #299 |
 | T2-07 | Playback while editing: measure no dropped audio during a drag on 20 tracks | PV-06, M2-029 | perf | measured #299 (smoke `edit-during-play`); found A-02 |
 | T3-01 | Keyframe graph editor + copy keys | M2-048 | ui | done #300 |
-| T3-02 | Image background fill | TL-19, M2-025 | render | in progress (lane B, `m21-image-background`) |
-| T3-03 | Collect / consolidate / link in place | PM-09, M2-052 | media | in progress (lane C, PR #302) |
+| T3-02 | Image background fill | TL-19, M2-025 | render | done #304 |
+| T3-03 | Collect / consolidate / link in place | PM-09, M2-052 | media | done #302 (Tauri path compile-checked only) |
 | T3-04 | Local-only crash reports (save/copy, off-by-default toggle) | XT-06b, M2-053 | shell | done #294 |
 | X-01 | Stylus / palm rejection | M2-049 | - | moved -> M5 (phones are where it matters; owner 2026-11-30) |
 | X-02 | Remote crash-report endpoint (ADR 0019) | XT-06b | - | moved -> M3+ (needs a server; owner 2026-11-30) |
@@ -50,7 +50,7 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | H-02 | Roll/slide against a neighbour with linked sound moves its picture but not its sound | H-01 worker | hotfix | done #280 |
 | H-03 | Speed change with "move later clips" is not link-aware (desyncs the next pair) | H-01 worker | hotfix | done #280 |
 | H-04 | Drag-reorder (`hopOps`) moves the clips it jumps over without their linked sound (same desync class) | H-02 worker (#280) | edit | done #284 |
-| D-01 | Desktop (Tauri) webview does not yet drive the native proxy builder for files opened by path | #281 | media | open (not started in #292; wave 5) |
+| D-01 | Desktop (Tauri) webview does not yet drive the native proxy builder for files opened by path | #281 | media | in progress (lane D, PR #305) |
 | D-02 | Desktop export resume: the native encoder writes the MP4 itself, so nothing is resumable on desktop | #278 | export | blocked: needs `apps/desktop/native-media` + libav and the webview libs (not in the container; CI gap #52). Design in ADR 0018 (segments + stream-copy remux; desktop bar frame-exact) |
 | W1-1 | Proxy takes ~4.6 min for a 3 min 4K clip before playback is smooth (container) | journeys-w1 | media | done #287 (est. 278 -> ~67 s; playhead region first; re-audit to measure) |
 | W1-2 | "Resume export" shows 0% and no time saved although the dialog says the work is kept (verify whether it really restarts) | journeys-w1 | export | done #286 |
@@ -76,7 +76,8 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | W5-5 | Markers all named "Marker"; list stays open after Jump | journeys-w5 | ui | done #301 |
 | W5-6 | "Up to about" size slightly exceeded (9.59 vs 9.52 MB) | journeys-w5 | export | done #301 |
 | W5-7 | Phone playback repaints the whole timeline canvas per frame since the centred playhead (4x CPU: worst frame 100 ms) | journeys-w5 | ui | done #301 |
-| A-02 | **P1** Each edit during playback leaves a 90-200 ms hole in the sound (`Player.reconfigure` pauses/plays; not counted as an underrun) | #299 measurement | media | in progress (lane A, `m21-edit-play-audio`) |
+| A-02 | **P1** Each edit during playback leaves a 90-200 ms hole in the sound (`Player.reconfigure` pauses/plays; not counted as an underrun) | #299 measurement | media | done #303 |
+| B-01 | Collect (#302) does not include the background image (#304) | #304 | media | open (P3) |
 | P-01 | Fresh worker containers lack `wasm-bindgen` 0.2.130 and a Playwright Chromium path for smoke | H-01 worker | process | filed #279 (process-request) |
 | R-01 | **P1** Reload while a big file is still being copied turns the clip into missing media (511 MB re-pick, no warning) | FMT-4 | keep | done #282 |
 | R-02 | **P1** A small MP3 counted as kept comes back "Media missing" after a reload | PHONE-2 | keep | done #282 |
