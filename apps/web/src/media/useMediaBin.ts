@@ -10,6 +10,9 @@ import { useProjectStore, useStore } from "../store/projectStore";
 
 export type BinStatus = "probing" | "ready" | "unsupported" | "offline";
 
+/** A card the reopen loop may still settle: offline, or still being opened (W1-6). */
+const isWaiting = (i: BinItem): boolean => i.status === "offline" || (i.status === "probing" && !!i.opening);
+
 /** One card in the bin. `id` is the project's media id for ready/offline items. */
 export interface BinItem {
   id: string;
@@ -32,6 +35,8 @@ export interface BinItem {
   keeping?: number;
   /** For an `unsupported` card: the engine's own sentence, behind "Details" (the card itself keeps two short lines). */
   details?: string;
+  /** A reopened project's card (status `probing`, "Reading…") whose file is still being looked for (W1-6): never "File not found" before that fails. */
+  opening?: boolean;
 }
 
 /** Strings the hook needs (the UI passes `t`-built text so this file stays free of i18n). */
@@ -79,6 +84,10 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
   const importRef = useRef<(s: Source[], o?: ImportOptions) => Promise<void>>(() => Promise.resolve());
   /** Offline media the browser can reopen once the person allows it (see `allowAccess`). */
   const permission = useRef(new Set<string>());
+  /** The reopen attempt failed: only now does the card say the file is missing. */
+  const settleMissing = useCallback((id: string) => {
+    setItems((all) => all.map((i) => (i.id === id && i.status === "probing" && i.opening ? { ...i, status: "offline", opening: undefined } : i)));
+  }, []);
   const textRef = useRef(text);
   textRef.current = text;
   const nameRef = useRef(name);
@@ -94,10 +103,10 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
     const known = new Set(p.media.map((m) => m.id));
     setItems((all) => {
       for (const i of all) if (i.status === "ready" && !known.has(i.id)) cards.current.set(i.id, i);
-      const kept = all.filter((i) => i.status === "probing" || i.status === "unsupported" || known.has(i.id));
+      const kept = all.filter((i) => (i.status === "probing" && !i.opening) || i.status === "unsupported" || known.has(i.id));
       const have = new Set(kept.map((i) => i.id));
       const fresh = p.media.filter((m) => !have.has(m.id)).map<BinItem>((m) => cards.current.get(m.id) ?? ({
-        id: m.id, name: m.name, kind: m.kind, size: fingerprintSize(m.hash ?? "") ?? 0, status: "offline", durationTicks: m.duration, uri: m.uri,
+        id: m.id, name: m.name, kind: m.kind, size: fingerprintSize(m.hash ?? "") ?? 0, status: "probing", opening: true, durationTicks: m.duration, uri: m.uri, // W1-6: "Reading…" until the reopen below has failed
       }));
       return [...fresh, ...kept];
     });
@@ -113,25 +122,27 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
     }
     // A reopened project: files whose stored handle still has permission come back by themselves; the rest show "Relink".
     for (const m of p.media) {
-      // Already loaded by the preview or the sound (fileOf) while this loop awaited earlier files: the card must say so too (M2.1 R-02, audit
-      // PHONE-2: a reloaded MP3 stayed "Media missing" because the audio side read it first).
-      const loaded = live.current.get(m.id);
-      if (loaded) { setItems((all) => all.map((i) => (i.id === m.id && i.status === "offline" ? { ...i, status: "ready", size: loaded.file.size } : i))); continue; }
-      // Another project opened in this window: a file already open under the same name (and the size the fingerprint records) is the same file.
-      const same = [...live.current.values()].find((l) => l.file.name === m.name && (!m.hash || fingerprintSize(m.hash) === l.file.size));
-      if (same) {
-        live.current.set(m.id, same);
-        setItems((all) => all.map((i) => (i.id === m.id && i.status === "offline" ? { ...i, status: "ready", size: same.file.size } : i)));
-        continue;
-      }
-      const state = await handleState(m.uri);
-      if (state === "prompt") { permission.current.add(m.id); setItems((all) => all.map((i) => (i.id === m.id && i.status === "offline" ? { ...i, needsPermission: true } : i))); continue; }
-      const file = state === "granted" ? await loadHandle(m.uri, false, m.name) : null;
-      // A file found by its stored path must still be the same file (size from the fingerprint); otherwise it shows "Relink".
-      const sameSize = !m.uri.startsWith("path:") || !m.hash || fingerprintSize(m.hash) === file?.size;
-      if (file && sameSize) setItems((all) => all.map((i) => (i.id === m.id && i.status === "offline" ? { ...i, status: "ready", size: file.size } : i)));
+      try {
+        // Already loaded by the preview or the sound (fileOf) while this loop awaited earlier files: the card must say so too (M2.1 R-02, audit
+        // PHONE-2: a reloaded MP3 stayed "Media missing" because the audio side read it first).
+        const loaded = live.current.get(m.id);
+        if (loaded) { setItems((all) => all.map((i) => (i.id === m.id && isWaiting(i) ? { ...i, status: "ready", opening: undefined, size: loaded.file.size } : i))); continue; }
+        // Another project opened in this window: a file already open under the same name (and the size the fingerprint records) is the same file.
+        const same = [...live.current.values()].find((l) => l.file.name === m.name && (!m.hash || fingerprintSize(m.hash) === l.file.size));
+        if (same) {
+          live.current.set(m.id, same);
+          setItems((all) => all.map((i) => (i.id === m.id && isWaiting(i) ? { ...i, status: "ready", opening: undefined, size: same.file.size } : i)));
+          continue;
+        }
+        const state = await handleState(m.uri);
+        if (state === "prompt") { permission.current.add(m.id); setItems((all) => all.map((i) => (i.id === m.id && isWaiting(i) ? { ...i, status: "offline", opening: undefined, needsPermission: true } : i))); continue; }
+        const file = state === "granted" ? await loadHandle(m.uri, false, m.name) : null;
+        // A file found by its stored path must still be the same file (size from the fingerprint); otherwise it shows "Relink".
+        const sameSize = !m.uri.startsWith("path:") || !m.hash || fingerprintSize(m.hash) === file?.size;
+        if (file && sameSize) { setItems((all) => all.map((i) => (i.id === m.id && isWaiting(i) ? { ...i, status: "ready", opening: undefined, size: file.size } : i))); }
+      } catch { /* fails soft: the card then says the file is missing */ } finally { settleMissing(m.id); } // no-op once the file was found
     }
-  }, []);
+  }, [settleMissing]);
 
   // Without a persistence session (storage unavailable) the bare engine needs a project to edit: open an empty one, then read it into the store.
   useEffect(() => {
@@ -303,7 +314,7 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
       if (uri !== ref.uri) await enqueue(() => store.apply({ op: "set_media", media: id, uri, hash: ref.hash ?? null }));
     }
     permission.current.delete(id);
-    patch(id, { status: "ready", size: file.size, needsPermission: false });
+    patch(id, { status: "ready", opening: undefined, size: file.size, needsPermission: false });
     return true;
   }, [engine, ed, store, enqueue, patch]);
 
@@ -321,7 +332,7 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
         const file = await loadHandle(m.uri);
         if (!file) continue;
         permission.current.delete(m.id);
-        patch(m.id, { status: "ready", size: file.size, needsPermission: false });
+        patch(m.id, { status: "ready", opening: undefined, size: file.size, needsPermission: false });
         done++;
       }
       return { done, total: refs.length };
