@@ -323,6 +323,17 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
     // Pass 4: a locked lane is veiled (dimmed like a muted one); selection (r14): a 3 px accent border all round and white trim handles at both ends (the grab zone is wider than the
     // drawn handle: 16 px mouse, 44 px touch, see hit.ts). One path per layer for every selected clip of the lane, so "select all" on a busy timeline costs a handful of draw calls.
     if (scene.trackLocked[t]) { ctx.globalAlpha = 0.42; ctx.fillStyle = p.bg; ctx.fillRect(gut(v), y, W - gut(v), LANE - 1); ctx.globalAlpha = 1; }
+    // Grouped clips (T2-01): a dashed accent outline round each member, so a group reads as one at a glance (selected members also get the solid border).
+    if (scene.group.length > 0) {
+      let g = 0;
+      ctx.beginPath();
+      for (i = first; i < last; i++) {
+        if (!scene.group[i] || (sel !== null && sel[i] === 2)) continue;
+        const x = timeToX(v, scene.start[i]!) + 1, w = Math.max(1, (scene.end[i]! - scene.start[i]!) * v.pps - 2);
+        rr(ctx, x + 0.5, y + 1.5, w - 1, LANE - 4, R); g++;
+      }
+      if (g > 0) { ctx.setLineDash([6, 4]); ctx.strokeStyle = p.accent; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]); }
+    }
     if (sel !== null) {
       let n = 0;
       ctx.beginPath();

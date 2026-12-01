@@ -52,7 +52,7 @@ pub(crate) fn apply_compound(p: &mut Project, op: Op) -> Result<Inverse, OpError
     })
 }
 
-fn set(c: &Clip, start: Time, source_in: Time, duration: Time) -> Op {
+pub(crate) fn set(c: &Clip, start: Time, source_in: Time, duration: Time) -> Op {
     Op::SetClip {
         clip: c.id,
         start,
@@ -62,7 +62,7 @@ fn set(c: &Clip, start: Time, source_in: Time, duration: Time) -> Op {
     }
 }
 
-fn clip_ref(p: &Project, id: ClipId) -> Result<(usize, usize, Clip), OpError> {
+pub(crate) fn clip_ref(p: &Project, id: ClipId) -> Result<(usize, usize, Clip), OpError> {
     let loc = find_clip(p, id).ok_or(OpError::UnknownClip(id))?;
     let c = p.sequences[loc.seq].tracks[loc.track].clips[loc.clip].clone();
     Ok((loc.seq, loc.track, c))
@@ -70,7 +70,13 @@ fn clip_ref(p: &Project, id: ClipId) -> Result<(usize, usize, Clip), OpError> {
 
 /// The clip and (with `links`) its linked partners on unlocked tracks of its sequence: the clips one linked edit changes together.
 /// Each entry is `(track index, clip)`; the clip itself comes first.
-fn members(p: &Project, seq: usize, track: usize, c: &Clip, links: bool) -> Vec<(usize, Clip)> {
+pub(crate) fn members(
+    p: &Project,
+    seq: usize,
+    track: usize,
+    c: &Clip,
+    links: bool,
+) -> Vec<(usize, Clip)> {
     let mut out = vec![(track, c.clone())];
     if let (true, Some(link)) = (links, c.link) {
         for (ti, t) in p.sequences[seq].tracks.iter().enumerate() {
@@ -94,7 +100,7 @@ fn members(p: &Project, seq: usize, track: usize, c: &Clip, links: bool) -> Vec<
 /// (H-01). Clips in `edited` (the clips the op itself trims or deletes) never move. Clips that start before `from` stay, even when they
 /// run past it. Ordered so that no step lands on a neighbour that has not moved yet: per track, earliest first when moving earlier,
 /// latest first when moving later.
-fn shift_after(
+pub(crate) fn shift_after(
     p: &Project,
     seq: usize,
     edges: &[(usize, Time)],
@@ -261,7 +267,7 @@ fn close_gap(
     )
 }
 
-fn roll(
+pub(crate) fn roll(
     p: &Project,
     left: ClipId,
     right: ClipId,

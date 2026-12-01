@@ -60,6 +60,8 @@ export interface Scene {
   /** Link id per clip ("" = alone) and, per link id, the indices of its clips (TL-05: linked clips are selected and edited together). */
   link: string[];
   linkGroups: Map<string, number[]>;
+  /** Group id per clip ("" = not grouped, T2-01): grouped clips are selected, moved, trimmed and deleted together. */
+  group: string[];
   /** Clip index -> absolute times (seconds) of its transform keyframes; only clips that have some. */
   keys: Map<number, number[]>;
   /** Markers in time order (ticks exact, seconds for drawing), and the in/out range (ticks; null = the whole sequence) and whether playback loops it. */
@@ -127,6 +129,7 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
     mediaById,
     link: new Array<string>(total),
     linkGroups: new Map(),
+    group: new Array<string>(total),
     keys: new Map(),
     markers: (project?.sequences[sequence]?.markers ?? []).map((m) => ({ id: m.id, ticks: m.time, sec: m.time / TICKS_PER_SECOND, name: m.name ?? "", colour: m.colour ?? null, chapter: m.kind === "chapter" })),
     range: project?.sequences[sequence]?.range ?? null,
@@ -161,6 +164,7 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
       scene.tFadeOut[i] = c.audio?.fade_out ?? 0;
       scene.media[i] = c.media;
       scene.link[i] = c.link ?? "";
+      scene.group[i] = c.group ?? "";
       if (c.link) { const g = scene.linkGroups.get(c.link); if (g) g.push(i); else scene.linkGroups.set(c.link, [i]); }
       scene.srcIn[i] = c.source_in / TICKS_PER_SECOND;
       if (c.transform) { const kt = clipKeyTimes(c); if (kt.length) scene.keys.set(i, kt.map((k) => k / TICKS_PER_SECOND)); }

@@ -2,10 +2,11 @@
  *  toolbar and the keys (split, delete, ripple delete, duplicate, unlink) and the Speed inspector's edit (speed presets). */
 import { SPEED_PRESETS } from "../inspector/speedModel";
 import type { SoundWhy } from "./detach";
+import type { GroupWhy } from "./edit";
 
-export type ClipMenuId = "split" | "duplicate" | "delete" | "rippleDelete" | "unlink" | "detachAudio" | "attachAudio" | "mute" | `speed:${number}`;
+export type ClipMenuId = "split" | "duplicate" | "delete" | "rippleDelete" | "unlink" | "detachAudio" | "attachAudio" | "group" | "ungroup" | "mute" | `speed:${number}`;
 /** Why a row is unavailable: an i18n key suffix (`timeline.why.<reason>`). */
-export type ClipMenuWhy = "select" | "linked" | "one" | "still" | "locked" | "silent" | SoundWhy;
+export type ClipMenuWhy = "select" | "linked" | "one" | "still" | "locked" | "silent" | "ungrouped" | SoundWhy | GroupWhy;
 export interface ClipMenuItem { id: ClipMenuId; section?: "clip" | "speed"; disabled: boolean; why?: ClipMenuWhy }
 
 export interface ClipMenuState {
@@ -23,6 +24,9 @@ export interface ClipMenuState {
   /** Why Detach audio / Attach audio cannot run (`detachOps` / `attachOps`), null when it can; absent = not offered. */
   detach?: SoundWhy | null;
   attach?: SoundWhy | null;
+  /** Why Group cannot run (`groupOps`), null when it can; whether any selected clip is grouped (Ungroup). Absent = not offered (T2-01). */
+  group?: GroupWhy | null;
+  grouped?: boolean;
 }
 
 export function clipMenuItems(s: ClipMenuState): ClipMenuItem[] {
@@ -34,6 +38,8 @@ export function clipMenuItems(s: ClipMenuState): ClipMenuItem[] {
     { id: "unlink", disabled: none || !s.anyLinked, why: none ? "select" : !s.anyLinked ? "linked" : undefined },
     ...(s.detach === undefined ? [] : [{ id: "detachAudio" as const, disabled: s.detach !== null, why: s.detach ?? undefined }]),
     ...(s.attach === undefined ? [] : [{ id: "attachAudio" as const, disabled: s.attach !== null, why: s.attach ?? undefined }]),
+    ...(s.group === undefined ? [] : [{ id: "group" as const, disabled: none || s.group !== null, why: none ? "select" as const : s.group ?? undefined }]),
+    ...(s.grouped === undefined ? [] : [{ id: "ungroup" as const, disabled: none || !s.grouped, why: none ? "select" as const : !s.grouped ? "ungrouped" as const : undefined }]),
     { id: "mute", disabled: none || !s.sound || s.allLocked, why: none ? "select" : !s.sound ? "silent" : s.allLocked ? "locked" : undefined },
     ...SPEED_PRESETS.map((x): ClipMenuItem => ({ id: `speed:${x}`, section: "speed", disabled: speedWhy !== undefined, why: speedWhy })),
   ];

@@ -20,7 +20,33 @@ export function partnersOf(scene: Scene, i: number): number[] {
   return l ? scene.linkGroups.get(l)!.filter((j) => j !== i) : [];
 }
 
-/** `ids` plus the ids of every clip linked to one of them: selecting half of a link selects both. */
+/** Group id per clip ("" = none, T2-01). */
+export const groupAt = (scene: Scene, i: number): string => scene.group[i] ?? "";
+
+const groupCache = new WeakMap<Scene, Map<string, number[]>>();
+/** Per group id, the indices of its clips (built once per scene). */
+export function groupsOf(scene: Scene): Map<string, number[]> {
+  let m = groupCache.get(scene);
+  if (!m) {
+    m = new Map();
+    for (let i = 0; i < scene.clipCount; i++) { const g = groupAt(scene, i); if (g) { const v = m.get(g); if (v) v.push(i); else m.set(g, [i]); } }
+    groupCache.set(scene, m);
+  }
+  return m;
+}
+
+/** Every other clip that edits with clip `i`: its linked partners, the members of its group, and their partners (closed). Select, move,
+ *  trim and delete apply to all of them (TL-05 links, T2-01 groups). */
+export function matesOf(scene: Scene, i: number): number[] {
+  const g = groupAt(scene, i);
+  if (!g) return partnersOf(scene, i);
+  const out = new Set<number>();
+  for (const j of groupsOf(scene).get(g) ?? []) { out.add(j); for (const k of partnersOf(scene, j)) out.add(k); }
+  out.delete(i);
+  return [...out];
+}
+
+/** `ids` plus the ids of every clip linked or grouped with one of them: selecting half of a link (or one member of a group) selects all. */
 export function expandLinks(scene: Scene, ids: Iterable<string>): Set<string> {
   const out = new Set<string>();
   const at = new Map<string, number>();
@@ -28,15 +54,15 @@ export function expandLinks(scene: Scene, ids: Iterable<string>): Set<string> {
   for (const id of ids) {
     out.add(id);
     const i = at.get(id);
-    if (i !== undefined) for (const j of partnersOf(scene, i)) out.add(scene.id[j]!);
+    if (i !== undefined) for (const j of matesOf(scene, i)) out.add(scene.id[j]!);
   }
   return out;
 }
 
-/** One index per link group (the first) plus every unlinked clip: what "how many clips is this selection" means to the user. */
+/** One index per group or link group (the first) plus every lone clip: what "how many clips is this selection" means to the user. */
 export function groupReps(scene: Scene, sel: readonly number[]): number[] {
   const seen = new Set<string>();
-  return sel.filter((i) => { const l = scene.link[i]!; if (!l) return true; if (seen.has(l)) return false; seen.add(l); return true; });
+  return sel.filter((i) => { const g = groupAt(scene, i), l = scene.link[i]!; const k = g ? `g${g}` : l ? `l${l}` : ""; if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
 /** 1 for every index in `sel`, else 0. */
@@ -236,9 +262,9 @@ export type Edge = "start" | "end";
 /** Allowed range (ticks) of the boundary being trimmed: neighbours, source media, and at least one frame left. */
 export function trimRange(scene: Scene, i: number, edge: Edge): { min: number; max: number; at: number } {
   const own = ownTrimRange(scene, i, edge);
-  // A linked clip trims with its partners by the same amount, so the range is what ALL of them allow (a locked partner stays put and does not count).
+  // A linked or grouped clip trims with its mates by the same amount, so the range is what ALL of them allow (a locked one stays put and does not count).
   let lo = own.min - own.at, hi = own.max - own.at;
-  for (const j of partnersOf(scene, i)) {
+  for (const j of matesOf(scene, i)) {
     if (scene.trackLocked[scene.clipTrack[j]!]) continue;
     const r = ownTrimRange(scene, j, edge);
     lo = Math.max(lo, r.min - r.at);
@@ -272,11 +298,11 @@ export function trimOp(scene: Scene, i: number, edge: Edge, value: number): Op {
   return edge === "start" ? { op: "trim_in", clip: scene.id[i]!, start: value } : { op: "trim_out", clip: scene.id[i]!, end: value };
 }
 
-/** The same trim for clip `i` AND every unlocked clip linked to it, each moved by the same amount (one undo step): cutting the front of a clip cuts its sound too. */
+/** The same trim for clip `i` AND every unlocked clip linked or grouped with it, each moved by the same amount (one undo step): cutting the front of a clip cuts its sound too. */
 export function linkedTrimOps(scene: Scene, i: number, edge: Edge, value: number): Op[] {
   const at = (j: number) => (edge === "start" ? scene.tStart[j]! : scene.tStart[j]! + scene.tDur[j]!);
   const d = value - at(i);
-  return [trimOp(scene, i, edge, value), ...partnersOf(scene, i).filter((j) => !scene.trackLocked[scene.clipTrack[j]!]).map((j) => trimOp(scene, j, edge, at(j) + d))];
+  return [trimOp(scene, i, edge, value), ...matesOf(scene, i).filter((j) => !scene.trackLocked[scene.clipTrack[j]!]).map((j) => trimOp(scene, j, edge, at(j) + d))];
 }
 
 /** Rewrites single-clip trim ops (numeric timing) so the clip's linked partners are trimmed by the same amount; other ops pass through. */
@@ -304,6 +330,31 @@ export function linkOps(scene: Scene, sel: readonly number[], id: string): { ops
   if (links.size === 1 && !links.has("")) return { ops: [], why: "linked" };
   return { ops: sel.map((i) => ({ op: "set_link" as const, clip: scene.id[i]!, link: id })), why: null };
 }
+
+/** Why `groupOps` has nothing to do: "few" when the selection is fewer than two clips (a linked pair counts as one), "grouped" when it is already one group. */
+export type GroupWhy = "few" | "grouped" | "locked";
+/** Group (T2-01): the selected clips become one group (`group`, one undo step); the engine adds each picture's linked sound. From then on a
+ *  click selects the whole group, and move, trim and delete apply to every member. Empty with the reason when it cannot apply. */
+export function groupOps(scene: Scene, sel: readonly number[], id: string): { ops: Op[]; why: GroupWhy | null } {
+  const mine = editable(scene, sel);
+  if (mine.length < sel.length) return { ops: [], why: "locked" };
+  const links = new Set<string>();
+  let units = 0;
+  for (const i of mine) { const l = scene.link[i]!; if (!l) units++; else if (!links.has(l)) { links.add(l); units++; } }
+  if (units < 2) return { ops: [], why: "few" };
+  const groups = new Set(mine.map((i) => groupAt(scene, i)));
+  if (groups.size === 1 && !groups.has("") && mine.length === (groupsOf(scene).get([...groups][0]!)?.length ?? 0)) return { ops: [], why: "grouped" };
+  return { ops: [{ op: "group", clips: idsOf(scene, mine), group: id }], why: null };
+}
+
+/** Ungroup: the groups of the selected clips dissolve (one `ungroup`, one undo step; links stay). Empty when nothing selected is grouped. */
+export function ungroupOps(scene: Scene, sel: readonly number[]): Op[] {
+  const grouped = editable(scene, sel).filter((i) => groupAt(scene, i));
+  return grouped.length ? [{ op: "ungroup", clips: idsOf(scene, grouped) }] : [];
+}
+
+/** Several ops as one `batch` op (T2-01): one edit, one undo step, all or none. A single op is sent as it is. */
+export const batchOp = (ops: readonly Op[]): Op[] => (ops.length > 1 ? [{ op: "batch", ops: [...ops] }] : [...ops]);
 
 /** Deleting the first thing in the project would leave an empty stretch before everything else, and the export would start with
  *  black and silence. For an edit made only of delete / trim-end ops that moved the project's first start later, append moves that

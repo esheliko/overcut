@@ -29,6 +29,8 @@ export type PreviewRpc =
   | { name: "parity"; frame: number }
   /** The presented canvas as RGBA (test only): `{ width, height, data }`. Seek and wait for the exact frame first. */
   | { name: "shot" }
+  /** Test only: the player's decoders hand over at most one frame per `ms` (0 = off), so "decoding cannot keep up" is the same on every machine. */
+  | { name: "decode-pace"; ms: number }
   /** The picture at the playhead as a small JPEG for the project card (`docs/features/projects.md`); `null` when it is black or cannot be had. */
   | { name: "poster" };
 

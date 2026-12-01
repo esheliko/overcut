@@ -24,6 +24,9 @@ export interface Clip {
   audio?: ClipAudio;
   /** Length on the timeline (source length is `duration * speed`). */
   duration: Time;
+  /** Clips sharing a group move, trim and delete together (T2-01, `docs/features/timeline-ops.md`): any clips the person grouped, each
+picture always with its linked sound. `None` = not grouped. Editing layer only, like `link`. Absent in files made before groups. */
+  group?: GroupId | null;
   id: ClipId;
   /** Clips sharing a link edit as one (TL-05, `docs/features/timeline-ops.md`): the picture and the sound of one import. `None` = alone.
 Only the editing layer acts on it; evaluation and export ignore it. Absent in files made before linking existed. */
@@ -91,6 +94,8 @@ export type Easing = {
 
 /** How the picture is first sized into the canvas, before scale applies. */
 export type Fit = "contain" | "cover" | "stretch";
+
+export type GroupId = string;
 
 export interface Keyframe {
   /** Shape of the segment from this key to the next (ignored on the last key). */

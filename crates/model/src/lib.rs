@@ -27,7 +27,8 @@ pub use file::{
     FINGERPRINT_WINDOW,
 };
 pub use ids::{
-    ClipId, Id, IdSource, LinkId, MarkerId, MediaId, ProjectId, SeqIds, SequenceId, TrackId,
+    ClipId, GroupId, Id, IdSource, LinkId, MarkerId, MediaId, ProjectId, SeqIds, SequenceId,
+    TrackId,
 };
 pub use project::{
     is_track_colour, marker_props_ok, Background, BackgroundMode, Clip, Marker, MarkerKind,

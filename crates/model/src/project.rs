@@ -2,7 +2,7 @@
 //! Plain data. It is changed only by ops (ADR 0006, `app-timeline`), never directly by the UI.
 
 use crate::audio::ClipAudio;
-use crate::ids::{ClipId, LinkId, MarkerId, MediaId, ProjectId, SequenceId, TrackId};
+use crate::ids::{ClipId, GroupId, LinkId, MarkerId, MediaId, ProjectId, SequenceId, TrackId};
 use crate::time::{Rational, Time};
 use crate::transform::ClipTransform;
 use schemars::JsonSchema;
@@ -233,6 +233,10 @@ pub struct Clip {
     /// Only the editing layer acts on it; evaluation and export ignore it. Absent in files made before linking existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<LinkId>,
+    /// Clips sharing a group move, trim and delete together (T2-01, `docs/features/timeline-ops.md`): any clips the person grouped, each
+    /// picture always with its linked sound. `None` = not grouped. Editing layer only, like `link`. Absent in files made before groups.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<GroupId>,
     /// Position, scale, rotation, crop, flip, opacity and fit (M2-003). The identity is the default and is not written.
     #[serde(default, skip_serializing_if = "transform_is_identity")]
     pub transform: Box<ClipTransform>,
@@ -539,6 +543,7 @@ mod tests {
             duration: Time::from_seconds(2).unwrap(),
             speed: unit_speed(),
             link: None,
+            group: None,
             transform: Default::default(),
             audio: Default::default(),
         };
