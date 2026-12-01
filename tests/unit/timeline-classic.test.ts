@@ -88,7 +88,8 @@ test("extend edit: the selected clip's nearest edge moves to the playhead, with 
   const p = timeline();
   const [v, a] = p.sequences[0]!.tracks;
   const pair = new Set([v!.clips[1]!.id, a!.clips[1]!.id]);
-  assert.equal("why" in targetClip(p, pair) ? "" : targetClip(p, pair).clip.id, v!.clips[1]!.id);
+  const t = targetClip(p, pair);
+  assert.equal("why" in t ? "" : t.clip.id, v!.clips[1]!.id);
   assert.deepEqual(extendOps(p, pair, 5 * TICKS), { ops: [{ op: "extend_edit", clip: v!.clips[1]!.id, edge: "in", to: 5 * TICKS, links: true }] });
   assert.deepEqual(extendOps(p, pair, 7 * TICKS), { ops: [{ op: "extend_edit", clip: v!.clips[1]!.id, edge: "out", to: 7 * TICKS, links: true }] });
   assert.deepEqual(extendOps(p, pair, 10 * TICKS), { ops: [{ op: "extend_edit", clip: v!.clips[1]!.id, edge: "out", to: 10 * TICKS, links: true }] });
