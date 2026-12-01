@@ -372,7 +372,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   // Pointers. Editing gestures (select, move, trim, marquee, tap) run through the pure state machine in interact.ts; the canvas keeps
   // panning (touch drag), momentum, pinch-zoom and ruler scrubbing. A mouse drag on empty track space is a marquee; a tap seeks and deselects.
   const ptr = useRef(new Map<number, { x: number; y: number }>());
-  const gesture = useRef({ mode: "none" as "none" | "scrub" | "pan" | "pinch" | "edit", sx: 0, sy: 0, moved: false, vx: 0, vy: 0, lastT: 0, dist: 0, cx: 0, fling: 0 });
+  const gesture = useRef({ mode: "none" as "none" | "scrub" | "pan" | "pinch" | "edit", sx: 0, sy: 0, moved: false, vx: 0, vy: 0, lastT: 0, dist: 0, cx: 0, fling: 0, cx0: 0, t0: 0 });
   const local = (e: { clientX: number; clientY: number }) => { const r = canvas.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   const seekAt = (x: number) => {
     const l = live.current;
@@ -558,7 +558,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     if (ptr.current.size === 2) {
       const [a, b] = [...ptr.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
       gest.current = IDLE; syncPreview(IDLE); // a second finger cancels any edit in progress
-      g.mode = "pinch"; g.dist = Math.hypot(a.x - b.x, a.y - b.y) || 1; g.cx = (a.x + b.x) / 2; return;
+      g.mode = "pinch"; g.dist = Math.hypot(a.x - b.x, a.y - b.y) || 1; g.cx = (a.x + b.x) / 2; g.cx0 = g.cx; g.t0 = centreTime(view.current); return;
     }
     g.sx = p.x; g.sy = p.y; g.moved = false; g.vx = 0; g.vy = 0; g.lastT = e.timeStamp;
     const r = pointerDown(ctxNow(), pev(e, p));
@@ -600,7 +600,12 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
       const [a, b] = [...ptr.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
       const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
       const cx = (a.x + b.x) / 2;
-      if (v.centre) zoomCentre(v, v.pps * (d / g.dist)); // centre mode: the zoom is anchored on the playhead, not between the fingers
+      if (v.centre) { // centre mode: the zoom is anchored on the playhead, not between the fingers; sliding both fingers still scrolls (scrubs) the content.
+        // Measured from where the pinch began (time and finger midpoint), so the per-finger events' jitter cancels exactly instead of piling up at changing zooms.
+        zoomCentre(v, v.pps * (d / g.dist));
+        v.scrollX = centreScroll(v, g.t0 - (cx - g.cx0) / v.pps);
+        if (cx !== g.cx0) scrollFree.current = true;
+      }
       else {
         v.scrollX -= cx - g.cx; // two-finger pan: the content follows the centre of the fingers, then the zoom is taken around it
         zoomAt(v, v.pps * (d / g.dist), cx);
