@@ -32,10 +32,20 @@ async function openClip(page: Page, phone: boolean): Promise<void> {
   await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
 }
 
+/** The timeline's box once the layout has settled: on a phone the picture and the timeline still resize for a moment after an import, and a tap
+ *  aimed from an early box landed on the ruler (the clip was not selected and the Audio tab never appeared). Same box twice, 150 ms apart. */
+async function settledBox(page: Page) {
+  const canvas = page.getByTestId("timeline-canvas");
+  let last = "";
+  let box = (await canvas.boundingBox())!;
+  await expect.poll(async () => { await page.waitForTimeout(150); box = (await canvas.boundingBox())!; const now = JSON.stringify(box); const same = now === last; last = now; return same; }, { timeout: 10_000 }).toBe(true);
+  return box;
+}
+
 test("audio tab: volume, fade out and Mute clip edit the sound of the selected picture; each field is one undo step", async ({ page }, info) => {
   const phone = info.project.name === "phone";
   await openClip(page, phone);
-  const box = (await page.getByTestId("timeline-canvas").boundingBox())!;
+  const box = await settledBox(page);
   const dg = await originShift(page);
   if (phone) await page.touchscreen.tap(box.x + dg + 68, box.y + 56);
   else await page.mouse.click(box.x + dg + 68, box.y + 56);
@@ -76,7 +86,7 @@ test("audio tab: volume, fade out and Mute clip edit the sound of the selected p
 test("timeline: the volume line of a selected sound is dragged to change the volume, one undo step", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "a mouse drag; the phone changes volume in Details");
   await openClip(page, false);
-  const box = (await page.getByTestId("timeline-canvas").boundingBox())!;
+  const box = await settledBox(page);
   const dg = await originShift(page);
   const x = box.x + dg + 48 + 150;
   await page.mouse.click(x, box.y + 30 + 60 + 30); // the sound's lane: select (the picture and the sound are linked)
