@@ -982,7 +982,7 @@ function Editor({ store }: { store: ProjectStore }) {
       {dialog === "versions" && persistence.session && <VersionsDialog session={persistence.session} onRestore={restoreVersion} onClose={() => setDialog(null)} />}
       {dialog === "privacy" && <PrivacyDialog onClose={() => setDialog(null)} />}
       {dialog === "collect" && project && <CollectDialog project={project} fileOf={media.fileOf} onApply={async (ops, label) => { if (ops.length) await store.apply(ops, undefined, label); }} onClose={() => setDialog(null)} />}
-      {dialog === "canvas" && project?.sequences[0] && <CanvasDialog sequence={project.sequences[0]} hasPicture={hasPicture(project)} onApply={applyCanvas} onClose={() => setDialog(null)} />}
+      {dialog === "canvas" && project?.sequences[0] && <CanvasDialog sequence={project.sequences[0]} media={project.media} hasPicture={hasPicture(project)} onApply={applyCanvas} onClose={() => setDialog(null)} />}
       {dialog === "shortcuts" && <Suspense fallback={null}><ShortcutsDialog onClose={() => setDialog(null)} /></Suspense>}
       {palette && <Palette onClose={() => setPalette(false)} />}
       {overlayAt !== null && <OverlayPicker items={media.items} onClose={() => setOverlayAt(null)} onPick={(id) => { const at = overlayAt; setOverlayAt(null); addMediaItem(id, true, at); }} />}

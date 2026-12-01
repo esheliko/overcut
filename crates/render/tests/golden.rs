@@ -3,7 +3,7 @@
 //! Regenerate goldens: `UPDATE_GOLDENS=1 cargo test -p app-render --test golden` (renders on the first available backend).
 #![cfg(not(target_arch = "wasm32"))]
 
-use app_model::{Background, BackgroundMode};
+use app_model::{Background, BackgroundMode, ImageFit};
 use app_render::{
     headless_compositor, headless_compositor_with, rgb_to_yuv, AccumFormat, Layer, Pixels,
     YuvMatrix, YuvRange,
@@ -749,7 +749,40 @@ fn landscape_on_portrait() -> (Img, [f32; 2], [f32; 2]) {
 }
 
 fn bg(mode: BackgroundMode, colour: [u8; 3], blur: u8) -> Background {
-    Background { mode, colour, blur }
+    Background {
+        mode,
+        colour,
+        blur,
+        ..Background::default()
+    }
+}
+
+/// The compositor state for an image background (T3-02): fill and fit are an ordinary bottom layer over black; a blurred image is the bottom
+/// layer blurred into the backdrop and not drawn itself.
+fn image_bg(fit: ImageFit, blur: u8) -> Background {
+    Background {
+        mode: if fit == ImageFit::Blur {
+            BackgroundMode::Image
+        } else {
+            BackgroundMode::Black
+        },
+        blur,
+        image_fit: fit,
+        ..Background::default()
+    }
+}
+
+/// A square picture (the "backdrop image" of the image-background tests): a ring of colours with a light centre.
+fn backdrop_square() -> Img {
+    Img::from_fn(48, 48, |x, y| {
+        let (dx, dy) = (x as f32 - 23.5, y as f32 - 23.5);
+        let r = (dx * dx + dy * dy).sqrt();
+        if r < 8.0 {
+            [240, 230, 200, 255]
+        } else {
+            [(x * 5) as u8 + 10, 140, (y * 5) as u8 + 10, 255]
+        }
+    })
 }
 
 #[test]
@@ -890,6 +923,118 @@ fn colour_background_matches_golden_on_every_available_backend() {
     );
 }
 
+// ---- Image background (T3-02): the picture is the bottom layer, placed like a clip (cover / contain) or blurred ---------------------------
+
+#[test]
+fn image_background_fill_fit_and_blurred_match_goldens_on_every_available_backend() {
+    let _gpu = gpu();
+    let (clip, centre, scale) = landscape_on_portrait();
+    let sq = backdrop_square();
+    // cover-fit on 90 x 160: 160 / 48; contain-fit: 90 / 48
+    let cover = sq.layer([45.0, 80.0], [160.0 / 48.0, 160.0 / 48.0], 0.0, 1.0);
+    let contain = sq.layer([45.0, 80.0], [90.0 / 48.0, 90.0 / 48.0], 0.0, 1.0);
+    let on_top = clip.layer(centre, scale, 0.0, 1.0);
+    check_golden_with(
+        "background_image_fill_9x16",
+        90,
+        160,
+        &[cover, on_top],
+        image_bg(ImageFit::Fill, 50),
+    );
+    check_golden_with(
+        "background_image_fit_9x16",
+        90,
+        160,
+        &[contain, on_top],
+        image_bg(ImageFit::Fit, 50),
+    );
+    check_golden_with(
+        "background_image_blur_9x16",
+        90,
+        160,
+        &[cover, on_top],
+        image_bg(ImageFit::Blur, 50),
+    );
+}
+
+#[test]
+fn a_blurred_image_background_is_blurred_never_drawn_sharp_and_leaves_the_clip_alone() {
+    let _gpu = gpu();
+    let (clip, centre, scale) = landscape_on_portrait();
+    let sq = backdrop_square();
+    let cover = sq.layer([45.0, 80.0], [160.0 / 48.0, 160.0 / 48.0], 0.0, 1.0);
+    let on_top = clip.layer(centre, scale, 0.0, 1.0);
+    for (name, b) in BACKENDS {
+        let Some((mut c, _)) = headless_compositor_with(b, None) else {
+            continue;
+        };
+        c.set_background(Background::default());
+        let plain = c.render_to_rgba8(90, 160, &[on_top]);
+        let sharp = c.render_to_rgba8(90, 160, &[cover, on_top]);
+        c.set_background(image_bg(ImageFit::Blur, 50));
+        let f = c.render_to_rgba8(90, 160, &[cover, on_top]);
+        assert_eq!(
+            f,
+            c.render_to_rgba8(90, 160, &[cover, on_top]),
+            "{name}: deterministic"
+        );
+        // the clip on top is untouched
+        for y in 60..100u32 {
+            for x in 0..90u32 {
+                assert_eq!(px(&f, 90, x, y), px(&plain, 90, x, y), "{name} ({x},{y})");
+            }
+        }
+        // the bands show the picture, lit, but not the sharp picture
+        // the largest jump between neighbouring pixels of a row (the sharp picture's light centre has a hard edge)
+        let rough = |frame: &[u8], y: u32| -> u32 {
+            (0..89u32)
+                .map(|x| {
+                    let (a, b) = (px(frame, 90, x, y), px(frame, 90, x + 1, y));
+                    (0..3).map(|i| u32::from(a[i].abs_diff(b[i]))).sum::<u32>()
+                })
+                .max()
+                .unwrap_or(0)
+        };
+        assert!(
+            px(&f, 90, 45, 20)
+                .iter()
+                .map(|&v| u32::from(v))
+                .sum::<u32>()
+                > 90,
+            "{name}: band is black"
+        );
+        assert_ne!(
+            px(&f, 90, 45, 20),
+            px(&sharp, 90, 45, 20),
+            "{name}: not blurred"
+        );
+        // with only the backdrop it is all blur (the hard edge of its light centre is gone); without a picture (missing media: the host passes
+        // none) only black is left
+        c.set_background(Background::default());
+        let sharp_only = c.render_to_rgba8(90, 160, &[cover]);
+        c.set_background(image_bg(ImageFit::Blur, 50));
+        let only = c.render_to_rgba8(90, 160, &[cover]);
+        assert!(
+            px(&only, 90, 45, 80)
+                .iter()
+                .map(|&v| u32::from(v))
+                .sum::<u32>()
+                > 90
+        );
+        assert!(
+            rough(&sharp_only, 80) > 90 && rough(&only, 80) < 40,
+            "{name}: the backdrop is drawn sharp: {} vs {}",
+            rough(&only, 80),
+            rough(&sharp_only, 80)
+        );
+        let none = c.render_to_rgba8(90, 160, &[]);
+        assert!(
+            none.chunks(4).all(|p| p[..3] == [0, 0, 0]),
+            "{name}: no layers = black"
+        );
+    }
+}
+
 #[test]
 fn blur_background_is_the_same_picture_at_the_preview_size_and_at_the_export_size() {
     let _gpu = gpu();
@@ -949,29 +1094,35 @@ fn blur_background_cost() {
         let Some((mut c, info)) = headless_compositor_with(b, None) else {
             continue;
         };
-        let layer = [img.layer([540.0, 960.0], [0.5625, 0.5625], 0.0, 1.0)];
-        let mut run = |mode: BackgroundMode| -> f64 {
-            c.set_background(bg(mode, [30, 60, 90], 50));
+        let clip = img.layer([540.0, 960.0], [0.5625, 0.5625], 0.0, 1.0);
+        // T3-02: an image background is one more layer, the same 1080p picture cover-fit (fill) or blurred into the backdrop.
+        let backdrop = img.layer([540.0, 960.0], [1920.0 / 1080.0, 1920.0 / 1080.0], 0.0, 1.0);
+        let mut run = |b: Background, layers: &[Layer]| -> f64 {
+            c.set_background(b);
             for _ in 0..3 {
-                c.render(1080, 1920, &layer);
+                c.render(1080, 1920, layers);
             }
             let n = 20;
             let t0 = std::time::Instant::now();
             for _ in 0..n {
-                c.render(1080, 1920, &layer);
+                c.render(1080, 1920, layers);
                 c.device().poll(wgpu::PollType::Wait).ok();
             }
             t0.elapsed().as_secs_f64() * 1000.0 / n as f64
         };
-        let (black, colour, blur) = (
-            run(BackgroundMode::Black),
-            run(BackgroundMode::Colour),
-            run(BackgroundMode::Blur),
-        );
+        let one = [clip];
+        let two = [backdrop, clip];
+        let black = run(bg(BackgroundMode::Black, [30, 60, 90], 50), &one);
+        let colour = run(bg(BackgroundMode::Colour, [30, 60, 90], 50), &one);
+        let blur = run(bg(BackgroundMode::Blur, [30, 60, 90], 50), &one);
+        let fill = run(image_bg(ImageFit::Fill, 50), &two);
+        let image_blur = run(image_bg(ImageFit::Blur, 50), &two);
         eprintln!(
-            "[{name}] {} 1 layer 1080x1920: black {black:.2} ms, colour {colour:.2} ms, blur {blur:.2} ms (+{:.2} ms)",
+            "[{name}] {} 1 layer 1080x1920: black {black:.2} ms, colour {colour:.2} ms, blur {blur:.2} ms (+{:.2} ms), image fill {fill:.2} ms (+{:.2} ms vs colour), image blurred {image_blur:.2} ms (+{:.2} ms vs colour)",
             info.name,
-            blur - black
+            blur - black,
+            fill - colour,
+            image_blur - colour
         );
     }
 }

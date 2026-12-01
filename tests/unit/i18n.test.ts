@@ -110,6 +110,8 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "timeline.err.", "timeline.multi.",
     // M2-048 rest: the keyframe graph.
     "inspector.graph",
+    // T3-02: the image background.
+    "canvas.bg.image", "canvas.bg.picture", "canvas.bg.fit", "canvas.bg.noImage",
     // M2-052: collect media.
     "collect."];
   // Copy deliberately reworded after the split (M2.1 R-03): compared with its pre-split text, so any other change still fails.

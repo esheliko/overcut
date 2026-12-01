@@ -6,8 +6,8 @@
 //! selection from a source time is the decoder's (`Time::frame_index(media_fps)` = floor).
 
 use app_model::{
-    Background, ClipId, MediaId, Rational, Sequence, Time, TrackId, TrackKind, TransformValues,
-    TICKS_PER_SECOND,
+    Background, BackgroundMode, ClipId, Fit, ImageFit, MediaId, Rational, Sequence, Time, TrackId,
+    TrackKind, TransformValues, TICKS_PER_SECOND,
 };
 use serde::Serialize;
 
@@ -39,6 +39,11 @@ pub struct VideoLayer {
     pub reverse: bool,
     #[serde(skip_serializing_if = "is_false")]
     pub freeze: bool,
+    /// The sequence's image background (T3-02), not a clip: always the bottom layer, `clip`/`track` carry the media id (no clip has it), `props`
+    /// place the picture by `Background::image_fit` (cover or contain). When the background is blurred the compositor blurs it and does not draw
+    /// it sharp. A host that cannot read the picture (missing media) skips it like any layer, and the compositor shows black. Not written when false.
+    #[serde(skip_serializing_if = "is_false")]
+    pub backdrop: bool,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -173,6 +178,27 @@ pub fn evaluate_into(seq: &Sequence, t: Time, audio_samples: u32, out: &mut Fram
         scale: [1.0, 1.0],
         rotation: 0.0,
     };
+    if let (BackgroundMode::Image, Some(media)) = (seq.background.mode, seq.background.image) {
+        let props = TransformValues {
+            fit: match seq.background.image_fit {
+                ImageFit::Fit => Fit::Contain,
+                ImageFit::Fill | ImageFit::Blur => Fit::Cover,
+            },
+            ..TransformValues::default()
+        };
+        out.layers.push(VideoLayer {
+            track: TrackId(media.0),
+            clip: ClipId(media.0),
+            media,
+            source_time: Time::ZERO,
+            transform,
+            props,
+            opacity: 1.0,
+            reverse: false,
+            freeze: false,
+            backdrop: true,
+        });
+    }
     let s0 = out.sample;
     let s1 = s0.saturating_add(i64::from(audio_samples));
     let solo = [
@@ -209,6 +235,7 @@ pub fn evaluate_into(seq: &Sequence, t: Time, audio_samples: u32, out: &mut Fram
                         opacity: props.opacity,
                         reverse: c.reverse,
                         freeze: c.is_freeze(),
+                        backdrop: false,
                     });
                 }
             }

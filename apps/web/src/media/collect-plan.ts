@@ -20,10 +20,13 @@ export interface CollectPlan {
   unused: number;
 }
 
-/** Ids of the media at least one clip uses, in any sequence. */
+/** Ids of the media the project shows: what at least one clip uses, and a sequence's image background (T3-02), in any sequence. */
 export function usedMediaIds(project: Pick<Project, "sequences">): Set<string> {
   const used = new Set<string>();
-  for (const s of project.sequences) for (const t of s.tracks) for (const c of t.clips) used.add(c.media);
+  for (const s of project.sequences) {
+    for (const t of s.tracks) for (const c of t.clips) used.add(c.media);
+    if (s.background?.mode === "image" && s.background.image) used.add(s.background.image);
+  }
   return used;
 }
 

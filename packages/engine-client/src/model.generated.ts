@@ -13,11 +13,15 @@ export interface Background {
   blur?: number;
   /** sRGB 8-bit red, green, blue; used by `Colour`. */
   colour?: number[];
+  /** The media item (a picture) shown by `Image`: a reference, never the bytes. Kept when the mode changes, so switching back restores it. */
+  image?: MediaId | null;
+  /** How `image` covers the canvas. Absent = fill. */
+  image_fit?: ImageFit;
   mode?: BackgroundMode;
 }
 
 /** How the empty part of the canvas is filled. */
-export type BackgroundMode = "black" | "colour" | "blur";
+export type BackgroundMode = "black" | "colour" | "blur" | "image";
 
 export interface Clip {
   /** Volume and fades (round 16, schema 6). The plain clip is the default and is not written. */
@@ -101,6 +105,9 @@ export type Easing = {
 export type Fit = "contain" | "cover" | "stretch";
 
 export type GroupId = string;
+
+/** How an image background covers the canvas. */
+export type ImageFit = "fill" | "fit" | "blur";
 
 export interface Keyframe {
   /** Shape of the segment from this key to the next (ignored on the last key). */

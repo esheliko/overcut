@@ -92,7 +92,9 @@ pub type Migration = fn(Value) -> Result<Value, FileError>;
 /// `MIGRATIONS[n - 1]` upgrades version `n` to `n + 1`. Its length must be `SCHEMA_VERSION - 1` (tested).
 /// A format change = bump `SCHEMA_VERSION`, append one function here, and check in `fixtures/project.v<new>.json`
 /// (keep every older fixture: the tests migrate each of them to current).
-pub const MIGRATIONS: &[Migration] = &[v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7];
+pub const MIGRATIONS: &[Migration] = &[
+    v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8,
+];
 
 /// 1 -> 2 (M2-002): tracks gained `hidden`, `solo`, `height` and `colour`, all optional with the M1 behaviour as default, so the
 /// document needs no rewriting beyond the version. Bumping the version keeps older apps from opening (and flattening) files that use them.
@@ -133,6 +135,13 @@ fn v5_to_v6(mut doc: Value) -> Result<Value, FileError> {
 /// only the version changes; older apps must not open a file whose clips play backwards or hold a frame.
 fn v6_to_v7(mut doc: Value) -> Result<Value, FileError> {
     doc["schema_version"] = Value::from(7);
+    Ok(doc)
+}
+
+/// 7 -> 8 (M2.1 T3-02): a sequence's background may be an `image` (a media reference plus `image_fit`; absent while unused), so only the
+/// version changes; older apps must not open and flatten a file whose background is a picture.
+fn v7_to_v8(mut doc: Value) -> Result<Value, FileError> {
+    doc["schema_version"] = Value::from(8);
     Ok(doc)
 }
 

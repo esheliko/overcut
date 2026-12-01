@@ -18,6 +18,15 @@ test("only media a clip uses are collected; unused ones are counted and stay whe
   assert.deepEqual(plan.offline, []);
 });
 
+test("an image background's picture (T3-02) is used media: Collect copies it too; a background that is not an image does not count", () => {
+  const p = project(["a"]);
+  const seq = p.sequences[0]! as unknown as Record<string, unknown>;
+  seq.background = { mode: "image", image: "bg", image_fit: "blur" };
+  assert.deepEqual([...usedMediaIds(p)].sort(), ["a", "bg"]);
+  seq.background = { mode: "blur", image: "bg" };
+  assert.deepEqual([...usedMediaIds(p)], ["a"], "a picture kept for later but not shown stays where it is");
+});
+
 test("the same content is copied once and both media point to it (dedupe by fingerprint, else by locator)", () => {
   const used = new Set(["a", "b", "c", "d"]);
   const plan = planCollect([src("a", "take.mp4", 10, "h1"), src("b", "take copy.mp4", 10, "h1"), src("c", "x.mp4", 3, null, "file:x"), src("d", "x.mp4", 3, null, "file:x")], used);
