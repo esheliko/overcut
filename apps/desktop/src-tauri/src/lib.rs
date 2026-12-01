@@ -389,6 +389,8 @@ macro_rules! handlers {
             desktop::desktop_open_project,
             desktop::desktop_save_project,
             desktop::desktop_reveal,
+            desktop::desktop_pick_folder,
+            desktop::desktop_collect_copy,
             desktop::desktop_codecs,
             proxy_plan,
             proxy_resume,

@@ -137,6 +137,77 @@ pub fn deliver_export(src: &Path, dest: &Path) -> io::Result<u64> {
     result
 }
 
+/// "Collect media" (M2-052): `name` made safe for every file system (no separators or reserved characters, no leading dots, never empty), then
+/// the first of `name`, `stem (2).ext`, `stem (3).ext`... not in `taken`. Compared without case (Windows and macOS folders ignore it).
+pub fn collect_name(name: &str, taken: &dyn Fn(&str) -> bool) -> String {
+    let clean: String = name
+        .chars()
+        .map(|c| {
+            if c.is_control() || "/\\:*?\"<>|".contains(c) {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let clean = clean
+        .trim_start_matches('.')
+        .trim_end_matches(['.', ' '])
+        .trim();
+    let clean = if clean.is_empty() { "media" } else { clean };
+    let (stem, ext) = match clean.rfind('.') {
+        Some(i) if i > 0 => (&clean[..i], &clean[i..]),
+        _ => (clean, ""),
+    };
+    let mut out = clean.to_string();
+    let mut n = 2;
+    while taken(&out.to_lowercase()) {
+        out = format!("{stem} ({n}){ext}");
+        n += 1;
+    }
+    out
+}
+
+/// Copies `src` into the folder `dir` under a free name (`collect_name` against what the folder holds), never overwriting: written to a hidden
+/// `.<name>.part`, flushed, then renamed. A failure leaves nothing behind. Returns the new path.
+pub fn collect_copy(src: &Path, dir: &Path, name: &str) -> io::Result<PathBuf> {
+    if !dir.is_dir() {
+        return Err(invalid("the folder to collect into does not exist"));
+    }
+    if !src.is_file() {
+        return Err(invalid("the file could not be read"));
+    }
+    let existing: std::collections::HashSet<String> = fs::read_dir(dir)?
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().to_lowercase())
+        .collect();
+    let name = collect_name(name, &|n| existing.contains(n));
+    let dest = dir.join(&name);
+    let part = dir.join(format!(".{name}.part"));
+    let result = (|| {
+        let mut input = fs::File::open(src)?;
+        let mut out = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&part)?;
+        io::copy(&mut input, &mut out)?;
+        out.flush()?;
+        out.sync_all()?;
+        if dest.exists() {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "a file with that name appeared",
+            ));
+        }
+        fs::rename(&part, &dest)?;
+        Ok(dest.clone())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&part);
+    }
+    result
+}
+
 /// The program and arguments that show `path` selected in the OS file manager. `os` is `std::env::consts::OS`. Linux has no "select" verb
 /// common to all file managers, so it opens the containing folder.
 pub fn reveal_command(os: &str, path: &Path) -> (String, Vec<String>) {
@@ -367,5 +438,35 @@ mod tests {
             read_project_file(&d.join("blocked.overcut")).unwrap(),
             b"keep"
         );
+    }
+
+    #[test]
+    fn collect_names_are_safe_and_never_collide() {
+        let none = |_: &str| false;
+        assert_eq!(collect_name("clip.mp4", &none), "clip.mp4");
+        assert_eq!(collect_name("a/b:c?.mp4", &none), "a_b_c_.mp4");
+        assert_eq!(collect_name("..hidden. ", &none), "hidden");
+        assert_eq!(collect_name("", &none), "media");
+        let taken = |n: &str| n == "clip.mp4" || n == "clip (2).mp4";
+        assert_eq!(collect_name("Clip.MP4", &taken), "Clip (3).MP4");
+        assert_eq!(collect_name("noext", &|n: &str| n == "noext"), "noext (2)");
+    }
+
+    #[test]
+    fn collect_copy_adds_a_suffix_and_leaves_no_part_file() {
+        let d = tmp("collect");
+        let src = d.join("in.mp4");
+        fs::write(&src, b"abc").unwrap();
+        let out = d.join("out");
+        fs::create_dir_all(&out).unwrap();
+        fs::write(out.join("in.mp4"), b"old").unwrap();
+        let p = collect_copy(&src, &out, "in.mp4").unwrap();
+        assert_eq!(p, out.join("in (2).mp4"));
+        assert_eq!(fs::read(&p).unwrap(), b"abc");
+        assert_eq!(fs::read(out.join("in.mp4")).unwrap(), b"old"); // never overwritten
+        assert_eq!(fs::read_dir(&out).unwrap().count(), 2);
+        assert!(collect_copy(&d.join("gone.mp4"), &out, "x.mp4").is_err());
+        assert!(collect_copy(&src, &d.join("nope"), "x.mp4").is_err());
+        assert_eq!(fs::read_dir(&out).unwrap().count(), 2);
     }
 }
