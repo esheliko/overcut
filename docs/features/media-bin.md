@@ -68,3 +68,6 @@ Tests: `tests/unit/r16-lane-a.test.ts`, `tests/smoke/ux-r16-a.spec.ts`.
 - **Posters** are cached by content id (`posterCache.ts`, OPFS, LRU, 32 MB) and come back with the cards before any file access; filmstrips already cache by content id (`thumbs.ts`, 256 MB).
 - **Space**: the bin shows "N of 2 GB kept on this device" with **Remove unused media copies** (copies the open project does not use and copies of deleted projects; a copy any other project on this device still uses stays, so a duplicate or an imported copy keeps its media; while another project's list entry predates the `kept` field, nothing is freed until that project is opened once). `navigator.storage.persist()` is asked at the first kept copy.
 - Code: `media/kept.ts`, `keep-worker.ts`, `keep-plan.ts` (pure rules, `tests/unit/keep-plan.test.ts`), `posterCache.ts`. Smoke: `tests/smoke/media-keep.spec.ts`, `tests/smoke/media-reload.spec.ts`.
+
+## Collect media (M2-052)
+App menu > **Collect media…** copies every file the timeline uses into one folder (Chromium: File System Access; desktop: native copy) and points the project at the copies in one undo step; "Keep files where they are" stays the default. Behaviour, data model and tests: `docs/features/collect.md`.

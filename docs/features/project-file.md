@@ -32,3 +32,6 @@ App menu: **Save project as…** (`Engine.saveProject` over the session's base f
 
 ## Open points / follow-ups
 Tauri passes bytes as JSON number arrays (fine for KB-sized projects; switch to raw IPC bodies when thumbnails grow). The journal entry stays reserved: the live journal is a sidecar (`persistence.md`). Fingerprints are computed by the host on import (`fingerprintFile`) and relink is `relinkMedia` + the `SetMedia` op (`persistence.md`).
+
+## Collected media (M2-052)
+"Collect media…" rewrites `MediaRef.uri` with `set_media` ops (one undo step) to the copies in the chosen folder: `path:<copy>` on desktop, `fs:collect:<stamp>:<id>` (a stored handle) on the web. The file format does not change. `docs/features/collect.md`.

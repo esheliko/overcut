@@ -33,6 +33,10 @@ export interface DesktopApi {
   saveProject(bytes: Uint8Array, suggested: string): Promise<string | null>;
   /** Shows the file in the system file manager. */
   reveal(path: string): Promise<void>;
+  /** "Collect media" (M2-052): the system folder dialog; null when cancelled. */
+  pickFolder?(): Promise<string | null>;
+  /** "Collect media": copies the file at `src` into `dir` as `name` (or `name (2)`... when taken, never overwriting) and returns the new path. */
+  collectCopy?(src: string, dir: string, name: string): Promise<string>;
   codecs(): Promise<DesktopCodecs>;
   /**
    * The opt-in OpenH264 download (issue #57): only ever called from the person's click. `onProgress` gets bytes so far and the total when known.
@@ -170,6 +174,8 @@ export function createDesktopApi(invoke: Invoke, listen: Listen): DesktopApi {
     },
     saveProject: (bytes, suggested) => invoke<string | null>("desktop_save_project", { bytes: Array.from(bytes), suggested }),
     reveal: (path) => invoke<void>("desktop_reveal", { path }),
+    pickFolder: () => invoke<string | null>("desktop_pick_folder"),
+    collectCopy: (src, dir, name) => invoke<string>("desktop_collect_copy", { src, dir, name }),
     codecs: async () => JSON.parse(await invoke<string>("desktop_codecs")) as DesktopCodecs,
     enableH264: async (onProgress) => {
       const off = onProgress ? await listen<H264Progress>("overcut://h264-progress", (e) => onProgress(e.payload)) : undefined;
