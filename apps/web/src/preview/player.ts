@@ -9,6 +9,7 @@ import { ClipStretchCache, layerOf, type AudioSegment, type DecodedFrame, type F
 import { limit, mixSegment, mixStretched, sampleAtTicks, sourceSamplesFor } from "./audioMix";
 import type { RenderLayer, Renderer } from "./renderer";
 import { FrameCache, type Thumb } from "./scrubCache";
+import { AudibleLog, samplesToTicks } from "./drift";
 import { frameAtTicks, frameStartTicks, positionAt, prefetchFrames, shuttle, TICKS_PER_SECOND, type Anchor, type Rate } from "./timing";
 
 export interface Clock { now(): number }
@@ -78,6 +79,12 @@ export interface PlayerStats {
   times: number[];
   /** Audio chunks that had to be trimmed because the clock had moved on. */
   audioTrimmed: number;
+  /**
+   * A/V drift samples (ADR 0017, the S11 method): for each presented frame, the timeline time of the sound audible at that moment (from the chunks
+   * actually scheduled) minus the timeline time of the picture on screen (the decoded frame's pts mapped through its clip). Ticks; `drift.ts` reports
+   * max and p99 in frames. Only while playing forward with audio output; kept to the last `DRIFT_KEEP` samples.
+   */
+  drift: number[];
   /** `[frame, audio-clock position in ticks]` when each presented frame's draw completed (A/V alignment checks). */
   marks: [number, number][];
   /** Scrub / step: ms from the request to the first visible update (a stand-in, or the exact frame when it was cached). Target < 16. `scrubMs` is the time to the exact frame. */
@@ -97,6 +104,8 @@ const CHUNK_SECONDS = 0.2;
 const AHEAD_SECONDS = 0.8;
 /** Time between starting the clock and the first audio sample, so the first chunk is ready. */
 const START_LEAD = 0.06;
+/** Drift samples kept (about 9 minutes at 30 fps); older halves are dropped. */
+const DRIFT_KEEP = 16_384;
 
 interface Feed {
   clip: string;
@@ -111,7 +120,7 @@ interface Feed {
 }
 
 export class Player {
-  readonly stats: PlayerStats = { presented: 0, dropped: 0, stalls: 0, maxLateMs: 0, late: [], scrubMs: [], times: [], audioTrimmed: 0, marks: [], firstUpdateMs: [], standIns: 0, thumbStandIns: 0, stripStandIns: 0, standInOff: [], cacheHits: 0 };
+  readonly stats: PlayerStats = { presented: 0, dropped: 0, stalls: 0, maxLateMs: 0, late: [], scrubMs: [], times: [], audioTrimmed: 0, drift: [], marks: [], firstUpdateMs: [], standIns: 0, thumbStandIns: 0, stripStandIns: 0, standInOff: [], cacheHits: 0 };
   private cache: FrameCache<DecodedFrame>;
   private warmToken = 0;
   private warmStreams = new Set<FrameStream>();
@@ -129,6 +138,12 @@ export class Player {
   private audioToken = 0;
   private audioPos = 0; // ticks of the next audio sample to schedule
   private audioWhen = 0;
+  /** Samples scheduled since the anchor: `audioWhen` and `audioPos` are computed from it, never accumulated (no float drift over hours). */
+  private audioSent = 0;
+  /** What was scheduled when (for the drift samples). */
+  private readonly audible = new AudibleLog();
+  /** Picture-to-timeline offset of the first layer drawn last (`pts - source_time`, ticks), for the drift sample. */
+  private pictureOffset: number | undefined;
   private scrubTarget: { frame: number; t0: number } | undefined;
   private scrubbing = false;
   private disposed = false;
@@ -227,6 +242,8 @@ export class Player {
     if (rate === 1 && this.d.audio) {
       this.audioPos = ticks;
       this.audioWhen = this.anchor.at;
+      this.audioSent = 0;
+      this.audible.clear();
       void this.audioLoop(gen);
     }
     this.cancelRaf?.();
@@ -299,6 +316,11 @@ export class Player {
       this.stats.presented++;
       this.stats.late.push(lateMs);
       this.stats.marks.push([want, nowTicks]);
+      const heard = this.anchor.rate === 1 ? this.audible.timelineAt(this.clock.now(), this.d.audio?.sampleRate ?? 48_000) : undefined;
+      if (heard !== undefined && this.pictureOffset !== undefined) {
+        if (this.stats.drift.length >= DRIFT_KEEP) this.stats.drift.splice(0, DRIFT_KEEP >> 1);
+        this.stats.drift.push(heard - (due + this.pictureOffset));
+      }
       this.stats.maxLateMs = Math.max(this.stats.maxLateMs, lateMs);
       this.stats.times.push(this.d.fallbackClock.now());
       this.frameNo = want;
@@ -328,6 +350,7 @@ export class Player {
   private async draw(f: number, first: boolean): Promise<void> {
     const ticks = frameStartTicks(f, this.d.rate);
     const desc = await this.d.evaluate(ticks, 0);
+    this.pictureOffset = undefined;
     const layers: RenderLayer[] = [];
     const held: DecodedFrame[] = [];
     const reverse = this.rate < 0;
@@ -346,6 +369,7 @@ export class Player {
           frame = this.take(feed, idx);
         }
         if (!frame) continue;
+        if (layers.length === 0) this.pictureOffset = frame.ptsTicks - l.source_time; // source ticks: equal to timeline ticks at speed 1
         layers.push(await this.layer(l, frame, media, layers.length));
       }
       this.d.renderer.render(layers, this.d.size, desc.background);
@@ -647,8 +671,10 @@ export class Player {
         limit(left);
         limit(right);
         a.schedule(skip > 0 ? left.subarray(skip) : left, skip > 0 ? right.subarray(skip) : right, this.audioWhen + skip / rate);
-        this.audioWhen += n / rate;
-        this.audioPos += Math.round((n / rate) * TICKS_PER_SECOND);
+        this.audible.add(this.audioWhen, startTicks);
+        this.audioSent += n;
+        this.audioWhen = this.anchor.at + this.audioSent / rate;
+        this.audioPos = this.anchor.ticks + samplesToTicks(this.audioSent, rate);
       }
     } catch (e) {
       if (gen === this.audioToken) this.fail(e);

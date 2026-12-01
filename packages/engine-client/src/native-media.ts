@@ -1,4 +1,5 @@
 import { MediaDecodeError, toMediaError } from "./decode/errors";
+import { frameAt, vfrTolerance, VFR_TOLERANCE_CAP_TICKS } from "./decode/vfr";
 import { decodeStill, sniffImage } from "./decode/still";
 import type { NativeExportBackend } from "./export/native";
 import type { DecodedFrame, FrameStream, MediaFileInfo, MediaHandle, MediaApi, OpenMediaOptions, TrackInfo } from "./types";
@@ -40,16 +41,9 @@ function parseTrack(v: unknown): TrackInfo | undefined {
   };
 }
 
-/** Last frame whose timestamp is not after `ticks` (`pts` is sorted, ticks): the web decoder's `frameIndexAt`. */
-export function frameIndexAtTicks(pts: readonly number[], ticks: number): number {
-  let lo = 0;
-  let hi = pts.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1;
-    if ((pts[mid] ?? 0) <= ticks) lo = mid + 1;
-    else hi = mid;
-  }
-  return Math.max(0, lo - 1);
+/** Last frame whose timestamp is not after `ticks + tol` (`pts` is sorted, ticks; `tol` from `vfrTolerance`, ADR 0017): the web decoder's `frameIndexAt`. */
+export function frameIndexAtTicks(pts: readonly number[], ticks: number, tol = 0): number {
+  return frameAt(pts, ticks, tol);
 }
 
 /**
@@ -104,8 +98,10 @@ class NativeHandle implements MediaHandle {
 
   constructor(private readonly invoke: Invoke, private readonly id: number, readonly info: MediaFileInfo, readonly audioRate: number, private readonly pts: readonly number[], private readonly staged: number | undefined) {}
 
+  private tol?: number;
+
   frameIndexAt(ticks: number): number {
-    return frameIndexAtTicks(this.pts, ticks);
+    return frameIndexAtTicks(this.pts, ticks, (this.tol ??= vfrTolerance(this.pts, VFR_TOLERANCE_CAP_TICKS)));
   }
 
   /** Timestamp (ticks) of every video frame in presentation order: the desktop preview Worker gets a copy so its `frameIndexAt` stays synchronous. */

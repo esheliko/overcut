@@ -3,7 +3,7 @@
  * and Tauri's `invoke` does not exist inside a Worker. So the UI thread owns the native decoders (`Engine.media`, libav) and the Worker holds a
  * `RemoteHandle` that asks for frames and audio over the existing request / reply channel. Same `MediaHandle` contract, so the player does not know.
  */
-import { MediaDecodeError, type DecodedFrame, type FrameStream, type MediaApi, type MediaFileInfo, type MediaHandle, type MediaErrorKind } from "@app/engine-client";
+import { MediaDecodeError, VFR_TOLERANCE_CAP_TICKS, vfrFrameAt, vfrTolerance, type DecodedFrame, type FrameStream, type MediaApi, type MediaFileInfo, type MediaHandle, type MediaErrorKind } from "@app/engine-client";
 
 /** One question from the Worker to the UI thread. */
 export type NativeOp =
@@ -26,16 +26,9 @@ export type NativeReply = NativeOpen | NativeFrame | Float32Array | null | Nativ
 /** What the native handle exposes beyond `MediaHandle`: the timestamps of its frames. */
 type WithPts = MediaHandle & { presentationTicks?: () => readonly number[] };
 
-/** Last frame whose timestamp is not after `ticks` (same rule as `frameIndexAtTicks` in the engine client). */
-export function frameIndexIn(pts: readonly number[], ticks: number): number {
-  let lo = 0;
-  let hi = pts.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1;
-    if ((pts[mid] ?? 0) <= ticks) lo = mid + 1;
-    else hi = mid;
-  }
-  return Math.max(0, lo - 1);
+/** Last frame whose timestamp is not after `ticks + tol` (same rule as `frameIndexAtTicks` in the engine client, ADR 0017). */
+export function frameIndexIn(pts: readonly number[], ticks: number, tol = 0): number {
+  return vfrFrameAt(pts, ticks, tol);
 }
 
 const failure = (e: unknown): NativeFailure => ({ error: e instanceof MediaDecodeError ? { kind: e.kind, message: e.message } : { kind: "io", message: e instanceof Error ? e.message : String(e) } });
@@ -133,8 +126,10 @@ class RemoteHandle implements MediaHandle {
     this.audioRate = r.audioRate;
   }
 
+  private tol?: number;
+
   frameIndexAt(ticks: number): number {
-    return frameIndexIn(this.r.pts, ticks);
+    return frameIndexIn(this.r.pts, ticks, (this.tol ??= vfrTolerance(this.r.pts, VFR_TOLERANCE_CAP_TICKS)));
   }
 
   async videoFrame(index: number): Promise<DecodedFrame> {

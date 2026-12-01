@@ -21,6 +21,14 @@ export function metricsOf(report) {
   put('device.fill_layers_at_60fps', n(t.fillRate?.layers_at_60fps));
   const up = [t.gpuUpload?.direct_p50_ms, t.gpuUpload?.copy_p50_ms, t.gpuUpload?.cpu_p50_ms].filter((x) => typeof x === 'number');
   put('device.upload_p50_ms', up.length ? Math.min(...up) : undefined); // the fastest path that works
+  // E3 / E4 exit runs (tests/perf/e3.mjs).
+  put('e3.dropped_pct', n(t.e3?.dropped_pct));
+  put('e3.late_p95_ms', n(t.e3?.late_p95_ms));
+  put('e3.scrub_first_p50_ms', n(t.e3?.scrub_first_p50_ms));
+  put('e3.op_latency_p95_ms', n(t.e3?.op_latency_p95_ms));
+  put('e3.peak_js_heap_mb', n(t.e3?.peak_js_heap_mb));
+  put('e4.drift_max_frames', n(t.e4?.drift_max_frames));
+  put('e4.drift_p99_frames', n(t.e4?.drift_p99_frames));
   return out;
 }
 
@@ -56,6 +64,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const meta = byKey[k]; const bud = meta.budgets[tier]; const j = judge(meta, v, tier);
     console.log(`${meta.label.slice(0, 36).padEnd(36)} ${fmt(v).padStart(9)} ${(bud === null ? '-' : (meta.better === 'lower' ? '<= ' : '>= ') + bud).padStart(9)}  ${j === 'none' ? 'no budget' : j.toUpperCase()}`);
   }
-  const miss = Object.keys(byKey).filter((k) => k.startsWith('device.') && !(k in metrics));
+  const miss = Object.keys(byKey).filter((k) => /^(device|e3|e4)\./.test(k) && !(k in metrics));
   if (miss.length) console.log(`\nnot in the report (test failed, unsupported or skipped): ${miss.join(', ')}`);
 }
