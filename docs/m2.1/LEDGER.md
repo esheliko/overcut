@@ -50,7 +50,7 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | H-02 | Roll/slide against a neighbour with linked sound moves its picture but not its sound | H-01 worker | hotfix | done #280 |
 | H-03 | Speed change with "move later clips" is not link-aware (desyncs the next pair) | H-01 worker | hotfix | done #280 |
 | H-04 | Drag-reorder (`hopOps`) moves the clips it jumps over without their linked sound (same desync class) | H-02 worker (#280) | edit | done #284 |
-| D-01 | Desktop (Tauri) webview does not yet drive the native proxy builder for files opened by path | #281 | media | in progress (lane D, PR #305) |
+| D-01 | Desktop (Tauri) webview does not yet drive the native proxy builder for files opened by path | #281 | media | done #305 (compile-checked; mocked-invoke tests) |
 | D-02 | Desktop export resume: the native encoder writes the MP4 itself, so nothing is resumable on desktop | #278 | export | blocked: needs `apps/desktop/native-media` + libav and the webview libs (not in the container; CI gap #52). Design in ADR 0018 (segments + stream-copy remux; desktop bar frame-exact) |
 | W1-1 | Proxy takes ~4.6 min for a 3 min 4K clip before playback is smooth (container) | journeys-w1 | media | done #287 (est. 278 -> ~67 s; playhead region first; re-audit to measure) |
 | W1-2 | "Resume export" shows 0% and no time saved although the dialog says the work is kept (verify whether it really restarts) | journeys-w1 | export | done #286 |
@@ -77,7 +77,17 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | W5-6 | "Up to about" size slightly exceeded (9.59 vs 9.52 MB) | journeys-w5 | export | done #301 |
 | W5-7 | Phone playback repaints the whole timeline canvas per frame since the centred playhead (4x CPU: worst frame 100 ms) | journeys-w5 | ui | done #301 |
 | A-02 | **P1** Each edit during playback leaves a 90-200 ms hole in the sound (`Player.reconfigure` pauses/plays; not counted as an underrun) | #299 measurement | media | done #303 |
-| B-01 | Collect (#302) does not include the background image (#304) | #304 | media | open (P3) |
+| B-01 | Collect (#302) does not include the background image (#304) | #304 | media | in progress (lane F2) |
+| FD-1 | **P1** Freeze frame ignores the playhead (hold at clip start, zero-length clip left) | final audits (FD-1 = FP-1) | edit | in progress (lane F1, `m21-final-fixes-1`) |
+| FP-2 | Ladder never climbs back on phone (stays "light" with proxy ready) | final phone | media | in progress (lane F1) |
+| FP-3 | Freeze/reverse/loop below the fold of the phone Edit sheet | final phone | ui | in progress (lane F1) |
+| FP-4 | Drag starting 15 px inside a clip's left edge trims 12 s away | final phone | ui | in progress (lane F1) |
+| FP-5 | 4K at 4x CPU without a proxy stalls up to 700 ms | final phone | media | open (P2; device run decides) |
+| FP-6 | Save after a 4K import takes 4.8 s (was 1.2 s) | final phone | keep | open (P2) |
+| FD-2 | A trim drag during playback pauses and does not resume | final desktop | ui | in progress (lane F2, `m21-final-fixes-2`) |
+| FD-3 | After Hide, edits during an export silently do nothing (DESK-8 worse) | final desktop | export | in progress (lane F2) |
+| FF-1 | H.264 video with an AC-3 track is refused whole instead of importing muted | final formats | media | in progress (lane F2) |
+| FF-2..7 | P3s: garbage .mp4 message; reload in first 0.3 s of import loses it; late step pictures; ProRes fourcc in Details; refused cards sort first; exports one frame over | final formats | media | open (P3) |
 | P-01 | Fresh worker containers lack `wasm-bindgen` 0.2.130 and a Playwright Chromium path for smoke | H-01 worker | process | filed #279 (process-request) |
 | R-01 | **P1** Reload while a big file is still being copied turns the clip into missing media (511 MB re-pick, no warning) | FMT-4 | keep | done #282 |
 | R-02 | **P1** A small MP3 counted as kept comes back "Media missing" after a reload | PHONE-2 | keep | done #282 |
