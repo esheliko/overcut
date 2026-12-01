@@ -8,6 +8,7 @@ import { canEncodeProxy, createProxyHandle, openProxyPlanner, type MediaApi, typ
 import { MediaCache, MemoryStore, OpfsStore, type BlobStore } from "../../media/cache";
 import { deviceTier, estimateSeekP95, type Tier } from "../strip/policy";
 import { buildProxy, manifestKey, segmentKey } from "./builder";
+import type { NativeProxyStore } from "./native";
 import type { ProxyItemState, ProxyStatus } from "./status";
 
 export const PROXY_STORE = "overcut-proxies";
@@ -35,6 +36,10 @@ interface Entry {
   /** Automatic retries after a failed build this session (W3-1): a few, with growing pauses; then the card's Retry is the way. */
   retries?: number;
   retryTimer?: ReturnType<typeof setTimeout>;
+  /** Desktop: the original is a file on disk (opened by path), so its proxy is built and stored natively (D-01). */
+  path?: string;
+  /** Desktop: the folder that holds this proxy's segment files. */
+  dir?: string;
 }
 
 /** Pauses before the automatic retries of a failed build (ms). After the last one the item stays "failed" with a Retry button. */
@@ -49,6 +54,13 @@ export interface ProxyDeps {
   status(s: ProxyStatus): void;
   /** A proxy became usable or stopped being usable for `id`: the player must redraw from the new source. */
   swapped(id: string): void;
+  /**
+   * Desktop (D-01): the shell's builder and store, for items registered with a path. Undefined in a browser, or in a shell without the native
+   * decoder: then such items get no proxy (the original plays).
+   */
+  native?: () => NativeProxyStore | undefined;
+  /** Desktop: opens a finished native segment file (the Worker's remote native decoder). */
+  openPath?: (path: string) => Promise<MediaHandle>;
   /** Test hooks. */
   store?: () => BlobStore;
   planner?: () => Promise<ProxyPlanner>;
@@ -75,6 +87,8 @@ export class ProxyManager {
   private planner: Promise<ProxyPlanner> | undefined;
   private modes: Record<string, ProxyMode> = {};
   private lastPost = 0;
+  /** Bytes of the native proxies on this device (desktop), as the shell last reported them. */
+  private nativeBytes = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private readonly device: { tier: Tier; memoryGb: number | null };
 
@@ -125,8 +139,8 @@ export class ProxyManager {
   busy(): boolean { return this.running?.state === "building" || this.running?.state === "waiting"; }
 
   /** A media item is open. Resolves true when it has or will get a proxy (the scrub strip is then not needed). */
-  async register(id: string, handle: MediaHandle, fp: string, size: number): Promise<boolean> {
-    const e: Entry = { id, handle, fp, size, mode: this.modes[id] ?? "auto", state: "none" };
+  async register(id: string, handle: MediaHandle, fp: string, size: number, path?: string): Promise<boolean> {
+    const e: Entry = { id, handle, fp, size, mode: this.modes[id] ?? "auto", state: "none", ...(path ? { path } : {}) };
     this.entries.set(id, e);
     await this.consider(e);
     return this.entries.get(id) === e && e.state !== "none" && e.state !== "unsupported" && e.state !== "failed";
@@ -194,6 +208,10 @@ export class ProxyManager {
     try {
       for (const f of await this.store.list()) await this.store.delete(f.key);
     } catch { /* best effort */ }
+    try {
+      await this.deps.native?.()?.clear();
+      this.nativeBytes = 0;
+    } catch { /* best effort */ }
     this.cache = new MediaCache(this.store, Math.max(1, this.capBytes));
     for (const e of had) this.deps.swapped(e.id);
     this.post(true);
@@ -201,7 +219,7 @@ export class ProxyManager {
 
   status(): ProxyStatus {
     return {
-      bytes: this.cache.bytes,
+      bytes: this.cache.bytes + this.nativeBytes,
       capBytes: this.capBytes,
       items: [...this.entries.values()].map((e) => ({
         id: e.id, state: e.state, progress: e.state === "ready" ? 1 : progressOf(e.job, e.state === "building" ? e.partial ?? 0 : 0), reason: e.cleared ? "cleared" : e.plan?.reason ?? "none", mode: e.mode,
@@ -224,6 +242,8 @@ export class ProxyManager {
   private async consider(e: Entry): Promise<void> {
     if (e.state === "queued" || e.state === "building" || e.state === "waiting") return;
     try {
+      const ns = this.nativeOf(e);
+      if (e.path && !ns) { e.state = "none"; return; }
       const v = e.handle.info.video;
       const frames = v?.packets ?? 0;
       if (!v || frames < 2) { e.state = "none"; return; }
@@ -239,18 +259,31 @@ export class ProxyManager {
       if (this.entries.get(e.id) !== e) return;
       e.plan = plan;
       // What storage holds: segment files present + the manifest, through the Rust resume rule (unlisted files are dropped).
-      const files: number[] = [];
-      for (let s = 0; s < plan.shape.segments; s++) if (await this.cache.has(segmentKey(plan.key, s))) files.push(s);
-      const m = await this.cache.get(manifestKey(plan.key));
-      const r = await planner.resume(plan.shape, m ? dec.decode(m) : "", files);
-      for (const s of r.drop) await this.cache.remove(segmentKey(plan.key, s));
+      let files: number[] = [];
+      let manifest = "";
+      if (ns) {
+        // Desktop: the shell lists `<n>.mp4` (deleting partial `.tmp.mp4` files) and keeps the manifest beside them.
+        const f = await ns.files(plan.key);
+        e.dir = f.dir;
+        files = f.files.filter((s) => s >= 0 && s < plan.shape.segments);
+        manifest = await ns.manifest(plan.key);
+      } else {
+        for (let s = 0; s < plan.shape.segments; s++) if (await this.cache.has(segmentKey(plan.key, s))) files.push(s);
+        const m = await this.cache.get(manifestKey(plan.key));
+        manifest = m ? dec.decode(m) : "";
+      }
+      const r = await planner.resume(plan.shape, manifest, files);
+      if (ns) {
+        if (r.drop.length > 0) await ns.drop(plan.key, r.drop);
+        this.nativeBytes = await ns.evict(plan.key, this.capBytes).catch(() => this.nativeBytes);
+      } else for (const s of r.drop) await this.cache.remove(segmentKey(plan.key, s));
       if (this.entries.get(e.id) !== e) return;
       e.job = r.job;
       if (r.job.state.kind === "ready") { this.ready(e); return; }
       if (!plan.build || (e.cleared && e.mode !== "on")) { e.state = "none"; return; }
       // Would the whole proxy fit the cap? (bitrate x duration, with room to spare)
       if ((plan.shape.bitrate / 8) * seconds > this.capBytes * 0.8) { e.state = "none"; return; }
-      if (!(await (this.deps.canEncode ?? canEncodeProxy)(plan.shape))) { e.state = "unsupported"; return; }
+      if (!(await (ns ? ns.canEncode() : (this.deps.canEncode ?? canEncodeProxy)(plan.shape)))) { e.state = "unsupported"; return; }
       e.job = await planner.step(e.job, { kind: "queue" });
       e.state = "queued";
       this.queue.push(e);
@@ -276,8 +309,25 @@ export class ProxyManager {
     }, delays[n]);
   }
 
+  /** The native store for an item opened by path (desktop), else undefined (the web path). */
+  private nativeOf(e: Entry): NativeProxyStore | undefined {
+    return e.path ? this.deps.native?.() : undefined;
+  }
+
   private segmentsOf(e: Entry): ProxySegments {
     const plan = e.plan!;
+    if (e.path) {
+      return {
+        segFrames: plan.shape.segFrames,
+        frames: plan.shape.frames,
+        has: (s: number) => e.job?.done.includes(s) ?? false,
+        open: async (s: number) => {
+          if (!this.deps.openPath || !e.dir) throw new Error("proxy segment missing");
+          return this.deps.openPath(`${e.dir}/${s}.mp4`);
+        },
+        lost: (s: number) => void this.lost(e, s),
+      };
+    }
     return {
       segFrames: plan.shape.segFrames,
       frames: plan.shape.frames,
@@ -308,7 +358,11 @@ export class ProxyManager {
     if (!e.job?.done.includes(s) || this.entries.get(e.id) !== e) return;
     try {
       e.job = await (await this.plannerOf()).step(e.job, { kind: "evicted", segment: s });
-      await this.cache.put(manifestKey(e.plan!.key), new TextEncoder().encode(JSON.stringify(e.job)));
+      const ns = this.nativeOf(e);
+      if (ns) {
+        await ns.saveManifest(e.plan!.key, JSON.stringify(e.job));
+        await ns.drop(e.plan!.key, [s]);
+      } else await this.cache.put(manifestKey(e.plan!.key), new TextEncoder().encode(JSON.stringify(e.job)));
     } catch { /* keep going */ }
     if (e.state === "ready") {
       e.state = "none";
@@ -328,8 +382,18 @@ export class ProxyManager {
     e.state = "building";
     this.post(true);
     let res: Awaited<ReturnType<typeof buildProxy>> = "failed";
+    const ns = this.nativeOf(e);
+    const plan = e.plan!;
     try {
       res = await buildProxy({
+        native: ns && e.path ? {
+          segment: async (s) => {
+            await ns.segment(e.path!, plan.key, s, plan.shape);
+            // Same cap as the web cache: least recently used proxies go first, never this one.
+            this.nativeBytes = await ns.evict(plan.key, this.capBytes).catch(() => this.nativeBytes);
+          },
+          saveManifest: (job) => ns.saveManifest(plan.key, JSON.stringify(job)),
+        } : undefined,
         handle: e.handle, plan: e.plan!, planner: await this.plannerOf(), cache: this.cache, job: e.job!,
         cancelled: () => gen !== this.generation || this.entries.get(e.id) !== e || e.mode === "off",
         idle: () => this.deps.idle(),
@@ -343,6 +407,7 @@ export class ProxyManager {
         },
       });
     } catch { res = "failed"; }
+    if (ns && e.path) await ns.release(e.path).catch(() => undefined); // the shell's decoder of the original, opened for the build
     this.running = undefined;
     if (this.entries.get(e.id) === e) {
       if (res === "done") this.ready(e);

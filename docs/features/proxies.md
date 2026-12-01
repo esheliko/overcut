@@ -53,8 +53,21 @@ preview plays and scrubs from it; **export always reads the original**. While it
 - **Desktop (Tauri)**: the same job logic through the shell's commands (`proxy_plan`, `proxy_resume`, `proxy_step`), and a native builder,
   `native_proxy_segment` (libav decode, box-filter downscale `app_media::proxy::scale_rgba`, the platform H.264 encoder via `NativeExport`, written to
   `<n>.tmp.mp4` and renamed to `<n>.mp4` in `<app data>/proxies/<key>/` when complete), `native_proxy_files` (lists finished segments, deletes
-  partial ones) and `native_proxy_clear`. Files imported by path in the desktop shell are decoded on the UI thread (no `stream()` in the Worker),
-  so the webview does not drive the native builder yet: see "Not done".
+  partial ones) and `native_proxy_clear`. Files imported by path are driven through it: see "Desktop: native proxies".
+- **Desktop: native proxies (D-01)**: a file opened by path (a `PathFile`, decoded by the shell's libav through the UI thread) gets the same
+  copy, built natively. The preview Worker's `ProxyManager` registers it with its path (`media-native` now carries the fingerprint and size) and
+  runs **the same job**: the same Rust planner, the same `buildProxy` loop (order from the playhead outward, waiting while the user plays or
+  scrubs, 3 runs per segment, automatic retries, Retry), the same resume rule, the same cap. Only the I/O differs (`NativeProxyStore`,
+  `packages/engine-client/src/proxy-native.ts`): each segment is one `native_proxy_segment` call (the shell opens the original once per build
+  with `native_media_open` and closes it after), the manifest is `m.json` in the proxy's folder (`native_proxy_manifest` /
+  `native_proxy_save_manifest`, written after the segment file is complete and replaced atomically), the resume rule's `drop` and an unreadable
+  segment delete files (`native_proxy_drop`), the cap evicts whole proxy folders least recently written first and never the one being built
+  (`native_proxy_evict`, after each segment and on start), and "Clear lighter copies" also runs `native_proxy_clear`. No H.264 encoder in the
+  shell (`desktop_codecs` says `none`) = no proxy. The player reads the finished `<n>.mp4` files through the same remote native decoder as the
+  original (`openPath`). The Worker cannot call `invoke`, so these calls are `proxy-native` requests answered on the UI thread
+  (`apps/web/src/preview/proxy/native.ts`). Differences from the web: one segment at a time (one native call per segment); a segment already
+  started keeps running while the user plays (at most 4 s of source; the build then waits before the next one); no progress inside a segment;
+  no scrub strip for path files (as before). Disk logic in Rust: `apps/desktop/src-tauri/src/proxy_store.rs`.
 
 ## Data model (nothing in the project file; `PROJECT_SCHEMA_VERSION` unchanged)
 - **Plan** (`ProxyPlan`, Rust): `build`, `reason` (`resolution`, `decode-cost`, `forced`, `off`, `fast-enough`, `none`), `shape`, `key`.
@@ -136,8 +149,17 @@ dominates here, so expect several times realtime on the Windows laptop and the S
 | After | 8.6 s, 7.5 s | 10.8 s, 12.0 s (the build waits while playing) |
 No new per-frame work in playback; the retry timers and one more manifest field read are negligible.
 
+## Desktop: what was and was not run (D-01)
+- Run: `tests/unit/desktop-proxies.test.ts` (the Worker's manager through the real UI-thread round trip and the real Tauri store, `invoke`
+  mocked by a fake disk: a build runs to `ready` segment by segment with the manifest written after each, resumes after an interrupt with the
+  unlisted segment and the partial file dropped and only the rest built, a finished proxy from an earlier session is used at once, Clear deletes
+  the native files, no builder or no encoder = no proxy, a failing segment is tried 3 times and never listed, the decoder is always closed);
+  `proxy_store.rs` unit tests (key folder, atomic manifest, drop, LRU eviction keeping the current proxy), compiled and run with
+  `rustc --test` on its own (it is plain `std`).
+- Not run: the Tauri crate itself (the container could not install the webview libraries: the package mirrors answered 503), so the new
+  commands are compile-checked only by CI's `desktop-check` / `desktop-native` jobs; no real window, no real libav build, no measured build
+  time or seek on a desktop.
+
 ## Not done
-- Desktop webview wiring of `native_proxy_segment` for files opened by path (D-01, the commands exist and share the Rust job logic; the
-  Worker's remote handles have no sequential decode to drive the web builder). Not done in M2.1 wave 3 (budget); follow-up row proposed.
 - Per-clip "used range only", measured-seek input to the policy (the estimate decides today), an audio proxy (never planned: audio always comes
   from the original), a strip for an item whose copy later fails or is switched off (it is not rebuilt in that session).

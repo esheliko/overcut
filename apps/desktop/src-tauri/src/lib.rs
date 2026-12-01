@@ -3,6 +3,8 @@
 mod desktop;
 #[cfg(feature = "native-media")]
 mod native;
+#[cfg(any(test, feature = "native-media"))]
+mod proxy_store;
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -439,7 +441,11 @@ pub fn run() {
         native::native_export_remove,
         native::native_proxy_segment,
         native::native_proxy_files,
-        native::native_proxy_clear
+        native::native_proxy_clear,
+        native::native_proxy_manifest,
+        native::native_proxy_save_manifest,
+        native::native_proxy_drop,
+        native::native_proxy_evict
     ]);
     #[cfg(not(feature = "native-media"))]
     let builder = builder.invoke_handler(handlers![]);
