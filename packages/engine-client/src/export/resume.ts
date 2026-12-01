@@ -20,6 +20,35 @@ export interface SourceFingerprint {
   name: string;
   size: number;
   lastModified: number;
+  /**
+   * Hash of the file's first and last `SAMPLE_BYTES` (`sampleSources`). When both sides have it, it decides together with the size and the modified
+   * time is ignored: after a reload the app hands over its kept copy of the picked file (M2.1 R-01), same bytes, but its own modified time (W1-2).
+   */
+  sample?: string;
+}
+
+/** Bytes read from each end of a source to tell the same file from another one (cheap: two small reads, whatever the file size). */
+export const SAMPLE_BYTES = 64 * 1024;
+
+/** FNV-1a 64 over bytes, as 16 hex digits. */
+function hashBytes(parts: Uint8Array[]): string {
+  let h = 0xcbf29ce484222325n;
+  const p = 0x100000001b3n;
+  for (const u of parts) for (let i = 0; i < u.length; i++) h = ((h ^ BigInt(u[i]!)) * p) & 0xffffffffffffffffn;
+  return h.toString(16).padStart(16, "0");
+}
+
+/** `SourceFingerprint.sample` of every source (two reads of `SAMPLE_BYTES` each); a source that cannot be read gets none. */
+export async function sampleSources(sources: Record<string, Blob> | undefined): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  for (const [id, b] of Object.entries(sources ?? {})) {
+    try {
+      const head = new Uint8Array(await b.slice(0, Math.min(b.size, SAMPLE_BYTES)).arrayBuffer());
+      const tail = b.size > SAMPLE_BYTES ? new Uint8Array(await b.slice(Math.max(SAMPLE_BYTES, b.size - SAMPLE_BYTES)).arrayBuffer()) : new Uint8Array(0);
+      out[id] = hashBytes([head, tail]);
+    } catch { /* unreadable now: the size and modified time decide */ }
+  }
+  return out;
 }
 
 /** A track's decoder config as the muxer needs it (`EncodedVideoChunkMetadata.decoderConfig`), with the description as base64. */
@@ -90,7 +119,7 @@ export function hashText(s: string): string {
 export const fingerprintOf = (b: Blob): SourceFingerprint => ({ name: (b as File).name ?? "", size: b.size, lastModified: (b as File).lastModified ?? 0 });
 
 /** A fresh record for a job about to start. */
-export function newRecord(id: string, project: Project, settings: ExportSettings, plan: ExportPlan, codecs: string, now: number, label?: string): ExportJobRecord {
+export function newRecord(id: string, project: Project, settings: ExportSettings, plan: ExportPlan, codecs: string, now: number, label?: string, samples: Record<string, string> = {}): ExportJobRecord {
   const { sources, ...rest } = settings;
   return {
     v: RECORD_VERSION,
@@ -101,7 +130,7 @@ export function newRecord(id: string, project: Project, settings: ExportSettings
     label,
     projectHash: hashText(JSON.stringify(project)),
     settings: { ...rest, creationTime: rest.creationTime ?? now },
-    sources: Object.fromEntries(Object.entries(sources ?? {}).map(([k, b]) => [k, fingerprintOf(b)])),
+    sources: Object.fromEntries(Object.entries(sources ?? {}).map(([k, b]) => [k, samples[k] ? { ...fingerprintOf(b), sample: samples[k] } : fingerprintOf(b)])),
     totalFrames: plan.totalFrames,
     segmentFrames: segmentFramesOf(plan),
     safeFrames: 0,
@@ -112,7 +141,7 @@ export function newRecord(id: string, project: Project, settings: ExportSettings
 }
 
 /** Why a record cannot be resumed as it is (it then starts over from frame 0), or null when it can. */
-export function resumeProblem(rec: ExportJobRecord, project: Project, plan: ExportPlan, codecs: string, sources: Record<string, Blob> | undefined): string | null {
+export function resumeProblem(rec: ExportJobRecord, project: Project, plan: ExportPlan, codecs: string, sources: Record<string, Blob> | undefined, samples: Record<string, string> = {}): string | null {
   if (rec.v !== RECORD_VERSION) return "the saved export is from another version of the app";
   if (rec.projectHash !== hashText(JSON.stringify(project))) return "the project snapshot changed";
   if (rec.totalFrames !== plan.totalFrames || rec.segmentFrames !== segmentFramesOf(plan)) return "the export length changed";
@@ -122,7 +151,11 @@ export function resumeProblem(rec: ExportJobRecord, project: Project, plan: Expo
     const b = sources?.[id];
     if (!b) return `a clip's file is missing (${fp.name})`;
     const now = fingerprintOf(b);
-    if (now.size !== fp.size || (fp.lastModified && now.lastModified && now.lastModified !== fp.lastModified)) return `a clip's file changed (${fp.name})`;
+    if (now.size !== fp.size) return `a clip's file changed (${fp.name})`;
+    // Same bytes at both ends and the same size: the same file, whatever its modified time (the kept copy of a picked file has its own).
+    if (fp.sample && samples[id]) {
+      if (fp.sample !== samples[id]) return `a clip's file changed (${fp.name})`;
+    } else if (fp.lastModified && now.lastModified && now.lastModified !== fp.lastModified) return `a clip's file changed (${fp.name})`;
   }
   return null;
 }

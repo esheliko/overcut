@@ -25,8 +25,13 @@ export type OpenEvaluator = (projectJson: string) => Promise<{ evaluate(sequence
 /** Creates the GPU compositor on the export's own `OffscreenCanvas` (the wasm backend's `openWasmRenderer`). */
 export type OpenRenderer = (canvas: OffscreenCanvas) => Promise<GpuRenderer>;
 
+/** Gap after each exported frame while the person is interacting (R-04): about two display frames. */
+export const YIELD_GAP_MS = 32;
+
 export function serveExportWorker(scope: WorkerScope, openEvaluator: OpenEvaluator, openRenderer: OpenRenderer, storage: ExportStorage = opfsStorage, jobStore?: JobStore): void {
   const jobs = new Map<string, AbortController>();
+  const pausing = new Set<string>();
+  let interactiveUntil = 0;
   let current: { jobId: string; stage: string; video?: string; audio?: string } | undefined;
   // Anything thrown outside the job's try/catch (a wasm trap in a callback, a rejected promise nobody awaited) used to surface on the page as an
   // empty "worker crashed". Report it with the stage, file and line instead, then let the host decide (it retries with safer settings).
@@ -40,6 +45,8 @@ export function serveExportWorker(scope: WorkerScope, openEvaluator: OpenEvaluat
   } catch { /* a scope without these events (tests) */ }
   scope.addEventListener("message", ({ data }) => {
     if (data.type === "cancel") jobs.get(data.jobId)?.abort();
+    else if (data.type === "pause") pausing.add(data.jobId);
+    else if (data.type === "yield") interactiveUntil = Math.max(interactiveUntil, performance.now() + data.ms);
     else if (data.type === "start") void runJob(data);
   });
 
@@ -59,6 +66,9 @@ export function serveExportWorker(scope: WorkerScope, openEvaluator: OpenEvaluat
       engine = await openEvaluator(JSON.stringify(msg.project));
       web = await createWebEnv({ jobId, project: msg.project, settings: msg.settings, signal: ctl.signal, storage, evaluate: engine.evaluate, stretch: engine.stretch, media: engine.media, openRenderer, onStage: stage, jobs: jobStore, resume: msg.resume, label: msg.label });
       stage("encoding");
+      if (web.journal) web.env.pauseRequested = () => pausing.has(jobId);
+      // While the person uses the app, a gap after each frame leaves the cores and the GPU to the UI (R-04); full speed again once they stop.
+      web.env.pace = () => (performance.now() < interactiveUntil ? new Promise((r) => setTimeout(r, YIELD_GAP_MS)) : Promise.resolve());
       const r = await runExport(web.env, ctl.signal, (progress) => scope.postMessage({ type: "progress", jobId, progress }));
       const seconds = (web.plan.totalFrames * web.plan.fpsDen) / web.plan.fpsNum;
       const done = {
@@ -69,6 +79,7 @@ export function serveExportWorker(scope: WorkerScope, openEvaluator: OpenEvaluat
         warnings: web.restarted ? [...web.preset.warnings, `The saved export could not be continued (${web.restarted}), so it started over.`] : web.preset.warnings,
         stats: {
           frames: r.frames,
+          encodedFrames: r.encodedFrames,
           durationSeconds: seconds,
           fileBytes: r.fileBytes,
           encodeMs: r.encodeMs,
@@ -94,13 +105,15 @@ export function serveExportWorker(scope: WorkerScope, openEvaluator: OpenEvaluat
       if (jobStore) {
         web?.journal?.video.close();
         web?.journal?.audio.close();
-        await jobStore.remove(jobId).catch(() => undefined); // a job that failed (or was cancelled) is not resumable
+        // A job that failed (or was cancelled) is not resumable; a paused one is kept as it is, at its last segment end.
+        if (err.code !== "paused") await jobStore.remove(jobId).catch(() => undefined);
       }
       scope.postMessage({ type: "error", jobId, code: err.code, message: err.message, detail: { stage: cur.stage, video: cur.video, audio: cur.audio, ...detailOf(e), ...err.detail } });
     } finally {
       web?.dispose();
       engine?.free();
       jobs.delete(jobId);
+      pausing.delete(jobId);
       if (current === cur) current = undefined;
     }
   }

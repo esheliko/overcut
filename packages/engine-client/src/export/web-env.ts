@@ -12,7 +12,7 @@ import type { ExportStorage } from "./storage";
 import { createWebOutput, type WebOutput } from "./web-output";
 import { createSegmentedOutput, type Journal } from "./segmented-output";
 import type { JobStore } from "./job-store";
-import { newRecord, resumeProblem } from "./resume";
+import { newRecord, resumeProblem, sampleSources } from "./resume";
 import { ExportError, type ExportSettings } from "./types";
 
 /**
@@ -153,12 +153,13 @@ export async function createWebEnv(input: WebEnvInput): Promise<WebEnv> {
     if (input.jobs) {
       const codecs = `${preset.video.codec} + ${preset.audio.codec}`;
       const jobs = input.jobs;
+      const samples = await sampleSources(settings.sources);
       let record = input.resume ? await jobs.readRecord(input.jobId) : null;
       if (record) {
-        restarted = resumeProblem(record, project, plan, codecs, settings.sources) ?? undefined;
-        if (restarted) record = { ...newRecord(input.jobId, project, { ...settings, creationTime: record.settings.creationTime }, plan, codecs, Date.now(), input.label), seq: record.seq };
+        restarted = resumeProblem(record, project, plan, codecs, settings.sources, samples) ?? undefined;
+        if (restarted) record = { ...newRecord(input.jobId, project, { ...settings, creationTime: record.settings.creationTime }, plan, codecs, Date.now(), input.label, samples), seq: record.seq };
       } else {
-        record = newRecord(input.jobId, project, settings, plan, codecs, Date.now(), input.label);
+        record = newRecord(input.jobId, project, settings, plan, codecs, Date.now(), input.label, samples);
         await jobs.writeProject(input.jobId, JSON.stringify(project));
       }
       const [video, audio] = await Promise.all([jobs.openLog(input.jobId, "video"), jobs.openLog(input.jobId, "audio")]);

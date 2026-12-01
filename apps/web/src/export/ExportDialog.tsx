@@ -12,6 +12,8 @@ import { useProjectStore, useStore } from "../store/projectStore";
 import { pictureGaps } from "../timeline/gaps";
 import { buildScene } from "../timeline/scene";
 import type { Source } from "./model";
+import { setNotifyTexts } from "./notify";
+import type { QueueRow } from "./QueuePanel";
 import { useExport, type ExportState } from "./useExport";
 
 const importView = () => import("./ExportDialogView");
@@ -142,13 +144,38 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
 
   const close = () => { setOpen(false); if (ex.state.phase !== "running") ex.reset(); };
   const resumePercent = resumeFirst ? Math.floor((resumeFirst.safeFrames / Math.max(1, resumeFirst.totalFrames)) * 100) : 0;
+  const fps = src?.fps ?? 30;
+  const keptSeconds = (frames: number) => Math.floor((frames / fps) * 10) / 10;
+  useEffect(() => { setNotifyTexts({ done: t("export.notify.done"), failed: t("export.notify.failed") }); }, [t]);
+
+  // The queue panel (T1-06): this window's exports in order, then the stored ones (paused, or interrupted by a reload) that can be resumed.
+  const rows: QueueRow[] = [];
+  let place = 1;
+  for (const it of ex.items) {
+    const percent = it.progress ? Math.floor(it.progress.fraction * 100) : 0;
+    if (it.state === "running" || it.state === "pausing") {
+      const p = it.progress;
+      rows.push({ key: `q${it.id}`, label: it.label, state: it.state, percent, left: p && p.phase === "encoding" && p.etaMs !== null ? Math.max(1, Math.round(p.etaMs / 1000)) : null, onPause: it.state === "running" && it.canPause ? () => ex.pause(it.id) : undefined, onCancel: () => ex.cancelItem(it.id) });
+    } else if (it.state === "queued") rows.push({ key: `q${it.id}`, label: it.label, state: "queued", percent: 0, place: ++place, onCancel: () => ex.cancelItem(it.id) });
+    else if (it.state === "done") rows.push({ key: `q${it.id}`, label: it.label, state: "done", percent: 100, onOpen: () => { ex.open(it.id); setOpen(true); }, onRemove: () => ex.remove(it.id) });
+    else if (it.state === "failed") rows.push({ key: `q${it.id}`, label: it.label, state: "failed", percent, onRemove: () => ex.remove(it.id) });
+  }
+  for (const r of ex.resumable) {
+    const percent = Math.floor((r.safeFrames / Math.max(1, r.totalFrames)) * 100);
+    rows.push(r.done
+      ? { key: `r${r.id}`, label: r.label, state: "done", percent: 100, onOpen: () => queued(ex.resume(r)), onRemove: () => ex.drop(r) }
+      : { key: `r${r.id}`, label: r.label, state: "paused", percent, onResume: () => queued(ex.resume(r)), onRemove: () => ex.drop(r) });
+  }
+  // Shown when it says more than the dialog's main view: a second job, or anything besides the one running or the resume card.
+  const shown = ex.state.phase === "running" ? rows.filter((r) => r.state === "running" || r.state === "pausing").length : ex.state.phase === "idle" && resumeFirst ? 1 : 0;
+  const queuePanel = rows.length > shown ? rows : null;
 
   return (
     <>
       {running ? (
         <button className="primary export-chip" data-testid="export-chip" onClick={() => setOpen(true)} aria-label={t("export.chip.label", { percent })}>
           <span className="export-chip-bar" style={{ inlineSize: `${percent}%` }} aria-hidden="true" />
-          <span className="export-chip-text">{t("export.chip.text", { percent })}</span>
+          <span className="export-chip-text">{ex.queued > 0 ? t("export.chip.queue", { percent, waiting: ex.queued }) : t("export.chip.text", { percent })}</span>
         </button>
       ) : resumeFirst && ex.state.phase === "idle" ? (
         <button className="primary export-chip" data-testid="export-resume-chip" onClick={() => setOpen(true)} aria-label={t("export.resume.chip.label", { percent: resumePercent })}>
@@ -168,7 +195,8 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
           state={ex.state}
           locale={locale}
           onStart={(s) => queued(ex.start(project.sequences[0]!.id, s, projectName ?? undefined))}
-          resume={resumeFirst && ex.state.phase === "idle" ? { done: resumeFirst.done, percent: resumePercent, label: resumeFirst.label, onResume: () => queued(ex.resume(resumeFirst)), onDiscard: () => ex.drop(resumeFirst) } : null}
+          resume={resumeFirst && ex.state.phase === "idle" ? { done: resumeFirst.done, percent: resumePercent, seconds: keptSeconds(resumeFirst.safeFrames), label: resumeFirst.label, onResume: () => queued(ex.resume(resumeFirst)), onDiscard: () => ex.drop(resumeFirst) } : null}
+          queue={queuePanel}
           onCancel={ex.cancel}
           onBack={ex.reset}
           onClose={close}

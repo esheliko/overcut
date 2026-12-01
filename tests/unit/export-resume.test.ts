@@ -154,7 +154,8 @@ test("THE resume rule: kill mid-segment, resume from the record, and the encoded
   const again = segmentedEnv(plan, st.safe, log, st);
   await runExport(again.env, new AbortController().signal, (p) => progress.push(p));
   assert.deepEqual(log, whole, "same frames, same keyframes, same encoder state per segment");
-  assert.ok(progress[0]!.framesDone > 120, "progress continues from the saved point");
+  assert.equal(progress[0]!.framesDone, 120, "progress starts at the saved point (W1-2: at once, before the first new frame)");
+  assert.ok(progress.every((p) => p.framesDone >= 120), "progress continues from the saved point");
   assert.deepEqual(again.events, ["seg:240", "seg:300", `audio:${plan.totalSamples}`]);
   // Lost work is less than one segment.
   assert.ok(170 - st.safe < segmentFramesOf(plan));

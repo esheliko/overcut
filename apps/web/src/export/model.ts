@@ -235,26 +235,31 @@ export function etaSeconds(etaMs: number): number {
 }
 
 /**
- * The time left (UX r16, fixed in M2.1 R-03): the rate over the last 10 s, folded into a moving average (alpha 0.5, one fold per half second), gives
- * an estimate; the shown finish time follows it only when the two differ by more than 10% (then halfway each step), so a steady job counts down without
- * jitter, and a job that slows down late moves the finish time later instead of promising it early (the old figure could only move earlier: "38 s left"
- * at 68% when 75 s remained, DESK-7). Returns whole seconds (see `etaSeconds`) or null while there is no rate yet.
+ * The time left (UX r16, fixed in M2.1 R-03 and W1-4): the rate over the last 10 s, folded into a moving average (alpha 0.5, one fold per half
+ * second), gives an estimate. The first `ETA_WARMUP_MS` after the first progress are not used as a starting point: decoder, compositor and encoder
+ * start slowly, and measuring from there made the first figure 2 to 3 times too high (W1-4: "about 3 minutes" for a 60 s job). The first estimate
+ * needs `ETA_FIRST_MS` of steady data. Then the shown finish time follows the estimate when the two differ by more than 10%: at once when the
+ * estimate is earlier (good news is never held back), halfway each step when it is later (a job that slows down late moves the finish later instead
+ * of promising it early, DESK-7). A steady job counts down without jitter. Returns whole seconds (see `etaSeconds`) or null while there is no rate.
  */
-export interface EtaState { samples: { at: number; f: number }[]; rate: number; deadline: number | null }
+export interface EtaState { samples: { at: number; f: number }[]; rate: number; deadline: number | null; start?: number }
+export const ETA_WARMUP_MS = 1000;
+export const ETA_FIRST_MS = 2000;
 export const newEta = (): EtaState => ({ samples: [], rate: 0, deadline: null });
 export function stepEta(s: EtaState, now: number, fraction: number): number | null {
   const last = s.samples[s.samples.length - 1];
+  s.start ??= now;
   if (!last || now - last.at >= 500) {
     s.samples.push({ at: now, f: fraction });
     while (s.samples.length > 2 && now - s.samples[0]!.at > 10_000) s.samples.shift();
-    const first = s.samples[0]!;
-    if (now - first.at >= 3_000 && fraction > first.f) {
-      const inst = (fraction - first.f) / (now - first.at);
+    const base = s.samples.find((x) => x.at - s.start! >= ETA_WARMUP_MS);
+    if (base && now - base.at >= ETA_FIRST_MS && fraction > base.f) {
+      const inst = (fraction - base.f) / (now - base.at);
       s.rate = s.rate > 0 ? 0.5 * inst + 0.5 * s.rate : inst;
       const estimate = (1 - fraction) / s.rate;
       const shown = s.deadline === null ? null : s.deadline - now;
-      if (shown === null) s.deadline = now + estimate;
-      else if (Math.abs(estimate - shown) > 0.1 * estimate) s.deadline = now + shown + 0.5 * (estimate - shown);
+      if (shown === null || estimate < 0.9 * shown) s.deadline = now + estimate;
+      else if (estimate > 1.1 * shown) s.deadline = now + shown + 0.5 * (estimate - shown);
     }
   }
   return s.deadline === null ? null : etaSeconds(s.deadline - now);

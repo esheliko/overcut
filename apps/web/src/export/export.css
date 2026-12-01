@@ -55,3 +55,19 @@
 .ex-resume-name { color: var(--fg-muted, inherit); font-weight: 400; }
 .ex-resume-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 4px; }
 .ex-resume-actions > button { min-block-size: 44px; }
+
+/* The export queue panel (T1-06): one row per job, its status and its buttons (44 px targets). */
+.ex-queue { display: grid; gap: 6px; margin-block-end: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.ex-queue-title { margin: 0; font-size: 0.95em; }
+.ex-q-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.ex-q-row { display: flex; align-items: center; gap: 8px; min-block-size: 44px; }
+.ex-q-text { flex: 1; min-inline-size: 0; display: grid; gap: 2px; }
+.ex-q-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ex-q-status { font-size: var(--text-sm); color: var(--muted); }
+.ex-q-bar { display: block; block-size: 4px; border-radius: 2px; background: rgba(127, 127, 127, 0.25); overflow: hidden; }
+.ex-q-bar > span { display: block; block-size: 100%; background: var(--accent); }
+.ex-q-actions { display: flex; flex-shrink: 0; }
+.ex-q-btn { min-inline-size: 44px; min-block-size: 44px; }
+.ex-q-notify { display: flex; align-items: flex-start; gap: 8px; min-block-size: 44px; cursor: pointer; }
+.ex-q-notify input { inline-size: 20px; block-size: 20px; margin-block-start: 2px; flex-shrink: 0; }
+.ex-q-hint { display: block; }
