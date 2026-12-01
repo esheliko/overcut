@@ -26,6 +26,14 @@ export class AudibleLog {
 
   clear(): void { this.when = []; this.pos = []; }
 
+  /** Forget the chunks starting at or after clock time `from` (the player replaced them after an edit). */
+  dropFrom(from: number): void {
+    let i = this.when.length;
+    while (i > 0 && this.when[i - 1]! >= from) i--;
+    this.when.length = i;
+    this.pos.length = i;
+  }
+
   /** Timeline ticks of the sound playing at clock time `now`: the latest chunk started at or before it, plus the time since its start. */
   timelineAt(now: number, rate: number): number | undefined {
     for (let i = this.when.length - 1; i >= 0; i--) {

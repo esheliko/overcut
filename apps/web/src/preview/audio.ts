@@ -21,7 +21,8 @@ export function createWebAudio(sampleRate = 48_000): AudioOut | undefined {
   const Ctor = typeof AudioContext !== "undefined" ? AudioContext : undefined;
   if (!Ctor) return undefined;
   let ctx: AudioContext | undefined;
-  const live = new Set<AudioBufferSourceNode>();
+  /** Each playing or pending chunk and the clock time it was asked to start at (`cut` cancels by that time). */
+  const live = new Map<AudioBufferSourceNode, number>();
   const get = () => (ctx ??= new Ctor({ sampleRate, latencyHint: "interactive" }));
   let clock: Clock | undefined;
   return {
@@ -47,12 +48,20 @@ export function createWebAudio(sampleRate = 48_000): AudioOut | undefined {
       src.buffer = buf;
       src.connect(c.destination);
       src.onended = () => live.delete(src);
-      live.add(src);
+      live.set(src, when);
       src.start(at);
     },
     stop() {
-      for (const s of live) { try { s.stop(); } catch { /* already ended */ } }
+      for (const s of live.keys()) { try { s.stop(); } catch { /* already ended */ } }
       live.clear();
+    },
+    cut(from) {
+      // Half a sample of slack: chunk start times are computed, not copied.
+      for (const [s, when] of live) {
+        if (when < from - 0.5 / sampleRate) continue;
+        try { s.stop(); } catch { /* already ended */ }
+        live.delete(s);
+      }
     },
     async resume() {
       const c = get();

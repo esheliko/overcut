@@ -183,6 +183,7 @@ const audio: AudioOut = {
     post({ type: "audio", left: l as Float32Array<ArrayBuffer>, right: r as Float32Array<ArrayBuffer>, when }, [l.buffer as ArrayBuffer, r.buffer as ArrayBuffer]);
   },
   stop: () => post({ type: "audio-stop" }),
+  cut: (from) => post({ type: "audio-cut", from }),
   async resume() {
     const r = (await request("audio-resume")) as { running: boolean; audio: number; epoch: number };
     if (r.running) anchor = { audio: r.audio, epoch: r.epoch };

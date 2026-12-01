@@ -86,6 +86,8 @@ export type FromPreview =
   | { type: "error"; message: string }
   | { type: "audio"; left: Float32Array<ArrayBuffer>; right: Float32Array<ArrayBuffer>; when: number }
   | { type: "audio-stop" }
+  /** Cancel the chunks scheduled to start at or after `from` (audible clock seconds): an edit while playing replaces them. */
+  | { type: "audio-cut"; from: number }
   /** The worker asks the UI thread to start the audio output; answered with a `reply` `{ running, audio, epoch }`. */
   | { type: "request"; id: number; name: "audio-resume" }
   /** A question for the UI thread's native decoder (desktop preview of on-disk files); answered with a `reply` (a `NativeReply`). */

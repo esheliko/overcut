@@ -46,13 +46,16 @@
 
 ## Editing while playing (T2-07, PV-06, M2-029; `tests/smoke/edit-during-play.spec.ts`, measured 2026-12-01 in the container, headless Chromium, software decode)
 A 20-track project (4 video tracks with overlays, 16 audio tracks, 3 clips each, 9 s) plays while three edits land 0.7 s apart (move a clip later, as a timeline drag commits it; ripple-trim a clip; move it back). Decoders are paced to 30 pictures/s (`decode-pace`), so the numbers do not depend on the runner's speed. Sound is measured on the Web Audio output itself (every scheduled chunk and stop), not only the player's counter.
-| Metric | Bar | Measured (3 runs) |
-|---|---|---|
-| Audio underruns (player counter, #287) | 0 | 0, 0, 0 (pass, asserted) |
-| Holes in the sound away from an edit | none > 10 ms | none (pass, asserted) |
-| Presented-frame lateness p95 | <= 1 frame (33.3 ms) | 17-22 ms (pass, asserted); 5-10 of ~80 frames dropped |
-| Edit apply time (store, while playing) | <= 16 ms (drag/op) | 2-23 ms |
-| **Hole in the sound per edit** | 0 (no dropped audio) | **90-200 ms per edit (FAIL, known gap)**: `Player.reconfigure` pauses and plays again on every project change, so the output is stopped and restarts after the start lead and the first mix. Not counted as an underrun because no chunk is late. Fix belongs to the preview player (lane V2, ledger row from T2-07); the spec asserts at most one hole per edit until then and is to be tightened to 0 |
+Before = #299 (3 runs) and a re-run on main 58c54b5 (3 runs, desktop); after = A-02 (M2.1 wave 6), 10 runs (desktop and phone, `--repeat-each=5`).
+| Metric | Bar | Before | After (A-02) |
+|---|---|---|---|
+| **Hole in the sound per edit** | 0 (asserted) | **90-200 ms per edit (FAIL)**: `Player.reconfigure` paused and played again; not counted as an underrun | **0 holes in 30 edits (pass)**: the clock keeps running, the new sound is swapped in at the next 200 ms chunk boundary >= 150 ms ahead, 5 ms crossfade (docs/features/preview.md "Editing while playing") |
+| Audio underruns (player counter, #287; now also counts a non-contiguous chunk and a stop-restart while playing) | 0 | 0 (the hole was not counted) | 0 (pass, asserted) |
+| Edits swapped in without a restart (`audioSwaps`) | 3 of 3 (asserted) | 0 | 3 of 3 |
+| Holes in the sound away from an edit | none | none | none (pass, asserted) |
+| Presented-frame lateness p95 | <= 1 frame (33.3 ms) | 17-23 ms; 6-10 of ~80 frames dropped | 10-26 ms (pass, asserted); 0-4 of ~94 frames dropped (no pause: more frames presented) |
+| Edit apply time (store, while playing) | <= 16 ms (drag/op) | 2-23 ms | 2-17 ms (store side, unchanged by A-02) |
+| Time from an edit to hearing it | none set | ~0.1-0.2 s (the restart) | 0.15-0.35 s (next chunk boundary past the 150 ms swap lead) |
 
 ## Real-device results (from `/diagnostics`, 2026-11-23; files in `tests/perf/devices/`)
 | Metric | Budget (laptop / mid) | Windows laptop (UHD 630, Chrome 157; 12 cores, 32 GB: **not** the assumed i5 8 GB) | Galaxy S24 (Xclipse 940, Chrome 157) |

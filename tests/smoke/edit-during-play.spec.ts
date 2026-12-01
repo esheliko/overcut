@@ -6,8 +6,9 @@ import { resolve } from "node:path";
  * (the op a timeline drag commits) and a clip is trimmed, three edits in all; then:
  *  - audio underruns (the player's counter, #287) stay 0,
  *  - the sound actually scheduled on the Web Audio output (recorded here, on the page's own AudioBufferSourceNode start/stop calls, so a
- *    stop-and-restart around an edit counts even though no chunk was "late") has no hole away from an edit; the holes the edits cause are
- *    measured and reported (a known gap, see the end of the test),
+ *    stop-and-restart around an edit counts even though no chunk was "late") has no hole at all, at an edit or anywhere else (A-02: the player
+ *    swaps the new sound in at a chunk boundary without stopping the audio clock; it was a 90-200 ms hole per edit before),
+ *  - each edit was swapped in that way (the player's `audioSwaps`), not by a restart,
  *  - presented-frame lateness p95 stays inside one frame of the 30 fps budget (docs/PERFORMANCE.md "Preview").
  * Deterministic: the decoders are paced to 30 pictures a second (`decode-pace` test hook), so a fast runner cannot hide a stall and a slow one does
  * not set the bar; the numbers are attached to the report (`edit-during-play`) and recorded in docs/PERFORMANCE.md. Needs a build with the engine.
@@ -16,27 +17,29 @@ const CLIP = resolve("crates/media/tests/fixtures/flash_click.mp4"); // 3 s, 30 
 const TPS = 705_600_000;
 const FRAME_MS = 1000 / 30;
 
-type Rec = { starts: { at: number; dur: number }[]; stops: { t: number; n: number }[]; ctx?: BaseAudioContext };
+type Rec = { starts: { at: number; dur: number }[]; stops: { t: number; i: number }[]; ctx?: BaseAudioContext };
 
-test("editing while playing a 20-track project: no audio underrun, frames on time, holes in the sound only at an edit (measured)", async ({ page }, info) => {
-  test.skip(info.project.name !== "desktop", "measures the player, not the layout");
+test("editing while playing a 20-track project: no audio underrun, no hole in the sound, frames on time", async ({ page }, info) => {
   test.setTimeout(150_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  // Record every chunk the player puts on the audio output, and every stop, on the context's own clock.
+  // Record every chunk the player puts on the audio output, and every stop of a chunk (which one, and when), on the context's own clock.
   await page.addInitScript(() => {
     const rec: Rec = { starts: [], stops: [] };
     (window as unknown as { __audioRec: Rec }).__audioRec = rec;
+    const index = new WeakMap<AudioScheduledSourceNode, number>();
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (this: AudioBufferSourceNode, when?: number, offset?: number, duration?: number) {
       const at = Math.max(when ?? 0, this.context.currentTime);
+      index.set(this, rec.starts.length);
       rec.starts.push({ at, dur: this.buffer?.duration ?? 0 });
       rec.ctx = this.context;
       return start.call(this, when, offset, duration);
     };
     const stop = AudioScheduledSourceNode.prototype.stop;
     AudioScheduledSourceNode.prototype.stop = function (this: AudioScheduledSourceNode, when?: number) {
-      rec.stops.push({ t: Math.max(when ?? 0, this.context.currentTime), n: rec.starts.length });
+      const i = index.get(this);
+      if (i !== undefined) rec.stops.push({ t: Math.max(when ?? 0, this.context.currentTime), i });
       return stop.call(this, when);
     };
   });
@@ -85,7 +88,7 @@ test("editing while playing a 20-track project: no audio underrun, frames on tim
 
   // Play, and edit three times while it plays: move a clip later (what a timeline drag commits), trim one, move it back.
   const m = await page.evaluate(async ({ ids, TPS }) => {
-    type H = { player: { toggle(): void; seek(f: number): void; isPlaying: boolean }; rpc(r: { name: string; ms?: number }): Promise<unknown>; stats(): Promise<{ presented: number; dropped: number; late: number[]; audioUnderruns: number }> };
+    type H = { player: { toggle(): void; seek(f: number): void; isPlaying: boolean }; rpc(r: { name: string; ms?: number }): Promise<unknown>; stats(): Promise<{ presented: number; dropped: number; late: number[]; audioUnderruns: number; audioSwaps: number }> };
     const h = (window as unknown as { __overcutPreview: H }).__overcutPreview;
     const store = (window as unknown as { __overcutStore: { apply(o: unknown[]): Promise<unknown> } }).__overcutStore;
     const rec = (window as unknown as { __audioRec: Rec }).__audioRec;
@@ -108,10 +111,10 @@ test("editing while playing a 20-track project: no audio underrun, frames on tim
     await h.rpc({ name: "decode-pace", ms: 0 });
     const b = await h.stats();
     const late = b.late.slice(a.late.length).sort((x, y) => x - y);
-    // Holes in the scheduled sound: cut each chunk at the stop that ended it early (a chunk not started yet is cancelled), sort, and measure the
+    // Holes in the scheduled sound: cut each stopped chunk where its stop ended it (a chunk not started yet is cancelled), sort, and measure the
     // silence between them.
     const all = rec.starts.map((c) => ({ at: c.at, end: c.at + c.dur }));
-    for (const s of rec.stops.slice(from.stops)) for (const c of all.slice(0, s.n)) if (c.end > s.t) c.end = Math.max(c.at, s.t);
+    for (const s of rec.stops.slice(from.stops)) { const c = all[s.i]!; if (c.end > s.t) c.end = Math.max(c.at, s.t); }
     const starts = all.slice(from.starts).filter((c) => c.end > c.at);
     starts.sort((x, y) => x.at - y.at);
     const holes: { at: number; ms: number }[] = [];
@@ -122,6 +125,7 @@ test("editing while playing a 20-track project: no audio underrun, frames on tim
     return {
       playing, editMs: editMs.map(Math.round), chunks: starts.length,
       editHolesMs: holes.filter(byEdit).map((x) => Math.round(x.ms)), otherHolesMs: holes.filter((x) => !byEdit(x)).map((x) => Math.round(x.ms)), underruns: b.audioUnderruns - a.audioUnderruns,
+      swaps: b.audioSwaps - a.audioSwaps,
       presented: b.presented - a.presented, dropped: b.dropped - a.dropped,
       lateP95: late.length ? late[Math.min(late.length - 1, Math.floor(late.length * 0.95))]! : 0,
     };
@@ -133,11 +137,9 @@ test("editing while playing a 20-track project: no audio underrun, frames on tim
   expect(m.underruns, "audio underruns").toBe(0);
   expect(m.presented).toBeGreaterThan(60);
   expect(m.lateP95, "presented-frame lateness p95 (ms)").toBeLessThanOrEqual(FRAME_MS);
-  // Plain playback around the edits never has a hole (one 10 ms quantum of slack for rounding).
-  expect(m.otherHolesMs.filter((ms) => ms > 10), "holes in the sound away from an edit (ms)").toEqual([]);
-  // KNOWN GAP (T2-07 finding, ledger row, lane V2): each edit while playing restarts playback (Player.reconfigure pauses and plays again), so the
-  // sound stops and comes back after the start lead: a 90-200 ms hole per edit in the container, not counted as an underrun. Measured and reported (annotation and
-  // docs/PERFORMANCE.md), not yet asserted to be 0; when the player keeps its sound across a reconfigure, replace this with `editHolesMs` <= 10 ms.
-  expect(m.editHolesMs.length, "at most one hole per edit").toBeLessThanOrEqual(3);
+  // No hole anywhere (a hole is any silence over 0.5 ms between scheduled chunks): not around the edits, not in plain playback.
+  expect(m.otherHolesMs, "holes in the sound away from an edit (ms)").toEqual([]);
+  expect(m.editHolesMs, "holes in the sound at an edit (ms)").toEqual([]);
+  expect(m.swaps, "each edit swapped the sound in without a restart").toBeGreaterThanOrEqual(3);
   expect(errors).toEqual([]);
 });
