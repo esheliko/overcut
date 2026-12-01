@@ -181,6 +181,30 @@ pub async fn desktop_save_project(
     .await?
 }
 
+/// "Collect media" (M2-052): the system folder dialog. Returns the folder, or `null` when cancelled.
+#[tauri::command]
+pub async fn desktop_pick_folder(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    blocking(move || {
+        app.dialog()
+            .file()
+            .blocking_pick_folder()
+            .and_then(|p| p.into_path().ok())
+            .map(|p| p.to_string_lossy().into_owned())
+    })
+    .await
+}
+
+/// "Collect media": copies one file into the chosen folder under a free name (`app_store::desktop::collect_copy`) and returns the new path.
+#[tauri::command]
+pub async fn desktop_collect_copy(src: String, dir: String, name: String) -> Result<String, String> {
+    blocking(move || {
+        disk::collect_copy(&PathBuf::from(src), &PathBuf::from(dir), &name)
+            .map(|p| p.to_string_lossy().into_owned())
+            .map_err(|e| e.to_string())
+    })
+    .await?
+}
+
 /// Shows a file in the system file manager (selected where the system can).
 #[tauri::command]
 pub fn desktop_reveal(path: String) -> Result<(), String> {

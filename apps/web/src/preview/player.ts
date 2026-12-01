@@ -23,6 +23,11 @@ export interface AudioOut {
   schedule(left: Float32Array, right: Float32Array, when: number): void;
   /** Stop everything scheduled and not yet heard. */
   stop(): void;
+  /**
+   * Cancel every chunk scheduled to start at or after clock time `from` (an edit while playing: the player schedules the new sound from there).
+   * Optional: without it the new sound starts after what is already scheduled.
+   */
+  cut?(from: number): void;
   /** Start the output (a user gesture is on the stack). Resolves true when running. */
   resume(): Promise<boolean>;
 }
@@ -112,8 +117,14 @@ export interface PlayerStats {
   stripStandIns: number;
   /** Scrub draws whose exact frame was already in the cache (frame step, small scrub, after decode-ahead). */
   cacheHits: number;
-  /** Audio chunks scheduled after their start time had passed (a gap or a cut in the sound): must stay 0. Same count as `audioTrimmed`. */
+  /**
+   * Holes in the sound while playing: a chunk scheduled after its start time had passed (also in `audioTrimmed`), a chunk that does not start where
+   * the previous one ended, or the sound stopped and restarted while playing on at normal speed. Must stay 0.
+   */
   audioUnderruns: number;
+  /** Edits while playing whose new sound replaced the scheduled one at a chunk boundary (the audio clock never stops), and how many of those changed the sound there (crossfaded). */
+  audioSwaps: number;
+  audioCrossfades: number;
   /** Frames not drawn so the audio could be prepared in time (video gives way to audio). Also counted in `dropped`. */
   yieldedToAudio: number;
   /** Layer draws while playing (stalls are a share of these). */
@@ -134,6 +145,12 @@ const START_LEAD = 0.06;
 const DRIFT_KEEP = 16_384;
 /** Below this much sound scheduled ahead (seconds), the next video frame is skipped so the audio loop can run. */
 const AUDIO_LOW_SECONDS = 0.25;
+/** An edit while playing replaces the sound from the first chunk boundary at least this far ahead of the clock (time to mix it and to reach the output). */
+const SWAP_LEAD = 0.15;
+/** ...and only if that boundary is still this far ahead once the new chunk is mixed; otherwise the next boundary (the old sound plays on meanwhile). */
+const SWAP_SAFE = 0.08;
+/** Crossfade where the new sound replaces the old one (samples, 5 ms at 48 kHz): no click where an edit changed the sound at the playhead. */
+const FADE_SAMPLES = 240;
 
 /** Source ticks where frame `index` of `media` starts (from its fps; only used for the drift sample of a strip picture). */
 function frameStartTicksOf(media: MediaHandle, index: number): number {
@@ -157,7 +174,7 @@ interface Feed {
 
 export class Player {
   readonly stats: PlayerStats = { presented: 0, dropped: 0, stalls: 0, maxLateMs: 0, late: [], scrubMs: [], times: [], audioTrimmed: 0, drift: [], marks: [], firstUpdateMs: [], standIns: 0, thumbStandIns: 0, stripStandIns: 0, standInOff: [], cacheHits: 0,
-    audioUnderruns: 0, yieldedToAudio: 0, layerDraws: 0, lightPictures: 0, ladder: { rung: 0, name: "full", downs: 0, ups: 0, upAfter: 0 }, rungs: [] };
+    audioUnderruns: 0, audioSwaps: 0, audioCrossfades: 0, yieldedToAudio: 0, layerDraws: 0, lightPictures: 0, ladder: { rung: 0, name: "full", downs: 0, ups: 0, upAfter: 0 }, rungs: [] };
   private cache: FrameCache<DecodedFrame>;
   private warmToken = 0;
   private warmStreams = new Set<FrameStream>();
@@ -181,6 +198,15 @@ export class Player {
   private audioWhen = 0;
   /** Samples scheduled since the anchor: `audioWhen` and `audioPos` are computed from it, never accumulated (no float drift over hours). */
   private audioSent = 0;
+  /** An edit landed while playing: the audio loop re-mixes from the next chunk boundary and replaces what is scheduled after it. */
+  private swapPending = false;
+  /** The first `FADE_SAMPLES` of each recently scheduled chunk (by chunk number), to crossfade from when an edit replaces it. */
+  private heads = new Map<number, { left: Float32Array; right: Float32Array }>();
+  /** Clock time where the last scheduled chunk ends (hole detection). */
+  private scheduledEnd: number | undefined;
+  /** An edit while playing: redraw the current frame even if the frame number has not moved; `feedsStale`: reopen the decode feeds first (the source changed). */
+  private redraw = false;
+  private feedsStale = false;
   /** What was scheduled when (for the drift samples). */
   private readonly audible = new AudibleLog();
   /** Picture-to-timeline offset of the first layer drawn last (`pts - source_time`, ticks), for the drift sample. */
@@ -270,10 +296,22 @@ export class Player {
   /**
    * The project changed under the player (edit, undo, import, a media file became readable): take the new rate, size, length or sequence,
    * drop every decode feed (clips may have moved or been trimmed) and redraw the frame the playhead is on, clamped to the new end.
-   * Playback that was running carries on from the same frame (re-anchored on the new timeline). No restart, no new player.
+   * Playback that was running carries on from the same frame (re-anchored on the new timeline). No restart, no new player. At normal speed
+   * forward nothing stops at all: the sound is swapped at a chunk boundary (PV-06, docs/features/preview.md "Editing while playing").
    */
   reconfigure(patch: Partial<Pick<PlayerDeps, "rate" | "size" | "endTicks" | "sequence">>): void {
     if (this.disposed) return;
+    // Playing forward at normal speed through an edit (PV-06): nothing stops. The clock and its anchor stay, the frame on screen is redrawn from the
+    // new project at the next tick, and the audio loop swaps in the new sound at the next chunk boundary (`swapAudio`). Only a new frame rate or
+    // sequence (not an edit) restarts.
+    const sameRate = !patch.rate || (patch.rate.num === this.d.rate.num && patch.rate.den === this.d.rate.den);
+    if (this.playing && this.anchored && this.rate === 1 && sameRate && (patch.sequence === undefined || patch.sequence === this.d.sequence)) {
+      this.d = { ...this.d, ...patch };
+      if (Object.keys(patch).length === 0) this.feedsStale = true; // a source changed (media added, removed or swapped for its proxy)
+      this.redraw = true;
+      if (this.d.audio) this.swapPending = true;
+      return;
+    }
     const resume = this.playing ? this.rate : 0;
     if (this.playing) this.pause();
     const at = this.frameNo;
@@ -315,6 +353,8 @@ export class Player {
     if (this.frameNo >= this.endFrame && rate > 0) this.frameNo = 0;
     if (this.frameNo <= 0 && rate < 0) this.frameNo = this.endFrame;
     const wasPlaying = this.playing;
+    // Stopping the sound and starting it again while playing on at normal speed is a hole, whatever caused it: counted, never hidden.
+    if (wasPlaying && this.rate === 1 && rate === 1 && this.d.audio) this.stats.audioUnderruns++;
     this.cancelWarm();
     const gen = ++this.audioToken;
     this.rate = rate;
@@ -345,6 +385,9 @@ export class Player {
       this.audioWhen = this.anchor.at;
       this.audioSent = 0;
       this.audible.clear();
+      this.heads.clear();
+      this.scheduledEnd = undefined;
+      this.swapPending = false;
       void this.audioLoop(gen, firstChunk);
     }
     this.cancelRaf?.();
@@ -358,6 +401,9 @@ export class Player {
     this.playing = false;
     this.rate = 0;
     this.anchored = false;
+    this.swapPending = false;
+    this.redraw = false;
+    this.feedsStale = false;
     this.audioToken++;
     this.d.audio?.stop();
     this.cancelRaf?.();
@@ -396,8 +442,9 @@ export class Player {
     // Video gives way to audio: when the sound scheduled ahead is about to run out, this frame is not drawn (counted as dropped) so the audio
     // loop gets the thread. Never the other way round.
     const starving = this.anchor.rate === 1 && !!this.d.audio && this.audioWhen - this.clock.now() < AUDIO_LOW_SECONDS && this.audioWhen > this.anchor.at;
-    if (want !== this.presentedFrame && !this.busy && starving) { this.stats.yieldedToAudio++; }
-    else if (want !== this.presentedFrame && !this.busy) void this.advance(want, pos);
+    const fresh = want !== this.presentedFrame || this.redraw;
+    if (fresh && !this.busy && starving) { this.stats.yieldedToAudio++; }
+    else if (fresh && !this.busy) void this.advance(want, pos);
     if (end && !this.busy) {
       this.frameNo = want;
       this.pause();
@@ -409,13 +456,19 @@ export class Player {
   private async advance(want: number, pos: number): Promise<void> {
     this.busy = true;
     const gen = this.audioToken;
+    // After an edit: reopen the feeds if the source changed (no draw is in flight here), and bring up any feed that restarted (a moved clip).
+    const first = this.redraw;
+    this.redraw = false;
+    if (this.feedsStale) { this.feedsStale = false; this.closeFeeds(); }
     try {
+      // An edit redraws the frame already on screen: new pixels, but not a new frame (not counted as presented or late).
+      const repeat = want === this.presentedFrame;
       const skipped = Math.abs(want - this.presentedFrame) - 1;
       if (skipped > 0) this.stats.dropped += skipped;
       this.presentedFrame = want;
       const due = frameStartTicks(want, this.d.rate);
-      await this.draw(Math.min(want, Math.max(0, this.endFrame - 1)), false);
-      if (gen !== this.audioToken) return;
+      await this.draw(Math.min(want, Math.max(0, this.endFrame - 1)), first);
+      if (gen !== this.audioToken || repeat) return;
       // Lateness: how far the audio clock is past this frame's due time when its pixels are on screen.
       const nowTicks = positionAt(this.anchor, this.clock.now(), Number.MAX_SAFE_INTEGER);
       const lateMs = Math.max(0, ((this.anchor.rate >= 0 ? nowTicks - due : due - nowTicks) / TICKS_PER_SECOND) * 1000);
@@ -839,30 +892,89 @@ export class Player {
   private async audioLoop(gen: number, first?: { left: Float32Array; right: Float32Array }): Promise<void> {
     const a = this.d.audio;
     if (!a) return;
-    const rate = this.d.audio?.sampleRate ?? 48_000;
+    const rate = a.sampleRate;
     const n = Math.round(CHUNK_SECONDS * rate);
     try {
       while (gen === this.audioToken && this.playing) {
+        if (this.swapPending) {
+          const c = await this.swapAudio(gen, a, n);
+          if (!c) return;
+          first = c;
+        }
         const ahead = this.audioWhen - a.clock.now();
         if (ahead > AHEAD_SECONDS) { await new Promise((r) => setTimeout(r, 40)); continue; }
         const startTicks = this.audioPos;
-        if (startTicks >= this.d.endTicks) return;
+        // Past the end: idle (an edit may lengthen the timeline; the presentation loop pauses at the end).
+        if (startTicks >= this.d.endTicks) { first = undefined; await new Promise((r) => setTimeout(r, 40)); continue; }
         // The clock may have passed this chunk's start while it was prepared (slow decode): drop the late head instead of drifting.
         const lateBefore = Math.max(0, a.clock.now() - this.audioWhen);
         const { left, right } = first ?? (await this.mixChunk(startTicks, Math.min(n, Math.floor(lateBefore * rate))));
         first = undefined;
         if (gen !== this.audioToken || !this.playing) return;
+        if (this.swapPending) continue; // an edit landed while this chunk was mixed from the old project
         const late = Math.max(0, a.clock.now() - this.audioWhen);
         const skip = Math.min(n, Math.floor(late * rate));
-        if (skip > 0) { this.stats.audioTrimmed++; this.stats.audioUnderruns++; }
-        a.schedule(skip > 0 ? left.subarray(skip) : left, skip > 0 ? right.subarray(skip) : right, this.audioWhen + skip / rate);
+        const when = this.audioWhen + skip / rate;
+        if (skip > 0) this.stats.audioTrimmed++;
+        // Any hole counts: a late (trimmed) chunk, or one that does not start where the last one ended.
+        if (skip > 0 || (this.scheduledEnd !== undefined && Math.abs(this.audioWhen - this.scheduledEnd) * rate > 1.5)) this.stats.audioUnderruns++;
+        const k = Math.round(this.audioSent / n);
+        this.heads.set(k, { left: left.slice(0, FADE_SAMPLES), right: right.slice(0, FADE_SAMPLES) });
+        this.heads.delete(k - 12);
+        a.schedule(skip > 0 ? left.subarray(skip) : left, skip > 0 ? right.subarray(skip) : right, when);
         this.audible.add(this.audioWhen, startTicks);
         this.audioSent += n;
         this.audioWhen = this.anchor.at + this.audioSent / rate;
         this.audioPos = this.anchor.ticks + samplesToTicks(this.audioSent, rate);
+        this.scheduledEnd = this.audioWhen;
       }
     } catch (e) {
       if (gen === this.audioToken) this.fail(e);
+    }
+  }
+
+  /**
+   * An edit while playing (PV-06): mix the new project's sound from the first chunk boundary far enough ahead (`SWAP_LEAD`), then cancel what was
+   * scheduled from that boundary on and hand back the new chunk to be scheduled there. The clock never stops and the old sound plays until the
+   * boundary, so there is no hole; the first `FADE_SAMPLES` crossfade from the old chunk where the sound at that point changed. Chunks stay on the
+   * sample grid of the anchor (vfr-drift.md: audio is scheduled from the sample count). Undefined when playback stopped meanwhile.
+   */
+  private async swapAudio(gen: number, a: AudioOut, n: number): Promise<{ left: Float32Array; right: Float32Array } | undefined> {
+    const rate = a.sampleRate;
+    for (;;) {
+      this.swapPending = false;
+      const sent = Math.round(this.audioSent / n);
+      const k = a.cut ? Math.min(sent, Math.max(0, Math.ceil(((a.clock.now() + SWAP_LEAD - this.anchor.at) * rate) / n))) : sent;
+      const ticks = this.anchor.ticks + samplesToTicks(k * n, rate);
+      const chunk = ticks < this.d.endTicks ? await this.mixChunk(ticks, 0) : undefined;
+      if (gen !== this.audioToken || !this.playing) return undefined;
+      if (this.swapPending) continue; // another edit landed while mixing: mix again from the newer project
+      const at = this.anchor.at + (k * n) / rate;
+      if (k < sent && at < a.clock.now() + SWAP_SAFE) continue; // too late to replace this boundary: the old sound plays on, try the next one
+      if (k < sent) {
+        a.cut?.(at);
+        this.audible.dropFrom(at);
+        const old = this.heads.get(k);
+        if (old && chunk) {
+          let changed = false;
+          for (let i = 0; i < FADE_SAMPLES; i++) {
+            const w = (i + 0.5) / FADE_SAMPLES;
+            const l = chunk.left[i]!;
+            const r = chunk.right[i]!;
+            if (Math.abs(l - old.left[i]!) > 1e-6 || Math.abs(r - old.right[i]!) > 1e-6) changed = true;
+            chunk.left[i] = old.left[i]! * (1 - w) + l * w;
+            chunk.right[i] = old.right[i]! * (1 - w) + r * w;
+          }
+          if (changed) this.stats.audioCrossfades++;
+        }
+        for (const key of [...this.heads.keys()]) if (key >= k) this.heads.delete(key);
+      }
+      this.stats.audioSwaps++;
+      this.audioSent = k * n;
+      this.audioWhen = at;
+      this.audioPos = ticks;
+      this.scheduledEnd = at;
+      return chunk ?? { left: new Float32Array(0), right: new Float32Array(0) };
     }
   }
 
