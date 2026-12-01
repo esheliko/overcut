@@ -6169,3 +6169,67 @@ fn insert_moves_later_pictures_with_their_sound_and_leaves_unlinked_music() {
 }
 
 mod speed;
+
+/// M2-048 rest (keyframe graph copy / paste): keys copied from clip A are pasted onto clip B as one `Batch` of `SetKeyframe`s. It is one undo
+/// step, B then evaluates like A (shifted by the paste offset), undo restores B exactly, and a batch with one bad key changes nothing.
+#[test]
+fn pasting_keys_is_one_batch_one_undo_step_and_all_or_nothing() {
+    use app_model::{Easing, TransformProp::Opacity};
+    let (mut p, _tr, a, b) = two_clips();
+    let ease = Easing::Bezier {
+        x1: 0.42,
+        y1: 0.0,
+        x2: 0.58,
+        y2: 1.0,
+    };
+    let src = [
+        key(0, 0.2, ease),
+        key(3000, 0.9, Easing::Hold),
+        key(6000, 0.5, Easing::Linear),
+    ];
+    for k in src {
+        apply(
+            &mut p,
+            Op::SetKeyframe {
+                clip: a,
+                prop: Opacity,
+                key: k,
+            },
+        )
+        .unwrap();
+    }
+    let before = p.clone();
+    let mut h = History::new();
+    let paste = |clip, off: i64| Op::Batch {
+        ops: src
+            .iter()
+            .map(|k| Op::SetKeyframe {
+                clip,
+                prop: Opacity,
+                key: key(k.t.ticks() + off, k.v, k.easing),
+            })
+            .collect(),
+    };
+    h.apply(&mut p, paste(b, 500), None).unwrap();
+    let (ta, tb) = (clip_transform(&p, a), clip_transform(&p, b));
+    for t in [0, 1000, 2999, 4500, 7000] {
+        assert_eq!(
+            tb.opacity.eval(Time::from_ticks(t + 500)),
+            ta.opacity.eval(Time::from_ticks(t))
+        );
+    }
+    assert!(h.undo(&mut p).unwrap());
+    assert_eq!(p, before);
+    assert!(!h.undo(&mut p).unwrap()); // the paste was one step
+                                       // One key out of range (opacity 1.5): the whole paste is refused and B is untouched.
+    let mut bad = paste(b, 0);
+    if let Op::Batch { ops } = &mut bad {
+        ops.push(Op::SetKeyframe {
+            clip: b,
+            prop: Opacity,
+            key: key(9000, 1.5, Easing::Linear),
+        });
+    }
+    assert!(h.apply(&mut p, bad, None).is_err());
+    assert_eq!(p, before);
+}
