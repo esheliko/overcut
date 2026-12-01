@@ -11,6 +11,7 @@ import type { Evaluator } from "./wasm";
 import type { Stretcher } from "./audio-stretch";
 import type { ProxyPlanner } from "./proxy";
 export { probeExportFormats, type ExportFormatId, type ExportFormatOption, type ExportFormats } from "./export/options";
+export { probeImageFormats, estimateImageBytes, imageWarnings, IMAGE_LIMITS, type ImageFormatId, type ImageFormatOption } from "./export/image-formats";
 export { defaultVideoBitrate } from "./export/presets";
 export { cleanupStaleExports, opfsStorage, type ExportStorage } from "./export/storage";
 export { createExportQueue, type ExportQueue, type QueueItem, type QueueItemState } from "./export/queue";

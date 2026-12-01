@@ -160,3 +160,16 @@ Install Rust (rustup) and a **LGPL** libav dev build (macOS: `brew install ffmpe
 5. Battery / thermal: a 5 min 1080p30 export on battery, note the laptop temperature behaviour (S5 territory, one line is enough).
 
 *Amendment 2026-11-28 (audio-only inputs):* **MP3 and WAV (PCM)** are accepted as inputs. The MP3 patents have expired (2017) and decoding stays with the platform (WebCodecs `mp3` on the web, libav `mp3` on desktop), so nothing is bundled and the "free means free" policy holds; WAV is uncompressed and converted without a codec. Encoding is unchanged (AAC where the platform encoder exists, else Opus; no MP3 encoder). Container details: `docs/features/media-io.md`.
+
+## Image export encoders (M2-032, 2026-12-01)
+Encoder-licence note for the picture formats (`crates/export/src/image/`, `docs/features/export.md` "Image formats"). The decode matrix above is unchanged.
+
+| Output | Encoder | Licence | Patents |
+|---|---|---|---|
+| GIF | ours (LZW, median-cut palette, Floyd-Steinberg) | workspace (MIT/Apache-2.0) | Unisys/IBM LZW patents expired 2003/2004 |
+| PNG, APNG | ours + `miniz_oxide` 0.8 (DEFLATE) | MIT/Zlib/Apache-2.0 | none |
+| Animated WebP | container ours; frames from the browser's WebP encoder (libwebp inside the browser, not shipped by us) | BSD-3 (libwebp, the browser's) | royalty-free (Google's WebP patent grant) |
+| JPEG still / sequence | the browser's encoder | (the browser's) | baseline JPEG: expired |
+| ZIP (stored) | ours | workspace | none |
+
+The only new runtime dependency is `miniz_oxide` (pure Rust, no unsafe C; its version was already in Cargo.lock). Test-only decoders (`gif`, `png`, `image-webp`, `zip`; MIT/Apache-2.0) are dev-dependencies and not redistributed.

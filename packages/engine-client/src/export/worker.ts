@@ -4,7 +4,8 @@ import type { Stretcher } from "../audio-stretch";
 import { runExport } from "./pipeline";
 import { opfsStorage, type ExportStorage } from "./storage";
 import { ExportError, type ExportFailureDetail, type FromWorker, type ToWorker } from "./types";
-import { createWebEnv } from "./web-env";
+import { createWebEnv, type WebEnv } from "./web-env";
+import { createImageEnv, type ImageCodec, type ImageEnv } from "./image-env";
 import type { JobStore } from "./job-store";
 
 /** The slice of a worker global this file uses (so tests can pass a fake). */
@@ -25,10 +26,15 @@ export type OpenEvaluator = (projectJson: string) => Promise<{ evaluate(sequence
 /** Creates the GPU compositor on the export's own `OffscreenCanvas` (the wasm backend's `openWasmRenderer`). */
 export type OpenRenderer = (canvas: OffscreenCanvas) => Promise<GpuRenderer>;
 
+/** A worker built without the image encoders: picture exports fail at 0% with a plain message. */
+const noImageCodec = (): never => {
+  throw new ExportError("unsupported", "This build cannot export pictures.");
+};
+
 /** Gap after each exported frame while the person is interacting (R-04): about two display frames. */
 export const YIELD_GAP_MS = 32;
 
-export function serveExportWorker(scope: WorkerScope, openEvaluator: OpenEvaluator, openRenderer: OpenRenderer, storage: ExportStorage = opfsStorage, jobStore?: JobStore): void {
+export function serveExportWorker(scope: WorkerScope, openEvaluator: OpenEvaluator, openRenderer: OpenRenderer, storage: ExportStorage = opfsStorage, jobStore?: JobStore, openImageCodec?: () => Promise<ImageCodec>): void {
   const jobs = new Map<string, AbortController>();
   const pausing = new Set<string>();
   let interactiveUntil = 0;
@@ -55,7 +61,7 @@ export function serveExportWorker(scope: WorkerScope, openEvaluator: OpenEvaluat
     const ctl = new AbortController();
     jobs.set(jobId, ctl);
     let engine: Awaited<ReturnType<OpenEvaluator>> | undefined;
-    let web: Awaited<ReturnType<typeof createWebEnv>> | undefined;
+    let web: WebEnv | ImageEnv | undefined;
     const cur = (current = { jobId, stage: "loading-engine" } as NonNullable<typeof current>);
     const stage = (name: string, info?: { video?: string; audio?: string }): void => {
       Object.assign(cur, { stage: name }, info);
@@ -64,19 +70,25 @@ export function serveExportWorker(scope: WorkerScope, openEvaluator: OpenEvaluat
     try {
       stage("loading-engine");
       engine = await openEvaluator(JSON.stringify(msg.project));
-      web = await createWebEnv({ jobId, project: msg.project, settings: msg.settings, signal: ctl.signal, storage, evaluate: engine.evaluate, stretch: engine.stretch, media: engine.media, openRenderer, onStage: stage, jobs: jobStore, resume: msg.resume, label: msg.label });
+      const image = msg.settings.image;
+      // Pictures (GIF, WebP, APNG, stills, sequences: M2-032) take their own env; they are short and not stored, so no job store.
+      web = image
+        ? await createImageEnv({ jobId, project: msg.project, settings: { ...msg.settings, image }, storage, evaluate: engine.evaluate, media: engine.media, openRenderer, codec: openImageCodec ? await openImageCodec() : noImageCodec(), onStage: stage })
+        : await createWebEnv({ jobId, project: msg.project, settings: msg.settings, signal: ctl.signal, storage, evaluate: engine.evaluate, stretch: engine.stretch, media: engine.media, openRenderer, onStage: stage, jobs: jobStore, resume: msg.resume, label: msg.label });
       stage("encoding");
-      if (web.journal) web.env.pauseRequested = () => pausing.has(jobId);
+      const env = web.env as { pace?: () => Promise<void>; pauseRequested?: () => boolean };
+      if (web.journal) env.pauseRequested = () => pausing.has(jobId);
       // While the person uses the app, a gap after each frame leaves the cores and the GPU to the UI (R-04); full speed again once they stop.
-      web.env.pace = () => (performance.now() < interactiveUntil ? new Promise((r) => setTimeout(r, YIELD_GAP_MS)) : Promise.resolve());
-      const r = await runExport(web.env, ctl.signal, (progress) => scope.postMessage({ type: "progress", jobId, progress }));
+      env.pace = () => (performance.now() < interactiveUntil ? new Promise((r) => setTimeout(r, YIELD_GAP_MS)) : Promise.resolve());
+      const r = "preset" in web ? await runExport(web.env, ctl.signal, (progress) => scope.postMessage({ type: "progress", jobId, progress })) : await runExport(web.env, ctl.signal, (progress) => scope.postMessage({ type: "progress", jobId, progress }));
+      const info = "preset" in web ? { warnings: web.preset.warnings, codecs: `${web.preset.video.codec} + ${web.preset.audio.codec}` } : { warnings: web.warnings, codecs: web.codecs };
       const seconds = (web.plan.totalFrames * web.plan.fpsDen) / web.plan.fpsNum;
       const done = {
         mime: web.mime(),
         path: web.path,
         fileName: web.fileName,
         fileBytes: r.fileBytes,
-        warnings: web.restarted ? [...web.preset.warnings, `The saved export could not be continued (${web.restarted}), so it started over.`] : web.preset.warnings,
+        warnings: web.restarted ? [...info.warnings, `The saved export could not be continued (${web.restarted}), so it started over.`] : info.warnings,
         stats: {
           frames: r.frames,
           encodedFrames: r.encodedFrames,
@@ -85,11 +97,11 @@ export function serveExportWorker(scope: WorkerScope, openEvaluator: OpenEvaluat
           encodeMs: r.encodeMs,
           speedVsRealtime: seconds / (r.encodeMs / 1000),
           peakEncodeQueue: r.peakEncodeQueue,
-          codecs: `${web.preset.video.codec} + ${web.preset.audio.codec}`,
+          codecs: info.codecs,
           safeLevel: msg.settings.safeLevel ?? 0,
           timingMs: r.timingMs,
           capture: web.capture(),
-          resumedFrom: web.journal && !web.restarted && web.env.segments?.from ? web.env.segments.from : undefined,
+          resumedFrom: "preset" in web && web.journal && !web.restarted && web.env.segments?.from ? web.env.segments.from : undefined,
         },
       };
       const j = web.journal;

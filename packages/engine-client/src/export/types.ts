@@ -43,6 +43,29 @@ export interface ExportSettings {
    * 3 = no H.264 (VP9 + Opus in WebM). See `presets.ts`. Normally left unset.
    */
   safeLevel?: 0 | 1 | 2 | 3;
+  /**
+   * Export pictures instead of a video (M2-032, `docs/features/export.md` "Image formats"): an animated GIF / WebP / APNG of `range`, one still
+   * frame (`range.startFrame`), or every frame of `range` as numbered files in a ZIP. No sound; `container`, codecs, bitrates and `safeLevel` are
+   * ignored. Image jobs are not stored (no pause, no resume after a reload).
+   */
+  image?: ImageExportSettings;
+}
+
+/** What `ExportSettings.image` makes. */
+export type ImageExportKind = "gif" | "webp" | "apng" | "still" | "sequence";
+/** The file type of a still, or of every file in an image sequence. */
+export type StillFormat = "png" | "jpeg" | "webp";
+
+export interface ImageExportSettings {
+  kind: ImageExportKind;
+  /** `still` and `sequence` only (default `png`). JPEG and WebP use the browser's own encoder. */
+  format?: StillFormat;
+  /** 0..1 for JPEG and WebP (default 0.92 for stills, 0.8 for animated WebP). */
+  quality?: number;
+  /** Times an animation plays; 0 (default) = forever. */
+  loops?: number;
+  /** GIF error diffusion (default on): smoother gradients, slightly bigger files. */
+  dither?: boolean;
 }
 
 /** Emitted at least four times a second while a job runs, and once when the last frame is encoded. */
@@ -135,7 +158,7 @@ export interface ExportStats {
 }
 
 export interface ExportResult {
-  /** `video/mp4` or `video/webm` with codecs. */
+  /** `video/mp4` or `video/webm` with codecs; for image exports `image/gif`, `image/webp`, `image/apng`, `image/png`, `image/jpeg` or `application/zip`. */
   mime: string;
   fileName: string;
   fileBytes: number;

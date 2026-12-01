@@ -142,7 +142,7 @@ export function createExportApi(host: ExportHost): ExportApi {
           removePartial(jobId); // a terminated worker could not delete its own partial file
           const detail: ExportFailureDetail = { stage, frames, level, video, audio, ...raw, ...e.detail, message: e.detail?.message ?? e.message };
           detail.stage = e.detail?.stage ?? stage;
-          if (retryable(e) && !cancelled && level < MAX_SAFE_LEVEL) {
+          if (retryable(e) && !settings.image && !cancelled && level < MAX_SAFE_LEVEL) {
             attempts.push(detail);
             attempt((level + 1) as 1 | 2 | 3);
             return;
@@ -221,7 +221,7 @@ export function createExportApi(host: ExportHost): ExportApi {
           lastYield = now;
           worker?.postMessage({ type: "yield", jobId: currentJobId, ms });
         },
-        pause: host.jobs
+        pause: host.jobs && !settings.image // image exports are short and not stored (M2-032)
           ? () => {
               if (settled || cancelled || pausing) return;
               pausing = true;

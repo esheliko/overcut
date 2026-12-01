@@ -1,6 +1,8 @@
 //! Browser bindings. Keep this file thin: logic belongs in `app-core`, where it is testable natively.
 //! Build with `npm run build:wasm` (output: packages/engine-client/wasm-pkg, git-ignored).
 
+#[cfg(feature = "render")]
+mod image_export;
 mod media;
 #[cfg(all(target_arch = "wasm32", feature = "render"))]
 mod render;
