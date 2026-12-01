@@ -51,7 +51,7 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | H-03 | Speed change with "move later clips" is not link-aware (desyncs the next pair) | H-01 worker | hotfix | done #280 |
 | H-04 | Drag-reorder (`hopOps`) moves the clips it jumps over without their linked sound (same desync class) | H-02 worker (#280) | edit | done #284 |
 | D-01 | Desktop (Tauri) webview does not yet drive the native proxy builder for files opened by path | #281 | media | done #305 (compile-checked; mocked-invoke tests) |
-| D-02 | Desktop export resume: the native encoder writes the MP4 itself, so nothing is resumable on desktop | #278 | export | blocked: needs `apps/desktop/native-media` + libav and the webview libs (not in the container; CI gap #52). Design in ADR 0018 (segments + stream-copy remux; desktop bar frame-exact) |
+| D-02 | Desktop export resume: the native encoder writes the MP4 itself, so nothing is resumable on desktop | #278 | export | moved -> M5 (needs the native-media build with libav, #52; web path done; lead decision 2026-12-01, owner may overrule) |
 | W1-1 | Proxy takes ~4.6 min for a 3 min 4K clip before playback is smooth (container) | journeys-w1 | media | done #287 (est. 278 -> ~67 s; playhead region first; re-audit to measure) |
 | W1-2 | "Resume export" shows 0% and no time saved although the dialog says the work is kept (verify whether it really restarts) | journeys-w1 | export | done #286 |
 | W1-3 | A queued export is invisible until it starts | journeys-w1 | export | done #286 |
@@ -59,7 +59,7 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | W1-5 | Phone: timecode overlaps the "9:16" chip while the proxy ring shows | journeys-w1 | media | done #287 |
 | W1-6 | 0.5 s flash of "File not found" after a reload | journeys-w1 | keep | done #294 |
 | E3-APP | E3 runnable from the deployed app (/diagnostics button), so device runs need no checkout or toolchain | lead (vfr-drift.md device steps need Node+Rust on the laptop) | media | done #287 |
-| D-03 | Desktop app: GIF/WebP/APNG/stills/image-sequence export is web-only | #289 | export | open (with D-01/D-02 desktop work) |
+| D-03 | Desktop app: GIF/WebP/APNG/stills/image-sequence export is web-only | #289 | export | moved -> M5 (same reason as D-02; lead decision 2026-12-01) |
 | L-01 | Lighter ladder rung: decode reference pictures only (needs a `stream` option in `types.ts`) | #287 | media | proposed (P3) |
 | W3-1 | **P1** Pressing Play/scrub right after import starves the proxy: it ends at ~2% (1.1 MB stub), the toggle disappears, no retry | journeys-w3 | media | done #292 |
 | W3-2 | Pause waits up to 16 s for the end of a 4 s part; two queue rows both named "Export"; Resume/Remove icon-only | journeys-w3 | export | done #295 |
@@ -77,16 +77,16 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | W5-6 | "Up to about" size slightly exceeded (9.59 vs 9.52 MB) | journeys-w5 | export | done #301 |
 | W5-7 | Phone playback repaints the whole timeline canvas per frame since the centred playhead (4x CPU: worst frame 100 ms) | journeys-w5 | ui | done #301 |
 | A-02 | **P1** Each edit during playback leaves a 90-200 ms hole in the sound (`Player.reconfigure` pauses/plays; not counted as an underrun) | #299 measurement | media | done #303 |
-| B-01 | Collect (#302) does not include the background image (#304) | #304 | media | in progress (lane F2) |
-| FD-1 | **P1** Freeze frame ignores the playhead (hold at clip start, zero-length clip left) | final audits (FD-1 = FP-1) | edit | in progress (lane F1, `m21-final-fixes-1`) |
-| FP-2 | Ladder never climbs back on phone (stays "light" with proxy ready) | final phone | media | in progress (lane F1) |
-| FP-3 | Freeze/reverse/loop below the fold of the phone Edit sheet | final phone | ui | in progress (lane F1) |
-| FP-4 | Drag starting 15 px inside a clip's left edge trims 12 s away | final phone | ui | in progress (lane F1) |
+| B-01 | Collect (#302) does not include the background image (#304) | #304 | media | done #307 |
+| FD-1 | **P1** Freeze frame ignores the playhead (hold at clip start, zero-length clip left) | final audits (FD-1 = FP-1) | edit | done #306 |
+| FP-2 | Ladder never climbs back on phone (stays "light" with proxy ready) | final phone | media | done #306 |
+| FP-3 | Freeze/reverse/loop below the fold of the phone Edit sheet | final phone | ui | done #306 |
+| FP-4 | Drag starting 15 px inside a clip's left edge trims 12 s away | final phone | ui | done #306 |
 | FP-5 | 4K at 4x CPU without a proxy stalls up to 700 ms | final phone | media | open (P2; device run decides) |
 | FP-6 | Save after a 4K import takes 4.8 s (was 1.2 s) | final phone | keep | open (P2) |
-| FD-2 | A trim drag during playback pauses and does not resume | final desktop | ui | in progress (lane F2, `m21-final-fixes-2`) |
-| FD-3 | After Hide, edits during an export silently do nothing (DESK-8 worse) | final desktop | export | in progress (lane F2) |
-| FF-1 | H.264 video with an AC-3 track is refused whole instead of importing muted | final formats | media | in progress (lane F2) |
+| FD-2 | A trim drag during playback pauses and does not resume | final desktop | ui | done #307 |
+| FD-3 | After Hide, edits during an export silently do nothing (DESK-8 worse) | final desktop | export | done #307 |
+| FF-1 | H.264 video with an AC-3 track is refused whole instead of importing muted | final formats | media | done #307 |
 | FF-2..7 | P3s: garbage .mp4 message; reload in first 0.3 s of import loses it; late step pictures; ProRes fourcc in Details; refused cards sort first; exports one frame over | final formats | media | open (P3) |
 | P-01 | Fresh worker containers lack `wasm-bindgen` 0.2.130 and a Playwright Chromium path for smoke | H-01 worker | process | filed #279 (process-request) |
 | R-01 | **P1** Reload while a big file is still being copied turns the clip into missing media (511 MB re-pick, no warning) | FMT-4 | keep | done #282 |
@@ -106,10 +106,6 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | U-07 | Tablet portrait/landscape: media panel cut off while space under the timeline is empty; Projects link 85x36 | TAB-1/2/3, PHONE-14 | ui | proposed (P2) |
 
 ## Lead handoff
-- **State (2026-12-01 15:30 IST):** main green through #301 (`58c54b5` pending CI at writing). Merged in M2.1: #275 #276 #277 #278 #280 #281 #282 #283 #284 #285 #286 #287 #288 #289 #290 #291 #292 #293 #294 #295 #296 #297 #298 #299 #300 #301.
-- **Exit criteria:** E4 automated (#283, max 0.2 frame / 2 h); resume automated (#278, byte-identical in the container); formats matrix with a test per row (#288); E3 measurable in-app (#287 `/diagnostics` -> Heavy-media check) but **needs the owner's device run**; UX bar: last audit `journeys-w5.md` has no P0/P1; A-02 (P1, audio hole on edit during play) found after it, fix running.
-- **Running:** lane C `session_01VHHsodDbkFy4SdeueVhNuS` (T3-03, PR #302), lane A `session_01VHHsocdcahaMa1qdd9GCUv` (A-02), lane B `session_01VHHsoeDquMZinUJz5sRuHx` (T3-02).
-- **Left:** D-01 desktop proxies (compile-only in the container); D-02/D-03 blocked on the native-media build (#52): propose moving to field validation/M5 with the owner; L-01 (proposed P3); U-01..U-07 (owner); F-01..F-04 (device items); final journey audit (same journeys as the baseline: D1-D7, P1-P5, F1-F4) on main after lanes A/B/C; then `docs/M2.1-STATUS.md` (shape of M2-STATUS) and `🔴 NEEDS YOU: accept M2.1`.
-- **Workers report to** the lead session `session_01VHHsobHDTxXndxyi5dewTs` (send_message). A fresh lead must tell running workers its own session id.
-- **Open owner asks:** U-01..U-07; device run 1 results (asked 2026-12-01 02:48 and 06:45 IST).
-- **Cost note:** timeline/editing lanes ran $6-10 each against a $2.50 budget; audits ~200k tokens each on Sonnet.
+- **State (2026-12-01):** all M2.1 lanes merged (#275-#307); final audit plus re-check: 0 P0, 0 P1 ([journeys-final.md](journeys-final.md)). Exit claim sent with [M2.1-STATUS.md](../M2.1-STATUS.md).
+- **Open:** E3 device numbers (owner, `/diagnostics` -> Heavy-media check); U-01..U-07 (owner); P2/P3 rows above for M3 planning.
+- **Running:** nothing.
