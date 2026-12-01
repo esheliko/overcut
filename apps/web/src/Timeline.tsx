@@ -2,6 +2,7 @@ import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState
 import type { Engine, Op, Project } from "@app/engine-client";
 import { importedMediaHost } from "./media/engine-host";
 import { FakeMediaHost, routeMedia } from "./media/host";
+import { editErrorName } from "./timeline/editError";
 import { MediaLayer } from "./timeline/media-layer";
 import { useImportPicker } from "./media/MediaBin";
 import type { Source } from "./media/sources";
@@ -16,7 +17,7 @@ import { clipboardState } from "./commands/availability";
 import { COMMAND_EVENT, EXPORT_EVENT, PALETTE_EVENT, PLAY_RANGE_EVENT } from "./commands/palette";
 import { selectionText } from "./inspector/detailsModel"; // the same words and number as the Details header
 import { closeSelectedGapOps, gapSelection } from "./timeline/gaps";
-import { addMarkerPlan, clearRangePlan, frameTick, loopPlan, markerAtTick, moveMarkerPlan, rangePlan } from "./timeline/markers";
+import { addMarkerPlan, nextMarkerName, clearRangePlan, frameTick, loopPlan, markerAtTick, moveMarkerPlan, rangePlan } from "./timeline/markers";
 import { MarkerList, MarkerMenu, type MarkerAction } from "./timeline/MarkerMenu";
 import { deleteMarkerOp, newProject, setMarkerPropsOp } from "@app/engine-client";
 import { hopStep } from "./timeline/arrange";
@@ -26,6 +27,7 @@ import { ToolButton } from "./layout/ToolButton";
 import { requestDetails } from "./layout/toolStrip";
 import { snapStore } from "./timeline/snapStore";
 import { magneticStore } from "./timeline/magneticStore";
+import { multiSelectStore } from "./timeline/multiSelectStore";
 import type { IconName } from "./icons";
 import { chordLabel } from "./commands/registry";
 import { currentKeymap } from "./commands/keymap";
@@ -239,7 +241,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
     // Where the edit lands for the commit cue (seconds): the playhead unless the caller knows better (a ripple delete: where the removed clip began).
     const sec = at ?? store.getState().playhead / FPS;
     p.apply(closeStartGap(live.current.scene, ops), undefined, labelKey ? t(labelKey, s.values) : undefined).then((out) => { if (out?.changed) after?.(out); return out; }).then((out) => { if (out?.changed) { speak(s); if (cue) emitCue({ sec, kind: cue }); if (cue === "split") haptic(); } }).catch((e: unknown) => {
-      const m = t("timeline.notPossible", { message: e instanceof Error ? e.message : String(e) });
+      const m = t("timeline.notPossible", { message: t(`timeline.err.${editErrorName(e)}`) });
       onNotice(m);
       announce(m);
     });
@@ -450,7 +452,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
       case "focus": case "jump": window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: cmd })); break; // the canvas owns focus and the playhead's view
       case "markerEdit": window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: cmd })); break; // the canvas knows where the marker's flag is
       case "marker": {
-        const plan = addMarkerPlan(sc, tick, newClipId());
+        const plan = addMarkerPlan(sc, tick, newClipId(), nextMarkerName(sc, t("marker.unnamed")));
         if (plan.ops.length === 0) { speak(plan.say); onNotice(t(plan.say.key, plan.say.values)); break; }
         commit(plan.ops, plan.say);
         break;
@@ -599,6 +601,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
   const none = selected.size === 0;
   const snapOn = useSyncExternalStore(snapStore.subscribe, snapStore.get, snapStore.get); // the More menu's switch rows (phones) read these
   const rippleOn = useSyncExternalStore(magneticStore.subscribe, magneticStore.get, magneticStore.get);
+  const multiOn = useSyncExternalStore(multiSelectStore.subscribe, multiSelectStore.get, multiSelectStore.get);
   const still = !none && (speedTarget(project, selected)?.still ?? false);
   const speedWhy = none ? t("timeline.why.select") : still ? t("timeline.why.still") : undefined;
   const oneIdx = indicesOf(scene, selected);
@@ -652,6 +655,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
             ...(switchesInMenu() ? [
               { id: "snap", section: t("timeline.more.edit"), label: t("timeline.snap.row"), toggle: true, checked: snapOn, testid: "tl-snap-row", onSelect: () => snapStore.set(!snapOn) },
               { id: "ripple", label: t("timeline.magnetic.row"), toggle: true, checked: rippleOn, testid: "tl-magnetic-row", onSelect: () => magneticStore.set(!rippleOn) },
+              { id: "multi", label: t("timeline.multi.row"), sub: t("timeline.multi.sub"), toggle: true, checked: multiOn, testid: "tl-multi-row", onSelect: () => { multiSelectStore.set(!multiOn); if (!multiOn) announce(t("timeline.multi.on")); } }, // no toast: it would sit over the clips being tapped
             ] : []),
             { id: "duplicate", section: t("timeline.more.clip"), label: t("timeline.duplicate"), hint: KEYS.dup, hidden: none, disabled: off || none, reason: t("timeline.why.select"), testid: "tl-duplicate", onSelect: () => run({ c: "duplicate" }) },
             { id: "copy", section: t("timeline.more.clip"), label: t("timeline.copy"), hint: KEYS.copy, hidden: none, disabled: off || none, reason: t("timeline.why.select"), testid: "tl-copy", onSelect: () => run({ c: "copy" }) },
@@ -714,7 +718,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
         })()} />}
       {markerMenu && scene.markers.find((m) => m.id === markerMenu.id) && <MarkerMenu marker={scene.markers.find((m) => m.id === markerMenu.id)!} anchor={markerMenu.anchor} onAct={markerAction} onClose={closeMarkerMenu} />}
       {markerList && scene.markers.length > 0 && <MarkerList markers={scene.markers} fps={fps} anchor={markerList} onAct={markerAction} onClose={closeMarkerList}
-        onJump={(m) => { const f = Math.round(m.sec * fps); onFrame(f); speak(say("timeline.say.markerJumped", { name: m.name || t("marker.unnamed"), time: timecode(f, fps) })); }} />}
+        onJump={(m) => { const f = Math.round(m.sec * fps); onFrame(f); speak(say("timeline.say.markerJumped", { name: m.name || t("marker.unnamed"), time: timecode(f, fps) })); if (coarsePointer()) closeMarkerList(); /* W5-5: on touch the list closes after a Jump (it covers the timeline); mouse and keyboard keep it to jump on */ }} />}
       {menu && <TrackMenu scene={scene} target={menu.target} anchor={menu.anchor} onAct={trackAction} onClose={closeMenu} />}
       <div className="tl-stage">
         {scene.clipCount === 0 && <p className="tl-empty" data-testid="tl-empty">{t(coarsePointer() ? "timeline.empty.touch" : "timeline.empty")}</p>}

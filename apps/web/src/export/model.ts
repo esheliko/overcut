@@ -87,7 +87,9 @@ export const CAP_MARGIN = 0.9;
 export const MIN_BPP = 0.05;
 const CAP_AUDIO_BPS = 192_000; // worst case (AAC), so the choice does not depend on the codec picked later
 
-const capVideoBps = (capBytes: number, seconds: number, audioBps: number) => Math.max(0, (capBytes * CAP_MARGIN * 8) / Math.max(0.1, seconds) - audioBps);
+// W5-6: the shown estimate (target plus `ESTIMATE_MARGIN`) lands at CAP_MARGIN of the cap, so the target itself is that much lower.
+const capVideoBps = (capBytes: number, seconds: number, audioBps: number) =>
+  Math.max(0, (((capBytes * CAP_MARGIN - ESTIMATE_MARGIN.bytes) / ESTIMATE_MARGIN.factor) * 8) / Math.max(0.1, seconds) - audioBps);
 
 /** The preset's concrete choice for this project. Presets only ever shrink: a 720p project exported as "YouTube 1080p" stays 720p. A capped preset also steps the size down until the cap leaves a watchable bitrate. */
 export function presetChoice(id: PresetId, src: Source): Choice {
@@ -194,9 +196,17 @@ export function pickFormat(c: Choice, options: readonly ExportFormatOption[], au
   return options.find((o) => o.id === id) ?? options.find((o) => o.id === auto) ?? options[0] ?? null;
 }
 
-/** About how big the file will be: target bitrate x length. The encoder is variable-rate, so the real size lands near this, not on it. */
+/**
+ * W5-6: the dialog says "Up to about", so the figure must hold as an upper bound. The encoder overshoots its target a little (rate control) and the
+ * container adds its tables: measured in the wave-5 audit, 12 s MP4 1080p 9.59 MB against 9.52 MB (+0.7%), 720p 2.76 MB against 2.68 MB (+3%).
+ * 6% plus 16 kB covers both with room (a tiny 5 s 160x120 file stays under 200 kB) (`tests/unit/export-dialog.test.ts`).
+ */
+export const ESTIMATE_MARGIN = { factor: 1.06, bytes: 16_000 } as const;
+export const withMargin = (bytes: number): number => Math.round(bytes * ESTIMATE_MARGIN.factor + ESTIMATE_MARGIN.bytes);
+
+/** At most about how big the file will be: target bitrate x length, plus the margin above. The encoder is variable-rate, so easy footage comes out smaller. */
 export function estimateBytes(c: Choice, src: Source, f: ExportFormatOption): number {
-  return Math.round(((videoBitrate(c, src, f.videoCodec, f.audioCodec) + audioBitrate(f.audioCodec)) * src.seconds) / 8);
+  return withMargin(((videoBitrate(c, src, f.videoCodec, f.audioCodec) + audioBitrate(f.audioCodec)) * src.seconds) / 8);
 }
 
 /** The settings handed to `engine.export.start` (the sequence and the media files are added by the caller). */

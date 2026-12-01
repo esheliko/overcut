@@ -165,7 +165,7 @@ test("W1-4 ETA: a slow start (decoder warm-up) does not inflate the first estima
   assert.ok(first <= truth * 1.35, `first estimate ${first} s, truth about ${truth.toFixed(0)} s`);
 });
 
-test("T2-06: the picture while exporting is taken about once a second, from the open frame, before it is encoded; a failing one is ignored", async () => {
+test("T2-06 / W5-1: the picture while exporting is taken about every 2 s, from the open frame, before it is encoded; a failing one is ignored", async () => {
   const { env, encoded } = fakeEnv(10, 0);
   let clock = 0;
   env.now = () => (clock += 10); // every call moves 10 ms: a frame is several calls
@@ -178,9 +178,25 @@ test("T2-06: the picture while exporting is taken about once a second, from the 
   const r = await runExport(env, new AbortController().signal, () => undefined);
   assert.equal(encoded.length, 300, "every frame encoded, the failed picture did not stop it");
   assert.equal(shots[0], 0, "the first frame at once");
-  const perSecond = shots.length / (clock / PICTURE_EVERY_MS);
-  assert.ok(perSecond > 0.8 && perSecond <= 1.05, `about one a second (${perSecond})`);
+  const perPeriod = shots.length / (clock / PICTURE_EVERY_MS);
+  assert.equal(PICTURE_EVERY_MS, 2000, "W5-1: at most one picture per 2 s");
+  assert.ok(perPeriod > 0.8 && perPeriod <= 1.05, `about one per ${PICTURE_EVERY_MS} ms (${perPeriod})`);
   assert.ok("picture" in r.timingMs, "its cost is measured");
+  assert.equal(r.pictures, shots.length);
+});
+
+test("W5-1: the export never waits for the picture, and takes no new one while the last is still being made", async () => {
+  const { env, encoded } = fakeEnv(10, 0);
+  let clock = 0;
+  env.now = () => (clock += 10);
+  let calls = 0;
+  env.snapshot = () => { calls++; return new Promise<void>(() => undefined); }; // a resize that never finishes (a stalled GPU readback)
+  const r = await runExport(env, new AbortController().signal, () => undefined);
+  assert.equal(encoded.length, 300, "every frame encoded without waiting for it");
+  assert.equal(calls, 1, "one picture in flight at most");
+  assert.equal(r.pictures, 1);
+  // The per-frame cost of the picture path is only its synchronous part: with a 10 ms clock step per call, it adds one step per picture, not per frame.
+  assert.ok((r.timingMs.picture ?? 0) <= 10, `picture time ${r.timingMs.picture} ms`);
 });
 
 test("W3-2: queue rows name the project and what the job makes", () => {

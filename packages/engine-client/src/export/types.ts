@@ -190,7 +190,7 @@ export interface ExportJob {
    */
   yieldTo?(ms: number): void;
   /**
-   * The picture while exporting (T2-06): about once a second, a small copy (`EXPORT_PICTURE_WIDTH` wide) of the frame being exported. The
+   * The picture while exporting (T2-06): about every 2 s (W5-1), a small copy (`EXPORT_PICTURE_WIDTH` wide) of the frame being exported. The
    * listener owns the bitmap (close it when replaced); with no listener it is closed at once. Optional: backends without one show no picture.
    */
   onPicture?(listener: (bitmap: ImageBitmap) => void): () => void;
@@ -242,7 +242,7 @@ export type ToWorker =
 
 export type FromWorker =
   | { type: "progress"; jobId: string; progress: ExportProgress }
-  /** The frame being exported, small (T2-06), about once a second; transferred. */
+  /** The frame being exported, small (T2-06), about every 2 s; transferred. */
   | { type: "picture"; jobId: string; bitmap: ImageBitmap }
   | { type: "done"; jobId: string; mime: string; path: string; fileName: string; fileBytes: number; stats: ExportStats; warnings: string[] }
   /** The step the worker is on now (`ExportFailureDetail.stage`): the host keeps the last one to say where a crash happened. */
