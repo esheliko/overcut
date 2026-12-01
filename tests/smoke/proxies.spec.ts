@@ -44,13 +44,17 @@ test("a 4K clip gets a lighter copy in the background that survives a reload, th
   await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 30_000 });
 
   // Quality ladder (T1-02, docs/features/preview.md): played at once, before any lighter copy exists, the preview steps down to lighter pictures
-  // instead of dropping frames, and the sound never has a gap.
+  // instead of dropping frames, and the sound never has a gap. "The device cannot decode 4K in time" is made the same on every machine: the
+  // decoders are paced to 8 pictures a second for this play (the `decode-pace` test hook; the clip is 15 fps). Before, the spec relied on the
+  // runner's software decode being too slow, and a fast or idle CI runner kept up, so the ladder never had a reason to step down (downs = 0).
   const ladder = await page.evaluate(async () => {
-    const h = (window as unknown as { __overcutPreview: { player: { toggle(): void }; stats(): Promise<{ presented: number; dropped: number; times: number[]; audioUnderruns: number; ladder: { rung: number; downs: number } }> } }).__overcutPreview;
+    const h = (window as unknown as { __overcutPreview: { player: { toggle(): void }; rpc(r: { name: string; ms?: number }): Promise<unknown>; stats(): Promise<{ presented: number; dropped: number; times: number[]; audioUnderruns: number; ladder: { rung: number; downs: number } }> } }).__overcutPreview;
+    await h.rpc({ name: "decode-pace", ms: 125 });
     const a = await h.stats();
     h.player.toggle();
     await new Promise((r) => setTimeout(r, 4000));
     h.player.toggle();
+    await h.rpc({ name: "decode-pace", ms: 0 });
     const b = await h.stats();
     const t = b.times.slice(a.times.length);
     return { downs: b.ladder.downs, rung: b.ladder.rung, underruns: b.audioUnderruns - a.audioUnderruns, presented: b.presented - a.presented, dropped: b.dropped - a.dropped, fps: t.length > 1 ? (t.length - 1) / (t[t.length - 1]! - t[0]!) : 0 };

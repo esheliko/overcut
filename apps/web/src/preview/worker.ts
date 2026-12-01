@@ -284,6 +284,7 @@ async function rpc(r: PreviewRpc): Promise<unknown> {
     case "bench": return bench(r.width, r.height, r.frames);
     case "parity": return parity(r.frame);
     case "poster": return poster();
+    case "decode-pace": player?.setDecodePace(r.ms); return null;
   }
 }
 
