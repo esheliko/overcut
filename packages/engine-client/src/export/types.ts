@@ -58,6 +58,8 @@ export interface ExportProgress {
   fps: number;
   /** `finalizing` once the last frame is in: flushing the encoders and writing the index. */
   phase: "encoding" | "finalizing";
+  /** A resumed export (ADR 0018): the frames kept from before the reload; the first progress already says `framesDone` = this. */
+  resumedFrom?: number;
 }
 
 export type ExportErrorCode =
@@ -69,7 +71,9 @@ export type ExportErrorCode =
   | "media_failed"
   | "encode_failed"
   | "storage_failed"
-  | "not_yet";
+  | "not_yet"
+  /** `ExportJob.pause()` stopped it at a segment end: the job is stored and `Engine.export.resume(id)` continues it (T1-06). */
+  | "paused";
 
 /** What was known when an export attempt failed: enough for a device report to show the cause (diagnostics, M2 W7). All fields best effort. */
 export interface ExportFailureDetail {
@@ -126,6 +130,8 @@ export interface ExportStats {
   failedAttempts?: ExportFailureDetail[];
   /** Frame the job continued from after a reload or a killed tab (absent when it ran in one go). ADR 0018. */
   resumedFrom?: number;
+  /** Frames this run encoded (`frames - resumedFrom` after a resume). */
+  encodedFrames?: number;
 }
 
 export interface ExportResult {
@@ -148,6 +154,16 @@ export interface ExportJob {
   onProgress(listener: (p: ExportProgress) => void): () => void;
   /** Stops the job and deletes any partial file. `result` then rejects with `ExportError` code `cancelled`. */
   cancel(): void;
+  /**
+   * Stops the job at the end of the segment being encoded and keeps it stored (T1-06): `result` rejects with `ExportError` code `paused`, and
+   * `Engine.export.resume(id, sources)` continues it. Absent where jobs are not stored (the desktop encoder).
+   */
+  pause?(): void;
+  /**
+   * The person is using the app (scrubbing, tapping, typing): for the next `ms` the export leaves a gap after every frame so the device's CPU and GPU
+   * serve the UI first (R-04, audit PHONE-8). Optional: backends without a worker loop ignore it.
+   */
+  yieldTo?(ms: number): void;
   /** Resolves when the file is complete; rejects with `ExportError`. */
   readonly result: Promise<ExportResult>;
 }
@@ -185,7 +201,11 @@ export interface ExportApi {
 export type ToWorker =
   /** `resume`: continue the stored job `jobId` from its last safe segment (ADR 0018). */
   | { type: "start"; jobId: string; project: Project; settings: ExportSettings; resume?: boolean; label?: string }
-  | { type: "cancel"; jobId: string };
+  | { type: "cancel"; jobId: string }
+  /** Stop at the next segment end and keep the job stored (T1-06). */
+  | { type: "pause"; jobId: string }
+  /** The person is interacting: leave room for the UI for `ms` (R-04). */
+  | { type: "yield"; jobId: string; ms: number };
 
 export type FromWorker =
   | { type: "progress"; jobId: string; progress: ExportProgress }
