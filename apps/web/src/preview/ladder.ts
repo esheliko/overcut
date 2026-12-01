@@ -68,6 +68,10 @@ export type LadderMove = "down" | "up" | "stay";
 export class Ladder {
   private r = TOP;
   private clean = 0;
+  /** Bad windows in a row on the bottom rung (FP-2), the number that earns a blind try upwards, and whether the last try was one. */
+  private stuck = 0;
+  private stuckWait: number;
+  private blind = false;
   private wait: number;
   /** Windows since the last try upwards (Infinity: none pending). */
   private sinceUp = Infinity;
@@ -80,6 +84,7 @@ export class Ladder {
   constructor(opts: Partial<LadderOptions> = {}, start = TOP) {
     this.opts = { ...LADDER_DEFAULTS, ...opts };
     this.wait = this.opts.upAfter;
+    this.stuckWait = this.opts.upAfter;
     this.r = clamp(start);
   }
 
@@ -87,6 +92,8 @@ export class Ladder {
   get spec(): RungSpec { return RUNGS[this.r]!; }
   /** Clean windows currently needed before the next try upwards. */
   get upAfter(): number { return this.wait; }
+  /** Bad windows on the bottom rung currently needed before a blind try upwards. */
+  get stuckAfter(): number { return this.stuckWait; }
 
   /** Feed one window; returns what the ladder did. */
   observe(w: LadderWindow): LadderMove {
@@ -100,28 +107,44 @@ export class Ladder {
     if (this.sinceUp !== Infinity) this.sinceUp++;
     if (bad) {
       this.clean = 0;
-      // The last try upwards did not hold: wait twice as long before the next one.
-      if (this.sinceUp <= this.opts.probeWindows) this.wait = Math.min(this.opts.maxUpAfter, this.wait * 2);
+      // The last try upwards did not hold: wait twice as long before the next one of that kind. A blind try from the bottom (below) has
+      // its own wait, so failed blind tries never slow the climb once windows are clean again.
+      if (this.sinceUp <= this.opts.probeWindows) {
+        if (this.blind) this.stuckWait = Math.min(this.opts.maxUpAfter, this.stuckWait * 2);
+        else this.wait = Math.min(this.opts.maxUpAfter, this.wait * 2);
+      }
       this.sinceUp = Infinity;
-      if (this.r >= BOTTOM) return "stay";
+      if (this.r >= BOTTOM) {
+        // FP-2: bad at the bottom too, so the lighter rungs are not what helps (on a slow phone the complete copy itself decodes late, and
+        // "light" then has no strip picture to show). Bad windows here used to reset the count for good and the ladder never left "light";
+        // now `wait` of them earn a try upwards like clean ones, with the same doubling when it does not hold.
+        if (++this.stuck < this.stuckWait) return "stay";
+        return this.stepUp(true);
+      }
       this.r++;
       this.downs++;
+      this.stuck = 0;
       this.settle = true;
       return "down";
     }
+    this.stuck = 0;
     if (!good) return "stay";
     this.clean++;
     // A try that held for longer than the probe: the device is fine here, the wait starts over from the default.
-    if (this.sinceUp !== Infinity && this.sinceUp > this.opts.probeWindows) { this.sinceUp = Infinity; this.wait = this.opts.upAfter; }
-    if (this.r > TOP && this.clean >= this.wait) {
-      this.r--;
-      this.ups++;
-      this.clean = 0;
-      this.sinceUp = 0;
-      this.settle = true;
-      return "up";
-    }
+    if (this.sinceUp !== Infinity && this.sinceUp > this.opts.probeWindows) { this.sinceUp = Infinity; this.wait = this.opts.upAfter; this.stuckWait = this.opts.upAfter; }
+    if (this.r > TOP && this.clean >= this.wait) return this.stepUp(false);
     return "stay";
+  }
+
+  private stepUp(blind: boolean): LadderMove {
+    this.blind = blind;
+    this.r--;
+    this.ups++;
+    this.clean = 0;
+    this.stuck = 0;
+    this.sinceUp = 0;
+    this.settle = true;
+    return "up";
   }
 
   /**
@@ -132,6 +155,7 @@ export class Ladder {
   relief(): LadderMove {
     this.wait = this.opts.upAfter;
     this.clean = 0;
+    this.stuck = 0;
     if (this.r <= 1) return "stay";
     this.r = 1;
     this.ups++;

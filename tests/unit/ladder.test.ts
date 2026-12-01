@@ -109,3 +109,29 @@ test("shrinkTo: never at scale 1, never upscales, keeps the aspect, even sizes",
   const s = shrinkTo(RUNGS[3]!, 1920, 1080, 400)!;
   assert.ok(s.width >= 160 && s.width % 2 === 0 && s.height % 2 === 0);
 });
+
+test("FP-2: bad windows at the bottom earn a try upwards after the wait; a failed try doubles the wait; a clean device then climbs to the top", () => {
+  const l = new Ladder();
+  for (let i = 0; i < 3; i++) { l.observe(dropping); l.observe(dropping); } // down, settle x3: at the bottom
+  assert.equal(l.rung, BOTTOM);
+  const waitAtBottom = l.stuckAfter;
+  for (let i = 1; i < waitAtBottom; i++) assert.equal(l.observe(stalling), "stay", `bad window ${i} at the bottom`);
+  assert.equal(l.observe(stalling), "up", "the lighter rungs did not help: try one up");
+  assert.equal(l.rung, BOTTOM - 1);
+  assert.equal(l.observe(stalling), "stay", "settling window");
+  assert.equal(l.observe(stalling), "down", "the try did not hold");
+  assert.equal(l.stuckAfter, waitAtBottom * 2, "so the next blind try waits twice as long");
+  assert.equal(l.upAfter, waitAtBottom, "but a clean climb does not wait longer for it");
+  l.observe(clean); // settle
+  for (let i = 1; i < l.stuckAfter; i++) assert.equal(l.observe(dropping), "stay");
+  assert.equal(l.observe(dropping), "up");
+  // The device recovers (the copy is complete, the load is gone): clean windows climb all the way to "full".
+  for (let k = 0; k < 400 && l.rung > TOP; k++) l.observe(clean);
+  assert.equal(l.rung, TOP);
+  // A mixed window at the bottom ("meh") breaks the run of bad ones.
+  const m = new Ladder({}, BOTTOM);
+  for (let i = 1; i < m.stuckAfter; i++) m.observe(dropping);
+  m.observe(meh);
+  assert.equal(m.observe(dropping), "stay");
+  assert.equal(m.rung, BOTTOM);
+});

@@ -58,7 +58,11 @@ playing; the sound is never on the ladder (product rule: never drop audio, drop 
   stepped down 3, up 0). **Relief**: when a clip's lighter copy becomes complete (`Player.relieve`, from the Worker's `swapped`), the ladder goes
   straight back to `proxy` (with a complete copy it reads the same pictures as `full`), counted as a try upwards; the normal rule then tries
   `full`. **Hysteresis**: a step up followed by a bad window within 2 windows failed, and doubles `upAfter` (up to 32 = 16 s); a step up that
-  holds resets it to 4. The rung is kept between plays (the same device will need it again) and starts at `full` for a new preview.
+  holds resets it to 4. **Stuck at the bottom** (FP-2): bad windows on `light` used to reset the count for good, so a phone that decoded even
+  the complete copy late never left `light` (downs 3, ups 0; `light` then has no strip picture either, the strip is dropped once the copy is
+  complete). Now `stuckAfter` bad windows in a row on `light` (4, own doubling up to 32) earn a **blind try** one rung up; a blind try that
+  fails doubles only `stuckAfter`, so once windows are clean the normal climb is not slowed. Smoke: `proxies.spec.ts` paces decoding with the
+  `decode-pace` hook (8 pictures/s for a 15 fps clip): sinks to `light`, tries up, then climbs back to `full` within 10 s at normal pace. The rung is kept between plays (the same device will need it again) and starts at `full` for a new preview.
 - **Video gives way to audio**: when less than 0.25 s of sound is scheduled ahead, the next video frame is not drawn (counted in `dropped` and
   `yieldedToAudio`) so the audio loop gets the thread. The first chunk of sound of every play is mixed **before** the clock starts (it was mixed
   after, and a slow first decode cut the start: `audioUnderruns` = chunks scheduled after their start had passed, must stay 0).

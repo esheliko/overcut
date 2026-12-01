@@ -120,6 +120,19 @@ export function freezeOps(project: Project, pic: Clip, picTrack: string, playhea
   return [{ op: "batch", ops }];
 }
 
+/** Start of sequence frame `frame` in ticks, as the preview evaluates it (floor; exact for every standard rate). */
+export const frameTicks = (project: Project, frame: number): number => {
+  const r = project.sequences[0]?.frame_rate ?? { num: 30, den: 1 };
+  return Math.floor((frame * 705_600_000 * r.den) / r.num);
+};
+
+/**
+ * "Freeze frame" as the Speed tab runs it: the store's playhead is a sequence FRAME number, `freezeOps` takes ticks (FP-1: passing the frame
+ * as ticks froze a few ticks after the clip start, leaving a sliver clip that reads 0:00-0:00 and the hold at the start).
+ */
+export const freezeAtFrame = (project: Project, pic: Clip, picTrack: string, frame: number, hold: number, newId: () => string): Op[] | null =>
+  freezeOps(project, pic, picTrack, frameTicks(project, frame), hold, newId);
+
 /**
  * Loop: the clip (and its linked sound) repeated so it plays `times` times in all (1.5 = once more and a half). Each repeat is an `insert_edit`
  * of copies right after the previous one, so later clips move later with their sound; each repeat's picture and sound get a new link together.

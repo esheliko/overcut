@@ -70,7 +70,7 @@ soundless clip's speed change with "move later clips" keeps the next picture and
 
 ## Freeze frame, reverse, loop (M2.1 T2-04)
 ### Behaviour
-- **Freeze frame**: the Speed tab's "Freeze frame" holds the picture under the playhead for "Hold" seconds (2 s by default, 0.1 to 60). The
+- **Freeze frame**: the Speed tab's "Freeze frame" holds the picture under the playhead for "Freeze holds" seconds (2 s by default, 0.1 to 60). The
   clip and its linked sound are cut at the playhead and a **hold clip** goes in there; everything after it on those tracks (the clip's second
   half, later clips and their linked sound) moves later by the hold, so sound after the hold stays in sync. **The hold is silent** (sound is
   silent or muted under a freeze, by rule: a held picture has no sound of its own; the cut sound simply has a gap). At the clip's start nothing is
@@ -78,9 +78,14 @@ soundless clip's speed change with "move later clips" keeps the next picture and
 - **Reverse**: "Play backwards" (a toggle, `aria-pressed`) flips the clip **and its linked sound**. Place, length, speed and the source range
   read stay the same. **A reversed clip is silent** (decision: reversed speech and music are rarely wanted and a reversed WSOLA stream is a new
   audio path; reversing back restores the sound). The tab says so.
-- **Loop**: "Loop" with "Plays" = N (1.1 to 20, decimals allowed) repeats the clip's source range so it plays N times: copies of the clip and of
+- **Loop**: "Loop" with "Loop plays" = N (1.1 to 20, decimals allowed) repeats the clip's source range so it plays N times: copies of the clip and of
   its linked sound go right after it, each copy pair with its own link, later clips moving later with their sound. A fractional N cuts the last
   copy (to a tick its speed reads exactly). Picture and sound must start and end together (else "cannot be changed that way").
+- **Layout** (FP-3): presets, then ONE row of "Freeze frame", "Play backwards" and "Loop" (on screen as the tab opens, the phone's half-height
+  Edit sheet included), then the speed field, "move later clips", the pitch note, "Freeze holds" (s) and "Loop plays" (x).
+- **The playhead is a frame number** (the store's `playhead`); the tab converts it to ticks (`frameTicks`, floor like the preview) before
+  `freezeOps` (FP-1: the frame number was read as ticks, so the cut landed a few ticks after the clip start: a sliver clip reading 0:00-0:00,
+  the hold at the start and the whole clip after it). No clip shorter than a frame is left by a freeze.
 - Each action is one undo step. All controls are native buttons and number fields (keyboard), 44 px targets (touch), in the phone sheet.
 - On a hold, the Speed tab shows only "This is a freeze frame" and Loop (speed presets and reverse do not apply).
 
@@ -129,3 +134,6 @@ TS (`tests/unit/speed-freeze-reverse.test.ts`): `sourceAt`, `freezeOps`, `loopOp
 decoded frames, bounded cache, freeze decodes once, no leaks). Smoke: `speed.spec.ts` (reverse, freeze, loop from the tab, desktop mouse and
 phone touch, 44 px, three undos restore the project; reverse playback through the reader, fps and memory logged, no speed assertion),
 `export-parity.spec.ts` (a reversed clip with a 5-frame freeze and a forward overlay: export frames = preview frames, exact length).
+
+FP-1: engine property `a_freeze_anywhere_holds_the_frame_at_the_playhead_and_leaves_no_empty_clip`; TS `freezeAtFrame` (frame 174 at 30 fps = 5.8 s);
+smoke `speed.spec.ts` "freeze frame with the playhead mid-clip" (desktop and phone; also checks the action row is on screen without scrolling, FP-3).

@@ -201,4 +201,24 @@ test("playing right after the import (and again mid-build) never stops the light
   const after = await play(3000);
   info.annotations.push({ type: "ladder after the copy", description: JSON.stringify(after) });
   expect(after.rung).toBeLessThanOrEqual(1);
+
+  // FP-2: even the complete copy decodes late (a slow phone; made certain on any runner with the `decode-pace` hook: 8 pictures a second for a
+  // 15 fps clip). The ladder sinks to "light" and, since every rung is as bad, tries upwards anyway instead of staying there for good; once
+  // decoding keeps up again it climbs back to "proxy" / "full".
+  const pace = (ms: number) => page.evaluate((ms) => (window as unknown as { __overcutPreview: { rpc(r: { name: string; ms: number }): Promise<unknown> } }).__overcutPreview.rpc({ name: "decode-pace", ms }), ms);
+  const rungs = () => page.evaluate(async () => (await (window as unknown as { __overcutPreview: { stats(): Promise<{ rungs: [number, number][] }> } }).__overcutPreview.stats()).rungs);
+  const seen0 = (await rungs()).length;
+  await pace(125);
+  const slow = await play(10_000);
+  const slowMoves = (await rungs()).slice(seen0).map((m) => m[1]);
+  info.annotations.push({ type: "ladder while decoding late", description: JSON.stringify({ slow, slowMoves }) });
+  const bottom = slowMoves.indexOf(3);
+  expect(bottom, "sank to light").toBeGreaterThanOrEqual(0);
+  expect(slowMoves.slice(bottom + 1).some((r) => r < 3), "tried upwards from light").toBe(true);
+  await pace(0);
+  await page.evaluate(() => (window as unknown as { __overcutPreview: { player: { seek(f: number): void } } }).__overcutPreview.player.seek(0));
+  const back = await play(10_000);
+  info.annotations.push({ type: "ladder once decoding keeps up", description: JSON.stringify(back) });
+  expect(back.rung).toBeLessThanOrEqual(1);
+  expect(back.ups).toBeGreaterThan(slow.ups);
 });
