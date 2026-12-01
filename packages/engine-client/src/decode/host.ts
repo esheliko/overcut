@@ -261,6 +261,14 @@ export class WebCodecsHost {
 /** WAV packets carry `pcm-u8`, `pcm-s16`, `pcm-s24`, `pcm-s32` or `pcm-f32` (WebCodecs' names); they are converted here, not by an `AudioDecoder`. */
 export const isPcm = (codec: string): boolean => codec.startsWith("pcm-");
 
+/** Whether this browser can decode the sound track (PCM always; otherwise WebCodecs' answer). A video whose sound cannot be decoded opens muted (FF-1). */
+export async function audioDecodable(track: NonNullable<HostTracks["audio"]>): Promise<boolean> {
+  if (isPcm(track.codec)) return true;
+  if (typeof AudioDecoder === "undefined") return false;
+  const r = await AudioDecoder.isConfigSupported(audioConfig(track)).catch(() => ({ supported: false }));
+  return !!r.supported;
+}
+
 /** Interleaved little-endian PCM bytes to one f32 plane per channel (full scale = 1). */
 export function pcmPlanes(codec: string, channels: number, bytes: Uint8Array): Float32Array[] {
   const width = codec === "pcm-u8" ? 1 : codec === "pcm-s16" ? 2 : codec === "pcm-s24" ? 3 : 4;

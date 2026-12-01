@@ -13,5 +13,6 @@
   "formats.target.audio": "AAC (M4A) or WAV",
   "formats.target.picture": "JPG or PNG",
   "formats.target.png": "PNG",
-  "formats.note.gifStill": "{name} is an animated GIF. It comes in as a still picture (its first frame)."
+  "formats.note.gifStill": "{name} is an animated GIF. It comes in as a still picture (its first frame).",
+  "formats.note.mutedAudio": "{name} came in without sound: its sound ({codec}) can't play in this browser. The picture works. To keep the sound, convert the file to MP4 with AAC sound, or open it in the OverCut desktop app."
 }

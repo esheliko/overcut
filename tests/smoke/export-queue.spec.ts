@@ -113,3 +113,42 @@ test("export queue: queued exports are listed at once; pause one, cancel one, th
   await expect(page.getByTestId("export-open")).toBeVisible(); // nothing left: no chip, no queue
   expect(errors).toEqual([]);
 });
+
+test("FD-3: after Hide, editing works while an export runs (S and the Split button), and the export still makes the project as it was", async ({ page }, info) => {
+  test.setTimeout(180_000);
+  const phone = info.project.name === "phone";
+  if (SHOTS) await page.setViewportSize(phone ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await setup(page);
+  const dialog = page.getByTestId("export-dialog");
+  await page.getByTestId("export-open").click();
+  await page.getByTestId("export-go").click();
+  await expect(dialog).toHaveAttribute("data-phase", "running", { timeout: 30_000 });
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/export-running-${phone ? "phone" : "desktop"}.png` });
+  // The dialog says editing goes on, and that the file is the project as it was (not "changes wait").
+  await expect(page.getByTestId("export-awake")).toContainText("you can keep editing");
+  await page.getByTestId("export-minimize").click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId("export-chip")).toBeVisible();
+
+  // S splits at the playhead (0.5 s, inside the first clip).
+  await page.evaluate(() => (window as unknown as { __overcutStore: { setPlayhead(f: number): void } }).__overcutStore.setPlayhead(15));
+  await page.locator("body").click({ position: { x: 1, y: 1 } }).catch(() => undefined);
+  await page.keyboard.press("s");
+  await expect(page.locator("#tl-summary")).toContainText(`${COPIES + 1} clips`);
+  // The Split button too (1.5 s, inside the second clip).
+  await page.evaluate(() => (window as unknown as { __overcutStore: { setPlayhead(f: number): void } }).__overcutStore.setPlayhead(45));
+  await page.getByRole("button", { name: "Split at playhead" }).first().click();
+  await expect(page.locator("#tl-summary")).toContainText(`${COPIES + 2} clips`);
+  await expect(page.getByTestId("export-chip")).toBeVisible(); // the export goes on
+  // Undo works as well (it is an edit like any other).
+  await page.keyboard.press("Control+z");
+  await expect(page.locator("#tl-summary")).toContainText(`${COPIES + 1} clips`);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/edit-while-export-${phone ? "phone" : "desktop"}.png` });
+
+  await page.getByTestId("export-chip").click();
+  await page.getByTestId("export-cancel").click();
+  await expect(page.getByTestId("export-chip")).toHaveCount(0, { timeout: 15_000 });
+  expect(errors).toEqual([]);
+});

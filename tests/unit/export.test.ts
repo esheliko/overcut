@@ -336,6 +336,21 @@ test("job: progress events reach listeners, the result hands out the file and ca
   assert.equal(w.received[0]?.type, "start");
 });
 
+test("job: a snapshot passed to start is what the worker exports, not the project open now (FD-3: editing goes on while an export waits)", async () => {
+  const w = new LoopbackWorker(() => undefined);
+  let asked = 0;
+  const snap = project({ seconds: 2 });
+  const later = project({ seconds: 5 }); // edited after Export was pressed
+  const api = createExportApi({ spawn: () => w, project: async () => (asked++, later), storage: storage([]) });
+  const job = await api.start(settings, { project: snap });
+  const start = w.received.find((m) => m.type === "start");
+  assert.equal(start?.type === "start" ? start.project : null, snap);
+  assert.equal(asked, 0);
+  job.cancel();
+  await api.start(settings); // without a snapshot: the open project, read now
+  assert.equal(asked, 1);
+});
+
 test("job: invalid settings fail on the calling thread before any worker exists", async () => {
   let spawned = 0;
   const api = createExportApi({ spawn: () => (spawned++, new LoopbackWorker(() => undefined)), project: async () => project(), storage: storage([]) });

@@ -111,7 +111,7 @@ export function useExport(engine: Engine | null, sources: (sequence: string) => 
   const active = running !== null || queued > 0;
   const state: ExportState = outcome ?? (running ? { phase: "running", progress: running.progress } : { phase: "idle" });
 
-  // The project is read-only while an export runs (unchanged rule), and the page asks before it is left: closing it would stop the export.
+  // The page asks before it is left: closing it would stop the export. (Editing stays open: each job exports its own snapshot, FD-3.)
   const wasActive = useRef(false);
   useEffect(() => {
     if (active !== wasActive.current) {
@@ -139,7 +139,11 @@ export function useExport(engine: Engine | null, sources: (sequence: string) => 
     if (!engine) return 0;
     if (!active) { discard(); setOutcome(null); }
     let id = 0;
-    const r = queue.add(async () => track(() => id, await engine.export.start({ ...settings, sequence, sources: await sources(sequence) }, { label })), label);
+    // The project and its files as they are now (FD-3): editing goes on while exports run or wait, and a queued export still makes what was on screen when Export was pressed.
+    const project = engine.editing.project();
+    const files = sources(sequence);
+    project.catch(() => undefined); files.catch(() => undefined); // read when the job starts; a job cancelled before then never awaits them
+    const r = queue.add(async () => track(() => id, await engine.export.start({ ...settings, sequence, sources: await files }, { label, project: await project })), label);
     id = r.item.id;
     return r.place;
   }, [engine, sources, queue, active, discard, track]);

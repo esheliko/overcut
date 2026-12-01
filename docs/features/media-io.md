@@ -140,7 +140,7 @@ A picture on the timeline is a **one-frame clip**: `Engine.media.open` sniffs th
 | MP3, PCM | yes | yes | yes | yes | unit + smoke |
 | Vorbis | yes | no | yes | yes | unit |
 | FLAC (in MKV/MP4) | yes | device | yes | yes | unit |
-| AC-3, E-AC-3, ALAC | no | no | no | yes (libav) | unit |
+| AC-3, E-AC-3, ALAC | no: in a video, the picture imports muted with a note (FF-1); a sound-only file is refused | no (same) | no (same) | yes (libav) | unit; smoke (AC-3 in MP4) |
 | JPG, PNG, WebP, BMP | yes | yes | yes | yes | unit + smoke |
 | GIF | still | still | still | still | unit + smoke (animated: note) |
 | AVIF | yes | device (16+) | yes | device (webview) | unit + smoke |
@@ -149,7 +149,7 @@ A picture on the timeline is a **one-frame clip**: `Engine.media.open` sniffs th
 | SVG | no | no | no | no | unit + smoke |
 
 **Messages** (exact text in `formats.json`; `{on}` is "this browser" or "this computer"):
-- Codec refused: "This video uses H.265 (HEVC), which this browser can't play." / "The sound in this file uses Dolby Digital (AC-3), ..." / picture: "This picture is HEIC, which this browser can't open."
+- Codec refused: "This video uses H.265 (HEVC), which this browser can't play." / "The sound in this file uses Dolby Digital (AC-3), ..." (a sound-only file); a video with such a sound imports muted: "clip.mp4 came in without sound: its sound (Dolby Digital (AC-3)) can't play in this browser. The picture works. ..." and its card reads "H.264 + AC-3 (muted)" (FF-1) / picture: "This picture is HEIC, which this browser can't open."
 - Format no platform reads: "OverCut can't open AVI files yet."
 - Next step: "Open it in {where}, or convert it to {target}." when another platform opens it (one place: Chrome when support depends on the device, else Safari, Firefox, then the desktop app), otherwise "Convert it to {target}, then import that." Targets: H.264 (MP4), AAC (M4A) or WAV, JPG or PNG, PNG for SVG.
 - Animated GIF: it imports as a still and a toast (and the screen reader) says "{name} is an animated GIF. It comes in as a still picture (its first frame)." A moving GIF clip needs `ImageDecoder` frames in `decode/still.ts` (follow-up).
@@ -157,3 +157,10 @@ A picture on the timeline is a **one-frame clip**: `Engine.media.open` sniffs th
 **Edge cases:** a codec the matrix does not know keeps its own code ("This video uses cvid, ...") and only offers conversion. A file of a format that works here but fails (cut short, garbage with an .mp4 name) is not a format refusal: it keeps "Can't read x. It may be damaged ...". Cancelled and I/O errors pass through. The platform is the desktop app whenever the engine is Tauri; otherwise from the user agent (iOS Chrome counts as Chromium: its WebKit is the same, the message stays true enough and names Safari where it matters). A GIF is scanned for a second frame in its first 4 MiB (block walk, nothing decoded).
 
 **Tests:** `tests/unit/formats-matrix.test.ts`: one case per matrix row (a row without a case fails), each recognised from bytes or codec, refused on exactly the platforms where it is `no`/`device` with its name in the sentence, the owner's sentences word for word, damaged/cancelled pass-through, ProRes flavours, user agents, GIF animation (real fixture, cut-short files). `tests/smoke/formats.spec.ts` (desktop and phone): 15 rows that open in headless Chromium (cards with codec, no error) and 7 refused rows (exact sentence on the card, fourcc only in Details, announced, "0 clips"). Fixtures: `tests/fixtures/formats/make.sh`, each < 310 KB.
+
+## Unsupported sound in a playable video (FF-1, M2.1 final fixes)
+- **Behaviour** (web): when a file has a picture this browser decodes and a sound it cannot (`AudioDecoder.isConfigSupported` says no: AC-3, E-AC-3, ALAC in Chromium), `createWebMedia.open` leaves the sound out instead of refusing the file: `MediaFileInfo.audio` is absent and `mutedAudio` holds the sound's codec string. The clip imports as picture only (no linked sound clip), plays, and the bin announces once "<name> came in without sound: its sound (<codec as people know it>) can't play in this browser. The picture works. To keep the sound, convert the file to MP4 with AAC sound, or open it in the OverCut desktop app."; the card's codec reads "H.264 + AC-3 (muted)". The desktop app decodes these sounds (libav), so it never mutes.
+- **Edge cases**: a sound-only file with such a codec is still refused with the codec named (nothing would be left). An unsupported picture is still refused whole, whatever the sound.
+- **Before**: the whole file was refused because of its sound (audit FF-1).
+- **Tests**: smoke `tests/smoke/formats.spec.ts` "FF-1" (`tests/fixtures/formats/h264_ac3.mp4`, 1 s 160x90 H.264 + 2 ch AC-3, 20 KB, made by `tests/fixtures/formats/make.sh`): imports, only a video clip on the timeline, the note names Dolby Digital (AC-3), the card says muted, the playhead moves on Play.
+

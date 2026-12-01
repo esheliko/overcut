@@ -2,7 +2,7 @@
 import { MediaDecodeError, type Engine } from "@app/engine-client";
 import { codecLabel, extOf, type Probed } from "./plan";
 import type { MediaKind } from "@app/engine-client";
-import { explainFailure, gifIsAnimated, platformOf, sniffFormat, type FormatNote } from "./formats";
+import { codecDisplayName, explainFailure, gifIsAnimated, platformOf, sniffFormat, type FormatNote } from "./formats";
 
 export interface ProbeResult {
   probed: Probed;
@@ -104,7 +104,10 @@ async function probeMedia(engine: Engine, file: File): Promise<ProbeResult> {
         /* a card without a poster is fine; the clip itself still decodes later */
       }
     }
-    return { probed, codec: [v && codecLabel(v.codec), a && codecLabel(a.codec)].filter(Boolean).join(" + "), poster: pic?.url, posterBlob: pic?.blob };
+    // FF-1: the engine left out a sound this browser cannot decode; the clip comes in muted and the bin says which sound and why.
+    const note = info.mutedAudio ? { key: "formats.note.mutedAudio", values: { name: file.name, codec: codecDisplayName(info.mutedAudio) } } : undefined;
+    const sound = a ? codecLabel(a.codec) : info.mutedAudio ? `${codecLabel(info.mutedAudio)} (muted)` : undefined; // the card keeps saying the sound is off
+    return { probed, codec: [v && codecLabel(v.codec), sound].filter(Boolean).join(" + "), poster: pic?.url, posterBlob: pic?.blob, note };
   } finally {
     await handle.close();
   }

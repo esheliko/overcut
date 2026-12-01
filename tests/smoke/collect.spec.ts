@@ -122,3 +122,37 @@ test("cancelling mid-way leaves the project unchanged and removes the partial co
   expect(await collected(page)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+test("B-01: the background picture (T3-02) is collected too, even when no clip uses it", async ({ page }) => {
+  await stubPicker(page);
+  await page.goto("/?e2e");
+  await ready(page);
+  await importThree(page);
+  // backdrop.png joins the project's media, then becomes the image background and leaves the timeline: only the background uses it.
+  await showBin(page);
+  await page.getByTestId("media-input").setInputFiles(resolve("tests/fixtures/backdrop.png"));
+  await expect(page.getByTestId("bin-item").filter({ hasText: "backdrop" }).first()).toHaveAttribute("data-status", "ready", { timeout: 20_000 });
+  await page.evaluate(async () => {
+    type P = { media: { id: string; name: string }[]; sequences: { id: string; tracks: { clips: { id: string; media: string }[] }[] }[] };
+    const store = (window as unknown as { __overcutStore: { getState(): { project: P | null }; apply(o: unknown[]): Promise<unknown> } }).__overcutStore;
+    const p = store.getState().project!;
+    const bg = p.media.find((m) => m.name === "backdrop.png")!.id;
+    const seq = p.sequences[0]!;
+    const ops: unknown[] = seq.tracks.flatMap((t) => t.clips).filter((c) => c.media === bg).map((c) => ({ op: "delete", clip: c.id }));
+    ops.push({ op: "set_background", sequence: seq.id, background: { mode: "image", image: bg, image_fit: "fill" } });
+    await store.apply(ops);
+  });
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByTestId("menu-collect").click();
+  await expect(page.getByTestId("collect-size")).toContainText("4 files");
+  await page.getByTestId("collect-copy").click();
+  await page.getByTestId("collect-go").click();
+  await expect(page.getByTestId("collect-done")).toContainText("Copied 4 files into Collected");
+  expect((await collected(page)).map((f) => f.split(":")[0])).toEqual([...FILES, "backdrop.png"].sort());
+  const bgUri = await page.evaluate(() => {
+    const p = (window as unknown as { __overcutStore: { getState(): { project: { media: { name: string; uri: string }[] } | null } } }).__overcutStore.getState().project!;
+    return p.media.find((m) => m.name === "backdrop.png")!.uri;
+  });
+  expect(bgUri.startsWith("fs:collect:")).toBe(true); // the project now points at the copy
+});

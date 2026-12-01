@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { resolve } from "node:path";
+import { originShift } from "./timeline-geometry";
 
 /**
  * T2-07 (PV-06, M2-029): "editing while playing never drops audio", measured on a 20-track project. While the preview plays, a clip is moved
@@ -141,5 +142,79 @@ test("editing while playing a 20-track project: no audio underrun, no hole in th
   expect(m.otherHolesMs, "holes in the sound away from an edit (ms)").toEqual([]);
   expect(m.editHolesMs, "holes in the sound at an edit (ms)").toEqual([]);
   expect(m.swaps, "each edit swapped the sound in without a restart").toBeGreaterThanOrEqual(3);
+  expect(errors).toEqual([]);
+});
+
+/**
+ * FD-2 (final desktop audit): a trim drag while playing used to stop playback (the preview sought to the frame under the edge, and a seek pauses; on a phone the
+ * edge auto-scroll also turned the time under the centred line into a seek) and it did not resume. Now playback goes on through the drag and after it
+ * (docs/features/preview.md "Editing while playing"): the edge frame is shown only when paused. Desktop drags with the mouse, the phone with real touch events.
+ */
+test("FD-2: a trim drag while playing does not stop playback; the trim lands", async ({ page }, info) => {
+  test.setTimeout(90_000);
+  const phone = info.project.name === "phone";
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/?e2e=bare");
+  await page.waitForFunction(() => !!(window as unknown as { __overcut?: unknown }).__overcut, undefined, { timeout: 30_000 });
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  await page.getByTestId("media-input").setInputFiles(CLIP);
+  await expect(page.locator("#tl-summary")).toContainText("1 clip", { timeout: 30_000 });
+  // Nine more copies on V1: a 30 s timeline, so playback is still going long after the drag.
+  const first = await page.evaluate(async (TPS) => {
+    const { session } = (window as unknown as { __overcut: { session: { editing: { project(): Promise<unknown> } } } }).__overcut;
+    const store = (window as unknown as { __overcutStore: { apply(o: unknown[]): Promise<unknown> } }).__overcutStore;
+    type P = { media: { id: string }[]; sequences: { tracks: { id: string; kind: string; clips: { id: string }[] }[] }[] };
+    const p = (await session.editing.project()) as P;
+    const v1 = p.sequences[0]!.tracks.find((t) => t.kind === "video")!;
+    const ops: unknown[] = [];
+    for (let k = 1; k < 10; k++) ops.push({ op: "insert_clip", track: v1.id, clip: { id: (0xb000 + k).toString(16).padStart(32, "0"), media: p.media[0]!.id, start: k * 3 * TPS, source_in: 0, duration: 3 * TPS } });
+    await store.apply(ops);
+    return v1.clips[0]!.id;
+  }, TPS);
+  const durationOf = (id: string) => page.evaluate(async (id) => {
+    const { session } = (window as unknown as { __overcut: { session: { editing: { project(): Promise<unknown> } } } }).__overcut;
+    type P = { sequences: { tracks: { clips: { id: string; duration: number }[] }[] }[] };
+    return ((await session.editing.project()) as P).sequences[0]!.tracks.flatMap((t) => t.clips).find((c) => c.id === id)!.duration;
+  }, id);
+  const canvas = page.getByTestId("timeline-canvas");
+  const pause = page.getByTestId("panel-preview").getByRole("button", { name: "Pause", exact: true });
+  let pps = 0;
+  await expect.poll(async () => { const a = Number(await canvas.getAttribute("data-pps")); await page.waitForTimeout(150); const b = Number(await canvas.getAttribute("data-pps")); pps = b; return a === b && b > 0; }).toBe(true);
+  const box = (await canvas.boundingBox())!;
+  const y = box.y + 30 + 30; // the middle of the V1 lane
+  if (phone) {
+    await page.touchscreen.tap(box.x + 48 + (await originShift(page)) + 1.5 * pps, y); // select the first clip: a touch trims the selected clip's handles
+    await expect(page.getByTestId("tl-clip-list").locator("li", { hasText: "selected" }).first()).toBeAttached(); // the picture (and its linked sound)
+  }
+  await page.getByTestId("panel-preview").getByRole("button", { name: "Play", exact: true }).click();
+  await expect(pause).toBeVisible();
+  await page.waitForTimeout(300);
+  // Trim the first clip's end 1 s shorter, from where it is drawn right now (the phone's content scrolls under the centred playhead while playing).
+  const x0 = box.x + 48 + (await originShift(page)) + 3 * pps - 2;
+  const x1 = x0 - pps;
+  if (phone) {
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", x: number) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+    await touch("touchStart", x0);
+    for (let k = 1; k <= 8; k++) await touch("touchMove", x0 + ((x1 - x0) * k) / 8);
+    await expect(pause).toBeVisible(); // still playing mid-drag
+    await expect(canvas).toHaveAttribute("data-trim-frame", ""); // no edge frame while playing: that would seek, and a seek pauses
+    await touch("touchEnd", x1);
+    await cdp.detach();
+  } else {
+    await page.mouse.move(x0, y);
+    await page.mouse.down();
+    await page.mouse.move(x1, y, { steps: 8 });
+    await expect(pause).toBeVisible();
+    await expect(canvas).toHaveAttribute("data-trim-frame", "");
+    await page.mouse.up();
+  }
+  await expect.poll(() => durationOf(first)).toBeLessThan(3 * TPS); // the trim landed
+  // Still playing, and the playhead keeps moving.
+  await expect(pause).toBeVisible();
+  const at = Number(await canvas.getAttribute("aria-valuenow"));
+  await expect.poll(async () => Number(await canvas.getAttribute("aria-valuenow")), { timeout: 5_000 }).toBeGreaterThan(at);
+  await pause.click();
   expect(errors).toEqual([]);
 });

@@ -223,9 +223,9 @@ export function createNativeExportApi(host: NativeExportHost): ExportApi {
     resumable: async () => [],
     resume: () => Promise.reject(new ExportError("not_yet", "Resuming an export is not available in the desktop app yet. Start the export again.")),
     discard: async () => undefined,
-    async start(settings) {
+    async start(settings, opts) {
       nativeContainer(settings);
-      const project = await host.project();
+      const project = opts?.project ?? await host.project();
       planExport(project, settings); // fail fast, before anything opens
       const id = newId();
       const ctl = new AbortController();

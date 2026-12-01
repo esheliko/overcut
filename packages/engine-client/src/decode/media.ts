@@ -1,6 +1,6 @@
 import { blobSource, type ByteSource } from "./blob-source";
 import { MediaDecodeError, toMediaError } from "./errors";
-import { WebCodecsHost, type HostStats } from "./host";
+import { audioDecodable, WebCodecsHost, type HostStats } from "./host";
 import { openStill } from "./still";
 import { buildFrameTable, frameIndexAt, type FrameTable } from "./frames";
 import { openFrameStream, type StreamTrack } from "./stream";
@@ -75,8 +75,15 @@ export function createWebMedia(Media: WasmMediaClass): MediaApi {
       try {
         const raw = JSON.parse(mf.info()) as { container: string; durationTicks: number; video: unknown; audio: unknown };
         const video = parseTrack(raw.video);
-        const audio = parseTrack(raw.audio);
-        const info: MediaFileInfo = { container: raw.container, durationTicks: raw.durationTicks, video, audio };
+        let audio = parseTrack(raw.audio);
+        // FF-1: a picture this browser plays with a sound it cannot (AC-3 in an MP4 from a camera or a TV recording) opens muted, saying which sound was left out,
+        // instead of refusing the whole file. A sound-only file with such a codec is still refused (nothing would be left).
+        let mutedAudio: string | undefined;
+        if (video && audio && !(await audioDecodable({ codec: audio.codec, sampleRate: audio.sampleRate, channels: audio.channels, description: mf.audioDescription() }))) {
+          mutedAudio = audio.codec;
+          audio = undefined;
+        }
+        const info: MediaFileInfo = { container: raw.container, durationTicks: raw.durationTicks, video, audio, ...(mutedAudio ? { mutedAudio } : {}) };
         host = await WebCodecsHost.create(
           src,
           {

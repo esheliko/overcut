@@ -175,7 +175,7 @@ The per-platform table promised in the Decision. Source of truth in code: `FORMA
 | ProRes, DNxHD, MPEG-4 Part 2, Motion JPEG, DV | no: named ("ProRes 422 HQ"), "open it in the OverCut desktop app, or convert it to H.264 (MP4)" (M for ProRes) | no | no | yes (libav decoders, LGPL, no bundled encoder) |
 | AAC / Opus / MP3 / PCM | yes (M) | yes / device / yes / yes (U) | device / yes / yes / yes (U) | yes |
 | Vorbis, FLAC in a container | yes (U) | no / device (U) | yes (U) | yes |
-| AC-3, E-AC-3, ALAC | no (named) | no | no | yes (libav; AC-3 patents expired 2017, E-AC-3 decode via the platform licence question: legal review before 1.0) |
+| AC-3, E-AC-3, ALAC | no (named; in a video the picture imports muted with a note, FF-1) | no (same) | no (same) | yes (libav; AC-3 patents expired 2017, E-AC-3 decode via the platform licence question: legal review before 1.0) |
 | JPG, PNG, WebP, BMP | yes (M) | yes (U) | yes (U) | yes (webview) |
 | GIF | still: first frame, with a note when animated (M) | still | still | still |
 | AVIF | yes (M) | device: 16+ (U) | yes (U) | device (webview) |

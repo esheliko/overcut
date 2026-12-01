@@ -73,6 +73,38 @@ test("matrix rows that open in this browser import as cards with their codec; an
   await expect(page.getByTestId("bin-error")).toHaveCount(0);
 });
 
+test("FF-1: an H.264 video with a Dolby AC-3 sound imports muted, plays, and the note names the sound's codec", async ({ page }, info) => {
+  test.setTimeout(90_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  if (process.env.FORMAT_SHOTS) await page.setViewportSize(info.project.name === "phone" ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+  await page.goto("/?e2e=bare"); // the test hooks, to read the project
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  await openBin(page);
+  await page.getByTestId("media-input").setInputFiles(FMT("h264_ac3.mp4"));
+  const note = page.locator("[data-announcer=polite], [data-testid=toast]").filter({ hasText: "h264_ac3.mp4 came in without sound: its sound (Dolby Digital (AC-3)) can't play in this browser." }).first();
+  await expect(note).toBeAttached({ timeout: 30_000 });
+  if (process.env.FORMAT_SHOTS) await page.screenshot({ path: `${process.env.FORMAT_SHOTS}/ac3-note-${info.project.name}.png` });
+  await expect(page.locator("#tl-summary")).toContainText("1 clip", { timeout: 30_000 }); // on the timeline: the picture only, no sound clip
+  const tracks = await page.evaluate(async () => {
+    type P = { media: { has_audio?: boolean; hasAudio?: boolean }[]; sequences: { tracks: { kind: string; clips: unknown[] }[] }[] };
+    const p = (await (window as unknown as { __overcut: { session: { editing: { project(): Promise<P> } } } }).__overcut.session.editing.project());
+    return p.sequences[0]!.tracks.filter((t) => t.clips.length > 0).map((t) => t.kind);
+  });
+  expect(tracks).toEqual(["video"]); // muted: no sound clip was made
+  await openBin(page);
+  const c = card(page, "h264_ac3.mp4");
+  await expect(c).toContainText(/H\.264 \+ AC-3 \(muted\)/, { timeout: 30_000 });
+  await expect(c.getByTestId("bin-error")).toHaveCount(0);
+  // It plays: the playhead moves.
+  if (phone(page)) await page.keyboard.press("Escape");
+  const play = page.getByTestId("panel-preview").getByRole("button", { name: "Play", exact: true });
+  await play.click();
+  const slider = page.getByRole("slider", { name: "Playhead position" });
+  await expect.poll(async () => Number(await slider.getAttribute("aria-valuenow")), { timeout: 10_000 }).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+
 test("matrix rows this browser refuses name the format in plain words and say what to do; the engine's words stay in Details", async ({ page }) => {
   test.setTimeout(90_000);
   await ready(page);
