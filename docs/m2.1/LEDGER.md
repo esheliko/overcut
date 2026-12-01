@@ -20,13 +20,13 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | ID | What | Source | Lane | State |
 |---|---|---|---|---|
 | T1-01 | Proxy job: background, resumable, per-device policy, cache limit; accept ADR 0016 | PM-05, M2-020/027 | media | done #281 (web; ADR 0016 accepted; container seek p50 272-301 -> 53-54 ms) |
-| T1-02 | Preview on proxies + adaptive quality ladder, never drop audio | PV-02, M2-028 | media | basic part done #281; ladder in progress (lane M2, `m21-preview-ladder`) |
+| T1-02 | Preview on proxies + adaptive quality ladder, never drop audio | PV-02, M2-028 | media | done #281 (proxy) + #287 (quality ladder; audio never trimmed) |
 | T1-03 | A/V drift method + VFR policy (ADR 0017), VFR-to-CFR pts table | TL-22, M2-021/023 | media | done #283 (ADR 0017 accepted; E4 automated: max 0.2 frame over 2 h) |
 | T1-04 | E3/E4 fixtures: synthetic 30 min 4K and 2 h drift generators, metrics | M2-034 | perf | done #283 (ADR 0017 accepted; E4 automated: max 0.2 frame over 2 h) |
 | T1-05 | Export resume + queue persistence (ADR 0018), queue engine | EX-03, M2-022/031 | export | done #278 (web; byte-identical resume in the container; queue engine + toast) |
 | T1-06 | Export queue UI: panel, pause/resume/cancel, estimates | EX-03, M2-050 | export | done #286 |
 | T1-07 | GIF, animated WebP, APNG, still frame, image sequence | EX-05, M2-032 | export | in progress (lane G, `m21-export-formats`) |
-| T1-08 | Format support matrix + clear message for unsupported formats | PM-04, M2-033 | media | in progress (lane F, `m21-format-matrix`) |
+| T1-08 | Format support matrix + clear message for unsupported formats | PM-04, M2-033 | media | done #288 (matrix in ADR 0004, a test per row) |
 | T2-01 | Group/ungroup + `Batch` op | TL-05, M2-006/044 | edit | open |
 | T2-02 | Detach/attach audio as separate ops | AU-03, M2-006 | edit | done #284 |
 | T2-03 | Replace, extend, overwrite, insert-at-position | TL-20, M2-010 | edit | open |
@@ -50,22 +50,23 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | H-02 | Roll/slide against a neighbour with linked sound moves its picture but not its sound | H-01 worker | hotfix | done #280 |
 | H-03 | Speed change with "move later clips" is not link-aware (desyncs the next pair) | H-01 worker | hotfix | done #280 |
 | H-04 | Drag-reorder (`hopOps`) moves the clips it jumps over without their linked sound (same desync class) | H-02 worker (#280) | edit | done #284 |
-| D-01 | Desktop (Tauri) webview does not yet drive the native proxy builder for files opened by path | #281 | media | in progress (lane M2) |
+| D-01 | Desktop (Tauri) webview does not yet drive the native proxy builder for files opened by path | #281 | media | open (not done in #287: budget; wave 4) |
 | D-02 | Desktop export resume: the native encoder writes the MP4 itself, so nothing is resumable on desktop | #278 | export | blocked: needs `apps/desktop/native-media` + libav and the webview libs (not in the container; CI gap #52). Design in ADR 0018 (segments + stream-copy remux; desktop bar frame-exact) |
-| W1-1 | Proxy takes ~4.6 min for a 3 min 4K clip before playback is smooth (container) | journeys-w1 | media | in progress (lane M2) |
+| W1-1 | Proxy takes ~4.6 min for a 3 min 4K clip before playback is smooth (container) | journeys-w1 | media | done #287 (est. 278 -> ~67 s; playhead region first; re-audit to measure) |
 | W1-2 | "Resume export" shows 0% and no time saved although the dialog says the work is kept (verify whether it really restarts) | journeys-w1 | export | done #286 |
 | W1-3 | A queued export is invisible until it starts | journeys-w1 | export | done #286 |
 | W1-4 | First export ETA far too high ("about 3 minutes" for a 60 s job) | journeys-w1 | export | done #286 |
-| W1-5 | Phone: timecode overlaps the "9:16" chip while the proxy ring shows | journeys-w1 | media | in progress (lane M2) |
+| W1-5 | Phone: timecode overlaps the "9:16" chip while the proxy ring shows | journeys-w1 | media | done #287 |
 | W1-6 | 0.5 s flash of "File not found" after a reload | journeys-w1 | keep | open (P3) |
-| E3-APP | E3 runnable from the deployed app (/diagnostics button), so device runs need no checkout or toolchain | lead (vfr-drift.md device steps need Node+Rust on the laptop) | media | in progress (lane M2) |
+| E3-APP | E3 runnable from the deployed app (/diagnostics button), so device runs need no checkout or toolchain | lead (vfr-drift.md device steps need Node+Rust on the laptop) | media | done #287 |
+| L-01 | Lighter ladder rung: decode reference pictures only (needs a `stream` option in `types.ts`) | #287 | media | proposed (P3) |
 | P-01 | Fresh worker containers lack `wasm-bindgen` 0.2.130 and a Playwright Chromium path for smoke | H-01 worker | process | filed #279 (process-request) |
 | R-01 | **P1** Reload while a big file is still being copied turns the clip into missing media (511 MB re-pick, no warning) | FMT-4 | keep | done #282 |
 | R-02 | **P1** A small MP3 counted as kept comes back "Media missing" after a reload | PHONE-2 | keep | done #282 |
 | R-03 | Export running: warn before unload; dialog says "Editing is paused" but Hide allows editing; ETA optimistic late; "MP4: sound may not play" on every export; preset named "X" | DESK-7/8, PHONE-7/12, FMT-8 | export | done #278 |
 | R-04 | UI thread p95 50 ms and a 333 ms hitch while an export runs hidden (phone) | PHONE-8 | export | done #286 (cause fixed; not reproducible in the container, confirm on device run 1) |
 | R-05 | 4K playback ~6 fps / 0.6-0.9 s seeks with no visible hint or proxy offer | DESK-1, PHONE-4 | media | done #281 (quiet progress on the card and near the transport) |
-| R-06 | Unsupported-codec message blames the container and suggests damage; ProRes shown as a fourcc; animated GIF imports as a 5 s still silently | FMT-1/2/3 | media | in progress (lane F) |
+| R-06 | Unsupported-codec message blames the container and suggests damage; ProRes shown as a fourcc; animated GIF imports as a 5 s still silently | FMT-1/2/3 | media | done #288 |
 | R-07 | VFR: frame step repeats a picture every third step in the 30 fps part | FMT-5 | media | done #283 |
 | R-08 | Export failure details have no Copy button | FMT-6 | shell | open (with T3-04) |
 | U-01 | The first clip silently sets the project canvas (a 4K clip makes a 4K project) | DESK-9 | edit | proposed (P2) |
