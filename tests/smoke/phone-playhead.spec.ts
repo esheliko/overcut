@@ -114,7 +114,7 @@ test("desktop and a narrow mouse window keep the free playhead: a click on the r
     const x = box.x + g! + 2 * pps!; // 2 s, the view at rest is not scrolled
     await page.mouse.click(x, box.y + 12);
     await expect(cv).toHaveAttribute("aria-valuenow", "60");
-    const head = (await page.locator(".tl-playhead-head").boundingBox())!;
-    expect(Math.abs(head.x + head.width / 2 - x)).toBeLessThanOrEqual(1);
+    const head = async () => { const h = (await page.locator(".tl-playhead-head").boundingBox())!; return h.x + h.width / 2; };
+    await expect.poll(async () => Math.abs((await head()) - x)).toBeLessThanOrEqual(1); // the line follows on the next frame
   }
 });
