@@ -226,6 +226,17 @@ export class Player {
     this.win = { at: now, presented: s.presented, dropped: s.dropped, stalls: s.stalls, layerDraws: s.layerDraws };
   }
 
+  /** A clip's source got lighter (its lighter copy is complete): the ladder goes back up at once instead of waiting out its hysteresis (W3-3). */
+  relieve(): void {
+    const l = this.ladder;
+    if (!l || l.relief() === "stay") return;
+    this.resetWindow();
+    const s = this.stats;
+    s.ladder = { rung: l.rung, name: l.spec.name, downs: l.downs, ups: l.ups, upAfter: l.upAfter };
+    s.rungs.push([this.frameNo, l.rung]);
+    this.d.onRung?.(l.rung, l.spec);
+  }
+
   /** A media item left the project: its cached frames go. */
   dropMedia(id: string): void { this.cache.dropMedia(id); }
 

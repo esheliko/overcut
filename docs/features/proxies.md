@@ -22,6 +22,20 @@ preview plays and scrubs from it; **export always reads the original**. While it
 - **Partial use while building (T1-02)**: the quality ladder's rungs below "full" play from the segments finished so far
   (`ProxyManager.partial`, the same `createProxyHandle` with `has` = the job's `done` list; the original fills the gaps), so playback over the
   part already made is light at once.
+- **A build that stops is visible and comes back (W3-1)**: a segment run that ends early (its decoder or encoder closed, a read error) is run
+  again from its keyframe with a fresh decoder and encoder, up to 3 runs (`SEGMENT_TRIES`). A build that still fails keeps its finished segments
+  (listed in the manifest) and is **retried by itself** after 3 s, 15 s and 60 s (`PROXY_RETRY_DELAYS`); meanwhile the card says "The lighter copy
+  stopped at 2%. Trying again shortly…", then "The lighter copy stopped at 2%. The original plays meanwhile." with **Retry**
+  (`data-testid="bin-proxy-retry"`, message `proxy-retry`), and the switch stays visible. After a reload the job resumes by itself (resume rule).
+- **Root cause of W3-1** (Play right after importing the 3 min 4K clip: the copy stuck at 0%, then ended at about 2% with a 1.1 MB file, the switch
+  gone, no retry): the build pauses while the user plays, **in the middle of a segment**. When playback stops the job resumes from the playhead's
+  segment (`focus`, W1-1), so the job moved on to, say, `building{11}` while segment 0 was still being encoded. When segment 0 finished, its file
+  was written and `done{0}` was sent, but the job refused it (it only accepted the segment it was on). The refusal became an exception, the
+  build ended `failed`, and segment 0's file stayed unlisted: the 1.1 MB stub at about 2% (one segment of 45). `failed` hid the switch (it only
+  showed while working or ready) and nothing retried. It was not decoder contention with the player and not a cancelled job counted as done.
+  Fix: the job accepts `done` for any missing segment in range while building or waiting (it stays paused when waiting); failures retry
+  (above). Unit: `a_segment_finished_after_the_playhead_moved_is_recorded_w3_1`, `starved_or_cancelled_is_not_done`; smoke: Play within 1 s
+  of the import for 5 s, then Play again mid-segment, then 100%, `source: "proxy"`, never `failed` (reproduced as `failed` before the fix).
 - **Use**: when every segment is finished, the Worker's `media(id)` hook returns a proxy-backed `MediaHandle` (`createProxyHandle` in
   `@app/engine-client`): pictures from the segment that holds the frame (same frame indices as the original), everything else (info, timing,
   rotation, audio, GOP) from the original. A segment that cannot be read (evicted) falls back to the original for that segment and the job is
@@ -56,7 +70,9 @@ preview plays and scrubs from it; **export always reads the original**. While it
 
 ## Job state machine and resume (`crates/media/src/proxy.rs`, unit-tested)
 States `idle -> queued -> building{segment} <-> waiting{segment} -> ready`, plus `failed` and `cancelled`; events `queue`, `begin`, `yield`,
-`done{segment}`, `evicted{segment}`, `interrupted`, `cancel`, `fail`. An invalid transition is an error and leaves the job unchanged.
+`done{segment}`, `evicted{segment}`, `interrupted`, `cancel`, `fail`. An invalid transition is an error and leaves the job unchanged. `done{s}` is
+valid while building or waiting for **any** segment in range (a second lane, or the playhead moved while `s` was encoded, W3-1); only `done`
+adds to the finished list: waiting, `interrupted`, `cancel` and `fail` never do, and `queue` after them resumes at the first missing segment.
 **Resume rule (ADR 0016 point 5)**: a segment is finished only when its file exists **and** the manifest lists it. On start the host lists the
 segment files present and loads the manifest; `resume` keeps the intersection, drops unlisted files (a segment cut short by a reload), ignores a
 manifest of another version or shape, and the build continues at the first missing segment. The manifest is written after each segment's file
@@ -112,6 +128,13 @@ Where the time went before (per frame): 36 ms drawing the 4K frame onto the 720p
 decoder, 1.4 ms encoding; the encoder scaling an I420 4K frame and encoding it costs 6.6 ms. The owner's 3 min 4K clip (278 s in the container
 before) is therefore about 67 s here. **Device expectation**: phones and laptops decode and encode H.264 in hardware, which is the part that
 dominates here, so expect several times realtime on the Windows laptop and the S24 (unmeasured: the in-app E3 check does not make a copy).
+
+## Measured cost of W3-1 (container, same caveats; `uhd4k.mp4`, import to `ready`, lint and tests running alongside)
+| | Idle after import | 5 s of Play right after import |
+|---|---|---|
+| Before | 10.3 s (wave 2 table) | never: ended `failed` (smoke reproduction) |
+| After | 8.6 s, 7.5 s | 10.8 s, 12.0 s (the build waits while playing) |
+No new per-frame work in playback; the retry timers and one more manifest field read are negligible.
 
 ## Not done
 - Desktop webview wiring of `native_proxy_segment` for files opened by path (D-01, the commands exist and share the Rust job logic; the

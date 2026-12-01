@@ -67,6 +67,8 @@
 .bin-keeping { font-size: var(--text-xs); color: var(--muted); }
 /* Lighter editing copies (docs/features/proxies.md): a quiet line and a small switch, never a modal. */
 .bin-proxy { font-size: var(--text-xs); color: var(--muted); }
+.bin-proxy-stopped { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--fg); }
+.bin-proxy-retry { min-height: 44px; min-width: 44px; font-size: var(--text-xs); }
 .bin-proxy-switch { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; font-size: var(--text-xs); text-align: start; }
 .bin-proxy-knob { position: relative; flex: none; width: 28px; height: 16px; border-radius: 8px; background: var(--line); transition: background 120ms; }
 .bin-proxy-knob::after { content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--bg); transition: transform 120ms; }
@@ -74,3 +76,8 @@
 .bin-proxy-switch[aria-checked="true"] .bin-proxy-knob::after { transform: translateX(12px); }
 [dir="rtl"] .bin-proxy-switch[aria-checked="true"] .bin-proxy-knob::after { transform: translateX(-12px); }
 @media (prefers-reduced-motion: reduce) { .bin-proxy-knob, .bin-proxy-knob::after { transition: none; } }
+/* W3-6: the open phone sheet's scroll area ends above the bottom tab bar (or the browser's bottom bar) by however much of the sheet they cover
+   (`--sheet-clear`, measured by layout/sheetClearance.ts), so the last card, a refusal's last line and its "Details" can be scrolled into view. */
+@container editor (max-width: 719px) {
+  .library[data-open="true"] > .panel-body { padding-block-end: calc(12px + max(env(safe-area-inset-bottom), var(--sheet-clear, 0px))); scroll-padding-block-end: calc(80px + var(--sheet-clear, 0px)); }
+}

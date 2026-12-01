@@ -55,6 +55,8 @@ export type ToPreview =
   | { type: "proxy-config"; modes: Record<string, "auto" | "on" | "off">; capBytes: number }
   /** "Clear proxies": stop every build and delete every proxy on this device (they are rebuilt when the policy still asks for them). */
   | { type: "proxy-clear" }
+  /** The media card's "Retry": queue a failed or stopped lighter copy again now (W3-1). */
+  | { type: "proxy-retry"; id: string }
   /** Preview quality (`quality.ts`, `ladder.ts`): `full` = paused frames and stills from the original; `ladder` = adapt playback pictures to the device. */
   | { type: "quality"; full: boolean; ladder: boolean }
   | { type: "unmedia"; id: string }
