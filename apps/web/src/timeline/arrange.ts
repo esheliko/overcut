@@ -2,7 +2,7 @@
  *  `snapMove` pulls the selection's edges onto clip edges, the playhead and 0:00; `planHop` lets a clip jump over its neighbours (reorder)
  *  instead of stopping against them. Both are kept here so the engine's own snapping can replace `snapMove` later without touching the gesture code. */
 import type { Op } from "@app/engine-client";
-import { TICKS_PER_SECOND as TPS, type Scene } from "./scene";
+import { type Scene } from "./scene";
 
 /** Snap reach on screen, in CSS px (a fingertip-friendly pull that still lets you place a clip a frame away from an edge). */
 export const SNAP_PX = 8;
@@ -90,13 +90,71 @@ function plans(scene: Scene, sel: readonly number[]): Map<number, TrackPlan> | n
 }
 
 /**
- * Clips jumped over when the selection is dragged `dx` ticks: one more neighbour for each whose middle the leading edge has passed.
- * Several tracks (a picture and its linked sound) hop together only while their neighbours are the same length, so they stay in sync.
+ * Where every clip that a reorder moves ends up (H-04), mirroring the engine's `reorder` op with `links`: on each track of the selection the
+ * selected run jumps over `n` neighbours (the lead's track first; a selected clip linked to one on the lead's track is carried by that link,
+ * not hopped), the jumped clips settle packed where the run was, and every clip that moves takes its linked partners (unlocked tracks) along.
+ * Null when the engine would refuse it (no such neighbours, a gap in the run, a locked track, or anything landing on another clip).
+ */
+export function reorderPlan(scene: Scene, sel: readonly number[], n: number): Map<number, number> | null {
+  if (sel.length === 0 || n === 0) return null;
+  const lead = scene.clipTrack[sel[0]!]!;
+  const led = new Set(sel.filter((i) => scene.clipTrack[i] === lead && scene.link[i]).map((i) => scene.link[i]!));
+  const hop = sel.filter((i) => scene.clipTrack[i] === lead || !scene.link[i] || !led.has(scene.link[i]!));
+  const by = plans(scene, hop);
+  if (!by) return null;
+  const right = n > 0, k = Math.abs(n);
+  const plan = new Map<number, number>();
+  const order: number[] = [];
+  const jumpedAll: number[] = [];
+  for (const t of [...by.keys()].sort((a, b) => a - b)) {
+    const p = by.get(t)!;
+    const jumped = (right ? p.next : p.prev).slice(0, k);
+    if (jumped.length < k) return null;
+    const shift = jumped.reduce((a, j) => a + scene.tDur[j]!, 0);
+    const first = scene.tStart[p.sel[0]!]!;
+    const lastI = p.sel[p.sel.length - 1]!;
+    for (const i of hop) if (scene.clipTrack[i] === t) { plan.set(i, scene.tStart[i]! + (right ? shift : -shift)); order.push(i); }
+    let to = right ? first : scene.tStart[lastI]! + scene.tDur[lastI]! - shift;
+    for (const j of right ? jumped : [...jumped].reverse()) { plan.set(j, to); jumpedAll.push(j); to += scene.tDur[j]!; }
+  }
+  for (const i of [...order, ...jumpedAll]) {
+    const g = scene.link[i] ? scene.linkGroups.get(scene.link[i]!) : undefined;
+    const d = plan.get(i)! - scene.tStart[i]!;
+    for (const o of g ?? []) if (!plan.has(o) && !scene.trackLocked[scene.clipTrack[o]!]) plan.set(o, scene.tStart[o]! + d);
+  }
+  for (const [i, to] of plan) if (to === scene.tStart[i]) plan.delete(i);
+  // The engine's own checks: unlocked, never before 0, nothing overlapping on any track it touches.
+  const touched = new Set<number>();
+  for (const [i, to] of plan) {
+    const t = scene.clipTrack[i]!;
+    if (scene.trackLocked[t] || to < 0) return null;
+    touched.add(t);
+  }
+  for (const t of touched) {
+    const iv: [number, number][] = [];
+    for (let j = scene.trackFirst[t]!; j < scene.trackFirst[t + 1]!; j++) { const s0 = plan.get(j) ?? scene.tStart[j]!; iv.push([s0, s0 + scene.tDur[j]!]); }
+    iv.sort((a, b) => a[0] - b[0]);
+    for (let j = 1; j < iv.length; j++) if (iv[j]![0] < iv[j - 1]![1]) return null;
+  }
+  return plan;
+}
+
+/** The clips a reorder op names: the selection minus the clips carried by a link to the lead's track, the lead first. */
+function hopClips(scene: Scene, sel: readonly number[]): number[] {
+  const lead = scene.clipTrack[sel[0]!]!;
+  const led = new Set(sel.filter((i) => scene.clipTrack[i] === lead && scene.link[i]).map((i) => scene.link[i]!));
+  return sel.filter((i) => scene.clipTrack[i] === lead || !scene.link[i] || !led.has(scene.link[i]!));
+}
+
+/**
+ * Clips jumped over when the selection is dragged `dx` ticks: one more neighbour (on the lead clip's track) for each whose middle the
+ * leading edge has passed, as long as the engine can do that reorder with every picture keeping its sound (`reorderPlan`).
  * Returns null when the selection should stay a plain move.
  */
 export function planHop(scene: Scene, sel: readonly number[], dx: number, lead: number): Hop | null {
   if (sel.length === 0 || dx === 0) return null;
-  const by = plans(scene, sel);
+  const order = [lead, ...sel.filter((i) => i !== lead)];
+  const by = plans(scene, hopClips(scene, order));
   if (!by) return null;
   const dir = dx > 0 ? "next" : "prev";
   const mine = by.get(scene.clipTrack[lead]!);
@@ -108,10 +166,7 @@ export function planHop(scene: Scene, sel: readonly number[], dx: number, lead: 
     if (j === undefined) break;
     const mid = scene.tStart[j]! + scene.tDur[j]! / 2;
     const passed = dir === "next" ? s.end + dx >= mid : s.start + dx <= mid;
-    if (!passed) break;
-    let same = true;
-    for (const p of by.values()) if (p[dir][n] === undefined || scene.tDur[p[dir][n]!] !== scene.tDur[j]) same = false;
-    if (!same) break;
+    if (!passed || !reorderPlan(scene, order, dir === "next" ? n + 1 : -(n + 1))) break;
     shift += scene.tDur[j]!;
     n++;
   }
@@ -119,47 +174,14 @@ export function planHop(scene: Scene, sel: readonly number[], dx: number, lead: 
   return dir === "next" ? { n, shift, edge: s.end + shift } : { n: -n, shift: -shift, edge: s.start - shift };
 }
 
-/** Ops for a hop: the jumped clips go out of the way, the selection shifts, the jumped clips settle where it was. One undo step. */
+/** The op for a hop: ONE linked `reorder` (one undo step); the engine parks, shifts and settles the clips and moves their sounds along. */
 export function hopOps(scene: Scene, sel: readonly number[], n: number): Op[] {
-  const by = plans(scene, sel);
-  if (!by || n === 0) return [];
-  const right = n > 0, k = Math.abs(n);
-  let farEnd = 0;
-  for (let i = 0; i < scene.clipCount; i++) farEnd = Math.max(farEnd, scene.tStart[i]! + scene.tDur[i]!);
-  const park = farEnd + TPS; // empty room past everything, so no step overlaps
-  const move = (i: number, start: number): Op => ({ op: "move", clip: scene.id[i]!, track: scene.trackId[scene.clipTrack[i]!]!, start });
-  const back: Op[] = [];
-  const away: Op[] = [];
-  const mid: Op[] = [];
-  let shift = 0;
-  for (const p of by.values()) {
-    const jumped = (right ? p.next : p.prev).slice(0, k);
-    shift = jumped.reduce((a, j) => a + scene.tDur[j]!, 0);
-    let at = park;
-    for (const j of jumped) { away.push(move(j, at)); at += scene.tDur[j]!; }
-    const first = scene.tStart[p.sel[0]!]!;
-    const lastI = p.sel[p.sel.length - 1]!;
-    const last = scene.tStart[lastI]! + scene.tDur[lastI]!;
-    const ordered = right ? [...p.sel].reverse() : p.sel; // lead with the clip that moves into free room
-    for (const i of ordered) mid.push(move(i, scene.tStart[i]! + (right ? shift : -shift)));
-    // The jumped clips settle in their original order, packed on the side the selection left.
-    let to = right ? first : last - shift;
-    const settle = right ? jumped : [...jumped].reverse();
-    for (const j of settle) { back.push(move(j, to)); to += scene.tDur[j]!; }
-  }
-  return [...away, ...mid, ...back];
+  if (sel.length === 0 || !reorderPlan(scene, sel, n)) return [];
+  return [{ op: "reorder", clips: hopClips(scene, sel).map((i) => scene.id[i]!), n, links: true }];
 }
 
-/** Keyboard reorder: the selection hops over ONE neighbour (`dir` 1 = later). Empty when there is none (or linked tracks' neighbours differ in length, as in a drag). */
+/** Keyboard reorder: the selection hops over ONE neighbour (`dir` 1 = later). Empty when there is none or the engine would refuse it. */
 export function hopStep(scene: Scene, sel: readonly number[], dir: 1 | -1): Op[] {
-  const by = plans(scene, sel);
-  if (!by || by.size === 0) return [];
-  let len = -1;
-  for (const p of by.values()) {
-    const j = (dir > 0 ? p.next : p.prev)[0];
-    if (j === undefined || (len >= 0 && scene.tDur[j] !== len)) return [];
-    len = scene.tDur[j]!;
-  }
   return hopOps(scene, sel, dir);
 }
 

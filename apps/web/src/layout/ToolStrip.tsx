@@ -6,6 +6,9 @@ import { Icon } from "../icons";
 import { speedTarget } from "../inspector/speedModel";
 import { useProjectStore, useStore } from "../store/projectStore";
 import { requestDetails, stripTools, type StripId } from "./toolStrip";
+import { attachOps, detachOps } from "../timeline/detach";
+import { indicesOf } from "../timeline/edit";
+import { buildScene } from "../timeline/scene";
 
 type Props = {
   /** The Media tool's sheet is open. */
@@ -34,7 +37,14 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onE
     const seq = project?.sequences[0];
     return !!seq && seq.tracks.some((tr) => tr.clips.some((c) => selection.has(c.id) && c.link));
   }, [project, selection]);
-  const tools = stripTools({ count: selection.size, linked, overlay: canOverlay });
+  // T2-02: Detach for a selected video picture; Attach when the selection (or the one clip) has its picture or sound from the same file to join.
+  const { detach, attach } = useMemo(() => {
+    if (!project || selection.size === 0) return { detach: false, attach: false };
+    const scene = buildScene(project);
+    const sel = indicesOf(scene, selection);
+    return { detach: detachOps(scene, project, sel, () => "x").ops.length > 0, attach: attachOps(scene, sel, "x").why === null };
+  }, [project, selection]);
+  const tools = stripTools({ count: selection.size, linked, overlay: canOverlay, detach, attach });
   const still = selection.size > 0 && (speedTarget(project, selection)?.still ?? false);
   const act: Record<StripId, () => void> = {
     media: onMedia,
@@ -48,7 +58,8 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onE
     crop: () => requestDetails({ tab: "video", focus: "crop" }),
     duplicate: () => send({ c: "duplicate" }),
     delete: () => send({ c: "delete" }),
-    detach: () => send({ c: "unlink" }),
+    detach: () => send({ c: "detachAudio" }),
+    attach: () => send({ c: "attachAudio" }),
     keyframe: () => send({ c: "keyframe" }),
   };
   return (

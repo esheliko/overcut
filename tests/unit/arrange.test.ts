@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hopOps, planHop, snapDrop, snapMove, SNAP_PX } from "../../apps/web/src/timeline/arrange";
+import { hopOps, planHop, reorderPlan, snapDrop, snapMove, SNAP_PX } from "../../apps/web/src/timeline/arrange";
 import { moveRoom } from "../../apps/web/src/timeline/edit";
 import { fixtureProject } from "../../apps/web/src/timeline/fixture";
 import { IDLE, longPress, markPreview, pointerDown, pointerMove, pointerUp, type Ctx, type PEvent } from "../../apps/web/src/timeline/interact";
@@ -65,27 +65,20 @@ test("planHop: no neighbour, or an unselected clip between selected ones, means 
   assert.equal(planHop(scene, [1], 0, 1), null);
 });
 
-test("hopOps: parks the jumped clip, shifts the selection, settles the jumped clip where the selection was; replays to a reordered track", () => {
-  const ops = hopOps(scene, [1], 1);
-  assert.equal(ops.length, 3);
-  // Replay the ops on a copy of track 0 and check the final layout: clip 2, then clip 1, no overlaps.
-  const at = new Map<string, number>();
-  for (let i = 0; i < scene.clipCount; i++) at.set(scene.id[i]!, scene.tStart[i]!);
-  for (const op of ops) { assert.equal(op.op, "move"); at.set((op as { clip: string }).clip, (op as { start: number }).start); }
-  assert.equal(at.get(scene.id[2]!), scene.tStart[1]!, "the jumped clip takes the selection's old start");
-  assert.equal(at.get(scene.id[1]!), scene.tStart[1]! + scene.tDur[2]!);
-  assert.ok(at.get(scene.id[1]!)! + scene.tDur[1]! <= scene.tStart[3]!, "does not run into the clip after");
-  // The first op parks the jumped clip past everything, so no intermediate step overlaps.
-  assert.ok((ops[0] as { start: number }).start > end(5));
+test("hopOps: ONE linked reorder op; the plan shifts the selection and settles the jumped clip where the selection was", () => {
+  assert.deepEqual(hopOps(scene, [1], 1), [{ op: "reorder", clips: [scene.id[1]], n: 1, links: true }]);
+  const at = reorderPlan(scene, [1], 1)!;
+  assert.equal(at.get(2), scene.tStart[1]!, "the jumped clip takes the selection's old start");
+  assert.equal(at.get(1), scene.tStart[1]! + scene.tDur[2]!);
+  assert.ok(at.get(1)! + scene.tDur[1]! <= scene.tStart[3]!, "does not run into the clip after");
+  assert.deepEqual(hopOps(scene, [5], 1), [], "nothing after the last clip: no op");
 });
 
 test("hopOps to the left mirrors it", () => {
-  const ops = hopOps(scene, [2], -1);
-  const at = new Map<string, number>();
-  for (let i = 0; i < scene.clipCount; i++) at.set(scene.id[i]!, scene.tStart[i]!);
-  for (const op of ops) at.set((op as { clip: string }).clip, (op as { start: number }).start);
-  assert.equal(at.get(scene.id[2]!), scene.tStart[2]! - scene.tDur[1]!);
-  assert.equal(at.get(scene.id[1]!), end(2) - scene.tDur[1]!, "the jumped clip ends where the selection ended");
+  assert.deepEqual(hopOps(scene, [2], -1), [{ op: "reorder", clips: [scene.id[2]], n: -1, links: true }]);
+  const at = reorderPlan(scene, [2], -1)!;
+  assert.equal(at.get(2), scene.tStart[2]! - scene.tDur[1]!);
+  assert.equal(at.get(1), end(2) - scene.tDur[1]!, "the jumped clip ends where the selection ended");
 });
 
 const view: View = { pps: 40, scrollX: 0, scrollY: 0, width: 900, height: 400 };
@@ -104,7 +97,7 @@ test("dragging a clip over its neighbour reorders it as ONE edit, and the gestur
   assert.equal(r.g.hop, 1);
   assert.ok(r.g.guide != null);
   const up = pointerUp(c, r.g, mouse(target, row));
-  assert.equal(up.fx.ops?.length, 3, "park, shift, settle: one batch, so one undo step");
+  assert.deepEqual(up.fx.ops?.map((o) => o.op), ["reorder"], "one linked reorder op, so one undo step");
 });
 
 test("a short drag still slides and snaps (no hop)", () => {

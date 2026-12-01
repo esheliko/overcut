@@ -181,3 +181,28 @@ test("H-03 speed: 2x on the soundless clip with 'move later clips' moves the nex
   expect(after.music).toEqual(before.music);
   await undoBack(page, TPS);
 });
+
+test("H-04 reorder: dragging the soundless clip past the next one moves that picture AND its sound to the front; music stays; undo restores", async ({ page }, info) => {
+  const phone = info.project.name === "phone";
+  const before = await open(page);
+  const { x, y } = await lane(page);
+  const mute = (await ids(page)).find((c) => !c.link && c.start === 0 && c.duration === TPS)!;
+  if (phone) {
+    // Touch: press and hold picks the clip up (a plain drag scrolls), then the finger drags it.
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", px: number) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: px, y }] });
+    await touch("touchStart", x(0.5));
+    await page.waitForTimeout(600);
+    for (let k = 1; k <= 10; k++) await touch("touchMove", x(0.5) + ((x(3.2) - x(0.5)) * k) / 10);
+    await touch("touchEnd", x(3.2));
+  } else {
+    await drag(page, false, x(0.5), x(3.2), y);
+  }
+  // Before H-04 the picture went to 0 and its sound stayed at 1 s.
+  await expect.poll(async () => (await state(page)).pic).toBe(0);
+  const after = await state(page);
+  expect(after.snd).toBe(0);
+  expect(after.music).toEqual(before.music);
+  expect((await ids(page)).find((c) => c.id === mute.id)!.start).toBeGreaterThan(TPS); // the soundless clip now comes after the pair
+  await undoBack(page, TPS);
+});

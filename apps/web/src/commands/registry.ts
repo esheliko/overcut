@@ -8,6 +8,8 @@
 export type Command =
   | { c: "palette" }
   | { c: "undo" } | { c: "redo" } | { c: "split" } | { c: "delete" } | { c: "selectAll" } | { c: "clear" } | { c: "pick" } | { c: "copy" } | { c: "cut" } | { c: "paste" } | { c: "duplicate" } | { c: "unlink" } | { c: "link" }
+  /** Detach a picture's sound into a clip of its own, or attach a picture and its sound back (T2-02). */
+  | { c: "detachAudio" } | { c: "attachAudio" }
   /** Add an empty video or audio track (UX r15); switch snapping or the magnetic main track on or off; open the file picker; put keyboard focus on the timeline. */
   | { c: "addTrack"; kind: "video" | "audio" } | { c: "toggle"; what: "snap" | "magnetic" } | { c: "import" } | { c: "focus" }
   /** Ripple delete (pull the rest of the track in) and close the empty gap before the selection. */
@@ -87,6 +89,9 @@ export const COMMANDS: readonly CommandDef[] = [
   D("edit.unlink", "global", [], { c: "unlink" }),
   /** Select a picture clip and a sound clip, then link them so they move, trim and delete together (UX r15). */
   D("edit.link", "global", ["Mod+L"], { c: "link" }),
+  /** T2-02: the picture's sound becomes a clip of its own (Final Cut's key); attach has no default key (palette, clip menu, phone strip). */
+  D("clip.detachAudio", "global", ["Mod+Shift+S"], { c: "detachAudio" }),
+  D("clip.attachAudio", "global", [], { c: "attachAudio" }),
   D("track.addVideo", "global", [], { c: "addTrack", kind: "video" }),
   D("track.addAudio", "global", [], { c: "addTrack", kind: "audio" }),
   D("view.snap", "global", ["Alt+S"], { c: "toggle", what: "snap" }),

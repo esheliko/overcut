@@ -61,6 +61,10 @@ pub enum OpError {
     NotAdjacent,
     /// `CloseGap` at a time that is on a clip or after the last clip, so there is no gap to close.
     NotInGap,
+    /// `DetachAudio` of a clip that is not a picture, or of a picture with no linked sound and no new sound clip given.
+    NoSound,
+    /// `AttachAudio` of a picture and a sound that are not the same media at the same speed and time.
+    NotInSync,
     UnknownMarker(app_model::MarkerId),
     /// `AddMarker` / `MoveMarker` / `SetMarkerProps` with a negative time, or a bad name or colour.
     BadMarker,
@@ -905,6 +909,9 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
         | Op::Slip { .. }
         | Op::SetClipSpeed { .. }
         | Op::Slide { .. }) => crate::ripple::apply_compound(p, op),
+        op @ (Op::Reorder { .. } | Op::DetachAudio { .. } | Op::AttachAudio { .. }) => {
+            crate::sound::apply_compound(p, op)
+        }
         Op::Move { clip, track, start } => {
             let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
             let (dsi, dti) = find_track(p, track).ok_or(OpError::UnknownTrack(track))?;

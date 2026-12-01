@@ -176,6 +176,24 @@ enum Step {
         delta: i8,
         links: bool,
     },
+    /// H-04: the clip (with `partner`, its whole link group, as the editor selects it) jumps over `n` neighbours.
+    Reorder {
+        clip: usize,
+        n: i8,
+        links: bool,
+        partner: bool,
+    },
+    /// T2-02: detach a picture's sound; a picture with none left gets a new sound clip on audio track `track` (when there is one).
+    Detach {
+        clip: usize,
+        track: usize,
+    },
+    /// T2-02: attach a picture to an audio clip (`lined`: one that lines up with it, when there is one).
+    Attach {
+        clip: usize,
+        other: usize,
+        lined: bool,
+    },
     /// M2-003: values may be out of range on purpose (bad ones must error and change nothing).
     Transform {
         clip: usize,
@@ -326,6 +344,9 @@ fn step() -> impl Strategy<Value = Step> {
         2 => (any::<usize>(), -8..8i8, any::<bool>()).prop_map(|(clip, delta, links)| Step::Roll { clip, delta, links }),
         2 => (any::<usize>(), -8..8i8).prop_map(|(clip, delta)| Step::Slip { clip, delta }),
         2 => (any::<usize>(), -8..8i8, any::<bool>()).prop_map(|(clip, delta, links)| Step::Slide { clip, delta, links }),
+        2 => (any::<usize>(), -3..4i8, any::<bool>(), any::<bool>()).prop_map(|(clip, n, links, partner)| Step::Reorder { clip, n, links, partner }),
+        2 => (any::<usize>(), any::<usize>()).prop_map(|(clip, track)| Step::Detach { clip, track }),
+        2 => (any::<usize>(), any::<usize>(), any::<bool>()).prop_map(|(clip, other, lined)| Step::Attach { clip, other, lined }),
         3 => (any::<usize>(), -8..8i8, -2..8i8, -400..400i16, -2..12i8, -2..12i8, any::<bool>())
             .prop_map(|(clip, pos, scale, rot, opacity, crop, flip)| Step::Transform { clip, pos, scale, rot, opacity, crop, flip }),
         2 => (any::<usize>(), -2..26i8, -1..14i8, -1..14i8)
@@ -576,6 +597,70 @@ fn resolve(s: &Step, p: &Project, ids: &mut SeqIds) -> Option<Op> {
             delta: t(i64::from(delta)),
             links,
         },
+        Step::Reorder {
+            clip,
+            n,
+            links,
+            partner,
+        } => {
+            let c = pick(clip)?;
+            let clips = match (partner, c.link) {
+                (true, Some(l)) => all_clips(p)
+                    .iter()
+                    .filter(|o| o.link == Some(l))
+                    .map(|o| o.id)
+                    .collect(),
+                _ => vec![c.id],
+            };
+            Op::Reorder {
+                clips,
+                n: i64::from(n),
+                links,
+            }
+        }
+        Step::Detach { clip, track } => {
+            let audio: Vec<TrackId> = tracks
+                .iter()
+                .filter(|t| t.kind == TrackKind::Audio)
+                .map(|t| t.id)
+                .collect();
+            Op::DetachAudio {
+                clip: pick(clip)?.id,
+                sound: Some(ClipId::new(ids)),
+                track: (!audio.is_empty()).then(|| audio[track % audio.len()]),
+            }
+        }
+        Step::Attach { clip, other, lined } => {
+            let pics: Vec<&Clip> = tracks
+                .iter()
+                .filter(|t| t.kind == TrackKind::Video)
+                .flat_map(|t| &t.clips)
+                .collect();
+            let sounds: Vec<&Clip> = tracks
+                .iter()
+                .filter(|t| t.kind == TrackKind::Audio)
+                .flat_map(|t| &t.clips)
+                .collect();
+            if pics.is_empty() || sounds.is_empty() {
+                return None;
+            }
+            let pic = pics[clip % pics.len()];
+            let line = |s: &&&Clip| {
+                s.media == pic.media
+                    && s.speed == pic.speed
+                    && s.start.ticks() - pic.start.ticks()
+                        == s.source_in.ticks() - pic.source_in.ticks()
+            };
+            let snd = match (lined, sounds.iter().find(line)) {
+                (true, Some(s)) => *s,
+                _ => sounds[other % sounds.len()],
+            };
+            Op::AttachAudio {
+                picture: pic.id,
+                sound: snd.id,
+                link: LinkId::new(ids),
+            }
+        }
         Step::Transform {
             clip,
             pos,
@@ -1729,7 +1814,7 @@ fn generator_applies_a_healthy_share_of_ops() {
     assert!(ok * 4 >= tried, "only {ok}/{tried} ops applied");
     assert_eq!(
         kinds.len(),
-        37,
+        40,
         "every op kind must succeed sometimes: {kinds:?}"
     );
 }
@@ -1745,7 +1830,7 @@ fn wire_format_matches_the_checked_in_contract() {
     let fixture: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let ops = fixture["ops"].as_array().unwrap();
-    assert_eq!(ops.len(), 37, "one example per Op variant");
+    assert_eq!(ops.len(), 40, "one example per Op variant");
     for raw in ops {
         let op: Op = serde_json::from_value(raw.clone()).unwrap_or_else(|e| panic!("{raw}: {e}"));
         assert_eq!(
@@ -4979,7 +5064,7 @@ proptest! {
     fn a_linked_edit_keeps_every_linked_pair_in_sync(
         spec in prop::collection::vec((any::<u8>(), any::<u8>(), any::<u8>(), any::<u8>()), 1..6),
         which in any::<usize>(),
-        kind in 0..6u8,
+        kind in 0..7u8,
         out in any::<bool>(),
         delta in -6..6i64,
         at in 0..80i64,
@@ -4997,6 +5082,12 @@ proptest! {
             // H-02: a linked roll of the target's end cut (a slide when it has no touching neighbour) and a linked slide.
             3 if next.is_some() => Op::Roll { left: target, right: next.unwrap(), to: t(geom(&p0, target).0 + geom(&p0, target).2 + delta), links: true },
             3 | 4 => Op::Slide { clip: target, delta: t(delta), links: true },
+            // H-04: a linked reorder of the target and its partners (as the editor selects them) over 1 to 3 neighbours.
+            6 => Op::Reorder {
+                clips: all_clips(&p0).into_iter().filter(|c| c.id == target || (c.link.is_some() && c.link == clips[which % clips.len()].link)).map(|c| c.id).collect(),
+                n: if out { 1 + delta.rem_euclid(3) } else { -1 - delta.rem_euclid(3) },
+                links: true,
+            },
             // H-03: a linked speed change that moves the later clips.
             _ => Op::SetClipSpeed { clip: target, speed: Rational::new(4 + delta.rem_euclid(9), 6).unwrap(), ripple: true, links: true },
         };
@@ -5171,4 +5262,294 @@ fn a_linked_speed_ripple_moves_later_pictures_with_their_sound() {
     };
     assert_eq!(sp(snd), Rational::new(1, 2).unwrap());
     assert_eq!(geom(&p, music), (0, 0, 30));
+}
+
+// ---- H-04: a reorder moves the jumped pictures with their sound -------------------------------------------------------------------
+
+#[test]
+fn a_linked_reorder_moves_the_jumped_pictures_sound_with_it() {
+    let (base_p, _, [mute, pic, snd, music]) = audit_timeline();
+    let op = |links| Op::Reorder {
+        clips: vec![mute],
+        n: 1,
+        links,
+    };
+    // Without `links` (what the editor's plain moves did): the jumped picture goes to 0, its sound stays at 8: the desync H-04 found.
+    let mut p = base_p.clone();
+    apply(&mut p, op(false)).unwrap();
+    assert_eq!(
+        (geom(&p, pic).0, geom(&p, snd).0, geom(&p, mute).0),
+        (0, 8, 12)
+    );
+    // With `links`: the sound jumps with its picture; the unlinked music stays.
+    let p = do_undo(&mut base_p.clone(), op(true));
+    assert_eq!((geom(&p, pic), geom(&p, snd)), ((0, 30, 12), (0, 30, 12)));
+    assert_eq!((geom(&p, mute).0, geom(&p, music)), (12, (0, 0, 30)));
+    // The pair dragged back over the still (the editor selects both halves): one op, both tracks, same result as before.
+    let mut q = p.clone();
+    apply(
+        &mut q,
+        Op::Reorder {
+            clips: vec![pic, snd],
+            n: 1,
+            links: true,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        (geom(&q, pic).0, geom(&q, snd).0, geom(&q, mute).0),
+        (8, 8, 0)
+    );
+    assert_eq!(q, base_p);
+}
+
+#[test]
+fn a_reorder_refuses_what_it_cannot_do_and_changes_nothing() {
+    let (mut p, mut ids, [mute, pic, snd, _]) = audit_timeline();
+    let before = p.clone();
+    for op in [
+        Op::Reorder {
+            clips: vec![pic],
+            n: 1,
+            links: true,
+        }, // nothing after it
+        Op::Reorder {
+            clips: vec![mute],
+            n: 2,
+            links: true,
+        }, // only one neighbour
+        Op::Reorder {
+            clips: vec![mute],
+            n: 0,
+            links: true,
+        },
+        Op::Reorder {
+            clips: vec![],
+            n: 1,
+            links: true,
+        },
+    ] {
+        assert!(apply(&mut p, op).is_err());
+        assert_eq!(p, before);
+    }
+    // A clip in the way on the sound's track refuses the linked reorder whole.
+    let v = p.media[0].id;
+    let blocker = clip(&mut ids, v, 0, 0, 4);
+    p.sequences[0].tracks[2].clips.insert(0, blocker);
+    let before = p.clone();
+    assert!(matches!(
+        apply(
+            &mut p,
+            Op::Reorder {
+                clips: vec![mute],
+                n: 1,
+                links: true
+            }
+        ),
+        Err(OpError::Overlap { .. })
+    ));
+    assert_eq!(p, before);
+    // A selection with another clip between its parts is ambiguous.
+    let (mut p, mut ids, [mute, pic, _, _]) = audit_timeline();
+    let last = clip(&mut ids, v, 20, 0, 3);
+    let l = last.id;
+    p.sequences[0].tracks[0].clips.push(last);
+    assert_eq!(
+        apply(
+            &mut p,
+            Op::Reorder {
+                clips: vec![mute, l],
+                n: 1,
+                links: true
+            }
+        ),
+        Err(OpError::NotAdjacent)
+    );
+    let _ = (pic, snd);
+}
+
+// ---- T2-02: detach and attach audio ---------------------------------------------------------------------------------------------
+
+#[test]
+fn detach_unlinks_the_picture_and_its_sound_which_then_plays_once() {
+    use crate::evaluate::evaluate;
+    let (p0, _, [mute, pic, snd, _]) = audit_timeline();
+    let p = do_undo(
+        &mut p0.clone(),
+        Op::DetachAudio {
+            clip: pic,
+            sound: None,
+            track: None,
+        },
+    );
+    assert_eq!((clip_by(&p, pic).link, clip_by(&p, snd).link), (None, None));
+    assert_eq!(
+        (geom(&p, pic), geom(&p, snd)),
+        (geom(&p0, pic), geom(&p0, snd))
+    );
+    // Export reads the same audio as before: the sound clip once (music aside), never the picture too.
+    let at = t(10);
+    let (a, b) = (
+        evaluate(&p0.sequences[0], at, 480),
+        evaluate(&p.sequences[0], at, 480),
+    );
+    assert_eq!(a.audio.len(), 2);
+    assert_eq!(b.audio, a.audio);
+    // A sound clip or a picture without a link and without a new clip to make: nothing to detach.
+    for op in [
+        Op::DetachAudio {
+            clip: snd,
+            sound: None,
+            track: None,
+        },
+        Op::DetachAudio {
+            clip: mute,
+            sound: None,
+            track: None,
+        },
+    ] {
+        let mut q = p0.clone();
+        assert_eq!(apply(&mut q, op), Err(OpError::NoSound));
+        assert_eq!(q, p0);
+    }
+}
+
+#[test]
+fn detach_of_a_picture_without_sound_makes_a_new_lined_up_sound_clip() {
+    let (p0, mut ids, [mute, _, _, _]) = audit_timeline();
+    let a2 = p0.sequences[0].tracks[3].id; // A2 holds the music from 0 to 30: in the way
+    let a1 = p0.sequences[0].tracks[2].id;
+    let new = ClipId::new(&mut ids);
+    let mut q = p0.clone();
+    assert!(matches!(
+        apply(
+            &mut q,
+            Op::DetachAudio {
+                clip: mute,
+                sound: Some(new),
+                track: Some(a2)
+            }
+        ),
+        Err(OpError::Overlap { .. })
+    ));
+    assert_eq!(q, p0);
+    let p = do_undo(
+        &mut p0.clone(),
+        Op::DetachAudio {
+            clip: mute,
+            sound: Some(new),
+            track: Some(a1),
+        },
+    );
+    assert_eq!(geom(&p, new), geom(&p, mute));
+    assert_eq!(
+        (clip_by(&p, new).link, clip_by(&p, new).media),
+        (None, clip_by(&p, mute).media)
+    );
+}
+
+#[test]
+fn detach_move_attach_back_and_undo_all_gives_the_start() {
+    let (p0, mut ids, [_, pic, snd, _]) = audit_timeline();
+    let mut h = History::new();
+    let mut p = p0.clone();
+    h.apply(
+        &mut p,
+        Op::DetachAudio {
+            clip: pic,
+            sound: None,
+            track: None,
+        },
+        None,
+    )
+    .unwrap();
+    let a1 = p.sequences[0].tracks[2].id;
+    h.apply(
+        &mut p,
+        Op::Move {
+            clip: snd,
+            track: a1,
+            start: t(25),
+        },
+        None,
+    )
+    .unwrap();
+    // Not lined up any more: attach is refused until the sound is moved back into line.
+    let link = LinkId::new(&mut ids);
+    let before = p.clone();
+    assert_eq!(
+        h.apply(
+            &mut p,
+            Op::AttachAudio {
+                picture: pic,
+                sound: snd,
+                link
+            },
+            None
+        ),
+        Err(OpError::Batch {
+            index: 0,
+            cause: Box::new(OpError::NotInSync)
+        })
+    );
+    assert_eq!(p, before);
+    h.apply(
+        &mut p,
+        Op::Move {
+            clip: snd,
+            track: a1,
+            start: t(8),
+        },
+        None,
+    )
+    .unwrap();
+    h.apply(
+        &mut p,
+        Op::AttachAudio {
+            picture: pic,
+            sound: snd,
+            link,
+        },
+        None,
+    )
+    .unwrap();
+    assert_eq!(clip_by(&p, pic).link, Some(link));
+    assert_eq!(clip_by(&p, snd).link, Some(link));
+    // A sound of other media, or a picture where a sound is expected, is refused.
+    let mut q = p.clone();
+    let music = p.sequences[0].tracks[3].clips[0].id;
+    assert_eq!(
+        apply(
+            &mut q,
+            Op::AttachAudio {
+                picture: pic,
+                sound: music,
+                link
+            }
+        ),
+        Err(OpError::NotInSync)
+    );
+    assert_eq!(
+        apply(
+            &mut q,
+            Op::AttachAudio {
+                picture: snd,
+                sound: pic,
+                link
+            }
+        ),
+        Err(OpError::KindMismatch)
+    );
+    while h.can_undo() {
+        h.undo(&mut p).unwrap();
+    }
+    assert_eq!(p, p0);
+}
+
+fn clip_by(p: &Project, id: ClipId) -> Clip {
+    all_clips(p)
+        .into_iter()
+        .find(|c| c.id == id)
+        .unwrap()
+        .clone()
 }
