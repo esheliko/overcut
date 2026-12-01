@@ -1,6 +1,7 @@
 import { MediaDecodeError, fingerprintFile, fingerprintSize, newProject, type Editing, type Engine, type MediaKind, type Op, type Project } from "@app/engine-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { probeFile } from "./probe";
+import { FormatRefusal, type FormatNote } from "./formats";
 import { TICKS, classify, landingStart, pictureEnd, sentence, clipCount, extOf, importOps, insertOps, mediaRef, newId, type Probed } from "./plan";
 import { allowAll, handleState, loadHandle, pathOf, saveHandle, type Source } from "./sources";
 import { askPersistent, canKeep, keepCopy, keptSupported } from "./kept";
@@ -39,6 +40,10 @@ export interface BinText {
   /** Codec or container the device cannot decode. `detail` is the engine's own sentence. */
   unsupported: (name: string, ext: string, detail: string) => string;
   failed: (name: string, ext: string) => string;
+  /** A file the support matrix refuses (formats.ts): the codec or format named in plain words, and the next step. Falls back to `unsupported`. */
+  refusal?: (r: FormatRefusal) => string;
+  /** A file that imported, but not as the person may expect (an animated GIF comes in as a still). */
+  note?: (n: FormatNote) => void;
   imported: (count: number) => string;
   /** What Undo / Redo call the import step of this file ("import of clip.mp4"). */
   importLabel: (name: string) => string;
@@ -208,6 +213,7 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
         try {
           const res = await probeFile(engine, s.file, kind);
           if (res.poster) posters.current.add(res.poster);
+          if (res.note) t.note?.(res.note);
           const cur = store.getState().project ?? (await ed.project());
           const path = pathOf(s.file); // desktop: the file stays where it is, the project remembers its path
           // No handle to keep (Safari, Firefox, phones): keep a copy on the device when there is room, so a reload finds the file without a relink.
@@ -244,8 +250,9 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
         } catch (e) {
           const ext = extOf(s.file.name).toUpperCase();
           const unsupported = e instanceof MediaDecodeError && e.kind === "unsupported";
-          const message = unsupported ? t.unsupported(s.file.name, ext, sentence(e.message)) : t.failed(s.file.name, ext);
-          patch(id, { status: "unsupported", message, details: e instanceof Error ? sentence(e.message) : undefined });
+          const refusal = e instanceof FormatRefusal && t.refusal ? t.refusal(e) : undefined; // names the codec and the next step; the engine's words stay in Details
+          const message = refusal ?? (unsupported ? t.unsupported(s.file.name, ext, sentence(e.message)) : t.failed(s.file.name, ext));
+          patch(id, { status: "unsupported", message, details: e instanceof Error ? sentence(e instanceof FormatRefusal ? e.technical : e.message) : undefined });
           refused++;
           t.announce(message);
           t.refused?.(message);

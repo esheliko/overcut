@@ -2,6 +2,7 @@
 import { MediaDecodeError, type Engine } from "@app/engine-client";
 import { codecLabel, extOf, type Probed } from "./plan";
 import type { MediaKind } from "@app/engine-client";
+import { explainFailure, gifIsAnimated, platformOf, sniffFormat, type FormatNote } from "./formats";
 
 export interface ProbeResult {
   probed: Probed;
@@ -10,7 +11,12 @@ export interface ProbeResult {
   poster?: string;
   /** The same picture as a Blob, for the poster cache (no `fetch` of the object URL: the page's CSP only lets `fetch` reach itself). */
   posterBlob?: Blob;
+  /** It imported, but not quite as the person may expect (an animated GIF comes in as a still): say so once. */
+  note?: FormatNote;
 }
+
+/** Largest GIF read to tell an animated one from a still (the first frames are near the start; a cut-short read still counts them). */
+const GIF_SCAN_BYTES = 4 * 1024 * 1024;
 
 const POSTER_W = 320;
 
@@ -38,15 +44,35 @@ async function probeImage(file: File): Promise<ProbeResult> {
   }
   try {
     const pic = await jpegUrl(bitmap, bitmap.width, bitmap.height);
-    return { probed: { kind: "image", durationTicks: null, width: bitmap.width, height: bitmap.height, hasAudio: false, hasVideo: true }, codec: extOf(file.name).toUpperCase(), poster: pic?.url, posterBlob: pic?.blob };
+    const head = new Uint8Array(await file.slice(0, GIF_SCAN_BYTES).arrayBuffer());
+    const gif = sniffFormat(head.subarray(0, 16))?.id === "gif";
+    const note = gif && gifIsAnimated(head) ? { key: "formats.note.gifStill", values: { name: file.name } } : undefined;
+    return { probed: { kind: "image", durationTicks: null, width: bitmap.width, height: bitmap.height, hasAudio: false, hasVideo: true }, codec: gif ? "GIF" : extOf(file.name).toUpperCase(), poster: pic?.url, posterBlob: pic?.blob, note };
   } finally {
     bitmap.close();
   }
 }
 
-/** Opens the file with the engine (range reads, never the whole file), reads its tracks and draws a poster from the first frame. */
+/**
+ * Opens the file with the engine (range reads, never the whole file), reads its tracks and draws a poster from the first frame. A refused file
+ * throws a `FormatRefusal` (formats.ts) when its format or codec is a row of the support matrix: the bin names it and says what to do.
+ */
 export async function probeFile(engine: Engine, file: File, kind: MediaKind): Promise<ProbeResult> {
-  if (kind === "image") return probeImage(file);
+  try {
+    return kind === "image" ? await probeImage(file) : await probeMedia(engine, file);
+  } catch (e) {
+    let head = new Uint8Array(0);
+    try {
+      head = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
+    } catch {
+      /* unreadable: the original error stands */
+    }
+    const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
+    throw explainFailure(e, head, file.name, platformOf(ua, engine.backend === "tauri"));
+  }
+}
+
+async function probeMedia(engine: Engine, file: File): Promise<ProbeResult> {
   const handle = await engine.media.open(file);
   try {
     const { info } = handle;

@@ -3,12 +3,13 @@
 import commands from "./en/commands.json";
 import diag from "./en/diag.json";
 import exportJson from "./en/export.json";
+import formats from "./en/formats.json";
 import inspector from "./en/inspector.json";
 import media from "./en/media.json";
 import shell from "./en/shell.json";
 import timeline from "./en/timeline.json";
 
-export const EN_PARTS: Record<string, Record<string, string>> = { timeline, export: exportJson, media, commands, inspector, diag, shell };
+export const EN_PARTS: Record<string, Record<string, string>> = { timeline, export: exportJson, media, commands, inspector, diag, shell, formats };
 
 export function mergeParts(parts: Record<string, Record<string, string>>): Record<string, string> {
   const out: Record<string, string> = {};
