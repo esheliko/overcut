@@ -2,7 +2,7 @@
  *  The canvas owns pointers, panning and drawing; the owner of the engine applies `Effects.ops` (via `Engine.editing`) and the selection.
  *  Touch rules: a tap selects; a drag on an unselected clip pans; a drag on an already selected clip moves it; handles of a selected clip are 44 px targets. */
 import type { Op } from "@app/engine-client";
-import { clampN, describeClip, expandLinks, groupReps, laneChanger, laneOps, lanePlan, type LanePlan, type LaneMove, type Say, inRect, linkedTrimOps, moveOps, moveRoom, snapDelta, trimRange, trimTarget, type Edge } from "./edit";
+import { clampN, describeClip, expandLinks, groupReps, indicesOf, laneChanger, laneOps, lanePlan, type LanePlan, type LaneMove, type Say, inRect, linkedTrimOps, moveOps, moveRoom, snapDelta, trimRange, trimTarget, type Edge } from "./edit";
 import { hopOps, planHop, snapMove } from "./arrange";
 import { snapPx } from "./snapStore";
 import { addTrackAt, handleAt, hitTest, trackAtY } from "./hit";
@@ -30,6 +30,8 @@ export interface Ctx {
   magnetic?: boolean;
   /** The clip last picked by a plain click (the anchor of a Shift+click range); null or gone: Shift+click behaves as Ctrl+click. */
   anchor?: string | null;
+  /** "Select several" (W5-3, `multiSelectStore`): a tap on a clip toggles it in the selection; a tap on empty space keeps the selection. */
+  multi?: boolean;
 }
 
 /** Clips a Shift+click selects: from the `anchor` clip to the clicked one `to` on the same track, or, across tracks, every clip within the time range the two span
@@ -74,7 +76,7 @@ export type Gesture =
   | { k: "scrub" }
   | { k: "pan" }
   /** Pointer is down but has not moved far enough to know what it is: a tap, or a drag that becomes `then`. */
-  | { k: "press"; sx: number; sy: number; then: "move" | "pan" | "marquee" | "none"; tapClip: number; collapse: boolean; clearOnTap: boolean; /** A touch long press picked the clip up: it is drawn lifted (as its move ghost) until the finger lets go or drags. */ lifted?: boolean }
+  | { k: "press"; sx: number; sy: number; then: "move" | "pan" | "marquee" | "none"; tapClip: number; collapse: boolean; clearOnTap: boolean; /** "Select several": the tap toggles the clip instead of selecting only it. */ toggle?: boolean; /** A touch long press picked the clip up: it is drawn lifted (as its move ghost) until the finger lets go or drags. */ lifted?: boolean }
   | { k: "move"; sx: number; sel: number[]; room: { left: number; right: number }; delta: number; track: number; from: number; mv: LaneMove | null; to: number[] | null; plan?: LanePlan | null;
       /** Clips jumped over (reorder): > 0 to the right, < 0 to the left. */ hop?: number;
       /** Tick the selection snapped to or landed against: the painter draws a guide line there. */ guide?: number | null }
@@ -171,16 +173,17 @@ export function pointerDown(c: Ctx, e: PEvent): R {
   if (add) return { g: IDLE, fx: { addTrack: add } };
   const tl = toolDown(c, e);
   if (tl) return tl;
-  const ah = audioHit(scene, view, c.selFlags, e.x, e.y, touch); // the volume line and fade handles of a selected sound win over the trim zone at its corners
+  // W5-3: in "Select several" the trim and volume handles rest, so a tap just beside a selected clip picks its neighbour instead of trimming.
+  const ah = c.multi ? null : audioHit(scene, view, c.selFlags, e.x, e.y, touch); // the volume line and fade handles of a selected sound win over the trim zone at its corners
   if (ah) return { g: { k: "audio", ...startAudioDrag(scene, ah, e.x, e.y) }, fx: NONE };
-  const hd = handleAt(scene, view, c.selFlags, e.x, e.y, touch);
+  const hd = c.multi ? null : handleAt(scene, view, c.selFlags, e.x, e.y, touch);
   if (hd && !scene.trackLocked[scene.clipTrack[hd.clip]!]) {
     const r = trimRange(scene, hd.clip, hd.edge);
     return { g: { k: "trim", sx: e.x, clip: hd.clip, edge: hd.edge, orig: r.at, value: r.at }, fx: NONE };
   }
   // Mouse: an edge of an unselected clip trims it (and selects it). At a cut between two touching clips the pointer's side picks the clip: dragging trims THAT
   // clip (CapCut, UX r15 DESK-1); rolling the cut is the Roll tool or Alt.
-  const eh = touch ? null : handleAt(scene, view, c.selFlags, e.x, e.y, false, true);
+  const eh = touch || c.multi ? null : handleAt(scene, view, c.selFlags, e.x, e.y, false, true);
   if (eh && !scene.trackLocked[scene.clipTrack[eh.clip]!]) {
     const r = trimRange(scene, eh.clip, eh.edge);
     return { g: { k: "trim", sx: e.x, clip: eh.clip, edge: eh.edge, orig: r.at, value: r.at }, fx: { select: { mode: "set", ids: [scene.id[eh.clip]!] } } };
@@ -195,6 +198,7 @@ export function pointerDown(c: Ctx, e: PEvent): R {
     if (range && range.length > 0) return { g: { k: "press", sx: e.x, sy: e.y, then: "none", tapClip: h.clip, collapse: false, clearOnTap: false }, fx: { select: { mode: "set", ids: range.map((i) => scene.id[i]!), keepAnchor: true }, say: { key: "timeline.say.selectedCount", values: { count: groupReps(scene, range).length } } } };
     const press = (then: "move" | "pan" | "none", collapse: boolean): Gesture => ({ k: "press", sx: e.x, sy: e.y, then, tapClip: h.clip, collapse, clearOnTap: false });
     if (mod) return { g: press(was ? "none" : "move", false), fx: { select: { mode: "toggle", ids: [id] } } };
+    if (c.multi) return { g: { k: "press", sx: e.x, sy: e.y, then: touch ? "pan" : "none", tapClip: h.clip, collapse: false, clearOnTap: false, toggle: true }, fx: NONE }; // W5-3: toggled on release; a drag still scrolls, a long press still lifts
     // Touch (CapCut model, UX r15 D6): a drag on a clip body ALWAYS scrolls the timeline, selected or not; moving a clip needs a long press (longPress).
     if (was) return { g: press(touch ? "pan" : "move", c.selected.size > 1), fx: NONE };
     if (touch) return { g: press("pan", false), fx: NONE }; // a tap selects on release; a drag pans
@@ -204,7 +208,7 @@ export function pointerDown(c: Ctx, e: PEvent): R {
     const part = headerPart(view, e.x, e.y - RULER + view.scrollY - h.track * LANE, scene.trackKind[h.track]!);
     return { g: part ? { k: "hdr", track: h.track, part, sx: e.x, sy: e.y, touch } : touch ? { k: "pan" } : IDLE, fx: NONE };
   }
-  return { g: { k: "press", sx: e.x, sy: e.y, then: touch ? "pan" : "marquee", tapClip: -1, collapse: false, clearOnTap: !(e.shift || e.additive) }, fx: NONE };
+  return { g: { k: "press", sx: e.x, sy: e.y, then: touch ? "pan" : "marquee", tapClip: -1, collapse: false, clearOnTap: !(e.shift || e.additive || c.multi) }, fx: NONE };
 }
 
 export function pointerMove(c: Ctx, g: Gesture, e: PEvent): R {
@@ -299,6 +303,10 @@ export function pointerUp(c: Ctx, g: Gesture, e: PEvent): R {
     case "press": {
       if (g.tapClip >= 0) {
         const id = scene.id[g.tapClip]!;
+        if (g.toggle) {
+          const after = applySelect(c.selected, { mode: "toggle", ids: [id] }, scene);
+          return { g: IDLE, fx: { select: { mode: "toggle", ids: [id] }, say: { key: "timeline.say.selectedCount", values: { count: groupReps(scene, indicesOf(scene, after)).length } } } };
+        }
         return { g: IDLE, fx: g.collapse || !c.selected.has(id) ? { select: { mode: "set", ids: [id] }, say: describeClip(scene, g.tapClip) } : NONE };
       }
       return { g: IDLE, fx: { seek: xToTime(view, g.sx), ...(g.clearOnTap ? { select: { mode: "set" as const, ids: [] } } : {}) } };

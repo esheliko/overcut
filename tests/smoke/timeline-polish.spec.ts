@@ -22,6 +22,7 @@ const frame = async (page: Page) => Number(await cv(page).getAttribute("aria-val
 
 test("the marker list: every marker with its time; jump, rename and delete from it, by keyboard and touch", async ({ page }, info) => {
   const phone = info.project.name === "phone";
+  if (process.env.W5_SHOTS && !phone) await page.setViewportSize({ width: 1440, height: 900 });
   await open(page);
   await more(page, "tl-marker-add");
   await expect(live(page)).toContainText("Marker added");
@@ -37,6 +38,17 @@ test("the marker list: every marker with its time; jump, rename and delete from 
   await expect(list.getByTestId("marker-row")).toHaveCount(2);
   await expect(list.getByTestId("marker-jump").first()).toContainText("00:00:00");
   await expect(list.getByTestId("marker-jump").nth(1)).toContainText("00:03:00");
+  await expect(list.getByTestId("marker-jump").first()).toContainText("Marker 1"); // W5-5: numbered, not all "Marker"
+  await expect(list.getByTestId("marker-jump").nth(1)).toContainText("Marker 2");
+  // W5-5: on touch a Jump closes the list (it covers the timeline); mouse and keyboard keep it open to jump on.
+  const reopen = async () => {
+    if (!phone) return;
+    await expect(list).toHaveCount(0);
+    await page.getByTestId("tl-more").click();
+    await page.getByTestId("tl-marker-list").click();
+    await expect(list).toBeVisible();
+  };
+  if (process.env.W5_SHOTS) await page.screenshot({ path: `${process.env.W5_SHOTS}/marker-list-${phone ? "phone" : "desktop"}.png` }); // review screenshots (W5_SHOTS=<dir>)
   const b = (await list.boundingBox())!;
   expect(b.x + b.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   if (phone) for (const id of ["marker-jump", "marker-rename", "marker-list-delete"]) expect((await list.getByTestId(id).first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -44,10 +56,12 @@ test("the marker list: every marker with its time; jump, rename and delete from 
   await expect(list.getByTestId("marker-jump").first()).toBeFocused();
   await page.keyboard.press("Enter");
   await expect.poll(() => frame(page)).toBe(0);
+  await reopen();
   await page.keyboard.press("ArrowDown");
   await expect(list.getByTestId("marker-jump").nth(1)).toBeFocused();
   await list.getByTestId("marker-jump").nth(1).click();
   await expect.poll(() => frame(page)).toBe(90);
+  await reopen();
   // Rename the second in place.
   await list.getByTestId("marker-rename").nth(1).click();
   await list.getByTestId("marker-list-input").fill("Chorus");

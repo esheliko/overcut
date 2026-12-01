@@ -1,4 +1,4 @@
-/** The picture while exporting (T2-06): the frame the running export is on, about once a second, drawn into a small canvas. Fails soft: no
+/** The picture while exporting (T2-06): the frame the running export is on, about every 2 s (W5-1), drawn into a small canvas. Fails soft: no
  *  picture (a backend without one, or before the first arrives) shows nothing and the caller's fallback stays. */
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
@@ -26,7 +26,7 @@ export function LivePicture({ className, testid = "export-live" }: { className?:
     try {
       if (c.width !== bitmap.width || c.height !== bitmap.height) { c.width = bitmap.width; c.height = bitmap.height; }
       c.getContext("2d")?.drawImage(bitmap, 0, 0);
-    } catch { /* closed meanwhile: the next one comes in a second */ }
+    } catch { /* closed meanwhile: the next one comes in 2 s */ }
   }, [bitmap]);
   if (!bitmap) return null;
   return <canvas ref={canvas} className={className} data-testid={testid} aria-hidden="true" />;

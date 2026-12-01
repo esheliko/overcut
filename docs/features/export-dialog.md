@@ -80,3 +80,8 @@ No AAC encoder (sandbox Chromium): MP4 (H.264 + Opus) is still the default, flag
 - **Estimate (W3-4)**: from a measured sample of the current picture (see `export.md`, wave 5), within 35% of the audit's real files.
 - **Queue rows (W3-2)**: "Project · MP4 1080p", worded buttons with tooltips; the running row shows the frame being exported (T2-06), as does the progress view's picture (over the dialog's still, with a lighter veil).
 - Tests: unit `export-image-estimate.test.ts`, `export-image.test.ts`, `export-queue.test.ts` (pause point, picture cadence, labels); smoke `export-formats.spec.ts` (chips, in/out default), `export-queue.spec.ts` (names, worded buttons, live thumbnail), `export-resume.spec.ts` (pause at the frame, exact resume).
+
+## Wave 5 fixes (M2.1 W5)
+- **W5-4, queue in the progress view.** With jobs queued (1440x900, two waiting) the progress view ran 34 px past the dialog and "Export another" wrapped. The picture is 120 px tall while the queue is listed, the three buttons keep one line each from 600 px wide, and the button row sticks to the bottom of the dialog when it does scroll. Smoke: `export-queue.spec.ts` (screenshots with `QUEUE_SHOTS`).
+- **W5-6, "Up to about" is an upper bound.** The estimate is the target bitrate x length plus 6% and 16 kB (`ESTIMATE_MARGIN`, `withMargin` in `model.ts`): the audit's files came out 0.7% (1080p, 9.59 vs 9.52 MB) and 3% (720p, 2.76 vs 2.68 MB) over the bare target. A size-capped preset (WhatsApp, Discord) aims its target so the shown figure, margin included, stays at 90% of the cap. Unit test with the recorded sizes (`export-dialog.test.ts`).
+- **W5-1**: no blur behind the dialog while exporting (it slowed the export; `docs/features/export.md`).

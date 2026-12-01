@@ -147,6 +147,16 @@ test("extend edit moves the selected clip's edge to the playhead, its sound alon
   const [v, a] = [(await lane(page, "video"))[0]!, (await lane(page, "audio"))[0]!];
   expect([a.start, a.duration, a.link]).toEqual([v.start, v.duration, v.link]); // its sound came along
   await undoTo(page, trimmed);
+  // W5-2: an extend the media cannot make (B starts at its first frame: there is no footage before it) says so in plain words, never engine text.
+  await playheadTo(page, 2);
+  const b = await v1At(page, 3.5);
+  if (phone) await page.touchscreen.tap(b.x, b.y); else await page.mouse.click(b.x, b.y);
+  await expect(page.getByTestId("tl-clip-list").locator("li", { hasText: "selected" })).toHaveCount(2);
+  await expect(page.getByTestId("timeline-canvas")).toHaveAttribute("aria-valuenow", "60");
+  if (phone) await page.getByTestId("strip-extend").click(); else await page.keyboard.press("e");
+  await expect(page.getByTestId("toast")).toContainText("Not possible:");
+  await expect(page.getByTestId("toast")).not.toContainText(/Batch|cause:|OutOfRange|\{/);
+  expect(JSON.stringify(await tracks(page))).toBe(trimmed);
 });
 
 test("desktop: drop a library card on a clip with Alt held to replace it; the hint says so", async ({ page }, info) => {
