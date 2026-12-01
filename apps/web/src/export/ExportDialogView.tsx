@@ -10,6 +10,8 @@ import { useReturnFocus } from "../a11y/returnFocus";
 import { canShareFile, saveFile, shareFile } from "./deliver";
 import { getDesktop } from "../media/sources";
 import { OPENH264_HOST_URL, recordNetworkEvent } from "../privacy/networkLog";
+import { buildCrashReport } from "../errorScreen/crash";
+import { ReportActions } from "../errorScreen/ReportActions";
 import { QUALITIES, PRESET_IDS, mergePresets, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateBytes, formatBytes, formatGapSeconds, newEta, stepEta, formatClock, fpsSteps, loadRemembered, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionSteps, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type PresetId, type QualityId, type Source } from "./model";
 import type { ExportState } from "./useExport";
 import { QueuePanel, type QueueRow } from "./QueuePanel";
@@ -561,7 +563,9 @@ function Failed({ error, onRetry, onBack }: { error: unknown; onRetry(): void; o
   return (
     <>
       <p className="export-error" role="alert" data-testid="export-error">{t(errorKey(error))}</p>
-      <details className="export-adv"><summary>{t("export.details")}</summary><p className="export-note" data-testid="export-error-detail" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", userSelect: "text" }}>{detail}</p></details>
+      <details className="export-adv"><summary>{t("export.details")}</summary><p className="export-note" data-testid="export-error-detail" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", userSelect: "text" }}>{detail}</p>
+        {/* R-08: the same local-only crash report as the crash screen (Copy / Save), never sent anywhere. */}
+        <ReportActions build={(names) => buildCrashReport({ source: "export", error, detail }, null, { includeFileNames: names })} testId="export-error" names={false} canSave={false} /></details>
       <div className="export-actions">
         <button className="primary export-go" onClick={onRetry} data-testid="export-retry"><span>{t("export.retry")}</span></button>
         <button className="export-secondary" onClick={onBack} data-testid="export-back">{t("export.back")}</button>

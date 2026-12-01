@@ -1,18 +1,14 @@
-import { Component, useEffect, useRef, useState, type ReactNode } from "react";
+import { Component, useEffect, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n";
-import { buildCrashReport, currentSaveStatus, noteProblem, workState, type CrashInfo } from "./crash";
+import { buildCrashReport, currentSaveStatus, keepReport, messageOf, noteProblem, startCrashCapture, workState, type CrashInfo } from "./crash";
+import { ReportActions } from "./ReportActions";
 
-/** The calm screen shown when the app cannot continue. No stack trace here: it goes into the copied report. */
+/** The calm screen shown when the app cannot continue. No stack trace here: it goes into the saved or copied report (T3-04). */
 export function ErrorScreen({ crash }: { crash: CrashInfo }) {
   const { t } = useI18n();
-  const [copied, setCopied] = useState<"" | "ok" | "manual">("");
-  const area = useRef<HTMLTextAreaElement>(null);
   const work = workState(currentSaveStatus());
-  const report = buildCrashReport(crash);
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(report); setCopied("ok"); } catch { setCopied("manual"); }
-  };
-  useEffect(() => { if (copied === "manual") { area.current?.focus(); area.current?.select(); } }, [copied]);
+  // "Keep crash reports on this device" (off by default): the report without file names is kept locally, once per crash.
+  useEffect(() => { keepReport(buildCrashReport(crash), messageOf(crash.error), crash.at); }, [crash]);
   return (
     <main className="crash" data-testid="error-screen" role="alert">
       <h1>{t("crash.title")}</h1>
@@ -20,11 +16,9 @@ export function ErrorScreen({ crash }: { crash: CrashInfo }) {
       <p className={`crash-work ${work}`} data-testid="crash-work" data-state={work}>{t(`crash.work.${work}`)}</p>
       <div className="crash-actions">
         <button className="primary" data-testid="crash-reload" onClick={() => location.reload()}>{t("crash.reload")}</button>
-        <button data-testid="crash-copy" onClick={() => void copy()}>{t("crash.copy")}</button>
       </div>
-      <p className="crash-muted" role="status" data-testid="crash-copied">{copied === "ok" ? t("crash.copied") : copied === "manual" ? t("crash.copyManual") : ""}</p>
+      <ReportActions build={(names) => buildCrashReport(crash, null, { includeFileNames: names })} />
       <p className="crash-muted">{t("crash.privacy")}</p>
-      {copied === "manual" && <textarea ref={area} className="crash-report" readOnly value={report} aria-label={t("crash.report")} />}
     </main>
   );
 }
@@ -38,8 +32,9 @@ const BENIGN = /ResizeObserver loop/i;
  */
 export class ErrorBoundary extends Component<{ children: ReactNode }, { fatal: Fatal }> {
   override state: { fatal: Fatal } = { fatal: null };
-  static getDerivedStateFromError(error: unknown): { fatal: Fatal } { return { fatal: { source: "render", error } }; }
+  static getDerivedStateFromError(error: unknown): { fatal: Fatal } { return { fatal: { source: "render", error, at: new Date() } }; }
   override componentDidMount(): void {
+    startCrashCapture(); // the last actions and log lines, for the report (never sent anywhere)
     addEventListener("error", this.onError);
     addEventListener("unhandledrejection", this.onRejection);
     fatalListener = (crash) => this.setState((s) => (s.fatal ? s : { fatal: crash }));
@@ -51,7 +46,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { fatal: F
   }
   private onError = (ev: ErrorEvent) => {
     if (BENIGN.test(ev.message)) return;
-    this.setState((s) => (s.fatal ? s : { fatal: { source: "uncaught", error: ev.error ?? ev.message } }));
+    this.setState((s) => (s.fatal ? s : { fatal: { source: "uncaught", error: ev.error ?? ev.message, at: new Date() } }));
   };
   private onRejection = (ev: PromiseRejectionEvent) => noteProblem("unhandled-rejection", ev.reason);
   override render(): ReactNode { return this.state.fatal ? <ErrorScreen crash={this.state.fatal} /> : this.props.children; }
@@ -59,7 +54,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { fatal: F
 
 let fatalListener: ((c: CrashInfo) => void) | null = null;
 /** For failures that are not thrown through React: the engine could not start, a Worker died. Shows the error screen. */
-export function reportFatal(source: string, error: unknown): void { fatalListener?.({ source, error }); }
+export function reportFatal(source: string, error: unknown): void { fatalListener?.({ source, error, at: new Date() }); }
 
 /** Test-only (`?e2e&force-error=<ms>`): throws while rendering after a delay, so smoke tests and screenshots can see the screen with the app running. */
 export function ForcedError({ delay }: { delay: number }): null {
