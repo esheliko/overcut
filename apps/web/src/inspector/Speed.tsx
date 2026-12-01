@@ -3,13 +3,17 @@ import { magneticStore } from "../timeline/magneticStore";
 import { useI18n } from "../i18n";
 import { useProjectStore, useStore } from "../store/projectStore";
 import { announce } from "../a11y/announcer";
-import { clipSpan, formatSpeed, MAX_SPEED, MIN_SPEED, speedOf, speedOps, speedTarget, SPEED_PRESETS, toRational } from "./speedModel";
+import { newId } from "@app/engine-client";
+import { clipSpan, formatSpeed, FREEZE_PRESETS, freezeOps, loopOps, MAX_HOLD_SECONDS, MAX_LOOPS, MAX_SPEED, MIN_SPEED, playTarget, reverseOps, speedOf, speedOps, speedTarget, SPEED_PRESETS, toRational } from "./speedModel";
 import { withKey } from "../commands/keymap";
 import "./inspector.css";
 
 const PRESET_COMMAND: Partial<Record<number, string>> = { 0.5: "clip.speedHalf", 1: "clip.speedNormal", 2: "clip.speed2x" };
 
-/** The Speed tab: presets, a number field, "move later clips" (ripple), a note that the sound keeps its pitch. One edit = one undo step. */
+const TICKS = 705_600_000;
+
+/** The Speed tab: presets, a number field, "move later clips" (ripple), a note that the sound keeps its pitch; then freeze frame, reverse and
+ *  loop (T2-04). One edit = one undo step. */
 export function SpeedSection(): ReactNode {
   const { t } = useI18n();
   const store = useStore();
@@ -21,7 +25,10 @@ export function SpeedSection(): ReactNode {
   const [choice, setRipple] = useState<boolean | null>(null);
   const ripple = choice ?? magnetic;
   const [message, setMessage] = useState("");
+  const [hold, setHold] = useState(2);
+  const [times, setTimes] = useState(2);
   const target = speedTarget(project, selection);
+  const play = playTarget(project, selection);
   if (!target) return <p className="insp-empty">{t("speed.none")}</p>;
   if (target.still) return <p className="insp-empty">{t("speed.still")}</p>;
   const current = speedOf(target.clip);
@@ -39,8 +46,38 @@ export function SpeedSection(): ReactNode {
       setMessage(/Overlap/.test(why) ? t("speed.noRoom") : /BadSpeed/.test(why) ? t("speed.range", { min: String(MIN_SPEED), max: String(MAX_SPEED) }) : t("speed.failed"));
     }
   };
+  const run = async (ops: unknown[] | null, label: string, done: string): Promise<void> => {
+    if (!ops) return void setMessage(t("speed.cannot"));
+    try {
+      await store.apply(ops as Parameters<typeof store.apply>[0], undefined, label);
+      setMessage("");
+      announce(done);
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      setMessage(/Overlap/.test(why) ? t("speed.noRoomOther") : /BeyondMedia/.test(why) ? t("speed.beyond") : t("speed.failed"));
+    }
+  };
+  const freeze = (): void => {
+    const s = store.getState();
+    if (!play?.pic || !play.picTrack || !s.project) return void setMessage(t("freeze.noPicture"));
+    const ops = freezeOps(s.project, play.pic, play.picTrack, s.playhead, Math.round(hold * 10) * (TICKS / 10), newId);
+    if (!ops) return void setMessage(t("freeze.outside"));
+    void run(ops, t("freeze.undoLabel"), t("freeze.announce", { seconds: String(hold) }));
+  };
+  const reverse = (): void => {
+    if (!play) return;
+    void run(reverseOps(target.group, !play.reversed), t("reverse.undoLabel"), t(play.reversed ? "reverse.announceOff" : "reverse.announceOn"));
+  };
+  const loop = (): void => {
+    const s = store.getState();
+    if (!s.project) return;
+    void run(loopOps(s.project, target.group, times, newId), t("loop.undoLabel"), t("loop.announce", { times: String(times) }));
+  };
+  const frozen = play?.frozen ?? false;
   return (
     <div className="insp" data-testid="speed-section">
+      {frozen && <p className="insp-help" data-testid="freeze-note">{t("freeze.isFreeze")}</p>}
+      {!frozen && <>
       <div className="insp-row" role="group" aria-label={t("speed.presets")}>
         {SPEED_PRESETS.map((p) => (
           <button key={p} aria-pressed={current === p} disabled={readOnly} data-testid={`speed-preset-${p}`} title={PRESET_COMMAND[p] ? withKey(formatSpeed(p), PRESET_COMMAND[p]!) : undefined} onClick={() => void apply(p)}>{formatSpeed(p)}</button>
@@ -70,6 +107,53 @@ export function SpeedSection(): ReactNode {
         <span>{t("speed.ripple")}</span>
       </label>
       <p className="insp-help" data-testid="speed-pitch">{t("speed.pitch")}</p>
+      </>}
+      {!frozen && (
+        <div className="insp-row" role="group" aria-label={t("freeze.group")}>
+          <button disabled={readOnly || !play?.pic} data-testid="freeze-frame" onClick={freeze}>{t("freeze.button")}</button>
+          <label className="insp-fl">
+            <span>{t("freeze.hold")}</span>
+            <input
+              type="number"
+              inputMode="decimal"
+              disabled={readOnly}
+              data-testid="freeze-hold"
+              list="freeze-hold-presets"
+              min={0.1}
+              max={MAX_HOLD_SECONDS}
+              step={0.5}
+              value={hold}
+              onChange={(e) => { const v = Number(e.currentTarget.value); if (v > 0 && v <= MAX_HOLD_SECONDS) setHold(v); }}
+            />
+            <em>{t("freeze.seconds")}</em>
+            <datalist id="freeze-hold-presets">{FREEZE_PRESETS.map((p) => <option key={p} value={p} />)}</datalist>
+          </label>
+        </div>
+      )}
+      {!frozen && (
+        <div className="insp-row" role="group" aria-label={t("reverse.group")}>
+          <button aria-pressed={play?.reversed ?? false} disabled={readOnly} data-testid="reverse-toggle" onClick={reverse}>{t("reverse.button")}</button>
+        </div>
+      )}
+      {!frozen && play?.reversed && <p className="insp-help" data-testid="reverse-note">{t("reverse.silent")}</p>}
+      <div className="insp-row" role="group" aria-label={t("loop.group")}>
+        <button disabled={readOnly} data-testid="loop-apply" onClick={loop}>{t("loop.button")}</button>
+        <label className="insp-fl">
+          <span>{t("loop.times")}</span>
+          <input
+            type="number"
+            inputMode="decimal"
+            disabled={readOnly}
+            data-testid="loop-times"
+            min={1.1}
+            max={MAX_LOOPS}
+            step={1}
+            value={times}
+            onChange={(e) => { const v = Number(e.currentTarget.value); if (v > 1 && v <= MAX_LOOPS) setTimes(v); }}
+          />
+          <em>×</em>
+        </label>
+      </div>
       <p className="insp-help insp-warn" role="status" data-testid="speed-message">{message}</p>
     </div>
   );

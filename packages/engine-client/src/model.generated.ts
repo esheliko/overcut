@@ -32,9 +32,14 @@ picture always with its linked sound. `None` = not grouped. Editing layer only, 
 Only the editing layer acts on it; evaluation and export ignore it. Absent in files made before linking existed. */
   link?: LinkId | null;
   media: MediaId;
+  /** Plays the source window backwards (schema 7, `docs/features/speed.md`). A reversed clip stores its window mirrored: it reads source
+`[-(source_in + duration * speed), -source_in)`, so `source_in` is negative and every trim, split, roll and slip keeps the same linear
+rule as a forward clip. Its sound is silent. Not written when false. */
+  reverse?: boolean;
   /** Where in the source media the clip starts. */
   source_in: Time;
-  /** Playback speed, positive. 1/1 in M1. */
+  /** Playback speed: positive (1/1 by default), or 0/1 for a freeze frame that holds the picture at `source_in` for the whole clip
+(`docs/features/speed.md`, schema 7). A frozen clip has no sound and reads no source range. */
   speed?: Rational;
   /** Where the clip starts on the sequence timeline. */
   start: Time;

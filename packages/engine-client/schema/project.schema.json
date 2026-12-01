@@ -150,12 +150,16 @@
         "media": {
           "$ref": "#/$defs/MediaId"
         },
+        "reverse": {
+          "description": "Plays the source window backwards (schema 7, `docs/features/speed.md`). A reversed clip stores its window mirrored: it reads source\n`[-(source_in + duration * speed), -source_in)`, so `source_in` is negative and every trim, split, roll and slip keeps the same linear\nrule as a forward clip. Its sound is silent. Not written when false.",
+          "type": "boolean"
+        },
         "source_in": {
           "description": "Where in the source media the clip starts.",
           "$ref": "#/$defs/Time"
         },
         "speed": {
-          "description": "Playback speed, positive. 1/1 in M1.",
+          "description": "Playback speed: positive (1/1 by default), or 0/1 for a freeze frame that holds the picture at `source_in` for the whole clip\n(`docs/features/speed.md`, schema 7). A frozen clip has no sound and reads no source range.",
           "$ref": "#/$defs/Rational",
           "default": {
             "den": 1,

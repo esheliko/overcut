@@ -99,7 +99,8 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "timeline.detachAudio", "timeline.attachAudio", "timeline.say.detached", "timeline.label.detached", "timeline.say.attached", "timeline.label.attached", "timeline.why.picture", "timeline.why.detached", "timeline.why.pair", "timeline.why.media", "timeline.why.sync", "strip.attach", "cmd.clip.detachAudio", "cmd.clip.attachAudio", "formats.",
     "marker.list", "marker.jumpTo", "marker.renameNamed", "marker.deleteNamed", "timeline.marker.list", "timeline.why.markers", "timeline.say.markerJumped", "timeline.say.gapSelected",
     "strip.group", "strip.ungroup", "clip.menu.", "timeline.why.few", "timeline.why.grouped", "timeline.why.ungrouped", "timeline.say.grouped", "timeline.say.ungrouped", "cmd.clip.group", "cmd.clip.ungroup",
-    "crash.save", "crash.includeNames", "crash.keep", "crash.privacy.", "crash.kept.", "crash.session"];
+    "crash.save", "crash.includeNames", "crash.keep", "crash.privacy.", "crash.kept.", "crash.session",
+    "freeze.", "reverse.", "loop.", "speed.cannot", "speed.noRoomOther", "speed.beyond"];
   // Copy deliberately reworded after the split (M2.1 R-03): compared with its pre-split text, so any other change still fails.
   const REWORDED_AFTER_SPLIT: Record<string, string> = { "export.preset.x": "X", "export.awake": "Editing is paused until it finishes. Keep this screen open.",
     // T3-04: local-only crash reports (copy and save) replaced the diagnostics-report wording.

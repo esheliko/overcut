@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -17,7 +17,11 @@ import { resolve } from "node:path";
  */
 const CLIP = resolve("crates/media/tests/fixtures/h264_aac.mp4"); // 160x120, 30 fps, 1 s, testsrc (moves every frame) + sine
 const TICKS = 705_600_000;
-const FRAMES = [2, 7, 12]; // of 15: the overlay is at 1/15, 7/15 and 12/15 of its way across
+/** Case "speed": V1 at 2x + keyframed overlay, 15 frames; frames tested: the overlay at 2/15, 7/15, 12/15 of its way across.
+ *  Case "reverse" (T2-04): V1 and its sound reversed, a 5-frame freeze inserted at frame 10, 35 frames; tested: reversed (4), inside the hold (12),
+ *  reversed after the hold (28); a forward overlay of the same file slides across over the first 30 frames. */
+const CASES = { speed: { frames: [2, 7, 12], total: 15 }, reverse: { frames: [2, 12, 28], total: 35 } } as const;
+type Kind = keyof typeof CASES;
 const DUMP = process.env.PARITY_DUMP;
 
 type Px = { width: number; height: number; data: number[] };
@@ -40,6 +44,18 @@ type Result = {
 test("export parity: the decoded export matches the preview at three timestamps and has the exact length (multi-track, keyframes, opacity, speed, blur)", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "export does not depend on the viewport");
   test.setTimeout(180_000);
+  await parity(page, "speed");
+});
+
+test("export parity: a reversed clip and a freeze frame export the pictures the preview shows (T2-04)", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "export does not depend on the viewport");
+  test.setTimeout(180_000);
+  await parity(page, "reverse");
+});
+
+async function parity(page: Page, kind: Kind): Promise<void> {
+  const FRAMES = CASES[kind].frames as readonly number[];
+  const TOTAL = CASES[kind].total;
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/?e2e=bare"); // the test hooks, without the seeded offline media item of `?e2e`
@@ -51,7 +67,7 @@ test("export parity: the decoded export matches the preview at three timestamps 
   await expect.poll(() => page.evaluate(async () => (await (window as unknown as { __overcutPreview: { media(): Promise<unknown[]> } }).__overcutPreview.media()).length), { timeout: 20_000 }).toBeGreaterThan(0);
 
   // 1. The project, through the store the panels use (so the preview follows), as one batch of the ops the UI sends.
-  await page.evaluate(async (TICKS) => {
+  await page.evaluate(async ({ TICKS, kind }) => {
     const { session } = (window as unknown as { __overcut: { session: { editing: { project(): Promise<unknown> } } } }).__overcut;
     const store = (window as unknown as { __overcutStore: { apply(o: unknown[]): Promise<unknown> } }).__overcutStore;
     const id = (n: number) => n.toString(16).padStart(32, "0");
@@ -61,11 +77,39 @@ test("export parity: the decoded export matches the preview at three timestamps 
     const media = p.media[0]!.id;
     const v1 = seq.tracks.find((t) => t.kind === "video")!;
     const a1 = seq.tracks.find((t) => t.kind === "audio")!;
+    const canvas = [
+      { op: "set_canvas", sequence: seq.id, frame_rate: { num: 30, den: 1 }, resolution: { width: 360, height: 640 }, size_fixed: true, rate_fixed: false },
+      { op: "set_background", sequence: seq.id, background: { mode: "blur", colour: [0, 0, 0], blur: 50 } },
+    ];
+    if (kind === "reverse") {
+      // What the Speed tab sends: "Play backwards" (one linked op), then "Freeze frame" at frame 10 for 5 frames (split picture and sound, insert the hold).
+      type C = { id: string; start: number; duration: number; source_in: number; speed?: { num: number; den: number } };
+      const pic = v1.clips[0]! as unknown as C;
+      const snd = a1.clips[0]! as unknown as C;
+      const f = TICKS / 30;
+      const at = 10 * f;
+      // After the reverse the window [s, s + d) is stored mirrored: source_in = -(s + d); the picture `at` into it is -(source_in + at) - 1.
+      const mirrored = -(pic.source_in + pic.duration);
+      const shown = -(mirrored + at) - 1;
+      await store.apply([...canvas, { op: "set_clip_reverse", clip: pic.id, reverse: true, links: true }]);
+      await store.apply([{ op: "batch", ops: [
+        { op: "split", clip: pic.id, at, new_id: id(0x7101), new_link: id(0x7102) },
+        { op: "split", clip: snd.id, at, new_id: id(0x7103), new_link: id(0x7102) },
+        { op: "insert_edit", at, clips: [{ track: v1.id, clip: { id: id(0x7104), media, start: at, source_in: shown, duration: 5 * f, speed: { num: 0, den: 1 } } }] },
+      ] }]);
+      // A forward overlay of the same file sliding across over 30 frames, so the tested frames differ clearly (testsrc alone changes slowly).
+      const slide = (a: number, b: number) => [{ t: 0, v: a, easing: { kind: "linear" } }, { t: 30 * f, v: b, easing: { kind: "linear" } }];
+      await store.apply([
+        { op: "add_track", sequence: seq.id, index: 1, track: { id: id(0x7001), kind: "video", name: "V2", muted: false, locked: false, clips: [] } },
+        { op: "insert_clip", track: id(0x7001), clip: { id: id(0x7002), media, start: 0, source_in: 0, duration: 30 * f } },
+        { op: "set_clip_transform", clip: id(0x7002), transform: { scale_x: { value: 0.25 }, scale_y: { value: 0.25 }, position_x: { value: 0, keys: slide(-0.35, 0.35) }, position_y: { value: 0.3, keys: slide(0.05, 0.4) } } },
+      ]);
+      return;
+    }
     const double = { num: 2, den: 1 };
     const line = (a: number, b: number) => [{ t: 0, v: a, easing: { kind: "linear" } }, { t: TICKS / 2, v: b, easing: { kind: "linear" } }];
     await store.apply([
-      { op: "set_canvas", sequence: seq.id, frame_rate: { num: 30, den: 1 }, resolution: { width: 360, height: 640 }, size_fixed: true, rate_fixed: false },
-      { op: "set_background", sequence: seq.id, background: { mode: "blur", colour: [0, 0, 0], blur: 50 } },
+      ...canvas,
       // V1 and its sound at 2x: the 1 s clip becomes 0.5 s (15 frames), and so is the whole timeline
       { op: "set_clip_speed", clip: v1.clips[0]!.id, speed: double, ripple: true },
       { op: "set_clip_speed", clip: a1.clips[0]!.id, speed: double, ripple: true },
@@ -78,7 +122,7 @@ test("export parity: the decoded export matches the preview at three timestamps 
         transform: { scale_x: { value: 0.4 }, scale_y: { value: 0.4 }, position_x: { value: 0, keys: line(-0.25, 0.25) }, position_y: { value: 0.3, keys: line(0.1, 0.35) }, opacity: { value: 0.7 } },
       },
     ]);
-  }, TICKS);
+  }, { TICKS, kind });
   await expect.poll(async () => { const b = (await page.locator(".canvas").boundingBox())!; return b.height > b.width; }).toBe(true); // the canvas took its new shape
   // ... and its backing store has followed the (animated, debounced) layout: the same size twice in a row, 9:16
   let last = "";
@@ -189,12 +233,13 @@ test("export parity: the decoded export matches the preview at three timestamps 
     writeFileSync(`${DUMP}/export.webm`, Buffer.from(await page.evaluate(() => (window as unknown as { __file: string }).__file), "base64"));
   }
   delete r.dump;
-  console.log("export parity:", JSON.stringify(r));
+  console.log(`export parity (${kind}):`, JSON.stringify(r));
 
-  // The length is exact: 15 frames at 30 fps = 0.5 s, in the plan, in the file's packets and in the last frame's time.
-  expect(r.stats).toEqual({ frames: 15, durationSeconds: 0.5 });
-  expect(r.videoPackets).toBe(15);
-  expect(Math.abs(r.lastPtsTicks - 14 * r.frameTicks)).toBeLessThanOrEqual(TICKS / 1000); // WebM stamps whole milliseconds
+  // The length is exact (15 frames at 30 fps = 0.5 s; reversed + 5-frame hold: 35 frames), in the plan, in the file's packets and in the last frame's time.
+  expect(r.stats.frames).toBe(TOTAL);
+  expect(Math.abs(r.stats.durationSeconds - TOTAL / 30)).toBeLessThan(1e-9);
+  expect(r.videoPackets).toBe(TOTAL);
+  expect(Math.abs(r.lastPtsTicks - (TOTAL - 1) * r.frameTicks)).toBeLessThanOrEqual(TICKS / 1000); // WebM stamps whole milliseconds
   expect(r.size).toEqual([360, 640]);
   // Same picture: the export at each timestamp is the preview at that timestamp ...
   for (const [i, d] of r.same.entries()) expect(d, `frame ${FRAMES[i]}: mean difference preview vs export`).toBeLessThan(4);
@@ -204,4 +249,4 @@ test("export parity: the decoded export matches the preview at three timestamps 
   expect(r.topBand).toBeGreaterThan(20);
   expect(r.previewTopBand).toBeGreaterThan(20);
   expect(errors).toEqual([]);
-});
+}

@@ -27,6 +27,11 @@ pub(crate) fn apply_compound(p: &mut Project, op: Op) -> Result<Inverse, OpError
         } => extend(p, clip, edge, to, links)?,
         Op::OverwriteEdit { clips } => overwrite(p, &clips)?,
         Op::InsertEdit { at, clips } => insert(p, at, &clips)?,
+        Op::SetClipReverse {
+            clip,
+            reverse,
+            links,
+        } => set_reverse(p, clip, reverse, links)?,
         _ => unreachable!("only groups and the classic edits are routed here"),
     };
     apply_all(p, &ops).map_err(|e| match e {
@@ -251,4 +256,35 @@ fn insert(p: &Project, at: Time, placed: &[Placed]) -> Result<Vec<Op>, OpError> 
         clip: pl.clip.clone(),
     });
     Ok(moves.into_iter().chain(inserts).collect())
+}
+
+/// `Op::SetClipReverse`: each member that changes direction is deleted and put back mirrored (the insert re-runs every clip check).
+fn set_reverse(p: &Project, clip: ClipId, reverse: bool, links: bool) -> Result<Vec<Op>, OpError> {
+    let (seq, track, c) = clip_ref(p, clip)?;
+    let mut ops = Vec::new();
+    for (ti, m) in members(p, seq, track, &c, links) {
+        if m.is_freeze() {
+            return Err(OpError::BadSpeed);
+        }
+        if m.reverse == reverse {
+            continue;
+        }
+        let len = m.source_len().ok_or(OpError::OutOfRange)?;
+        let mirrored = Time::from_ticks(
+            add(m.source_in, len)?
+                .ticks()
+                .checked_neg()
+                .ok_or(OpError::OutOfRange)?,
+        );
+        ops.push(Op::Delete { clip: m.id });
+        ops.push(Op::InsertClip {
+            track: p.sequences[seq].tracks[ti].id,
+            clip: Clip {
+                reverse,
+                source_in: mirrored,
+                ..m
+            },
+        });
+    }
+    Ok(ops)
 }

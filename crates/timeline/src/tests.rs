@@ -75,6 +75,7 @@ fn clip(ids: &mut SeqIds, media: MediaId, start: i64, source_in: i64, dur: i64) 
         speed: Rational::new(1, 1).unwrap(),
         link: None,
         group: None,
+        reverse: false,
         transform: Default::default(),
         audio: Default::default(),
     }
@@ -121,6 +122,15 @@ enum Step {
         media: usize,
         at: usize,
         dur: u8,
+    },
+    Reverse {
+        clip: usize,
+        links: bool,
+    },
+    Freeze {
+        clip: usize,
+        frac: u8,
+        hold: u8,
     },
     Insert {
         track: usize,
@@ -372,6 +382,8 @@ fn step() -> impl Strategy<Value = Step> {
         2 => (any::<usize>(), any::<bool>(), -6..6i8, any::<bool>()).prop_map(|(clip, out, delta, links)| Step::Extend { clip, out, delta, links }),
         2 => (0..4usize, 0..4usize, 0..60u8, 1..20u8).prop_map(|(track, media, start, dur)| Step::Overwrite { track, media, start, dur }),
         2 => (0..4usize, 0..4usize, any::<usize>(), 1..20u8).prop_map(|(track, media, at, dur)| Step::InsertAt { track, media, at, dur }),
+        2 => (any::<usize>(), any::<bool>()).prop_map(|(clip, links)| Step::Reverse { clip, links }),
+        2 => (any::<usize>(), 0..100u8, 1..10u8).prop_map(|(clip, frac, hold)| Step::Freeze { clip, frac, hold }),
         4 => (0..4usize, 0..4usize, 0..60u8, 0..30u8, 1..25u8, any::<bool>())
             .prop_map(|(track, media, start, source_in, dur, append)| Step::Insert { track, media, start, source_in, dur, append }),
         2 => (any::<usize>(), 1..100u8).prop_map(|(clip, frac)| Step::Split { clip, frac }),
@@ -443,6 +455,56 @@ fn marker_at(p: &Project, n: usize) -> Option<app_model::MarkerId> {
 }
 
 /// Turns a step into an op for the current state (`None` for undo/redo or when there is nothing to address).
+/// What the editor sends for "Freeze frame" (`freezeOps` in `editing.ts`): split the clip and its linked partners at `at` (whole units,
+/// so the cut is exact), then insert a speed-0 clip of `hold` units at `at`, moving later clips and their linked sound along.
+fn freeze_ops(p: &Project, ids: &mut SeqIds, c: &Clip, frac: u8, hold: u8) -> Option<Op> {
+    let tracks = &p.sequences[0].tracks;
+    let ti = tracks
+        .iter()
+        .position(|t| t.clips.iter().any(|o| o.id == c.id))?;
+    let units = c.duration.ticks() / U;
+    let at_u = c.start.ticks() / U + units * i64::from(frac) / 100;
+    let at = t(at_u);
+    let delta = at.ticks() - c.start.ticks();
+    let mut ops = Vec::new();
+    if delta > 0 {
+        let new_link = c.link.map(|_| LinkId::new(ids));
+        for o in tracks.iter().filter(|t| !t.locked).flat_map(|t| &t.clips) {
+            if o.id == c.id
+                || (c.link.is_some() && o.link == c.link && o.start < at && o.end()? > at)
+            {
+                ops.push(Op::Split {
+                    clip: o.id,
+                    at,
+                    new_id: ClipId::new(ids),
+                    new_link,
+                });
+            }
+        }
+    }
+    let held = Clip {
+        id: ClipId::new(ids),
+        start: at,
+        source_in: c.source_at(delta)?,
+        duration: t(i64::from(hold)),
+        speed: Rational { num: 0, den: 1 },
+        reverse: false,
+        link: None,
+        group: None,
+        transform: Box::default(),
+        audio: Default::default(),
+        ..c.clone()
+    };
+    ops.push(Op::InsertEdit {
+        at,
+        clips: vec![Placed {
+            track: tracks[ti].id,
+            clip: held,
+        }],
+    });
+    Some(Op::Batch { ops })
+}
+
 fn resolve(s: &Step, p: &Project, ids: &mut SeqIds) -> Option<Op> {
     let tracks = &p.sequences[0].tracks;
     let pick = |i: usize| {
@@ -522,6 +584,15 @@ fn resolve(s: &Step, p: &Project, ids: &mut SeqIds) -> Option<Op> {
         } => Op::OverwriteEdit {
             clips: vec![placed(ids, track, media, i64::from(start), dur)?],
         },
+        Step::Reverse { clip, links } => {
+            let c = pick(clip)?;
+            Op::SetClipReverse {
+                clip: c.id,
+                reverse: !c.reverse,
+                links,
+            }
+        }
+        Step::Freeze { clip, frac, hold } => freeze_ops(p, ids, &pick(clip)?, frac, hold)?,
         Step::InsertAt {
             track,
             media,
@@ -1935,7 +2006,7 @@ fn generator_applies_a_healthy_share_of_ops() {
     let mut runner = TestRunner::deterministic();
     let strat = prop::collection::vec(step(), 40);
     let (mut ok, mut tried, mut kinds) = (0, 0, std::collections::HashSet::new());
-    for _ in 0..200 {
+    for _ in 0..400 {
         let steps = strat.new_tree(&mut runner).unwrap().current();
         let (mut p, mut ids) = base();
         for s in &steps {
@@ -1954,7 +2025,7 @@ fn generator_applies_a_healthy_share_of_ops() {
     assert!(ok * 4 >= tried, "only {ok}/{tried} ops applied");
     assert_eq!(
         kinds.len(),
-        48,
+        49,
         "every op kind must succeed sometimes: {kinds:?}"
     );
 }
@@ -1970,7 +2041,7 @@ fn wire_format_matches_the_checked_in_contract() {
     let fixture: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let ops = fixture["ops"].as_array().unwrap();
-    assert_eq!(ops.len(), 48, "one example per Op variant");
+    assert_eq!(ops.len(), 49, "one example per Op variant");
     for raw in ops {
         let op: Op = serde_json::from_value(raw.clone()).unwrap_or_else(|e| panic!("{raw}: {e}"));
         assert_eq!(
@@ -2281,6 +2352,7 @@ fn import_ops_add_media_and_set_the_sequence_format_and_undo() {
             speed: Rational::new(1, 1).unwrap(),
             link: None,
             group: None,
+            reverse: false,
             transform: Default::default(),
             audio: Default::default(),
         };
@@ -6095,3 +6167,5 @@ fn insert_moves_later_pictures_with_their_sound_and_leaves_unlinked_music() {
         Err(OpError::OutOfRange)
     );
 }
+
+mod speed;

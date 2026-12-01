@@ -11,7 +11,7 @@ use std::collections::HashSet;
 use std::fmt;
 
 /// Version of the document schema. Bump (and add a migration + fixture, M1-005) on any incompatible change.
-pub const SCHEMA_VERSION: u32 = 6;
+pub const SCHEMA_VERSION: u32 = 7;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Project {
@@ -226,9 +226,15 @@ pub struct Clip {
     pub source_in: Time,
     /// Length on the timeline (source length is `duration * speed`).
     pub duration: Time,
-    /// Playback speed, positive. 1/1 in M1.
+    /// Playback speed: positive (1/1 by default), or 0/1 for a freeze frame that holds the picture at `source_in` for the whole clip
+    /// (`docs/features/speed.md`, schema 7). A frozen clip has no sound and reads no source range.
     #[serde(default = "unit_speed")]
     pub speed: Rational,
+    /// Plays the source window backwards (schema 7, `docs/features/speed.md`). A reversed clip stores its window mirrored: it reads source
+    /// `[-(source_in + duration * speed), -source_in)`, so `source_in` is negative and every trim, split, roll and slip keeps the same linear
+    /// rule as a forward clip. Its sound is silent. Not written when false.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub reverse: bool,
     /// Clips sharing a link edit as one (TL-05, `docs/features/timeline-ops.md`): the picture and the sound of one import. `None` = alone.
     /// Only the editing layer acts on it; evaluation and export ignore it. Absent in files made before linking existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -259,6 +265,47 @@ impl Clip {
     /// First tick after the clip on the timeline (`None` on overflow).
     pub fn end(&self) -> Option<Time> {
         self.start.checked_add(self.duration)
+    }
+
+    /// A freeze frame: speed 0, the picture at `source_in` held for the whole clip.
+    pub fn is_freeze(&self) -> bool {
+        self.speed.num == 0
+    }
+
+    /// Source ticks the clip reads (`duration * speed`, floored; 0 for a freeze frame). `None` on overflow.
+    pub fn source_len(&self) -> Option<Time> {
+        let n = i128::from(self.duration.ticks()) * i128::from(self.speed.num);
+        i64::try_from(n / i128::from(self.speed.den.max(1)))
+            .ok()
+            .map(Time::from_ticks)
+    }
+
+    /// The real source range `[lo, hi)` the clip reads, whatever its direction (`lo == hi == source_in` for a freeze frame).
+    pub fn source_window(&self) -> Option<(Time, Time)> {
+        let len = self.source_len()?;
+        let a = self.source_in.checked_add(len)?;
+        if self.reverse {
+            Some((
+                Time::from_ticks(a.ticks().checked_neg()?),
+                Time::from_ticks(self.source_in.ticks().checked_neg()?),
+            ))
+        } else {
+            Some((self.source_in, a))
+        }
+    }
+
+    /// Source time shown `delta` timeline ticks into the clip: `source_in + floor(delta * speed)` forward, the mirror
+    /// `-(source_in + floor(delta * speed)) - 1` reversed (so the first tick shows the last source tick of the window), `source_in` frozen.
+    /// Exact integer maths; `None` on overflow.
+    pub fn source_at(&self, delta: i64) -> Option<Time> {
+        let n = i128::from(delta) * i128::from(self.speed.num);
+        let off = i64::try_from(n.div_euclid(i128::from(self.speed.den.max(1)))).ok()?;
+        let fwd = self.source_in.ticks().checked_add(off)?;
+        Some(Time::from_ticks(if self.reverse {
+            fwd.checked_neg()?.checked_sub(1)?
+        } else {
+            fwd
+        }))
     }
 }
 
@@ -480,11 +527,18 @@ impl Project {
         if c.duration <= Time::ZERO {
             return bad("duration must be positive");
         }
-        if c.source_in < Time::ZERO || c.start < Time::ZERO {
-            return bad("start and source_in must not be negative");
+        if c.start < Time::ZERO {
+            return bad("start must not be negative");
         }
-        if c.speed.num <= 0 {
-            return bad("speed must be positive");
+        if c.speed.num < 0 || c.speed.den <= 0 {
+            return bad("speed must be positive, or 0 for a freeze frame");
+        }
+        if c.is_freeze() && c.reverse {
+            return bad("a freeze frame cannot be reversed");
+        }
+        match c.source_window() {
+            Some((lo, _)) if lo >= Time::ZERO => {}
+            _ => return bad("the source window must not start before the media"),
         }
         if c.transform.validate().is_err() {
             return bad("transform has a value that is not finite or out of range");
@@ -544,6 +598,7 @@ mod tests {
             speed: unit_speed(),
             link: None,
             group: None,
+            reverse: false,
             transform: Default::default(),
             audio: Default::default(),
         };
@@ -569,7 +624,7 @@ mod tests {
         let json = serde_json::to_string(&p).unwrap();
         let back: Project = serde_json::from_str(&json).unwrap();
         assert_eq!(back, p);
-        assert!(json.contains("\"schema_version\":6"));
+        assert!(json.contains("\"schema_version\":7"));
     }
 
     #[test]
@@ -632,8 +687,8 @@ mod tests {
             p.validate().unwrap_err()
         };
         assert!(matches!(
-            edit(&|p| p.schema_version = 7),
-            ModelError::UnsupportedVersion(7)
+            edit(&|p| p.schema_version = 8),
+            ModelError::UnsupportedVersion(8)
         ));
         assert!(matches!(
             edit(&|p| p.media.clear()),
@@ -648,7 +703,7 @@ mod tests {
             ModelError::BadClip { .. }
         ));
         assert!(matches!(
-            edit(&|p| p.sequences[0].tracks[0].clips[0].speed = Rational { num: 0, den: 1 }),
+            edit(&|p| p.sequences[0].tracks[0].clips[0].speed = Rational { num: -1, den: 1 }),
             ModelError::BadClip { .. }
         ));
         assert!(matches!(

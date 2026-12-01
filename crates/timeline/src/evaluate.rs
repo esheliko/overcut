@@ -33,6 +33,16 @@ pub struct VideoLayer {
     pub props: TransformValues,
     /// 0..=1 (the clip's opacity at this frame).
     pub opacity: f32,
+    /// The clip plays backwards / holds one picture (T2-04): a hint for the decode scheduler (read backwards in chunks, hold one frame).
+    /// `source_time` is already the right picture. Not written when false.
+    #[serde(skip_serializing_if = "is_false")]
+    pub reverse: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub freeze: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 /// A run of one clip inside the audio window.
@@ -185,9 +195,7 @@ pub fn evaluate_into(seq: &Sequence, t: Time, audio_samples: u32, out: &mut Fram
                 if vt.ticks() >= end_ticks(c) {
                     continue;
                 }
-                if let Some(source_time) =
-                    source_at(c.source_in, vt.ticks() - c.start.ticks(), c.speed)
-                {
+                if let Some(source_time) = c.source_at(vt.ticks() - c.start.ticks()) {
                     let props = c
                         .transform
                         .at(Time::from_ticks(vt.ticks() - c.start.ticks()));
@@ -199,6 +207,8 @@ pub fn evaluate_into(seq: &Sequence, t: Time, audio_samples: u32, out: &mut Fram
                         transform,
                         props,
                         opacity: props.opacity,
+                        reverse: c.reverse,
+                        freeze: c.is_freeze(),
                     });
                 }
             }
@@ -217,7 +227,8 @@ pub fn evaluate_into(seq: &Sequence, t: Time, audio_samples: u32, out: &mut Fram
                     if a >= b {
                         continue;
                     }
-                    if c.audio.volume <= 0.0 {
+                    // Muted, reversed and frozen clips are silent (`docs/features/speed.md`).
+                    if c.audio.volume <= 0.0 || c.reverse || c.is_freeze() {
                         continue;
                     }
                     let at = Time::from_sample_index(a, rate).unwrap_or(c.start);
@@ -279,6 +290,7 @@ mod tests {
             speed,
             link: None,
             group: None,
+            reverse: false,
             transform: Default::default(),
             audio: Default::default(),
         }

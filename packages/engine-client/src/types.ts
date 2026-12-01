@@ -357,7 +357,10 @@ export type Op =
   | { op: "overwrite_edit"; clips: Placed[] }
   /** Insert (T2-03): every clip starts at `at`; later clips on their tracks move later by the longest one, taking linked partners along
    *  (a clip running over `at` there must be split first, in the same batch). */
-  | { op: "insert_edit"; at: Time; clips: Placed[] };
+  | { op: "insert_edit"; at: Time; clips: Placed[] }
+  /** Reverse (T2-04): the clip plays backwards (`reverse: true`) or forwards again, keeping its place, length and source range (the stored
+   *  window is mirrored: `source_in` becomes negative). `links`: linked partners flip too; a reversed clip is silent. A freeze frame is refused. */
+  | { op: "set_clip_reverse"; clip: ClipId; reverse: boolean; links?: boolean };
 
 /** A clip to put on a track (`overwrite_edit`, `insert_edit`). */
 export interface Placed { track: TrackId; clip: Clip }
@@ -445,6 +448,9 @@ export interface VideoLayer {
   props: TransformValues;
   /** 0..=1, the clip's opacity at this frame. */
   opacity: number;
+  /** T2-04: the clip plays backwards / is a freeze frame (decode hints; `source_time` is already the picture to show). Absent = false. */
+  reverse?: boolean;
+  freeze?: boolean;
 }
 
 export interface TransformValues {
