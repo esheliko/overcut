@@ -28,7 +28,7 @@ test("projects list: two projects, switch, rename, duplicate, delete, and it is 
 
   // Project 1: give it a 9:16 canvas so the two projects are visibly different.
   await page.getByTestId("canvas-open").click();
-  await page.getByTestId("canvas-shape").selectOption("9:16");
+  await page.getByTestId("canvas-shape-9:16").click();
   await page.getByTestId("canvas-apply").click();
   await expect(page.getByTestId("canvas-open")).toHaveAccessibleName(/^Canvas: 9:16/);
   await page.getByLabel("Project name").fill("Alpha");

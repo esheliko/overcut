@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { COMMAND_EVENT } from "../commands/palette";
 import type { Command } from "../commands/registry";
 import { useI18n } from "../i18n";
@@ -30,6 +30,8 @@ const send = (c: Command) => window.dispatchEvent(new CustomEvent(COMMAND_EVENT,
  *  with a clip selected it switches to that clip's tools and the first one steps back out (clears the selection). */
 export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onEdit, onCanvas, canOverlay }: Props) {
   const { t } = useI18n();
+  const nav = useRef<HTMLElement>(null);
+  useStripHeight(nav);
   const store = useStore();
   const project = useProjectStore((s) => s.project);
   const selection = useProjectStore((s) => s.selection);
@@ -68,7 +70,7 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onE
     extend: () => send({ c: "extend" }),
   };
   return (
-    <nav className="tools tool-strip" aria-label={t("tools.nav")} data-mode={selection.size > 0 ? "clip" : "global"} data-testid="tool-strip">
+    <nav ref={nav} className="tools tool-strip" aria-label={t("tools.nav")} data-mode={selection.size > 0 ? "clip" : "global"} data-testid="tool-strip">
       {tools.map((x) => (
         <button key={x.id} className={x.iconOnly ? "tool tool-back" : "tool"} data-testid={`strip-${x.id}`}
           aria-pressed={x.id === "media" ? mediaOpen : x.id === "edit" ? editOpen && editTab === "video" : x.id === "speed" ? editOpen && editTab === "speed" : x.id === "crop" ? editOpen && editTab === "crop" : undefined}
@@ -79,4 +81,26 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onE
       ))}
     </nav>
   );
+}
+
+/**
+ * I-01: the phone rules that sit above the tool strip (Media sheet, its scrim, the room left above a sheet, notes) read `--strip-h`. It is the
+ * strip's real height, measured here, not an assumed 68 px (it is 71.4 px at 390 px wide). Only a strip lying along the bottom sets it; the
+ * desktop column and landscape rail leave the token default.
+ */
+function useStripHeight(ref: { current: HTMLElement | null }) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const root = document.documentElement;
+    const set = () => {
+      const r = el.getBoundingClientRect();
+      if (r.width > r.height && r.height > 0) root.style.setProperty("--strip-h", `${Math.ceil(r.height * 10) / 10}px`);
+      else root.style.removeProperty("--strip-h");
+    };
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => { ro.disconnect(); root.style.removeProperty("--strip-h"); };
+  }, [ref]);
 }
