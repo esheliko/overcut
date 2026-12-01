@@ -13,7 +13,8 @@ export interface VideoPort<F extends { close(): void }> {
   ready(): Promise<void>;
   flush(): Promise<void>;
   /** Segmented exports (ADR 0018): frames `[0, framesDone)` are all encoded; flush them to storage and start the next segment with a fresh encoder. */
-  segmentEnd?(framesDone: number): Promise<void>;
+  /** `paused`: the segment ends early because the job was asked to pause (its end is then a valid resume point, ADR 0018). */
+  segmentEnd?(framesDone: number, paused?: boolean): Promise<void>;
 }
 
 export interface AudioPort {
@@ -48,10 +49,15 @@ export interface ExportEnv<F extends { close(): void }> {
   segments?: { from: number; size: number };
   /** Called after every frame: resolves at once, or after a short gap while the person is using the app (R-04). */
   pace?(): Promise<void>;
-  /** Segmented exports: true once the job was asked to pause; the loop then stops right after the next segment end (`ExportError("paused")`). */
+  /** Segmented exports: true once the job was asked to pause; the loop then ends the segment at the frame it just encoded and stops (`ExportError("paused")`). */
   pauseRequested?(): boolean;
   /** Optional finer split of `render` (decode vs composite) in ms since the start, for the stats. */
   timing?(): Record<string, number>;
+  /**
+   * The picture while exporting (T2-06): called with a rendered frame (still open) at most once per `PICTURE_EVERY_MS`, before it is encoded.
+   * Must be cheap (a small resized copy); its time is reported as `timingMs.picture`. A failure is ignored.
+   */
+  snapshot?(frame: F): Promise<void>;
 }
 
 export interface PipelineResult {
@@ -66,6 +72,8 @@ export interface PipelineResult {
 }
 
 const PROGRESS_EVERY_MS = 200;
+/** How often the export shows the frame it is on (T2-06). */
+export const PICTURE_EVERY_MS = 1000;
 const RATE_WINDOW_MS = 3000;
 
 /**
@@ -108,6 +116,7 @@ export async function runExport<F extends { close(): void }>(env: ExportEnv<F>, 
     return t;
   };
 
+  let lastPicture = -Infinity;
   const hasAudio = plan.totalSamples > 0;
   const audioStart = Number((BigInt(plan.startFrame) * BigInt(plan.sampleRate) * BigInt(plan.fpsDen) * 2n + BigInt(plan.fpsNum)) / (BigInt(plan.fpsNum) * 2n));
   const scratch = new Float32Array(AUDIO_BLOCK * 2);
@@ -132,8 +141,15 @@ export async function runExport<F extends { close(): void }>(env: ExportEnv<F>, 
       t = lap("evaluate", t);
       const frame = await env.render(desc, i);
       t = lap("render", t);
+      if (env.snapshot && t - lastPicture >= PICTURE_EVERY_MS) {
+        lastPicture = t;
+        try {
+          await env.snapshot(frame);
+        } catch { /* only a preview: the export goes on */ }
+        t = lap("picture", t);
+      }
       try {
-        env.video.encode(frame, i % plan.keyframeEvery === 0 || (seg !== undefined && i % seg.size === 0));
+        env.video.encode(frame, i % plan.keyframeEvery === 0 || (seg !== undefined && (i % seg.size === 0 || i === from)));
       } finally {
         frame.close();
       }
@@ -141,9 +157,12 @@ export async function runExport<F extends { close(): void }>(env: ExportEnv<F>, 
       if (seg) {
         await env.video.ready();
         lap("wait", t);
-        if (i + 1 === plan.totalFrames || (i + 1) % seg.size === 0) {
-          await env.video.segmentEnd?.(i + 1);
-          if (i + 1 < plan.totalFrames && env.pauseRequested?.()) {
+        // A pause ends the segment right here (W3-2: within about a frame, not at the next 4 s boundary); the resumed job starts a fresh
+        // segment with a keyframe at this frame and goes back to the regular boundaries after it.
+        const pausing = i + 1 < plan.totalFrames && !!env.pauseRequested?.();
+        if (pausing || i + 1 === plan.totalFrames || (i + 1) % seg.size === 0) {
+          await env.video.segmentEnd?.(i + 1, pausing);
+          if (pausing) {
             emit(i + 1, "encoding", true);
             throw new ExportError("paused", "The export was paused.");
           }
