@@ -50,7 +50,7 @@ test("Add as overlay asks which media (a picker), never picks one silently", asy
   await expect.poll(() => clips(page)).toBeGreaterThan(before);
 });
 
-test("a file that cannot be read gets a two-line card with Details, and the format chips list only what imports", async ({ page }, info) => {
+test("a file that cannot be read gets a card with its whole reason and Details, and the format chips list only what imports", async ({ page }, info) => {
   const phone = info.project.name === "phone";
   await boot(page);
   await expect(page.locator(".drop-formats")).toContainText("MP3"); // r15 C: MP3 and WAV import now, so their chips are back (the chips come from IMPORT_FORMATS, unit-checked against the importer)
@@ -70,7 +70,8 @@ test("a file that cannot be read gets a two-line card with Details, and the form
   const card = page.getByTestId("bin-error");
   await expect(card).toBeVisible({ timeout: 20_000 });
   await expect(card.locator(".bin-error-text")).toContainText(/Can't (read|import) fake\.mp4/);
-  expect(await lineCount(card.locator(".bin-error-text"))).toBeLessThanOrEqual(2);
+  // M2.1 R-06 (lead decision): the card shows the whole refusal (what the file is and what to do), no longer clamped to two lines; never clipped.
+  expect(await card.locator(".bin-error-text").evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
   await card.locator("summary").click();
   await expect(card.locator("details")).toHaveAttribute("open", "");
 });
