@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { copyKeys, pasteKeyOps } from "../../apps/web/src/keyframes/clipboard";
 
 /**
  * M2-030: what the export writes is what the preview shows. A two-track project (V1 at 2x speed, V2 a smaller overlay of the same clip whose position is
@@ -20,8 +21,15 @@ const TICKS = 705_600_000;
 /** Case "speed": V1 at 2x + keyframed overlay, 15 frames; frames tested: the overlay at 2/15, 7/15, 12/15 of its way across.
  *  Case "reverse" (T2-04): V1 and its sound reversed, a 5-frame freeze inserted at frame 10, 35 frames; tested: reversed (4), inside the hold (12),
  *  reversed after the hold (28); a forward overlay of the same file slides across over the first 30 frames. */
-const CASES = { speed: { frames: [2, 7, 12], total: 15 }, reverse: { frames: [2, 12, 28], total: 35 } } as const;
-type Kind = keyof typeof CASES;
+/*  Case "paste" (M2-048 rest): on V2, clip A (frames 0-14) has keyed position and clip B (frames 15-29, the same media from its start) got A's keys through
+ *  the graph's copy / paste (`keyframes/clipboard.ts`); V1 is hidden. Frames 3 and 18 (and 10 and 25) are "twins": the same picture at the same place, so
+ *  the export at the twin must match the preview too, while every other pair must differ. */
+const CASES: Record<string, { frames: readonly number[]; total: number; twins?: readonly (readonly [number, number])[]; blur?: false }> = {
+  speed: { frames: [2, 7, 12], total: 15 },
+  reverse: { frames: [2, 12, 28], total: 35 },
+  paste: { frames: [3, 10, 18, 25], total: 30, twins: [[0, 2], [1, 3]], blur: false },
+};
+type Kind = "speed" | "reverse" | "paste";
 const DUMP = process.env.PARITY_DUMP;
 
 type Px = { width: number; height: number; data: number[] };
@@ -53,9 +61,34 @@ test("export parity: a reversed clip and a freeze frame export the pictures the 
   await parity(page, "reverse");
 });
 
+test("export parity: keys pasted from clip A onto clip B animate B exactly like A, in the preview and in the export (M2-048 copy / paste)", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "export does not depend on the viewport");
+  test.setTimeout(180_000);
+  await parity(page, "paste");
+});
+
+const hexId = (n: number): string => n.toString(16).padStart(32, "0");
+
+/** The paste case's keys: A's position keys, copied and pasted onto B at its first frame with the graph's own helpers. */
+function pastedOps(a: string, b: string, f: number): { a: unknown; b: unknown[] } {
+  const ease = { kind: "bezier" as const, x1: 0.42, y1: 0, x2: 0.58, y2: 1 };
+  const lin = { kind: "linear" as const };
+  const tr = {
+    scale_x: { value: 0.4 },
+    scale_y: { value: 0.4 },
+    position_x: { value: 0, keys: [{ t: 0, v: -0.3, easing: ease }, { t: 7 * f, v: 0.1, easing: lin }, { t: 14 * f, v: 0.3, easing: lin }] },
+    position_y: { value: 0, keys: [{ t: 0, v: 0.35, easing: lin }, { t: 14 * f, v: -0.2, easing: lin }] },
+  };
+  const ops = (["position_x", "position_y"] as const).map((field) => pasteKeyOps(b, field, copyKeys(tr, field)!, 0, 15 * f)!);
+  return { a: { op: "set_clip_transform", clip: a, transform: tr }, b: [{ op: "set_clip_transform", clip: b, transform: { scale_x: { value: 0.4 }, scale_y: { value: 0.4 } } }, ...ops] };
+}
+
 async function parity(page: Page, kind: Kind): Promise<void> {
-  const FRAMES = CASES[kind].frames as readonly number[];
-  const TOTAL = CASES[kind].total;
+  const FRAMES = CASES[kind]!.frames;
+  const TOTAL = CASES[kind]!.total;
+  const TWINS = CASES[kind]!.twins ?? [];
+  const twin = (i: number, j: number) => TWINS.some(([x, y]) => (x === i && y === j) || (x === j && y === i));
+  const pasted = kind === "paste" ? pastedOps(hexId(0x7002), hexId(0x7003), TICKS / 30) : null;
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/?e2e=bare"); // the test hooks, without the seeded offline media item of `?e2e`
@@ -67,7 +100,7 @@ async function parity(page: Page, kind: Kind): Promise<void> {
   await expect.poll(() => page.evaluate(async () => (await (window as unknown as { __overcutPreview: { media(): Promise<unknown[]> } }).__overcutPreview.media()).length), { timeout: 20_000 }).toBeGreaterThan(0);
 
   // 1. The project, through the store the panels use (so the preview follows), as one batch of the ops the UI sends.
-  await page.evaluate(async ({ TICKS, kind }) => {
+  await page.evaluate(async ({ TICKS, kind, pasted }) => {
     const { session } = (window as unknown as { __overcut: { session: { editing: { project(): Promise<unknown> } } } }).__overcut;
     const store = (window as unknown as { __overcutStore: { apply(o: unknown[]): Promise<unknown> } }).__overcutStore;
     const id = (n: number) => n.toString(16).padStart(32, "0");
@@ -81,6 +114,20 @@ async function parity(page: Page, kind: Kind): Promise<void> {
       { op: "set_canvas", sequence: seq.id, frame_rate: { num: 30, den: 1 }, resolution: { width: 360, height: 640 }, size_fixed: true, rate_fixed: false },
       { op: "set_background", sequence: seq.id, background: { mode: "blur", colour: [0, 0, 0], blur: 50 } },
     ];
+    if (kind === "paste" && pasted) {
+      // V1 hidden (opacity 0); V2: clip A then clip B, both the media from its first frame; A keyed, B given A's keys by the paste batches.
+      const half = TICKS / 2;
+      await store.apply([
+        canvas[0]!,
+        { op: "set_clip_transform", clip: v1.clips[0]!.id, transform: { opacity: { value: 0 } } },
+        { op: "add_track", sequence: seq.id, index: 1, track: { id: id(0x7001), kind: "video", name: "V2", muted: false, locked: false, clips: [] } },
+        { op: "insert_clip", track: id(0x7001), clip: { id: id(0x7002), media, start: 0, source_in: 0, duration: half } },
+        { op: "insert_clip", track: id(0x7001), clip: { id: id(0x7003), media, start: half, source_in: 0, duration: half } },
+        pasted.a,
+      ]);
+      await store.apply(pasted.b); // what the graph's Paste sends (one batch per property here)
+      return;
+    }
     if (kind === "reverse") {
       // What the Speed tab sends: "Play backwards" (one linked op), then "Freeze frame" at frame 10 for 5 frames (split picture and sound, insert the hold).
       type C = { id: string; start: number; duration: number; source_in: number; speed?: { num: number; den: number } };
@@ -122,7 +169,7 @@ async function parity(page: Page, kind: Kind): Promise<void> {
         transform: { scale_x: { value: 0.4 }, scale_y: { value: 0.4 }, position_x: { value: 0, keys: line(-0.25, 0.25) }, position_y: { value: 0.3, keys: line(0.1, 0.35) }, opacity: { value: 0.7 } },
       },
     ]);
-  }, { TICKS, kind });
+  }, { TICKS, kind, pasted });
   await expect.poll(async () => { const b = (await page.locator(".canvas").boundingBox())!; return b.height > b.width; }).toBe(true); // the canvas took its new shape
   // ... and its backing store has followed the (animated, debounced) layout: the same size twice in a row, 9:16
   let last = "";
@@ -244,9 +291,18 @@ async function parity(page: Page, kind: Kind): Promise<void> {
   // Same picture: the export at each timestamp is the preview at that timestamp ...
   for (const [i, d] of r.same.entries()) expect(d, `frame ${FRAMES[i]}: mean difference preview vs export`).toBeLessThan(4);
   // ... and clearly not the preview at another one (the overlay moved, the picture changed), so the check can tell frames apart.
-  for (const [i, row] of r.other.entries()) for (const [j, d] of row.entries()) if (i !== j) expect(d, `preview ${FRAMES[i]} vs export ${FRAMES[j]}`).toBeGreaterThan(2 * r.same[i]! + 2);
+  // Twins (case "paste": B at the frame where it shows what A showed) are the same picture, in the export as in the preview.
+  for (const [i, row] of r.other.entries()) {
+    for (const [j, d] of row.entries()) {
+      if (i === j) continue;
+      if (twin(i, j)) expect(d, `twin: preview ${FRAMES[i]} vs export ${FRAMES[j]}`).toBeLessThan(4);
+      else expect(d, `preview ${FRAMES[i]} vs export ${FRAMES[j]}`).toBeGreaterThan(2 * r.same[i]! + 2);
+    }
+  }
   // The blurred background is in the file, not just on screen.
-  expect(r.topBand).toBeGreaterThan(20);
-  expect(r.previewTopBand).toBeGreaterThan(20);
+  if (CASES[kind]!.blur !== false) {
+    expect(r.topBand).toBeGreaterThan(20);
+    expect(r.previewTopBand).toBeGreaterThan(20);
+  }
   expect(errors).toEqual([]);
 }

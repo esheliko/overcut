@@ -28,11 +28,20 @@ export interface Plan { ops: Op[]; say: Say }
 const stamp = (scene: Scene, ticks: number): string => timecode(Math.round(ticks / scene.frameTicks));
 const none = (key: string): Plan => ({ ops: [], say: { key } });
 
-/** A marker at the playhead; none when one is already there. `id` is a fresh 32-hex id. */
-export function addMarkerPlan(scene: Scene, tick: number, id: string): Plan {
+/** W5-5: the name of a new marker, "<word> N" with N one more than the highest number already used that way ("Marker 1", "Marker 2"...); a
+ *  renamed or deleted marker does not make a number come back while a higher one exists. */
+export function nextMarkerName(scene: Scene, word: string): string {
+  const pat = new RegExp(`^${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} (\\d+)$`);
+  let n = 0;
+  for (const m of scene.markers) { const k = pat.exec(m.name); if (k) n = Math.max(n, Number(k[1])); }
+  return `${word} ${n + 1}`;
+}
+
+/** A marker at the playhead; none when one is already there. `id` is a fresh 32-hex id; `name` (W5-5) its numbered name. */
+export function addMarkerPlan(scene: Scene, tick: number, id: string, name?: string): Plan {
   const at = frameTick(scene, tick);
   if (markerAtTick(scene, at) >= 0) return none("timeline.say.marker.exists");
-  return { ops: [addMarkerOp(scene.sequenceId, newMarker(id, at))], say: { key: "timeline.say.marker.added", values: { time: stamp(scene, at) } } };
+  return { ops: [addMarkerOp(scene.sequenceId, newMarker(id, at, name ? { name } : {}))], say: { key: "timeline.say.marker.added", values: { time: stamp(scene, at) } } };
 }
 
 export const moveMarkerPlan = (scene: Scene, id: string, tick: number): Plan => ({ ops: [moveMarkerOp(id, frameTick(scene, tick))], say: { key: "timeline.say.marker.moved" } });

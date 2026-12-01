@@ -105,12 +105,18 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "timeline.say.replaced", "timeline.say.inserted", "timeline.say.overwritten", "timeline.say.extended", "timeline.label.replaced", "timeline.label.inserted", "timeline.label.overwritten", "timeline.label.extended",
     "cmd.edit.insert", "cmd.edit.overwrite", "cmd.edit.extend", "cmd.clip.replace",
     "crash.save", "crash.includeNames", "crash.keep", "crash.privacy.", "crash.kept.", "crash.session",
-    "freeze.", "reverse.", "loop.", "speed.cannot", "speed.noRoomOther", "speed.beyond"];
+    "freeze.", "reverse.", "loop.", "speed.cannot", "speed.noRoomOther", "speed.beyond",
+    // M2.1 W5: plain words for every engine edit error (W5-2), Select several (W5-3).
+    "timeline.err.", "timeline.multi.",
+    // M2-048 rest: the keyframe graph.
+    "inspector.graph"];
   // Copy deliberately reworded after the split (M2.1 R-03): compared with its pre-split text, so any other change still fails.
   const REWORDED_AFTER_SPLIT: Record<string, string> = { "export.preset.x": "X", "export.awake": "Editing is paused until it finishes. Keep this screen open.",
     // T3-04: local-only crash reports (copy and save) replaced the diagnostics-report wording.
     "crash.copy": "Copy diagnostics report", "crash.report": "Diagnostics report",
-    "crash.privacy": "The report stays on this device unless you paste it somewhere. It describes the error and your device, never your project or files." };
+    "crash.privacy": "The report stays on this device unless you paste it somewhere. It describes the error and your device, never your project or files.",
+    // W5-2: the reason is a plain sentence now, so the prefix is short.
+    "timeline.notPossible": "That edit was not possible: {message}" };
   const old = Object.entries(merged).filter(([k]) => !ADDED_AFTER_SPLIT.some((p) => k.startsWith(p))).map(([k, v]) => [k, REWORDED_AFTER_SPLIT[k] ?? v] as [string, string]);
   assert.equal(old.length, 1052);
   const digest = createHash("sha256").update(JSON.stringify(old.sort(([a], [b]) => (a < b ? -1 : 1)))).digest("hex");

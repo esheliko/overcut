@@ -27,6 +27,7 @@ import { trimEdgeFrame, trimPreview } from "./trimPreview";
 import { gapAt, gapSelection, liveGap } from "./gaps";
 import { mainTrack } from "./ripple";
 import { magneticStore } from "./magneticStore";
+import { multiSelectStore } from "./multiSelectStore";
 import { timecode } from "../timecode";
 
 export type CanvasHandle = { view: View; invalidate: () => void; draw: () => void; stats: DrawStats; el: HTMLCanvasElement; /** Called after a frame whose zoom, scroll or width changed (the overview bar follows it). */ onView?: () => void;
@@ -92,6 +93,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   const palette = useRef<Palette>(DARK);
   const stats = useRef<DrawStats>({ clipsDrawn: 0, tracksDrawn: 0 });
   const raf = useRef(0);
+  const appliedSel = useRef<ReadonlySet<string> | null>(null);
   const live = useRef({ scene, fps, endFrame, playing, onFrame, selected, onSelect, onEdit, onCommand, onAnnounce, onNotice, onTrackMenu, onMarkerMenu, onClipMenu, tool, onLane });
   live.current = { scene, fps, endFrame, playing, onFrame, selected, onSelect, onEdit, onCommand, onAnnounce, onNotice, onTrackMenu, onMarkerMenu, onClipMenu, tool, onLane };
   /** The playhead in whole frames, kept current by the subscription below (no React render per tick). */
@@ -106,10 +108,11 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   const headSig = useRef({ h: 0, dpr: 0, pal: null as Palette | null, tx: NaN, vis: true, left: -1, bubble: false, bw: 0, bh: 0 });
   const bubble = useRef<Bubble | null>(null);
   const phRaf = useRef(0);
+  const layer = useRef({ valid: false, canvas: null as HTMLCanvasElement | null, s0: 0, w: 0, scene: null as unknown, pps: 0, vw: 0, h: 0, sy: 0, dpr: 0, pal: null as Palette | null, sel: 0, media: 0, ui: null as unknown }); // W5-7 playback layer
+  const drawCount = useRef({ full: 0, layer: 0, blit: 0, fullMs: 0, blitMs: 0 });
   const ui = useRef<Overlay>(newOverlay());
   const flags = useRef<Uint8Array>(new Uint8Array(0));
   const gest = useRef<Gesture>(IDLE);
-  const appliedSel = useRef<ReadonlySet<string> | null>(null);
   const resetPreview = () => {
     const o = ui.current;
     o.ghosts = null; o.trimClip = -1; o.trimRight = -1; o.marquee = null; o.guideSec = null; o.press.clip = -1;
@@ -158,8 +161,8 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   const panPend = useRef({ dx: 0, dy: 0 });
   const flushPan = useCallback(() => { const q = panPend.current; if (q.dx !== 0 || q.dy !== 0) { view.current.scrollX += q.dx; view.current.scrollY += q.dy; q.dx = 0; q.dy = 0; } }, []);
   /** The selected gap (T2-06): a band on the main track over the black stretch, outlined in the accent, drawn over the hatching. */
-  const paintGap = (ctx: CanvasRenderingContext2D) => {
-    const l = live.current, v = view.current, c = canvas.current!;
+  const paintGap = (ctx: CanvasRenderingContext2D, v: View = view.current) => {
+    const l = live.current, c = canvas.current!;
     const g = liveGap(l.scene, gapSelection.get()), main = mainTrack(l.scene);
     const sig = g && main >= 0 ? `${g.start.toFixed(3)}-${g.end.toFixed(3)}` : "";
     if (c.dataset.gap !== sig) c.dataset.gap = sig; // test hook: the selected gap in seconds
@@ -189,6 +192,50 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     if (f !== fr.current) { fr.current = f; setAria(f, true); l.onFrame(f); }
   }, [lengthSec]); // refs and the stable setAria, declared below
   const drawAgain = useRef<() => void>(() => undefined);
+  /** Clips, ruler, gutter, the selected gap and (centre mode) the empty lead before 0, for the view `v` (the canvas, or the wider playback layer). */
+  const paintContent = (ctx: CanvasRenderingContext2D, v: View, sec: number) => {
+    const l = live.current;
+    drawTimeline(ctx, l.scene, v, sec, dpr.current, palette.current, stats.current, ui.current, media);
+    paintGap(ctx, v);
+    if (v.centre) { // the lead before tick 0 is empty: no ruler ticks or lanes at negative times
+      const x0 = Math.min(v.width, timeToX(v, 0));
+      if (x0 > gut(v)) { ctx.setTransform(dpr.current, 0, 0, dpr.current, 0, 0); ctx.fillStyle = palette.current.surface; ctx.fillRect(gut(v), 0, x0 - gut(v), v.height); }
+    }
+  };
+  /**
+   * W5-7: playback with the centred playhead scrolls the content every frame. Instead of repainting clips, thumbnails and waveforms per frame, the
+   * timeline is painted once into a layer about three views wide (from the current scroll on) and each frame copies the visible slice of it (one
+   * `drawImage` for the gutter, one for the lanes). The layer is repainted when the view reaches its end (about every two views of play), or when
+   * anything it shows changed (scene, zoom, size, vertical scroll, theme, selection, media tiles, a thumbnail fading in). Labels pinned to the left
+   * edge (clip names) scroll with their clip while playing and pin again on the next repaint. Returns false when the layer cannot be used.
+   */
+  const blitPlaying = (ctx: CanvasRenderingContext2D): boolean => {
+    const v = view.current, l = live.current, d = dpr.current, L = layer.current, g = gut(v);
+    if (typeof document === "undefined" || media?.fading) return false;
+    const sel = flags.current; let selSig = sel.length; for (let i = 0; i < sel.length; i++) selSig = (selSig * 31 + sel[i]!) | 0;
+    const mediaSig = media ? media.waveforms.stats.tilesRendered * 1e6 + media.thumbs.stats.generated + media.thumbs.stats.fromCache : 0;
+    const dx = v.scrollX - L.s0;
+    const fits = dx >= 0 && g + dx + (v.width - g) <= L.w;
+    if (!L.valid || !fits || L.scene !== l.scene || L.pps !== v.pps || L.vw !== v.width || L.h !== v.height || L.sy !== v.scrollY || L.dpr !== d || L.pal !== palette.current || L.sel !== selSig || L.media !== mediaSig || L.ui !== ui.current.ghosts) {
+      const w = Math.min(g + 3 * (v.width - g), Math.floor(8192 / d)); // device pixels stay under the canvas limits
+      if (w < v.width + 32) return false;
+      const lc = (L.canvas ??= document.createElement("canvas"));
+      const pw = Math.round(w * d), ph = Math.round(v.height * d);
+      if (lc.width !== pw || lc.height !== ph) { lc.width = pw; lc.height = ph; }
+      const lctx = lc.getContext("2d", { alpha: false });
+      if (!lctx) return false;
+      const lv: View = { ...v, width: w };
+      paintContent(lctx, lv, -1e9); // no ruler label is left out for the head: the head moves over them while playing
+      Object.assign(L, { valid: true, s0: v.scrollX, w, scene: l.scene, pps: v.pps, vw: v.width, h: v.height, sy: v.scrollY, dpr: d, pal: palette.current, sel: selSig, media: mediaSig, ui: ui.current.ghosts });
+      canvas.current!.dataset.layerDraws = String(++drawCount.current.layer); // test hook (W5-7): layer repaints while playing
+    }
+    const off = v.scrollX - L.s0, H = Math.round(v.height * d), G = Math.round(g * d), W = Math.round(v.width * d);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(L.canvas!, 0, 0, G, H, 0, 0, G, H);
+    ctx.drawImage(L.canvas!, G + Math.round(off * d), 0, W - G, H, G, 0, W - G, H);
+    canvas.current!.dataset.blits = String(++drawCount.current.blit); // test hook (W5-7): frames that only copied the layer
+    return true;
+  };
   const draw = useCallback(() => {
     raf.current = 0;
     flushPan();
@@ -203,11 +250,16 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     c.dataset.scrollx = String(Math.round(view.current.scrollX)); // test hook: horizontal scroll (edge auto-scroll)
     // Test/diagnostic hook: how much real media has landed (smoke asserts imported clips leave the placeholder state).
     if (media) { c.dataset.waveTiles = String(media.waveforms.stats.tilesRendered); c.dataset.thumbs = String(media.thumbs.stats.generated + media.thumbs.stats.fromCache); }
-    drawTimeline(ctx, l.scene, view.current, fr.current / l.fps, dpr.current, palette.current, stats.current, ui.current, media);
-    paintGap(ctx);
-    if (view.current.centre) { // the lead before tick 0 is empty: no ruler ticks or lanes at negative times
-      const v = view.current, x0 = Math.min(v.width, timeToX(v, 0));
-      if (x0 > gut(v)) { ctx.setTransform(dpr.current, 0, 0, dpr.current, 0, 0); ctx.fillStyle = palette.current.surface; ctx.fillRect(gut(v), 0, x0 - gut(v), v.height); }
+    const t0 = performance.now(), dc = drawCount.current;
+    if (view.current.centre && l.playing && gesture.current.mode === "none" && blitPlaying(ctx)) {
+      dc.blitMs += performance.now() - t0;
+      c.dataset.blitMs = dc.blitMs.toFixed(1); // test hook (W5-7): time spent copying the layer
+    } else {
+      layer.current.valid = false;
+      paintContent(ctx, view.current, fr.current / l.fps);
+      dc.fullMs += performance.now() - t0;
+      c.dataset.fullDraws = String(++dc.full); // test hook (W5-7): whole-canvas repaints and their time
+      c.dataset.fullMs = dc.fullMs.toFixed(1);
     }
     if (media?.fading && !raf.current) raf.current = requestAnimationFrame(drawAgain.current); // a thumbnail is fading in: one more frame (the flag clears when none is)
     paintPlayhead();
@@ -381,7 +433,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     l.onFrame(clamp(Math.round(xToTime(view.current, x) * l.fps), 0, l.endFrame));
   };
   const stopFling = () => { cancelAnimationFrame(gesture.current.fling); gesture.current.fling = 0; };
-  const ctxNow = () => ({ anchor: anchor.current, scene: live.current.scene, view: view.current, selected: live.current.selected, selFlags: flags.current, tool: live.current.tool, magnetic: magneticStore.get(), playhead: Math.round((fr.current / live.current.fps) * TICKS_PER_SECOND) });
+  const ctxNow = () => ({ anchor: anchor.current, scene: live.current.scene, view: view.current, selected: live.current.selected, selFlags: flags.current, tool: live.current.tool, magnetic: magneticStore.get(), multi: multiSelectStore.get(), playhead: Math.round((fr.current / live.current.fps) * TICKS_PER_SECOND) });
   /** Drag from the media bin: a guide line shows where the card will land (snapped), the drop puts it there. */
   const dropAt = (e: React.DragEvent) => {
     const l = live.current;

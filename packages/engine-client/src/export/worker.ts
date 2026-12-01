@@ -56,16 +56,22 @@ export function serveExportWorker(scope: WorkerScope, openEvaluator: OpenEvaluat
     else if (data.type === "start") void runJob(data);
   });
 
-  /** A small copy of the frame being exported (T2-06): a `VideoFrame` (video) or the RGBA readback (pictures), resized by the browser. */
-  async function picture(jobId: string, f: unknown, plan: { width: number; height: number }): Promise<void> {
+  /**
+   * A small copy of the frame being exported (T2-06): a `VideoFrame` (video) or the RGBA readback (pictures), resized by the browser. W5-1: the
+   * pipeline does not wait for it, so what it needs is taken before the first `await` (a `VideoFrame.clone()` shares the picture, no copy; the
+   * readback bytes are copied because their buffer is reused), and the resize runs while the next frames are rendered and encoded.
+   */
+  function picture(jobId: string, f: unknown, plan: { width: number; height: number }): Promise<void> {
     const opts: ImageBitmapOptions = { resizeWidth: Math.min(EXPORT_PICTURE_WIDTH, plan.width), resizeQuality: "low" };
-    let bitmap: ImageBitmap | undefined;
-    if (typeof VideoFrame !== "undefined" && f instanceof VideoFrame) bitmap = await createImageBitmap(f, opts);
-    else {
+    let made: Promise<ImageBitmap> | undefined;
+    if (typeof VideoFrame !== "undefined" && f instanceof VideoFrame) {
+      const copy = f.clone();
+      made = createImageBitmap(copy, opts).finally(() => copy.close());
+    } else {
       const data = (f as { data?: Uint8Array }).data;
-      if (data && data.byteLength === plan.width * plan.height * 4) bitmap = await createImageBitmap(new ImageData(new Uint8ClampedArray(data.buffer as ArrayBuffer, data.byteOffset, data.byteLength), plan.width, plan.height), opts);
+      if (data && data.byteLength === plan.width * plan.height * 4) made = createImageBitmap(new ImageData(new Uint8ClampedArray(data), plan.width, plan.height), opts);
     }
-    if (bitmap) scope.postMessage({ type: "picture", jobId, bitmap }, [bitmap]);
+    return made ? made.then((bitmap) => scope.postMessage({ type: "picture", jobId, bitmap }, [bitmap])) : Promise.resolve();
   }
 
   async function runJob(msg: Extract<ToWorker, { type: "start" }>): Promise<void> {

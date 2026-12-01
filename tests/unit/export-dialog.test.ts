@@ -9,7 +9,7 @@ import type { CodecProbe } from "../../packages/engine-client/src/export/presets
 import type { Project } from "../../packages/engine-client/src/model.generated";
 import { canShareFile, saveFile, shareFile } from "../../apps/web/src/export/deliver";
 import {
-  PLATFORMS, MIN_BPP, formatNote, withoutCap, buildSettings, errorKey, describeFailure, needsBars, presetWarnings, estimateBytes, etaSeconds, formatBytes, formatClock, fpsSteps, loadRemembered, pickFormat, presetChoice, presetHint, saveName, resolutionSteps, saveRemembered, scaledSize, usableCustom, videoBitrate,
+  PLATFORMS, MIN_BPP, formatNote, withoutCap, buildSettings, errorKey, describeFailure, needsBars, presetWarnings, estimateBytes, withMargin, etaSeconds, formatBytes, formatClock, fpsSteps, loadRemembered, pickFormat, presetChoice, presetHint, saveName, resolutionSteps, saveRemembered, scaledSize, usableCustom, videoBitrate,
   type Choice, type Source,
 } from "../../apps/web/src/export/model";
 
@@ -53,11 +53,11 @@ test("advanced options list only sizes and rates at or below the project's", () 
   assert.deepEqual(fpsSteps(60), [null, 50, 30, 25, 24]);
 });
 
-test("size estimate is bitrate x length, scales with quality and length", () => {
+test("size estimate is bitrate x length (plus the W5-6 margin), scales with quality and length", () => {
   const c = presetChoice("original", HD);
   const f = OPT("mp4-h264");
   const high = estimateBytes(c, HD, f);
-  assert.equal(high, Math.round(((videoBitrate(c, HD, "h264") + 192_000) * 60) / 8));
+  assert.equal(high, withMargin(((videoBitrate(c, HD, "h264") + 192_000) * 60) / 8)); // W5-6: plus the margin that keeps "Up to about" an upper bound
   assert.ok(estimateBytes({ ...c, quality: "low" }, HD, f) < high * 0.5);
   assert.ok(estimateBytes(c, { ...HD, seconds: 120 }, f) > high * 1.9);
 });
@@ -219,7 +219,7 @@ test("size estimate follows codec bits per pixel with no floor that inflates tin
   const bytes = estimateBytes(c, tiny, OPT("webm-vp9"));
   assert.ok(bytes < 200_000, `${bytes}`); // the 1 Mbps floor gave about 705 KB for a file that came out at 182 KB
   // 1080p30 VP9 high: 1920*1080*30*0.075 = 4.67 Mbps video + 128 kbps audio over 60 s
-  assert.equal(estimateBytes(presetChoice("original", HD), HD, OPT("webm-vp9")), Math.round(((4_665_600 + 128_000) * 60) / 8));
+  assert.equal(estimateBytes(presetChoice("original", HD), HD, OPT("webm-vp9")), withMargin(((4_665_600 + 128_000) * 60) / 8));
   assert.ok(videoBitrate({ ...c, width: 7680, height: 4320 }, HD, "h264") <= 80_000_000);
 });
 
@@ -360,4 +360,11 @@ test("the failure box shows everything a device report needs: code, error, stage
   const text = describeFailure(e);
   for (const part of ["code: media_failed", "error: MediaDecodeError(out_of_range): out of range", "stage: encoding", "clip: a.mp4", "at: audio samples 1..2", "frames encoded: 12", "attempt 1 (failed earlier):", "earlier"]) assert.ok(text.includes(part), part);
   assert.match(describeFailure(new RangeError("x")), /error: RangeError: x/);
+});
+
+test("W5-6: \"Up to about\" holds for the sizes the wave-5 audit recorded (the target alone was exceeded)", () => {
+  for (const [target, real] of [[9.52e6, 9.59e6], [2.68e6, 2.76e6]] as const) {
+    assert.ok(withMargin(target) >= real, `${withMargin(target)} >= ${real}`);
+    assert.ok(withMargin(target) <= real * 1.12, "still close: not a scare figure");
+  }
 });

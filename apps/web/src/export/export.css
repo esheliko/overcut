@@ -99,3 +99,11 @@
 .ex-live { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; background: var(--stage); }
 .ex-frame:has(.ex-live) .ex-live-dim { background: color-mix(in srgb, var(--bg) 15%, transparent); }
 .ex-q-thumb { flex: 0 0 auto; inline-size: 64px; block-size: 36px; object-fit: contain; border-radius: 4px; background: var(--stage); }
+/* W5-1: while exporting, no blur behind the dialog. A backdrop-filter re-blurs the whole window on every repaint of the progress and the live picture,
+   and that compositing competed with the export for the GPU / CPU (12 s 1080p: 98.8 s open vs 79.5 s hidden in the container). The scrim colour stays. */
+.export-dialog[data-phase="running"]::backdrop { backdrop-filter: none; }
+/* W5-4: with jobs in the queue the progress view no longer runs past the dialog (1440x900, two queued: 792 px in 758). The picture is shorter while
+   the queue is listed, the three buttons keep one line each ("Export another" wrapped), and the row stays at the bottom of the dialog when it scrolls. */
+.export-body:has(.ex-queue) .ex-stage .ex-frame { block-size: 120px; }
+.export-dialog[data-phase="running"] .export-body > .export-actions { position: sticky; inset-block-end: 0; z-index: 1; margin-block-end: calc(-1 * var(--space-2)); padding-block: var(--space-2); background: var(--surface); }
+@media (min-width: 600px) { .export-dialog[data-phase="running"] .export-body > .export-actions > button { white-space: nowrap; } }
