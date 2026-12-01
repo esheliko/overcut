@@ -81,6 +81,8 @@ export function createExportApi(host: ExportHost): ExportApi {
     {
       const listeners = new Set<(p: ExportProgress) => void>();
       let cancelled = false;
+      let pausing = false;
+      let lastYield = 0;
       let settled = false;
       let killTimer: ReturnType<typeof setTimeout> | undefined;
       let worker: WorkerLike | undefined;
@@ -131,6 +133,12 @@ export function createExportApi(host: ExportHost): ExportApi {
         const fail = (e: ExportError, raw?: { filename?: string; lineno?: number; colno?: number }): void => {
           if (over || settled) return;
           finishAttempt();
+          if (e.code === "paused") {
+            // Stopped at a segment end on purpose: the stored job stays (resume continues it); only an unfinished output file could be left.
+            end();
+            reject(e);
+            return;
+          }
           removePartial(jobId); // a terminated worker could not delete its own partial file
           const detail: ExportFailureDetail = { stage, frames, level, video, audio, ...raw, ...e.detail, message: e.detail?.message ?? e.message };
           detail.stage = e.detail?.stage ?? stage;
@@ -206,6 +214,20 @@ export function createExportApi(host: ExportHost): ExportApi {
             reject(new ExportError("cancelled", "The export was cancelled."));
           }, host.cancelGraceMs ?? 3000);
         },
+        yieldTo(ms) {
+          if (settled) return;
+          const now = Date.now();
+          if (now - lastYield < 200) return; // one message per 200 ms is plenty
+          lastYield = now;
+          worker?.postMessage({ type: "yield", jobId: currentJobId, ms });
+        },
+        pause: host.jobs
+          ? () => {
+              if (settled || cancelled || pausing) return;
+              pausing = true;
+              worker?.postMessage({ type: "pause", jobId: currentJobId });
+            }
+          : undefined,
       };
       return job;
     }

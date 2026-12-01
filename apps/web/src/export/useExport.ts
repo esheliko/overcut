@@ -1,6 +1,7 @@
-import { createExportQueue, type Engine, type ExportProgress, type ExportResult, type ExportSettings, type QueueItem, type ResumableExport } from "@app/engine-client";
+import { createExportQueue, type Engine, type ExportJob, type ExportProgress, type ExportResult, type ExportSettings, type QueueItem, type ResumableExport } from "@app/engine-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isCancel } from "./model";
+import { finishedNotice } from "./notify";
 
 export type ExportState =
   | { phase: "idle" }
@@ -13,13 +14,19 @@ export type ExportState =
  * reload or a closed tab interrupted (ADR 0018), offered as "Resume export". The dialog shows `state`: the finished job until it is dismissed, else the
  * running one. While anything runs, leaving the page asks first (`beforeunload`).
  */
+/** Pointer, wheel and key input that means the person is using the app: the running export leaves room for the UI for this long (R-04). */
+const INTERACTIVE_MS = 800;
+
 export function useExport(engine: Engine | null, sources: (sequence: string) => Promise<Record<string, Blob>>, sourcesOf: (media: string[]) => Promise<Record<string, Blob>>, onPhase?: (s: ExportState) => void) {
   const queue = useMemo(() => createExportQueue(), []);
   const [items, setItems] = useState<readonly QueueItem[]>([]);
   const [outcome, setOutcome] = useState<ExportState | null>(null);
   const [resumable, setResumable] = useState<ResumableExport[]>([]);
   const kept = useRef<ExportResult | null>(null);
+  /** Finished files waiting in the queue panel (a second export finished while the first was still shown), by queue item id. */
+  const waiting = useRef(new Map<number, ExportResult>());
   const seen = useRef(new Set<number>());
+  const jobs = useRef(new Map<number, ExportJob>());
   const alive = useRef(true);
   const cb = useRef(onPhase);
   cb.current = onPhase;
@@ -30,32 +37,75 @@ export function useExport(engine: Engine | null, sources: (sequence: string) => 
     void k?.remove().catch(() => undefined);
   }, []);
 
+  const showing = useRef(false);
+  showing.current = outcome !== null;
+  /** Shows a finished job in the dialog (the done view), freeing the file shown before. */
+  const showDone = useCallback(async (result: ExportResult) => {
+    // The desktop's file stays on disk until the person saves it (native Save dialog copies it): do not read gigabytes into the webview.
+    const file = engine?.desktop ? new File([], result.fileName, { type: result.mime }) : await result.file().catch(() => new File([], result.fileName, { type: result.mime }));
+    if (!alive.current) return;
+    discard();
+    kept.current = result;
+    const s: ExportState = { phase: "done", result, file };
+    setOutcome(s);
+    cb.current?.(s);
+  }, [engine, discard]);
+
+  const refreshResumable = useCallback(async () => {
+    if (!engine) return;
+    const list = await engine.export.resumable().catch(() => []);
+    if (alive.current) setResumable(list);
+  }, [engine]);
+
   useEffect(() => queue.subscribe(async (list) => {
     if (!alive.current) return;
     setItems(list);
     for (const it of list) {
-      if (seen.current.has(it.id) || (it.state !== "done" && it.state !== "failed" && it.state !== "cancelled")) continue;
+      if (seen.current.has(it.id) || (it.state !== "done" && it.state !== "failed" && it.state !== "cancelled" && it.state !== "paused")) continue;
       seen.current.add(it.id);
+      jobs.current.delete(it.id);
+      if (it.state === "paused") {
+        // A paused job is a stored job like one a reload interrupted: it moves to the "Resume" list (ADR 0018), which survives a reload too.
+        queue.remove(it.id);
+        void refreshResumable();
+        continue;
+      }
       if (it.state === "done" && it.result) {
-        const result = it.result;
-        // The desktop's file stays on disk until the person saves it (native Save dialog copies it): do not read gigabytes into the webview.
-        const file = engine?.desktop ? new File([], result.fileName, { type: result.mime }) : await result.file().catch(() => new File([], result.fileName, { type: result.mime }));
-        if (!alive.current) return;
-        discard();
-        kept.current = result;
-        const s: ExportState = { phase: "done", result, file };
-        setOutcome(s);
-        cb.current?.(s);
-      } else if (it.state === "failed" && !isCancel(it.error)) {
+        finishedNotice(it.label, true);
+        if (showing.current) { waiting.current.set(it.id, it.result); continue; } // stays in the panel until the person opens it
+        queue.remove(it.id);
+        await showDone(it.result);
+        continue;
+      }
+      if (it.state === "failed" && !isCancel(it.error)) {
+        finishedNotice(it.label, false);
+        if (showing.current) continue; // listed as failed in the panel
         const s: ExportState = { phase: "failed", error: it.error };
         setOutcome(s);
         cb.current?.(s);
       }
-      queue.clear(it.id);
+      queue.remove(it.id);
     }
-  }), [queue, engine, discard]);
+  }), [queue, showDone, refreshResumable]);
 
-  const running = items.find((i) => i.state === "running") ?? null;
+  // R-04: while the person scrubs, taps or types, the running export steps aside (a short gap after each frame) so the UI stays smooth.
+  useEffect(() => {
+    const on = () => { for (const j of jobs.current.values()) j.yieldTo?.(INTERACTIVE_MS); };
+    const opts = { passive: true, capture: true } as const;
+    const move = (e: PointerEvent) => { if (e.buttons) on(); };
+    window.addEventListener("pointerdown", on, opts);
+    window.addEventListener("pointermove", move, opts);
+    window.addEventListener("wheel", on, opts);
+    window.addEventListener("keydown", on, opts);
+    return () => {
+      window.removeEventListener("pointerdown", on, opts);
+      window.removeEventListener("pointermove", move, opts);
+      window.removeEventListener("wheel", on, opts);
+      window.removeEventListener("keydown", on, opts);
+    };
+  }, []);
+
+  const running = items.find((i) => i.state === "running" || i.state === "pausing") ?? null;
   const queued = items.filter((i) => i.state === "queued").length;
   const active = running !== null || queued > 0;
   const state: ExportState = outcome ?? (running ? { phase: "running", progress: running.progress } : { phase: "idle" });
@@ -74,27 +124,30 @@ export function useExport(engine: Engine | null, sources: (sequence: string) => 
     return () => window.removeEventListener("beforeunload", warn);
   }, [active, outcome]);
 
-  const refreshResumable = useCallback(async () => {
-    if (!engine) return;
-    const list = await engine.export.resumable().catch(() => []);
-    if (alive.current) setResumable(list);
-  }, [engine]);
   useEffect(() => { void refreshResumable(); }, [refreshResumable]);
+  const track = useCallback((id: () => number, job: ExportJob): ExportJob => { jobs.current.set(id(), job); return job; }, []);
 
   /** Adds an export; returns its place in the queue (1 = it starts now). */
   const start = useCallback((sequence: string, settings: Omit<ExportSettings, "sequence" | "sources">, label?: string): number => {
     if (!engine) return 0;
     if (!active) { discard(); setOutcome(null); }
-    return queue.add(async () => engine.export.start({ ...settings, sequence, sources: await sources(sequence) }, { label }), label).place;
-  }, [engine, sources, queue, active, discard]);
+    let id = 0;
+    const r = queue.add(async () => track(() => id, await engine.export.start({ ...settings, sequence, sources: await sources(sequence) }, { label })), label);
+    id = r.item.id;
+    return r.place;
+  }, [engine, sources, queue, active, discard, track]);
 
   /** Continues an interrupted export from its last safe segment (or opens its finished file). */
   const resume = useCallback((r: ResumableExport): number => {
     if (!engine) return 0;
     setResumable((list) => list.filter((x) => x.id !== r.id));
     if (!active) { discard(); setOutcome(null); }
-    return queue.add(async () => engine.export.resume(r.id, await sourcesOf(r.media)), r.label).place;
-  }, [engine, sourcesOf, queue, active, discard]);
+    let id = 0;
+    const at: ExportProgress = { framesDone: r.safeFrames, totalFrames: r.totalFrames, fraction: r.safeFrames / Math.max(1, r.totalFrames), elapsedMs: 0, etaMs: null, fps: 0, phase: "encoding", resumedFrom: r.safeFrames };
+    const added = queue.add(async () => track(() => id, await engine.export.resume(r.id, await sourcesOf(r.media))), r.label, r.done ? undefined : at);
+    id = added.item.id;
+    return added.place;
+  }, [engine, sourcesOf, queue, active, discard, track]);
 
   const drop = useCallback((r: ResumableExport) => {
     setResumable((list) => list.filter((x) => x.id !== r.id));
@@ -102,12 +155,27 @@ export function useExport(engine: Engine | null, sources: (sequence: string) => 
   }, [engine]);
 
   const cancel = useCallback(() => { const r = queue.running(); if (r) queue.cancel(r.id); }, [queue]);
+  /** The queue panel's buttons (T1-06). */
+  const pause = useCallback((id: number) => queue.pause(id), [queue]);
+  const cancelItem = useCallback((id: number) => queue.cancel(id), [queue]);
+  const remove = useCallback((id: number) => {
+    const done = waiting.current.get(id);
+    waiting.current.delete(id);
+    void done?.remove().catch(() => undefined);
+    queue.remove(id);
+  }, [queue]);
+  const open = useCallback((id: number) => {
+    const done = waiting.current.get(id);
+    waiting.current.delete(id);
+    queue.remove(id);
+    if (done) void showDone(done);
+  }, [queue, showDone]);
   const reset = useCallback(() => { discard(); setOutcome(null); if (!active) cb.current?.({ phase: "idle" }); }, [discard, active]);
 
   useEffect(() => {
     alive.current = true;
-    return () => { alive.current = false; const r = queue.running(); if (r) queue.cancel(r.id); discard(); };
+    return () => { alive.current = false; const r = queue.running(); if (r) queue.cancel(r.id); discard(); for (const d of waiting.current.values()) void d.remove().catch(() => undefined); };
   }, [discard, queue]);
 
-  return { state, start, cancel, reset, queued, active, running: running ? { progress: running.progress } : null, resumable, resume, drop };
+  return { state, start, cancel, reset, queued, active, running: running ? { progress: running.progress } : null, resumable, resume, drop, items, pause, cancelItem, remove, open };
 }

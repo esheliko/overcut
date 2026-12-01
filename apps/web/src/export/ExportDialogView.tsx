@@ -12,6 +12,7 @@ import { getDesktop } from "../media/sources";
 import { OPENH264_HOST_URL, recordNetworkEvent } from "../privacy/networkLog";
 import { QUALITIES, PRESET_IDS, mergePresets, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateBytes, formatBytes, formatGapSeconds, newEta, stepEta, formatClock, fpsSteps, loadRemembered, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionSteps, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type PresetId, type QualityId, type Source } from "./model";
 import type { ExportState } from "./useExport";
+import { QueuePanel, type QueueRow } from "./QueuePanel";
 import "./export.css";
 
 /** The glyph of each preset tile: its shape (landscape, tall, square) or what it is for. */
@@ -92,11 +93,14 @@ export interface DialogProps {
   onTuck(): void;
   /** An export a reload or a closed tab interrupted (ADR 0018): offered above the settings. */
   resume?: ResumeOffer | null;
+  /** The export queue (T1-06), when it has more to show than the main view. */
+  queue?: QueueRow[] | null;
 }
 
-export interface ResumeOffer { done: boolean; percent: number; label?: string; onResume(): void; onDiscard(): void }
+/** `seconds`: video already encoded and kept (W1-2). */
+export interface ResumeOffer { done: boolean; percent: number; seconds: number; label?: string; onResume(): void; onDiscard(): void }
 
-export function Dialog({ src, gaps, offline, onShowGap, state, locale, onStart, onCancel, onBack, onClose, onTuck, resume }: DialogProps) {
+export function Dialog({ src, gaps, offline, onShowGap, state, locale, onStart, onCancel, onBack, onClose, onTuck, resume, queue }: DialogProps) {
   const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
   const head = useRef<HTMLHeadingElement>(null);
@@ -136,7 +140,7 @@ export function Dialog({ src, gaps, offline, onShowGap, state, locale, onStart, 
         <h2 id="export-title" ref={head} tabIndex={-1}>{title}</h2>
         <button className="icon-btn" onClick={dismiss} aria-label={running ? t("export.minimize") : t("export.close")} data-testid="export-close"><Icon name={running ? "minus" : "close"} size={20} /></button>
       </header>
-      <div className="export-body">{body}</div>
+      <div className="export-body">{queue && queue.length > 0 ? <QueuePanel rows={queue} /> : null}{body}</div>
     </dialog>
   );
 }
@@ -148,7 +152,7 @@ function ResumeCard({ offer }: { offer: ResumeOffer }) {
     <div className="ex-alert ex-resume" role="status" data-testid="export-resume">
       <p><strong>{t(offer.done ? "export.resume.doneTitle" : "export.resume.title", { percent: offer.percent })}</strong></p>
       {offer.label ? <p className="ex-resume-name">{offer.label}</p> : null}
-      <p className="export-fine">{t(offer.done ? "export.resume.doneText" : "export.resume.text")}</p>
+      <p className="export-fine">{offer.done ? t("export.resume.doneText") : t("export.resume.text", { seconds: offer.seconds })}</p>
       <div className="ex-resume-actions">
         <button className="primary" onClick={offer.onResume} data-testid="export-resume-go">{t(offer.done ? "export.resume.open" : "export.resume.go")}</button>
         <button className="export-secondary" onClick={offer.onDiscard} data-testid="export-resume-discard">{t("export.resume.discard")}</button>
@@ -344,7 +348,7 @@ function Progress({ state, src, shot, onCancel, onTuck, onAnother }: { state: Ex
   // Time left: the rate over the last 10 s folded into a moving average, and the figure can only count down (model.ts `stepEta`).
   const eta = useRef(newEta());
   const secs = p && !finishing ? stepEta(eta.current, performance.now(), fraction) : null;
-  const left = secs === null ? t("export.eta.estimating") : secs >= 60 ? t("export.eta.minutes", { minutes: Math.ceil(secs / 60) }) : t("export.eta.seconds", { seconds: secs });
+  const left = secs === null ? t("export.eta.estimating") : secs >= 60 ? t("export.eta.minutes", { minutes: Math.round(secs / 60) }) : t("export.eta.seconds", { seconds: secs });
   const away = useKeepAwake();
   return (
     <>
@@ -353,6 +357,7 @@ function Progress({ state, src, shot, onCancel, onTuck, onAnother }: { state: Ex
       <div className="export-bar" role="progressbar" aria-label={t("export.running.title")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-valuetext={finishing ? t("export.finishing") : t("export.valuetext", { percent })} data-testid="export-progress">
         <span style={{ inlineSize: `${percent}%` }} />
       </div>
+      {p?.resumedFrom ? <p className="export-note" data-testid="export-resumed">{t("export.resumed", { percent: Math.floor((p.resumedFrom / p.totalFrames) * 100), seconds: Math.floor((p.resumedFrom / src.fps) * 10) / 10 })}</p> : null}
       <p className="export-meta">
         <span>{p ? t("export.frames", { done: p.framesDone, total: p.totalFrames }) : t("export.starting")}</span>
         <span>{finishing ? "" : left}</span>

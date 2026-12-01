@@ -46,12 +46,18 @@ export interface ExportEnv<F extends { close(): void }> {
    * starting at frame `from` (a segment boundary; > 0 when resuming), and the sound is encoded in one pass after the picture.
    */
   segments?: { from: number; size: number };
+  /** Called after every frame: resolves at once, or after a short gap while the person is using the app (R-04). */
+  pace?(): Promise<void>;
+  /** Segmented exports: true once the job was asked to pause; the loop then stops right after the next segment end (`ExportError("paused")`). */
+  pauseRequested?(): boolean;
   /** Optional finer split of `render` (decode vs composite) in ms since the start, for the stats. */
   timing?(): Record<string, number>;
 }
 
 export interface PipelineResult {
   frames: number;
+  /** Frames encoded by this run (fewer than `frames` after a resume). */
+  encodedFrames: number;
   fileBytes: number;
   encodeMs: number;
   peakEncodeQueue: number;
@@ -70,6 +76,8 @@ const RATE_WINDOW_MS = 3000;
 export async function runExport<F extends { close(): void }>(env: ExportEnv<F>, signal: AbortSignal, onProgress: (p: ExportProgress) => void): Promise<PipelineResult> {
   const { plan } = env;
   const t0 = env.now();
+  const seg = env.segments;
+  const from = seg?.from ?? 0;
   const history: Array<[number, number]> = [[t0, 0]];
   let lastEmit = -Infinity;
   const emit = (framesDone: number, phase: ExportProgress["phase"], force: boolean): void => {
@@ -83,15 +91,16 @@ export async function runExport<F extends { close(): void }>(env: ExportEnv<F>, 
     const fps = dt > 0 ? ((framesDone - oldF) * 1000) / dt : 0;
     const elapsedMs = now - t0;
     const etaMs = elapsedMs >= 1000 && fps > 0 && phase === "encoding" ? Math.round(((plan.totalFrames - framesDone) * 1000) / fps) : phase === "finalizing" ? 0 : null;
-    onProgress({ framesDone, totalFrames: plan.totalFrames, fraction: framesDone / plan.totalFrames, elapsedMs, etaMs, fps, phase });
+    onProgress({ framesDone, totalFrames: plan.totalFrames, fraction: framesDone / plan.totalFrames, elapsedMs, etaMs, fps, phase, ...(from > 0 ? { resumedFrom: from } : null) });
   };
   const checkCancelled = (): void => {
     if (signal.aborted) throw new ExportError("cancelled", "The export was cancelled.");
   };
 
-  const seg = env.segments;
-  const from = seg?.from ?? 0;
-  if (from > 0) history[0] = [t0, from];
+  if (from > 0) {
+    history[0] = [t0, from];
+    emit(from, "encoding", true); // the person sees where it continues from at once, not 0% (W1-2)
+  }
   const timing: Record<string, number> = { evaluate: 0, render: 0, encode: 0, audio: 0, wait: 0 };
   const lap = (key: string, since: number): number => {
     const t = env.now();
@@ -132,8 +141,15 @@ export async function runExport<F extends { close(): void }>(env: ExportEnv<F>, 
       if (seg) {
         await env.video.ready();
         lap("wait", t);
-        if (i + 1 === plan.totalFrames || (i + 1) % seg.size === 0) await env.video.segmentEnd?.(i + 1);
+        if (i + 1 === plan.totalFrames || (i + 1) % seg.size === 0) {
+          await env.video.segmentEnd?.(i + 1);
+          if (i + 1 < plan.totalFrames && env.pauseRequested?.()) {
+            emit(i + 1, "encoding", true);
+            throw new ExportError("paused", "The export was paused.");
+          }
+        }
         emit(i + 1, "encoding", i === plan.totalFrames - 1);
+        if (env.pace) await env.pace();
         continue;
       }
       const target = i === plan.totalFrames - 1 ? plan.totalSamples : Number((BigInt(i + 1) * BigInt(plan.sampleRate) * BigInt(plan.fpsDen) * 2n + BigInt(plan.fpsNum)) / (BigInt(plan.fpsNum) * 2n));
@@ -142,6 +158,7 @@ export async function runExport<F extends { close(): void }>(env: ExportEnv<F>, 
       await Promise.all([env.video.ready(), env.audio.ready()]);
       lap("wait", t);
       emit(i + 1, "encoding", i === plan.totalFrames - 1);
+      if (env.pace) await env.pace();
     }
     checkCancelled();
     emit(plan.totalFrames, "finalizing", true);
@@ -159,7 +176,7 @@ export async function runExport<F extends { close(): void }>(env: ExportEnv<F>, 
     checkCancelled();
     const { fileBytes } = await env.finish();
     const split = Object.fromEntries(Object.entries({ ...timing, ...env.timing?.() }).map(([k, v]) => [k, Math.round(v)]));
-    return { frames: plan.totalFrames, fileBytes, encodeMs: env.now() - t0, peakEncodeQueue: env.peakQueue(), timingMs: split };
+    return { frames: plan.totalFrames, encodedFrames: plan.totalFrames - from, fileBytes, encodeMs: env.now() - t0, peakEncodeQueue: env.peakQueue(), timingMs: split };
   } catch (e) {
     await env.abort();
     throw e;
