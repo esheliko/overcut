@@ -56,8 +56,16 @@ for (const [name, device] of [["iPhone 13", strip(devices["iPhone 13"])], ["Pixe
       await page.getByRole("button", { name: "Play", exact: true }).click();
       await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
       const xs: number[] = [];
+      const paints = () => cv.evaluate((c) => ({ full: Number(c.dataset.fullDraws ?? 0), layer: Number(c.dataset.layerDraws ?? 0), blits: Number(c.dataset.blits ?? 0) }));
+      await page.waitForTimeout(100); // the first frame of play paints the layer
+      const p0 = await paints();
       for (let i = 0; i < 8; i++) { await page.waitForTimeout(250); xs.push(await head()); }
+      const p1 = await paints();
       await page.getByRole("button", { name: "Pause", exact: true }).click();
+      // W5-7: playing scrolls by copying a cached layer; the whole timeline is not repainted per frame (2 s at phone zoom stays within the layer).
+      expect(p1.blits - p0.blits).toBeGreaterThan(10);
+      expect(p1.full - p0.full).toBeLessThanOrEqual(1);
+      expect(p1.layer - p0.layer).toBeLessThanOrEqual(1);
       await expect.poll(frame).toBeGreaterThan(f2 + 15); // at least half a second played
       for (const x of xs) expect(Math.abs(x - x0)).toBeLessThanOrEqual(1);
       await settled();

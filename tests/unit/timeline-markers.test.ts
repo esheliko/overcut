@@ -5,7 +5,7 @@ import type { Project } from "../../packages/engine-client/src";
 import { fixtureProject } from "../../apps/web/src/timeline/fixture";
 import { flagsOf } from "../../apps/web/src/timeline/edit";
 import { IDLE, longPress, pointerDown, pointerMove, pointerUp, type Ctx, type PEvent } from "../../apps/web/src/timeline/interact";
-import { addMarkerPlan, clearRangePlan, loopPlan, markerAt, rangePlan } from "../../apps/web/src/timeline/markers";
+import { addMarkerPlan, nextMarkerName, clearRangePlan, loopPlan, markerAt, rangePlan } from "../../apps/web/src/timeline/markers";
 import { buildScene, TICKS_PER_SECOND as TPS } from "../../apps/web/src/timeline/scene";
 import { GUTTER_WIDE, timeToX, type View } from "../../apps/web/src/timeline/view";
 
@@ -95,4 +95,13 @@ test("dragging a marker moves it by whole frames as one op, and not onto a negat
   const left = pointerUp(ctx(sc), pointerMove(ctx(sc), pointerDown(ctx(sc), ev(x, 10)).g, ev(-500, 10)).g, ev(-500, 10));
   assert.ok((left.fx.ops![0] as { time: number }).time >= 0);
   assert.equal(pointerUp(ctx(sc), IDLE, ev(0, 0)).fx.ops, undefined);
+});
+
+test("W5-5: new markers are numbered (Marker 1, Marker 2...); a renamed or deleted one does not bring a number back", () => {
+  assert.equal(nextMarkerName(buildScene(base), "Marker"), "Marker 1");
+  const sc = withMarks((p) => { p.sequences[0]!.markers = [
+    { id: "a".repeat(32), time: TPS, name: "Marker 1" }, { id: "b".repeat(32), time: 2 * TPS, name: "Intro" }, { id: "c".repeat(32), time: 3 * TPS, name: "Marker 3" }, { id: "d".repeat(32), time: 4 * TPS } ]; });
+  assert.equal(nextMarkerName(sc, "Marker"), "Marker 4");
+  const plan = addMarkerPlan(sc, 6 * TPS, "e".repeat(32), "Marker 4");
+  assert.equal((plan.ops[0] as { marker: { name?: string } }).marker.name, "Marker 4");
 });

@@ -55,7 +55,8 @@ export interface ExportEnv<F extends { close(): void }> {
   timing?(): Record<string, number>;
   /**
    * The picture while exporting (T2-06): called with a rendered frame (still open) at most once per `PICTURE_EVERY_MS`, before it is encoded.
-   * Must be cheap (a small resized copy); its time is reported as `timingMs.picture`. A failure is ignored.
+   * NOT awaited (W5-1): it must take what it needs before it returns (`VideoFrame.clone()`, a copy of the bytes), because the frame is encoded
+   * and closed right after; no new call is made while the returned promise is pending. Its synchronous time is `timingMs.picture`; a failure is ignored.
    */
   snapshot?(frame: F): Promise<void>;
 }
@@ -69,11 +70,13 @@ export interface PipelineResult {
   peakEncodeQueue: number;
   /** Where the time went, ms summed over the run (the loop is serial, so they add up to about `encodeMs`): `evaluate`, `render` (decode + composite + capture), `encode` (handing the frame over), `audio`, `wait` (back-pressure from the encoder and muxer), plus whatever `env.timing` adds. */
   timingMs: Record<string, number>;
+  /** How many pictures were taken while exporting (W5-1: about one per `PICTURE_EVERY_MS`, never while one is still being made). */
+  pictures?: number;
 }
 
 const PROGRESS_EVERY_MS = 200;
 /** How often the export shows the frame it is on (T2-06). */
-export const PICTURE_EVERY_MS = 1000;
+export const PICTURE_EVERY_MS = 2000;
 const RATE_WINDOW_MS = 3000;
 
 /**
@@ -117,6 +120,8 @@ export async function runExport<F extends { close(): void }>(env: ExportEnv<F>, 
   };
 
   let lastPicture = -Infinity;
+  let pictureBusy = false;
+  let pictures = 0;
   const hasAudio = plan.totalSamples > 0;
   const audioStart = Number((BigInt(plan.startFrame) * BigInt(plan.sampleRate) * BigInt(plan.fpsDen) * 2n + BigInt(plan.fpsNum)) / (BigInt(plan.fpsNum) * 2n));
   const scratch = new Float32Array(AUDIO_BLOCK * 2);
@@ -141,11 +146,14 @@ export async function runExport<F extends { close(): void }>(env: ExportEnv<F>, 
       t = lap("evaluate", t);
       const frame = await env.render(desc, i);
       t = lap("render", t);
-      if (env.snapshot && t - lastPicture >= PICTURE_EVERY_MS) {
+      if (env.snapshot && !pictureBusy && t - lastPicture >= PICTURE_EVERY_MS) {
+        // W5-1: never awaited (the encoder does not wait for the preview copy), and skipped while the last one is still being made.
         lastPicture = t;
+        pictureBusy = true;
+        pictures++;
         try {
-          await env.snapshot(frame);
-        } catch { /* only a preview: the export goes on */ }
+          void env.snapshot(frame).catch(() => undefined).finally(() => { pictureBusy = false; });
+        } catch { pictureBusy = false; /* only a preview: the export goes on */ }
         t = lap("picture", t);
       }
       try {
@@ -195,7 +203,7 @@ export async function runExport<F extends { close(): void }>(env: ExportEnv<F>, 
     checkCancelled();
     const { fileBytes } = await env.finish();
     const split = Object.fromEntries(Object.entries({ ...timing, ...env.timing?.() }).map(([k, v]) => [k, Math.round(v)]));
-    return { frames: plan.totalFrames, encodedFrames: plan.totalFrames - from, fileBytes, encodeMs: env.now() - t0, peakEncodeQueue: env.peakQueue(), timingMs: split };
+    return { frames: plan.totalFrames, encodedFrames: plan.totalFrames - from, fileBytes, encodeMs: env.now() - t0, peakEncodeQueue: env.peakQueue(), timingMs: split, pictures };
   } catch (e) {
     await env.abort();
     throw e;
