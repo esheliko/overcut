@@ -133,8 +133,10 @@ export async function buildProxy(b: ProxyBuild): Promise<ProxyBuildResult> {
       let seg = flight.get(s);
       if (!seg) { seg = encodeSegment(s); flight.set(s, seg); }
       for (const a of ahead(s)) flight.set(a, encodeSegment(a));
-      // Progress shows the frames of the segment the job is on.
-      const timer = setInterval(() => b.partial?.(seg!.frames), 200);
+      // Progress shows the frames of the segment the job is on, one short of the whole segment until its file is stored and listed: progress
+      // never claims a segment a reload would not find (resume rule).
+      const segLen = Math.min(shape.frames, (s + 1) * shape.segFrames) - s * shape.segFrames;
+      const timer = setInterval(() => b.partial?.(Math.min(seg!.frames, segLen - 1)), 200);
       let bytes: Uint8Array | null;
       try {
         for (;;) {
