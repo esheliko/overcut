@@ -29,15 +29,15 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | T1-08 | Format support matrix + clear message for unsupported formats | PM-04, M2-033 | media | done #288 (matrix in ADR 0004, a test per row) |
 | T2-01 | Group/ungroup + `Batch` op | TL-05, M2-006/044 | edit | done #290 |
 | T2-02 | Detach/attach audio as separate ops | AU-03, M2-006 | edit | done #284 |
-| T2-03 | Replace, extend, overwrite, insert-at-position | TL-20, M2-010 | edit | engine done #290; editor side (commands, Replace with…, drag-to-replace, smoke) open (wave 5, after lane P) |
+| T2-03 | Replace, extend, overwrite, insert-at-position | TL-20, M2-010 | edit | engine done #290; editor side in progress (lane T2, `m21-classic-edits-ui`) |
 | T2-04 | Speed freeze, reverse, loop | TL-10, M2-008/026 | edit | open |
-| T2-05 | Fixed centre playhead on the phone timeline | #250 | ui | in progress (lane P, `m21-phone-playhead`) |
-| T2-06 | Round-16 polish: waveform ink per lane, ripple/roll trims drive preview, gap selection, picture while exporting, custom selects in Canvas dialog, hover/press tokens, marker list | `docs/m2/ux-r16-brief.md` | ui | marker list, gap selection, trims drive preview, waveform ink: in progress (lane P); Canvas dialog selects, hover/press tokens, picture while exporting: open (wave 5) |
+| T2-05 | Fixed centre playhead on the phone timeline | #250 | ui | done #293 (no opt-out; fling fix; 22 stale phone specs moved to the centred model) |
+| T2-06 | Round-16 polish: waveform ink per lane, ripple/roll trims drive preview, gap selection, picture while exporting, custom selects in Canvas dialog, hover/press tokens, marker list | `docs/m2/ux-r16-brief.md` | ui | marker list, gap selection, trims drive preview, waveform ink: done #293; Canvas dialog selects, hover/press tokens, picture while exporting: open (wave 5) |
 | T2-07 | Playback while editing: measure no dropped audio during a drag on 20 tracks | PV-06, M2-029 | perf | open |
 | T3-01 | Keyframe graph editor + copy keys | M2-048 | ui | open |
 | T3-02 | Image background fill | TL-19, M2-025 | render | open |
 | T3-03 | Collect / consolidate / link in place | PM-09, M2-052 | media | open |
-| T3-04 | Local-only crash reports (save/copy, off-by-default toggle) | XT-06b, M2-053 | shell | open |
+| T3-04 | Local-only crash reports (save/copy, off-by-default toggle) | XT-06b, M2-053 | shell | done #294 |
 | X-01 | Stylus / palm rejection | M2-049 | - | moved -> M5 (phones are where it matters; owner 2026-11-30) |
 | X-02 | Remote crash-report endpoint (ADR 0019) | XT-06b | - | moved -> M3+ (needs a server; owner 2026-11-30) |
 | F-01 | Field: Mac + iPhone 14 numbers, 5-person activation test | #88 | owner | open (field validation unless arranged) |
@@ -57,15 +57,15 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | W1-3 | A queued export is invisible until it starts | journeys-w1 | export | done #286 |
 | W1-4 | First export ETA far too high ("about 3 minutes" for a 60 s job) | journeys-w1 | export | done #286 |
 | W1-5 | Phone: timecode overlaps the "9:16" chip while the proxy ring shows | journeys-w1 | media | done #287 |
-| W1-6 | 0.5 s flash of "File not found" after a reload | journeys-w1 | keep | open (P3) |
+| W1-6 | 0.5 s flash of "File not found" after a reload | journeys-w1 | keep | done #294 |
 | E3-APP | E3 runnable from the deployed app (/diagnostics button), so device runs need no checkout or toolchain | lead (vfr-drift.md device steps need Node+Rust on the laptop) | media | done #287 |
 | D-03 | Desktop app: GIF/WebP/APNG/stills/image-sequence export is web-only | #289 | export | open (with D-01/D-02 desktop work) |
 | L-01 | Lighter ladder rung: decode reference pictures only (needs a `stream` option in `types.ts`) | #287 | media | proposed (P3) |
 | W3-1 | **P1** Pressing Play/scrub right after import starves the proxy: it ends at ~2% (1.1 MB stub), the toggle disappears, no retry | journeys-w3 | media | done #292 |
-| W3-2 | Pause waits up to 16 s for the end of a 4 s part; two queue rows both named "Export"; Resume/Remove icon-only | journeys-w3 | export | open (P2; wave 5 export polish) |
+| W3-2 | Pause waits up to 16 s for the end of a 4 s part; two queue rows both named "Export"; Resume/Remove icon-only | journeys-w3 | export | in progress (lane E3, PR #295) |
 | W3-3 | Ladder never steps back up (ends on "light" with the proxy ready); E3 misses 2 targets in the container (trend only) | journeys-w3 | media | ladder step-up done #292 (smoke made deterministic with a `decode-pace` test hook in #290); E3 numbers need the device run |
-| W3-4 | Size estimates for picture formats far too high (PNG sequence 199 MB vs 17.5 MB, APNG 28 vs 3.9 MB) | journeys-w3 | export | open (P3; wave 5 export polish) |
-| W3-5 | GIF & pictures dialog: native selects, mostly empty, no in/out range for the length | journeys-w3 | export | open (P3; wave 5 export polish) |
+| W3-4 | Size estimates for picture formats far too high (PNG sequence 199 MB vs 17.5 MB, APNG 28 vs 3.9 MB) | journeys-w3 | export | in progress (lane E3, PR #295) |
+| W3-5 | GIF & pictures dialog: native selects, mostly empty, no in/out range for the length | journeys-w3 | export | in progress (lane E3, PR #295) |
 | W3-6 | Phone Media sheet: refusal card text cut under the bottom tab bar | journeys-w3 | media | done #292 |
 | W3-7 | E3 page says "2 to 3 minutes" (takes 60-85 s); "Full quality" chip has no pressed state | journeys-w3 | media | done #292 |
 | I-01 | Phone layout rules (Media sheet bottom edge, backdrop, `--above`) assume a 68 px tool strip; the strip is 71.4 px | #290 integration | ui | open (P3) |
@@ -77,7 +77,7 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | R-05 | 4K playback ~6 fps / 0.6-0.9 s seeks with no visible hint or proxy offer | DESK-1, PHONE-4 | media | done #281 (quiet progress on the card and near the transport) |
 | R-06 | Unsupported-codec message blames the container and suggests damage; ProRes shown as a fourcc; animated GIF imports as a 5 s still silently | FMT-1/2/3 | media | done #288 |
 | R-07 | VFR: frame step repeats a picture every third step in the 30 fps part | FMT-5 | media | done #283 |
-| R-08 | Export failure details have no Copy button | FMT-6 | shell | open (with T3-04) |
+| R-08 | Export failure details have no Copy button | FMT-6 | shell | done #294 |
 | U-01 | The first clip silently sets the project canvas (a 4K clip makes a 4K project) | DESK-9 | edit | proposed (P2) |
 | U-02 | Toasts and a tooltip cover the transport/lanes or clip at the window edge | DESK-13/14, PHONE-13 | ui | proposed (P3, with T2-06) |
 | U-03 | Export offers no 60 fps and no 1080p/4K choice beyond project size/720p/480p | DESK-5, FMT-9 | export | proposed (P3) |
