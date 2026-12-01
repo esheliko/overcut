@@ -30,13 +30,13 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | T2-01 | Group/ungroup + `Batch` op | TL-05, M2-006/044 | edit | done #290 |
 | T2-02 | Detach/attach audio as separate ops | AU-03, M2-006 | edit | done #284 |
 | T2-03 | Replace, extend, overwrite, insert-at-position | TL-20, M2-010 | edit | engine done #290; editor side done #296 |
-| T2-04 | Speed freeze, reverse, loop | TL-10, M2-008/026 | edit | in progress (lane V2, PR #297) |
+| T2-04 | Speed freeze, reverse, loop | TL-10, M2-008/026 | edit | done #297 (schema 7) |
 | T2-05 | Fixed centre playhead on the phone timeline | #250 | ui | done #293 (no opt-out; fling fix; 22 stale phone specs moved to the centred model) |
-| T2-06 | Round-16 polish: waveform ink per lane, ripple/roll trims drive preview, gap selection, picture while exporting, custom selects in Canvas dialog, hover/press tokens, marker list | `docs/m2/ux-r16-brief.md` | ui | marker list, gap selection, trims drive preview, waveform ink: done #293; picture while exporting: done #295; Canvas dialog selects, hover/press tokens: in progress (lane U) |
-| T2-07 | Playback while editing: measure no dropped audio during a drag on 20 tracks | PV-06, M2-029 | perf | in progress (lane U) |
-| T3-01 | Keyframe graph editor + copy keys | M2-048 | ui | open |
-| T3-02 | Image background fill | TL-19, M2-025 | render | open |
-| T3-03 | Collect / consolidate / link in place | PM-09, M2-052 | media | open |
+| T2-06 | Round-16 polish: waveform ink per lane, ripple/roll trims drive preview, gap selection, picture while exporting, custom selects in Canvas dialog, hover/press tokens, marker list | `docs/m2/ux-r16-brief.md` | ui | marker list, gap selection, trims drive preview, waveform ink: done #293; picture while exporting: done #295; Canvas dialog selects, hover/press tokens: done #299 |
+| T2-07 | Playback while editing: measure no dropped audio during a drag on 20 tracks | PV-06, M2-029 | perf | measured #299 (smoke `edit-during-play`); found A-02 |
+| T3-01 | Keyframe graph editor + copy keys | M2-048 | ui | done #300 |
+| T3-02 | Image background fill | TL-19, M2-025 | render | in progress (lane B, `m21-image-background`) |
+| T3-03 | Collect / consolidate / link in place | PM-09, M2-052 | media | in progress (lane C, PR #302) |
 | T3-04 | Local-only crash reports (save/copy, off-by-default toggle) | XT-06b, M2-053 | shell | done #294 |
 | X-01 | Stylus / palm rejection | M2-049 | - | moved -> M5 (phones are where it matters; owner 2026-11-30) |
 | X-02 | Remote crash-report endpoint (ADR 0019) | XT-06b | - | moved -> M3+ (needs a server; owner 2026-11-30) |
@@ -68,14 +68,15 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | W3-5 | GIF & pictures dialog: native selects, mostly empty, no in/out range for the length | journeys-w3 | export | done #295 |
 | W3-6 | Phone Media sheet: refusal card text cut under the bottom tab bar | journeys-w3 | media | done #292 |
 | W3-7 | E3 page says "2 to 3 minutes" (takes 60-85 s); "Full quality" chip has no pressed state | journeys-w3 | media | done #292 |
-| I-01 | Phone layout rules (Media sheet bottom edge, backdrop, `--above`) assume a 68 px tool strip; the strip is 71.4 px | #290 integration | ui | in progress (lane U) |
-| W5-1 | Live picture while exporting costs ~1/3 of export speed (88 s vs 62 s hidden); nothing says Hide is faster | journeys-w5 | export | open (P2; lane W5) |
-| W5-2 | Extend (E) failure shows engine text ("Batch { index: 0, cause: OutOfRange }") | journeys-w5 | edit | open (P2; lane W5) |
-| W5-3 | Phone: no touch way to select several clips, so Group needs a keyboard | journeys-w5 | ui | open (P2; lane W5) |
-| W5-4 | Queue dialog action row cut off at 1440x900 with two jobs | journeys-w5 | export | open (P3; lane W5) |
-| W5-5 | Markers all named "Marker"; list stays open after Jump | journeys-w5 | ui | open (P3; lane W5) |
-| W5-6 | "Up to about" size slightly exceeded (9.59 vs 9.52 MB) | journeys-w5 | export | open (P3; lane W5) |
-| W5-7 | Phone playback repaints the whole timeline canvas per frame since the centred playhead (4x CPU: worst frame 100 ms) | journeys-w5 | ui | open (P2 perf; lane W5) |
+| I-01 | Phone layout rules (Media sheet bottom edge, backdrop, `--above`) assume a 68 px tool strip; the strip is 71.4 px | #290 integration | ui | done #299 |
+| W5-1 | Live picture while exporting costs ~1/3 of export speed (88 s vs 62 s hidden); nothing says Hide is faster | journeys-w5 | export | done #301 |
+| W5-2 | Extend (E) failure shows engine text ("Batch { index: 0, cause: OutOfRange }") | journeys-w5 | edit | done #301 |
+| W5-3 | Phone: no touch way to select several clips, so Group needs a keyboard | journeys-w5 | ui | done #301 |
+| W5-4 | Queue dialog action row cut off at 1440x900 with two jobs | journeys-w5 | export | done #301 |
+| W5-5 | Markers all named "Marker"; list stays open after Jump | journeys-w5 | ui | done #301 |
+| W5-6 | "Up to about" size slightly exceeded (9.59 vs 9.52 MB) | journeys-w5 | export | done #301 |
+| W5-7 | Phone playback repaints the whole timeline canvas per frame since the centred playhead (4x CPU: worst frame 100 ms) | journeys-w5 | ui | done #301 |
+| A-02 | **P1** Each edit during playback leaves a 90-200 ms hole in the sound (`Player.reconfigure` pauses/plays; not counted as an underrun) | #299 measurement | media | in progress (lane A, `m21-edit-play-audio`) |
 | P-01 | Fresh worker containers lack `wasm-bindgen` 0.2.130 and a Playwright Chromium path for smoke | H-01 worker | process | filed #279 (process-request) |
 | R-01 | **P1** Reload while a big file is still being copied turns the clip into missing media (511 MB re-pick, no warning) | FMT-4 | keep | done #282 |
 | R-02 | **P1** A small MP3 counted as kept comes back "Media missing" after a reload | PHONE-2 | keep | done #282 |
@@ -94,7 +95,10 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | U-07 | Tablet portrait/landscape: media panel cut off while space under the timeline is empty; Projects link 85x36 | TAB-1/2/3, PHONE-14 | ui | proposed (P2) |
 
 ## Lead handoff
-- **Wave:** 5 (2026-12-01). Merged since wave 3: #290 #292 #293 #294 #295 #296; main green at `1601449`. Re-audit `journeys-w5.md`: 11 fixed, 6 improved, 3 unchanged, 1 worse (FMT-7 = W5-1), no new P0/P1.
-- **Running:** lane V2 `session_01VHHsod2JLwqpXASyBhF1Kc` (T2-04, PR #297), lane U `session_01VHHsofZYLzCkcDeC7Y2E5h` (T2-06 rest, I-01, T2-07), lane W5 (W5-1..W5-7).
-- **Left after these:** T3-01 graph editor, T3-02 image background (after V2's schema bump), T3-03 collect/consolidate, D-01 desktop proxies, D-02/D-03 (blocked on native-media build, #52), approved U-rows, F-01..F-04 device items, final audit, M2.1-STATUS.
+- **State (2026-12-01 15:30 IST):** main green through #301 (`58c54b5` pending CI at writing). Merged in M2.1: #275 #276 #277 #278 #280 #281 #282 #283 #284 #285 #286 #287 #288 #289 #290 #291 #292 #293 #294 #295 #296 #297 #298 #299 #300 #301.
+- **Exit criteria:** E4 automated (#283, max 0.2 frame / 2 h); resume automated (#278, byte-identical in the container); formats matrix with a test per row (#288); E3 measurable in-app (#287 `/diagnostics` -> Heavy-media check) but **needs the owner's device run**; UX bar: last audit `journeys-w5.md` has no P0/P1; A-02 (P1, audio hole on edit during play) found after it, fix running.
+- **Running:** lane C `session_01VHHsodDbkFy4SdeueVhNuS` (T3-03, PR #302), lane A `session_01VHHsocdcahaMa1qdd9GCUv` (A-02), lane B `session_01VHHsoeDquMZinUJz5sRuHx` (T3-02).
+- **Left:** D-01 desktop proxies (compile-only in the container); D-02/D-03 blocked on the native-media build (#52): propose moving to field validation/M5 with the owner; L-01 (proposed P3); U-01..U-07 (owner); F-01..F-04 (device items); final journey audit (same journeys as the baseline: D1-D7, P1-P5, F1-F4) on main after lanes A/B/C; then `docs/M2.1-STATUS.md` (shape of M2-STATUS) and `🔴 NEEDS YOU: accept M2.1`.
+- **Workers report to** the lead session `session_01VHHsobHDTxXndxyi5dewTs` (send_message). A fresh lead must tell running workers its own session id.
 - **Open owner asks:** U-01..U-07; device run 1 results (asked 2026-12-01 02:48 and 06:45 IST).
+- **Cost note:** timeline/editing lanes ran $6-10 each against a $2.50 budget; audits ~200k tokens each on Sonnet.
