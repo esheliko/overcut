@@ -128,9 +128,7 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
   const ex = useExport(engine, sources, sourcesOf, onPhase);
   const running = ex.running;
   const percent = running?.progress ? Math.floor(running.progress.fraction * 100) : 0;
-  // Editing waits while an export runs (the job uses the project as it was when it started; the dialog says so).
-  useEffect(() => { store.setReadOnly(ex.active); }, [store, ex.active]);
-  useEffect(() => () => store.setReadOnly(false), [store]);
+  // Editing stays open while exports run or wait (FD-3, docs/features/export.md "Editing while exporting"): each job exports the project snapshot taken when Export was pressed.
   // "Added to the export queue (2nd)": the dialog tucks away so the note and the progress chip are both in view.
   const [note, setNote] = useState<string | null>(null);
   useEffect(() => { if (!note) return; const h = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(h); }, [note]);

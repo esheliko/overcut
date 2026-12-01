@@ -219,9 +219,10 @@ export interface ExportApi {
   /**
    * Starts exporting the sequence of the open project. Runs in a Worker; the UI thread only receives progress.
    * Rejects with `ExportError` when the settings are invalid or the platform cannot export yet (Tauri: `not_yet`).
-   * `opts.label` names the job in the resume prompt.
+   * `opts.label` names the job in the resume prompt. `opts.project`: a snapshot the caller took earlier (a queued export keeps the project as it
+   * was when Export was pressed, so editing meanwhile does not change it); default: the open project, snapshotted now.
    */
-  start(settings: ExportSettings, opts?: { label?: string }): Promise<ExportJob>;
+  start(settings: ExportSettings, opts?: { label?: string; project?: Project }): Promise<ExportJob>;
   /** Exports a reload or a closed tab interrupted (ADR 0018), newest first. Empty where jobs are not persisted. */
   resumable(): Promise<ResumableExport[]>;
   /** Continues a stored export from its last safe segment, with the same project snapshot and settings. `sources`: the files of `media`. */

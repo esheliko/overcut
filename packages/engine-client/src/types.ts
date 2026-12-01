@@ -93,6 +93,8 @@ export interface MediaFileInfo {
   durationTicks: number;
   video?: TrackInfo;
   audio?: TrackInfo;
+  /** Codec string of a sound track this device cannot decode, left out so the picture still opens (FF-1: e.g. "ac-3"); `audio` is then absent. */
+  mutedAudio?: string;
 }
 
 /** One decoded video frame. Call `release()` when done: a GPU frame holds decoder/GPU memory until then. */

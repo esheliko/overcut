@@ -30,3 +30,5 @@ ffmpeg $Q $A -c:a aac -b:a 32k audio.m4a
 ffmpeg $Q $V -c:v mpeg4 -q:v 20 clip.avi
 ffmpeg $Q $A -c:a flac sound.flac
 ffmpeg $Q $A -c:a libopus -b:a 24k sound.ogg
+# H.264 picture with a Dolby AC-3 sound track (FF-1): no browser decodes AC-3, so the clip imports muted with a note naming the codec
+ffmpeg $Q $V $A -c:v libx264 -g 15 -pix_fmt yuv420p -c:a ac3 -b:a 96k -ac 2 h264_ac3.mp4

@@ -47,7 +47,7 @@ export function createExportApi(host: ExportHost): ExportApi {
   const outputs = (jobId: string): string[] => ["mp4", "webm"].map((ext) => `overcut-exports/${jobId}.${ext}`);
   const api: ExportApi = {
     async start(settings, opts) {
-      const project = await host.project();
+      const project = opts?.project ?? await host.project();
       planExport(project, settings); // fail fast, on this thread, before a worker exists
       return run(project, settings, newId(), false, opts?.label);
     },

@@ -182,7 +182,9 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
    *  from the playhead, so playback, zoom and seeks move the content and never the line. */
   const followCentre = useCallback(() => {
     const v = view.current, l = live.current, g = gesture.current;
-    const free = scrollFree.current || g.mode === "pan" || g.fling !== 0 || edgeRaf.current !== 0;
+    // FD-2: an edge auto-scroll during an edit (a trim held near the top or bottom scrolls the tracks) does not take the playhead while playing: the
+    // content keeps following playback instead of turning the time under the line into a seek, which would pause.
+    const free = scrollFree.current || g.mode === "pan" || g.fling !== 0 || (edgeRaf.current !== 0 && !l.playing);
     scrollFree.current = false;
     if (!free) { v.scrollX = centreScroll(v, fr.current / l.fps); return; }
     const want = v.scrollX;
@@ -583,8 +585,11 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     else if (g.k === "trim") sec = g.value / TICKS_PER_SECOND;
     else if (g.k === "scrub") sec = fr.current / fps;
     bubble.current = sec >= 0 ? { sec, text: timecode(Math.round(sec * fps), fps) } : null;
-    trimPreview.set(trimTo);
-    if (canvas.current) canvas.current.dataset.trimFrame = trimTo === null ? "" : String(trimTo); // test hook: the frame the preview shows for a trim
+    // FD-2: while playing, the preview keeps playing (a trim drag no longer stops playback): showing the edge's frame would mean seeking, which pauses.
+    // The edge's time is still in the bubble, and the trim lands without a stop (PV-06). Paused, the preview shows the frame under the edge as before.
+    const shown = live.current.playing ? null : trimTo;
+    trimPreview.set(shown);
+    if (canvas.current) canvas.current.dataset.trimFrame = shown === null ? "" : String(shown); // test hook: the frame the preview shows for a trim
     o.press.clip = g.k === "press" && g.tapClip >= 0 && !g.lifted ? g.tapClip : -1; // press feedback (r16 PHONE-10): the clip under the finger lights up at once
     setCursor(cursorFor(g));
     invalidate();

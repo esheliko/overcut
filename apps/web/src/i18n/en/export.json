@@ -83,7 +83,7 @@
   "export.finishing": "Finishing the file…",
   "export.valuetext": "{percent} percent",
   "export.keepEditing": "Hide",
-  "export.awake": "The video is made from your project as it was when you pressed Export. While it runs you can watch and select, but changes wait until it finishes. Keep this page open.",
+  "export.awake": "The video is made from your project as it was when you pressed Export, so you can keep editing: changes you make now go into your next export, not this one. Keep this page open.",
   "export.awake.paused": "The app was in the background, so the export may have paused. Stay on this screen until it finishes.",
   "export.cancel": "Cancel export",
   "export.chip.text": "Exporting {percent}%",
