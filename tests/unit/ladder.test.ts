@@ -35,14 +35,47 @@ test("windows with too few frames (start, pause) say nothing", () => {
   assert.equal(l.rung, TOP);
 });
 
-test("steps up after enough clean windows; a meh window resets the count", () => {
+test("steps up after enough clean windows; a meh window neither counts nor resets the count, a bad one does (W3-3)", () => {
   const l = new Ladder({}, 2);
   l.observe(clean); l.observe(clean); l.observe(clean);
-  assert.equal(l.observe(meh), "stay");
-  assert.equal(l.observe(clean), "stay");
-  l.observe(clean); l.observe(clean);
-  assert.equal(l.observe(clean), "up", "4 clean in a row");
+  assert.equal(l.observe(meh), "stay", "meh does not count");
+  assert.equal(l.observe(clean), "up", "but it does not reset either: 4 clean windows");
   assert.equal(l.rung, 1);
+  const k = new Ladder({}, 2);
+  k.observe(clean); k.observe(clean); k.observe(clean);
+  assert.equal(k.observe(dropping), "down", "a bad window steps down");
+  k.observe(clean); // settle
+  k.observe(clean); k.observe(clean); k.observe(clean);
+  assert.equal(k.observe(clean), "up", "and the count started over");
+});
+
+test("W3-3: on the light rung a few late pictures (the resize itself) no longer keep the ladder down for good", () => {
+  const l = new Ladder({}, 0);
+  // The heavy original: three bad windows take it to the bottom.
+  for (let i = 0; i < 6 && l.rung < BOTTOM; i++) l.observe(dropping);
+  assert.equal(l.rung, BOTTOM);
+  // The load drops (the copy is complete) but the light rung's own resizing leaves ~4 % late pictures: it climbs anyway.
+  const lightish = { presented: 15, dropped: 0, stalls: 1, layerDraws: 15 };
+  let n = 0;
+  while (l.rung > TOP && n < 200) { l.observe(n % 5 === 4 ? meh : lightish); n++; }
+  assert.equal(l.rung, TOP, `back to full after ${n} windows`);
+  assert.ok(l.ups >= 3);
+});
+
+test("relief (a lighter copy became complete): straight back to the proxy rung, then the usual rule tries full", () => {
+  const l = new Ladder({}, BOTTOM);
+  assert.equal(l.relief(), "up");
+  assert.equal(RUNGS[l.rung]!.name, "proxy");
+  assert.equal(l.observe(clean), "stay", "settling window");
+  l.observe(clean); l.observe(clean); l.observe(clean);
+  assert.equal(l.observe(clean), "up");
+  assert.equal(l.rung, TOP);
+  assert.equal(l.relief(), "stay", "nothing to relieve at the top");
+  const f = new Ladder({}, BOTTOM);
+  f.relief();
+  f.observe(clean); // settle
+  assert.equal(f.observe(dropping), "down", "a relief that does not hold steps down again");
+  assert.equal(f.upAfter, 8, "and counts as a failed try (hysteresis)");
 });
 
 test("hysteresis: a try upwards that fails doubles the wait, up to the cap; holding resets it", () => {

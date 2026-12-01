@@ -346,14 +346,22 @@ impl ProxyJob {
             (Building { segment } | Waiting { segment }, JobEvent::Yield) => {
                 Waiting { segment: *segment }
             }
-            (Building { segment }, JobEvent::Done { segment: d }) if *segment == d => {
+            // A finished segment counts whichever segment the job is on now: the playhead may have moved while it was being encoded (the job
+            // then went on to the playhead's segment, W3-1), or a second lane finished it. Only a segment in range is accepted.
+            (Building { .. } | Waiting { .. }, JobEvent::Done { segment: d })
+                if d < self.segments =>
+            {
                 if !self.done.contains(&d) {
                     self.done.push(d);
                     self.done.sort_unstable();
                 }
-                match self.next_segment() {
-                    Some(segment) => Building { segment },
-                    None => Ready,
+                match (&self.state, self.next_segment()) {
+                    (_, None) => Ready,
+                    (Waiting { segment }, Some(_)) if !self.done.contains(segment) => {
+                        Waiting { segment: *segment }
+                    }
+                    (Waiting { .. }, Some(segment)) => Waiting { segment },
+                    (_, Some(segment)) => Building { segment },
                 }
             }
             (Building { .. } | Waiting { .. } | Queued, JobEvent::Interrupted) => Idle,
@@ -553,12 +561,10 @@ mod tests {
         assert!(j.covers(119) && !j.covers(120));
         j.step(JobEvent::Yield).unwrap();
         assert_eq!(j.state, JobState::Waiting { segment: 1 });
-        assert!(
-            j.step(JobEvent::Done { segment: 1 }).is_err(),
-            "no segment finishes while waiting"
-        );
-        j.step(JobEvent::Begin).unwrap();
+        // A segment whose encode finished just as the user started playing is recorded while waiting (W3-1); the job stays paused.
         j.step(JobEvent::Done { segment: 1 }).unwrap();
+        assert_eq!(j.state, JobState::Waiting { segment: 2 });
+        j.step(JobEvent::Begin).unwrap();
         j.step(JobEvent::Done { segment: 2 }).unwrap();
         assert_eq!(j.state, JobState::Ready);
         assert!((j.progress() - 1.0).abs() < 1e-9);
@@ -570,7 +576,7 @@ mod tests {
         j.step(JobEvent::Queue).unwrap();
         j.step(JobEvent::Begin).unwrap();
         let before = j.clone();
-        assert!(j.step(JobEvent::Done { segment: 2 }).is_err());
+        assert!(j.step(JobEvent::Done { segment: 3 }).is_err()); // out of range (3 segments)
         assert_eq!(j, before);
         assert!(
             ProxyJob::new(&shape()).step(JobEvent::Begin).is_err(),
@@ -687,6 +693,76 @@ mod tests {
         assert_eq!(k.next_segment(), Some(0));
         let old: ProxyJob = serde_json::from_str(r#"{"v":1,"segments":3,"segFrames":120,"frames":300,"done":[0],"state":{"kind":"idle"}}"#).unwrap();
         assert_eq!((old.focus, old.next_segment()), (None, Some(1)));
+    }
+
+    #[test]
+    fn a_segment_finished_after_the_playhead_moved_is_recorded_w3_1() {
+        // W3-1 root cause: segment 0 was being encoded, the user played into segment 2, the build resumed there (Building{2}), then segment 0's
+        // file was finished. That `done{0}` used to be rejected, the build was marked failed and segment 0's file was left unlisted (the stub).
+        let mut j = ProxyJob::new(&shape());
+        j.step(JobEvent::Queue).unwrap();
+        j.step(JobEvent::Begin).unwrap();
+        assert_eq!(j.state, JobState::Building { segment: 0 });
+        j.step(JobEvent::Yield).unwrap();
+        j.focus = Some(2);
+        j.step(JobEvent::Begin).unwrap();
+        assert_eq!(j.state, JobState::Building { segment: 2 });
+        j.step(JobEvent::Done { segment: 0 }).unwrap();
+        assert_eq!(j.done, vec![0]);
+        assert_eq!(j.state, JobState::Building { segment: 2 });
+        // Finished while paused: stays paused, on a segment still missing.
+        j.step(JobEvent::Yield).unwrap();
+        j.step(JobEvent::Done { segment: 2 }).unwrap();
+        assert_eq!(j.state, JobState::Waiting { segment: 1 });
+        j.step(JobEvent::Begin).unwrap();
+        j.step(JobEvent::Done { segment: 1 }).unwrap();
+        assert_eq!(j.state, JobState::Ready);
+        assert!(j.complete());
+        // Out of range is still a host bug.
+        let mut k = ProxyJob::new(&shape());
+        k.step(JobEvent::Queue).unwrap();
+        k.step(JobEvent::Begin).unwrap();
+        assert!(k.step(JobEvent::Done { segment: 9 }).is_err());
+        assert_eq!(k.state, JobState::Building { segment: 0 });
+    }
+
+    #[test]
+    fn starved_or_cancelled_is_not_done() {
+        // A build that waited the whole time (the user kept playing), was interrupted, cancelled or failed has finished nothing: never ready,
+        // nothing listed, and queueing it again continues where it stopped.
+        let mut j = ProxyJob::new(&shape());
+        j.step(JobEvent::Queue).unwrap();
+        j.step(JobEvent::Begin).unwrap();
+        for _ in 0..50 {
+            j.step(JobEvent::Yield).unwrap();
+        }
+        assert_eq!(j.state, JobState::Waiting { segment: 0 });
+        assert!(j.done.is_empty() && !j.complete() && j.progress() == 0.0);
+        j.step(JobEvent::Begin).unwrap();
+        j.step(JobEvent::Done { segment: 0 }).unwrap();
+        for e in [JobEvent::Interrupted, JobEvent::Cancel, JobEvent::Fail] {
+            let mut x = j.clone();
+            x.step(e).unwrap();
+            assert_eq!(x.done, vec![0], "{e:?}");
+            assert!(!x.complete() && x.state != JobState::Ready, "{e:?}");
+            assert!(
+                x.step(JobEvent::Done { segment: 1 }).is_err(),
+                "{e:?}: nothing is recorded once stopped"
+            );
+            x.step(JobEvent::Queue).unwrap();
+            x.step(JobEvent::Begin).unwrap();
+            assert_eq!(
+                x.state,
+                JobState::Building { segment: 1 },
+                "{e:?}: resumes at the first missing segment"
+            );
+        }
+        // A cancelled manifest read back after a reload is resumed, not taken as finished.
+        let mut c = j.clone();
+        c.step(JobEvent::Cancel).unwrap();
+        let r = ProxyJob::resume(&shape(), Some(&c), &[0]);
+        assert_eq!(r.job.done, vec![0]);
+        assert_eq!(r.job.state, JobState::Idle);
     }
 
     #[test]

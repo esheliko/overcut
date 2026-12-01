@@ -11,6 +11,8 @@ export interface ProxyItemStatus {
   mode: "auto" | "on" | "off";
   /** Where the preview's pictures of this item come from now. */
   source: "proxy" | "original";
+  /** A failed build will be tried again by itself shortly (W3-1). */
+  retrying?: boolean;
 }
 
 export interface ProxyStatus {

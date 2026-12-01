@@ -32,7 +32,13 @@ interface Entry {
   focus?: number;
   /** "Clear proxies" ran: no rebuild in this session unless the user turns the item on. */
   cleared?: boolean;
+  /** Automatic retries after a failed build this session (W3-1): a few, with growing pauses; then the card's Retry is the way. */
+  retries?: number;
+  retryTimer?: ReturnType<typeof setTimeout>;
 }
+
+/** Pauses before the automatic retries of a failed build (ms). After the last one the item stays "failed" with a Retry button. */
+export const PROXY_RETRY_DELAYS = [3_000, 15_000, 60_000];
 
 export interface ProxyDeps {
   /** True when the foreground is quiet (not playing, not scrubbing). */
@@ -48,6 +54,7 @@ export interface ProxyDeps {
   planner?: () => Promise<ProxyPlanner>;
   canEncode?: typeof canEncodeProxy;
   tier?: Tier;
+  retryDelays?: readonly number[];
 }
 
 const dec = new TextDecoder();
@@ -131,9 +138,20 @@ export class ProxyManager {
     this.entries.delete(id);
     this.queue = this.queue.filter((q) => q !== e);
     if (this.running === e) this.generation++;
+    if (e.retryTimer) clearTimeout(e.retryTimer);
     void e.proxy?.close();
     void e.live?.close();
     this.post(true);
+  }
+
+  /** The card's "Retry" (or any later wish to try again): a failed or stopped build is queued again now, resuming its finished segments. */
+  retry(id: string): void {
+    const e = this.entries.get(id);
+    if (!e || e.mode === "off" || e.state === "ready" || e.state === "queued" || e.state === "building" || e.state === "waiting") return;
+    if (e.retryTimer) { clearTimeout(e.retryTimer); e.retryTimer = undefined; }
+    e.retries = 0;
+    e.cleared = false;
+    void this.consider(e);
   }
 
   /** The per-item switches and the storage cap (bytes). */
@@ -188,6 +206,7 @@ export class ProxyManager {
       items: [...this.entries.values()].map((e) => ({
         id: e.id, state: e.state, progress: e.state === "ready" ? 1 : progressOf(e.job, e.state === "building" ? e.partial ?? 0 : 0), reason: e.cleared ? "cleared" : e.plan?.reason ?? "none", mode: e.mode,
         source: this.handle(e.id) ? "proxy" : "original",
+        ...(e.retryTimer ? { retrying: true } : {}),
       })),
     };
   }
@@ -195,7 +214,7 @@ export class ProxyManager {
   dispose(): void {
     this.generation++;
     this.queue = [];
-    for (const e of this.entries.values()) { void e.proxy?.close(); void e.live?.close(); }
+    for (const e of this.entries.values()) { void e.proxy?.close(); void e.live?.close(); if (e.retryTimer) clearTimeout(e.retryTimer); }
     this.entries.clear();
     if (this.timer) clearTimeout(this.timer);
   }
@@ -239,8 +258,22 @@ export class ProxyManager {
       void this.pump();
     } catch {
       e.state = "failed";
+      this.scheduleRetry(e);
       this.post(true);
     }
+  }
+
+  /** A build failed: try again by itself after a pause (the finished segments are kept: the job resumes), a few times per session. */
+  private scheduleRetry(e: Entry): void {
+    const n = e.retries ?? 0;
+    const delays = this.deps.retryDelays ?? PROXY_RETRY_DELAYS;
+    if (e.retryTimer || n >= delays.length || e.mode === "off") return;
+    e.retryTimer = setTimeout(() => {
+      e.retryTimer = undefined;
+      if (this.entries.get(e.id) !== e || e.state !== "failed") return;
+      e.retries = n + 1;
+      void this.consider(e);
+    }, delays[n]);
   }
 
   private segmentsOf(e: Entry): ProxySegments {
@@ -316,7 +349,12 @@ export class ProxyManager {
       else if (res === "cancelled") {
         try { e.job = await (await this.plannerOf()).step(e.job!, { kind: "cancel" }); } catch { /* fine */ }
         e.state = "none";
-      } else e.state = "failed";
+      } else {
+        // Failed: the finished segments stay listed (the next run resumes them); the original keeps playing meanwhile.
+        try { e.job = await (await this.plannerOf()).step(e.job!, { kind: "fail" }); } catch { /* fine */ }
+        e.state = "failed";
+        this.scheduleRetry(e);
+      }
     }
     this.post(true);
     void this.pump();
