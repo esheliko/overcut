@@ -1,4 +1,5 @@
 import type { Invoke } from "./native-media";
+import { createNativeProxyStore, type NativeProxyStore } from "./proxy-native";
 
 /** What the desktop app can encode on this computer (`desktop_codecs`). Drives the export dialog's MP4 / WebM choice (docs/features/desktop.md). */
 export interface DesktopCodecs {
@@ -45,6 +46,8 @@ export interface DesktopApi {
   enableH264(onProgress?: (p: H264Progress) => void): Promise<void>;
   /** Stops a running `enableH264` (it then rejects with code `cancelled`). */
   cancelH264(): Promise<void>;
+  /** Native proxies for files opened by path (D-01, docs/features/proxies.md): the shell's builder and store. */
+  proxies?: NativeProxyStore;
 }
 
 export interface H264Progress {
@@ -188,5 +191,6 @@ export function createDesktopApi(invoke: Invoke, listen: Listen): DesktopApi {
       }
     },
     cancelH264: () => invoke<void>("desktop_cancel_h264"),
+    proxies: createNativeProxyStore(invoke),
   };
 }

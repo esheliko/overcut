@@ -253,13 +253,13 @@ pub fn native_export_remove(file_name: String, app: tauri::AppHandle) -> Result<
 
 // ---- proxies (ADR 0016, docs/features/proxies.md): the same job as the web, built with libav decode + the platform H.264 encoder ----
 
-/// `<app data>/proxies/<key with every character outside [A-Za-z0-9._-] replaced>`: one folder per proxy, `<n>.mp4` per finished segment.
+fn proxies_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(crate::desktop::app_data(app)?.join("proxies"))
+}
+
+/// `<app data>/proxies/<key with every character outside [A-Za-z0-9._-] replaced>`: one folder per proxy, `<n>.mp4` per finished segment, `m.json`.
 fn proxy_dir(app: &tauri::AppHandle, key: &str) -> Result<PathBuf, String> {
-    let safe: String = key.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '_' }).collect();
-    if safe.is_empty() || safe.chars().all(|c| c == '.') {
-        return Err("invalid proxy key".into());
-    }
-    Ok(crate::desktop::app_data(app)?.join("proxies").join(safe))
+    crate::proxy_store::proxy_dir(&proxies_root(app)?, key)
 }
 
 #[derive(Deserialize)]
@@ -344,10 +344,34 @@ pub fn native_proxy_files(key: String, app: tauri::AppHandle) -> Result<String, 
 /// "Clear lighter copies": deletes every proxy on this device (they are derived data; the originals are untouched).
 #[tauri::command]
 pub fn native_proxy_clear(app: tauri::AppHandle) -> Result<(), String> {
-    let dir = crate::desktop::app_data(&app)?.join("proxies");
+    let dir = proxies_root(&app)?;
     match std::fs::remove_dir_all(&dir) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(e.to_string()),
     }
+}
+
+/// The stored manifest (the job) of a proxy, or "" when there is none. The resume rule (`proxy_resume`) decides what it is worth.
+#[tauri::command]
+pub fn native_proxy_manifest(key: String, app: tauri::AppHandle) -> Result<String, String> {
+    Ok(crate::proxy_store::read_manifest(&proxy_dir(&app, &key)?))
+}
+
+/// Lists a finished segment: written after its file is complete (resume rule), replaced atomically.
+#[tauri::command]
+pub fn native_proxy_save_manifest(key: String, manifest: String, app: tauri::AppHandle) -> Result<(), String> {
+    crate::proxy_store::write_manifest(&proxy_dir(&app, &key)?, &manifest)
+}
+
+/// Deletes segment files the resume rule dropped (cut short, unlisted, other shape) or that could not be read.
+#[tauri::command]
+pub fn native_proxy_drop(key: String, segments: Vec<u32>, app: tauri::AppHandle) -> Result<(), String> {
+    crate::proxy_store::drop_segments(&proxy_dir(&app, &key)?, &segments)
+}
+
+/// Keeps every proxy on this device under `cap` bytes, least recently used first, never `key`. Returns the bytes left.
+#[tauri::command]
+pub fn native_proxy_evict(key: String, cap: u64, app: tauri::AppHandle) -> Result<u64, String> {
+    Ok(crate::proxy_store::evict(&proxies_root(&app)?, cap, &proxy_dir(&app, &key)?))
 }

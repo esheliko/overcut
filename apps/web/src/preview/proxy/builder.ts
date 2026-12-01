@@ -31,7 +31,20 @@ export interface ProxyBuild {
   focus?(): number | undefined;
   /** Frames encoded into the segment being built (finer progress than whole segments). */
   partial?(frames: number): void;
+  /**
+   * Desktop, a file opened by path (D-01): the shell builds and stores each segment natively (`native_proxy_segment`) and keeps the manifest next
+   * to the segments. Same job, same order, same waiting and retries; one segment at a time (the native call is one segment), nothing in `cache`.
+   */
+  native?: NativeSegments;
 }
+
+/** The native side of a desktop build: one call builds and stores a whole segment (rejects on failure); the manifest is stored beside it. */
+export interface NativeSegments {
+  segment(s: number): Promise<void>;
+  saveManifest(job: ProxyJob): Promise<void>;
+}
+
+const NATIVE_DONE = new Uint8Array(0);
 
 /** Runs of one segment before the build counts as failed (the manager then retries the whole build later, and the card offers Retry). */
 export const SEGMENT_TRIES = 3;
@@ -57,9 +70,10 @@ export async function buildProxy(b: ProxyBuild): Promise<ProxyBuildResult> {
     return true;
   };
 
-  const direct = await (b.fast ?? encoderScalesFrames)().catch(() => false);
+  const native = b.native;
+  const direct = native ? false : await (b.fast ?? encoderScalesFrames)().catch(() => false);
   /** Segments built at once: two when the encoder scales frames itself (each its own decoder and encoder), else one (the canvas path). */
-  const lanes = Math.max(1, Math.min(b.lanes ?? (direct ? 2 : 1), 4));
+  const lanes = native ? 1 : Math.max(1, Math.min(b.lanes ?? (direct ? 2 : 1), 4));
   const flight = new Map<number, Segment>();
   /** Failed runs per segment (each retried with a fresh decoder and encoder up to `SEGMENT_TRIES` runs). */
   const tries = new Map<number, number>();
@@ -68,6 +82,12 @@ export async function buildProxy(b: ProxyBuild): Promise<ProxyBuildResult> {
   /** Encodes segment `s` from its own decoder run (from the keyframe before it). Resolves to the MP4 bytes, or null when cancelled or failed. */
   const encodeSegment = (s: number, onFrames?: (n: number) => void): Segment => {
     const seg: Segment = { stop: false, frames: 0, bytes: Promise.resolve(null) };
+    if (native) {
+      // The shell decodes, scales, encodes and stores the segment in one call (it cannot stop halfway: a cancelled build waits for it, and the
+      // unlisted file is dropped by the next resume).
+      seg.bytes = native.segment(s).then(() => NATIVE_DONE, () => null);
+      return seg;
+    }
     seg.bytes = (async () => {
       const first = s * shape.segFrames;
       const end = Math.min(shape.frames, first + shape.segFrames);
@@ -163,11 +183,15 @@ export async function buildProxy(b: ProxyBuild): Promise<ProxyBuildResult> {
         failed = true;
         return "failed";
       }
-      await cache.put(segmentKey(plan.key, s), bytes);
-      if (!(await cache.has(segmentKey(plan.key, s)))) return "failed"; // storage full or blocked: no proxy, the original still plays
+      if (!native) {
+        await cache.put(segmentKey(plan.key, s), bytes);
+        if (!(await cache.has(segmentKey(plan.key, s)))) return "failed"; // storage full or blocked: no proxy, the original still plays
+      }
       b.partial?.(0);
       await step({ kind: "done", segment: s });
-      await cache.put(manifestKey(plan.key), enc.encode(JSON.stringify(job))); // listed only after the file is complete (resume rule)
+      // Listed only after the file is complete (resume rule).
+      if (native) await native.saveManifest(job);
+      else await cache.put(manifestKey(plan.key), enc.encode(JSON.stringify(job)));
     }
     return job.state.kind === "ready" ? "done" : "failed";
   } catch {

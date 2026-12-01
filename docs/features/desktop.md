@@ -24,6 +24,7 @@ The desktop shell (`apps/desktop/src-tauri`, Tauri 2) hosts the same UI as the w
 | WebM (VP9 + Opus) written natively | built; round trip tested with `cargo test` in `apps/desktop/native-media` (needs libav dev files, see below) |
 | OpenH264 downloader (checksum, store once, load) | built and unit-tested with a fake server (good, checksum mismatch, offline, cancel, corrupt archive, path handling); **disabled until the Cisco SHA-256 pins are filled in** (see above) |
 | Preview of a `PathFile` in the preview Worker | built through the UI thread's native decoder; unit-tested with a fake decoder (`tests/unit/native-preview.test.ts`); never run in a real window |
+| Desktop: native proxies for files opened by path (D-01, `docs/features/proxies.md`) | built: the Worker's proxy job drives `native_proxy_*` through the UI thread; unit-tested with a mocked `invoke` (`tests/unit/desktop-proxies.test.ts`) and `proxy_store.rs` tests; the commands are **compile-checked only** (CI), never run in a real window |
 | Windows: OS drag-drop vs in-app HTML5 drag | **unverified**: Tauri's file-drop handler can swallow HTML5 drag events on WebView2, which would break dragging a bin card onto the timeline there (the "+" button still adds it). Check first on Windows. |
 
 ## Rust-level tests
@@ -35,6 +36,7 @@ The desktop shell (`apps/desktop/src-tauri`, Tauri 2) hosts the same UI as the w
 3. "..." menu, "Projects folder…", pick a folder on another drive, restart, import and edit: files appear in it. Kill the app mid-edit (Task Manager): reopening shows the recovery note.
 4. Export: Save opens the system dialog; "Show in folder" selects the file. On a machine with a GPU the encoder line says hardware.
 5. Windows only: drag a bin card onto the timeline (see the table above) and report if it does nothing.
+7. Import a 4K video: the card says "Making a lighter copy for smooth editing…" and counts up; when it is done, playback and scrubbing are smooth. Quit halfway and reopen: the copy continues from where it was, not from 0. "Clear lighter copies" in the media panel empties `<app data>/proxies`.
 6. Unplug the network and repeat 2-4: everything works; the export dialog never offers a download unless asked.
 
 ## Native-media tests (no libav job gates CI yet, issue #52)
