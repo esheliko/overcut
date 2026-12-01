@@ -12,3 +12,12 @@ ffmpeg -y -hide_banner -loglevel error -bitexact -f lavfi -i "testsrc2=size=3840
   -f lavfi -i "nullsrc=size=640x360:rate=15:duration=12,geq=lum='if(mod(floor(X/2)\,2)\,235\,16)':cb=128:cr=128" -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=12" \
   -filter_complex "[0:v][1:v]overlay=x=160:y=1640:shortest=1,format=yuv420p[v]" -map "[v]" -map 2:a \
   -c:v libx264 -preset veryfast -crf 38 -g 60 -keyint_min 60 -sc_threshold 0 -bf 2 -pix_fmt yuv420p -c:a aac -b:a 32k -movflags +faststart uhd4k.mp4
+# VFR phone-style clip for ADR 0017 / docs/features/vfr-drift.md (tests/smoke/vfr-step.spec.ts, crates/media/tests/vfr.rs): 320x180, 30 fps for 5 s (pictures
+# 0-149) then 18.75 fps for 5 s (pictures 150-243), millisecond timescale (1/30 s is stored as 33, 67, 100 ms: the rounding behind audit FMT-5).
+# Each picture carries its number in binary: 8 vertical stripes of 40 px, bit 0 on the left, white = 1. A 1 kHz tone keeps it an A/V file.
+# vfr-step.json is ffprobe's view of it (picture pts and durations in ms, stream duration): the Rust test checks the pts-to-frame table against it.
+ffmpeg -y -hide_banner -loglevel error -bitexact -f lavfi -i "nullsrc=size=320x180:rate=30:duration=8.1333,format=gray,geq=lum='if(bitand(N\,pow(2\,floor(X/40)))\,235\,16)',settb=1/1000,setpts='round(1000*if(lt(N\,150)\,N/30\,5+(N-150)*16/300))',format=yuv420p" \
+  -f lavfi -i "sine=frequency=1000:sample_rate=48000:duration=10" -fps_mode vfr -enc_time_base:v 1/1000 -video_track_timescale 1000 \
+  -c:v libx264 -preset veryfast -crf 20 -g 30 -bf 0 -pix_fmt yuv420p -c:a aac -b:a 32k -shortest -movflags +faststart vfr-step.mp4
+ffprobe -v error -select_streams v:0 -show_entries packet=pts,duration -show_entries stream=duration,time_base -of json vfr-step.mp4 \
+  | node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8"));const p=j.packets.map(x=>[+x.pts,+x.duration]).sort((a,b)=>a[0]-b[0]);process.stdout.write(JSON.stringify({time_base:j.streams[0].time_base,duration:+j.streams[0].duration,pts_ms:p.map(x=>x[0]),dur_ms:p.map(x=>x[1])})+"\n")' > vfr-step.json

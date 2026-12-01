@@ -53,7 +53,8 @@ test("preview of an on-disk file: the Worker side gets info, timestamps and fram
   const h = await createRemoteMedia(call).openPath("/clips/a.mp4");
   assert.equal(h.info.container, "mp4");
   assert.equal(h.audioRate, 48000);
-  assert.deepEqual([-1, 0, 99, 100, 299, 300, 10_000].map((t) => h.frameIndexAt(t)), [0, 0, 0, 1, 1, 2, 2]);
+  // ADR 0017: a picture is taken up to a quarter of the median step early (here 200 / 4 = 50 ticks), absorbing timestamp rounding.
+  assert.deepEqual([-1, 0, 49, 50, 249, 250, 10_000].map((t) => h.frameIndexAt(t)), [0, 0, 0, 1, 1, 2, 2]);
   const f = await h.videoFrame(1);
   assert.equal(f.kind, "cpu");
   assert.deepEqual([f.width, f.height, f.ptsTicks], [4, 2, 100]);

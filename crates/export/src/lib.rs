@@ -5,4 +5,6 @@
 //!
 //! **Rules**: export is deterministic and not tied to real time; sync tests use the click-track fixture; codec policy follows ADR 0004.
 //!
-//! Status: M0 skeleton, empty. First content: `M1-014`, `M1-022`.
+//! Status: `timing` (ADR 0017: integer-tick frame and sample starts, the E4 export check). Encoding and muxing live in the hosts for now.
+
+pub mod timing;

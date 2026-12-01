@@ -1,0 +1,44 @@
+# Feature: VFR media and A/V drift (M2.1 T1-03, R-07, T1-04; ADR 0017)
+
+## Behaviour
+- **Variable frame rate** (phone clips, screen recordings): every picture is shown for its real duration. Which picture is on screen at source time `t` is decided by the track's pts table, never by `t x fps`: the last picture whose timestamp is not after `t + tolerance` (a quarter of the median frame step, at most 4 ms, so container rounding of 1/30 s to 33/67/100 ms does not make a picture "late"). Frame step, scrub, playback, the scrub strip, proxies' source mapping and export all use it.
+- Fixed (audit FMT-5): frame step on a 30 fps clip with a millisecond timescale repeated the previous picture every third step, in the preview and in the exported file.
+- **A/V sync**: the audio output is the master clock; the picture is chosen from it, and audio chunks are scheduled from the sample count since playback started (no running sum). The player records one drift sample per presented frame (`stats.drift`): the timeline time of the sound heard at that moment minus that of the picture shown, in ticks.
+- **Export** has no drift by construction: frame `n` starts at `n x TPS x den / num`, the audio before it is `n x rate x den / num` samples (rounded), both computed from `n` (`app-export::timing`).
+
+## Data model
+- Rust: `app_media::FrameTable` (`crates/media/src/vfr.rs`): sorted pts (`Time`), tolerance, end. `frame_at(t)`, `duration(i)`, `cfr_frame(start, n, fps)`, `cfr_frame_count`. `HostDecoder::frame_at` / `frame_table` expose it to native decode scheduling.
+- TypeScript: `engine-client` `decode/vfr.ts` (`vfrTolerance`, `frameAt`, caps in ticks and microseconds); `FrameTable.tolUs` on the web decoder's table; `frameIndexAtTicks(pts, ticks, tol)` (desktop handle), `frameIndexIn` (desktop preview Worker). Exported as `vfrFrameAt`, `vfrTolerance`, `VFR_TOLERANCE_CAP_*`.
+- Contract: `tests/fixtures/vfr-contract.json` (pts in microseconds, multiples of 5 so exact in ticks; queries on the 30 fps grid with the expected picture). Rust and TypeScript tests both read it.
+- Drift: `apps/web/src/preview/drift.ts` (`AudibleLog` = what was scheduled when, `driftReport` = max / p99 / mean in ms and frames, `samplesToTicks` exact over hours).
+- No project or ABI change (no schema bump; the Engine interface is unchanged).
+
+## Edge cases
+- One-picture tracks: tolerance 0. Empty tracks: index 0.
+- Decode-order (B-frame) input is sorted into presentation order first.
+- A gap in a VFR clip (no pictures for seconds) holds the last picture until the next one (its duration is the gap).
+- A source slower than the sequence (24 fps on 30) shows each picture for its real time: the drift sample includes that hold (up to one source frame), so the E4 bar is measured with media at the sequence rate.
+- The tolerance can switch to the next picture up to 4 ms early (0.12 frame at 30 fps), never late.
+- Reverse play and speed != 1 are not drift-sampled (`stats.drift` is only written while playing forward at 1x with audio output).
+
+## Test plan
+- `crates/media/src/vfr.rs` unit tests (ms timescale 30 -> 18.75 fps, 60 and 24 fps sources, clamps, durations, contract vectors).
+- `crates/media/tests/vfr.rs` on `tests/fixtures/vfr-step.mp4` (`tests/fixtures/make.sh`: 320x180, 30 fps for 5 s then 18.75 fps, ms timescale, picture number in 8 binary stripes, 66 KB) against `vfr-step.json` (ffprobe pts and durations): table = ffprobe picture for picture, stream duration, grid frame N -> right picture, 100 random seeks, `HostDecoder` plans by time.
+- `tests/unit/vfr.test.ts`: every TypeScript lookup against the contract; the FMT-5 regression.
+- `tests/smoke/vfr-step.spec.ts`: frame step 15 times across the rate change (and grid frames 2, 5, 8), reading the stripes from the preview canvas; a real 8 s export checked with ffprobe (stream starts, packet count, lengths) and its pictures decoded at frames on both sides of the change. Both fail on the old rule (checked: grid 143, 146, 149 showed 142, 145, 148; exported frame 2 showed 1).
+- E4: `crates/export/src/timing.rs` (2 h, every frame, 6 frame rates x 2 sample rates; a naive exporter is caught) and `tests/unit/drift-e4.test.ts` (the real `Player`, 2 h on a virtual clock; injected 1-frame drift detected on both sides).
+- E3/E4 fixtures: `tests/unit/perf-projects.test.ts` (project shapes, integer ticks, no overlaps, device-report mapping).
+
+## Device run (E3 and E4 on the Windows laptop)
+The proof for E3 and the 2 h E4 playback number comes from a real machine (ADR 0013). On the laptop, in a checkout of the repository with Node 22 and ffmpeg on PATH (`winget install ffmpeg`):
+1. `npm ci`, then `npm run build` (needs Rust and `wasm-bindgen-cli` 0.2.130; or copy `apps/web/dist` from a build machine and pass `--url` to a server of it).
+2. **E3** (about 2 min): `node tests/perf/e3.mjs --channel chrome --headed --out e3.txt`. It renders the 4K long-GOP source once into a temp folder, opens the app in the installed Chrome (hardware decode), builds the 30 min 4K project (V1 180 cuts, V2 overlay every minute, A1) through the same edit ops the UI sends, plays 20 s from the start, makes 20 random seeks, plays 10 s in the middle and 10 s before the end, then times 20 edit ops. Keep the window in front. Watch Task Manager's Chrome total while it runs: the E3 memory bar (<= 3 GB) is the process total; the script only reports the page's JS heap.
+3. **E4** (2 h): `node tests/perf/e3.mjs --e4 --channel chrome --headed --out e4.txt`; leave the machine on mains power with the window visible (a background tab is throttled). `--minutes 10` gives a shorter run, labelled as such in the report.
+4. Import each: `npm run perf:device -- --tier laptop --name windows-laptop-uhd630 e3.txt` (and `e4.txt`); it prints the numbers against the bars (`e3.*`, `e4.*` in `tests/perf/metrics.mjs`) and stores `tests/perf/devices/windows-laptop-uhd630.json`. Commit that file (and the numbers in `docs/PERFORMANCE.md`) in a PR.
+`/diagnostics` keeps its component tests (decode, seek, fill rate, upload); it has no end-to-end playback test, so E3/E4 use this script. In a container the script runs (it is smoke-checked there) but software decode makes its numbers trend-only.
+
+## Measured cost
+- Lookup: 55 ns before and 54 ns after on the 300-frame 1080p fixture table (10 s, GOP 30, B-frames), 131 / 142 ns on a 216,000-frame (2 h) table: noise. The 1080p decode itself is unchanged (same packets, same decoder; only which index is asked for changed).
+- Open: tolerance computed once, 0.03 ms (300 frames) and 8 ms (216,000 frames).
+- Playback: no new allocation per frame (one number pushed to `stats.drift`, capped at 16,384 entries); the audio loop does the same work with one division instead of a running sum.
+- 2 h E4 virtual-clock test: about 11 s of `npm test`.
