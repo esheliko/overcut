@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
+import { originShift } from "./timeline-geometry";
 
 /**
  * T2-01: group three clips (each a picture with its sound), move them by one member, trim one edge (every member trims), undo step by step
@@ -29,7 +30,7 @@ test("group three clips, move and trim them as one, undo each step, ungroup", as
   const measure = async () => {
     await expect.poll(async () => { const a = Number(await canvas.getAttribute("data-pps")); await page.waitForTimeout(150); const b = Number(await canvas.getAttribute("data-pps")); pps = b; return a === b && b > 0; }).toBe(true);
     const box = (await canvas.boundingBox())!;
-    left = box.x + Number((await canvas.getAttribute("data-gutter")) ?? 48);
+    left = box.x + 48 + (await originShift(page)); // x of 0:00 (the phone's centred playhead leaves a lead before it)
     v1 = box.y + 30 + 30;
   };
   const x = (sec: number) => left + sec * pps;
