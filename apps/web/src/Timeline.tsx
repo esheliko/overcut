@@ -19,6 +19,7 @@ import { addMarkerPlan, clearRangePlan, frameTick, loopPlan, markerAtTick, moveM
 import { MarkerMenu, type MarkerAction } from "./timeline/MarkerMenu";
 import { deleteMarkerOp, newProject, setMarkerPropsOp } from "@app/engine-client";
 import { hopStep } from "./timeline/arrange";
+import { attachOps, detachOps } from "./timeline/detach";
 import { ToolbarMenu } from "./timeline/ToolbarMenu";
 import { ToolButton } from "./layout/ToolButton";
 import { requestDetails } from "./layout/toolStrip";
@@ -83,7 +84,7 @@ const KEYS = { rippleDel: "Shift+Del", closeGap: "Ctrl+Del", undo: "Ctrl+Z", red
 /** The history step name (lower case, "Undo <name>") for an edit, from the message that announces it. */
 const LABELS: Record<string, string> = { "timeline.say.split": "timeline.label.split", "timeline.say.deleted": "timeline.label.deleted", "timeline.say.moved": "timeline.label.moved",
   "timeline.say.nudged": "timeline.label.nudged", "timeline.say.trimmed": "timeline.label.trimmed", "timeline.say.duplicated": "timeline.label.duplicated",
-  "timeline.say.cut": "timeline.label.cut", "timeline.say.unlinked": "timeline.label.unlinked", "timeline.say.linked": "timeline.label.linked", "timeline.say.pasted": "timeline.label.pasted", "timeline.say.timed": "timeline.label.timed",
+  "timeline.say.cut": "timeline.label.cut", "timeline.say.unlinked": "timeline.label.unlinked", "timeline.say.detached": "timeline.label.detached", "timeline.say.attached": "timeline.label.attached", "timeline.say.linked": "timeline.label.linked", "timeline.say.pasted": "timeline.label.pasted", "timeline.say.timed": "timeline.label.timed",
   "timeline.say.laneMoved": "timeline.label.laneMoved", "timeline.say.volume": "timeline.label.volume", "timeline.say.fadeIn": "timeline.label.fade", "timeline.say.fadeOut": "timeline.label.fade",  "timeline.say.rippled": "timeline.label.rippled", "timeline.say.rolled": "timeline.label.rolled", "timeline.say.slipped": "timeline.label.slipped", "timeline.say.slid": "timeline.label.slid",
   "timeline.say.rippleDeleted": "timeline.label.rippleDeleted", "timeline.say.gapClosed": "timeline.label.gapClosed",
   "timeline.say.track.added": "timeline.label.track.added", "timeline.say.track.removed": "timeline.label.track.removed", "timeline.say.track.moved": "timeline.label.track.edited", "timeline.say.track.renamed": "timeline.label.track.edited",
@@ -457,6 +458,12 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
         break;
       }
       case "import": openPicker(); break;
+      case "detachAudio": case "attachAudio": {
+        const r = cmd.c === "detachAudio" ? detachOps(sc, store.getState().project, mine, newClipId) : attachOps(sc, mine, newClipId());
+        if (r.ops.length === 0) { const m = say(`timeline.why.${r.why ?? "select"}`); speak(m); onNotice(t(m.key)); break; }
+        commit(r.ops, cmd.c === "detachAudio" ? say("timeline.say.detached", { count: r.ops.filter((o) => o.op === "detach_audio").length }) : say("timeline.say.attached"));
+        break;
+      }
       case "unlink": {
         const ops = unlinkOps(sc, mine);
         if (ops.length === 0) break;
@@ -610,11 +617,12 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
       {dialog === "timing" && oneClip && <Suspense fallback={null}><TimingDialog scene={scene} clip={oneClip[0]!} fps={fps} onClose={closeDialog}
         onApply={(ops, field, name) => commit(mirrorTrims(scene, ops), say("timeline.say.timed", { field, name }))} /></Suspense>}
       {clipMenu && <ToolbarMenu name={t("timeline.clipMenu")} anchor={clipMenu} onClose={closeClipMenu} testid="tl-clip-menu"
-        items={clipMenuItems({ clips: clipCount, anyLinked, allLocked: oneIdx.length > 0 && editable(scene, oneIdx).length === 0, still: speedTarget(project, selected)?.still ?? false, sound: muteSounds.length > 0, muted: muteSounds.length > 0 && muteSounds.every((c) => (c.audio?.volume ?? 1) === 0) }).map((it) => {
+        items={clipMenuItems({ clips: clipCount, anyLinked, allLocked: oneIdx.length > 0 && editable(scene, oneIdx).length === 0, still: speedTarget(project, selected)?.still ?? false, sound: muteSounds.length > 0, muted: muteSounds.length > 0 && muteSounds.every((c) => (c.audio?.volume ?? 1) === 0),
+          detach: detachOps(scene, project, editable(scene, oneIdx), () => "x").why, attach: attachOps(scene, editable(scene, oneIdx), "x").why }).map((it) => {
           const speed = it.id.startsWith("speed:") ? Number(it.id.slice(6)) : null;
-          const label = speed !== null ? formatSpeed(speed) : it.id === "split" ? t("timeline.split") : it.id === "duplicate" ? t("timeline.duplicate") : it.id === "delete" ? t("timeline.delete") : it.id === "rippleDelete" ? t("timeline.rippleDelete") : it.id === "mute" ? t(muteSounds.length > 0 && muteSounds.every((c) => (c.audio?.volume ?? 1) === 0) ? "audio.unmute" : "audio.mute") : t("timeline.unlink");
-          const hint = it.id === "split" ? KEYS.split : it.id === "duplicate" ? KEYS.dup : it.id === "delete" ? KEYS.del : it.id === "rippleDelete" ? KEYS.rippleDel : speed === 2 ? keyHint("clip.speed2x") : speed === 0.5 ? keyHint("clip.speedHalf") : speed === 1 ? keyHint("clip.speedNormal") : "";
-          const cmd: Command | null = it.id === "split" ? { c: "split" } : it.id === "duplicate" ? { c: "duplicate" } : it.id === "delete" ? { c: "delete" } : it.id === "rippleDelete" ? { c: "rippleDelete" } : it.id === "unlink" ? { c: "unlink" } : null;
+          const label = speed !== null ? formatSpeed(speed) : it.id === "split" ? t("timeline.split") : it.id === "duplicate" ? t("timeline.duplicate") : it.id === "delete" ? t("timeline.delete") : it.id === "rippleDelete" ? t("timeline.rippleDelete") : it.id === "mute" ? t(muteSounds.length > 0 && muteSounds.every((c) => (c.audio?.volume ?? 1) === 0) ? "audio.unmute" : "audio.mute") : it.id === "detachAudio" ? t("timeline.detachAudio") : it.id === "attachAudio" ? t("timeline.attachAudio") : t("timeline.unlink");
+          const hint = it.id === "split" ? KEYS.split : it.id === "duplicate" ? KEYS.dup : it.id === "delete" ? KEYS.del : it.id === "rippleDelete" ? KEYS.rippleDel : speed === 2 ? keyHint("clip.speed2x") : speed === 0.5 ? keyHint("clip.speedHalf") : speed === 1 ? keyHint("clip.speedNormal") : it.id === "detachAudio" ? keyHint("clip.detachAudio") : "";
+          const cmd: Command | null = it.id === "split" ? { c: "split" } : it.id === "duplicate" ? { c: "duplicate" } : it.id === "delete" ? { c: "delete" } : it.id === "rippleDelete" ? { c: "rippleDelete" } : it.id === "unlink" ? { c: "unlink" } : it.id === "detachAudio" ? { c: "detachAudio" } : it.id === "attachAudio" ? { c: "attachAudio" } : null;
           return { id: it.id, section: it.id === "split" ? t("timeline.more.clip") : speed === SPEED_PRESETS[0] ? t("timeline.speed.section") : undefined, label, hint, disabled: it.disabled, reason: it.why ? t(`timeline.why.${it.why}`) : undefined,
             testid: `tl-clip-${it.id.replace(":", "-")}`, onSelect: () => (cmd ? run(cmd) : it.id === "mute" ? toggleMute() : setSpeed(speed!)) };
         })} />}

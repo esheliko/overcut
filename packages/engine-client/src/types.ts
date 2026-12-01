@@ -329,7 +329,16 @@ export type Op =
   | { op: "slip"; clip: ClipId; delta: Time }
   /** Slide: move the clip by `delta` ticks; neighbours that touch it give/take the difference at their adjacent edge.
    *  `links` (H-02): its linked partners slide with it and the neighbours' partners follow their edges (as in `roll`). */
-  | { op: "slide"; clip: ClipId; delta: Time; links?: boolean };
+  | { op: "slide"; clip: ClipId; delta: Time; links?: boolean }
+  /** Reorder (H-04): on each track of `clips` the selected run jumps over the next `n` clips (`n` < 0: the previous ones); the jumped clips
+   *  settle, packed, where the run was. `links`: every clip that moves takes its linked partners along (a listed clip linked to one on the
+   *  first clip's track is carried, not hopped), so a jumped picture keeps its sound. Refused whole (`Overlap`, `NotAdjacent`, `OutOfRange`). */
+  | { op: "reorder"; clips: ClipId[]; n: number; links?: boolean }
+  /** Detach audio (T2-02): the picture and its linked sounds stop being linked (the sound stays a clip of its own, played once). A picture with
+   *  no linked sound gets a new sound clip `sound` of the same media and timing on audio track `track` (`NoSound` when not given). */
+  | { op: "detach_audio"; clip: ClipId; sound?: ClipId; track?: TrackId }
+  /** Attach audio (T2-02): link a picture and a sound of the same media, speed and timing (`NotInSync` otherwise) with the new `link`. */
+  | { op: "attach_audio"; picture: ClipId; sound: ClipId; link: LinkId };
 
 /**
  * A track patch (`set_track_props`): leave a field out to keep it. `height` / `colour`: a value sets it, `null` resets to the default.

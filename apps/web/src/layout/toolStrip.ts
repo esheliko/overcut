@@ -10,8 +10,8 @@ export function requestDetails(d: DetailsRequest): void { pending = d; window.di
 export function takeDetailsRequest(): DetailsRequest | null { const d = pending; pending = null; return d; }
 
 /** Names from `icons.tsx` (this file stays free of the React icon module so the unit tests can load it; the strip checks the names at compile time). */
-export type StripIcon = "media" | "overlay" | "split" | "canvas" | "edit" | "chevronLeft" | "speed" | "crop" | "duplicate" | "trash" | "unlink" | "keyframe";
-export type StripId = "media" | "overlay" | "split" | "canvas" | "edit" | "back" | "speed" | "crop" | "duplicate" | "delete" | "detach" | "keyframe";
+export type StripIcon = "media" | "overlay" | "split" | "canvas" | "edit" | "chevronLeft" | "speed" | "crop" | "duplicate" | "trash" | "unlink" | "link" | "keyframe";
+export type StripId = "media" | "overlay" | "split" | "canvas" | "edit" | "back" | "speed" | "crop" | "duplicate" | "delete" | "detach" | "attach" | "keyframe";
 export interface StripTool { id: StripId; icon: StripIcon; /** i18n key of the visible label (and the accessible name). */ label: string; /** i18n key of a shorter visible text when the label is long (the accessible name stays the full label). */ short?: string; /** Icon only (a narrow slot): the label stays as the accessible name and the tooltip. */ iconOnly?: boolean; /** Registry id of the shortcut, when it has one (the tooltip shows it). */ key?: string }
 
 const T: Record<StripId, StripTool> = {
@@ -25,13 +25,15 @@ const T: Record<StripId, StripTool> = {
   crop: { id: "crop", icon: "crop", label: "timeline.crop" },
   duplicate: { id: "duplicate", icon: "duplicate", label: "timeline.duplicate", key: "edit.duplicate" },
   delete: { id: "delete", icon: "trash", label: "timeline.delete", key: "edit.delete" },
-  detach: { id: "detach", icon: "unlink", label: "timeline.unlink", short: "strip.detach" },
+  detach: { id: "detach", icon: "unlink", label: "timeline.detachAudio", short: "strip.detach", key: "clip.detachAudio" },
+  attach: { id: "attach", icon: "link", label: "timeline.attachAudio", short: "strip.attach" },
   keyframe: { id: "keyframe", icon: "keyframe", label: "strip.keyframe", key: "clip.keyframeAtPlayhead" },
 };
 
 /** Nothing selected: the global tools. A clip selected: a compact way back, then the tools of that clip. Edit is in both (it is the Details sheet). */
-export function stripTools(sel: { count: number; linked: boolean; overlay: boolean }): StripTool[] {
+/** `detach`: the selection holds a video picture (T2-02; defaults to `linked`); `attach`: it is one picture and one sound of the same file that are not linked. */
+export function stripTools(sel: { count: number; linked: boolean; overlay: boolean; detach?: boolean; attach?: boolean }): StripTool[] {
   if (sel.count === 0) return [T.media, ...(sel.overlay ? [T.overlay] : []), T.split, T.canvas, T.edit];
   // Most-used first (UX r15 PHONE-6): Split and Delete are in the first visible slots; Back is a compact chevron, not a full slot.
-  return [T.back, T.split, T.delete, T.speed, T.edit, T.crop, T.duplicate, ...(sel.linked ? [T.detach] : []), T.keyframe];
+  return [T.back, T.split, T.delete, T.speed, T.edit, T.crop, T.duplicate, ...((sel.detach ?? sel.linked) ? [T.detach] : []), ...(sel.attach ? [T.attach] : []), T.keyframe];
 }

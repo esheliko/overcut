@@ -298,6 +298,36 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "is_false")]
         links: bool,
     },
+    /// Reorder (drag a clip over its neighbours, H-04): on each track of `clips`, the selected clips (one run, no other clip between them,
+    /// else `NotAdjacent`) jump over the next `n` clips (`n` > 0, later) or the previous `-n` (`n` < 0); the jumped clips settle, packed in
+    /// their order, on the side the selection left. `OutOfRange` when a track has fewer than `|n|` neighbours on that side or `n` is 0.
+    /// `links`: every clip that moves takes its linked partners (on unlocked tracks, not moved themselves) along by the same amount, so a
+    /// jumped picture keeps its sound; a partner that would land on another clip refuses the whole op. Absent = false.
+    Reorder {
+        clips: Vec<ClipId>,
+        n: i64,
+        #[serde(default, skip_serializing_if = "is_false")]
+        links: bool,
+    },
+    /// Detach audio (T2-02): the picture `clip` (on a video track) and its linked sounds (clips with its link on audio tracks) stop being
+    /// linked: the sound is its own clip at the same time, the picture never plays sound (so nothing doubles). A picture with no linked
+    /// sound left gets a new sound clip `sound` (fresh id) of the same media and timing on the audio track `track` (`NoSound` when either
+    /// is missing). Inverse: the links back, or the new clip deleted.
+    DetachAudio {
+        clip: ClipId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sound: Option<ClipId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        track: Option<TrackId>,
+    },
+    /// Attach audio (T2-02): link the picture `picture` (video track) and the sound `sound` (audio track) with the new `link`. Both must
+    /// show the same media at the same speed and line up (the same source tick at the same timeline tick), else `NotInSync`; the caller
+    /// moves the sound into line first when it is not. Inverse: the old links.
+    AttachAudio {
+        picture: ClipId,
+        sound: ClipId,
+        link: LinkId,
+    },
 }
 
 /// Ops that undo an applied op, in the order they must be applied.

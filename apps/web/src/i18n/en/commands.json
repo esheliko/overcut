@@ -76,6 +76,8 @@
   "cmd.app.export": "Export video",
   "cmd.edit.unlink": "Unlink picture and sound",
   "cmd.edit.link": "Link picture and sound",
+  "cmd.clip.detachAudio": "Detach audio (the sound becomes its own clip)",
+  "cmd.clip.attachAudio": "Attach audio (join a picture and its sound again)",
   "cmd.track.addVideo": "Add a video track",
   "cmd.track.addAudio": "Add an audio track",
   "cmd.view.snap": "Snapping on or off",
