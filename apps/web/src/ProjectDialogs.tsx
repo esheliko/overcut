@@ -1,6 +1,6 @@
-import type { Op, Sequence } from "@app/engine-client";
+import type { MediaRef, Op, Sequence } from "@app/engine-client";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { BACKGROUND_MODES, BACKGROUND_SWATCHES, FPS_CHOICES, QUALITIES, SHAPES, backgroundOf, canvasDialogOps, choiceOf, fpsLabel, frameRateOf, hexOf, resolutionOf, rgbOf, type BackgroundChoice, type CanvasChoice } from "./canvas";
+import { BACKGROUND_MODES, BACKGROUND_SWATCHES, FPS_CHOICES, IMAGE_FITS, QUALITIES, SHAPES, backgroundOf, backgroundPictures, backgroundReady, canvasDialogOps, choiceOf, fpsLabel, frameRateOf, hexOf, resolutionOf, rgbOf, type BackgroundChoice, type CanvasChoice } from "./canvas";
 import { rememberFocus } from "./a11y/restoreFocus";
 import { useI18n } from "./i18n";
 import { Icon } from "./icons";
@@ -53,12 +53,15 @@ export function ConfirmDialog({ title, body, confirm, onConfirm, onClose, busy, 
  * The project canvas: shape, resolution, frame rate. "Match first clip" is the zero-question default (the first import sets the size and rate);
  * choosing a shape or rate here fixes it. Applying is one `set_canvas` edit, so Undo takes it back.
  */
-export function CanvasDialog({ sequence, hasPicture, onApply, onClose }: { sequence: Sequence; hasPicture: boolean; onApply(ops: Op[]): void; onClose(): void }) {
+export function CanvasDialog({ sequence, media = [], hasPicture, onApply, onClose }: { sequence: Sequence; media?: readonly MediaRef[]; hasPicture: boolean; onApply(ops: Op[]): void; onClose(): void }) {
   const { t } = useI18n();
   const [c, setC] = useState<CanvasChoice>(() => choiceOf(sequence));
   const edit = (patch: Partial<CanvasChoice>) => setC((cur) => ({ ...cur, ...patch }));
   const [bg, setBg] = useState<BackgroundChoice>(() => backgroundOf(sequence));
   const editBg = (patch: Partial<BackgroundChoice>) => setBg((cur) => ({ ...cur, ...patch }));
+  // T3-02: the project's pictures. Choosing "Image" with none chosen yet takes the first one, so Apply works in one tap.
+  const pictures = useMemo(() => backgroundPictures(media), [media]);
+  const pickMode = (mode: BackgroundChoice["mode"]) => editBg(mode === "image" && !bg.image && pictures[0] ? { mode, image: pictures[0].id } : { mode });
   const ops = canvasDialogOps(sequence, c, bg);
   const size = resolutionOf(c, sequence.resolution);
   const rate = frameRateOf(c, sequence.frame_rate);
@@ -102,9 +105,17 @@ export function CanvasDialog({ sequence, hasPicture, onApply, onClose }: { seque
             ...(c.fps === "custom" ? [{ value: "custom", label: t("canvas.fps.value", { fps: fpsLabel(sequence.frame_rate) }) }] : [])]} />
       </div>
       <div className="export-fields bg-fields" role="group" aria-label={t("canvas.bg")}>
-        <Chips label={t("canvas.bg")} testid="canvas-bg-mode" value={bg.mode} onChange={(v) => editBg({ mode: v })}
+        <Chips label={t("canvas.bg")} testid="canvas-bg-mode" value={bg.mode} onChange={pickMode}
           options={BACKGROUND_MODES.map((m) => ({ value: m, label: t(`canvas.bg.${m}`) }))} />
-        {bg.mode === "blur" && (
+        {bg.mode === "image" && pictures.length > 0 && (
+          <>
+            <Chips label={t("canvas.bg.picture")} testid="canvas-bg-image" value={bg.image ?? ""} onChange={(v) => editBg({ image: v || null })}
+              options={[...(bg.image && !pictures.some((m) => m.id === bg.image) ? [{ value: bg.image, label: bg.image.slice(0, 8), disabled: true }] : []), ...pictures.map((m) => ({ value: m.id, label: m.name }))]} />
+            <Chips label={t("canvas.bg.fit")} testid="canvas-bg-fit" value={bg.imageFit} onChange={(v) => editBg({ imageFit: v })}
+              options={IMAGE_FITS.map((f) => ({ value: f, label: t(`canvas.bg.fit.${f}`) }))} />
+          </>
+        )}
+        {(bg.mode === "blur" || (bg.mode === "image" && bg.imageFit === "blur" && pictures.length > 0)) && (
           <label>{t("canvas.bg.amount", { value: bg.blur })}
             <input type="range" min={0} max={100} step={1} value={bg.blur} className="bg-range" onChange={(e) => editBg({ blur: Number(e.target.value) })} data-testid="canvas-bg-blur" />
           </label>
@@ -122,13 +133,13 @@ export function CanvasDialog({ sequence, hasPicture, onApply, onClose }: { seque
           </label>
         </div>
       )}
-      <p className="export-note" data-testid="canvas-bg-note">{t("canvas.bg.note")}</p>
+      <p className="export-note" data-testid="canvas-bg-note">{t(bg.mode === "image" && pictures.length === 0 ? "canvas.bg.noImage" : "canvas.bg.note")}</p>
       <p className="export-estimate" data-testid="canvas-result" aria-live="polite">
         {c.shape === "match" ? t(hasPicture ? "canvas.result.matched" : "canvas.result.match", { size: sizeText, fps: fpsLabel(rate) }) : t("canvas.result", { size: sizeText, fps: fpsLabel(rate) })}
       </p>
       <div className="export-actions export-footer">
         <button className="export-secondary" onClick={onClose} data-testid="canvas-cancel">{t("canvas.cancel")}</button>
-        <button className="export-go" disabled={ops.length === 0} onClick={() => onApply(ops)} data-testid="canvas-apply">{t("canvas.apply")}</button>
+        <button className="export-go" disabled={ops.length === 0 || !backgroundReady(bg)} onClick={() => onApply(ops)} data-testid="canvas-apply">{t("canvas.apply")}</button>
       </div>
     </Modal>
   );

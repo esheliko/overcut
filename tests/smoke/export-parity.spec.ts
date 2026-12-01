@@ -24,12 +24,16 @@ const TICKS = 705_600_000;
 /*  Case "paste" (M2-048 rest): on V2, clip A (frames 0-14) has keyed position and clip B (frames 15-29, the same media from its start) got A's keys through
  *  the graph's copy / paste (`keyframes/clipboard.ts`); V1 is hidden. Frames 3 and 18 (and 10 and 25) are "twins": the same picture at the same place, so
  *  the export at the twin must match the preview too, while every other pair must differ. */
+/*  Case "image" (T3-02): the "speed" project with a blurred image background (a picture of the project's media, `tests/fixtures/backdrop.png`) in place of
+ *  the clip's blur: the backdrop is a layer of its own, read by the exporter like any media. */
 const CASES: Record<string, { frames: readonly number[]; total: number; twins?: readonly (readonly [number, number])[]; blur?: false }> = {
   speed: { frames: [2, 7, 12], total: 15 },
+  image: { frames: [2, 7, 12], total: 15 },
   reverse: { frames: [2, 12, 28], total: 35 },
   paste: { frames: [3, 10, 18, 25], total: 30, twins: [[0, 2], [1, 3]], blur: false },
 };
-type Kind = "speed" | "reverse" | "paste";
+type Kind = "speed" | "reverse" | "paste" | "image";
+const IMAGE = resolve("tests/fixtures/backdrop.png"); // 96 x 96: red, white and blue stripes, a dark disc in the middle
 const DUMP = process.env.PARITY_DUMP;
 
 type Px = { width: number; height: number; data: number[] };
@@ -53,6 +57,12 @@ test("export parity: the decoded export matches the preview at three timestamps 
   test.skip(info.project.name !== "desktop", "export does not depend on the viewport");
   test.setTimeout(180_000);
   await parity(page, "speed");
+});
+
+test("export parity: a blurred image background is in the export as in the preview (T3-02)", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "export does not depend on the viewport");
+  test.setTimeout(180_000);
+  await parity(page, "image");
 });
 
 test("export parity: a reversed clip and a freeze frame export the pictures the preview shows (T2-04)", async ({ page }, info) => {
@@ -97,23 +107,31 @@ async function parity(page: Page, kind: Kind): Promise<void> {
   await page.getByTestId("media-input").setInputFiles(CLIP);
   await expect(page.locator("#tl-summary")).toContainText("1 clip");
   await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
-  await expect.poll(() => page.evaluate(async () => (await (window as unknown as { __overcutPreview: { media(): Promise<unknown[]> } }).__overcutPreview.media()).length), { timeout: 20_000 }).toBeGreaterThan(0);
+  if (kind === "image") {
+    await page.getByTestId("media-input").setInputFiles(IMAGE); // into the bin (the timeline keeps one clip)
+  }
+  await expect.poll(() => page.evaluate(async () => (await (window as unknown as { __overcutPreview: { media(): Promise<unknown[]> } }).__overcutPreview.media()).length), { timeout: 20_000 }).toBeGreaterThan(kind === "image" ? 1 : 0);
 
   // 1. The project, through the store the panels use (so the preview follows), as one batch of the ops the UI sends.
   await page.evaluate(async ({ TICKS, kind, pasted }) => {
     const { session } = (window as unknown as { __overcut: { session: { editing: { project(): Promise<unknown> } } } }).__overcut;
     const store = (window as unknown as { __overcutStore: { apply(o: unknown[]): Promise<unknown> } }).__overcutStore;
     const id = (n: number) => n.toString(16).padStart(32, "0");
-    type P = { media: { id: string }[]; sequences: { id: string; tracks: { id: string; kind: string; clips: { id: string }[] }[] }[] };
+    type P = { media: { id: string; kind: string }[]; sequences: { id: string; tracks: { id: string; kind: string; clips: { id: string; media: string }[] }[] }[] };
     const p = (await session.editing.project()) as P;
     const seq = p.sequences[0]!;
-    const media = p.media[0]!.id;
+    const media = p.media.find((m) => m.kind === "video")!.id;
+    const image = p.media.find((m) => m.kind === "image")?.id;
     const v1 = seq.tracks.find((t) => t.kind === "video")!;
     const a1 = seq.tracks.find((t) => t.kind === "audio")!;
     const canvas = [
       { op: "set_canvas", sequence: seq.id, frame_rate: { num: 30, den: 1 }, resolution: { width: 360, height: 640 }, size_fixed: true, rate_fixed: false },
-      { op: "set_background", sequence: seq.id, background: { mode: "blur", colour: [0, 0, 0], blur: 50 } },
+      kind === "image"
+        ? { op: "set_background", sequence: seq.id, background: { mode: "image", colour: [0, 0, 0], blur: 50, image, image_fit: "blur" } }
+        : { op: "set_background", sequence: seq.id, background: { mode: "blur", colour: [0, 0, 0], blur: 50 } },
     ];
+    // case "image": the picture is only the background; should an import ever put it on the timeline too, its clip leaves
+    if (image) for (const t of seq.tracks) for (const c of t.clips) if (c.media === image) canvas.unshift({ op: "delete", clip: c.id } as never);
     if (kind === "paste" && pasted) {
       // V1 hidden (opacity 0); V2: clip A then clip B, both the media from its first frame; A keyed, B given A's keys by the paste batches.
       const half = TICKS / 2;
@@ -201,16 +219,20 @@ async function parity(page: Page, kind: Kind): Promise<void> {
 
   // 3. Export through the production pipeline, decode the file again, compare.
   const bytes = readFileSync(CLIP).toString("base64");
-  const r = await page.evaluate(async ({ shots, bytes, frames, TICKS, dump }): Promise<Result> => {
+  const imageBytes = kind === "image" ? readFileSync(IMAGE).toString("base64") : "";
+  const r = await page.evaluate(async ({ shots, bytes, imageBytes, frames, TICKS, dump }): Promise<Result> => {
     type Engine = {
       editing: { project(): Promise<unknown> };
       export: { start(s: unknown): Promise<{ result: Promise<{ file(): Promise<File>; remove(): Promise<void>; stats: { frames: number; durationSeconds: number } }> }> };
       media: { open(b: Blob, o: unknown): Promise<{ info: { video?: { packets: number } }; videoFrame(i: number): Promise<{ kind: string; rgba: Uint8Array; width: number; height: number; ptsTicks: number; release(): void }>; close(): Promise<void> }> };
     };
     const { engine } = (window as unknown as { __overcut: { engine: Engine } }).__overcut;
-    const p = (await engine.editing.project()) as { media: { id: string }[]; sequences: { id: string }[] };
+    const p = (await engine.editing.project()) as { media: { id: string; kind: string }[]; sequences: { id: string }[] };
     const blob = new Blob([Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0))], { type: "video/mp4" });
-    const job = await engine.export.start({ sequence: p.sequences[0]!.id, sources: { [p.media[0]!.id]: blob }, container: "webm", videoCodec: "vp9", videoBitrate: 20_000_000, hardware: "prefer-software", creationTime: 1_700_000_000_000 });
+    const sources: Record<string, Blob> = { [p.media.find((m) => m.kind === "video")!.id]: blob };
+    const img = p.media.find((m) => m.kind === "image");
+    if (img && imageBytes) sources[img.id] = new Blob([Uint8Array.from(atob(imageBytes), (c) => c.charCodeAt(0))], { type: "image/png" });
+    const job = await engine.export.start({ sequence: p.sequences[0]!.id, sources, container: "webm", videoCodec: "vp9", videoBitrate: 20_000_000, hardware: "prefer-software", creationTime: 1_700_000_000_000 });
     const res = await job.result;
     const file = await res.file();
     const b64 = async (b: Uint8Array): Promise<string> => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
@@ -271,7 +293,7 @@ async function parity(page: Page, kind: Kind): Promise<void> {
     }
     await res.remove();
     return out;
-  }, { shots, bytes, frames: FRAMES, TICKS, dump: !!DUMP });
+  }, { shots, bytes, imageBytes, frames: FRAMES, TICKS, dump: !!DUMP });
   if (DUMP) {
     for (const [i, d] of (r.dump ?? []).entries()) {
       writeFileSync(`${DUMP}/preview-${FRAMES[i]}.png`, Buffer.from(d.preview, "base64"));
@@ -299,7 +321,7 @@ async function parity(page: Page, kind: Kind): Promise<void> {
       else expect(d, `preview ${FRAMES[i]} vs export ${FRAMES[j]}`).toBeGreaterThan(2 * r.same[i]! + 2);
     }
   }
-  // The blurred background is in the file, not just on screen.
+  // The blurred background (the clip's, or the image's) is in the file, not just on screen.
   if (CASES[kind]!.blur !== false) {
     expect(r.topBand).toBeGreaterThan(20);
     expect(r.previewTopBand).toBeGreaterThan(20);

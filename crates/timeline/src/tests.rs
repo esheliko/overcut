@@ -349,6 +349,7 @@ enum Step {
         mode: u8,
         colour: [u8; 3],
         blur: u8,
+        pick: usize,
     },
     Undo,
     Redo,
@@ -434,8 +435,8 @@ fn step() -> impl Strategy<Value = Step> {
         1 => any::<usize>().prop_map(|n| Step::DeleteMarker { n }),
         2 => (-1..30i8, -1..30i8, any::<bool>(), any::<bool>())
             .prop_map(|(start, end, none, looping)| Step::SetRange { start, end, none, looping }),
-        1 => (0..3u8, any::<[u8; 3]>(), 0..=120u8)
-            .prop_map(|(mode, colour, blur)| Step::SetBackground { mode, colour, blur }),
+        1 => (0..6u8, any::<[u8; 3]>(), 0..=120u8, any::<usize>())
+            .prop_map(|(mode, colour, blur, pick)| Step::SetBackground { mode, colour, blur, pick }),
         2 => Just(Step::Undo),
         2 => Just(Step::Redo),
     ]
@@ -1075,16 +1076,29 @@ fn resolve(s: &Step, p: &Project, ids: &mut SeqIds) -> Option<Op> {
             }),
             looping,
         },
-        Step::SetBackground { mode, colour, blur } => Op::SetBackground {
+        Step::SetBackground {
+            mode,
+            colour,
+            blur,
+            pick,
+        } => Op::SetBackground {
             sequence: p.sequences[0].id,
             background: app_model::Background {
                 mode: match mode {
                     0 => app_model::BackgroundMode::Black,
                     1 => app_model::BackgroundMode::Colour,
-                    _ => app_model::BackgroundMode::Blur,
+                    2 => app_model::BackgroundMode::Blur,
+                    _ => app_model::BackgroundMode::Image,
                 },
                 colour,
                 blur,
+                // mode 5: an image mode without an image (refused); otherwise any media item, a sound one is refused too
+                image: (mode != 5 && !p.media.is_empty()).then(|| p.media[pick % p.media.len()].id),
+                image_fit: match pick % 3 {
+                    0 => app_model::ImageFit::Fill,
+                    1 => app_model::ImageFit::Fit,
+                    _ => app_model::ImageFit::Blur,
+                },
             },
         },
         Step::Undo | Step::Redo => return None,
@@ -2499,6 +2513,7 @@ fn set_background_is_one_undoable_step_carried_by_evaluate_and_validates() {
         mode: BackgroundMode::Blur,
         colour: [1, 2, 3],
         blur: 80,
+        ..Background::default()
     };
     let mut h = History::new();
     h.apply(
@@ -2557,6 +2572,114 @@ fn set_background_is_one_undoable_step_carried_by_evaluate_and_validates() {
     let fj: serde_json::Value =
         serde_json::from_str(&e.evaluate_json(&seq.to_string(), 0, 0).unwrap()).unwrap();
     assert!(fj.get("background").is_none());
+}
+
+#[test]
+fn an_image_background_is_one_undoable_step_drawn_as_the_bottom_backdrop_layer() {
+    use app_model::{Background, BackgroundMode, Fit, ImageFit};
+    let (mut p, _) = base();
+    let seq = p.sequences[0].id;
+    let (img, sound, vid) = (p.media[2].id, p.media[1].id, p.media[0].id);
+    let before = p.clone();
+    let image = Background {
+        mode: BackgroundMode::Image,
+        image: Some(img),
+        image_fit: ImageFit::Fit,
+        ..Background::default()
+    };
+    let mut h = History::new();
+    let set = |b: Background| Op::SetBackground {
+        sequence: seq,
+        background: b,
+    };
+    h.apply(&mut p, set(image), None).unwrap();
+    p.validate().unwrap();
+    // A frame in a gap: only the backdrop, placed by `image_fit` (contain), opaque, the media's id in place of a clip's.
+    let f = evaluate(&p.sequences[0], Time::ZERO, 0);
+    assert_eq!(f.background, image);
+    assert_eq!(f.layers.len(), 1);
+    let l = &f.layers[0];
+    assert!(l.backdrop && l.media == img && l.source_time == Time::ZERO && l.opacity == 1.0);
+    assert_eq!(l.props.fit, Fit::Contain);
+    let json = serde_json::to_value(&f).unwrap();
+    assert_eq!(json["layers"][0]["backdrop"], true);
+    assert_eq!(json["background"]["image_fit"], "fit");
+    // Fill and blurred cover the canvas; the backdrop stays below every clip.
+    h.apply(
+        &mut p,
+        set(Background {
+            image_fit: ImageFit::Blur,
+            ..image
+        }),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        evaluate(&p.sequences[0], Time::ZERO, 0).layers[0].props.fit,
+        Fit::Cover
+    );
+    // The picture used by the background cannot be removed from the project while it is used.
+    assert!(matches!(
+        h.apply(&mut p, Op::RemoveMedia { media: img }, None).unwrap_err(),
+        OpError::Batch { cause, .. } if *cause == OpError::MediaInUse(img)
+    ));
+    // Refused, nothing changes: an image mode without an image, a sound, a media id the project does not hold.
+    let after = p.clone();
+    for (b, why) in [
+        (
+            Background {
+                image: None,
+                ..image
+            },
+            OpError::BadBackground,
+        ),
+        (
+            Background {
+                image: Some(sound),
+                ..image
+            },
+            OpError::BadBackground,
+        ),
+        (
+            Background {
+                image: Some(app_model::MediaId(app_model::Id::from_u128(0xbad))),
+                ..image
+            },
+            OpError::UnknownMediaId(app_model::MediaId(app_model::Id::from_u128(0xbad))),
+        ),
+    ] {
+        assert!(matches!(
+            h.apply(&mut p, set(b), None).unwrap_err(),
+            OpError::Batch { cause, .. } if *cause == why
+        ));
+    }
+    assert_eq!(p, after);
+    // A video picture is fine too (its first frame); other modes keep the reference and draw no backdrop.
+    h.apply(
+        &mut p,
+        set(Background {
+            image: Some(vid),
+            ..image
+        }),
+        None,
+    )
+    .unwrap();
+    h.apply(
+        &mut p,
+        set(Background {
+            mode: BackgroundMode::Colour,
+            ..image
+        }),
+        None,
+    )
+    .unwrap();
+    assert!(evaluate(&p.sequences[0], Time::ZERO, 0).layers.is_empty());
+    for _ in 0..4 {
+        h.undo(&mut p).unwrap();
+    }
+    assert_eq!(p, before, "undo restores the black default");
+    h.redo(&mut p).unwrap();
+    assert_eq!(p.sequences[0].background, image);
 }
 
 // ---- Linked picture and sound (TL-05): one link id on the clips of one import ------------------------------------------------------

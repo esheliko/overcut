@@ -72,7 +72,7 @@ pub enum OpError {
     TooManyMarkers,
     /// `SetRange` with `start < 0`, `end <= start`, or `looping` without a range.
     BadRange,
-    /// `SetBackground` with a blur above 100.
+    /// `SetBackground` with a blur above 100, an image mode without an image, or an image that is a sound.
     BadBackground,
     /// A batch step failed; earlier steps were rolled back.
     Batch {
@@ -401,10 +401,12 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
                 .iter()
                 .position(|m| m.id == media)
                 .ok_or(OpError::UnknownMediaId(media))?;
+            // A clip or a sequence's image background (T3-02) still showing it keeps it in the project.
             let used = p.sequences.iter().any(|s| {
-                s.tracks
-                    .iter()
-                    .any(|t| t.clips.iter().any(|c| c.media == media))
+                s.background.image == Some(media)
+                    || s.tracks
+                        .iter()
+                        .any(|t| t.clips.iter().any(|c| c.media == media))
             });
             if used {
                 return Err(OpError::MediaInUse(media));
@@ -682,8 +684,21 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
             sequence,
             background,
         } => {
-            if background.blur > app_model::MAX_BLUR {
+            if background.blur > app_model::MAX_BLUR
+                || (background.mode == app_model::BackgroundMode::Image
+                    && background.image.is_none())
+            {
                 return Err(OpError::BadBackground);
+            }
+            if let Some(id) = background.image {
+                let m = p
+                    .media
+                    .iter()
+                    .find(|m| m.id == id)
+                    .ok_or(OpError::UnknownMediaId(id))?;
+                if m.kind == app_model::MediaKind::Audio {
+                    return Err(OpError::BadBackground);
+                }
             }
             let s = p
                 .sequences

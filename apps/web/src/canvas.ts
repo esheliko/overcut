@@ -3,7 +3,7 @@
  * No DOM, no engine. The canvas lives in the project (`Sequence.resolution` / `frame_rate` plus the `size_fixed` / `rate_fixed` flags) and changes
  * only through the `set_canvas` op, so it is undoable, journaled and saved in the `.overcut` file; preview and export read the same sequence.
  */
-import type { BackgroundMode, Op, Project, Rational, Resolution, Sequence } from "@app/engine-client";
+import type { Background, BackgroundMode, ImageFit, MediaRef, Op, Project, Rational, Resolution, Sequence } from "@app/engine-client";
 
 export interface Shape { id: string; w: number; h: number }
 /** Aspect presets, in the order the picker shows them. `custom` is added by the dialog. */
@@ -124,9 +124,14 @@ export function canvasOp(seq: Sequence, c: CanvasChoice): Op {
   };
 }
 
-/** What the dialog edits about the background (TL-19): what shows where no clip covers the canvas. */
-export interface BackgroundChoice { mode: BackgroundMode; colour: [number, number, number]; blur: number }
-export const BACKGROUND_MODES: readonly BackgroundMode[] = ["black", "colour", "blur"];
+/** What the dialog edits about the background (TL-19): what shows where no clip covers the canvas. `image` (T3-02): a picture of the project's media, by id. */
+export interface BackgroundChoice { mode: BackgroundMode; colour: [number, number, number]; blur: number; image: string | null; imageFit: ImageFit }
+export const BACKGROUND_MODES: readonly BackgroundMode[] = ["black", "colour", "blur", "image"];
+export const IMAGE_FITS: readonly ImageFit[] = ["fill", "fit", "blur"];
+/** The project's pictures an image background can show (stills; a video's first frame is not offered), in bin order. */
+export const backgroundPictures = (media: readonly MediaRef[]): MediaRef[] => media.filter((m) => m.kind === "image");
+/** False while the choice cannot be applied: an image background with no picture chosen. */
+export const backgroundReady = (b: BackgroundChoice): boolean => b.mode !== "image" || !!b.image;
 export const DEFAULT_BLUR = 50;
 /** Preset colours of the swatch row (the design system's accents plus white and a dark grey); any other colour comes from the colour input. */
 export const BACKGROUND_SWATCHES: readonly string[] = ["#ffffff", "#1f2937", "#ef4444", "#f59e0b", "#22c55e", "#06b6d4", "#3b82f6", "#a855f7", "#ec4899"];
@@ -139,6 +144,8 @@ export function backgroundOf(seq: Sequence): BackgroundChoice {
     mode: b?.mode ?? "black",
     colour: c && c.length === 3 ? [c[0]!, c[1]!, c[2]!] : [0, 0, 0],
     blur: b?.blur ?? DEFAULT_BLUR,
+    image: b?.image ?? null,
+    imageFit: b?.image_fit ?? "fill",
   };
 }
 /** "#rrggbb" for a colour (the colour input's and the swatches' format). */
@@ -149,15 +156,19 @@ export function rgbOf(hex: string): [number, number, number] | null {
   return m ? [parseInt(m[1]!, 16), parseInt(m[2]!, 16), parseInt(m[3]!, 16)] : null;
 }
 /** The parts that count for the mode: a flat colour does not matter while the mode is black or blur, the blur strength only for blur. */
-const relevant = (b: BackgroundChoice): string => (b.mode === "colour" ? `c${hexOf(b.colour)}` : b.mode === "blur" ? `b${b.blur}` : "k");
+const relevant = (b: BackgroundChoice): string =>
+  b.mode === "colour" ? `c${hexOf(b.colour)}` : b.mode === "blur" ? `b${b.blur}` : b.mode === "image" ? `i${b.image}/${b.imageFit}${b.imageFit === "blur" ? b.blur : ""}` : "k";
 export const sameBackground = (seq: Sequence, b: BackgroundChoice): boolean => b.mode === backgroundOf(seq).mode && relevant(b) === relevant(backgroundOf(seq));
 /** The op that sets a background choice (one undo step). The values of the unused parts are kept, so switching back restores them. */
 export function backgroundOp(seq: Sequence, b: BackgroundChoice): Op {
-  return { op: "set_background", sequence: seq.id, background: { mode: b.mode, colour: [...b.colour], blur: Math.min(100, Math.max(0, Math.round(b.blur))) } };
+  const background: Background = { mode: b.mode, colour: [...b.colour], blur: Math.min(100, Math.max(0, Math.round(b.blur))) };
+  if (b.image) background.image = b.image;
+  if (b.imageFit !== "fill") background.image_fit = b.imageFit;
+  return { op: "set_background", sequence: seq.id, background };
 }
 /** Every op the dialog's choices need: the canvas one and/or the background one (a single undo step each; Apply sends them together). */
 export function canvasDialogOps(seq: Sequence, c: CanvasChoice, b: BackgroundChoice): Op[] {
-  return [...(sameCanvas(seq, c) ? [] : [canvasOp(seq, c)]), ...(sameBackground(seq, b) ? [] : [backgroundOp(seq, b)])];
+  return [...(sameCanvas(seq, c) ? [] : [canvasOp(seq, c)]), ...(sameBackground(seq, b) || !backgroundReady(b) ? [] : [backgroundOp(seq, b)])];
 }
 
 /** Frame rate and size the first picture should set: only the parts the user has not fixed. */

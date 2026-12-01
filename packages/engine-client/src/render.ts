@@ -28,6 +28,8 @@ export interface GpuLayer {
   crop?: [number, number, number, number];
   /** Mirror horizontally / vertically about the picture's centre. Default none. */
   flip?: [boolean, boolean];
+  /** This layer is the sequence's image background (T3-02, `VideoLayer.backdrop`), always the bottom one. Copied by `layerOf`. */
+  backdrop?: boolean;
 }
 
 export interface RendererInfo {
@@ -64,8 +66,14 @@ export interface RawGpuRenderer {
   free(): void;
 }
 
-/** The compositor's code for a background mode: 0 black, 1 flat colour, 2 blurred picture (`GpuRenderer::set_background`). Unknown or absent = black. */
-export function backgroundModeCode(mode: Background["mode"]): 0 | 1 | 2 {
+/**
+ * The compositor's code for a background (`GpuRenderer::set_background`): 0 black, 1 flat colour, 2 blurred bottom picture, 3 the bottom layer is the
+ * image background, blurred and not drawn itself. An image that fills or fits is an ordinary bottom layer over black (0); so is a blurred image whose
+ * picture is not in `layers` (missing media, still loading): black, never a blur of the clip above it. Unknown or absent = black.
+ */
+export function backgroundModeCode(background: Background | undefined, layers: readonly Pick<GpuLayer, "backdrop">[] = []): 0 | 1 | 2 | 3 {
+  const mode = background?.mode;
+  if (mode === "image") return background?.image_fit === "blur" && layers[0]?.backdrop ? 3 : 0;
   return mode === "colour" ? 1 : mode === "blur" ? 2 : 0;
 }
 
@@ -77,7 +85,7 @@ export function wrapRenderer(raw: RawGpuRenderer, canvas: { width: number; heigh
   const add = (layers: readonly GpuLayer[], background?: Background): void => {
     raw.begin();
     const [r, g, b] = background?.colour ?? [0, 0, 0];
-    raw.set_background(backgroundModeCode(background?.mode), r ?? 0, g ?? 0, b ?? 0, background?.blur ?? 50);
+    raw.set_background(backgroundModeCode(background, layers), r ?? 0, g ?? 0, b ?? 0, background?.blur ?? 50);
     for (const l of layers) {
       params[0] = l.center[0];
       params[1] = l.center[1];
@@ -181,7 +189,7 @@ export function placeLayer(
  * upright size when `pic` itself is a smaller stand-in (a thumbnail). Without `canvas` the layer keeps the placement the engine gave.
  */
 export function layerOf(
-  l: { transform: { center: [number, number]; scale: [number, number]; rotation: number }; props?: TransformValues; opacity: number },
+  l: { transform: { center: [number, number]; scale: [number, number]; rotation: number }; props?: TransformValues; opacity: number; backdrop?: boolean },
   pic: { source: LayerSource; width: number; height: number; rotation?: number; display?: { width: number; height: number } },
   canvas?: { width: number; height: number },
 ): GpuLayer {
@@ -193,11 +201,15 @@ export function layerOf(
     const p = placeLayer(l.props, display, canvas);
     // `scale` multiplies the pixel size of the pixels we hand over, so a smaller stand-in grows to the real display size.
     const scale: [number, number] = [(p.scale[0] * display.width) / upright.width, (p.scale[1] * display.height) / upright.height];
-    return { source: pic.source, width: pic.width, height: pic.height, rotation, center: p.center, scale, angle: p.angle, opacity: l.opacity, crop: p.crop, flip: p.flip };
+    const out: GpuLayer = { source: pic.source, width: pic.width, height: pic.height, rotation, center: p.center, scale, angle: p.angle, opacity: l.opacity, crop: p.crop, flip: p.flip };
+    if (l.backdrop) out.backdrop = true;
+    return out;
   }
   const k = canvas ? containScale(pic, canvas) : 1;
   const scale: [number, number] = k === 1 ? l.transform.scale : [l.transform.scale[0] * k, l.transform.scale[1] * k];
-  return { source: pic.source, width: pic.width, height: pic.height, rotation, center: l.transform.center, scale, angle: l.transform.rotation, opacity: l.opacity };
+  const out: GpuLayer = { source: pic.source, width: pic.width, height: pic.height, rotation, center: l.transform.center, scale, angle: l.transform.rotation, opacity: l.opacity };
+  if (l.backdrop) out.backdrop = true;
+  return out;
 }
 
 /** Frames reach the encoder tagged as full-range sRGB, like a canvas capture. */
