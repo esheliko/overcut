@@ -30,13 +30,13 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | T2-01 | Group/ungroup + `Batch` op | TL-05, M2-006/044 | edit | done #290 |
 | T2-02 | Detach/attach audio as separate ops | AU-03, M2-006 | edit | done #284 |
 | T2-03 | Replace, extend, overwrite, insert-at-position | TL-20, M2-010 | edit | engine done #290; editor side done #296 |
-| T2-04 | Speed freeze, reverse, loop | TL-10, M2-008/026 | edit | in progress (lane V2, PR #297) |
+| T2-04 | Speed freeze, reverse, loop | TL-10, M2-008/026 | edit | done #297 (schema 7) |
 | T2-05 | Fixed centre playhead on the phone timeline | #250 | ui | done #293 (no opt-out; fling fix; 22 stale phone specs moved to the centred model) |
-| T2-06 | Round-16 polish: waveform ink per lane, ripple/roll trims drive preview, gap selection, picture while exporting, custom selects in Canvas dialog, hover/press tokens, marker list | `docs/m2/ux-r16-brief.md` | ui | marker list, gap selection, trims drive preview, waveform ink: done #293; picture while exporting: done #295; Canvas dialog selects, hover/press tokens: in progress (lane U) |
-| T2-07 | Playback while editing: measure no dropped audio during a drag on 20 tracks | PV-06, M2-029 | perf | in progress (lane U) |
-| T3-01 | Keyframe graph editor + copy keys | M2-048 | ui | open |
-| T3-02 | Image background fill | TL-19, M2-025 | render | open |
-| T3-03 | Collect / consolidate / link in place | PM-09, M2-052 | media | open |
+| T2-06 | Round-16 polish: waveform ink per lane, ripple/roll trims drive preview, gap selection, picture while exporting, custom selects in Canvas dialog, hover/press tokens, marker list | `docs/m2/ux-r16-brief.md` | ui | marker list, gap selection, trims drive preview, waveform ink: done #293; picture while exporting: done #295; Canvas dialog selects, hover/press tokens: done #299 |
+| T2-07 | Playback while editing: measure no dropped audio during a drag on 20 tracks | PV-06, M2-029 | perf | measured #299 (smoke `edit-during-play`); found A-02 |
+| T3-01 | Keyframe graph editor + copy keys | M2-048 | ui | done #300 |
+| T3-02 | Image background fill | TL-19, M2-025 | render | done #304 |
+| T3-03 | Collect / consolidate / link in place | PM-09, M2-052 | media | done #302 (Tauri path compile-checked only) |
 | T3-04 | Local-only crash reports (save/copy, off-by-default toggle) | XT-06b, M2-053 | shell | done #294 |
 | X-01 | Stylus / palm rejection | M2-049 | - | moved -> M5 (phones are where it matters; owner 2026-11-30) |
 | X-02 | Remote crash-report endpoint (ADR 0019) | XT-06b | - | moved -> M3+ (needs a server; owner 2026-11-30) |
@@ -50,8 +50,8 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | H-02 | Roll/slide against a neighbour with linked sound moves its picture but not its sound | H-01 worker | hotfix | done #280 |
 | H-03 | Speed change with "move later clips" is not link-aware (desyncs the next pair) | H-01 worker | hotfix | done #280 |
 | H-04 | Drag-reorder (`hopOps`) moves the clips it jumps over without their linked sound (same desync class) | H-02 worker (#280) | edit | done #284 |
-| D-01 | Desktop (Tauri) webview does not yet drive the native proxy builder for files opened by path | #281 | media | open (not started in #292; wave 5) |
-| D-02 | Desktop export resume: the native encoder writes the MP4 itself, so nothing is resumable on desktop | #278 | export | blocked: needs `apps/desktop/native-media` + libav and the webview libs (not in the container; CI gap #52). Design in ADR 0018 (segments + stream-copy remux; desktop bar frame-exact) |
+| D-01 | Desktop (Tauri) webview does not yet drive the native proxy builder for files opened by path | #281 | media | done #305 (compile-checked; mocked-invoke tests) |
+| D-02 | Desktop export resume: the native encoder writes the MP4 itself, so nothing is resumable on desktop | #278 | export | moved -> M5 (needs the native-media build with libav, #52; web path done; lead decision 2026-12-01, owner may overrule) |
 | W1-1 | Proxy takes ~4.6 min for a 3 min 4K clip before playback is smooth (container) | journeys-w1 | media | done #287 (est. 278 -> ~67 s; playhead region first; re-audit to measure) |
 | W1-2 | "Resume export" shows 0% and no time saved although the dialog says the work is kept (verify whether it really restarts) | journeys-w1 | export | done #286 |
 | W1-3 | A queued export is invisible until it starts | journeys-w1 | export | done #286 |
@@ -59,7 +59,7 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | W1-5 | Phone: timecode overlaps the "9:16" chip while the proxy ring shows | journeys-w1 | media | done #287 |
 | W1-6 | 0.5 s flash of "File not found" after a reload | journeys-w1 | keep | done #294 |
 | E3-APP | E3 runnable from the deployed app (/diagnostics button), so device runs need no checkout or toolchain | lead (vfr-drift.md device steps need Node+Rust on the laptop) | media | done #287 |
-| D-03 | Desktop app: GIF/WebP/APNG/stills/image-sequence export is web-only | #289 | export | open (with D-01/D-02 desktop work) |
+| D-03 | Desktop app: GIF/WebP/APNG/stills/image-sequence export is web-only | #289 | export | moved -> M5 (same reason as D-02; lead decision 2026-12-01) |
 | L-01 | Lighter ladder rung: decode reference pictures only (needs a `stream` option in `types.ts`) | #287 | media | proposed (P3) |
 | W3-1 | **P1** Pressing Play/scrub right after import starves the proxy: it ends at ~2% (1.1 MB stub), the toggle disappears, no retry | journeys-w3 | media | done #292 |
 | W3-2 | Pause waits up to 16 s for the end of a 4 s part; two queue rows both named "Export"; Resume/Remove icon-only | journeys-w3 | export | done #295 |
@@ -68,14 +68,26 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | W3-5 | GIF & pictures dialog: native selects, mostly empty, no in/out range for the length | journeys-w3 | export | done #295 |
 | W3-6 | Phone Media sheet: refusal card text cut under the bottom tab bar | journeys-w3 | media | done #292 |
 | W3-7 | E3 page says "2 to 3 minutes" (takes 60-85 s); "Full quality" chip has no pressed state | journeys-w3 | media | done #292 |
-| I-01 | Phone layout rules (Media sheet bottom edge, backdrop, `--above`) assume a 68 px tool strip; the strip is 71.4 px | #290 integration | ui | in progress (lane U) |
-| W5-1 | Live picture while exporting costs ~1/3 of export speed (88 s vs 62 s hidden); nothing says Hide is faster | journeys-w5 | export | open (P2; lane W5) |
-| W5-2 | Extend (E) failure shows engine text ("Batch { index: 0, cause: OutOfRange }") | journeys-w5 | edit | open (P2; lane W5) |
-| W5-3 | Phone: no touch way to select several clips, so Group needs a keyboard | journeys-w5 | ui | open (P2; lane W5) |
-| W5-4 | Queue dialog action row cut off at 1440x900 with two jobs | journeys-w5 | export | open (P3; lane W5) |
-| W5-5 | Markers all named "Marker"; list stays open after Jump | journeys-w5 | ui | open (P3; lane W5) |
-| W5-6 | "Up to about" size slightly exceeded (9.59 vs 9.52 MB) | journeys-w5 | export | open (P3; lane W5) |
-| W5-7 | Phone playback repaints the whole timeline canvas per frame since the centred playhead (4x CPU: worst frame 100 ms) | journeys-w5 | ui | open (P2 perf; lane W5) |
+| I-01 | Phone layout rules (Media sheet bottom edge, backdrop, `--above`) assume a 68 px tool strip; the strip is 71.4 px | #290 integration | ui | done #299 |
+| W5-1 | Live picture while exporting costs ~1/3 of export speed (88 s vs 62 s hidden); nothing says Hide is faster | journeys-w5 | export | done #301 |
+| W5-2 | Extend (E) failure shows engine text ("Batch { index: 0, cause: OutOfRange }") | journeys-w5 | edit | done #301 |
+| W5-3 | Phone: no touch way to select several clips, so Group needs a keyboard | journeys-w5 | ui | done #301 |
+| W5-4 | Queue dialog action row cut off at 1440x900 with two jobs | journeys-w5 | export | done #301 |
+| W5-5 | Markers all named "Marker"; list stays open after Jump | journeys-w5 | ui | done #301 |
+| W5-6 | "Up to about" size slightly exceeded (9.59 vs 9.52 MB) | journeys-w5 | export | done #301 |
+| W5-7 | Phone playback repaints the whole timeline canvas per frame since the centred playhead (4x CPU: worst frame 100 ms) | journeys-w5 | ui | done #301 |
+| A-02 | **P1** Each edit during playback leaves a 90-200 ms hole in the sound (`Player.reconfigure` pauses/plays; not counted as an underrun) | #299 measurement | media | done #303 |
+| B-01 | Collect (#302) does not include the background image (#304) | #304 | media | done #307 |
+| FD-1 | **P1** Freeze frame ignores the playhead (hold at clip start, zero-length clip left) | final audits (FD-1 = FP-1) | edit | done #306 |
+| FP-2 | Ladder never climbs back on phone (stays "light" with proxy ready) | final phone | media | done #306 |
+| FP-3 | Freeze/reverse/loop below the fold of the phone Edit sheet | final phone | ui | done #306 |
+| FP-4 | Drag starting 15 px inside a clip's left edge trims 12 s away | final phone | ui | done #306 |
+| FP-5 | 4K at 4x CPU without a proxy stalls up to 700 ms | final phone | media | open (P2; device run decides) |
+| FP-6 | Save after a 4K import takes 4.8 s (was 1.2 s) | final phone | keep | open (P2) |
+| FD-2 | A trim drag during playback pauses and does not resume | final desktop | ui | done #307 |
+| FD-3 | After Hide, edits during an export silently do nothing (DESK-8 worse) | final desktop | export | done #307 |
+| FF-1 | H.264 video with an AC-3 track is refused whole instead of importing muted | final formats | media | done #307 |
+| FF-2..7 | P3s: garbage .mp4 message; reload in first 0.3 s of import loses it; late step pictures; ProRes fourcc in Details; refused cards sort first; exports one frame over | final formats | media | open (P3) |
 | P-01 | Fresh worker containers lack `wasm-bindgen` 0.2.130 and a Playwright Chromium path for smoke | H-01 worker | process | filed #279 (process-request) |
 | R-01 | **P1** Reload while a big file is still being copied turns the clip into missing media (511 MB re-pick, no warning) | FMT-4 | keep | done #282 |
 | R-02 | **P1** A small MP3 counted as kept comes back "Media missing" after a reload | PHONE-2 | keep | done #282 |
@@ -94,7 +106,6 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | U-07 | Tablet portrait/landscape: media panel cut off while space under the timeline is empty; Projects link 85x36 | TAB-1/2/3, PHONE-14 | ui | proposed (P2) |
 
 ## Lead handoff
-- **Wave:** 5 (2026-12-01). Merged since wave 3: #290 #292 #293 #294 #295 #296; main green at `1601449`. Re-audit `journeys-w5.md`: 11 fixed, 6 improved, 3 unchanged, 1 worse (FMT-7 = W5-1), no new P0/P1.
-- **Running:** lane V2 `session_01VHHsod2JLwqpXASyBhF1Kc` (T2-04, PR #297), lane U `session_01VHHsofZYLzCkcDeC7Y2E5h` (T2-06 rest, I-01, T2-07), lane W5 (W5-1..W5-7).
-- **Left after these:** T3-01 graph editor, T3-02 image background (after V2's schema bump), T3-03 collect/consolidate, D-01 desktop proxies, D-02/D-03 (blocked on native-media build, #52), approved U-rows, F-01..F-04 device items, final audit, M2.1-STATUS.
-- **Open owner asks:** U-01..U-07; device run 1 results (asked 2026-12-01 02:48 and 06:45 IST).
+- **State (2026-12-01):** all M2.1 lanes merged (#275-#307); final audit plus re-check: 0 P0, 0 P1 ([journeys-final.md](journeys-final.md)). Exit claim sent with [M2.1-STATUS.md](../M2.1-STATUS.md).
+- **Open:** E3 device numbers (owner, `/diagnostics` -> Heavy-media check); U-01..U-07 (owner); P2/P3 rows above for M3 planning.
+- **Running:** nothing.
