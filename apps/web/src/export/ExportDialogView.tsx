@@ -1,4 +1,5 @@
 /** The export dialog itself (settings, progress, done, failed). Loaded on first use so it stays out of the first-load JavaScript. */
+import { LivePicture } from "./LivePicture";
 import { rememberFocus } from "../a11y/restoreFocus";
 import { h264Percent, parseH264Failure, probeExportFormats, type DesktopCodecs, type ExportFormatOption, type ExportFormats, type H264FailureCode, type H264Progress } from "@app/engine-client";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -136,11 +137,11 @@ export function Dialog({ src, gaps, offline, onShowGap, state, locale, onStart, 
 
   let body: ReactNode;
   let title = t(kind === "image" ? "export.image.title" : "export.title");
-  if (state.phase === "running" && another) body = <><KindTabs kind={kind} onKind={setKind} />{kind === "image" ? <ImageSetup src={src} playhead={playhead} locale={locale} blocked={offline.clips > 0} onStart={start} /> : <Setup src={src} shot={shot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onStart={start} />}</>;
+  if (state.phase === "running" && another) body = <><KindTabs kind={kind} onKind={setKind} />{kind === "image" ? <ImageSetup src={src} playhead={playhead} locale={locale} blocked={offline.clips > 0} shot={shot} onStart={start} /> : <Setup src={src} shot={shot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onStart={start} />}</>;
   else if (state.phase === "running") { title = t("export.running.title"); body = <Progress state={state} src={src} shot={shot} onCancel={onCancel} onTuck={onTuck} onAnother={() => setAnother(true)} />; }
   else if (state.phase === "done") { title = t("export.done.title"); body = <Done state={state} src={src} shot={shot} locale={locale} onClose={onClose} onAgain={onBack} />; }
   else if (state.phase === "failed") { title = t("export.failed.title"); body = <Failed error={state.error} onRetry={() => lastSettings.current && start(lastSettings.current)} onBack={onBack} />; }
-  else body = <>{resume && <ResumeCard offer={resume} />}<KindTabs kind={kind} onKind={setKind} />{kind === "image" ? <ImageSetup src={src} playhead={playhead} locale={locale} blocked={offline.clips > 0} onStart={start} /> : <Setup src={src} shot={shot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onStart={start} />}</>;
+  else body = <>{resume && <ResumeCard offer={resume} />}<KindTabs kind={kind} onKind={setKind} />{kind === "image" ? <ImageSetup src={src} playhead={playhead} locale={locale} blocked={offline.clips > 0} shot={shot} onStart={start} /> : <Setup src={src} shot={shot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onStart={start} />}</>;
 
   return (
     <dialog ref={ref} className="export-dialog" aria-labelledby="export-title" data-testid="export-dialog" data-phase={state.phase} onCancel={(e) => { e.preventDefault(); dismiss(); }}>
@@ -360,7 +361,7 @@ function Progress({ state, src, shot, onCancel, onTuck, onAnother }: { state: Ex
   const away = useKeepAwake();
   return (
     <>
-      <div className="ex-stage"><PreviewFrame shot={shot} width={src.width} height={src.height}><span className="ex-frame-dim" aria-hidden="true" /></PreviewFrame></div>
+      <div className="ex-stage"><PreviewFrame shot={shot} width={src.width} height={src.height}><LivePicture className="ex-live" /><span className="ex-frame-dim ex-live-dim" aria-hidden="true" /></PreviewFrame></div>
       <div className="export-percent" data-testid="export-percent" aria-hidden="true">{finishing ? t("export.finishing") : new Intl.NumberFormat(locale, { style: "percent" }).format(Math.min(0.99, fraction) || 0)}</div>
       <div className="export-bar" role="progressbar" aria-label={t("export.running.title")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-valuetext={finishing ? t("export.finishing") : t("export.valuetext", { percent })} data-testid="export-progress">
         <span style={{ inlineSize: `${percent}%` }} />

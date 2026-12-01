@@ -11,7 +11,7 @@ import { sequenceView } from "../PreviewPanel";
 import { useProjectStore, useStore } from "../store/projectStore";
 import { pictureGaps } from "../timeline/gaps";
 import { buildScene } from "../timeline/scene";
-import type { Source } from "./model";
+import { jobLabel, type Source } from "./model";
 import { setNotifyTexts } from "./notify";
 import type { QueueRow } from "./QueuePanel";
 import { useExport, type ExportState } from "./useExport";
@@ -32,9 +32,16 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
   const project = useProjectStore((s) => s.project);
   const playhead = useProjectStore((s) => s.playhead);
   const view = sequenceView(project);
+  const inOut = project?.sequences[0]?.range ?? null;
+  const rangeStart = inOut ? Math.max(0, inOut.start) / TICKS : null;
+  const rangeEnd = inOut ? Math.min(view.endTicks, inOut.end) / TICKS : null;
   const src: Source | null = useMemo(
-    () => (view.has ? { width: view.size.width, height: view.size.height, fps: view.rate.num / view.rate.den, seconds: view.endTicks / TICKS, ...(projectName ? { name: projectName } : null) } : null),
-    [projectName, view.has, view.size.width, view.size.height, view.rate.num, view.rate.den, view.endTicks],
+    () => (view.has ? {
+      width: view.size.width, height: view.size.height, fps: view.rate.num / view.rate.den, seconds: view.endTicks / TICKS,
+      ...(projectName ? { name: projectName } : null),
+      ...(rangeStart !== null && rangeEnd !== null && rangeEnd > rangeStart ? { range: { start: rangeStart, end: rangeEnd } } : null), // W3-5: picture exports default to it
+    } : null),
+    [projectName, view.has, view.size.width, view.size.height, view.rate.num, view.rate.den, view.endTicks, rangeStart, rangeEnd],
   );
   const [open, setOpen] = useState(false);
   const [, loaded] = useState(0);
@@ -156,7 +163,7 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
     const percent = it.progress ? Math.floor(it.progress.fraction * 100) : 0;
     if (it.state === "running" || it.state === "pausing") {
       const p = it.progress;
-      rows.push({ key: `q${it.id}`, label: it.label, state: it.state, percent, left: p && p.phase === "encoding" && p.etaMs !== null ? Math.max(1, Math.round(p.etaMs / 1000)) : null, onPause: it.state === "running" && it.canPause ? () => ex.pause(it.id) : undefined, onCancel: () => ex.cancelItem(it.id) });
+      rows.push({ key: `q${it.id}`, label: it.label, state: it.state, percent, live: true, left: p && p.phase === "encoding" && p.etaMs !== null ? Math.max(1, Math.round(p.etaMs / 1000)) : null, onPause: it.state === "running" && it.canPause ? () => ex.pause(it.id) : undefined, onCancel: () => ex.cancelItem(it.id) });
     } else if (it.state === "queued") rows.push({ key: `q${it.id}`, label: it.label, state: "queued", percent: 0, place: ++place, onCancel: () => ex.cancelItem(it.id) });
     else if (it.state === "done") rows.push({ key: `q${it.id}`, label: it.label, state: "done", percent: 100, onOpen: () => { ex.open(it.id); setOpen(true); }, onRemove: () => ex.remove(it.id) });
     else if (it.state === "failed") rows.push({ key: `q${it.id}`, label: it.label, state: "failed", percent, onRemove: () => ex.remove(it.id) });
@@ -195,7 +202,7 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
           onShowGap={showGap}
           state={ex.state}
           locale={locale}
-          onStart={(s) => queued(ex.start(project.sequences[0]!.id, s, projectName ?? undefined))}
+          onStart={(s) => queued(ex.start(project.sequences[0]!.id, s, jobLabel(s, projectName || t("export.queue.unnamed"))))}
           playhead={playhead}
           resume={resumeFirst && ex.state.phase === "idle" ? { done: resumeFirst.done, percent: resumePercent, seconds: keptSeconds(resumeFirst.safeFrames), label: resumeFirst.label, onResume: () => queued(ex.resume(resumeFirst)), onDiscard: () => ex.drop(resumeFirst) } : null}
           queue={queuePanel}

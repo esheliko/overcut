@@ -2,6 +2,7 @@ import { createExportQueue, type Engine, type ExportJob, type ExportProgress, ty
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isCancel } from "./model";
 import { finishedNotice } from "./notify";
+import { setLivePicture } from "./LivePicture";
 
 export type ExportState =
   | { phase: "idle" }
@@ -125,7 +126,13 @@ export function useExport(engine: Engine | null, sources: (sequence: string) => 
   }, [active, outcome]);
 
   useEffect(() => { void refreshResumable(); }, [refreshResumable]);
-  const track = useCallback((id: () => number, job: ExportJob): ExportJob => { jobs.current.set(id(), job); return job; }, []);
+  const track = useCallback((id: () => number, job: ExportJob): ExportJob => {
+    jobs.current.set(id(), job);
+    // T2-06: the frame it is on, about once a second; cleared when it ends (whatever the outcome).
+    const off = job.onPicture?.((b) => setLivePicture(b));
+    void job.result.catch(() => undefined).finally(() => { off?.(); setLivePicture(null); });
+    return job;
+  }, []);
 
   /** Adds an export; returns its place in the queue (1 = it starts now). */
   const start = useCallback((sequence: string, settings: Omit<ExportSettings, "sequence" | "sources">, label?: string): number => {

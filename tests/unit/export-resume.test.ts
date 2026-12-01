@@ -84,6 +84,8 @@ test("resume check: same snapshot, length, encoder and files resume; anything el
   assert.match(resumeProblem(rec, p, plan, "vp09 + opus", {})!, /missing/);
   assert.match(resumeProblem(rec, p, plan, "vp09 + opus", { m: new File([new Uint8Array(6)], "a.mp4", { lastModified: 7 }) })!, /changed/);
   assert.match(resumeProblem({ ...rec, safeFrames: 100 }, p, plan, "vp09 + opus", { m: file })!, /boundary/);
+  assert.equal(resumeProblem({ ...rec, safeFrames: 100, pausedAt: 100 }, p, plan, "vp09 + opus", { m: file }), null, "a pause point is a valid resume point (W3-2)");
+  assert.match(resumeProblem({ ...rec, safeFrames: 100, pausedAt: 90 }, p, plan, "vp09 + opus", { m: file })!, /boundary/);
   assert.equal(hashText("abc"), hashText("abc"));
   assert.notEqual(hashText("abc"), hashText("abd"));
   assert.ok(sameConfig({ codec: "avc1", description: "AA" }, { codec: "avc1", description: "AA" }));

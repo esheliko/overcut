@@ -20,7 +20,7 @@ export interface Journal {
 }
 
 export interface SegmentedOutput extends WebOutput {
-  video: VideoPort<VideoFrame> & { segmentEnd(framesDone: number): Promise<void> };
+  video: VideoPort<VideoFrame> & { segmentEnd(framesDone: number, paused?: boolean): Promise<void> };
 }
 
 const storeConfig = (c: VideoDecoderConfig | AudioDecoderConfig): StoredDecoderConfig => ({
@@ -148,7 +148,7 @@ export async function createSegmentedOutput(plan: ExportPlan, preset: ResolvedPr
       },
       ready: () => ready(venc),
       flush: async () => { if (venc) await flushed(venc); },
-      segmentEnd: async (framesDone) => {
+      segmentEnd: async (framesDone, paused) => {
         if (venc) {
           await flushed(venc);
           venc.close();
@@ -160,7 +160,7 @@ export async function createSegmentedOutput(plan: ExportPlan, preset: ResolvedPr
           fail("storage_failed", e);
         }
         check();
-        journal.record = await journal.store.writeRecord({ ...journal.record, safeFrames: framesDone, videoBytes: journal.video.size() });
+        journal.record = await journal.store.writeRecord({ ...journal.record, safeFrames: framesDone, videoBytes: journal.video.size(), ...(paused ? { pausedAt: framesDone } : null) });
       },
     },
     audio: {
