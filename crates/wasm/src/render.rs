@@ -223,16 +223,21 @@ impl GpuRenderer {
     }
 
     /// The project background for the frames rendered next (TL-19): `mode` 0 = black, 1 = flat colour (`r`, `g`, `b`, sRGB 0..=255), 2 = the bottom
-    /// layer blurred (`blur` 0..=100). Call it every frame, before `render`: it sticks until set again, so preview and export draw the same pixels.
+    /// layer blurred (`blur` 0..=100), 3 = the bottom layer is the image background (T3-02), blurred into the backdrop and not drawn itself (an image
+    /// that fills or fits is an ordinary bottom layer over black: mode 0). Call it every frame, before `render`: it sticks until set again, so preview
+    /// and export draw the same pixels.
     pub fn set_background(&mut self, mode: u8, r: u8, g: u8, b: u8, blur: u8) {
         self.comp.set_background(app_model::Background {
             mode: match mode {
                 1 => app_model::BackgroundMode::Colour,
                 2 => app_model::BackgroundMode::Blur,
+                3 => app_model::BackgroundMode::Image,
                 _ => app_model::BackgroundMode::Black,
             },
             colour: [r, g, b],
             blur: blur.min(app_model::MAX_BLUR),
+            image: None,
+            image_fit: app_model::ImageFit::Blur,
         });
     }
 

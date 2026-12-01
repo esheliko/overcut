@@ -11,7 +11,7 @@ use std::collections::HashSet;
 use std::fmt;
 
 /// Version of the document schema. Bump (and add a migration + fixture, M1-005) on any incompatible change.
-pub const SCHEMA_VERSION: u32 = 7;
+pub const SCHEMA_VERSION: u32 = 8;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Project {
@@ -71,6 +71,27 @@ pub enum BackgroundMode {
     Colour,
     /// The bottom-most picture of the frame, scaled to fill the canvas and blurred by `Background::blur`.
     Blur,
+    /// A picture from the project's media (`Background::image`), placed by `Background::image_fit` (M2.1 T3-02).
+    Image,
+}
+
+/// How an image background covers the canvas.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ImageFit {
+    /// Enlarged to cover the whole canvas (centred, the overflow cut off).
+    #[default]
+    Fill,
+    /// Shown whole inside the canvas, black around it.
+    Fit,
+    /// Enlarged to cover the canvas and blurred by `Background::blur` (dimmed like the `Blur` mode).
+    Blur,
+}
+
+impl ImageFit {
+    fn is_fill(&self) -> bool {
+        *self == ImageFit::Fill
+    }
 }
 
 /// The project background (TL-19): shown behind every layer, so only where the layers leave the canvas uncovered.
@@ -84,6 +105,12 @@ pub struct Background {
     /// Blur strength 0..=100 (50 = the default look); used by `Blur`.
     #[serde(default = "default_blur")]
     pub blur: u8,
+    /// The media item (a picture) shown by `Image`: a reference, never the bytes. Kept when the mode changes, so switching back restores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<MediaId>,
+    /// How `image` covers the canvas. Absent = fill.
+    #[serde(default, skip_serializing_if = "ImageFit::is_fill")]
+    pub image_fit: ImageFit,
 }
 
 /// Largest `Background::blur`.
@@ -98,6 +125,8 @@ impl Default for Background {
             mode: BackgroundMode::Black,
             colour: [0, 0, 0],
             blur: default_blur(),
+            image: None,
+            image_fit: ImageFit::Fill,
         }
     }
 }
@@ -511,6 +540,17 @@ impl Project {
         if s.background.blur > MAX_BLUR {
             return bad("background blur is above 100");
         }
+        if let Some(id) = s.background.image {
+            if !self
+                .media
+                .iter()
+                .any(|m| m.id == id && m.kind != MediaKind::Audio)
+            {
+                return bad("background image is not a picture in the project's media");
+            }
+        } else if s.background.mode == BackgroundMode::Image {
+            return bad("an image background needs an image");
+        }
         Ok(())
     }
 
@@ -567,7 +607,7 @@ impl Project {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ids::SeqIds;
+    use crate::ids::{Id, SeqIds};
 
     fn sample() -> Project {
         let mut ids = SeqIds::default();
@@ -624,7 +664,7 @@ mod tests {
         let json = serde_json::to_string(&p).unwrap();
         let back: Project = serde_json::from_str(&json).unwrap();
         assert_eq!(back, p);
-        assert!(json.contains("\"schema_version\":7"));
+        assert!(json.contains(&format!("\"schema_version\":{SCHEMA_VERSION}")));
     }
 
     #[test]
@@ -687,8 +727,8 @@ mod tests {
             p.validate().unwrap_err()
         };
         assert!(matches!(
-            edit(&|p| p.schema_version = 8),
-            ModelError::UnsupportedVersion(8)
+            edit(&|p| p.schema_version = SCHEMA_VERSION + 1),
+            ModelError::UnsupportedVersion(v) if v == SCHEMA_VERSION + 1
         ));
         assert!(matches!(
             edit(&|p| p.media.clear()),
@@ -754,6 +794,9 @@ mod tests {
             q.validate().unwrap_err()
         };
         bad(&|s| s.markers.reverse());
+        // An image background must name a picture of the project (T3-02).
+        bad(&|s| s.background.mode = BackgroundMode::Image);
+        bad(&|s| s.background.image = Some(MediaId(Id::from_u128(0xdead))));
         bad(&|s| s.markers[0].time = Time::from_ticks(-1));
         bad(&|s| s.markers[0].name = " x".into());
         bad(&|s| s.markers[0].colour = Some("red".into()));

@@ -17,7 +17,7 @@ pub use colour::{
     linear_to_srgb, rgb_to_yuv, srgb_to_linear, yuv_params, yuv_to_rgb, YuvMatrix, YuvRange,
 };
 
-use app_model::{Background, BackgroundMode};
+use app_model::{Background, BackgroundMode, ImageFit};
 use std::future::Future;
 use std::num::NonZeroU64;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -560,6 +560,12 @@ impl Compositor {
         self.background = background;
     }
 
+    /// True when the background is a blurred image (T3-02): the host passes the image as the bottom layer, and the compositor blurs it into the
+    /// backdrop instead of drawing it. The host sets this mode only when it really did pass the picture (missing media: black instead).
+    fn backdrop_is_bottom_layer(&self) -> bool {
+        self.background.mode == BackgroundMode::Image && self.background.image_fit == ImageFit::Blur
+    }
+
     /// (Re)build the blur targets for an output of `w` x `h`: two small textures (A, B) and the bind groups that read them.
     fn ensure_backdrop(&mut self, w: u32, h: u32) {
         if self.backdrop.as_ref().is_some_and(|b| b.w == w && b.h == h) {
@@ -938,10 +944,13 @@ impl Compositor {
     ) {
         self.ensure_target(width, height);
         // The blurred background needs the bottom layer's pixels and one more uniform slot (after the layers') for its cover-fit placement.
-        let blur = self.background.mode == BackgroundMode::Blur
-            && layers
-                .first()
-                .is_some_and(|l| !layer_covers_output(l, width, height));
+        // A blurred image background (T3-02): the bottom layer IS the backdrop picture, blurred the same way and never drawn sharp.
+        let image_blur = self.backdrop_is_bottom_layer() && !layers.is_empty();
+        let blur = image_blur
+            || (self.background.mode == BackgroundMode::Blur
+                && layers
+                    .first()
+                    .is_some_and(|l| !layer_covers_output(l, width, height)));
         self.ensure_uniforms(layers.len() + usize::from(blur));
         if blur {
             self.ensure_backdrop(width, height);
@@ -1051,7 +1060,13 @@ impl Compositor {
                 pass.draw(0..3, 0..1);
             }
             pass.set_pipeline(&self.layer_pipe);
-            for (i, slot) in self.slots.iter().take(layers.len()).enumerate() {
+            for (i, slot) in self
+                .slots
+                .iter()
+                .take(layers.len())
+                .enumerate()
+                .skip(usize::from(image_blur))
+            {
                 pass.set_bind_group(
                     0,
                     slot.group.as_ref().expect("bind group"),

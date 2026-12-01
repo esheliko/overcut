@@ -19,7 +19,7 @@ Code: `apps/web/src/media/collect-plan.ts` (pure rules), `collect.ts` (runner), 
 - `MediaRef.hash` (fingerprint) is kept: same content.
 
 ## Copy plan (`planCollect`)
-- Used only: media on at least one clip in any sequence (`usedMediaIds`).
+- Used only: media on at least one clip in any sequence, plus a sequence's image background picture (T3-02) (`usedMediaIds`).
 - Dedupe by content: media with the same fingerprint (else the same locator) share one copy; every one of them points at it.
 - Names: `safeName` (no separators or reserved characters, no leading dots, never empty), then `uniqueName` against the names already in the folder and earlier in the plan, case-insensitive: `clip.mp4`, `clip (2).mp4`, …
 - Desktop: the shell re-checks the folder itself (`collect_name`), writes `.<name>.part` with `create_new`, flushes, renames; never overwrites, leaves nothing on failure.

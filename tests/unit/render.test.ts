@@ -54,6 +54,32 @@ test("the background (TL-19) is set before the layers of every frame: black by d
   assert.equal(calls[at + 1]![0], "rgba", "the background is set before the first layer is added");
 });
 
+test("an image background (T3-02): fill and fit are a plain bottom layer over black; blurred is code 3 only when its picture is the bottom layer", () => {
+  const { raw, calls } = fakeRaw();
+  const r = wrapRenderer(raw, { width: 8, height: 8 });
+  const bgCalls = () => calls.filter((c) => c[0] === "bg").map((c) => c[1]);
+  const seq = { width: 90, height: 160 };
+  const img = { mode: "image" as const, image: "00000000000000000000000000000011", blur: 40 };
+  r.present([layer({ backdrop: true }), layer()], seq, img);
+  r.present([layer({ backdrop: true }), layer()], seq, { ...img, image_fit: "fit" });
+  r.present([layer({ backdrop: true }), layer()], seq, { ...img, image_fit: "blur" });
+  // the picture is missing (offline, not decoded yet): black, never a blur of the clip that is now the bottom layer
+  r.present([layer()], seq, { ...img, image_fit: "blur" });
+  r.present([], seq, { ...img, image_fit: "blur" });
+  assert.deepEqual(bgCalls(), [0, 0, 3, 0, 0]);
+  // the backdrop is still handed over as a layer (the compositor blurs it instead of drawing it)
+  assert.equal(calls.filter((c) => c[0] === "rgba").length, 2 + 2 + 2 + 1);
+});
+
+test("layerOf keeps the backdrop mark of the engine's layer, with or without the canvas", () => {
+  const l = { transform: { center: [45, 80] as [number, number], scale: [1, 1] as [number, number], rotation: 0 }, opacity: 1, backdrop: true };
+  const pic = { source: { rgba: new Uint8Array(16) }, width: 2, height: 2 };
+  assert.equal(layerOf(l, pic).backdrop, true);
+  const props: TransformValues = { position: [0, 0], scale: [1, 1], rotation: 0, anchor: [0, 0], opacity: 1, crop: [0, 0, 0, 0], flip: [false, false], fit: "cover" };
+  assert.equal(layerOf({ ...l, props }, pic, { width: 90, height: 160 }).backdrop, true);
+  assert.equal("backdrop" in layerOf({ ...l, backdrop: false }, pic), false, "a clip's layer carries no mark");
+});
+
 test("readback reuses one buffer per output size and does not touch the canvas", async () => {
   const { raw, calls } = fakeRaw();
   const r = wrapRenderer(raw, { width: 64, height: 64 });

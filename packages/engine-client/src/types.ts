@@ -451,6 +451,8 @@ export interface VideoLayer {
   /** T2-04: the clip plays backwards / is a freeze frame (decode hints; `source_time` is already the picture to show). Absent = false. */
   reverse?: boolean;
   freeze?: boolean;
+  /** T3-02: the sequence's image background, not a clip (always the bottom layer; `clip`/`track` carry the media id). Absent = false. */
+  backdrop?: boolean;
 }
 
 export interface TransformValues {

@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BACKGROUND_SWATCHES, DEFAULT_SIZE, FPS_CHOICES, backgroundOf, backgroundOp, canvasDialogOps, hexOf, rgbOf, sameBackground, SHAPES, adoptedFormat, canvasOp, canvasSummary, choiceOf, fpsLabel, qualityOf, ratioLabel, resolutionOf, sameCanvas, shapeOf, sizeOf, frameRateOf } from "../../apps/web/src/canvas";
+import { BACKGROUND_SWATCHES, DEFAULT_SIZE, FPS_CHOICES, backgroundOf, backgroundOp, backgroundPictures, backgroundReady, canvasDialogOps, hexOf, rgbOf, sameBackground, SHAPES, adoptedFormat, canvasOp, canvasSummary, choiceOf, fpsLabel, qualityOf, ratioLabel, resolutionOf, sameCanvas, shapeOf, sizeOf, frameRateOf } from "../../apps/web/src/canvas";
 import { importOps } from "../../apps/web/src/media/plan";
 import { nameOfFile, projectFileName } from "../../apps/web/src/projectName";
-import type { Project, Sequence } from "../../packages/engine-client/src/model.generated";
+import type { Background, MediaRef, Project, Sequence } from "../../packages/engine-client/src/model.generated";
 import { newProject } from "../../packages/engine-client/src/project";
 
 const seqOf = (p: Project): Sequence => p.sequences[0]!;
@@ -102,8 +102,8 @@ test("the canvas chip names the ratio (capitalised, never 'custom'), else shows 
 
 test("background choice: older projects read as black, an op carries the whole choice, unused parts do not count as a change", () => {
   const seq = seqOf(newProject("t"));
-  assert.deepEqual(backgroundOf(seq), { mode: "black", colour: [0, 0, 0], blur: 50 });
-  const blur = { mode: "blur" as const, colour: [10, 20, 30] as [number, number, number], blur: 80 };
+  assert.deepEqual(backgroundOf(seq), { mode: "black", colour: [0, 0, 0], blur: 50, image: null, imageFit: "fill" });
+  const blur = { mode: "blur" as const, colour: [10, 20, 30] as [number, number, number], blur: 80, image: null, imageFit: "fill" as const };
   assert.deepEqual(backgroundOp(seq, blur), { op: "set_background", sequence: seq.id, background: { mode: "blur", colour: [10, 20, 30], blur: 80 } });
   assert.equal(sameBackground(seq, backgroundOf(seq)), true);
   assert.equal(sameBackground(seq, { ...backgroundOf(seq), colour: [9, 9, 9], blur: 3 }), true, "colour and blur do not matter while black");
@@ -115,6 +115,29 @@ test("background choice: older projects read as black, an op carries the whole c
   assert.equal(sameBackground(withBg, { ...backgroundOf(withBg), colour: [1, 2, 3] }), false);
   // out-of-range blur is clamped before it is sent
   assert.equal((backgroundOp(seq, { ...blur, blur: 400 }) as { background: { blur: number } }).background.blur, 100);
+});
+
+test("image background (T3-02): only stills are offered, the op carries the reference and fit, a missing picture blocks Apply, fit and blur count only when used", () => {
+  const seq = seqOf(newProject("t"));
+  const media = [
+    { id: "a1", kind: "video", name: "clip.mp4", uri: "x" },
+    { id: "b2", kind: "image", name: "sky.png", uri: "y" },
+    { id: "c3", kind: "audio", name: "song.mp3", uri: "z" },
+  ] as MediaRef[];
+  assert.deepEqual(backgroundPictures(media).map((m) => m.id), ["b2"]);
+  const none = { ...backgroundOf(seq), mode: "image" as const };
+  assert.equal(backgroundReady(none), false);
+  assert.deepEqual(canvasDialogOps(seq, choiceOf(seq), none), [], "an image mode without a picture is not sent");
+  const sky = { ...none, image: "b2" };
+  assert.equal(backgroundReady(sky), true);
+  assert.deepEqual(backgroundOp(seq, sky), { op: "set_background", sequence: seq.id, background: { mode: "image", colour: [0, 0, 0], blur: 50, image: "b2" } });
+  assert.deepEqual((backgroundOp(seq, { ...sky, imageFit: "blur", blur: 30 }) as { background: Background }).background, { mode: "image", colour: [0, 0, 0], blur: 30, image: "b2", image_fit: "blur" });
+  const withImg: Sequence = { ...seq, background: { mode: "image", image: "b2", image_fit: "fit", blur: 50 } };
+  assert.deepEqual(backgroundOf(withImg), { mode: "image", colour: [0, 0, 0], blur: 50, image: "b2", imageFit: "fit" });
+  assert.equal(sameBackground(withImg, { ...backgroundOf(withImg), blur: 9 }), true, "the blur does not matter for a fitted picture");
+  assert.equal(sameBackground(withImg, { ...backgroundOf(withImg), imageFit: "fill" }), false);
+  assert.equal(sameBackground(withImg, { ...backgroundOf(withImg), image: "zz" }), false);
+  assert.equal(sameBackground(withImg, { ...backgroundOf(withImg), mode: "black" }), false);
 });
 
 test("the dialog sends only what changed: the canvas op, the background op, both, or nothing", () => {

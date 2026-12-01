@@ -88,6 +88,9 @@ export async function openUsedMedia(plan: ExportPlan, project: Project, settings
   };
   const used = new Set<string>();
   for (const t of plan.sequence.tracks) for (const c of t.clips) used.add(c.media);
+  // The image background (T3-02) is media like a clip's: it must be readable too, or the export would quietly differ from the preview.
+  const bg = plan.sequence.background;
+  if (bg?.mode === "image" && bg.image) used.add(bg.image);
   for (const id of used) {
     const ref = refs.get(id);
     const blob = settings.sources?.[id];

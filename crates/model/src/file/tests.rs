@@ -355,3 +355,39 @@ fn a_v5_file_opens_with_plain_clips_and_the_v6_one_keeps_volume_and_fades() {
     let back = ProjectFile::read(&new.write().unwrap()).unwrap();
     assert_eq!(back.project().sequences[0].tracks[0].clips[0].audio, want);
 }
+
+#[test]
+fn a_v7_file_opens_with_its_background_and_the_v8_one_keeps_an_image_background() {
+    use crate::{BackgroundMode, ImageFit, MediaId};
+    let old = ProjectFile::read(&container(&fixture(7), &[])).unwrap();
+    assert_eq!(old.found_version(), 7);
+    assert!(old.migrated());
+    let b = old.project().sequences[0].background;
+    assert_eq!(b.image, None);
+    // An unused image writes no `image` or `image_fit` key: a file that never chose one stays as small as before.
+    let json = open_json(&old.write().unwrap()).unwrap();
+    assert!(!json.contains("\"image\":") && !json.contains("image_fit"));
+    let new = ProjectFile::read(&container(&fixture(8), &[])).unwrap();
+    assert!(!new.migrated());
+    let b = new.project().sequences[0].background;
+    assert_eq!(b.mode, BackgroundMode::Image);
+    assert_eq!(b.image_fit, ImageFit::Blur);
+    let id: MediaId =
+        serde_json::from_value(serde_json::json!("00000000000000000000000000000011")).unwrap();
+    assert_eq!(b.image, Some(id));
+    let back = ProjectFile::read(&new.write().unwrap()).unwrap();
+    assert_eq!(back.project().sequences[0].background, b);
+    // The reference must name a picture the project holds: a file pointing at nothing (or at a sound) is refused, not opened half-broken.
+    for bad in [
+        "00000000000000000000000000000099",
+        "00000000000000000000000000000010",
+    ] {
+        let mut doc: Value = serde_json::from_slice(&fixture(8)).unwrap();
+        doc["sequences"][0]["background"]["image"] = Value::from(bad);
+        if bad.ends_with("10") {
+            doc["media"][0]["kind"] = Value::from("audio");
+        }
+        let bytes = serde_json::to_vec(&doc).unwrap();
+        assert!(ProjectFile::read(&container(&bytes, &[])).is_err(), "{bad}");
+    }
+}
