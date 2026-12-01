@@ -22,6 +22,7 @@ const frame = async (page: Page) => Number(await cv(page).getAttribute("aria-val
 
 test("the marker list: every marker with its time; jump, rename and delete from it, by keyboard and touch", async ({ page }, info) => {
   const phone = info.project.name === "phone";
+  if (process.env.W5_SHOTS && !phone) await page.setViewportSize({ width: 1440, height: 900 });
   await open(page);
   await more(page, "tl-marker-add");
   await expect(live(page)).toContainText("Marker added");
@@ -47,6 +48,7 @@ test("the marker list: every marker with its time; jump, rename and delete from 
     await page.getByTestId("tl-marker-list").click();
     await expect(list).toBeVisible();
   };
+  if (process.env.W5_SHOTS) await page.screenshot({ path: `${process.env.W5_SHOTS}/marker-list-${phone ? "phone" : "desktop"}.png` }); // review screenshots (W5_SHOTS=<dir>)
   const b = (await list.boundingBox())!;
   expect(b.x + b.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   if (phone) for (const id of ["marker-jump", "marker-rename", "marker-list-delete"]) expect((await list.getByTestId(id).first().boundingBox())!.height).toBeGreaterThanOrEqual(44);

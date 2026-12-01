@@ -57,6 +57,7 @@ test("iPhone 13: Select several, tap three clips, Group, move them together by t
   await expect(selected).toHaveCount(6);
   await page.touchscreen.tap(Math.min(x(9) + 6, box.x + box.width - 4), v1); // empty space after the last clip
   await expect(selected).toHaveCount(6);
+  if (process.env.W5_SHOTS) await page.screenshot({ path: `${process.env.W5_SHOTS}/multi-select-phone.png` }); // review screenshot (W5_SHOTS=<dir>)
 
   // 3. Group from the strip, then move the group 1 s later with a long press and drag.
   await page.getByTestId("strip-group").click();
