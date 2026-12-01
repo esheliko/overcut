@@ -115,6 +115,7 @@ export const Overview = memo(function Overview({ scene, lengthSec, handle }: { s
     if (!h) return;
     if (nx.pps !== undefined) { h.view.pps = nx.pps; zoomStore.set(nx.pps, "user"); }
     h.view.scrollX = nx.scrollX;
+    h.scrolled(); // centre mode: the playhead follows the window, not the other way round
     h.invalidate();
   };
   const local = (e: PointerEvent) => e.clientX - cv.current!.getBoundingClientRect().left;

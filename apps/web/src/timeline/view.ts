@@ -25,6 +25,9 @@ export interface View {
   /** Header column width in CSS px (default GUTTER) and whether headers are the compact, touch-first kind. */
   gutter?: number;
   compact?: boolean;
+  /** Centre-playhead mode (phone portrait, T2-05): the playhead stays at `centreX` and the content scrolls under it. `scrollX` may then go negative (half a viewport
+   *  of lead before tick 0) and is derived from the playhead except while the person scrolls, when the playhead is derived from it. */
+  centre?: boolean;
 }
 
 export const gut = (v: View) => v.gutter ?? GUTTER;
@@ -35,7 +38,18 @@ export const clampPps = (pps: number) => clamp(pps, MIN_PPS, MAX_PPS);
 export const timeToX = (v: View, sec: number) => gut(v) + sec * v.pps - v.scrollX;
 export const xToTime = (v: View, x: number) => (x - gut(v) + v.scrollX) / v.pps;
 
+/** Screen x of the fixed playhead in centre mode: the middle of the clip area (whole pixels). */
+export const centreX = (v: View) => gut(v) + Math.round((v.width - gut(v)) / 2);
+/** The scroll that puts time `sec` under the centre line. */
+export const centreScroll = (v: View, sec: number) => sec * v.pps - (centreX(v) - gut(v));
+/** The time under the centre line. */
+export const centreTime = (v: View) => xToTime(v, centreX(v));
+/** Whether a canvas this wide, on this kind of pointer, uses the centred playhead: phones in portrait (a touch-first screen narrower than 560 px). */
+export const wantsCentre = (widthPx: number, coarse: boolean) => coarse && widthPx < 560;
+
+export const minScrollX = (v: View) => (v.centre ? -(centreX(v) - gut(v)) : 0);
 export function maxScrollX(v: View, lengthSec: number) {
+  if (v.centre) return Math.max(minScrollX(v), centreScroll(v, lengthSec));
   return Math.max(0, lengthSec * v.pps + END_PAD - (v.width - gut(v)));
 }
 export function maxScrollY(v: View, trackCount: number) {
@@ -44,7 +58,7 @@ export function maxScrollY(v: View, trackCount: number) {
 
 /** Mutates `v`: keeps scroll inside the content. */
 export function clampScroll(v: View, lengthSec: number, trackCount: number) {
-  v.scrollX = clamp(v.scrollX, 0, maxScrollX(v, lengthSec));
+  v.scrollX = clamp(v.scrollX, minScrollX(v), maxScrollX(v, lengthSec));
   v.scrollY = clamp(v.scrollY, 0, maxScrollY(v, trackCount));
 }
 
@@ -52,7 +66,14 @@ export function clampScroll(v: View, lengthSec: number, trackCount: number) {
 export function zoomAt(v: View, pps: number, anchorX: number) {
   const t = xToTime(v, anchorX);
   v.pps = clampPps(pps);
-  v.scrollX = Math.max(0, t * v.pps - (anchorX - gut(v)));
+  v.scrollX = Math.max(minScrollX(v), t * v.pps - (anchorX - gut(v)));
+}
+
+/** Mutates `v` (centre mode): a pinch or zoom keeps the time under the centre line (the playhead) where it is, whatever the fingers' midpoint. */
+export function zoomCentre(v: View, pps: number) {
+  const t = centreTime(v);
+  v.pps = clampPps(pps);
+  v.scrollX = centreScroll(v, t);
 }
 
 /** One wheel notch (a ctrl + wheel tick of ~100 px) must zoom by about this factor, however hard the wheel or trackpad flings (T-04). */
@@ -89,6 +110,7 @@ export const fitPps = (v: View, lengthSec: number) => clampPps((v.width - gut(v)
 
 /** Mutates `v`: scrolls the least needed to keep time `sec` (the playhead) on screen, with a margin from the edges. */
 export function revealTime(v: View, sec: number, margin = 24) {
+  if (v.centre) { v.scrollX = centreScroll(v, sec); return; }
   const x = timeToX(v, sec);
   if (x < gut(v)) v.scrollX = Math.max(0, sec * v.pps - margin);
   else if (x > v.width - margin) v.scrollX = gut(v) + sec * v.pps - (v.width - margin);
