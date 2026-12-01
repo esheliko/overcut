@@ -184,3 +184,16 @@ The per-platform table promised in the Decision. Source of truth in code: `FORMA
 | SVG | no: "Convert it to PNG" (M) | no | no | no |
 
 No decoder or dependency was added for this table: every decoder is the platform's (WebCodecs, the browser's image decoder) or libav on desktop as decided above; the codec/patent policy is unchanged.
+
+## Image export encoders (M2-032, 2026-12-01)
+Encoder-licence note for the picture formats (`crates/export/src/image/`, `docs/features/export.md` "Image formats"). The decode matrix above is unchanged.
+
+| Output | Encoder | Licence | Patents |
+|---|---|---|---|
+| GIF | ours (LZW, median-cut palette, Floyd-Steinberg) | workspace (MIT/Apache-2.0) | Unisys/IBM LZW patents expired 2003/2004 |
+| PNG, APNG | ours + `miniz_oxide` 0.8 (DEFLATE) | MIT/Zlib/Apache-2.0 | none |
+| Animated WebP | container ours; frames from the browser's WebP encoder (libwebp inside the browser, not shipped by us) | BSD-3 (libwebp, the browser's) | royalty-free (Google's WebP patent grant) |
+| JPEG still / sequence | the browser's encoder | (the browser's) | baseline JPEG: expired |
+| ZIP (stored) | ours | workspace | none |
+
+The only new runtime dependency is `miniz_oxide` (pure Rust, no unsafe C; its version was already in Cargo.lock). Test-only decoders (`gif`, `png`, `image-webp`, `zip`; MIT/Apache-2.0) are dev-dependencies and not redistributed.

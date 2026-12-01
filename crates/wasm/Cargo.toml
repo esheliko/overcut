@@ -23,12 +23,14 @@ wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "=0.4.80"
 js-sys = "=0.3.107"
 serde_json = "1"
+# Image export encoders (GIF, APNG, animated WebP, ZIP; M2-032): only in the Worker package, with `render`.
+app-export = { path = "../export", optional = true }
 
 
 [features]
 # `render`: the GPU compositor binding (src/render.rs; surfaces on an OffscreenCanvas, WebCodecs frame import). It adds ~2.5 MB of wgpu code, so
 # `scripts/build-wasm.mjs` builds the package twice: without it for the UI thread, with it for the Workers that composite (ADR 0003).
-render = ["dep:app-render", "dep:wgpu", "dep:web-sys"]
+render = ["dep:app-render", "dep:wgpu", "dep:web-sys", "dep:app-export"]
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 app-render = { path = "../render", optional = true }

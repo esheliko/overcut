@@ -1,3 +1,4 @@
+import type { ImageCodec } from "./export/image-env";
 import { createEditing } from "./editing";
 import { probeHost } from "./probe";
 import { createExportApi, type WorkerLike } from "./export/job";
@@ -199,4 +200,12 @@ export async function openWasmProxyPlanner(): Promise<ProxyPlanner> {
   const wasm = await import("@app/wasm-pkg-gpu");
   await wasm.default();
   return wasmProxyPlanner(wasm);
+}
+
+/** The image export encoders (GIF, APNG, PNG, animated WebP container, ZIP; M2-032) for the export Worker, plus the browser's JPEG / WebP still encoder. */
+export async function openWasmImageCodec(): Promise<ImageCodec> {
+  const wasm = await import("@app/wasm-pkg-gpu");
+  await wasm.default();
+  const { canvasStill } = await import("./export/image-env");
+  return { create: (...a) => new wasm.ImageEncoder(...a), encodePng: (rgba, w, h) => wasm.encodePng(rgba, w, h), encodeStill: canvasStill };
 }

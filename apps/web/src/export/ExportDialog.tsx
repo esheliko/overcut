@@ -30,6 +30,7 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
   const { t, locale } = useI18n();
   const store = useStore();
   const project = useProjectStore((s) => s.project);
+  const playhead = useProjectStore((s) => s.playhead);
   const view = sequenceView(project);
   const src: Source | null = useMemo(
     () => (view.has ? { width: view.size.width, height: view.size.height, fps: view.rate.num / view.rate.den, seconds: view.endTicks / TICKS, ...(projectName ? { name: projectName } : null) } : null),
@@ -195,6 +196,7 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
           state={ex.state}
           locale={locale}
           onStart={(s) => queued(ex.start(project.sequences[0]!.id, s, projectName ?? undefined))}
+          playhead={playhead}
           resume={resumeFirst && ex.state.phase === "idle" ? { done: resumeFirst.done, percent: resumePercent, seconds: keptSeconds(resumeFirst.safeFrames), label: resumeFirst.label, onResume: () => queued(ex.resume(resumeFirst)), onDiscard: () => ex.drop(resumeFirst) } : null}
           queue={queuePanel}
           onCancel={ex.cancel}

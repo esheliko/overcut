@@ -1,6 +1,7 @@
 /** Export dialog logic with no React and no DOM: presets, sizes, bitrates, the size estimate, formatting, the remembered choice, and error mapping.
  *  Unit-tested in tests/unit/export-dialog.test.ts. Rules: docs/features/export-dialog.md. */
 import { ExportError, type DesktopCodecs, type ExportErrorCode, type ExportFormatId, type ExportFormatOption, type ExportFailureDetail, type ExportFormats, type ExportSettings } from "@app/engine-client";
+import { estimateImageBytes, imageWarnings, type ImageFormatId, type ImageFormatOption } from "@app/engine-client";
 
 export type PresetId = "original" | "youtube" | "vertical" | "x" | "facebook" | "whatsapp" | "discord" | "small";
 export type QualityId = "high" | "medium" | "low";
@@ -387,4 +388,101 @@ export function formatGapSeconds(seconds: number): string {
   if (seconds >= 10) return String(Math.round(seconds));
   const r = Math.round(seconds * 10) / 10;
   return String(r === 0 ? 0.1 : r);
+}
+
+// ---- Picture exports (M2-032): sizes, frame rates, the range from the playhead, the estimate and its warnings. ----
+
+export interface ImageChoice {
+  format: ImageFormatId;
+  /** Output width in pixels (height follows the project's shape). */
+  width: number;
+  /** Output frame rate (animations and sequences). */
+  fps: number;
+  /** Seconds from the playhead, or the whole edit. */
+  span: number | "all";
+}
+
+const IMAGE_KEY = "overcut.export.image";
+const SPANS = [2, 5, 10, 30];
+
+/** Widths offered: common sizes below the project's own, then the project's. */
+export function imageWidthSteps(src: Pick<Source, "width">): number[] {
+  return [...[320, 480, 720, 1080, 1280, 1920].filter((w) => w < src.width), even(src.width)];
+}
+
+/** Frame rates offered, at most the project's; GIF stops at 30 (50 is its real ceiling, and 30 already makes big files). */
+export function imageFpsSteps(src: Pick<Source, "fps">, format: ImageFormatId): number[] {
+  const max = format === "gif" ? Math.min(30, src.fps) : src.fps;
+  const steps = [10, 12, 15, 20, 24, 25, 30, 50, 60].filter((f) => f <= max + 0.01);
+  return steps.length ? steps : [Math.max(1, Math.floor(max))];
+}
+
+export function imageSpans(src: Pick<Source, "seconds">): (number | "all")[] {
+  return [...SPANS.filter((s) => s < src.seconds), "all"];
+}
+
+/** Defaults per format: a small, smooth-enough GIF; WebP / APNG a bit larger; stills and sequences at full size. Keeps the range of `prev`. */
+export function imageDefaults(format: ImageFormatId, src: Source, prev?: ImageChoice): ImageChoice {
+  const widths = imageWidthSteps(src);
+  const near = (w: number) => widths.reduce((a, b) => (Math.abs(b - w) < Math.abs(a - w) ? b : a));
+  const width = format === "gif" ? near(480) : format === "webp" || format === "apng" ? near(720) : widths[widths.length - 1]!;
+  const fpsList = imageFpsSteps(src, format);
+  const want = format === "gif" ? 15 : format.startsWith("seq") ? src.fps : 30;
+  const fps = fpsList.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a));
+  const span = prev?.span ?? (src.seconds <= 10 ? "all" : 5);
+  return { format, width, fps, span };
+}
+
+/** The output frames `[start, end)` at `fps` and what they cost. `playhead` is in project frames. */
+export function imageEstimate(c: ImageChoice, opt: ImageFormatOption, src: Source, playhead: number) {
+  const heightOf = (w: number) => even((w * src.height) / src.width);
+  const height = heightOf(c.width);
+  const atSeconds = Math.max(0, playhead / src.fps);
+  if (opt.group === "still") {
+    const startSeconds = Math.min(atSeconds, Math.max(0, src.seconds - 1 / src.fps));
+    const bytes = estimateImageBytes(opt.id, c.width, height, 1);
+    return { startSeconds, seconds: 0, frames: 1, bytes, height, heightOf, warnings: [] as ("big" | "long")[] };
+  }
+  const total = Math.max(1, Math.ceil(src.seconds * c.fps - 1e-6));
+  let start = 0;
+  let end = total;
+  if (c.span !== "all") {
+    const n = Math.max(1, Math.round(c.span * c.fps));
+    start = Math.floor(atSeconds * c.fps + 1e-6);
+    if (start + n > total) start = Math.max(0, total - n); // near the end: the last `span` seconds instead of a stub
+    end = Math.min(total, start + n);
+  }
+  const frames = end - start;
+  const bytes = estimateImageBytes(opt.id, c.width, height, frames);
+  return { startSeconds: start / c.fps, seconds: frames / c.fps, frames, start, end, bytes, height, heightOf, warnings: imageWarnings(opt.id, bytes, frames / c.fps) };
+}
+
+export function buildImageSettings(c: ImageChoice, opt: ImageFormatOption, src: Source, playhead: number): Omit<ExportSettings, "sequence" | "sources"> {
+  const e = imageEstimate(c, opt, src, playhead);
+  if (opt.group === "still") {
+    // A still is the project frame under the playhead, at the project's own rate.
+    const f = Math.min(Math.max(0, Math.round(playhead)), Math.max(0, Math.ceil(src.seconds * src.fps - 1e-6) - 1));
+    return { image: opt.image, width: c.width, height: e.height, range: { startFrame: f, endFrame: f + 1 } };
+  }
+  return { image: opt.image, width: c.width, height: e.height, frameRate: { num: c.fps, den: 1 }, range: { startFrame: e.start ?? 0, endFrame: e.end ?? e.frames } };
+}
+
+export function loadImageChoice(src: Source): ImageChoice | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(IMAGE_KEY) ?? "null") as Partial<ImageChoice> | null;
+    if (!v || typeof v.format !== "string" || typeof v.width !== "number" || typeof v.fps !== "number") return null;
+    const base = imageDefaults(v.format as ImageFormatId, src);
+    return {
+      format: v.format as ImageFormatId,
+      width: imageWidthSteps(src).includes(v.width) ? v.width : base.width,
+      fps: imageFpsSteps(src, v.format as ImageFormatId).includes(v.fps) ? v.fps : base.fps,
+      span: v.span === "all" || (typeof v.span === "number" && imageSpans(src).includes(v.span)) ? v.span : base.span,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveImageChoice(c: ImageChoice): void {
+  try { localStorage.setItem(IMAGE_KEY, JSON.stringify(c)); } catch { /* private mode: not remembered */ }
 }

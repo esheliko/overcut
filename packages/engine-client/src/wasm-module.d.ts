@@ -93,4 +93,16 @@ declare module "@app/wasm-pkg-gpu" {
     read_rgba8(seqW: number, seqH: number, outW: number, outH: number, dest: Uint8Array): Promise<void>;
     free(): void;
   }
+  /** Image export encoders (GIF, APNG, PNG, animated WebP container, ZIP sequence). Mirrors `ImageEncoder` in crates/wasm/src/image_export.rs. */
+  export class ImageEncoder {
+    constructor(kind: string, width: number, height: number, fpsNum: number, fpsDen: number, frames: number, loops: number, dither: boolean, stem: string, ext: string);
+    rgba(): boolean;
+    push(frame: Uint8Array): Uint8Array;
+    finish(): Uint8Array;
+    patch_count(): number;
+    patch_offset(i: number): number;
+    patch_bytes(i: number): Uint8Array;
+    free(): void;
+  }
+  export function encodePng(rgba: Uint8Array, width: number, height: number): Uint8Array;
 }

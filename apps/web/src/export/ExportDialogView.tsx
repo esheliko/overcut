@@ -13,6 +13,9 @@ import { OPENH264_HOST_URL, recordNetworkEvent } from "../privacy/networkLog";
 import { QUALITIES, PRESET_IDS, mergePresets, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateBytes, formatBytes, formatGapSeconds, newEta, stepEta, formatClock, fpsSteps, loadRemembered, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionSteps, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type PresetId, type QualityId, type Source } from "./model";
 import type { ExportState } from "./useExport";
 import { QueuePanel, type QueueRow } from "./QueuePanel";
+import { ImageSetup, KindTabs, type DialogKind } from "./ImageSetup";
+
+const KIND_KEY = "overcut.export.kind";
 import "./export.css";
 
 /** The glyph of each preset tile: its shape (landscape, tall, square) or what it is for. */
@@ -87,6 +90,8 @@ export interface DialogProps {
   state: ExportState;
   locale: string;
   onStart(settings: ReturnType<typeof buildSettings>): void;
+  /** Project frame under the playhead: where a still frame and a picture range start (M2-032). */
+  playhead?: number;
   onCancel(): void;
   onBack(): void;
   onClose(): void;
@@ -100,7 +105,7 @@ export interface DialogProps {
 /** `seconds`: video already encoded and kept (W1-2). */
 export interface ResumeOffer { done: boolean; percent: number; seconds: number; label?: string; onResume(): void; onDiscard(): void }
 
-export function Dialog({ src, gaps, offline, onShowGap, state, locale, onStart, onCancel, onBack, onClose, onTuck, resume, queue }: DialogProps) {
+export function Dialog({ src, gaps, offline, onShowGap, state, locale, onStart, playhead = 0, onCancel, onBack, onClose, onTuck, resume, queue }: DialogProps) {
   const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
   const head = useRef<HTMLHeadingElement>(null);
@@ -110,6 +115,9 @@ export function Dialog({ src, gaps, offline, onShowGap, state, locale, onStart, 
   // While one export runs, "Export another" shows the settings again; pressing Export there queues the new one.
   const [another, setAnother] = useState(false);
   useEffect(() => { if (!running) setAnother(false); }, [running]);
+  // Video or pictures (M2-032); remembered like the preset.
+  const [kind, setKindState] = useState<DialogKind>(() => { try { return localStorage.getItem(KIND_KEY) === "image" ? "image" : "video"; } catch { return "video"; } });
+  const setKind = (k: DialogKind) => { setKindState(k); try { localStorage.setItem(KIND_KEY, k); } catch { /* not remembered */ } };
   useReturnFocus();
 
   useEffect(() => {
@@ -127,12 +135,12 @@ export function Dialog({ src, gaps, offline, onShowGap, state, locale, onStart, 
   const start = (s: ReturnType<typeof buildSettings>) => { lastSettings.current = s; setAnother(false); onStart(s); };
 
   let body: ReactNode;
-  let title = t("export.title");
-  if (state.phase === "running" && another) body = <Setup src={src} shot={shot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onStart={start} />;
+  let title = t(kind === "image" ? "export.image.title" : "export.title");
+  if (state.phase === "running" && another) body = <><KindTabs kind={kind} onKind={setKind} />{kind === "image" ? <ImageSetup src={src} playhead={playhead} locale={locale} blocked={offline.clips > 0} onStart={start} /> : <Setup src={src} shot={shot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onStart={start} />}</>;
   else if (state.phase === "running") { title = t("export.running.title"); body = <Progress state={state} src={src} shot={shot} onCancel={onCancel} onTuck={onTuck} onAnother={() => setAnother(true)} />; }
   else if (state.phase === "done") { title = t("export.done.title"); body = <Done state={state} src={src} shot={shot} locale={locale} onClose={onClose} onAgain={onBack} />; }
   else if (state.phase === "failed") { title = t("export.failed.title"); body = <Failed error={state.error} onRetry={() => lastSettings.current && start(lastSettings.current)} onBack={onBack} />; }
-  else body = <>{resume && <ResumeCard offer={resume} />}<Setup src={src} shot={shot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onStart={start} /></>;
+  else body = <>{resume && <ResumeCard offer={resume} />}<KindTabs kind={kind} onKind={setKind} />{kind === "image" ? <ImageSetup src={src} playhead={playhead} locale={locale} blocked={offline.clips > 0} onStart={start} /> : <Setup src={src} shot={shot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onStart={start} />}</>;
 
   return (
     <dialog ref={ref} className="export-dialog" aria-labelledby="export-title" data-testid="export-dialog" data-phase={state.phase} onCancel={(e) => { e.preventDefault(); dismiss(); }}>
@@ -431,9 +439,28 @@ function brightness(c: HTMLCanvasElement): number {
 }
 
 /** A frame of the finished file itself, from the middle of the project (not the playhead, which is often on black), so the done card shows what was made. Tries a few moments and takes the first one that is not black; falls back to `fallback`. */
-function useOutputFrame(file: Blob, fallback: string | null): string | null {
+/** An exported picture shown as itself (it plays, for an animation); null for a video or a ZIP. */
+function useImageUrl(mime: string, file: Blob): string | null {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
+    if (!mime.startsWith("image/")) return;
+    const u = URL.createObjectURL(file);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [mime, file]);
+  return url;
+}
+
+/** The format's short name in the result facts. */
+function kindName(mime: string): string {
+  if (mime.startsWith("video/")) return mime.startsWith("video/webm") ? "WebM" : "MP4";
+  return ({ "image/gif": "GIF", "image/webp": "WebP", "image/apng": "APNG", "image/png": "PNG", "image/jpeg": "JPEG", "application/zip": "ZIP" } as Record<string, string>)[mime] ?? mime;
+}
+
+function useOutputFrame(file: Blob, fallback: string | null, skip = false): string | null {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (skip) return;
     let dead = false;
     const src = URL.createObjectURL(file);
     const v = document.createElement("video");
@@ -463,7 +490,7 @@ function useOutputFrame(file: Blob, fallback: string | null): string | null {
     v.onerror = cleanup;
     v.src = src;
     return () => { dead = true; };
-  }, [file]);
+  }, [file, skip]);
   return url ?? fallback;
 }
 
@@ -475,10 +502,12 @@ function Done({ state, src, shot, locale, onClose, onAgain }: { state: Extract<E
   const [note, setNote] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const share = useMemo(() => !getDesktop() && canShareFile(file), [file]);
-  const kind = result.mime.startsWith("video/webm") ? "WebM" : "MP4";
+  const kind = kindName(result.mime);
   const desktop = getDesktop();
   const [savedAt, setSavedAt] = useState<string | null>(null);
-  const still = useOutputFrame(state.file, shot);
+  const picture = useImageUrl(result.mime, state.file);
+  const frameShot = useOutputFrame(state.file, picture ?? shot, Boolean(picture) || result.mime === "application/zip");
+  const still = picture ?? frameShot;
   const run = async (what: "save" | "share") => {
     setFailed(false);
     try {
