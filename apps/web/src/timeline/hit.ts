@@ -74,9 +74,14 @@ export function seamAt(scene: Scene, v: View, selected: Uint8Array, x: number, y
   return best;
 }
 
-/** Trim handle under (x, y) among the clips flagged in `selected`, or null. The zone straddles the edge: up to half of it
- *  inside the clip (never more than a third of the clip, so a narrow clip keeps a body to grab) and the rest outside, so it is
- *  always `zone` px wide and stays usable however narrow the clip is. The nearest edge wins where two zones overlap.
+/** How far a trim handle's grab zone reaches INSIDE the clip, in CSS px: the drawn handle (10 px, `draw.ts`) plus 2 px of slack, never more
+ *  than a third of the clip. The rest of the 44 / 16 px target lies outside the edge (FP-4: half of 44 px inside swallowed the body, so a drag
+ *  starting 15 px in trimmed instead of moving). */
+export const HANDLE_INSIDE = 12;
+
+/** Trim handle under (x, y) among the clips flagged in `selected`, or null. The zone straddles the edge: at most `HANDLE_INSIDE` px (and a
+ *  third of the clip) inside, the rest outside, so it is always `zone` px wide and a narrow clip keeps a body to grab. Where the edge touches
+ *  another clip (a cut) the outside part stops at half the zone, so the neighbour keeps its body too. The nearest edge wins where zones overlap.
  *  `any` (mouse only): every clip's edge counts, not just the selected ones, so a first-time user can drag an edge without selecting first. */
 export function handleAt(scene: Scene, v: View, selected: Uint8Array, x: number, y: number, touch: boolean, any = false): { clip: number; edge: "start" | "end" } | null {
   const track = trackAtY(scene, v, y);
@@ -88,12 +93,15 @@ export function handleAt(scene: Scene, v: View, selected: Uint8Array, x: number,
   for (let i = firstEndingAfter(scene, lo, hi, t - reach); i < hi && scene.start[i]! - reach <= t; i++) {
     if (!any && !selected[i]) continue;
     const w = (scene.end[i]! - scene.start[i]!) * v.pps;
-    const inside = Math.min(zone / 2, w / 3), outside = zone - inside;
+    const inside = Math.min(HANDLE_INSIDE, zone / 2, w / 3), far = zone - inside;
+    const cutBefore = i > lo && scene.tStart[i - 1]! + scene.tDur[i - 1]! === scene.tStart[i]!;
+    const cutAfter = i + 1 < hi && scene.tStart[i]! + scene.tDur[i]! === scene.tStart[i + 1]!;
+    const outS = cutBefore ? Math.min(far, zone / 2) : far, outE = cutAfter ? Math.min(far, zone / 2) : far;
     const x0 = gut(v) + scene.start[i]! * v.pps - v.scrollX, x1 = x0 + w;
     const ds = Math.abs(x - x0), de = Math.abs(x - x1);
     // On a shared edge (a cut) the pointer's side picks: right of it = the right clip's start, left of it = the left clip's end.
-    if (x >= x0 - outside && x <= x0 + inside && (ds < bestD || (x >= x0 && ds <= bestD + 0.5))) { best = { clip: i, edge: "start" }; bestD = ds; }
-    if (x >= x1 - inside && x <= x1 + outside && de < bestD) { best = { clip: i, edge: "end" }; bestD = de; }
+    if (x >= x0 - outS && x <= x0 + inside && (ds < bestD || (x >= x0 && ds <= bestD + 0.5))) { best = { clip: i, edge: "start" }; bestD = ds; }
+    if (x >= x1 - inside && x <= x1 + outE && de < bestD) { best = { clip: i, edge: "end" }; bestD = de; }
   }
   return best;
 }

@@ -120,3 +120,50 @@ test("phone: the loop button and the time chip fade away while the on-canvas han
   await expect(loop).toBeVisible();
   await expect(tc).toBeVisible();
 });
+
+/** FP-4: on a selected clip, a drag that starts 15 px inside its left edge is the clip body (touch: scrolls, mouse: moves), never a trim; only
+ *  the drawn handle (about 12 px in) and the zone outside the edge trim. Touch through CDP on the phone, the mouse on the desktop. */
+test("a drag 15 px inside a selected clip's left edge does not trim it; a drag on the handle does", async ({ page }, info) => {
+  const phone = info.project.name === "phone";
+  await page.goto("/?e2e=bare");
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  await expect(page.getByTestId("preview-import")).toBeEnabled({ timeout: 20_000 });
+  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" }).click();
+  await page.getByTestId("media-input").setInputFiles(resolve("crates/media/tests/fixtures/flash_click.mp4"));
+  await expect(page.locator("#tl-summary")).toContainText("1 clip");
+  const cv = page.getByTestId("timeline-canvas");
+  const box = (await cv.boundingBox())!, y = box.y + 56;
+  const clip = () => page.evaluate(async () => {
+    const { session } = (window as unknown as { __overcut: { session: { editing: { project(): Promise<unknown> } } } }).__overcut;
+    const p = (await session.editing.project()) as { sequences: { tracks: { kind: string; clips: { start: number; duration: number }[] }[] }[] };
+    const c = p.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!;
+    return { start: c.start, duration: c.duration };
+  });
+  // The clip's left edge on screen now (a desktop body drag moves the clip, a phone one scrolls the view).
+  const edge = async () => box.x + 48 + (await originShift(page)) + ((await clip()).start / 705_600_000) * Number(await cv.getAttribute("data-pps"));
+  const cdp = phone ? await page.context().newCDPSession(page) : null;
+  const drag = async (x0: number, dx: number) => {
+    if (cdp) {
+      const t = (type: "touchStart" | "touchMove" | "touchEnd", x: number) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+      await t("touchStart", x0);
+      for (let k = 1; k <= 8; k++) await t("touchMove", x0 + (dx * k) / 8);
+      await page.waitForTimeout(80);
+      await t("touchEnd", x0 + dx);
+    } else {
+      await page.mouse.move(x0, y);
+      await page.mouse.down();
+      for (let k = 1; k <= 8; k++) await page.mouse.move(x0 + (dx * k) / 8, y);
+      await page.mouse.up();
+    }
+  };
+  const x = await edge();
+  if (phone) await page.touchscreen.tap(x + 68, y); else await page.mouse.click(x + 68, y);
+  await expect(page.locator("#tl-summary")).toContainText(/selected/i);
+  const before = await clip();
+  await drag((await edge()) + 15, 40);
+  await page.waitForTimeout(150);
+  expect((await clip()).duration, "15 px inside is the body: no trim").toBe(before.duration);
+  await drag((await edge()) + 4, 40);
+  await expect.poll(async () => (await clip()).duration, { message: "the handle trims" }).toBeLessThan(before.duration);
+  await cdp?.detach();
+});

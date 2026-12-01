@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { DecodedFrame, FrameStream, MediaHandle, Project } from "@app/engine-client";
 import { ReverseReader, reverseChunk } from "@app/engine-client";
-import { freezeOps, loopOps, playTarget, reverseOps, sourceAt } from "../../apps/web/src/inspector/speedModel";
+import { freezeAtFrame, freezeOps, frameTicks, loopOps, playTarget, reverseOps, sourceAt } from "../../apps/web/src/inspector/speedModel";
 
 const S = 705_600_000;
 const clip = (id: string, start: number, dur: number, extra: Record<string, unknown> = {}) => ({ id, media: "v", start, source_in: 0, duration: dur, speed: { num: 1, den: 1 }, ...extra });
@@ -137,4 +137,20 @@ test("reverse reader: a jump restarts, chunk 1 holds one picture (freeze), chunk
   assert.equal(reverseChunk(96 * 1024 * 1024, 1920, 1080), 16);
   assert.equal(reverseChunk(1, 1920, 1080), 8);
   assert.equal(reverseChunk(1e12, 1920, 1080), 60);
+});
+
+test("FP-1: the Speed tab's freeze reads the playhead as a FRAME (5.8 s at 30 fps = frame 174), never as ticks", () => {
+  const p = linked();
+  (p.sequences[0] as unknown as { frame_rate: { num: number; den: number } }).frame_rate = { num: 30, den: 1 };
+  const t = playTarget(p, new Set(["a"]))!;
+  const batch = (freezeAtFrame(p, t.pic!, t.picTrack!, 174, 2 * S, ids())![0] as { ops: { op: string; at: number; clips?: { clip: { source_in: number; duration: number } }[] }[] }).ops;
+  assert.deepEqual(batch.map((o) => o.op), ["split", "split", "insert_edit"]);
+  const at = (174 * S) / 30;
+  assert.ok(batch.every((o) => o.at === at), "split and hold at 5.8 s, not a few ticks after the start");
+  assert.equal(batch[2]!.clips![0]!.clip.source_in, 2 * S + at, "the hold shows the picture at the playhead");
+  // No piece is shorter than a frame: the left halves are 5.8 s long, the right halves 4.2 s.
+  assert.ok(at >= S / 30 && 10 * S - at >= S / 30);
+  // 29.97 fps: the frame start is floored like the preview's evaluation.
+  (p.sequences[0] as unknown as { frame_rate: { num: number; den: number } }).frame_rate = { num: 30000, den: 1001 };
+  assert.equal((frameTicks(p, 100)), Math.floor((100 * S * 1001) / 30000));
 });

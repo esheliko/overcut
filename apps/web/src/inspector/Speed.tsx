@@ -4,7 +4,7 @@ import { useI18n } from "../i18n";
 import { useProjectStore, useStore } from "../store/projectStore";
 import { announce } from "../a11y/announcer";
 import { newId } from "@app/engine-client";
-import { clipSpan, formatSpeed, FREEZE_PRESETS, freezeOps, loopOps, MAX_HOLD_SECONDS, MAX_LOOPS, MAX_SPEED, MIN_SPEED, playTarget, reverseOps, speedOf, speedOps, speedTarget, SPEED_PRESETS, toRational } from "./speedModel";
+import { clipSpan, formatSpeed, FREEZE_PRESETS, freezeAtFrame, loopOps, MAX_HOLD_SECONDS, MAX_LOOPS, MAX_SPEED, MIN_SPEED, playTarget, reverseOps, speedOf, speedOps, speedTarget, SPEED_PRESETS, toRational } from "./speedModel";
 import { withKey } from "../commands/keymap";
 import "./inspector.css";
 
@@ -12,8 +12,8 @@ const PRESET_COMMAND: Partial<Record<number, string>> = { 0.5: "clip.speedHalf",
 
 const TICKS = 705_600_000;
 
-/** The Speed tab: presets, a number field, "move later clips" (ripple), a note that the sound keeps its pitch; then freeze frame, reverse and
- *  loop (T2-04). One edit = one undo step. */
+/** The Speed tab: presets, then one row of freeze frame / reverse / loop (T2-04, FP-3: above the fold on a phone), then the number field,
+ *  "move later clips" (ripple), the pitch note, and the hold length and loop count. One edit = one undo step. */
 export function SpeedSection(): ReactNode {
   const { t } = useI18n();
   const store = useStore();
@@ -60,7 +60,7 @@ export function SpeedSection(): ReactNode {
   const freeze = (): void => {
     const s = store.getState();
     if (!play?.pic || !play.picTrack || !s.project) return void setMessage(t("freeze.noPicture"));
-    const ops = freezeOps(s.project, play.pic, play.picTrack, s.playhead, Math.round(hold * 10) * (TICKS / 10), newId);
+    const ops = freezeAtFrame(s.project, play.pic, play.picTrack, s.playhead, Math.round(hold * 10) * (TICKS / 10), newId);
     if (!ops) return void setMessage(t("freeze.outside"));
     void run(ops, t("freeze.undoLabel"), t("freeze.announce", { seconds: String(hold) }));
   };
@@ -77,12 +77,22 @@ export function SpeedSection(): ReactNode {
   return (
     <div className="insp" data-testid="speed-section">
       {frozen && <p className="insp-help" data-testid="freeze-note">{t("freeze.isFreeze")}</p>}
-      {!frozen && <>
+      {!frozen && (
       <div className="insp-row" role="group" aria-label={t("speed.presets")}>
         {SPEED_PRESETS.map((p) => (
           <button key={p} aria-pressed={current === p} disabled={readOnly} data-testid={`speed-preset-${p}`} title={PRESET_COMMAND[p] ? withKey(formatSpeed(p), PRESET_COMMAND[p]!) : undefined} onClick={() => void apply(p)}>{formatSpeed(p)}</button>
         ))}
       </div>
+      )}
+      {/* FP-3: the three one-tap actions sit right under the presets, so a phone's half-height Edit sheet shows them without scrolling;
+          their settings (hold length, times) and the speed field follow. */}
+      <div className="insp-row speed-actions" role="group" aria-label={t("freeze.actions")} data-testid="speed-actions">
+        {!frozen && <button disabled={readOnly || !play?.pic} data-testid="freeze-frame" onClick={freeze}>{t("freeze.button")}</button>}
+        {!frozen && <button aria-pressed={play?.reversed ?? false} disabled={readOnly} data-testid="reverse-toggle" onClick={reverse}>{t("reverse.button")}</button>}
+        <button disabled={readOnly} data-testid="loop-apply" onClick={loop}>{t("loop.button")}</button>
+      </div>
+      {!frozen && play?.reversed && <p className="insp-help" data-testid="reverse-note">{t("reverse.silent")}</p>}
+      {!frozen && <>
       <div className="insp-field">
         <label className="insp-fl">
           <span>{t("speed.field")}</span>
@@ -107,10 +117,7 @@ export function SpeedSection(): ReactNode {
         <span>{t("speed.ripple")}</span>
       </label>
       <p className="insp-help" data-testid="speed-pitch">{t("speed.pitch")}</p>
-      </>}
-      {!frozen && (
-        <div className="insp-row" role="group" aria-label={t("freeze.group")}>
-          <button disabled={readOnly || !play?.pic} data-testid="freeze-frame" onClick={freeze}>{t("freeze.button")}</button>
+      <div className="insp-row" role="group" aria-label={t("freeze.group")}>
           <label className="insp-fl">
             <span>{t("freeze.hold")}</span>
             <input
@@ -128,16 +135,9 @@ export function SpeedSection(): ReactNode {
             <em>{t("freeze.seconds")}</em>
             <datalist id="freeze-hold-presets">{FREEZE_PRESETS.map((p) => <option key={p} value={p} />)}</datalist>
           </label>
-        </div>
-      )}
-      {!frozen && (
-        <div className="insp-row" role="group" aria-label={t("reverse.group")}>
-          <button aria-pressed={play?.reversed ?? false} disabled={readOnly} data-testid="reverse-toggle" onClick={reverse}>{t("reverse.button")}</button>
-        </div>
-      )}
-      {!frozen && play?.reversed && <p className="insp-help" data-testid="reverse-note">{t("reverse.silent")}</p>}
+      </div>
+      </>}
       <div className="insp-row" role="group" aria-label={t("loop.group")}>
-        <button disabled={readOnly} data-testid="loop-apply" onClick={loop}>{t("loop.button")}</button>
         <label className="insp-fl">
           <span>{t("loop.times")}</span>
           <input
