@@ -4,6 +4,7 @@
  */
 import type { RendererInfo } from "@app/engine-client";
 import type { NativeOp } from "./nativeMedia";
+import type { NativeProxyOp } from "./proxy/native";
 import type { ProxyStatus } from "./proxy/status";
 import type { Rate } from "./timing";
 
@@ -52,7 +53,7 @@ export type ToPreview =
   /** The scrub-strip setting (`strip/`): on/off and the storage cap in bytes. Sent when the Worker starts and whenever the setting changes. */
   | { type: "strip-config"; enabled: boolean; capBytes: number }
   /** A file that stays on disk (desktop): the Worker cannot hold it, so it asks the UI thread's native decoder for frames (`NativeOp`). */
-  | { type: "media-native"; id: string; path: string }
+  | { type: "media-native"; id: string; path: string; fp?: string; size?: number }
   /** Proxy settings (docs/features/proxies.md): the per-item switch (`auto` when absent) and the storage cap in bytes (shared with kept copies). */
   | { type: "proxy-config"; modes: Record<string, "auto" | "on" | "off">; capBytes: number }
   /** "Clear proxies": stop every build and delete every proxy on this device (they are rebuilt when the policy still asks for them). */
@@ -92,6 +93,8 @@ export type FromPreview =
   | { type: "request"; id: number; name: "audio-resume" }
   /** A question for the UI thread's native decoder (desktop preview of on-disk files); answered with a `reply` (a `NativeReply`). */
   | { type: "request"; id: number; name: "native"; op: NativeOp }
+  /** A question for the desktop shell's native proxy builder (D-01); answered with a `reply` (a `NativeProxyReply`). */
+  | { type: "request"; id: number; name: "proxy-native"; op: NativeProxyOp }
   /** The stored upload-path choice for `key` (local storage lives on the UI thread); answered with a `reply` (the stored value or null). */
   | { type: "request"; id: number; name: "upload-get"; key: string }
   /** Remember the measured upload path for `key` (re-measured when the GPU or browser version changes). */

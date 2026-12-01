@@ -8,7 +8,8 @@ import { createWebAudio } from "./audio";
 import type { AudioOut } from "./player";
 import { epochNow, type FromPreview, type PreviewConfig, type PreviewRpc, type ToPreview } from "./protocol";
 import { TICKS_PER_SECOND } from "./timing";
-import { getNativeMedia } from "../media/sources";
+import { getDesktop, getNativeMedia } from "../media/sources";
+import { answerNativeProxy } from "./proxy/native";
 import { NativeMediaBridge, type NativeOp } from "./nativeMedia";
 import { onThumb } from "../media/thumbBus";
 import { UPLOAD_STORE } from "./uploadPath";
@@ -183,6 +184,7 @@ export class PreviewHost {
       case "audio-cut": this.audio?.cut?.(m.from); return;
       case "request":
         if (m.name === "native") void this.answerNative(m.id, m.op);
+        else if (m.name === "proxy-native") void answerNativeProxy(getDesktop()?.proxies, m.op).then((value) => this.send({ type: "reply", id: m.id, value }));
         else if (m.name === "upload-get") this.send({ type: "reply", id: m.id, value: readUpload(m.key) });
         else void this.answerAudio(m.id);
         return;

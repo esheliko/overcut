@@ -10,6 +10,7 @@ import { ThumbStore } from "./scrubCache";
 import { createRemoteMedia, type NativeCall } from "./nativeMedia";
 import { StripManager } from "./strip/manager";
 import { ProxyManager } from "./proxy/manager";
+import { remoteNativeProxyStore, type NativeProxyCall } from "./proxy/native";
 import { chooseUploadPath, median, parseChoice, uploadKey, UPLOAD_PATHS, type UploadChoice, type UploadPath } from "./uploadPath";
 
 reportWorkerNetwork(); // visible network log (XT-06)
@@ -38,6 +39,9 @@ const audioClock = { now: () => (anchor ? anchor.audio + (epochNow() - anchor.ep
 let nextReq = 1;
 const pending = new Map<number, (v: unknown) => void>();
 const callNative: NativeCall = (op) => new Promise((res) => { const id = nextReq++; pending.set(id, res as (v: unknown) => void); post({ type: "request", id, name: "native", op }); });
+const callProxy: NativeProxyCall = (op) => new Promise((res) => { const id = nextReq++; pending.set(id, res as (v: unknown) => void); post({ type: "request", id, name: "proxy-native", op }); });
+/** Desktop (D-01): the shell's native proxy builder, reached through the UI thread; used only for files opened by path. */
+const nativeProxies = remoteNativeProxyStore(callProxy);
 const request = (name: "audio-resume"): Promise<unknown> => new Promise((res) => { const id = nextReq++; pending.set(id, res); post({ type: "request", id, name }); });
 const requestUpload = (key: string): Promise<unknown> => new Promise((res) => { const id = nextReq++; pending.set(id, res); post({ type: "request", id, name: "upload-get", key }); });
 
@@ -60,6 +64,8 @@ const proxies = new ProxyManager({
   idle: () => player?.isIdle() ?? true,
   media: () => mediaApi,
   status: (status) => post({ type: "proxy", status }),
+  native: () => nativeProxies,
+  openPath: (path) => (remote ??= createRemoteMedia(callNative)).openPath(path),
   swapped: (id) => {
     if (proxies.handle(id)) { strips.forget(id); player?.relieve(); } // the complete copy supersedes the strip (ADR 0016 point 6); the ladder climbs back (W3-3)
     player?.reconfigure({}); // drops the decode feeds and redraws from the new source
@@ -206,13 +212,15 @@ async function configure(c: PreviewConfig): Promise<void> {
   else startPlayer(c);
 }
 
-async function addMedia(id: string, file: File | { path: string }, fp?: string): Promise<void> {
+async function addMedia(id: string, file: File | { path: string }, fp?: string, size?: number): Promise<void> {
   if (!mediaApi || handles.has(id)) return;
   const h = "path" in file ? await (remote ??= createRemoteMedia(callNative)).openPath(file.path) : await mediaApi.open(file, { audioRate: 48_000 });
   if (handles.has(id)) return void h.close();
   handles.set(id, h);
   // The scrub strip gives instant stand-ins while a proxy is still being made; once the proxy is ready the player stops asking it (ADR 0016).
-  if (fp) { strips.register(id, h, fp); void proxies.register(id, h, fp, "size" in file ? file.size : 0); }
+  // A file opened by path (desktop) gets its copy from the shell's native builder (D-01); no strip (it decodes in the Worker).
+  if (fp && "path" in file) void proxies.register(id, h, fp, size ?? 0, file.path);
+  else if (fp) { strips.register(id, h, fp); void proxies.register(id, h, fp, "size" in file ? file.size : 0); }
   player?.reconfigure({}); // redraw with the new picture
 }
 
@@ -516,7 +524,7 @@ async function handle(m: ToPreview): Promise<void> {
       await addMedia(m.id, m.file, m.fp);
       return;
     case "media-native":
-      await addMedia(m.id, { path: m.path });
+      await addMedia(m.id, { path: m.path }, m.fp, m.size);
       return;
     case "unmedia":
       removeMedia(m.id);
