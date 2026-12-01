@@ -118,3 +118,42 @@ A picture on the timeline is a **one-frame clip**: `Engine.media.open` sniffs th
 - **WAV**: PCM `u8`, `s16`, `s24`, `s32` and IEEE `f32` (also WAVE_FORMAT_EXTENSIBLE), 1 to 8 channels, 8 to 384 kHz; a streamed file (data size 0 or too large) runs to the end of the file. The data chunk is cut into 4096-frame packets (codec strings are WebCodecs' `pcm-*` names, no description). Anything else (ADPCM, A-law, 4-bit ...) is `Unsupported` with a "convert it" message.
 - **MP3**: MPEG-1/2/2.5 Layer III. ID3v2 skipped, every frame header walked (payloads never read; a 256 KiB window), a Xing / Info / VBRI first frame dropped, a broken header resynced within 64 KiB, trailing ID3v1 / APE ignored. Sample rate or channel changes mid-file end the stream there. Layers I and II say "This is MP1 or MP2 audio". **Not done: encoder delay / gapless trimming** (LAME's 1105-sample delay is audible only as a few ms of lead-in; a later change can read the LAME tag).
 - **Decode**: WAV needs no codec: `WebCodecsHost.decodeAudio` converts `pcm-*` bytes to f32 planes (`pcmPlanes`, unit-tested) and the existing `assemble` places them. MP3 uses `AudioDecoder` `mp3` (Chrome, Edge, Safari, Firefox all ship it; `isConfigSupported` is checked at open and an unsupported browser gets the usual "cannot decode MP3" message). Desktop: libav `mp3` and `pcm_*` decoders (`native-media/src/decode.rs` `codec_id`; **compiled only with libav, not built in this lane's sandbox**, the mapping is a table). Patents: MP3's expired in 2017 (ADR 0004 policy unchanged; the decoder is the platform's).
+
+## Format support matrix and refusal messages (M2.1 T1-08, R-06)
+**Code:** `apps/web/src/media/formats.ts` (`FORMAT_MATRIX`, pure; strings in `apps/web/src/i18n/en/formats.json`). `probe.ts` passes every engine refusal through `explainFailure`, which reads the file's first 4 KiB (by content, never the name, except SVG text) and the codec the engine named, and returns a `FormatRefusal` for a matrix row this platform refuses. The bin card shows `refusalText` (headline + next step); the engine's own sentence (codec string, fourcc) stays behind Details. Per-platform policy: ADR 0004 "Format support matrix".
+
+**Cells:** `yes`; `device` = depends on the device or OS, decided at runtime by `VideoDecoder/AudioDecoder.isConfigSupported` at open (the capability probe; `/diagnostics` shows the same per codec); `still` = imports as a still picture; `no` = refused with a message.
+
+| Row | Chrome/Edge | Safari | Firefox | Desktop app | Test |
+|---|---|---|---|---|---|
+| MP4, MOV, M4A (our demuxer) | yes | yes | yes | yes | unit + smoke |
+| WebM, **MKV** (Matroska demux, `crates/media/src/demux/matroska.rs`, DocType `webm` or `matroska`) | yes | yes | yes | yes | unit + smoke (VP9/Opus and H.264/AAC in MKV) |
+| MP3, WAV | yes | yes | yes | yes | unit + smoke |
+| AVI, MPEG-TS (.ts/.mts/.m2ts), MPEG-PS, WMV, FLV, Ogg, FLAC files, AIFF | no | no | no | no | unit; smoke for AVI, FLAC, Ogg |
+| H.264 | yes | yes | yes | yes | unit + smoke |
+| H.265 (HEVC) | device (hardware on Windows, Mac, Android) | yes | device (Windows) | yes (libav) | unit + smoke (refused here) |
+| VP9, VP8 | yes | device | yes | yes | unit + smoke (VP9) |
+| AV1 | yes (software) | device (recent Apple chips) | yes | device (libav build) | unit + smoke |
+| ProRes (apco/apcs/apcn/apch/ap4h/ap4x, named "ProRes 422 HQ" etc.), DNxHD, MPEG-4 Part 2, Motion JPEG, DV | no | no | no | yes (libav) | unit; smoke for ProRes |
+| AAC | yes | yes | device | yes | unit + smoke |
+| Opus | yes | device | yes | yes | unit + smoke |
+| MP3, PCM | yes | yes | yes | yes | unit + smoke |
+| Vorbis | yes | no | yes | yes | unit |
+| FLAC (in MKV/MP4) | yes | device | yes | yes | unit |
+| AC-3, E-AC-3, ALAC | no | no | no | yes (libav) | unit |
+| JPG, PNG, WebP, BMP | yes | yes | yes | yes | unit + smoke |
+| GIF | still | still | still | still | unit + smoke (animated: note) |
+| AVIF | yes | device (16+) | yes | device (webview) | unit + smoke |
+| HEIC | no | yes | no | device (macOS webview) | unit + smoke (refused here) |
+| TIFF | no | yes | no | device | unit |
+| SVG | no | no | no | no | unit + smoke |
+
+**Messages** (exact text in `formats.json`; `{on}` is "this browser" or "this computer"):
+- Codec refused: "This video uses H.265 (HEVC), which this browser can't play." / "The sound in this file uses Dolby Digital (AC-3), ..." / picture: "This picture is HEIC, which this browser can't open."
+- Format no platform reads: "OverCut can't open AVI files yet."
+- Next step: "Open it in {where}, or convert it to {target}." when another platform opens it (one place: Chrome when support depends on the device, else Safari, Firefox, then the desktop app), otherwise "Convert it to {target}, then import that." Targets: H.264 (MP4), AAC (M4A) or WAV, JPG or PNG, PNG for SVG.
+- Animated GIF: it imports as a still and a toast (and the screen reader) says "{name} is an animated GIF. It comes in as a still picture (its first frame)." A moving GIF clip needs `ImageDecoder` frames in `decode/still.ts` (follow-up).
+
+**Edge cases:** a codec the matrix does not know keeps its own code ("This video uses cvid, ...") and only offers conversion. A file of a format that works here but fails (cut short, garbage with an .mp4 name) is not a format refusal: it keeps "Can't read x. It may be damaged ...". Cancelled and I/O errors pass through. The platform is the desktop app whenever the engine is Tauri; otherwise from the user agent (iOS Chrome counts as Chromium: its WebKit is the same, the message stays true enough and names Safari where it matters). A GIF is scanned for a second frame in its first 4 MiB (block walk, nothing decoded).
+
+**Tests:** `tests/unit/formats-matrix.test.ts`: one case per matrix row (a row without a case fails), each recognised from bytes or codec, refused on exactly the platforms where it is `no`/`device` with its name in the sentence, the owner's sentences word for word, damaged/cancelled pass-through, ProRes flavours, user agents, GIF animation (real fixture, cut-short files). `tests/smoke/formats.spec.ts` (desktop and phone): 15 rows that open in headless Chromium (cards with codec, no error) and 7 refused rows (exact sentence on the card, fourcc only in Details, announced, "0 clips"). Fixtures: `tests/fixtures/formats/make.sh`, each < 310 KB.

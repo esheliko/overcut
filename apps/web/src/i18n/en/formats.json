@@ -1,0 +1,17 @@
+{
+  "formats.head.video": "This video uses {what}, which {on, select, desktop {this computer} other {this browser}} can't play.",
+  "formats.head.audio": "The sound in this file uses {what}, which {on, select, desktop {this computer} other {this browser}} can't play.",
+  "formats.head.picture": "This picture is {what}, which {on, select, desktop {this computer} other {this browser}} can't open.",
+  "formats.head.notYet": "OverCut can't open {what} files yet.",
+  "formats.next.elsewhere": "Open it in {where}, or convert it to {target}.",
+  "formats.next.convert": "Convert it to {target}, then import that.",
+  "formats.where.chromium": "Chrome on Windows, Mac or Android",
+  "formats.where.safari": "Safari",
+  "formats.where.firefox": "Firefox",
+  "formats.where.desktop": "the OverCut desktop app",
+  "formats.target.video": "H.264 (MP4)",
+  "formats.target.audio": "AAC (M4A) or WAV",
+  "formats.target.picture": "JPG or PNG",
+  "formats.target.png": "PNG",
+  "formats.note.gifStill": "{name} is an animated GIF. It comes in as a still picture (its first frame)."
+}
