@@ -25,7 +25,7 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | T1-04 | E3/E4 fixtures: synthetic 30 min 4K and 2 h drift generators, metrics | M2-034 | perf | done #283 (ADR 0017 accepted; E4 automated: max 0.2 frame over 2 h) |
 | T1-05 | Export resume + queue persistence (ADR 0018), queue engine | EX-03, M2-022/031 | export | done #278 (web; byte-identical resume in the container; queue engine + toast) |
 | T1-06 | Export queue UI: panel, pause/resume/cancel, estimates | EX-03, M2-050 | export | done #286 |
-| T1-07 | GIF, animated WebP, APNG, still frame, image sequence | EX-05, M2-032 | export | in progress (lane G, `m21-export-formats`) |
+| T1-07 | GIF, animated WebP, APNG, still frame, image sequence | EX-05, M2-032 | export | done #289 (web) |
 | T1-08 | Format support matrix + clear message for unsupported formats | PM-04, M2-033 | media | done #288 (matrix in ADR 0004, a test per row) |
 | T2-01 | Group/ungroup + `Batch` op | TL-05, M2-006/044 | edit | open |
 | T2-02 | Detach/attach audio as separate ops | AU-03, M2-006 | edit | done #284 |
@@ -59,6 +59,7 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | W1-5 | Phone: timecode overlaps the "9:16" chip while the proxy ring shows | journeys-w1 | media | done #287 |
 | W1-6 | 0.5 s flash of "File not found" after a reload | journeys-w1 | keep | open (P3) |
 | E3-APP | E3 runnable from the deployed app (/diagnostics button), so device runs need no checkout or toolchain | lead (vfr-drift.md device steps need Node+Rust on the laptop) | media | done #287 |
+| D-03 | Desktop app: GIF/WebP/APNG/stills/image-sequence export is web-only | #289 | export | open (with D-01/D-02 desktop work) |
 | L-01 | Lighter ladder rung: decode reference pictures only (needs a `stream` option in `types.ts`) | #287 | media | proposed (P3) |
 | P-01 | Fresh worker containers lack `wasm-bindgen` 0.2.130 and a Playwright Chromium path for smoke | H-01 worker | process | filed #279 (process-request) |
 | R-01 | **P1** Reload while a big file is still being copied turns the clip into missing media (511 MB re-pick, no warning) | FMT-4 | keep | done #282 |
