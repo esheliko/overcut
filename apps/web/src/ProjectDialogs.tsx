@@ -7,6 +7,7 @@ import { Icon } from "./icons";
 import { useReturnFocus } from "./a11y/returnFocus";
 import { useBackClose } from "./layout/backStack";
 import { NetworkLog } from "./privacy/NetworkLog";
+import { Chips } from "./export/Chips";
 
 /** A modal `<dialog>` that closes on Esc and starts focused on its title. Shared by the canvas settings and the confirmations. */
 export function Modal({ title, titleId, testId, onClose, children, role }: { title: string; titleId: string; testId: string; onClose(): void; children: ReactNode; role?: "alertdialog" }) {
@@ -80,19 +81,11 @@ export function CanvasDialog({ sequence, hasPicture, onApply, onClose }: { seque
         ))}
       </div>
       <div className="export-fields">
-        <label>{t("canvas.shape")}
-          <select value={c.shape} onChange={(e) => edit({ shape: e.target.value })} data-testid="canvas-shape">
-            <option value="match" disabled={!matchOk}>{t("canvas.match")}</option>
-            {shapes.map((id) => <option key={id} value={id}>{t(`canvas.shape.${id}`)}</option>)}
-            <option value="custom">{t("canvas.shape.custom")}</option>
-          </select>
-        </label>
+        <Chips label={t("canvas.shape")} testid="canvas-shape" value={c.shape} onChange={(v) => edit({ shape: v })}
+          options={[{ value: "match", label: t("canvas.match"), disabled: !matchOk }, ...shapes.map((id) => ({ value: id, label: t(`canvas.shape.${id}`) })), { value: "custom", label: t("canvas.shape.custom") }]} />
         {c.shape !== "custom" && c.shape !== "match" && (
-          <label>{t("canvas.resolution")}
-            <select value={c.short} onChange={(e) => edit({ short: Number(e.target.value) })} data-testid="canvas-resolution">
-              {QUALITIES.map((q) => <option key={q} value={q}>{t(`canvas.res.${q}`)}</option>)}
-            </select>
-          </label>
+          <Chips label={t("canvas.resolution")} testid="canvas-resolution" value={c.short} onChange={(v) => edit({ short: v })}
+            options={QUALITIES.map((q) => ({ value: q, label: t(`canvas.res.${q}`) }))} />
         )}
         {c.shape === "custom" && (
           <>
@@ -104,20 +97,13 @@ export function CanvasDialog({ sequence, hasPicture, onApply, onClose }: { seque
             </label>
           </>
         )}
-        <label>{t("canvas.fps")}
-          <select value={c.fps} onChange={(e) => edit({ fps: e.target.value })} data-testid="canvas-fps">
-            <option value="match" disabled={!matchRateOk}>{t("canvas.match")}</option>
-            {FPS_CHOICES.map((f) => <option key={f} value={String(f)}>{t("canvas.fps.value", { fps: f })}</option>)}
-            {c.fps === "custom" && <option value="custom">{t("canvas.fps.value", { fps: fpsLabel(sequence.frame_rate) })}</option>}
-          </select>
-        </label>
+        <Chips label={t("canvas.fps")} testid="canvas-fps" value={c.fps} onChange={(v) => edit({ fps: v })}
+          options={[{ value: "match", label: t("canvas.match"), disabled: !matchRateOk }, ...FPS_CHOICES.map((f) => ({ value: String(f), label: t("canvas.fps.value", { fps: f }) })),
+            ...(c.fps === "custom" ? [{ value: "custom", label: t("canvas.fps.value", { fps: fpsLabel(sequence.frame_rate) }) }] : [])]} />
       </div>
       <div className="export-fields bg-fields" role="group" aria-label={t("canvas.bg")}>
-        <label>{t("canvas.bg")}
-          <select value={bg.mode} onChange={(e) => editBg({ mode: e.target.value as BackgroundChoice["mode"] })} data-testid="canvas-bg-mode">
-            {BACKGROUND_MODES.map((m) => <option key={m} value={m}>{t(`canvas.bg.${m}`)}</option>)}
-          </select>
-        </label>
+        <Chips label={t("canvas.bg")} testid="canvas-bg-mode" value={bg.mode} onChange={(v) => editBg({ mode: v })}
+          options={BACKGROUND_MODES.map((m) => ({ value: m, label: t(`canvas.bg.${m}`) }))} />
         {bg.mode === "blur" && (
           <label>{t("canvas.bg.amount", { value: bg.blur })}
             <input type="range" min={0} max={100} step={1} value={bg.blur} className="bg-range" onChange={(e) => editBg({ blur: Number(e.target.value) })} data-testid="canvas-bg-blur" />

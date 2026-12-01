@@ -29,7 +29,7 @@ test("library: archive and restore (with Undo and the Archived filter), export t
   page.on("pageerror", (e) => errors.push(e.message));
   await ready(page);
   await page.getByTestId("canvas-open").click();
-  await page.getByTestId("canvas-shape").selectOption("9:16");
+  await page.getByTestId("canvas-shape-9:16").click();
   await page.getByTestId("canvas-apply").click();
   await expect(page.getByTestId("canvas-open")).toHaveAccessibleName(/^Canvas: 9:16/);
   await page.getByLabel("Project name").fill("Alpha");

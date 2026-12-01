@@ -44,6 +44,16 @@
 | **E3** 30 min 4K edits smoothly with proxies | `e3.dropped_pct`, `e3.scrub_first_p50_ms`, `e3.op_latency_p95_ms`, `e3.peak_js_heap_mb` (+ process total read in the OS task manager), `e3.late_p95_ms` | dropped < 1 %, scrub first picture <= 50 ms (laptop), drag/op <= 16 ms, memory <= 3 GB laptop, no OOM at 4 GB low phone | **not yet**: on the device, open `/diagnostics` and press **Heavy-media check (E3)** (in-app, nothing to install: the 4K clip is made on the device, the project built through the edit ops, pass/fail against these bars, copyable report). Alternative: `node tests/perf/e3.mjs --channel chrome` (project generated at run time: 30 min, 3840x2160, GOP 60 + B-frames, overlay, sound). The Windows laptop and Galaxy S24 runs are the owner's |
 | **E4** A/V drift < 1 frame over 2 h | export: `cargo test -p app-export` (every frame of 2 h, exact); preview: `tests/unit/drift-e4.test.ts` (real player, virtual clock); device: `e4.drift_max_frames`, `e4.drift_p99_frames` | max < 1 frame (33.3 ms at 30 fps) | export: within half a sample at every frame (pass, by construction). Preview, virtual clock, 2 h: max 0.2 frame, p99 0.2 (pass; a 1-frame injected drift is detected). Container browser, 30 s, software decode: max 1.5 frames, all frame lateness (trend; `preview.drift_*` in `npm run perf`). **Device 2 h run: pending** (`node tests/perf/e3.mjs --e4 --channel chrome`) |
 
+## Editing while playing (T2-07, PV-06, M2-029; `tests/smoke/edit-during-play.spec.ts`, measured 2026-12-01 in the container, headless Chromium, software decode)
+A 20-track project (4 video tracks with overlays, 16 audio tracks, 3 clips each, 9 s) plays while three edits land 0.7 s apart (move a clip later, as a timeline drag commits it; ripple-trim a clip; move it back). Decoders are paced to 30 pictures/s (`decode-pace`), so the numbers do not depend on the runner's speed. Sound is measured on the Web Audio output itself (every scheduled chunk and stop), not only the player's counter.
+| Metric | Bar | Measured (3 runs) |
+|---|---|---|
+| Audio underruns (player counter, #287) | 0 | 0, 0, 0 (pass, asserted) |
+| Holes in the sound away from an edit | none > 10 ms | none (pass, asserted) |
+| Presented-frame lateness p95 | <= 1 frame (33.3 ms) | 17-22 ms (pass, asserted); 5-10 of ~80 frames dropped |
+| Edit apply time (store, while playing) | <= 16 ms (drag/op) | 2-23 ms |
+| **Hole in the sound per edit** | 0 (no dropped audio) | **90-200 ms per edit (FAIL, known gap)**: `Player.reconfigure` pauses and plays again on every project change, so the output is stopped and restarts after the start lead and the first mix. Not counted as an underrun because no chunk is late. Fix belongs to the preview player (lane V2, ledger row from T2-07); the spec asserts at most one hole per edit until then and is to be tightened to 0 |
+
 ## Real-device results (from `/diagnostics`, 2026-11-23; files in `tests/perf/devices/`)
 | Metric | Budget (laptop / mid) | Windows laptop (UHD 630, Chrome 157; 12 cores, 32 GB: **not** the assumed i5 8 GB) | Galaxy S24 (Xclipse 940, Chrome 157) |
 |---|---|---|---|

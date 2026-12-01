@@ -42,8 +42,8 @@ test("background: black by default, then blur and colour fill the empty bands; t
 
   // A vertical canvas: the 4:3 picture is a band across the middle, the top and bottom are empty.
   await setBackground(page, async (p) => {
-    await p.getByTestId("canvas-shape").selectOption("9:16");
-    await expect(p.getByTestId("canvas-bg-mode")).toHaveValue("black");
+    await p.getByTestId("canvas-shape-9:16").click();
+    await expect(p.getByTestId("canvas-bg-mode")).toHaveAttribute("data-value", "black");
   });
   await expect.poll(async () => { const b = (await page.locator(".canvas").boundingBox())!; return b.height > b.width; }).toBe(true);
   const top = () => pixel(page, 0.5, 0.04);
@@ -53,7 +53,7 @@ test("background: black by default, then blur and colour fill the empty bands; t
 
   // Blur: the top band now shows the picture, smeared.
   await setBackground(page, async (p) => {
-    await p.getByTestId("canvas-bg-mode").selectOption("blur");
+    await p.getByTestId("canvas-bg-mode-blur").click();
     await expect(p.getByTestId("canvas-bg-blur")).toBeVisible();
     await expect(p.getByTestId("canvas-bg-note")).toContainText("empty space");
     if (phone) {
@@ -75,7 +75,7 @@ test("background: black by default, then blur and colour fill the empty bands; t
 
   // Colour: a swatch, exactly that colour in the band (sRGB-exact through the linear accumulation, within the golden tolerance).
   await setBackground(page, async (p) => {
-    await p.getByTestId("canvas-bg-mode").selectOption("colour");
+    await p.getByTestId("canvas-bg-mode-colour").click();
     await p.getByTestId("canvas-bg-colour-ef4444").click();
     await expect(p.getByTestId("canvas-bg-colour-ef4444")).toHaveAttribute("aria-checked", "true");
   });

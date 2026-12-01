@@ -79,7 +79,7 @@ test("canvas: an empty project's preview takes the chosen shape from the canvas 
   const canvas = page.locator(".canvas");
   const wide = (await canvas.boundingBox())!;
   await page.getByTestId("canvas-open").click();
-  await page.getByTestId("canvas-shape").selectOption("9:16");
+  await page.getByTestId("canvas-shape-9:16").click();
   await page.getByTestId("canvas-apply").click();
   await expect.poll(async () => (await canvas.boundingBox())!.height > (await canvas.boundingBox())!.width).toBe(true);
   expect(wide.width).toBeGreaterThan(wide.height);
