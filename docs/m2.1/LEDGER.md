@@ -20,9 +20,9 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | ID | What | Source | Lane | State |
 |---|---|---|---|---|
 | T1-01 | Proxy job: background, resumable, per-device policy, cache limit; accept ADR 0016 | PM-05, M2-020/027 | media | done #281 (web; ADR 0016 accepted; container seek p50 272-301 -> 53-54 ms) |
-| T1-02 | Preview on proxies + adaptive quality ladder, never drop audio | PV-02, M2-028 | media | basic part done #281 (preview plays the proxy, export the original); adaptive ladder open (wave 2) |
-| T1-03 | A/V drift method + VFR policy (ADR 0017), VFR-to-CFR pts table | TL-22, M2-021/023 | media | in progress (lane V, `m21-drift-vfr`) |
-| T1-04 | E3/E4 fixtures: synthetic 30 min 4K and 2 h drift generators, metrics | M2-034 | perf | in progress (lane V, `m21-drift-vfr`) |
+| T1-02 | Preview on proxies + adaptive quality ladder, never drop audio | PV-02, M2-028 | media | basic part done #281; ladder in progress (lane M2, `m21-preview-ladder`) |
+| T1-03 | A/V drift method + VFR policy (ADR 0017), VFR-to-CFR pts table | TL-22, M2-021/023 | media | done #283 (ADR 0017 accepted; E4 automated: max 0.2 frame over 2 h) |
+| T1-04 | E3/E4 fixtures: synthetic 30 min 4K and 2 h drift generators, metrics | M2-034 | perf | done #283 (ADR 0017 accepted; E4 automated: max 0.2 frame over 2 h) |
 | T1-05 | Export resume + queue persistence (ADR 0018), queue engine | EX-03, M2-022/031 | export | done #278 (web; byte-identical resume in the container; queue engine + toast) |
 | T1-06 | Export queue UI: panel, pause/resume/cancel, estimates | EX-03, M2-050 | export | open |
 | T1-07 | GIF, animated WebP, APNG, still frame, image sequence | EX-05, M2-032 | export | open |
@@ -50,14 +50,15 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | H-02 | Roll/slide against a neighbour with linked sound moves its picture but not its sound | H-01 worker | hotfix | done #280 |
 | H-03 | Speed change with "move later clips" is not link-aware (desyncs the next pair) | H-01 worker | hotfix | done #280 |
 | H-04 | Drag-reorder (`hopOps`) moves the clips it jumps over without their linked sound (same desync class) | H-02 worker (#280) | edit | in progress (lane X) |
-| D-01 | Desktop (Tauri) webview does not yet drive the native proxy builder for files opened by path | #281 | media | open (wave 2 media lane) |
+| D-01 | Desktop (Tauri) webview does not yet drive the native proxy builder for files opened by path | #281 | media | in progress (lane M2) |
 | D-02 | Desktop export resume: the native encoder writes the MP4 itself, so nothing is resumable on desktop | #278 | export | open (wave 2 export lane) |
-| W1-1 | Proxy takes ~4.6 min for a 3 min 4K clip before playback is smooth (container) | journeys-w1 | media | open (P2; wave 3 with the T1-02 ladder) |
+| W1-1 | Proxy takes ~4.6 min for a 3 min 4K clip before playback is smooth (container) | journeys-w1 | media | in progress (lane M2) |
 | W1-2 | "Resume export" shows 0% and no time saved although the dialog says the work is kept (verify whether it really restarts) | journeys-w1 | export | open (P2; wave 2 export lane) |
 | W1-3 | A queued export is invisible until it starts | journeys-w1 | export | open (P3; T1-06 queue panel) |
 | W1-4 | First export ETA far too high ("about 3 minutes" for a 60 s job) | journeys-w1 | export | open (P3; wave 2 export lane) |
-| W1-5 | Phone: timecode overlaps the "9:16" chip while the proxy ring shows | journeys-w1 | media | open (P3) |
+| W1-5 | Phone: timecode overlaps the "9:16" chip while the proxy ring shows | journeys-w1 | media | in progress (lane M2) |
 | W1-6 | 0.5 s flash of "File not found" after a reload | journeys-w1 | keep | open (P3) |
+| E3-APP | E3 runnable from the deployed app (/diagnostics button), so device runs need no checkout or toolchain | lead (vfr-drift.md device steps need Node+Rust on the laptop) | media | in progress (lane M2) |
 | P-01 | Fresh worker containers lack `wasm-bindgen` 0.2.130 and a Playwright Chromium path for smoke | H-01 worker | process | filed #279 (process-request) |
 | R-01 | **P1** Reload while a big file is still being copied turns the clip into missing media (511 MB re-pick, no warning) | FMT-4 | keep | done #282 |
 | R-02 | **P1** A small MP3 counted as kept comes back "Media missing" after a reload | PHONE-2 | keep | done #282 |
@@ -65,7 +66,7 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | R-04 | UI thread p95 50 ms and a 333 ms hitch while an export runs hidden (phone) | PHONE-8 | export | open (not done in #278; wave 2 export lane) |
 | R-05 | 4K playback ~6 fps / 0.6-0.9 s seeks with no visible hint or proxy offer | DESK-1, PHONE-4 | media | done #281 (quiet progress on the card and near the transport) |
 | R-06 | Unsupported-codec message blames the container and suggests damage; ProRes shown as a fourcc; animated GIF imports as a 5 s still silently | FMT-1/2/3 | media | open (with T1-08) |
-| R-07 | VFR: frame step repeats a picture every third step in the 30 fps part | FMT-5 | media | in progress (lane V) |
+| R-07 | VFR: frame step repeats a picture every third step in the 30 fps part | FMT-5 | media | done #283 |
 | R-08 | Export failure details have no Copy button | FMT-6 | shell | open (with T3-04) |
 | U-01 | The first clip silently sets the project canvas (a 4K clip makes a 4K project) | DESK-9 | edit | proposed (P2) |
 | U-02 | Toasts and a tooltip cover the transport/lanes or clip at the window edge | DESK-13/14, PHONE-13 | ui | proposed (P3, with T2-06) |
@@ -77,6 +78,6 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 
 ## Lead handoff
 - **Wave:** 2 (started 2026-12-01 01:56 IST). Wave 1 merged #278 #281 #282 (+ hotfixes #277 #280); main green at `e45a8c4`; re-audit `journeys-w1.md`: 6 fixed, 4 improved, 4 unchanged, 0 worse, no new P0/P1.
-- **Running:** lane V `session_01VHHsoeY51o3e85r3eM4hCs` (T1-03, T1-04, R-07, E4), lane X `session_01VHHsodYNrKkMapNajHREyh` (H-04, T2-02), export lane E2 (T1-06 queue panel, R-04, D-02, W1-2/3/4).
+- **Running:** lane V done #283; lane M2 `session_01VHHsodaHwcdyMtxRmLegFn` (T1-02 ladder, W1-1, D-01, E3-APP, W1-5), lane X `session_01VHHsodYNrKkMapNajHREyh` (H-04, T2-02), export lane E2 (T1-06 queue panel, R-04, D-02, W1-2/3/4).
 - **Next:** wave 3 candidates: T1-02 ladder + D-01 + W1-1; T1-07 GIF/WebP/APNG/stills; T1-08 format matrix + R-06; T2-01 group/Batch; T2-03..T2-07; tier 3.
 - **Open owner asks:** U-01..U-07 (sent in the wave-1 status); device run 1 timing.
