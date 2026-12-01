@@ -99,9 +99,12 @@ try {
       const s = await window.__overcutPreview.stats();
       const t = s.times; const span = t.length > 1 ? t[t.length - 1] - t[0] : 0;
       const late = [...s.late].sort((a, b) => a - b);
-      return { fps: span ? (t.length - 1) / span : 0, dropped: s.dropped, p95Late: late[Math.floor(late.length * 0.95)] ?? 0 };
+      const d = (s.drift ?? []).map(Math.abs).sort((a, b) => a - b);
+      const frame = 705_600_000 / 30;
+      return { fps: span ? (t.length - 1) / span : 0, dropped: s.dropped, p95Late: late[Math.floor(late.length * 0.95)] ?? 0, driftMax: d.length ? d[d.length - 1] / frame : undefined, driftP99: d.length ? d[Math.min(d.length - 1, Math.floor(d.length * 0.99))] / frame : undefined };
     });
     set('preview.fps', r.fps); set('preview.dropped', r.dropped); set('preview.p95_late_ms', r.p95Late);
+    set('preview.drift_max_frames', r.driftMax); set('preview.drift_p99_frames', r.driftP99);
     await page.keyboard.press('Home');
     const sc = await page.evaluate(async () => {
       const h = window.__overcutPreview; const n0 = (await h.stats()).scrubMs.length;

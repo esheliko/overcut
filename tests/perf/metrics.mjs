@@ -33,6 +33,17 @@ export const METRICS = [
   m('device.seek_gop150_p95_ms', 'Random seek p95, GOP 150', 'ms', 'lower', 'device', b(null, null, null, null), 'no budget yet (long-GOP worst case); reported'),
   m('device.fill_layers_at_60fps', 'Full-HD blended layers at 60 fps', 'layers', 'higher', 'device', b(3, 3, 3, 3), 'preview budget: 3 video layers'),
   m('device.upload_p50_ms', 'VideoFrame to GPU texture p50 (best path)', 'ms', 'lower', 'device', b(null, null, null, null), 'reported'),
+  // A/V drift (E4, ADR 0017): sound heard minus picture shown, per presented frame. Container: the 2 s preview run (software decode: lateness dominates, trend only).
+  m('preview.drift_max_frames', 'Preview A/V drift max, 2 s run (container)', 'frames', 'lower', 'container', b(null, null, null, null), 'trend; the E4 proof is e4.* from a device and the 2 h virtual-clock unit test'),
+  m('preview.drift_p99_frames', 'Preview A/V drift p99, 2 s run (container)', 'frames', 'lower', 'container', b(null, null, null, null)),
+  // E3 and E4 exit runs on a device (`node tests/perf/e3.mjs [--e4]`, then `npm run perf:device`; docs/features/vfr-drift.md "Device run").
+  m('e3.dropped_pct', 'E3: dropped frames, 30 min 4K project, scripted scrub-and-play', '%', 'lower', 'device', b(null, 1, 1, 1), 'E3 bar: < 1 %'),
+  m('e3.late_p95_ms', 'E3: frame lateness p95 while playing', 'ms', 'lower', 'device', b(null, null, null, null), 'reported'),
+  m('e3.scrub_first_p50_ms', 'E3: scrub, first picture after a seek p50', 'ms', 'lower', 'device', b(120, 80, 50, 33), 'E3 bar: <= 50 ms laptop'),
+  m('e3.op_latency_p95_ms', 'E3: edit op latency p95 on the 30 min project (apply to answer)', 'ms', 'lower', 'device', b(33, 20, 16, 16), 'E3 bar: drag <= 16 ms'),
+  m('e3.peak_js_heap_mb', 'E3: peak JS heap of the page (decoders and GPU memory not included)', 'MB', 'lower', 'device', b(null, null, 3072, 3072), 'E3 bar: total <= 3 GB laptop (read the process total in the OS task manager)'),
+  m('e4.drift_max_frames', 'E4: A/V drift max over the run (2 h for the proof)', 'frames', 'lower', 'device', b(0.999, 0.999, 0.999, 0.999), 'E4 bar: < 1 frame; a run shorter than 2 h is labelled'),
+  m('e4.drift_p99_frames', 'E4: A/V drift p99 over the run', 'frames', 'lower', 'device', b(null, null, null, null), 'reported'),
 ];
 
 export const byKey = Object.fromEntries(METRICS.map((x) => [x.key, x]));

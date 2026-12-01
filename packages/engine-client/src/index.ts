@@ -68,3 +68,4 @@ export { acquireProjectLock, openProjectStorage } from "./persist/open";
 export { LEGACY_PROJECT_ID, ProjectRegistry, REGISTRY_ID, copyName, countClips, deleteProjectData, migrateSingleProject, newProjectId, summarize, summarizeExtra, type ProjectEntry, type RegistryData } from "./persist/registry";
 export { PROJECT_FILE } from "./persist/session";
 export { newId, newProject, PROJECT_SCHEMA_VERSION } from "./project";
+export { frameAt as vfrFrameAt, vfrTolerance, VFR_TOLERANCE_CAP_TICKS, VFR_TOLERANCE_CAP_US } from "./decode/vfr";

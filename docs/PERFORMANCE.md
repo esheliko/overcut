@@ -38,6 +38,12 @@
 | Startup | `startup.warm_ms`, `startup.cold_ms`, `size.*` | table above | **container** (headless Chromium, no throttle): trend; sizes are exact |
 | Budgets measured in CI | `npm run perf` + `perf:compare` | warn +10%, fail +25% | the CI job is requested separately (`process: perf job`), not wired yet |
 
+## M2.1 exit criteria E3 and E4 (docs/features/vfr-drift.md "Device run", ADR 0017)
+| Exit criterion | Metric (`tests/perf/metrics.mjs`) | Bar | Measured today |
+|---|---|---|---|
+| **E3** 30 min 4K edits smoothly with proxies | `e3.dropped_pct`, `e3.scrub_first_p50_ms`, `e3.op_latency_p95_ms`, `e3.peak_js_heap_mb` (+ process total read in the OS task manager), `e3.late_p95_ms` | dropped < 1 %, scrub first picture <= 50 ms (laptop), drag/op <= 16 ms, memory <= 3 GB laptop, no OOM at 4 GB low phone | **not yet**: harness ready (`node tests/perf/e3.mjs --channel chrome`, project generated at run time: 30 min, 3840x2160, GOP 60 + B-frames, overlay, sound); the Windows laptop run is the owner's |
+| **E4** A/V drift < 1 frame over 2 h | export: `cargo test -p app-export` (every frame of 2 h, exact); preview: `tests/unit/drift-e4.test.ts` (real player, virtual clock); device: `e4.drift_max_frames`, `e4.drift_p99_frames` | max < 1 frame (33.3 ms at 30 fps) | export: within half a sample at every frame (pass, by construction). Preview, virtual clock, 2 h: max 0.2 frame, p99 0.2 (pass; a 1-frame injected drift is detected). Container browser, 30 s, software decode: max 1.5 frames, all frame lateness (trend; `preview.drift_*` in `npm run perf`). **Device 2 h run: pending** (`node tests/perf/e3.mjs --e4 --channel chrome`) |
+
 ## Real-device results (from `/diagnostics`, 2026-11-23; files in `tests/perf/devices/`)
 | Metric | Budget (laptop / mid) | Windows laptop (UHD 630, Chrome 157; 12 cores, 32 GB: **not** the assumed i5 8 GB) | Galaxy S24 (Xclipse 940, Chrome 157) |
 |---|---|---|---|

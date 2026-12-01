@@ -95,6 +95,8 @@ pub struct HostDecoder<H: PacketDecoder> {
     audio: Option<Track>,
     /// Video packet indices (decode order) sorted by presentation time: frame `i` is `present[i]`.
     present: Vec<usize>,
+    /// The pts-to-picture table (ADR 0017): `frame_at` turns a source time into the index `plan_video` takes.
+    table: crate::vfr::FrameTable,
     audio_rate: u32,
     kind: FrameKind,
 }
@@ -118,10 +120,14 @@ impl<H: PacketDecoder> HostDecoder<H> {
         }
         let mut present: Vec<usize> = Vec::new();
         let mut info = MediaInfo::default();
+        let table = video
+            .as_ref()
+            .map(crate::vfr::FrameTable::from_track)
+            .unwrap_or_default();
         if let Some(v) = &video {
             present = (0..v.packets.len()).collect();
             present.sort_by_key(|&i| (v.packets[i].pts, i));
-            // Container frame rate; VFR sources are mapped to CFR by the caller (M1-013), here we report the nominal rate.
+            // Container frame rate (nominal); VFR sources are looked up by time through `table` (ADR 0017), never by index arithmetic.
             let fps = v
                 .nominal_fps
                 .or_else(|| {
@@ -153,6 +159,7 @@ impl<H: PacketDecoder> HostDecoder<H> {
             video,
             audio,
             present,
+            table,
             audio_rate,
             kind: FrameKind::Cpu,
         })
@@ -163,6 +170,16 @@ impl<H: PacketDecoder> HostDecoder<H> {
     }
     pub fn host_mut(&mut self) -> &mut H {
         &mut self.host
+    }
+
+    /// The video frame (presentation index, the one `plan_video` takes) shown at source time `t`: the VFR-safe lookup of ADR 0017.
+    pub fn frame_at(&self, t: Time) -> i64 {
+        self.table.frame_at(t) as i64
+    }
+
+    /// The track's pts-to-picture table.
+    pub fn frame_table(&self) -> &crate::vfr::FrameTable {
+        &self.table
     }
 
     /// The decode request for video frame `index` (pure; tested without a host).

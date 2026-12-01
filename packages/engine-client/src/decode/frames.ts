@@ -1,4 +1,5 @@
 import type { PacketJson } from "./blob-source";
+import { frameAt, vfrTolerance, VFR_TOLERANCE_CAP_US } from "./vfr";
 
 /** Ticks per microsecond is 705.6; kept as an integer ratio so conversions never touch floats beyond the final floor (ADR 0010). */
 const TICKS_PER_SECOND = 705_600_000;
@@ -20,31 +21,25 @@ export interface FrameTable {
   packets: readonly PacketJson[];
   /** Decode-order position of each keyframe. */
   keys: Int32Array;
+  /** Timestamp rounding the lookup absorbs (microseconds, ADR 0017). */
+  tolUs: number;
 }
 
 export function buildFrameTable(packets: readonly PacketJson[]): FrameTable {
   const pts = Float64Array.from(packets, (p) => p.ts).sort();
   const keys: number[] = [];
   packets.forEach((p, i) => { if (p.key) keys.push(i); });
-  return { pts, packets, keys: Int32Array.from(keys) };
+  return { pts, packets, keys: Int32Array.from(keys), tolUs: vfrTolerance(pts, VFR_TOLERANCE_CAP_US) };
 }
 
 /**
- * The frame to show at source time `ticks`: the last frame whose timestamp is not after it (so a VFR clip holds each frame for its
- * real duration instead of assuming a constant rate), clamped to the stream. 0 before the first frame; the last frame at and past the end.
+ * The frame to show at source time `ticks`: the last frame whose timestamp is not after it, give or take the table's rounding tolerance (ADR 0017;
+ * a VFR clip holds each frame for its real duration instead of assuming a constant rate), clamped to the stream. 0 before the first frame; the
+ * last frame at and past the end.
  */
 export function frameIndexAt(table: FrameTable, ticks: number): number {
-  const n = table.pts.length;
-  if (n === 0) return 0;
-  const us = ticksToUs(ticks);
-  let lo = 0;
-  let hi = n; // first index with pts > us
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1;
-    if (table.pts[mid]! <= us) lo = mid + 1;
-    else hi = mid;
-  }
-  return Math.max(0, lo - 1);
+  if (table.pts.length === 0) return 0;
+  return frameAt(table.pts, ticksToUs(ticks), table.tolUs ?? 0);
 }
 
 /** Decode-order position to start from so frame `index` can be decoded: the latest keyframe not after it by timestamp (open-GOP safe). */
