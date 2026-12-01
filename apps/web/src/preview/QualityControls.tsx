@@ -25,9 +25,9 @@ export function QualityControls({ playing }: { playing: boolean }) {
       )}
       {proxyInUse && !playing && (
         <button
+          type="button"
           className="chip-btn quality-full"
-          role="switch"
-          aria-checked={full}
+          aria-pressed={full}
           title={t("media.quality.full.tip")}
           data-testid="quality-full"
           onClick={() => { const next = !full; setFull(next); saveFullQuality(next); }}

@@ -275,3 +275,27 @@ test("compact bin: Import and Filter and sort share one row, the count shows onl
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test("phone (W3-6): the end of the Media sheet, a refusal's last line and its Details, scrolls clear of a taller bottom tab bar", async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) >= 720, "phone layout only");
+  await ready(page);
+  // A taller tab bar, as with a larger text setting on the phone (the sheet's fixed 68 px offset no longer matches it).
+  await page.evaluate(() => { for (const t of document.querySelectorAll<HTMLElement>(".tools .tool")) t.style.minHeight = "104px"; }); // CSSOM: allowed by the CSP
+  await page.getByTestId("media-input").setInputFiles([file("h264_aac.mp4"), file("vp9_opus.webm"), resolve("tests/fixtures/formats/clip.avi")]);
+  await expect(page.getByTestId("bin-item")).toHaveCount(3, { timeout: 30_000 });
+  const tools = page.getByRole("navigation", { name: "Tools" });
+  await expect(page.getByTestId("panel-tool")).toHaveAttribute("data-open", "false"); // the sheet closed itself after the import
+  await tools.getByRole("button", { name: "Media" }).click();
+  await expect(page.locator(".library[data-open='true']")).toBeVisible();
+  const details = page.getByTestId("bin-error").getByText("Details");
+  await expect(details).toHaveCount(1, { timeout: 20_000 });
+  await page.locator(".library[data-open='true'] > .panel-body").evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await expect.poll(async () => {
+    const bar = (await tools.boundingBox())!;
+    const card = (await page.getByTestId("bin-error").boundingBox())!;
+    const end = (await page.locator(".library[data-open='true'] .bin").boundingBox())!; // the end of everything the sheet scrolls
+    return Math.round(bar.y - Math.max(card.y + card.height, end.y + end.height));
+  }, { timeout: 5_000 }).toBeGreaterThanOrEqual(0); // the whole refusal card, Details included, and the end of the list are above the bar
+  await details.click(); // reachable: not under the bar
+  await expect(page.locator(".bin-error-details[open]")).toHaveCount(1);
+});

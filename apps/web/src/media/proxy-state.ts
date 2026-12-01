@@ -13,6 +13,7 @@ export type ProxyMode = "auto" | "on" | "off";
 const MODES_KEY = "overcut.proxyModes";
 export const PROXY_CONFIG_EVENT = "overcut:proxy-config";
 export const PROXY_CLEAR_EVENT = "overcut:proxy-clear";
+export const PROXY_RETRY_EVENT = "overcut:proxy-retry";
 /** ADR 0016: at most 2 GB of proxies on a device. */
 export const PROXY_CAP_BYTES = 2 * 1024 * 1024 * 1024;
 
@@ -62,6 +63,11 @@ export async function proxyCapBytes(): Promise<number> {
     const kept = await keptUse().then((u) => u.used, () => 0);
     return Math.max(0, Math.min(PROXY_CAP_BYTES, Math.floor(quota * KEEP_QUOTA_SHARE) - kept));
   } catch { return PROXY_CAP_BYTES; }
+}
+
+/** The card's "Retry" after a lighter copy stopped (W3-1): the preview Worker queues it again, keeping its finished segments. */
+export function retryProxy(id: string): void {
+  try { window.dispatchEvent(new CustomEvent(PROXY_RETRY_EVENT, { detail: id })); } catch { /* no window */ }
 }
 
 /** "Clear lighter copies": the preview Worker stops every build and deletes every proxy on this device. */

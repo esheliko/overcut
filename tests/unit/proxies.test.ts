@@ -199,6 +199,25 @@ test("manager: HD media gets no proxy unless the user asks; 'Clear lighter copie
   m.dispose();
 });
 
+test("manager (W3-1): a build that fails is not done: it says so, retries by itself a few times, then the card's Retry queues it again", async () => {
+  // No encoder in Node: every segment run fails, so the build fails (after its per-segment retries).
+  const store = new MemoryStore();
+  const states: string[] = [];
+  const m = new ProxyManager({ idle: () => true, media: () => undefined, status: (s) => states.push(`${s.items[0]?.state}${s.items[0]?.retrying ? "+retry" : ""}`), swapped: () => undefined, store: () => store, planner: async () => fakePlanner(), canEncode: async () => true, tier: "high", retryDelays: [5, 5] });
+  assert.equal(await m.register("a", fakeHandle("orig", 180), "fp-f", 3_000_000), true);
+  const until = async (ok: () => boolean) => { for (let i = 0; i < 300 && !ok(); i++) await tick(10); assert.ok(ok(), states.join(" ")); };
+  await until(() => m.status().items[0]!.state === "failed" && !m.status().items[0]!.retrying);
+  assert.ok(states.includes("failed+retry"), "the first failure schedules a retry");
+  const runs = () => states.filter((s, i) => s === "building" && states[i - 1] !== "building").length;
+  assert.equal(runs(), 3, "built once, then retried twice by itself");
+  assert.equal(m.handle("a"), undefined, "nothing is used: the original plays");
+  assert.equal(m.partial("a"), undefined);
+  // The card's Retry: queued again at once.
+  m.retry("a");
+  await until(() => runs() >= 4);
+  m.dispose();
+});
+
 test("status: the hint reads 0..99 % and only while work runs", () => {
   assert.equal(percent(0.341), "34%");
   assert.equal(percent(1), "99%");

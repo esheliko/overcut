@@ -151,3 +151,50 @@ test("a 4K clip gets a lighter copy in the background that survives a reload, th
   // and the preview still decodes from the proxy afterwards
   expect((await status(page))!.items[0]!.source).toBe("proxy");
 });
+
+// W3-1 (docs/features/proxies.md "Root cause of W3-1"): playing right after the import used to end the build at one segment with an unlisted
+// file and the item marked failed: the build paused mid-segment, the playhead moved into another segment, the build resumed there, and the
+// segment that was being encoded was then refused by the job. Now it finishes; W3-3: the quality ladder climbs back once the copy is complete.
+test("playing right after the import (and again mid-build) never stops the lighter copy; the ladder climbs back once it is complete", async ({ page }, info) => {
+  test.setTimeout(300_000);
+  await page.goto("/?e2e=bare");
+  await ready(page);
+  await expect(page.getByTestId("preview-import")).toBeEnabled({ timeout: 20_000 });
+  await page.getByTestId("preview-input").setInputFiles(CLIP);
+  await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 30_000 });
+  const t0 = Date.now();
+  type Ladder = { rung: number; name: string; downs: number; ups: number };
+  const play = (ms: number) =>
+    page.evaluate(async (ms) => {
+      const h = (window as unknown as { __overcutPreview: { player: { toggle(): void }; stats(): Promise<{ ladder: Ladder }> } }).__overcutPreview;
+      h.player.toggle();
+      await new Promise((r) => setTimeout(r, ms));
+      h.player.toggle();
+      return (await h.stats()).ladder;
+    }, ms);
+  // Play within 1 s of the import, for 5 s.
+  const first = await play(5000);
+  expect(Date.now() - t0).toBeLessThan(1000 + 5000 + 2000);
+  info.annotations.push({ type: "ladder after the first play", description: JSON.stringify(first) });
+
+  const seen = new Set<string>();
+  const state = async () => { const it = (await status(page))?.items[0]; if (it) seen.add(it.state); return it; };
+  // Once a segment is being encoded, play again across the next segment boundary: the build pauses mid-segment and the playhead moves on.
+  await expect.poll(async () => (await state())?.state, { timeout: 60_000, intervals: [50] }).toBe("building");
+  await play(5000);
+  await expect.poll(async () => (await state())?.state, { timeout: 180_000, intervals: [100] }).toBe("ready");
+  const done = (await state())!;
+  info.annotations.push({ type: "states", description: [...seen].join(" ") });
+  expect(seen.has("failed")).toBe(false);
+  expect(done.progress).toBe(1);
+  expect(done.source).toBe("proxy");
+  expect((await status(page))!.bytes).toBeGreaterThan(100_000); // three segments, not a one-segment stub
+  await showBin(page);
+  await expect(page.getByTestId("bin-proxy-stopped")).toHaveCount(0);
+
+  // W3-3: the ladder went down while the heavy original played; with the copy complete it is back on "proxy" (same pictures as "full") or "full".
+  await page.evaluate(() => (window as unknown as { __overcutPreview: { player: { seek(f: number): void } } }).__overcutPreview.player.seek(0));
+  const after = await play(3000);
+  info.annotations.push({ type: "ladder after the copy", description: JSON.stringify(after) });
+  expect(after.rung).toBeLessThanOrEqual(1);
+});

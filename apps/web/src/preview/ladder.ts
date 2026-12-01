@@ -45,7 +45,11 @@ export interface LadderOptions {
   dropDown: number;
   /** ...or more than this share of the layer draws stalled. */
   stallDown: number;
-  /** A window is clean when both shares are under these. */
+  /**
+   * A window counts towards a try upwards when both shares are under these. Windows between these and the step-down shares neither count nor
+   * reset the count (W3-3: at the lower rungs the resizing itself leaves a few late pictures, so "4 perfect windows in a row" never came and the
+   * ladder stayed on "light" for good); only a bad window resets it.
+   */
   dropUp: number;
   stallUp: number;
   /** Clean windows needed before the first try upwards; doubled after a try that failed, up to `maxUpAfter`. */
@@ -57,7 +61,7 @@ export interface LadderOptions {
   minFrames: number;
 }
 
-export const LADDER_DEFAULTS: LadderOptions = { dropDown: 0.15, stallDown: 0.25, dropUp: 0.03, stallUp: 0.05, upAfter: 4, maxUpAfter: 32, probeWindows: 2, minFrames: 6 };
+export const LADDER_DEFAULTS: LadderOptions = { dropDown: 0.15, stallDown: 0.25, dropUp: 0.06, stallUp: 0.1, upAfter: 4, maxUpAfter: 32, probeWindows: 2, minFrames: 6 };
 
 export type LadderMove = "down" | "up" | "stay";
 
@@ -105,7 +109,7 @@ export class Ladder {
       this.settle = true;
       return "down";
     }
-    if (!good) { this.clean = 0; return "stay"; }
+    if (!good) return "stay";
     this.clean++;
     // A try that held for longer than the probe: the device is fine here, the wait starts over from the default.
     if (this.sinceUp !== Infinity && this.sinceUp > this.opts.probeWindows) { this.sinceUp = Infinity; this.wait = this.opts.upAfter; }
@@ -118,6 +122,22 @@ export class Ladder {
       return "up";
     }
     return "stay";
+  }
+
+  /**
+   * The work got lighter by itself (a clip's lighter copy is now complete, W3-3): the rungs below "proxy" were only there to cope with the heavy
+   * original, so go straight back to "proxy" (with a complete copy it reads the same pictures as "full") and let the normal rule try "full" after
+   * the usual wait. Treated as a try upwards: a bad window right after steps down again and doubles the wait.
+   */
+  relief(): LadderMove {
+    this.wait = this.opts.upAfter;
+    this.clean = 0;
+    if (this.r <= 1) return "stay";
+    this.r = 1;
+    this.ups++;
+    this.sinceUp = 0;
+    this.settle = true;
+    return "up";
   }
 }
 
