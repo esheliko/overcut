@@ -1,7 +1,7 @@
-# Clip speed (M2-008, M2-026)
+# Clip speed (M2-008, M2-026, T2-04)
 
-A clip plays its source at a constant speed from 0.25x to 4x. Preview, timeline length and export all follow, and the sound keeps its pitch.
-Freeze frame and reverse are stretch goals (see the end); this page covers constant speed only.
+A clip plays its source at a constant speed from 0.25x to 4x, backwards, or held on one picture (freeze frame), and can be looped. Preview,
+timeline length and export all follow, and the sound keeps its pitch.
 
 ## Behaviour
 - The user selects a clip and picks a preset (0.5, 1, 1.5, 2) or types a value (0.25 to 4). The inspector's Speed section says "Keep pitch".
@@ -68,6 +68,64 @@ proptest (read never exceeds the old window, source mapping monotonic, undo exac
 `npm run test:e2`. Playback/export and UI tests as listed above; smoke step for the inspector section; smoke `ripple-linked.spec.ts` (a
 soundless clip's speed change with "move later clips" keeps the next picture and its sound together, desktop and phone).
 
-## Stretch (only after constant speed ships)
-Freeze frame (hold one source frame for N ticks) and reverse (negative direction; needs a decode scheduler that reads backwards).
-Not part of this slice's contract: the wire has no field for them yet.
+## Freeze frame, reverse, loop (M2.1 T2-04)
+### Behaviour
+- **Freeze frame**: the Speed tab's "Freeze frame" holds the picture under the playhead for "Hold" seconds (2 s by default, 0.1 to 60). The
+  clip and its linked sound are cut at the playhead and a **hold clip** goes in there; everything after it on those tracks (the clip's second
+  half, later clips and their linked sound) moves later by the hold, so sound after the hold stays in sync. **The hold is silent** (sound is
+  silent or muted under a freeze, by rule: a held picture has no sound of its own; the cut sound simply has a gap). At the clip's start nothing is
+  cut. A hold is an ordinary clip: trim, move, delete and undo it like any other; trimming it never changes the held picture.
+- **Reverse**: "Play backwards" (a toggle, `aria-pressed`) flips the clip **and its linked sound**. Place, length, speed and the source range
+  read stay the same. **A reversed clip is silent** (decision: reversed speech and music are rarely wanted and a reversed WSOLA stream is a new
+  audio path; reversing back restores the sound). The tab says so.
+- **Loop**: "Loop" with "Plays" = N (1.1 to 20, decimals allowed) repeats the clip's source range so it plays N times: copies of the clip and of
+  its linked sound go right after it, each copy pair with its own link, later clips moving later with their sound. A fractional N cuts the last
+  copy (to a tick its speed reads exactly). Picture and sound must start and end together (else "cannot be changed that way").
+- Each action is one undo step. All controls are native buttons and number fields (keyboard), 44 px targets (touch), in the phone sheet.
+- On a hold, the Speed tab shows only "This is a freeze frame" and Loop (speed presets and reverse do not apply).
+
+### Data model (schema 7, `ABI_VERSION` unchanged: the ops and fields are additive)
+- **Freeze = `speed: 0/1`** (`Clip::is_freeze`): source time is `source_in` for the whole clip; reads no source range; video tracks only,
+  never reversed, no speed change (`BadSpeed`). `source_in` must be inside the media. Because every geometry op adds `delta * speed` to
+  `source_in`, trims and splits of a hold keep its picture with no special case.
+- **`Clip.reverse: bool`** (absent = false). A reversed clip stores its window **mirrored**: it reads source `[-(source_in + len), -source_in)`
+  with `len = duration * speed`, so `source_in` is negative. Every trim, split, roll, slide and ripple keeps the forward linear rule
+  (`source_in += delta * speed`) and still cuts what the viewer sees at that edge; `Clip::source_window` gives the real range
+  (`check_clip` checks it against the media). Slip on a reversed clip moves the real window the other way (follow-up for the timeline UI).
+- Time map (`Clip::source_at`, used by `evaluate`): forward `source_in + floor(d * speed)`; reversed `-(source_in + floor(d * speed)) - 1` (the
+  first tick shows the last source tick of the window); frozen `source_in`. Exact integer maths.
+- `evaluate` drops audio of reversed and frozen clips; video layers carry `reverse` / `freeze` hints for the decode scheduler.
+- New op `set_clip_reverse { clip, reverse, links? }` (Delete + InsertClip per member that changes, re-checked; inverse = the old clips).
+  Freeze and loop need no new op: the editor sends a `batch` of `split` + `insert_edit` (`freezeOps`, `loopOps` in
+  `apps/web/src/inspector/speedModel.ts`), which are already exact, link-aware and undoable.
+- Migration 6 -> 7 only bumps the version (older apps must not open a file whose clips play backwards or hold a frame).
+
+### Playback and export
+- **Reverse playback** (`packages/engine-client/src/decode/reverse.ts`, `ReverseReader`): frames wanted in descending order are decoded
+  forwards in chunks (8..60 frames, two chunks within half the preview prefetch budget: 16 at 1080p with the default 192 MB), kept in a reverse
+  cache and handed out backwards; at half a chunk the chunk below starts decoding. Used for a reversed clip under forward play and for a forward
+  clip under reverse transport (J); it reads the proxy when the ladder picked one (ADR 0016, GOP 30 run-ups). A **freeze** holds one decoded
+  picture (`chunk = 1`, one seek, no prefetch). The player's forward feed for that clip is dropped meanwhile.
+- **Export** reads the same `evaluate` source times; a reversed clip's frames come through the export's random-access path (correct, slower
+  than the sequential stream: follow-up), a hold re-uses its one decoded picture.
+- Measured (container, 4 shared vCPU, software decode, headless Chromium): 1080p30 GOP 60 + B-frames reversed: **9.4-10.4 fps of exact
+  pictures** (playback drops to that; every shown frame is the right one), reverse cache peak **16 frames, 49.8 MB**; 720p GOP 150
+  (`longgop.mp4`): 11-15 fps, peak 36 frames (49.8 MB). Before: the forward feed restarted at the keyframe on every frame and most frames drew
+  no picture. GOP-long chunks (32 at 1080p) doubled memory with no gain, so chunks stay budget-sized.
+
+### Edge cases
+- Freeze at the clip's first tick: no cut. Off the clip: refused with a message. On a hold: not offered. Locked tracks are refused by the ops.
+- Freeze on a 3/2x clip: the cut moves back to the nearest tick the speed reads exactly (under a microsecond), the hold shows that frame.
+- Keyframed transforms are copied to a hold as they are (clip-relative keys replay over the hold).
+- Reverse twice = the original clip byte for byte. Image clips: no Speed tab.
+- Linked sound that does not span the playhead is not cut; insert refuses a clip running over the cut on another track (`Overlap`, message).
+
+### Test plan
+Rust (`crates/timeline/src/tests/speed.rs`): reversed time map and reverse-twice identity, trims/splits of a reversed clip cut what is seen,
+linked reverse silences the sound, freeze batch holds the picture and keeps the sound in sync with exact undo, freeze-frame refusals, loop
+copies; property test (map inside the window, monotonic in its direction, any split changes no picture). The S7/E2 generator has `Reverse` and
+`Freeze` steps (`npm run test:e2`), the wire contract has `set_clip_reverse`. Model: v7 fixture with a hold and a reversed clip, migration.
+TS (`tests/unit/speed-freeze-reverse.test.ts`): `sourceAt`, `freezeOps`, `loopOps`, `reverseOps`, the reverse reader (seeks per chunk,
+decoded frames, bounded cache, freeze decodes once, no leaks). Smoke: `speed.spec.ts` (reverse, freeze, loop from the tab, desktop mouse and
+phone touch, 44 px, three undos restore the project; reverse playback through the reader, fps and memory logged, no speed assertion),
+`export-parity.spec.ts` (a reversed clip with a 5-frame freeze and a forward overlay: export frames = preview frames, exact length).

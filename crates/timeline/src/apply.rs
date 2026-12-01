@@ -162,7 +162,15 @@ fn check_clip(p: &Project, track: &Track, c: &Clip) -> Result<(), OpError> {
     if c.duration <= Time::ZERO {
         return Err(OpError::EmptyClip);
     }
-    if c.start < Time::ZERO || c.source_in < Time::ZERO || c.speed.num <= 0 || c.speed.den <= 0 {
+    if c.start < Time::ZERO || c.speed.num < 0 || c.speed.den <= 0 {
+        return Err(OpError::OutOfRange);
+    }
+    // A freeze frame (speed 0) holds a picture: video tracks only, never reversed (`docs/features/speed.md`).
+    if c.is_freeze() && (c.reverse || track.kind != TrackKind::Video) {
+        return Err(OpError::BadSpeed);
+    }
+    let (lo, hi) = c.source_window().ok_or(OpError::OutOfRange)?;
+    if lo < Time::ZERO {
         return Err(OpError::OutOfRange);
     }
     let kind_ok = match track.kind {
@@ -177,9 +185,9 @@ fn check_clip(p: &Project, track: &Track, c: &Clip) -> Result<(), OpError> {
     if !c.audio.is_in_range() {
         return Err(OpError::BadAudio);
     }
+    scaled(c.duration, c.speed)?;
     if let Some(len) = media.duration {
-        let end_in_source = add(c.source_in, scaled(c.duration, c.speed)?)?;
-        if end_in_source > len {
+        if hi > len || (c.is_freeze() && lo >= len) {
             return Err(OpError::BeyondMedia);
         }
     }
@@ -728,7 +736,8 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
         | Op::ReplaceMedia { .. }
         | Op::ExtendEdit { .. }
         | Op::OverwriteEdit { .. }
-        | Op::InsertEdit { .. }) => crate::classic::apply_compound(p, op),
+        | Op::InsertEdit { .. }
+        | Op::SetClipReverse { .. }) => crate::classic::apply_compound(p, op),
         Op::SetLink { clip, link } => {
             let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
             let t = track_mut(p, loc.seq, loc.track);
@@ -874,6 +883,7 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
                 link: c.link.and(new_link),
                 // Both pieces stay in the group (T2-01): a split never takes a piece out of what moves together.
                 group: c.group,
+                reverse: c.reverse,
                 transform: Box::new(c.transform.split_right(left_len)),
                 // The fade in stays with the left piece and the fade out goes with the right one; the cut itself has no fade.
                 audio: ClipAudio {

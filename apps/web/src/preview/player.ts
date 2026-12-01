@@ -5,7 +5,7 @@
  * the layers to the compositor. A frame that cannot be ready in time is skipped, never waited for.
  * Everything platform-specific (clock, audio output, renderer, media) is injected, so the logic runs under fake clocks in unit tests.
  */
-import { ClipStretchCache, layerOf, type AudioSegment, type DecodedFrame, type FrameDescription, type FrameStream, type LayerSource, type MediaHandle, type Stretcher } from "@app/engine-client";
+import { ClipStretchCache, layerOf, ReverseReader, reverseChunk, type ReverseStats, type AudioSegment, type DecodedFrame, type FrameDescription, type FrameStream, type LayerSource, type MediaHandle, type Stretcher } from "@app/engine-client";
 import { limit, mixSegment, mixStretched, sampleAtTicks, sourceSamplesFor } from "./audioMix";
 import type { RenderLayer, Renderer } from "./renderer";
 import { FrameCache, type Thumb } from "./scrubCache";
@@ -170,6 +170,10 @@ export class Player {
   private clock: Clock;
   private cancelRaf: (() => void) | undefined;
   private feeds = new Map<string, Feed>();
+  /** Backward readers and freeze holds per clip (T2-04). */
+  private backs = new Map<string, ReverseReader>();
+  /** Stats of the last readers closed (at most 8), so a test can read them after pausing. */
+  private backsDone: ReverseStats[] = [];
   private presentedFrame = -1;
   private busy = false;
   private audioToken = 0;
@@ -444,7 +448,7 @@ export class Player {
     if (!desc || !this.playing) return;
     for (const l of desc.layers) {
       const media = this.playing_(l.media);
-      if (media?.info.video && !this.feeds.has(l.clip)) this.feed(l.clip, media, media.frameIndexAt(l.source_time));
+      if (media?.info.video && !l.reverse && !l.freeze && !this.feeds.has(l.clip)) this.feed(l.clip, media, media.frameIndexAt(l.source_time));
     }
   }
 
@@ -459,11 +463,17 @@ export class Player {
     const spec = this.rung;
     try {
       for (const l of desc.layers) {
-        const media = reverse ? this.d.media(l.media) : this.playing_(l.media);
+        // T2-04: a reversed clip under forward play (or a forward clip under reverse play) reads backwards: chunked decode + reverse cache.
+        // A freeze frame holds one decoded picture. Both read the proxy when the ladder picked it (ADR 0016: short GOP, cheap run-ups).
+        const backward = reverse !== !!l.reverse;
+        const media = reverse && !backward ? this.d.media(l.media) : this.playing_(l.media) ?? this.d.media(l.media);
         if (!media?.info.video) continue;
         const idx = media.frameIndexAt(l.source_time);
         let frame: DecodedFrame | undefined;
-        if (reverse) {
+        if (l.freeze || (backward && this.playing)) {
+          frame = await this.backReader(l.clip, media, l.freeze ? 1 : undefined).frame(idx).catch(() => undefined);
+          if (this.playing) this.stats.layerDraws++;
+        } else if (reverse) {
           frame = await media.videoFrame(idx).catch(() => undefined);
           if (frame) held.push(frame);
         } else {
@@ -705,6 +715,26 @@ export class Player {
 
   // --- feeds (sequential decode while playing) ---------------------------------------------------------------------
 
+  /** The backward reader of `clip` (T2-04), re-made when the clip's source or chunk changes. `chunk` 1 = freeze frame. */
+  private backReader(clip: string, media: MediaHandle, chunk?: number): ReverseReader {
+    let r = this.backs.get(clip);
+    const v = media.info.video!;
+    const want = chunk ?? reverseChunk((this.d.prefetchBytes ?? 192 * 1024 * 1024) / 2, v.width, v.height);
+    if (r && (r.media !== media || r.chunk !== want)) { r.close(); r = undefined; }
+    if (!r) {
+      r = new ReverseReader(media, want);
+      this.backs.set(clip, r);
+      const f = this.feeds.get(clip);
+      if (f) this.dropFeed(f); // the forward feed of this clip is idle while it reads backwards
+    }
+    return r;
+  }
+
+  /** Reverse-cache numbers of the clips read backwards (smoke and diagnostics: peak frames and bytes held, chunks, misses). */
+  reverseStats(): ReverseStats[] {
+    return [...this.backsDone, ...[...this.backs.values()].map((r) => ({ ...r.stats }))];
+  }
+
   private feed(clip: string, media: MediaHandle, idx: number): Feed {
     let f = this.feeds.get(clip);
     if (f && !f.closed && f.media !== media) this.dropFeed(f); // the ladder switched this clip's source (original <-> lighter copy)
@@ -787,6 +817,9 @@ export class Player {
 
   private closeFeeds(): void {
     for (const f of [...this.feeds.values()]) this.dropFeed(f);
+    for (const r of this.backs.values()) { r.close(); this.backsDone.push({ ...r.stats }); }
+    this.backsDone.splice(0, Math.max(0, this.backsDone.length - 8));
+    this.backs.clear();
   }
 
   // --- audio ------------------------------------------------------------------------------------------------------

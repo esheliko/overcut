@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { originShift } from "./timeline-geometry";
 
@@ -50,4 +50,112 @@ test("speed: presets and the field change the selected clip, undo reverts", asyn
   if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
   if (phone) await page.getByRole("tab", { name: "Speed" }).click();
   await expect(page.getByTestId("speed-preset-2")).toHaveAttribute("aria-pressed", "true");
+});
+
+/** T2-04: freeze frame, reverse and loop from the Speed tab (desktop mouse, phone touch), each one undo step, checked in the engine's project. */
+type Clip = { id: string; start: number; duration: number; speed?: { num: number; den: number }; reverse?: boolean };
+async function clips(page: Page): Promise<{ video: Clip[]; audio: Clip[] }> {
+  return page.evaluate(async () => {
+    type P = { sequences: { tracks: { kind: string; clips: Clip[] }[] }[] };
+    const { session } = (window as unknown as { __overcut: { session: { editing: { project(): Promise<unknown> } } } }).__overcut;
+    const p = (await session.editing.project()) as P;
+    const t = p.sequences[0]!.tracks;
+    return { video: t.filter((x) => x.kind === "video").flatMap((x) => x.clips), audio: t.filter((x) => x.kind === "audio").flatMap((x) => x.clips) };
+  });
+}
+
+async function openSpeed(page: Page, phone: boolean, clip = FLASH): Promise<void> {
+  await page.goto("/?e2e=bare");
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  await expect(page.getByTestId("preview-import")).toBeEnabled({ timeout: 20_000 });
+  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" }).click();
+  await page.getByTestId("media-input").setInputFiles(clip);
+  await expect(page.locator("#tl-summary")).toContainText("1 clip");
+  await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
+  const box = (await page.getByTestId("timeline-canvas").boundingBox())!;
+  const dg = await originShift(page);
+  if (phone) await page.touchscreen.tap(box.x + dg + 68, box.y + 56);
+  else await page.mouse.click(box.x + dg + 68, box.y + 56);
+  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  await page.getByRole("tab", { name: "Speed" }).click();
+}
+
+test("speed: reverse, freeze frame and loop from the Speed tab, one undo step each", async ({ page }, info) => {
+  const phone = info.project.name === "phone";
+  await openSpeed(page, phone);
+  const press = async (id: string) => {
+    const el = page.getByTestId(id);
+    await el.scrollIntoViewIfNeeded();
+    const b = (await el.boundingBox())!;
+    expect(Math.min(b.width, b.height), `${id} is a 44 px target`).toBeGreaterThanOrEqual(43.5);
+    if (phone) await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+    else await el.click();
+  };
+  const before = await clips(page);
+  expect(before.video).toHaveLength(1);
+  const pic = before.video[0]!;
+
+  // Reverse: the picture and its sound flip together, the note says the sound is silent; the keyboard reaches the toggle.
+  await press("reverse-toggle");
+  await expect(page.getByTestId("reverse-toggle")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("reverse-note")).toBeVisible();
+  let now = await clips(page);
+  expect(now.video[0]!.reverse).toBe(true);
+  expect(now.audio.every((c) => c.reverse)).toBe(true);
+  expect(now.video[0]!.duration).toBe(pic.duration);
+  if (process.env.SPEED_SHOT) {
+    if (!phone) await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByTestId("loop-apply").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${process.env.SPEED_SHOT}-t204-${info.project.name}.png` });
+  }
+
+  // Freeze frame at the playhead (the clip start): a speed-0 hold of 2 s goes in, the clip moves later by the hold.
+  await press("freeze-frame");
+  await expect.poll(async () => (await clips(page)).video.length).toBe(2);
+  now = await clips(page);
+  const hold = now.video.find((c) => c.speed?.num === 0)!;
+  expect(hold.duration).toBe(2 * 705_600_000);
+  expect(now.video.find((c) => c.id === pic.id)!.start).toBe(hold.start + hold.duration);
+  expect(now.audio[0]!.start).toBe(hold.start + hold.duration); // the sound stayed with its picture
+
+  // Loop: the clip plays twice; the copy and its sound go right after it.
+  await page.getByTestId("loop-times").fill("2");
+  await press("loop-apply");
+  await expect.poll(async () => (await clips(page)).video.length).toBe(3);
+  now = await clips(page);
+  expect(now.audio).toHaveLength(2);
+  expect(await page.getByTestId("speed-message").textContent()).toBe("");
+
+  // Undo three times: back to the imported clip, exactly.
+  if (phone) await page.getByRole("button", { name: "Close panel" }).click();
+  for (let k = 0; k < 3; k++) await page.getByRole("button", { name: UNDO }).click();
+  await expect.poll(async () => JSON.stringify(await clips(page))).toBe(JSON.stringify(before));
+});
+
+test("speed: a reversed clip plays backwards through the reverse cache (fps and memory logged)", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "decode scheduling does not depend on the viewport");
+  test.setTimeout(90_000);
+  await openSpeed(page, false, process.env.REVERSE_CLIP ?? resolve("tests/fixtures/longgop.mp4"));
+  await page.getByTestId("reverse-toggle").click();
+  await expect.poll(async () => (await clips(page)).video[0]?.reverse).toBe(true);
+  type Hook = { player: { seek(f: number): void; toggle(): void }; stats(): Promise<{ presented: number; reverse: { chunks: number; peakHeld: number; peakBytes: number; misses: number }[] }>; position(): Promise<{ frame: number; playing: boolean }> };
+  const r = await page.evaluate(async () => {
+    const h = (window as unknown as { __overcutPreview: Hook }).__overcutPreview;
+    h.player.seek(0);
+    await new Promise((res) => setTimeout(res, 300));
+    const s0 = await h.stats();
+    const t0 = performance.now();
+    h.player.toggle();
+    await new Promise((res) => setTimeout(res, 3000));
+    h.player.toggle();
+    const s1 = await h.stats();
+    const pos = await h.position();
+    return { fps: ((s1.presented - s0.presented) * 1000) / (performance.now() - t0), frame: pos.frame, reverse: s1.reverse };
+  });
+  console.log("reverse playback:", JSON.stringify(r));
+  // Not a speed check (the runner's speed varies): the clip played, read backwards through ONE reader whose cache stayed bounded.
+  expect(r.frame).toBeGreaterThan(0);
+  const reader = r.reverse.find((x) => x.chunks > 1)!; // the freeze-free clip read in chunks (a seek's single frame shows as its own reader)
+  expect(reader, "a chunked backward reader ran").toBeTruthy();
+  expect(reader.peakHeld).toBeLessThanOrEqual(120);
 });

@@ -273,7 +273,7 @@ function startPlayer(c: PreviewConfig): void {
 
 async function rpc(r: PreviewRpc): Promise<unknown> {
   switch (r.name) {
-    case "stats": return { ...player?.stats, cached: player?.cached ?? 0 };
+    case "stats": return { ...player?.stats, cached: player?.cached ?? 0, reverse: player?.reverseStats() ?? [] };
     case "position": return { frame: player?.frame ?? 0, playing: player?.isPlaying ?? false, ticks: player?.position() ?? 0 };
     case "frames": return [...handles.values()].map((h) => h.stats());
     case "strip": return strips.stats();

@@ -92,7 +92,7 @@ pub type Migration = fn(Value) -> Result<Value, FileError>;
 /// `MIGRATIONS[n - 1]` upgrades version `n` to `n + 1`. Its length must be `SCHEMA_VERSION - 1` (tested).
 /// A format change = bump `SCHEMA_VERSION`, append one function here, and check in `fixtures/project.v<new>.json`
 /// (keep every older fixture: the tests migrate each of them to current).
-pub const MIGRATIONS: &[Migration] = &[v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6];
+pub const MIGRATIONS: &[Migration] = &[v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7];
 
 /// 1 -> 2 (M2-002): tracks gained `hidden`, `solo`, `height` and `colour`, all optional with the M1 behaviour as default, so the
 /// document needs no rewriting beyond the version. Bumping the version keeps older apps from opening (and flattening) files that use them.
@@ -126,6 +126,13 @@ fn v4_to_v5(mut doc: Value) -> Result<Value, FileError> {
 /// plain), so only the version changes; older apps must not open and flatten a file whose clips carry one.
 fn v5_to_v6(mut doc: Value) -> Result<Value, FileError> {
     doc["schema_version"] = Value::from(6);
+    Ok(doc)
+}
+
+/// 6 -> 7 (M2.1 T2-04): clips gained `reverse` (false when absent, not written when false) and may have speed 0 (a freeze frame), so
+/// only the version changes; older apps must not open a file whose clips play backwards or hold a frame.
+fn v6_to_v7(mut doc: Value) -> Result<Value, FileError> {
+    doc["schema_version"] = Value::from(7);
     Ok(doc)
 }
 

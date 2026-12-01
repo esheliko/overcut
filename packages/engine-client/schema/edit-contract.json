@@ -464,6 +464,12 @@
           }
         }
       ]
+    },
+    {
+      "op": "set_clip_reverse",
+      "clip": "00000000000000000000000000000064",
+      "reverse": true,
+      "links": true
     }
   ],
   "outcome": {

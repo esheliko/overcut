@@ -345,7 +345,7 @@ fn a_v5_file_opens_with_plain_clips_and_the_v6_one_keeps_volume_and_fades() {
     let json = open_json(&old.write().unwrap()).unwrap();
     assert!(!json.contains("\"audio\":{"));
     let new = ProjectFile::read(&container(&fixture(6), &[])).unwrap();
-    assert!(!new.migrated());
+    assert!(new.migrated(), "v6 now migrates to v7 (T2-04)");
     let want = ClipAudio {
         volume: 0.5,
         fade_in: Time::from_ticks(100),

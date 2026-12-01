@@ -378,6 +378,16 @@ pub enum Op {
     /// placed clip, taking their linked partners on unlocked tracks along (so a picture keeps its sound), then the clips go in. A clip
     /// that runs over `at` on one of those tracks is refused (`Overlap`): the caller splits it first in the same `Batch`.
     InsertEdit { at: Time, clips: Vec<Placed> },
+    /// Reverse (T2-04, `docs/features/speed.md`): `clip` plays backwards (`reverse: true`) or forwards again. It keeps its place, length,
+    /// speed and the source range it reads; only the stored window is mirrored (`source_in` becomes `-(source_in + duration * speed)`).
+    /// `links`: its linked partners on unlocked tracks flip too (a reversed clip is silent). A freeze frame is refused (`BadSpeed`); a
+    /// member already in that direction is left alone. Inverse: the old clips.
+    SetClipReverse {
+        clip: ClipId,
+        reverse: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        links: bool,
+    },
 }
 
 /// Ops that undo an applied op, in the order they must be applied.
