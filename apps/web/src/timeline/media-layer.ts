@@ -8,6 +8,7 @@ import { INTERVALS, THUMB_H, THUMB_W, ThumbService, intervalFor } from "../media
 import { TILE_COLS, WaveformService } from "../media/waveform";
 import type { Palette } from "./draw";
 import type { Scene } from "./scene";
+import { waveInk } from "./soundLane";
 import { LANE, type View } from "./view";
 
 /** Geometry shared with draw.ts's clip body (y offset inside the lane and height). */
@@ -62,7 +63,39 @@ export class MediaLayer {
   /** Set by the canvas: request a redraw when data or tiles arrive. */
   set onChange(cb: () => void) { this.waveforms.onChange = cb; this.thumbs.onChange = cb; }
   /** Call once per frame before drawing: tiles follow the theme colour and pixel ratio. */
-  setStyle(p: Palette, dpr: number) { this.waveforms.setStyle({ color: p.clipInk, height: WAVE_H, dpr: Math.min(dpr, 2) }); } // tiles never exceed 2x: cheaper to raster, still crisp
+  setStyle(p: Palette, dpr: number) { readMusicInk(p); this.waveforms.setStyle({ color: "#ffffff", height: WAVE_H, dpr: Math.min(dpr, 2) }); } // tiles are white masks, tinted per clip kind on first use (waveInk); never above 2x
+}
+
+/** Waveform ink per clip kind (T2-06): sound (a clip's own or a voice) in the sound lane's green, music in amber, from the theme tokens `--clip-audio-wave` / `--clip-music-wave`
+ *  (at least 3:1 on their body in the dark, light and high-contrast themes), so a music bed and a voice-over read apart at a glance. `music` defaults to the music strip colour. */
+export { waveInk };
+const inkOf = (p: Palette, kind: number) => waveInk(p, kind, musicInk.ink || p.musicStrip);
+/** `--clip-music-wave`, read once per palette (a theme change builds a new palette object). */
+const musicInk = { pal: null as Palette | null, ink: "" };
+function readMusicInk(p: Palette) {
+  if (musicInk.pal === p) return;
+  musicInk.pal = p;
+  try { musicInk.ink = typeof document === "undefined" ? "" : getComputedStyle(document.documentElement).getPropertyValue("--clip-music-wave").trim(); } catch { musicInk.ink = ""; }
+}
+
+type TileCanvas = HTMLCanvasElement | OffscreenCanvas;
+/** Tinted copies of the white tiles, one per tile and ink, made once (not per frame) and dropped with the tile itself (weak keys). A theme change re-tints on next use. */
+const tints = new WeakMap<object, { ink: string; c: TileCanvas }>();
+function tinted(src: TileCanvas, ink: string): TileCanvas {
+  const hit = tints.get(src);
+  if (hit && hit.ink === ink) return hit.c;
+  const c = hit?.c ?? (typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(src.width, src.height) : Object.assign(document.createElement("canvas"), { width: src.width, height: src.height }));
+  if (c.width !== src.width || c.height !== src.height) { c.width = src.width; c.height = src.height; }
+  const g = c.getContext("2d") as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (!g) return src;
+  g.globalCompositeOperation = "copy";
+  g.drawImage(src as CanvasImageSource, 0, 0);
+  g.globalCompositeOperation = "source-in"; // keep the mask's shape, take the ink's colour
+  g.fillStyle = ink;
+  g.fillRect(0, 0, c.width, c.height);
+  g.globalCompositeOperation = "source-over";
+  tints.set(src, { ink, c });
+  return c;
 }
 
 /** Waveform for clip `i`, visible part [a, b] (screen x), clip origin `x`, lane top `y`. */
@@ -70,7 +103,8 @@ export function drawWaveform(ctx: CanvasRenderingContext2D, layer: MediaLayer, s
   const m = scene.mediaById.get(scene.media[i]!);
   const mid = y + BODY_Y + BODY_H / 2;
   const a0 = ctx.globalAlpha; // a muted or hidden track is drawn faded: keep that
-  ctx.fillStyle = p.clipInk; // the wave is drawn in the label ink: readable on the green of sound, the amber of music and every theme's body
+  const ink = inkOf(p, scene.clipKind[i]!);
+  ctx.fillStyle = ink; // the wave's own ink per kind (T2-06; it was the label ink for every lane)
   ctx.globalAlpha = a0 * 0.5;
   ctx.fillRect(a, mid, b - a, 1); // baseline: visible while data is on its way, under the waveform otherwise
   ctx.globalAlpha = a0;
@@ -94,7 +128,7 @@ export function drawWaveform(ctx: CanvasRenderingContext2D, layer: MediaLayer, s
     const x0 = Math.max(a, tx), x1 = Math.min(b, tx + tileW);
     if (x1 <= x0) continue;
     const sx = ((x0 - tx) / tileW) * TILE_COLS, sw = ((x1 - x0) / tileW) * TILE_COLS;
-    ctx.drawImage(tile.canvas as CanvasImageSource, sx, 0, sw, tile.canvas.height, x0, top, x1 - x0, WAVE_H);
+    ctx.drawImage(tinted(tile.canvas as TileCanvas, ink) as CanvasImageSource, sx, 0, sw, tile.canvas.height, x0, top, x1 - x0, WAVE_H);
   }
   ctx.globalAlpha = a0;
 }

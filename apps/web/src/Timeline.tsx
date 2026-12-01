@@ -11,12 +11,13 @@ import { Icon } from "./icons";
 import { FPS, timecode } from "./timecode";
 import { copyClips, duplicateAt, planPlacement, selectedTrack, type Held } from "./timeline/clipboard";
 import { clampN, closeStartGap, deleteOps, expandLinks, groupReps, linkedTrimOps, mirrorTrims, type Say, editable, indicesOf, moveOps, moveRoom, newClipId, snapDelta, splitOps, splittable, trimRange, trimTarget, linkOps, unlinkOps, groupOps, ungroupOps } from "./timeline/edit";
-import { closeGapOps, laneStep, magneticTrimOps, newLaneKind, onMagnetic, rollCuts, rollRangeAll, rollOps, rippleDeleteOps, slideOps, slideRange, slipOps, slipRange, snapTo, TOOLS, type Tool } from "./timeline/ripple";
+import { closeGapOps, mainTrack, laneStep, magneticTrimOps, newLaneKind, onMagnetic, rollCuts, rollRangeAll, rollOps, rippleDeleteOps, slideOps, slideRange, slipOps, slipRange, snapTo, TOOLS, type Tool } from "./timeline/ripple";
 import { clipboardState } from "./commands/availability";
 import { COMMAND_EVENT, EXPORT_EVENT, PALETTE_EVENT, PLAY_RANGE_EVENT } from "./commands/palette";
 import { selectionText } from "./inspector/detailsModel"; // the same words and number as the Details header
+import { closeSelectedGapOps, gapSelection } from "./timeline/gaps";
 import { addMarkerPlan, clearRangePlan, frameTick, loopPlan, markerAtTick, moveMarkerPlan, rangePlan } from "./timeline/markers";
-import { MarkerMenu, type MarkerAction } from "./timeline/MarkerMenu";
+import { MarkerList, MarkerMenu, type MarkerAction } from "./timeline/MarkerMenu";
 import { deleteMarkerOp, newProject, setMarkerPropsOp } from "@app/engine-client";
 import { hopStep } from "./timeline/arrange";
 import { attachOps, detachOps } from "./timeline/detach";
@@ -167,6 +168,15 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
   const [markerMenu, setMarkerMenu] = useState<{ id: string; anchor: DOMRect } | null>(null);
   const closeMarkerMenu = useCallback(() => setMarkerMenu(null), []);
   const openMarkerMenu = useCallback((id: string, anchor: DOMRect) => setMarkerMenu({ id, anchor }), []);
+  const [markerList, setMarkerList] = useState<DOMRect | null>(null);
+  // A gap picked (Show first gap, or a tap on the hatching): the clip selection goes, and it is said with its length (T2-06).
+  useEffect(() => gapSelection.subscribe(() => {
+    const g = gapSelection.get();
+    if (!g) return;
+    setSelected(NO_SELECTION);
+    speak(say("timeline.say.gapSelected", { seconds: Math.round((g.end - g.start) * 10) / 10, time: timecode(Math.round(g.start * FPS)) }));
+  }), [speak]);
+  const closeMarkerList = useCallback(() => setMarkerList(null), []);
   const [clipMenu, setClipMenu] = useState<DOMRect | null>(null);
   const closeClipMenu = useCallback(() => setClipMenu(null), []);
   const closeDialog = useCallback(() => setDialog(null), []); // the native dialog hands focus back to the button that opened it
@@ -280,6 +290,14 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
         break;
       }
       case "delete": {
+        const gap = picked.length === 0 ? gapSelection.get() : null;
+        if (gap) { // a selected gap (T2-06): Delete closes it on the main track, linked sound following
+          const ops = closeSelectedGapOps(sc, mainTrack(sc), gap);
+          gapSelection.set(null);
+          if (ops.length === 0) { const m = say("timeline.say.noGap"); speak(m); onNotice(t(m.key)); break; }
+          commit(ops, say("timeline.say.gapClosed", { count: 1 }), undefined, gap.start);
+          break;
+        }
         if (mine.length === 0) { speak(locked ?? say("timeline.say.nothingToDelete")); break; }
         // Magnetic main track (r15): deleting on the lowest video track closes the hole (with its linked sound); other tracks keep their gap.
         const rip = magneticStore.get() ? mine.filter((i) => onMagnetic(sc, i)) : [];
@@ -618,6 +636,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
             { id: "rclear", label: t("timeline.range.clear"), disabled: off || !scene.range, reason: t("timeline.why.range"), hint: keyHint("range.clear"), testid: "tl-range-clear", onSelect: () => run({ c: "range", what: "clear" }) },
             { id: "mark", label: t("timeline.marker.add"), disabled: off, hint: keyHint("marker.add"), testid: "tl-marker-add", onSelect: () => run({ c: "marker" }) },
             { id: "medit", label: t("timeline.marker.edit"), disabled: off || !scene.markers.some((m) => m.ticks === Math.round((store.getState().playhead * TICKS_PER_SECOND) / FPS)), reason: t("timeline.why.marker"), testid: "tl-marker-edit", onSelect: () => run({ c: "markerEdit" }) },
+            { id: "mlist", label: t("timeline.marker.list"), disabled: off || scene.markers.length === 0, reason: t("timeline.why.markers"), testid: "tl-marker-list", onSelect: () => setMarkerList(bar ?? new DOMRect(8, 80, 0, 0)) },
             { id: "zsel", section: t("timeline.more.view"), label: t("timeline.zoomSelection"), hint: keyHint("view.zoomSelection"), hidden: none, disabled: off || none, reason: t("timeline.why.select"), testid: "tl-zoom-selection", onSelect: () => window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: { c: "zoom", how: "selection" } })) },
             ...(narrowBar() ? [
               { id: "zin", label: t("timeline.zoomIn"), hint: "+", onSelect: () => zoomStore.set(clampPps(zoomStore.get() * 1.25), "user") },
@@ -640,6 +659,8 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
             testid: `tl-clip-${it.id.replace(":", "-")}`, onSelect: () => (cmd ? run(cmd) : it.id === "mute" ? toggleMute() : setSpeed(speed!)) };
         })} />}
       {markerMenu && scene.markers.find((m) => m.id === markerMenu.id) && <MarkerMenu marker={scene.markers.find((m) => m.id === markerMenu.id)!} anchor={markerMenu.anchor} onAct={markerAction} onClose={closeMarkerMenu} />}
+      {markerList && scene.markers.length > 0 && <MarkerList markers={scene.markers} fps={fps} anchor={markerList} onAct={markerAction} onClose={closeMarkerList}
+        onJump={(m) => { const f = Math.round(m.sec * fps); onFrame(f); speak(say("timeline.say.markerJumped", { name: m.name || t("marker.unnamed"), time: timecode(f, fps) })); }} />}
       {menu && <TrackMenu scene={scene} target={menu.target} anchor={menu.anchor} onAct={trackAction} onClose={closeMenu} />}
       <div className="tl-stage">
         {scene.clipCount === 0 && <p className="tl-empty" data-testid="tl-empty">{t(coarsePointer() ? "timeline.empty.touch" : "timeline.empty")}</p>}

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
+import { originShift } from "./timeline-geometry";
 
 /**
  * H-01 (audit PHONE-1): with Magnetic on, ripple-trimming the first clip moves the next clip's picture AND its linked sound by the same amount.
@@ -53,7 +54,7 @@ for (const edge of ["end", "start"] as const) {
     let pps = 0; // the view fits the new clips a frame or two after an import: read the zoom once it has settled
     await expect.poll(async () => { const a = Number(await canvas.getAttribute("data-pps")); await page.waitForTimeout(150); const b = Number(await canvas.getAttribute("data-pps")); pps = b; return a === b && b > 0; }).toBe(true);
     const box = (await canvas.boundingBox())!;
-    const gutter = Number((await canvas.getAttribute("data-gutter")) ?? 48);
+    const gutter = 48 + (await originShift(page)); // x of 0:00 (the centred playhead leaves a lead before it on a phone)
     const y = box.y + 30 + 30; // the middle of the V1 lane (ruler 30 px, lanes 60 px)
     const x0 = box.x + gutter + (edge === "end" ? pps - 2 : 2); // just inside the edge
     const x1 = x0 + (edge === "end" ? -0.5 : 0.5) * pps; // half a second shorter either way
@@ -101,7 +102,7 @@ async function lane(page: Page) {
   let pps = 0;
   await expect.poll(async () => { const a = Number(await canvas.getAttribute("data-pps")); await page.waitForTimeout(150); const b = Number(await canvas.getAttribute("data-pps")); pps = b; return a === b && b > 0; }).toBe(true);
   const box = (await canvas.boundingBox())!;
-  const gutter = Number((await canvas.getAttribute("data-gutter")) ?? 48);
+  const gutter = 48 + (await originShift(page)); // x of 0:00 (the centred playhead leaves a lead before it on a phone)
   return { pps, x: (sec: number) => box.x + gutter + sec * pps, y: box.y + 30 + 30 };
 }
 /** A drag with the mouse, or with real touch events on the phone. */
