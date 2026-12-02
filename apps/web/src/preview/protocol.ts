@@ -32,6 +32,8 @@ export type PreviewRpc =
   | { name: "shot" }
   /** Test only: the player's decoders hand over at most one frame per `ms` (0 = off), so "decoding cannot keep up" is the same on every machine. */
   | { name: "decode-pace"; ms: number }
+  /** Test hook: play with this upload path, as a device whose measurement chose it (`frame` = the S24's GPU path). */
+  | { name: "upload-path"; path: "frame" | "cpu" }
   /** The picture at the playhead as a small JPEG for the project card (`docs/features/projects.md`); `null` when it is black or cannot be had. */
   | { name: "poster" };
 

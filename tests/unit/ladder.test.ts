@@ -135,3 +135,29 @@ test("FP-2: bad windows at the bottom earn a try upwards after the wait; a faile
   assert.equal(m.observe(dropping), "stay");
   assert.equal(m.rung, BOTTOM);
 });
+
+test("PH-01: with nothing lighter to go to, the ladder stays on full and comes straight back to it (lower rungs would only add work)", () => {
+  const l = new Ladder();
+  for (let i = 0; i < 20; i++) assert.equal(l.observe(dropping, false), "stay");
+  for (let i = 0; i < 20; i++) assert.equal(l.observe(stalling, false), "stay");
+  assert.equal(l.rung, TOP);
+  assert.equal(l.downs, 0);
+  // Stepped down while a lighter source existed; it went away (the clip under the playhead changed): back to full at once.
+  const k = new Ladder();
+  k.observe(dropping);
+  k.observe(clean);
+  k.observe(dropping);
+  assert.equal(k.rung, 2);
+  assert.equal(k.observe(clean, false), "up");
+  assert.equal(k.rung, TOP);
+  assert.equal(k.observe(dropping, false), "stay");
+});
+
+test("PH-01: frames dropped so the sound could be prepared do not step the ladder down (lighter pictures do not make the sound faster)", () => {
+  const l = new Ladder();
+  const yielding = { presented: 9, dropped: 6, stalls: 0, layerDraws: 9, yielded: 6 };
+  for (let i = 0; i < 10; i++) assert.equal(l.observe(yielding), "stay");
+  assert.equal(l.rung, TOP);
+  // Only the picture drops beyond the yields count: 6 dropped, 1 of them for the sound = 33 % still bad.
+  assert.equal(l.observe({ ...dropping, yielded: 1 }), "down");
+});

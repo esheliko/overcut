@@ -21,3 +21,10 @@ ffmpeg -y -hide_banner -loglevel error -bitexact -f lavfi -i "nullsrc=size=320x1
   -c:v libx264 -preset veryfast -crf 20 -g 30 -bf 0 -pix_fmt yuv420p -c:a aac -b:a 32k -shortest -movflags +faststart vfr-step.mp4
 ffprobe -v error -select_streams v:0 -show_entries packet=pts,duration -show_entries stream=duration,time_base -of json vfr-step.mp4 \
   | node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8"));const p=j.packets.map(x=>[+x.pts,+x.duration]).sort((a,b)=>a[0]-b[0]);process.stdout.write(JSON.stringify({time_base:j.streams[0].time_base,duration:+j.streams[0].duration,pts_ms:p.map(x=>x[0]),dur_ms:p.map(x=>x[1])})+"\n")' > vfr-step.json
+# Phone-shot clip for the phone playback check (tests/smoke/phone-clip-play.spec.ts, PH-01): coded 1920x1080 with a 90-degree display rotation (a
+# 1080x1920 portrait picture, as a phone stores it), 60 fps with every 17th picture missing (VFR, 8 s), GOP 60, no B-frames (phone encoders), AAC sound.
+ffmpeg -y -hide_banner -loglevel error -bitexact -f lavfi -i "testsrc2=size=1920x1080:rate=60:duration=8" -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=8" \
+  -vf "select='not(eq(mod(n\,17)\,5))',format=yuv420p" -fps_mode vfr -c:v libx264 -preset veryfast -crf 34 -g 60 -keyint_min 60 -sc_threshold 0 -bf 0 \
+  -c:a aac -b:a 32k -shortest -movflags +faststart phone-tmp.mp4
+ffmpeg -y -hide_banner -loglevel error -display_rotation 90 -i phone-tmp.mp4 -c copy -movflags +faststart phone-portrait60.mp4
+rm phone-tmp.mp4
