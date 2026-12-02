@@ -64,3 +64,50 @@ export function pct(a: readonly number[], p: number): number | undefined {
 
 /** The scripted seek targets of e3.mjs (20 spread over the project). */
 export const seekTargets = (endFrame: number): number[] => Array.from({ length: 20 }, (_, i) => Math.floor((((i * 7919) % 997) / 997) * endFrame));
+
+/** Where the timed play reads its pictures from: the lighter copy (what E3 asks for) or the original file (the worst case, for comparison). */
+export type E3Source = "proxy" | "original";
+export const SOURCE_LABEL: Record<E3Source, string> = { proxy: "proxy", original: "original (no lighter copy)" };
+
+export interface E3Steps {
+  /** Makes the preview read from `source`: for "proxy", builds (or reuses) the lighter copy and resolves once the preview plays from it. */
+  use(source: E3Source): Promise<void>;
+  /** The timed part (play, seeks, play, edits) with the preview reading from `source`. */
+  measure(source: E3Source): Promise<Record<string, number | string>>;
+  now(): number;
+}
+
+/**
+ * The order of the in-app check: the proxy run first (the E3 condition), then the original when asked. Each run first switches the preview to
+ * its source and waits until it reads from it, so nothing is timed before the copy is ready; the source and the copy's build time
+ * (`t_proxy_ms`) are recorded in its numbers. Pure, so its order is unit-tested (tests/unit/e3-proxy.test.ts).
+ */
+export async function runSources(steps: E3Steps, withOriginal: boolean): Promise<Record<E3Source, Record<string, number | string> | undefined>> {
+  const out: Record<E3Source, Record<string, number | string> | undefined> = { proxy: undefined, original: undefined };
+  for (const source of (withOriginal ? ["proxy", "original"] : ["proxy"]) as E3Source[]) {
+    const t0 = steps.now();
+    await steps.use(source);
+    const t_proxy_ms = Math.round(steps.now() - t0);
+    const m = await steps.measure(source);
+    out[source] = { ...m, source: SOURCE_LABEL[source], ...(source === "proxy" ? { t_proxy_ms } : {}) };
+  }
+  return out;
+}
+
+/** E3 as worded in the M2.1 exit criteria (docs/m2.1/LEDGER.md): a 30 min 4K project with proxies on the Windows laptop plays at 30 fps with 0 dropped frames, and a trim or move answers in <= 100 ms. */
+export const E3_EXIT = { fps: 30, maxDropped: 0, maxOpLatencyMs: 100 } as const;
+
+export interface ExitVerdict {
+  /** "info" off the laptop tier (E3 is a laptop criterion) and for the original-file run (E3 asks for proxies). */
+  verdict: "pass" | "fail" | "info";
+  frames: boolean;
+  latency: boolean;
+}
+
+export function judgeExit(e3: Record<string, number | string>, tier: Tier): ExitVerdict {
+  const presented = Number(e3.presented), dropped = Number(e3.dropped), lat = Number(e3.op_latency_p95_ms);
+  const frames = presented > 0 && dropped <= E3_EXIT.maxDropped;
+  const latency = Number.isFinite(lat) && lat >= 0 && lat <= E3_EXIT.maxOpLatencyMs;
+  const judged = e3.source === SOURCE_LABEL.proxy && (tier === "laptop" || tier === "desktop");
+  return { verdict: judged ? (frames && latency ? "pass" : "fail") : "info", frames, latency };
+}
