@@ -117,6 +117,13 @@ manifest of another version or shape, and the build continues at the first missi
   the preview reports `source: "proxy"` and answers seeks; then (desktop viewport) a 1080p export of the first 2 s through the export dialog,
   decoded in the page, keeps the fixture's 2-px stripes (mean contrast between neighbouring pixels > 60; 251 measured, ~5 when the same 1080p
   picture is made from a 720p copy): **export read the original**.
+- **In-app E3 check (E3-FIX)**: `/diagnostics` "Heavy-media check (E3)" (`apps/web/src/diagnostics/e3.ts`) sends its test clip with a fingerprint,
+  switches its copy **On** (`setProxyMode`, reset to Auto afterwards), waits until the preview reports `state: "ready"`, `source: "proxy"` (the
+  panel shows "Making the lighter copy… n%"; an `unsupported` or finally `failed` copy stops the check with that message), and only then times
+  the play. "Also play the original file" then switches it **Off**, waits for `source: "original"` and times the same steps again. Report:
+  `tests.e3` (`source: "proxy"`, `t_proxy_ms`) then `tests.e3_original`. A copy left from an earlier run of the same clip is reused.
+  Unit `tests/unit/e3-proxy.test.ts` (order: copy ready before the timed play, proxy run first, source recorded); smoke
+  `tests/smoke/e3-inapp.spec.ts` asserts `source: "proxy"`.
 - Fixture `tests/fixtures/uhd4k.mp4` (3.3 MB, `tests/fixtures/make.sh`): 3840x2160, 15 fps, 12 s (three proxy segments), GOP 60 with B-frames,
   a stripe patch for the export check, a 440 Hz tone.
 
@@ -143,7 +150,8 @@ per-frame allocation added to playback (`createProxyHandle` wraps each frame in 
 Where the time went before (per frame): 36 ms drawing the 4K frame onto the 720p canvas (YUV to RGB at 4K, then scale), 28 ms waiting for the
 decoder, 1.4 ms encoding; the encoder scaling an I420 4K frame and encoding it costs 6.6 ms. The owner's 3 min 4K clip (278 s in the container
 before) is therefore about 67 s here. **Device expectation**: phones and laptops decode and encode H.264 in hardware, which is the part that
-dominates here, so expect several times realtime on the Windows laptop and the S24 (unmeasured: the in-app E3 check does not make a copy).
+dominates here, so expect several times realtime on the Windows laptop and the S24. The in-app E3 check (below) now makes the copy of its 10 s
+4K test clip first and reports how long it took (`t_proxy_ms`), so the next device run measures it.
 
 ## Measured cost of W3-1 (container, same caveats; `uhd4k.mp4`, import to `ready`, lint and tests running alongside)
 | | Idle after import | 5 s of Play right after import |
