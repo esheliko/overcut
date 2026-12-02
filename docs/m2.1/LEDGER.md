@@ -88,7 +88,8 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | FD-3 | After Hide, edits during an export silently do nothing (DESK-8 worse) | final desktop | export | done #307 |
 | FF-1 | H.264 video with an AC-3 track is refused whole instead of importing muted | final formats | media | done #307 |
 | FF-2..7 | P3s: garbage .mp4 message; reload in first 0.3 s of import loses it; late step pictures; ProRes fourcc in Details; refused cards sort first; exports one frame over | final formats | media | open (P3) |
-| E3-FIX | In-app E3 check plays the original, not the proxy E3 specifies (device run 1: laptop 2/1195 dropped, S24 26% dropped, both `source: original`) | owner device run 2026-12-02 | media | in progress (`m21-e3-proxy`) |
+| PH-01 | **P0** Preview play slow and janky on Android for a normal phone clip. Cause: the quality ladder resized every frame on the GPU upload path and sank to `light` | owner 2026-12-02 | media | in PR #311 |
+| E3-FIX | In-app E3 check plays the original, not the proxy E3 specifies (device run 1: laptop 2/1195 dropped, S24 26% dropped, both `source: original`) | owner device run 2026-12-02 | media | done #310 |
 | P-01 | Fresh worker containers lack `wasm-bindgen` 0.2.130 and a Playwright Chromium path for smoke | H-01 worker | process | filed #279 (process-request) |
 | R-01 | **P1** Reload while a big file is still being copied turns the clip into missing media (511 MB re-pick, no warning) | FMT-4 | keep | done #282 |
 | R-02 | **P1** A small MP3 counted as kept comes back "Media missing" after a reload | PHONE-2 | keep | done #282 |
