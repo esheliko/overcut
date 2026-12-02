@@ -5,7 +5,10 @@ preview plays and scrubs from it; **export always reads the original**. While it
 
 ## Behaviour
 - **When (automatic policy, `app_media::proxy::plan`)**: a video whose long edge is > 1920 px, or whose estimated seek p95 on this device is over the
-  120 ms scrub budget (the scrub-strip estimate: GOP from the demuxer index x picture size x device tier). Never for stills, audio or media without
+  120 ms scrub budget (the scrub-strip estimate: GOP from the demuxer index x picture size x device tier), **or whose playback was measured too slow on
+  this device** (PH-01: the player saw most pictures late for 2 s with no lighter source, `ProxyManager.slowDecode`; the plan is made again with
+  `seekP95Ms` >= `MEASURED_SLOW_MS` = 1000, reason `decode-cost`; Auto items only, never after Off or "Clear lighter copies"; a phone's 1080p or
+  60 fps clip that the resolution rule skips). Never for stills, audio or media without
   frames. **Per item switch** on the media card, "Make a lighter copy for editing" (`role="switch"`): Off = never made and never used (files already
   made stay until cleared or evicted); On = made whatever the policy says. The choice is kept on this device only (`localStorage
   overcut.proxyModes`, by media id), never in the project file.
@@ -169,5 +172,5 @@ No new per-frame work in playback; the retry timers and one more manifest field 
   time or seek on a desktop.
 
 ## Not done
-- Per-clip "used range only", measured-seek input to the policy (the estimate decides today), an audio proxy (never planned: audio always comes
+- Per-clip "used range only", measured-seek input to the policy (the estimate decides today; measured playback decode cost does since PH-01), an audio proxy (never planned: audio always comes
   from the original), a strip for an item whose copy later fails or is switched off (it is not rebuilt in that session).

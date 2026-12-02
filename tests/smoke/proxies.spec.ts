@@ -47,8 +47,12 @@ test("a 4K clip gets a lighter copy in the background that survives a reload, th
   // instead of dropping frames, and the sound never has a gap. "The device cannot decode 4K in time" is made the same on every machine: the
   // decoders are paced to 8 pictures a second for this play (the `decode-pace` test hook; the clip is 15 fps). Before, the spec relied on the
   // runner's software decode being too slow, and a fast or idle CI runner kept up, so the ladder never had a reason to step down (downs = 0).
+  // PH-01: the ladder now steps down only to rungs that make the playback lighter. Right after import there is no copy segment and no strip yet, so
+  // the smaller-picture rungs are the only help, and they help on the CPU upload path only (pixels are copied). The play is pinned to that path;
+  // the GPU-path case (stay on `full`) is phone-clip-play.spec.ts. Before, the path was whatever the runner's measurement chose.
   const ladder = await page.evaluate(async () => {
-    const h = (window as unknown as { __overcutPreview: { player: { toggle(): void }; rpc(r: { name: string; ms?: number }): Promise<unknown>; stats(): Promise<{ presented: number; dropped: number; times: number[]; audioUnderruns: number; ladder: { rung: number; downs: number } }> } }).__overcutPreview;
+    const h = (window as unknown as { __overcutPreview: { player: { toggle(): void }; rpc(r: { name: string; ms?: number; path?: string }): Promise<unknown>; stats(): Promise<{ presented: number; dropped: number; times: number[]; audioUnderruns: number; ladder: { rung: number; downs: number } }> } }).__overcutPreview;
+    await h.rpc({ name: "upload-path", path: "cpu" });
     await h.rpc({ name: "decode-pace", ms: 125 });
     const a = await h.stats();
     h.player.toggle();

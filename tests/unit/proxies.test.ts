@@ -113,8 +113,10 @@ function fakePlanner(): ProxyPlanner {
   return {
     plan: async (i) => {
       const segFrames = Math.round(4 * (i.fpsNum / i.fpsDen));
-      const build = i.mode === "off" ? false : i.mode === "on" || Math.max(i.width, i.height) > 1920;
-      return { build, reason: i.mode === "off" ? "off" : build ? "resolution" : "fast-enough", key: `proxy/${i.fingerprint}/v1-720p-g30-avc`, shape: { width: 1280, height: 720, fpsNum: i.fpsNum, fpsDen: i.fpsDen, gop: 30, segFrames, segments: Math.ceil(i.frames / segFrames), frames: i.frames, bitrate: 3_500_000 } };
+      const big = Math.max(i.width, i.height) > 1920;
+      const costly = (i.seekP95Ms ?? 0) > 120;
+      const build = i.mode === "off" ? false : i.mode === "on" || big || costly;
+      return { build, reason: i.mode === "off" ? "off" : i.mode === "on" ? "forced" : big ? "resolution" : costly ? "decode-cost" : "fast-enough", key: `proxy/${i.fingerprint}/v1-720p-g30-avc`, shape: { width: 1280, height: 720, fpsNum: i.fpsNum, fpsDen: i.fpsDen, gop: 30, segFrames, segments: Math.ceil(i.frames / segFrames), frames: i.frames, bitrate: 3_500_000 } };
     },
     resume: async (shape, manifest, files) => {
       let listed: number[] = [];
@@ -197,6 +199,37 @@ test("manager: HD media gets no proxy unless the user asks; 'Clear lighter copie
   assert.equal(m.status().items[0]!.state, "none");
   assert.equal(m.status().items[0]!.reason, "cleared");
   m.dispose();
+});
+
+test("manager (PH-01): a clip the rules skip gets a lighter copy once playback measured its decoder too slow on this device; Off and Clear win", async () => {
+  const store = new MemoryStore();
+  const phone = () => { const h = fakeHandle("orig", 180); h.info.video!.width = 1080; h.info.video!.height = 1920; return h; };
+  const m = manager(store);
+  assert.equal(await m.register("p", phone(), "fp-p", 1_000_000), false, "1080x1920: no copy by resolution or estimate");
+  assert.equal(m.status().items[0]!.reason, "fast-enough");
+  m.slowDecode("p");
+  await tick();
+  assert.equal(m.status().items[0]!.reason, "decode-cost");
+  assert.ok(["queued", "building", "waiting"].includes(m.status().items[0]!.state));
+  m.slowDecode("p"); // reported again: nothing changes, nothing is queued twice
+  await tick();
+  assert.ok(["queued", "building", "waiting"].includes(m.status().items[0]!.state));
+  // Switched off by the user: a slow decode does not override it. Cleared: not rebuilt in this session.
+  const off = manager(new MemoryStore());
+  off.configure({ q: "off" }, 2 ** 31);
+  await off.register("q", phone(), "fp-q", 1_000_000);
+  off.slowDecode("q");
+  await tick();
+  assert.equal(off.status().items[0]!.state, "none");
+  const c = manager(new MemoryStore());
+  await c.register("r", phone(), "fp-r", 1_000_000);
+  await c.clear();
+  c.slowDecode("r");
+  await tick();
+  assert.equal(c.status().items[0]!.state, "none", "cleared: no rebuild");
+  c.dispose();
+  m.dispose();
+  off.dispose();
 });
 
 test("manager (W3-1): a build that fails is not done: it says so, retries by itself a few times, then the card's Retry queues it again", async () => {

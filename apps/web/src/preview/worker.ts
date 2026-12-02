@@ -256,6 +256,11 @@ function startPlayer(c: PreviewConfig): void {
     strip: (id, index) => (proxies.handle(id) && !quality.full ? Promise.resolve(undefined) : strips.picture(id, index)),
     onSeek: (id, ms) => strips.noteSeek(id, ms),
     onPicture: (id, index) => proxies.focus(id, index),
+    // PH-01: a smaller picture is only cheaper when the pixels are copied (CPU path). A GPU frame handed over as is costs no more at full size, and
+    // resizing it first (createImageBitmap) is an extra copy, a readback on Android phones: the ladder's lower rungs made a phone clip slower.
+    scaledPicturesHelp: () => upload?.path === "cpu",
+    hasStrip: (id) => !(proxies.handle(id) && !quality.full) && strips.has(id),
+    onSlowDecode: (id) => proxies.slowDecode(id),
     renderer: {
       render: (layers, seq, background) => {
         g.present(layers, seq, background);
@@ -294,6 +299,7 @@ async function rpc(r: PreviewRpc): Promise<unknown> {
     case "parity": return parity(r.frame);
     case "poster": return poster();
     case "decode-pace": player?.setDecodePace(r.ms); return null;
+    case "upload-path": upload = { path: r.path, ms: upload?.ms ?? {}, source: "default" }; return null;
   }
 }
 

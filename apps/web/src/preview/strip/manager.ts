@@ -121,6 +121,12 @@ export class StripManager {
     if (e.state === "idle" || e.state === "skipped") void this.consider(e);
   }
 
+  /** Whether `id` has strip pictures to show (some of its strip is built and strips are on). */
+  has(id: string): boolean {
+    const e = this.entries.get(id);
+    return this.enabled && !!e?.reader && e.done > 0;
+  }
+
   /** The stand-in picture nearest to `index` of `id`, or undefined (no strip yet, or the segment is not built). */
   async picture(id: string, index: number): Promise<StripPic | undefined> {
     const e = this.entries.get(id);

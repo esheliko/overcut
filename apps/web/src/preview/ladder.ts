@@ -38,6 +38,11 @@ export interface LadderWindow {
   stalls: number;
   /** Layer draws in the window (stalls are a share of these). */
   layerDraws: number;
+  /**
+   * Of `dropped`, frames skipped so the sound could be prepared (`yieldedToAudio`). They say the thread was busy with the sound, not that the
+   * pictures were too heavy, so they do not count towards a step down (PH-01: on a phone they alone sent a light 1080p clip down the ladder).
+   */
+  yielded?: number;
 }
 
 export interface LadderOptions {
@@ -95,12 +100,26 @@ export class Ladder {
   /** Bad windows on the bottom rung currently needed before a blind try upwards. */
   get stuckAfter(): number { return this.stuckWait; }
 
-  /** Feed one window; returns what the ladder did. */
-  observe(w: LadderWindow): LadderMove {
+  /**
+   * Feed one window; returns what the ladder did. `canHelp` false = no rung below `full` makes this playback lighter (PH-01: no lighter copy, no
+   * strip, and a smaller picture costs MORE than the decoded one on this upload path): the ladder then stays on `full`, and goes straight back to
+   * it from a lower rung, because those rungs would only add work.
+   */
+  observe(w: LadderWindow, canHelp = true): LadderMove {
+    if (!canHelp) {
+      this.clean = 0;
+      this.stuck = 0;
+      this.sinceUp = Infinity;
+      if (this.r === TOP) return "stay";
+      this.r = TOP;
+      this.ups++;
+      this.settle = true;
+      return "up";
+    }
     const due = w.presented + w.dropped;
     if (due < this.opts.minFrames) return "stay";
     if (this.settle) { this.settle = false; return "stay"; }
-    const drop = w.dropped / due;
+    const drop = Math.max(0, w.dropped - (w.yielded ?? 0)) / due;
     const stall = w.layerDraws > 0 ? w.stalls / w.layerDraws : 0;
     const bad = drop > this.opts.dropDown || stall > this.opts.stallDown;
     const good = drop < this.opts.dropUp && stall < this.opts.stallUp;

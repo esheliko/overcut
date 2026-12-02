@@ -40,7 +40,15 @@ interface Entry {
   path?: string;
   /** Desktop: the folder that holds this proxy's segment files. */
   dir?: string;
+  /** Playback measured this device's decoder too slow for the original (PH-01, `slowDecode`): the plan treats its decode cost as over budget. */
+  slow?: boolean;
 }
+
+/**
+ * The decode cost the plan is given for an item whose playback was measured too slow (`slowDecode`): over the policy's budget (120 ms) by design, so
+ * an Auto item gets its lighter copy (reason `decode-cost`) whatever its resolution.
+ */
+export const MEASURED_SLOW_MS = 1_000;
 
 /** Pauses before the automatic retries of a failed build (ms). After the last one the item stays "failed" with a Retry button. */
 export const PROXY_RETRY_DELAYS = [3_000, 15_000, 60_000];
@@ -158,6 +166,18 @@ export class ProxyManager {
     this.post(true);
   }
 
+  /**
+   * PH-01: playing this item, the decoder could not keep up on this device (the player saw most pictures late with no lighter rung to go to). The
+   * resolution rule alone missed it (a phone's 1080p or 60 fps clip), so the plan is made again with the measured cost and an Auto item that had no
+   * copy gets one, built while the player is idle as usual. Off, cleared, already built or building: nothing changes.
+   */
+  slowDecode(id: string): void {
+    const e = this.entries.get(id);
+    if (!e || e.slow || e.mode !== "auto" || e.cleared || e.state !== "none") return;
+    e.slow = true;
+    void this.consider(e);
+  }
+
   /** The card's "Retry" (or any later wish to try again): a failed or stopped build is queued again now, resuming its finished segments. */
   retry(id: string): void {
     const e = this.entries.get(id);
@@ -253,7 +273,7 @@ export class ProxyManager {
       const plan = await planner.plan({
         width: v.width, height: v.height, fpsNum: v.fps?.num ?? 30, fpsDen: v.fps?.den ?? 1, frames,
         bitrate: seconds > 0 ? Math.round((e.size * 8) / seconds) : 0,
-        seekP95Ms: gop ? estimateSeekP95(gop, v.width, v.height, this.device.tier) : null,
+        seekP95Ms: e.slow ? Math.max(MEASURED_SLOW_MS, gop ? estimateSeekP95(gop, v.width, v.height, this.device.tier) : 0) : gop ? estimateSeekP95(gop, v.width, v.height, this.device.tier) : null,
         tier: this.device.tier, memoryGb: this.device.memoryGb, mode: e.mode, fingerprint: e.fp,
       });
       if (this.entries.get(e.id) !== e) return;
