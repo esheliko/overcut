@@ -41,7 +41,7 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | X-01 | Stylus / palm rejection | M2-049 | - | moved -> M5 (phones are where it matters; owner 2026-11-30) |
 | X-02 | Remote crash-report endpoint (ADR 0019) | XT-06b | - | moved -> M3+ (needs a server; owner 2026-11-30) |
 | F-01 | Field: Mac + iPhone 14 numbers, 5-person activation test | #88 | owner | open (field validation unless arranged) |
-| F-02 | Device run 1: Windows laptop + S24 after the proxy/playback wave | kickoff | owner | open |
+| F-02 | Device run 1: Windows laptop + S24 after the proxy/playback wave | kickoff | owner | done 2026-12-02 (numbers in M2.1-STATUS; ran without proxy, see E3-FIX) |
 | F-03 | Device run 2: Windows laptop + S24 at exit | kickoff | owner | open |
 | F-04 | S24 cached upload measurement is stale; re-measure on version change | M2-STATUS 4 | media | open |
 | A-00 | Baseline journey audit (lane 0) -> `journeys.md` | lead | audit | done (`journeys.md`, this PR) |
@@ -88,6 +88,7 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | FD-3 | After Hide, edits during an export silently do nothing (DESK-8 worse) | final desktop | export | done #307 |
 | FF-1 | H.264 video with an AC-3 track is refused whole instead of importing muted | final formats | media | done #307 |
 | FF-2..7 | P3s: garbage .mp4 message; reload in first 0.3 s of import loses it; late step pictures; ProRes fourcc in Details; refused cards sort first; exports one frame over | final formats | media | open (P3) |
+| E3-FIX | In-app E3 check plays the original, not the proxy E3 specifies (device run 1: laptop 2/1195 dropped, S24 26% dropped, both `source: original`) | owner device run 2026-12-02 | media | in progress (`m21-e3-proxy`) |
 | P-01 | Fresh worker containers lack `wasm-bindgen` 0.2.130 and a Playwright Chromium path for smoke | H-01 worker | process | filed #279 (process-request) |
 | R-01 | **P1** Reload while a big file is still being copied turns the clip into missing media (511 MB re-pick, no warning) | FMT-4 | keep | done #282 |
 | R-02 | **P1** A small MP3 counted as kept comes back "Media missing" after a reload | PHONE-2 | keep | done #282 |
