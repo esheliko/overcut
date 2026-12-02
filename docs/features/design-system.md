@@ -1,5 +1,7 @@
 # Design system (M2 UX pass)
 
+Owner-confirmed choices that no audit may reverse: [ux-decisions.md](ux-decisions.md).
+
 Source of truth: `apps/web/src/theme/tokens.css` (colours, type, radius, elevation, motion) and `theme/fonts.css` (self-hosted Inter). Components use tokens, never raw values.
 
 ## Rules
