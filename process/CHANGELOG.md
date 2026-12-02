@@ -2,6 +2,13 @@
 
 Every change to a rule, instruction, hook, CI or deploy mechanism gets an entry here (newest first) with an expected effect and a review-by date, so a change is judged by what happened, not by feel. Format and workflow: `.claude/skills/process/SKILL.md`. Checked by `tests/unit/process-changelog.test.ts`.
 
+## 2026-12-02 · owner · UI/UX polish playbook, decisions register, tablet shots
+What: new `/polish` skill (`.claude/skills/polish/SKILL.md`), `process/polish-brief.md`, the register `docs/features/ux-decisions.md`, the retro `docs/m2/ux-retro.md`; `scripts/shot.mjs` gets `--tablet` (1024x768 touch) and `--desktop` (1440x900); one pointer added to rule `orchestration`.
+Why: in M2 and M2.1 polish, five audit additions were later removed by the owner or customers; #272 was redone as #273 the next morning; tablet regressed in five rounds; finding IDs were reused across rounds; owner UX asks were left unanswered at the M2.1 exit.
+Expected effect: in the next two polish rounds or owner UX fixes, no register entry is reversed without an owner ask; no owner UX fix is redone within a day; no tablet regression reaches a re-audit; every finding keeps one ID from audit to status.
+Review by: 2026-12-23
+Status: pending
+
 ## 2026-11-30 · owner · Milestone lead playbook and worker brief (M2 retro)
 What: new `/lead` skill (`.claude/skills/lead/SKILL.md`), worker template `process/worker-brief.md`, retro `docs/m2/retro.md`; one pointer line in rule `orchestration`.
 Why: M2 claimed "done" three times, ~25 UX PRs came after the second claim, parallel merges turned `m2` red (#206), lanes shared files (#257), scope grew after #219.
