@@ -57,6 +57,41 @@ Before = #299 (3 runs) and a re-run on main 58c54b5 (3 runs, desktop); after = A
 | Edit apply time (store, while playing) | <= 16 ms (drag/op) | 2-23 ms | 2-17 ms (store side, unchanged by A-02) |
 | Time from an edit to hearing it | none set | ~0.1-0.2 s (the restart) | 0.15-0.35 s (next chunk boundary past the 150 ms swap lead) |
 
+## Phone clip playback (PH-01, 2026-12-02; `tests/smoke/phone-clip-play.spec.ts`)
+Owner, Galaxy S24, Chrome 158: "android phone preview play is super slow and janky for a normal phone-shot short video"; in-app E3 check the same day:
+414 presented / 148 dropped in 40 s (26 %), late p95 37 ms, ladder **"light (down 5, up 2)"**, source "original (no lighter copy)". M2 (2026-11-27)
+played 3 stacked 1080p30 layers at 26.6 fps on the same phone, so one phone clip should be smooth.
+
+**Root cause (M2.1 quality ladder, #287 / #292 / #306).** The ladder stepped down whenever half-second windows went bad, including when no lower
+rung could help: frames skipped so the sound could be mixed (`yieldedToAudio`), or a decoder slower than the clip with no lighter copy and no scrub
+strip. Its rungs `half` and `light` then resized **every decoded picture** (`createImageBitmap` with `resizeWidth`) before the compositor. For a
+GPU-backed `VideoFrame` handed to WebGL as it is (the S24's `frame` upload path) that is pure extra work, a GPU copy or readback per frame on
+Android, so the lower rungs made playback slower, the windows stayed bad, and the ladder sank to `light` and stayed (kept between plays).
+The container reproduces the S24's exact ladder signature ("light, down 5, up 2") with a decoder paced below a 60 fps clip's rate.
+
+**Bisect by measurement** (container, headless Chromium, Pixel 7 emulation, **4x CPU throttle**, software decode, upload path `frame`, lighter copies
+off as on the S24, 10 s plays, 2 runs each; `decode-pace` 12 ms = an S24-like budget of ~80 1080p pictures/s, from M2's 3 x 1080p30 at 26.6 fps). M2 =
+02b19f4 (the commit before #276) with the `decode-pace` hook ported; decode, feed and upload code are otherwise unchanged in M2.1 (`git diff`), and
+main-thread long tasks were 0-1 per play in every build, so the regression is the ladder's per-frame work, which the container measures as counts
+(the readback cost itself is device-only).
+
+| Clip, decoder pace | M2: dropped, late p95, stalls | M2.1 main before: dropped (for sound), late p95, rung, stalls | After (PH-01): dropped (for sound), late p95, rung, resized pictures |
+|---|---|---|---|
+| 1080x1920 (rot 90) 30 fps VFR GOP 30, 12 ms | 16-24, 49-51 ms, 0 | 20-22 (20-21), 46-50 ms, down 2-3 to `half` | 9 (16-18 not drawn for sound), 38-44 ms, `full` (0 downs), 0 |
+| same, 25 ms (decoder a little slow) | 7-9, 45-46 ms, 256-261 | 3-5, 32-41 ms, `light` (down 4-6), 52-107 | 4-12, 42-47 ms, `light` with strip pictures (the strip exists here), 0 |
+| 1920x1080 rot 90 = portrait, 60 fps VFR, 22 ms (decoder slower than the clip) | not run | 0-3, 16-29 ms, **`light` (down 5, up 2)**, 285-288 of ~294 | with a strip: same rungs, strip pictures, 0 resized; without (smoke fixture): `full`, 0 resized, copy queued (`decode-cost`) |
+
+**Fix**: (1) a smaller picture is made only where it is cheaper (`scaledPicturesHelp`: the CPU upload path, where pixels are copied anyway);
+(2) the ladder steps down only when a lower rung can make the playback lighter (a lighter copy's segments, a smaller picture on the CPU path, or
+scrub-strip pictures), and otherwise stays on (or returns to) `full`; (3) frames skipped for the sound no longer count as picture drops;
+(4) **proxy by measured decode cost**: 4 windows in a row with most pictures late and no lighter source report the clip (`onSlowDecode`), and an Auto
+item the resolution and estimate rules skipped gets its lighter copy (reason `decode-cost`), built while paused as usual.
+**Smoke (deterministic, counts only)**: the phone fixture (`phone-portrait60.mp4`, portrait by rotation, 60 fps VFR) with the decoder paced to 45 of
+60 pictures/s and the `frame` upload path: most draws late (the decoder really is too slow), 0 ladder downs, rung `full`, 0 resized pictures, 0 light
+pictures, 0 sound holes, copy queued for `decode-cost`. The old ladder fails it (3 downs). **Owner re-check on the S24**: same clip, play 10 s: the
+"Lighter preview" chip should not appear; `/diagnostics` E3 line should not show `light`. If the decoder itself is too slow for the clip (4K, 60 fps),
+the first play now queues a lighter copy; pause until the copy ring completes, then play again.
+
 ## Real-device results (from `/diagnostics`, 2026-11-23; files in `tests/perf/devices/`)
 | Metric | Budget (laptop / mid) | Windows laptop (UHD 630, Chrome 157; 12 cores, 32 GB: **not** the assumed i5 8 GB) | Galaxy S24 (Xclipse 940, Chrome 157) |
 |---|---|---|---|

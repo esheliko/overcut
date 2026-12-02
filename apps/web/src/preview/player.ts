@@ -79,6 +79,19 @@ export interface PlayerDeps {
   onPicture?(media: string, index: number): void;
   /** The ladder moved (for the indicator). */
   onRung?(rung: number, spec: RungSpec): void;
+  /**
+   * Whether handing the compositor a smaller picture saves work on this device (ladder rungs `half` / `light`). True on the CPU upload path (the
+   * pixels are copied, so fewer is cheaper). False when the decoded frame goes to the GPU as it is: resizing it first is an extra copy, on Android
+   * phones a GPU readback per frame, so it costs more than the full picture (PH-01). Default true.
+   */
+  scaledPicturesHelp?(): boolean;
+  /** Whether the scrub strip has pictures of `media` (rung `light` shows them for late pictures). Default: unknown, assumed yes. */
+  hasStrip?(media: string): boolean;
+  /**
+   * The decoder of `media` could not keep up with playback on this device (half-second windows where most pictures were late, and no lighter rung
+   * to go to): a lighter copy should be made, whatever its resolution (proxy by measured decode cost, PH-01).
+   */
+  onSlowDecode?(media: string): void;
 }
 
 export interface PlayerStats {
@@ -129,6 +142,8 @@ export interface PlayerStats {
   yieldedToAudio: number;
   /** Layer draws while playing (stalls are a share of these). */
   layerDraws: number;
+  /** Pictures resized before the compositor (ladder rungs `half` / `light`): extra work per frame, only worth it where `scaledPicturesHelp`. */
+  scaledPictures: number;
   /** Late layers shown with the scrub strip's small picture instead of holding the old one (ladder rung "light"). */
   lightPictures: number;
   /** Quality ladder: current rung (0 = full), its name, how often it stepped down / up. */
@@ -174,7 +189,7 @@ interface Feed {
 
 export class Player {
   readonly stats: PlayerStats = { presented: 0, dropped: 0, stalls: 0, maxLateMs: 0, late: [], scrubMs: [], times: [], audioTrimmed: 0, drift: [], marks: [], firstUpdateMs: [], standIns: 0, thumbStandIns: 0, stripStandIns: 0, standInOff: [], cacheHits: 0,
-    audioUnderruns: 0, audioSwaps: 0, audioCrossfades: 0, yieldedToAudio: 0, layerDraws: 0, lightPictures: 0, ladder: { rung: 0, name: "full", downs: 0, ups: 0, upAfter: 0 }, rungs: [] };
+    audioUnderruns: 0, audioSwaps: 0, audioCrossfades: 0, yieldedToAudio: 0, layerDraws: 0, scaledPictures: 0, lightPictures: 0, ladder: { rung: 0, name: "full", downs: 0, ups: 0, upAfter: 0 }, rungs: [] };
   private cache: FrameCache<DecodedFrame>;
   private warmToken = 0;
   private warmStreams = new Set<FrameStream>();
@@ -217,7 +232,12 @@ export class Player {
   private lastActive = 0;
   private readonly ladder: Ladder | undefined;
   /** Counters at the start of the current ladder window, and when it started (clock seconds). */
-  private win = { at: 0, presented: 0, dropped: 0, stalls: 0, layerDraws: 0 };
+  private win = { at: 0, presented: 0, dropped: 0, stalls: 0, layerDraws: 0, yielded: 0 };
+  /** Media whose pictures were drawn from a decode feed in the last draw (what the ladder could make lighter). */
+  private drawnMedia = new Set<string>();
+  /** Bad windows in a row (most pictures late) with nothing lighter to go to, per media, and media already reported as slow to decode. */
+  private slowWindows = new Map<string, number>();
+  private reportedSlow = new Set<string>();
   /** Bitmaps made for this draw (scaled pictures, light pictures): closed after the compositor took them. */
   private temp: ImageBitmap[] = [];
   /**
@@ -253,7 +273,10 @@ export class Player {
     const now = this.d.fallbackClock.now();
     if (now - this.win.at < 0.5) return;
     const s = this.stats;
-    const move = l.observe({ presented: s.presented - this.win.presented, dropped: s.dropped - this.win.dropped, stalls: s.stalls - this.win.stalls, layerDraws: s.layerDraws - this.win.layerDraws });
+    const w = { presented: s.presented - this.win.presented, dropped: s.dropped - this.win.dropped, stalls: s.stalls - this.win.stalls, layerDraws: s.layerDraws - this.win.layerDraws, yielded: s.yieldedToAudio - this.win.yielded };
+    const canHelp = this.lighterRungHelps();
+    this.noteSlowDecode(w);
+    const move = l.observe(w, canHelp);
     this.resetWindow(now);
     if (move === "stay") return;
     s.ladder = { rung: l.rung, name: l.spec.name, downs: l.downs, ups: l.ups, upAfter: l.upAfter };
@@ -263,7 +286,37 @@ export class Player {
 
   private resetWindow(now = this.d.fallbackClock.now()): void {
     const s = this.stats;
-    this.win = { at: now, presented: s.presented, dropped: s.dropped, stalls: s.stalls, layerDraws: s.layerDraws };
+    this.win = { at: now, presented: s.presented, dropped: s.dropped, stalls: s.stalls, layerDraws: s.layerDraws, yielded: s.yieldedToAudio };
+  }
+
+  /**
+   * PH-01: would any rung below `full` make the pictures on screen lighter? Only if a drawn clip has a lighter source than `full` plays (the lighter
+   * copy's finished segments), a smaller picture saves work on this upload path, or rung `light` has strip pictures to show. Otherwise the lower
+   * rungs only add a resize per frame, and the ladder stays on `full`. Nothing drawn yet: unknown, assumed yes.
+   */
+  private lighterRungHelps(): boolean {
+    if (this.drawnMedia.size === 0) return true;
+    if (this.d.scaledPicturesHelp?.() ?? true) return true;
+    for (const id of this.drawnMedia) {
+      if (this.d.playMedia && this.d.playMedia(id, RUNGS[1]!) !== this.d.playMedia(id, RUNGS[0]!)) return true;
+      if (this.d.hasStrip?.(id) ?? true) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Windows where most layer draws were late (the decoder did not keep up): after 4 in a row, each media drawn that has no lighter source to play
+   * from is reported once (`onSlowDecode`). Lighter pictures and strip pictures hide late pictures; only a lighter copy makes the decode itself cheaper.
+   */
+  private noteSlowDecode(w: { stalls: number; layerDraws: number; presented: number; dropped: number }): void {
+    if (!this.d.onSlowDecode || w.presented + w.dropped < 6 || w.layerDraws === 0) return;
+    const bad = w.stalls / w.layerDraws > 0.5;
+    for (const id of this.drawnMedia) {
+      const lighter = !!this.d.playMedia && this.d.playMedia(id, RUNGS[1]!) !== this.d.playMedia(id, RUNGS[0]!);
+      const n = bad && !lighter ? (this.slowWindows.get(id) ?? 0) + 1 : 0;
+      this.slowWindows.set(id, n);
+      if (n >= 4 && !this.reportedSlow.has(id)) { this.reportedSlow.add(id); this.d.onSlowDecode(id); }
+    }
   }
 
   /** A clip's source got lighter (its lighter copy is complete): the ladder goes back up at once instead of waiting out its hysteresis (W3-3). */
@@ -514,6 +567,7 @@ export class Player {
     const held: DecodedFrame[] = [];
     const reverse = this.rate < 0;
     const spec = this.rung;
+    this.drawnMedia.clear();
     try {
       for (const l of desc.layers) {
         // T2-04: a reversed clip under forward play (or a forward clip under reverse play) reads backwards: chunked decode + reverse cache.
@@ -531,6 +585,7 @@ export class Player {
           if (frame) held.push(frame);
         } else {
           const feed = this.feed(l.clip, media, idx);
+          this.drawnMedia.add(l.media);
           if (first) await this.prime(feed, idx);
           if (f % 15 === 0) this.d.onPicture?.(l.media, idx);
           const stalls = this.stats.stalls;
@@ -567,11 +622,12 @@ export class Player {
     const displayOf = (w: number, h: number) => (v && (v.width !== w || v.height !== h) ? { width: turned ? v.height : v.width, height: turned ? v.width : v.height } : undefined);
     // Ladder rungs below "proxy": hand the compositor a smaller picture (the upload and the draw of a 4K frame are what a slow device cannot keep up with).
     const gpuFrame = frame.kind === "gpu" ? frame.frame : undefined;
-    const small = spec && gpuFrame ? shrinkTo(spec, frame.width, frame.height, this.d.canvasLong?.() ?? 1920) : undefined;
+    const small = spec && gpuFrame && (this.d.scaledPicturesHelp?.() ?? true) ? shrinkTo(spec, frame.width, frame.height, this.d.canvasLong?.() ?? 1920) : undefined;
     if (small && gpuFrame) {
       try {
         const bmp = await createImageBitmap(gpuFrame, { resizeWidth: small.width, resizeHeight: small.height, resizeQuality: "low" });
         this.temp.push(bmp);
+        this.stats.scaledPictures++;
         return layerOf(l, { source: bmp, width: small.width, height: small.height, rotation, display: displayOf(small.width, small.height) }, this.d.size);
       } catch { /* this browser cannot scale a VideoFrame: draw it as decoded */ }
     }

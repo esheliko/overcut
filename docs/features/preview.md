@@ -64,6 +64,15 @@ playing; the sound is never on the ladder (product rule: never drop audio, drop 
   complete). Now `stuckAfter` bad windows in a row on `light` (4, own doubling up to 32) earn a **blind try** one rung up; a blind try that
   fails doubles only `stuckAfter`, so once windows are clean the normal climb is not slowed. Smoke: `proxies.spec.ts` paces decoding with the
   `decode-pace` hook (8 pictures/s for a 15 fps clip): sinks to `light`, tries up, then climbs back to `full` within 10 s at normal pace. The rung is kept between plays (the same device will need it again) and starts at `full` for a new preview.
+- **Only rungs that help** (PH-01, docs/PERFORMANCE.md "Phone clip playback"): a lower rung is taken only when it can make the playback lighter:
+  a drawn clip has a lighter source than `full` plays (the copy's finished segments), a smaller picture is cheaper on this upload path
+  (`scaledPicturesHelp` = the CPU path; a GPU frame handed over as is costs no more at full size, and resizing it first is a copy, a readback on
+  Android), or `light` has strip pictures (`hasStrip`). Otherwise the ladder stays on `full` and returns to it at once from a lower rung. Frames not
+  drawn so the sound could be mixed (`yielded` in the window) do not count as picture drops. On the S24 the old rule sank a plain 1080p phone clip
+  to `light` (down 5, up 2), and the per-frame resize there made it slower. Stat: `scaledPictures` (resized pictures; 0 on the `frame` path).
+  **Slow decoder**: 4 windows in a row with more than half the layer draws late and no lighter source report the clip (`onSlowDecode`): the proxy
+  manager plans it again with the measured cost, so it gets a lighter copy whatever its resolution (docs/features/proxies.md). Smoke:
+  `phone-clip-play.spec.ts`; unit: `ladder.test.ts` (PH-01 cases).
 - **Video gives way to audio**: when less than 0.25 s of sound is scheduled ahead, the next video frame is not drawn (counted in `dropped` and
   `yieldedToAudio`) so the audio loop gets the thread. The first chunk of sound of every play is mixed **before** the clock starts (it was mixed
   after, and a slow first decode cut the start: `audioUnderruns` = chunks scheduled after their start had passed, must stay 0).
