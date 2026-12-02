@@ -42,7 +42,7 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | X-02 | Remote crash-report endpoint (ADR 0019) | XT-06b | - | moved -> M3+ (needs a server; owner 2026-11-30) |
 | F-01 | Field: Mac + iPhone 14 numbers, 5-person activation test | #88 | owner | open (field validation unless arranged) |
 | F-02 | Device run 1: Windows laptop + S24 after the proxy/playback wave | kickoff | owner | done 2026-12-02 (numbers in M2.1-STATUS; ran without proxy, see E3-FIX) |
-| F-03 | Device run 2: Windows laptop + S24 at exit | kickoff | owner | open |
+| F-03 | Device run 2: Windows laptop + S24 at exit | kickoff | owner | done 2026-12-02 (S24 playback confirmed smooth after #311; E3 with proxy: optional field validation) |
 | F-04 | S24 cached upload measurement is stale; re-measure on version change | M2-STATUS 4 | media | open |
 | A-00 | Baseline journey audit (lane 0) -> `journeys.md` | lead | audit | done (`journeys.md`, this PR) |
 | A-01 | Lane-0 prep: split `en.json` per area | lead | prep | done #275 |
@@ -88,7 +88,7 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | FD-3 | After Hide, edits during an export silently do nothing (DESK-8 worse) | final desktop | export | done #307 |
 | FF-1 | H.264 video with an AC-3 track is refused whole instead of importing muted | final formats | media | done #307 |
 | FF-2..7 | P3s: garbage .mp4 message; reload in first 0.3 s of import loses it; late step pictures; ProRes fourcc in Details; refused cards sort first; exports one frame over | final formats | media | open (P3) |
-| PH-01 | **P0** Preview play slow and janky on Android for a normal phone clip. Cause: the quality ladder resized every frame on the GPU upload path and sank to `light` | owner 2026-12-02 | media | done #311 (owner re-check pending) |
+| PH-01 | **P0** Preview play slow and janky on Android for a normal phone clip. Cause: the quality ladder resized every frame on the GPU upload path and sank to `light` | owner 2026-12-02 | media | done #311 (owner confirmed smooth on the S24, 2026-12-02) |
 | E3-FIX | In-app E3 check plays the original, not the proxy E3 specifies (device run 1: laptop 2/1195 dropped, S24 26% dropped, both `source: original`) | owner device run 2026-12-02 | media | done #310 |
 | P-01 | Fresh worker containers lack `wasm-bindgen` 0.2.130 and a Playwright Chromium path for smoke | H-01 worker | process | filed #279 (process-request) |
 | R-01 | **P1** Reload while a big file is still being copied turns the clip into missing media (511 MB re-pick, no warning) | FMT-4 | keep | done #282 |
@@ -99,15 +99,13 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | R-06 | Unsupported-codec message blames the container and suggests damage; ProRes shown as a fourcc; animated GIF imports as a 5 s still silently | FMT-1/2/3 | media | done #288 |
 | R-07 | VFR: frame step repeats a picture every third step in the 30 fps part | FMT-5 | media | done #283 |
 | R-08 | Export failure details have no Copy button | FMT-6 | shell | done #294 |
-| U-01 | The first clip silently sets the project canvas (a 4K clip makes a 4K project) | DESK-9 | edit | proposed (P2) |
-| U-02 | Toasts and a tooltip cover the transport/lanes or clip at the window edge | DESK-13/14, PHONE-13 | ui | proposed (P3, with T2-06) |
-| U-03 | Export offers no 60 fps and no 1080p/4K choice beyond project size/720p/480p | DESK-5, FMT-9 | export | proposed (P3) |
-| U-04 | Music longer than the pictures: offer loop/fade/trim at import | PHONE-9 | - | proposed: lead recommends moving to M3 (sound) |
-| U-05 | Trim handle hit zone ~32 px on touch (< 44 px) | PHONE-10 | ui | proposed (P2) |
-| U-06 | Phone media sheet covers preview + timeline; no per-tile actions; a 511 MB file is copied in full into the 2 GB store | PHONE-11 | media | proposed (P2; the copy policy goes with T1-01 proxies) |
-| U-07 | Tablet portrait/landscape: media panel cut off while space under the timeline is empty; Projects link 85x36 | TAB-1/2/3, PHONE-14 | ui | proposed (P2) |
+| U-01 | The first clip silently sets the project canvas (a 4K clip makes a 4K project) | DESK-9 | edit | moved -> M3 backlog (owner did not decide before acceptance; lead 2026-12-02) |
+| U-02 | Toasts and a tooltip cover the transport/lanes or clip at the window edge | DESK-13/14, PHONE-13 | ui | moved -> M3 backlog (owner did not decide before acceptance; lead 2026-12-02) |
+| U-03 | Export offers no 60 fps and no 1080p/4K choice beyond project size/720p/480p | DESK-5, FMT-9 | export | moved -> M3 backlog (owner did not decide before acceptance; lead 2026-12-02) |
+| U-04 | Music longer than the pictures: offer loop/fade/trim at import | PHONE-9 | - | moved -> M3 backlog (owner did not decide before acceptance; lead 2026-12-02) |
+| U-05 | Trim handle hit zone ~32 px on touch (< 44 px) | PHONE-10 | ui | moved -> M3 backlog (owner did not decide before acceptance; lead 2026-12-02) |
+| U-06 | Phone media sheet covers preview + timeline; no per-tile actions; a 511 MB file is copied in full into the 2 GB store | PHONE-11 | media | moved -> M3 backlog (owner did not decide before acceptance; lead 2026-12-02) |
+| U-07 | Tablet portrait/landscape: media panel cut off while space under the timeline is empty; Projects link 85x36 | TAB-1/2/3, PHONE-14 | ui | moved -> M3 backlog (owner did not decide before acceptance; lead 2026-12-02) |
 
 ## Lead handoff
-- **State (2026-12-01):** all M2.1 lanes merged (#275-#307); final audit plus re-check: 0 P0, 0 P1 ([journeys-final.md](journeys-final.md)). Exit claim sent with [M2.1-STATUS.md](../M2.1-STATUS.md).
-- **Open:** E3 device numbers (owner, `/diagnostics` -> Heavy-media check); U-01..U-07 (owner); P2/P3 rows above for M3 planning.
-- **Running:** nothing.
+- **M2.1 accepted by the owner on 2026-12-02.** Nothing is running. Open P2/P3 rows and U-01..U-07 carry to M3 planning.
