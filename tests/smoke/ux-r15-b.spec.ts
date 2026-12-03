@@ -102,9 +102,10 @@ test("phone: the clip strip leads with Split and Delete, Back deselects instead 
   await expect(page.getByTestId("strip-edit")).toHaveAttribute("aria-pressed", "false");
   await page.getByRole("button", { name: "Close panel" }).click();
   await page.getByTestId("strip-back").click();
-  // Ratio in one tap.
+  // Ratio from the strip (UX r17 M2.1-UX-18: one shape row, staged like the dialog's other fields, then Apply).
   await page.getByTestId("strip-canvas").click();
-  await page.getByTestId("canvas-ratio-9x16").click();
+  await page.getByTestId("canvas-shape-9:16").click();
+  await page.getByTestId("canvas-apply").click();
   await expect(page.getByTestId("canvas-open")).toHaveAccessibleName(/9:16/);
 });
 

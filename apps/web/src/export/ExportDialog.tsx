@@ -11,7 +11,10 @@ import { sequenceView } from "../PreviewPanel";
 import { useProjectStore, useStore } from "../store/projectStore";
 import { gapSelection, pictureGaps } from "../timeline/gaps";
 import { buildScene } from "../timeline/scene";
-import { jobLabel, type Source } from "./model";
+import { jobLabel, warnGaps, type Source } from "./model";
+import { adoptedNotice } from "../canvas";
+import { ACTION_TOAST_MS } from "../projectConfirm";
+import { CANVAS_EVENT } from "../inspector/Inspector";
 import { setNotifyTexts } from "./notify";
 import type { QueueRow } from "./QueuePanel";
 import { useExport, type ExportState } from "./useExport";
@@ -22,6 +25,9 @@ type View = Awaited<ReturnType<typeof importView>>;
 let loadedView: View | null = null;
 const loadView = (): Promise<View> => importView().then((m) => (loadedView = m));
 const warmed = new Set<string>();
+/** Projects whose canvas toast was shown this session (M2.1-UX-15: once). */
+const canvasSaid = new Set<string>();
+
 
 /** Media the project uses whose file this device cannot read right now (missing, or the browser is waiting for permission), by id, and the app's one-click way to get them back ("Allow access" / "Locate files"). */
 export interface OfflineMedia { ids: ReadonlyMap<string, string>; reconnect(): void }
@@ -46,7 +52,8 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
   const [open, setOpen] = useState(false);
   const [, loaded] = useState(0);
   // What the dialog warns about (worked out only while it is open): black gaps in the picture, and clips whose file cannot be read (an encode would fail at the end).
-  const gaps = useMemo(() => (open ? pictureGaps(buildScene(project)) : []), [open, project]);
+  // UX r17 (M2.1-UX-17): a black tail under 0.25 s (sound a little longer than the picture) is not worth a warning.
+  const gaps = useMemo(() => { if (!open) return []; const scene = buildScene(project); return warnGaps(pictureGaps(scene), scene.endSec); }, [open, project]);
   const needFile = useMemo(() => {
     if (!open || !offline || offline.ids.size === 0) return 0;
     let n = 0;
@@ -131,6 +138,20 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
   // Editing stays open while exports run or wait (FD-3, docs/features/export.md "Editing while exporting"): each job exports the project snapshot taken when Export was pressed.
   // "Added to the export queue (2nd)": the dialog tucks away so the note and the progress chip are both in view.
   const [note, setNote] = useState<string | null>(null);
+  // UX r17 (M2.1-UX-15): the first picture sets the canvas; say so once, with a way to change it (the Canvas dialog). Not on later imports, not when
+  // the shape did not change, not for an opened project, and once per project per session (an undo and redo of the import does not say it again).
+  const [canvasNote, setCanvasNote] = useState<string | null>(null);
+  const before = useRef(project);
+  useEffect(() => {
+    const said = adoptedNotice(before.current, project);
+    before.current = project;
+    if (!said || !project || canvasSaid.has(project.id)) return;
+    canvasSaid.add(project.id);
+    const m = t("export.canvasSet", said);
+    announce(m);
+    setCanvasNote(m);
+  }, [project, t]);
+  useEffect(() => { if (!canvasNote) return; const h = window.setTimeout(() => setCanvasNote(null), ACTION_TOAST_MS); return () => window.clearTimeout(h); }, [canvasNote]);
   useEffect(() => { if (!note) return; const h = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(h); }, [note]);
   const queued = (place: number) => {
     if (place <= 1) return;
@@ -212,6 +233,12 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
         />
       )}
       {note && <div className="toast export-toast" role="status" data-testid="export-toast">{note}</div>}
+      {canvasNote && !note && (
+        <div className="toast export-toast" role="status" data-testid="canvas-toast">
+          {canvasNote}
+          <button className="toast-act" onClick={() => { setCanvasNote(null); window.dispatchEvent(new Event(CANVAS_EVENT)); }} data-testid="canvas-toast-change">{t("export.canvasSet.change")}</button>
+        </div>
+      )}
     </>
   );
 }

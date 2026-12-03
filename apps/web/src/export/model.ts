@@ -44,17 +44,28 @@ export function scaledSize(src: Pick<Source, "width" | "height">, short: number 
   return { width: even(src.width * k), height: even(src.height * k) };
 }
 
-/** The sizes the Advanced section offers: the project's own, then standard steps below it. */
-export function resolutionSteps(src: Pick<Source, "width" | "height">): { short: number | null; width: number; height: number }[] {
+/** Plain names of the standard sizes, by short side (UX r17 M2.1-UX-16): "4K", "1440p", "1080p"... */
+export const RESOLUTION_STEPS = [2160, 1440, 1080, 720, 480] as const;
+export const resolutionName = (short: number): string => (short === 2160 ? "4K" : `${short}p`);
+
+/**
+ * The sizes the Advanced section offers (UX r17 M2.1-UX-16): the standard steps up to the project's size, never above it (no upscaling), biggest first.
+ * The project's own size is always one of them and is marked (`project`); a project whose short side is not a standard step (e.g. 1350) is its own row
+ * named by that side. `short` null = the project's own size (what the remembered choice and the presets use).
+ */
+export function resolutionSteps(src: Pick<Source, "width" | "height">): { short: number | null; name: string; project: boolean; width: number; height: number }[] {
   const s = Math.min(src.width, src.height);
-  const out: { short: number | null; width: number; height: number }[] = [{ short: null, ...scaledSize(src, null) }];
-  for (const step of [2160, 1440, 1080, 720, 480]) if (step < s) out.push({ short: step, ...scaledSize(src, step) });
-  return out;
+  const own = { short: null, name: resolutionName(s), project: true, ...scaledSize(src, null) };
+  const below = RESOLUTION_STEPS.filter((step) => step < s).map((step) => ({ short: step, name: resolutionName(step), project: false, ...scaledSize(src, step) }));
+  return [own, ...below];
 }
 
-/** Frame rates the Advanced section offers: the project's own (null) and the usual ones below it. */
+/** Frame rates the Advanced section offers (UX r17 M2.1-UX-16): the usual five, plus the project's own when it is none of them (23.976, 29.97, 120...).
+ *  null = the project's own rate. A rate above the project's repeats frames (the engine samples the timeline at the output rate): offered, as people expect 60. */
+export const FPS_STEPS = [24, 25, 30, 50, 60] as const;
 export function fpsSteps(srcFps: number): (number | null)[] {
-  return [null, ...[60, 50, 30, 25, 24].filter((f) => f < srcFps - 0.01 && Math.abs(f - srcFps) > 0.01)];
+  const own = FPS_STEPS.find((f) => Math.abs(f - srcFps) < 0.01);
+  return own === undefined ? [null, ...FPS_STEPS] : FPS_STEPS.map((f) => (f === own ? null : f));
 }
 
 /**
@@ -306,7 +317,7 @@ function isChoice(c: unknown): c is Choice {
 
 /** A remembered custom choice still valid for this project (sizes at or below the project's, same frame-rate rule), else null. */
 export function usableCustom(c: Choice | undefined, src: Source): Choice | null {
-  if (!c || c.width > even(src.width) || c.height > even(src.height) || (c.fps !== null && c.fps >= src.fps)) return null;
+  if (!c || c.width > even(src.width) || c.height > even(src.height) || (c.fps !== null && !fpsSteps(src.fps).includes(c.fps))) return null;
   return c;
 }
 
@@ -521,3 +532,13 @@ export function jobLabel(settings: Pick<ExportSettings, "container" | "width" | 
     : settings.container === "webm" ? "WebM" : "MP4";
   return `${name} · ${what.replace("WEBP", "WebP")}${p}`;
 }
+
+// ---- UX r17 (M2.1-UX-17): no false alarms ----
+/** A black stretch at the very end shorter than this is not worth a warning (sound 0.1 s longer than the picture: nothing anyone sees). */
+export const TRAILING_GAP_MIN_S = 0.25;
+/** The gaps worth a warning: every gap inside the video, and a gap at the end only from `TRAILING_GAP_MIN_S` on. `endSec`: where the video ends. */
+export function warnGaps<G extends { start: number; end: number }>(gaps: readonly G[], endSec: number): G[] {
+  return gaps.filter((g) => g.end < endSec - 1e-6 || g.end - g.start >= TRAILING_GAP_MIN_S);
+}
+/** The time left is shown from this share of the job on: before it the first figures were several times too high (audit A-15: "4 minutes" for a 74 s job). */
+export const ETA_MIN_FRACTION = 0.05;
