@@ -53,9 +53,11 @@ test("first import: rail shows only working tools, the zoom fits the clip, undo 
   // Split with the playhead on the clip start: a visible hint, and nothing changed.
   await page.getByRole("button", { name: "Split at playhead" }).click();
   await expect(page.locator(".toast")).toContainText("Nothing to split here");
-  // The toast never lies over the timeline (K-03): it ends above the timeline's top edge.
-  const [toastBox, timelineBox] = await Promise.all([page.locator(".toast").boundingBox(), page.locator(".timeline").first().boundingBox()]);
-  expect(toastBox && timelineBox && toastBox.y + toastBox.height <= timelineBox.y + 1).toBe(true);
+  // The toast never lies over a lane or the picture (M2.1-UX-5): it sits on the timeline's toolbar and ruler rows, above the first lane.
+  await expect.poll(async () => {
+    const [tb, cv] = await Promise.all([page.locator(".toast").boundingBox(), page.getByTestId("timeline-canvas").boundingBox()]);
+    return !!(tb && cv && tb.y + tb.height <= cv.y + 30 + 1);
+  }, { timeout: 5_000 }).toBe(true);
   await expect(page.locator("#tl-summary")).toContainText("1 clip");
 
   // Undo names the import; using it announces what was undone (no toast since r15: the timeline change is the feedback).
