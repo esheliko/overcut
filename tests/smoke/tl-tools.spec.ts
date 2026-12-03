@@ -121,7 +121,7 @@ test("phone: the loop button and the time chip fade away while the on-canvas han
   await expect(tc).toBeVisible();
 });
 
-/** FP-4: on a selected clip, a drag that starts 15 px inside its left edge is the clip body (touch: scrolls, mouse: moves), never a trim; only
+/** FP-4: on a selected clip, a drag that starts 15 px inside its left edge (touch: 30 px, UX r17) is the clip body (touch: scrolls, mouse: moves), never a trim; only
  *  the drawn handle (about 12 px in) and the zone outside the edge trim. Touch through CDP on the phone, the mouse on the desktop. */
 test("a drag 15 px inside a selected clip's left edge does not trim it; a drag on the handle does", async ({ page }, info) => {
   const phone = info.project.name === "phone";
@@ -160,9 +160,11 @@ test("a drag 15 px inside a selected clip's left edge does not trim it; a drag o
   if (phone) await page.touchscreen.tap(x + 68, y); else await page.mouse.click(x + 68, y);
   await expect(page.locator("#tl-summary")).toContainText(/selected/i);
   const before = await clip();
-  await drag((await edge()) + 15, 40);
+  // UX r17 (B-7): on touch the selected clip's handle reaches 23 px inside (44 px, mostly inside), so the body there starts further in.
+  const inside = phone ? 30 : 15;
+  await drag((await edge()) + inside, 40);
   await page.waitForTimeout(150);
-  expect((await clip()).duration, "15 px inside is the body: no trim").toBe(before.duration);
+  expect((await clip()).duration, `${inside} px inside is the body: no trim`).toBe(before.duration);
   await drag((await edge()) + 4, 40);
   await expect.poll(async () => (await clip()).duration, { message: "the handle trims" }).toBeLessThan(before.duration);
   await cdp?.detach();
