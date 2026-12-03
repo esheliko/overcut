@@ -29,11 +29,11 @@ Only the lead edits this file. Each ID is `M2.1-UX-<n>` and never changes. P = s
 | M2.1-UX-23 | Hover and press gaps: bin card buttons, Details headers and tabs, the lighter-copy switch. Bin buttons are 35 px | A-13, r16 leftover | P3 | L2 (wave 2) | open |
 | M2.1-UX-24 | First run: nothing says how to "cut shorter" | C-4 | P2 | L2 (wave 2) | open |
 | M2.1-UX-25 | Small items: axe moderates (h1, banner in dialog), the bare green "saved" dot at 768, the playhead through the empty-state text, two New project buttons, no scroll hint for the cut-off third lane, the ruler and lane drag feeling different, the position cue off canvas, the mixed import landing rule | C-15, C-16, B-13, B-12, B-11, A-20, C-10 | P3 | L2 (wave 2) | open |
-| M2.1-UX-26 | #250 centred phone playhead: re-checked, fine headless (60 fps, stays centred) | issue #250, B passes | - | - | done #293 (issue to close) |
+| M2.1-UX-26 | #250 centred phone playhead: re-checked, fine headless (60 fps, stays centred) | issue #250, B passes | - | - | done #293 (issue closed 2026-12-04) |
 | M2.1-UX-27 | r16 leftovers that are already fixed: export shows a picture, the ripple trim preview follows, the Canvas dialog uses chips | A report | - | - | done (before r17) |
 | M2.1-UX-28 | Kept copies stored per item, not per content hash (duplicated projects) | r16 leftover | P2 | media | moved -> M3 backlog (not UX chrome, needs storage work; lead decision 2026-12-04) |
 | M2.1-UX-29 | Real touch feel, the long-press cue strength, and phone frame timing | B (headless limit) | - | - | moved -> field validation #88 |
 
 ## Lead handoff
-- Wave 1 (L1 shell/layout, L3 timeline/editing, L4 export/canvas): being dispatched. Wave 2 (L2 phone sheets, media and Details) starts after L1 merges, because both touch the phone layout.
+- Wave 1 dispatched 2026-12-04 00:10 IST: L1 session_01VHHsobKabuGBSrp2CygNQz (branch ux-r17-l1-shell), L3 session_01VHHsofEcoqjMYMSMjLLmnG (ux-r17-l3-timeline), L4 session_01VHHsoedfdGPebz11yLqGPs (ux-r17-l4-export). They merge one at a time on green verify. Wave 2 (L2 phone sheets, media and Details) starts after L1 merges, because both touch the phone layout.
 - Owner asks: none open. The owner put the lead in charge on 2026-12-03 23:50 IST. Lead decisions are marked, and the owner can overrule any of them.
