@@ -18,10 +18,10 @@ Only the lead edits this file. Each ID is `M2.1-UX-<n>` and never changes. P = s
 | M2.1-UX-12 | Marker list only lives under More: add it to the palette and give it a key. Its time format differs from the transport. Marker labels overlap the ruler numbers | A-11, A-12, r16 leftover | P2 | L3 | open |
 | M2.1-UX-13 | A gap is not selectable ("Show first gap" can't select it, Delete does nothing) | A-5, r16 leftover | P2 | L3 | open |
 | M2.1-UX-14 | Every sound lane shares one waveform ink. Two history entries are just named "Edit" | A-17, A-16, r16 leftover | P3 | L3 | open |
-| M2.1-UX-15 | The first clip silently sets the canvas (portrait first gives a 9:16 project). Say so once, with an action to change it | A-1, C-9, U-01 | P1 | L4 | open |
-| M2.1-UX-16 | Export has no 60 fps and no 1080p/1440p/4K labels, and Advanced uses native selects | A-7, A-6, U-03 | P2 | L4 | open |
-| M2.1-UX-17 | Export warns about a 0.1 s trailing gap. The default option reads "sound may not play". The ETA starts at 4 min. Tab escapes the dialog | C-3, C-13, A-15, A-19 | P2 | L4 | open |
-| M2.1-UX-18 | The Canvas dialog shows the ratio twice (tiles plus a Shape row) | A-14, C-11 | P2 | L4 | open |
+| M2.1-UX-15 | The first clip silently sets the canvas (portrait first gives a 9:16 project). Say so once, with an action to change it | A-1, C-9, U-01 | P1 | L4 | in PR #315 |
+| M2.1-UX-16 | Export has no 60 fps and no 1080p/1440p/4K labels, and Advanced uses native selects | A-7, A-6, U-03 | P2 | L4 | in PR #315 |
+| M2.1-UX-17 | Export warns about a 0.1 s trailing gap. The default option reads "sound may not play". The ETA starts at 4 min. Tab escapes the dialog | C-3, C-13, A-15, A-19 | P2 | L4 | in PR #315 |
+| M2.1-UX-18 | The Canvas dialog shows the ratio twice (tiles plus a Shape row) | A-14, C-11 | P2 | L4 | in PR #315 |
 | M2.1-UX-19 | Phone Edit, Speed and Crop sheets hide the clip lane, shrink the picture to 68x121, and push the fades below the fold | B-2, B-9, A-2 | P1 | L2 (wave 2) | open |
 | M2.1-UX-20 | Phone Media sheet covers the transport and timeline. Tiles have no preview or remove. A double tap adds silently | B-4, U-06 | P2 | L2 (wave 2) | open |
 | M2.1-UX-21 | Details sliders are 102 px wide on the phone, and the grab zone is 14 px of a 44 px row | B-8 | P2 | L2 (wave 2) | open |
