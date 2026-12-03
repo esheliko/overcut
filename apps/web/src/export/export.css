@@ -114,3 +114,5 @@
 .ex-chip.ex-tile { display: grid; justify-items: center; align-content: center; gap: 4px; min-block-size: 72px; padding: 6px 4px; border-radius: var(--radius-md); white-space: normal; text-align: center; font-size: var(--text-xs); line-height: 1.25; overflow-wrap: normal; word-break: normal; hyphens: none; }
 .ex-chip.ex-tile:disabled { opacity: 0.5; cursor: not-allowed; }
 .ex-chip.ex-tile .ratio-glyph { color: inherit; }
+/* The canvas toast's Change (UX r17): pressed look, like every control (button-chrome.spec). */
+.export-toast .toast-act:active { background: color-mix(in srgb, var(--accent) 26%, transparent); scale: 0.97; }
