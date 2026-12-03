@@ -68,24 +68,19 @@ export function CanvasDialog({ sequence, media = [], hasPicture, onApply, onClos
   // With a picture in the project "match" would have to look at that picture again: offer it only where it is what the project already does.
   const matchOk = !hasPicture || c.shape === "match";
   const matchRateOk = !hasPicture || c.fps === "match";
-  const shapes = useMemo(() => SHAPES.map((s) => s.id), []);
   const sizeText = `${size.width} × ${size.height}`;
   const num = (v: string): number => (v === "" ? 0 : Number(v.replace(/\D/g, "")) || 0);
   return (
     <Modal title={t("canvas.title")} titleId="canvas-title" testId="canvas-dialog" onClose={onClose}>
-      {/* The shape in one tap (UX r15 PHONE-10): a tile per ratio; tapping one applies it at once (Undo takes it back). The fields below are for the rest. */}
-      <div className="ratio-row" role="group" aria-label={t("canvas.shape")} data-testid="canvas-ratios">
-        {SHAPES.map((sh) => (
-          <button key={sh.id} type="button" className="ratio-tile" aria-pressed={c.shape === sh.id || (c.shape === "match" && sh.w * size.height === sh.h * size.width)} aria-label={t(`canvas.shape.${sh.id}`)} data-testid={`canvas-ratio-${sh.id.replace(":", "x")}`}
-            onClick={() => { const next = canvasDialogOps(sequence, { ...c, shape: sh.id }, bg); if (next.length > 0) onApply(next); else onClose(); }}>
-            <span className="ratio-glyph" aria-hidden="true" style={{ aspectRatio: `${sh.w} / ${sh.h}`, inlineSize: sh.w >= sh.h ? 28 : undefined, blockSize: sh.w < sh.h ? 28 : undefined }} />
-            <span>{sh.id}</span>
-          </button>
-        ))}
-      </div>
+      {/* UX r17 (M2.1-UX-18): the shape is ONE control, a row of tiles (the r15 ratio tiles), with Match first clip and Custom beside the ratios.
+          Choosing stages it like every other field here; Apply makes it one undo step. */}
       <div className="export-fields">
-        <Chips label={t("canvas.shape")} testid="canvas-shape" value={c.shape} onChange={(v) => edit({ shape: v })}
-          options={[{ value: "match", label: t("canvas.match"), disabled: !matchOk }, ...shapes.map((id) => ({ value: id, label: t(`canvas.shape.${id}`) })), { value: "custom", label: t("canvas.shape.custom") }]} />
+        <Chips tiles label={t("canvas.shape")} testid="canvas-shape" rowTestid="canvas-ratios" value={c.shape} onChange={(v) => edit({ shape: v })}
+          options={[
+            { value: "match", label: t("canvas.match"), disabled: !matchOk, glyph: <Icon name="link" size={22} /> },
+            ...SHAPES.map((sh) => ({ value: sh.id, label: t(`canvas.shape.${sh.id}`), glyph: <span className="ratio-glyph" aria-hidden="true" style={{ aspectRatio: `${sh.w} / ${sh.h}`, inlineSize: sh.w >= sh.h ? 28 : undefined, blockSize: sh.w < sh.h ? 28 : undefined }} /> })),
+            { value: "custom", label: t("canvas.shape.custom"), glyph: <Icon name="crop" size={22} /> },
+          ]} />
         {c.shape !== "custom" && c.shape !== "match" && (
           <Chips label={t("canvas.resolution")} testid="canvas-resolution" value={c.short} onChange={(v) => edit({ short: v })}
             options={QUALITIES.map((q) => ({ value: q, label: t(`canvas.res.${q}`) }))} />

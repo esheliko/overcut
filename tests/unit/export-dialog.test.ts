@@ -45,12 +45,15 @@ test("presets: Small file is 720p, 30 fps at most and a lower bitrate; 9:16 is t
   assert.equal(presetChoice("youtube", { ...HD, fps: 120 }).fps, 60);
 });
 
-test("advanced options list only sizes and rates at or below the project's", () => {
-  assert.deepEqual(resolutionSteps(HD).map((r) => r.short), [null, 720, 480]);
+// UX r17 (M2.1-UX-16) changed the rule: sizes stay at or below the project's (named 4K/1440p/1080p/720p/480p, the project's own marked);
+// frame rates are always the usual 24/25/30/50/60 (a rate above the project's repeats frames), the project's own marked.
+test("advanced options: sizes up to the project's by plain name, the usual five frame rates", () => {
+  assert.deepEqual(resolutionSteps(HD).map((r) => [r.short, r.name, r.project]), [[null, "1080p", true], [720, "720p", false], [480, "480p", false]]);
   assert.deepEqual(resolutionSteps(SMALL).map((r) => r.short), [null, 480]);
-  assert.deepEqual(fpsSteps(30), [null, 25, 24]);
-  assert.deepEqual(fpsSteps(29.97), [null, 25, 24]);
-  assert.deepEqual(fpsSteps(60), [null, 50, 30, 25, 24]);
+  assert.deepEqual(resolutionSteps({ width: 3840, height: 2160 }).map((r) => r.name), ["4K", "1440p", "1080p", "720p", "480p"]);
+  assert.deepEqual(fpsSteps(30), [24, 25, null, 50, 60]);
+  assert.deepEqual(fpsSteps(29.97), [null, 24, 25, 30, 50, 60]);
+  assert.deepEqual(fpsSteps(60), [24, 25, 30, 50, null]);
 });
 
 test("size estimate is bitrate x length (plus the W5-6 margin), scales with quality and length", () => {
@@ -135,7 +138,8 @@ test("the last choice is remembered, junk and private mode are survivable, a sta
   assert.doesNotThrow(() => saveRemembered({ preset: "youtube" }, { setItem: () => { throw new Error("full"); } }));
   assert.equal(usableCustom(custom, HD)?.width, 640);
   assert.equal(usableCustom({ ...custom, width: 3840 }, HD), null);
-  assert.equal(usableCustom({ ...custom, fps: 60 }, HD), null);
+  assert.equal(usableCustom({ ...custom, fps: 60 }, HD)?.fps, 60); // r17: 60 fps from a 30 fps project is offered (frames repeat)
+  assert.equal(usableCustom({ ...custom, fps: 48 }, HD), null);
 });
 
 test("the saved file gets a readable name", () => {
@@ -338,7 +342,7 @@ test("export presets at 720p: YouTube, X and Facebook each get their own true li
 test("export format copy: MP4 never says 'plays everywhere' next to a limited mark; WebM says what it is for", async () => {
   const en = enCatalog;
   assert.equal(en["export.format.mp4-h264"], "MP4 · works in most apps and phones"); // r16: plain words, no codec names
-  assert.equal(en["export.format.mp4-h264.opus"], "MP4 · the sound may not play in some apps"); // Opus in MP4: no "works in most apps" claim; the label names the sound, the note says what plays
+  assert.equal(en["export.format.mp4-h264.opus"], "MP4"); // Opus in MP4: no "works in most apps" claim; UX r17 (M2.1-UX-17): no sound warning before export either, the note after the export says what plays
   assert.match(en["export.warn.limited"]!, /^Plays in browsers, VLC and most phones\. Some older apps \(e\.g\. QuickTime\) may play it without sound\.$/);
   assert.equal(en["export.format.webm-vp9"], "WebM · for browsers and VLC");
   assert.ok(!/everywhere/i.test(en["export.format.mp4-h264"]));
