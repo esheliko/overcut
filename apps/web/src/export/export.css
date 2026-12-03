@@ -107,3 +107,12 @@
 .export-body:has(.ex-queue) .ex-stage .ex-frame { block-size: 120px; }
 .export-dialog[data-phase="running"] .export-body > .export-actions { position: sticky; inset-block-end: 0; z-index: 1; margin-block-end: calc(-1 * var(--space-2)); padding-block: var(--space-2); background: var(--surface); }
 @media (min-width: 600px) { .export-dialog[data-phase="running"] .export-body > .export-actions > button { white-space: nowrap; } }
+
+/* UX r17 (M2.1-UX-18): a chip row shown as tiles (the Canvas dialog's one shape control: Match first clip, the ratios, Custom). Same radio
+   behaviour as the pills; a glyph above a label that may wrap to two lines ("16:9" / "Landscape"). */
+.ex-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 6px; }
+.ex-chip.ex-tile { display: grid; justify-items: center; align-content: center; gap: 4px; min-block-size: 72px; padding: 6px 4px; border-radius: var(--radius-md); white-space: normal; text-align: center; font-size: var(--text-xs); line-height: 1.25; overflow-wrap: normal; word-break: normal; hyphens: none; }
+.ex-chip.ex-tile:disabled { opacity: 0.5; cursor: not-allowed; }
+.ex-chip.ex-tile .ratio-glyph { color: inherit; }
+/* The canvas toast's Change (UX r17): pressed look, like every control (button-chrome.spec). */
+.export-toast .toast-act:active { background: color-mix(in srgb, var(--accent) 26%, transparent); scale: 0.97; }

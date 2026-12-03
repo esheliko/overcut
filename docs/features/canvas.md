@@ -33,3 +33,7 @@
 
 ## Not covered / follow-ups
 Version snapshots and the multi-project list (PM-06, M1-034). Renaming the project (the name field is not a project edit yet: the file name comes from it, the name inside the file stays "Untitled project"). Drag-and-drop of a `.overcut` file onto the window. "Open with" from the OS. The desktop dialogs are compile-checked in CI, not exercised by smoke (no webview). Opening a read-only newer file in a read-only viewer.
+
+## UX r17 (M2.1-UX-15, UX-18)
+- **The first clip still sets the canvas, and says so once**: when the first picture changes the canvas shape, a toast "Canvas set to 9:16 from portrait.mp4" with **Change** (opens this dialog). Not for a first clip of the same shape (a 16:9 clip into the 16:9 default), not on later imports, not for an opened project, once per project per session (`adoptedNotice` in `canvas.ts`; shown by the export control, which already hosts the export toasts).
+- **The shape is one control**: a single row of tiles, Match first clip, the five ratios (glyph and name), Custom size. The separate one-tap ratio tiles of r15 are gone; choosing a tile stages it like the dialog's other fields and Apply makes it one undo step.

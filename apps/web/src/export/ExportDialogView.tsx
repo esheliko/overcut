@@ -2,7 +2,7 @@
 import { LivePicture } from "./LivePicture";
 import { rememberFocus } from "../a11y/restoreFocus";
 import { h264Percent, parseH264Failure, probeExportFormats, type DesktopCodecs, type ExportFormatOption, type ExportFormats, type H264FailureCode, type H264Progress } from "@app/engine-client";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { announce } from "../a11y/announcer";
 import { useI18n } from "../i18n";
 import { useBackClose } from "../layout/backStack";
@@ -13,10 +13,11 @@ import { getDesktop } from "../media/sources";
 import { OPENH264_HOST_URL, recordNetworkEvent } from "../privacy/networkLog";
 import { buildCrashReport } from "../errorScreen/crash";
 import { ReportActions } from "../errorScreen/ReportActions";
-import { QUALITIES, PRESET_IDS, mergePresets, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateBytes, formatBytes, formatGapSeconds, newEta, stepEta, formatClock, fpsSteps, loadRemembered, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionSteps, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type PresetId, type QualityId, type Source } from "./model";
+import { QUALITIES, PRESET_IDS, mergePresets, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateBytes, formatBytes, formatGapSeconds, newEta, stepEta, ETA_MIN_FRACTION, formatClock, fpsSteps, loadRemembered, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionSteps, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type PresetId, type Source } from "./model";
 import type { ExportState } from "./useExport";
 import { QueuePanel, type QueueRow } from "./QueuePanel";
 import { ImageSetup, KindTabs, type DialogKind } from "./ImageSetup";
+import { Chips } from "./Chips";
 
 const KIND_KEY = "overcut.export.kind";
 import "./export.css";
@@ -79,6 +80,23 @@ function PreviewFrame({ shot, width, height, badge, children }: { shot: string |
       {children}
     </div>
   );
+}
+
+/**
+ * UX r17 (M2.1-UX-17, audit A-19): Tab and Shift+Tab stay inside the dialog. A modal <dialog> lets focus leave to the page (one stop) before it wraps;
+ * here the last stop goes back to the first and the first (or the heading) to the last.
+ */
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+export function trapTab(e: KeyboardEvent<HTMLElement>): void {
+  if (e.key !== "Tab" || e.altKey || e.ctrlKey || e.metaKey) return;
+  const stops = [...e.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.tabIndex >= 0 && el.getClientRects().length > 0);
+  if (stops.length === 0) return;
+  const first = stops[0]!;
+  const last = stops[stops.length - 1]!;
+  const at = document.activeElement;
+  const inside = at instanceof Node && e.currentTarget.contains(at) && stops.includes(at as HTMLElement);
+  if (e.shiftKey && (at === first || !inside)) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && (at === last || !inside)) { e.preventDefault(); first.focus(); }
 }
 
 /** What stands between the person and a good file: black gaps in the picture (a warning), clips whose file is not readable (a blocker). */
@@ -146,7 +164,7 @@ export function Dialog({ src, gaps, offline, onShowGap, state, locale, onStart, 
   else body = <>{resume && <ResumeCard offer={resume} />}<KindTabs kind={kind} onKind={setKind} />{kind === "image" ? <ImageSetup src={src} playhead={playhead} locale={locale} blocked={offline.clips > 0} shot={shot} onStart={start} /> : <Setup src={src} shot={shot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onStart={start} />}</>;
 
   return (
-    <dialog ref={ref} className="export-dialog" aria-labelledby="export-title" data-testid="export-dialog" data-phase={state.phase} onCancel={(e) => { e.preventDefault(); dismiss(); }}>
+    <dialog ref={ref} className="export-dialog" aria-labelledby="export-title" data-testid="export-dialog" data-phase={state.phase} onCancel={(e) => { e.preventDefault(); dismiss(); }} onKeyDown={trapTab}>
       <header className="export-head">
         <h2 id="export-title" ref={head} tabIndex={-1}>{title}</h2>
         <button className="icon-btn" onClick={dismiss} aria-label={running ? t("export.minimize") : t("export.close")} data-testid="export-close"><Icon name={running ? "minus" : "close"} size={20} /></button>
@@ -290,37 +308,32 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onStart }: { src: 
 
       <details className="export-adv" open={preset === "custom" || undefined}>
         <summary>{t("export.advanced")}</summary>
-        <div className="export-fields">
-          <label>{t("export.field.resolution")}
-            <select value={choice.width + "x" + choice.height} onChange={(e) => { const [w, h] = e.target.value.split("x").map(Number); edit({ width: w!, height: h! }); }} data-testid="export-resolution">
-              {resolutionSteps(src).filter((r) => (formatsOf({ ...choice, width: r.width, height: r.height })?.options.length ?? 1) > 0 || r.width === choice.width).map((r) => (
-                <option key={r.width + "x" + r.height} value={r.width + "x" + r.height}>{r.short === null ? t("export.res.same", { size: shape({ ...choice, ...r }) }) : `${r.short}p (${r.width}×${r.height})`}</option>
-              ))}
-              {!resolutionSteps(src).some((r) => r.width === choice.width && r.height === choice.height) && <option value={choice.width + "x" + choice.height}>{shape(choice)}</option>}
-            </select>
-          </label>
-          <label>{t("export.field.fps")}
-            <select value={choice.fps ?? ""} onChange={(e) => edit({ fps: e.target.value === "" ? null : Number(e.target.value) })} data-testid="export-fps">
-              {fpsSteps(src.fps).map((f) => <option key={f ?? "same"} value={f ?? ""}>{f === null ? t("export.fps.same", { fps }) : t("export.fps.value", { fps: f })}</option>)}
-              {choice.fps !== null && !fpsSteps(src.fps).includes(choice.fps) && <option value={choice.fps}>{t("export.fps.value", { fps: choice.fps })}</option>}
-            </select>
-          </label>
-          <label>{t("export.field.format")}
-            <select value={format?.id ?? ""} onChange={(e) => edit({ format: e.target.value as Choice["format"] })} data-testid="export-format">
-              {fmts?.options.map((o) => <option key={o.id} value={o.id}>{fmtName(o)}</option>)}
-            </select>
-          </label>
-          <label>{t("export.field.quality")}
-            <select value={choice.quality} onChange={(e) => edit({ quality: e.target.value as QualityId })} data-testid="export-quality">
-              {QUALITIES.map((q) => <option key={q} value={q}>{t(`export.quality.${q}`)}</option>)}
-            </select>
-          </label>
+        {/* UX r17 (M2.1-UX-16): chip rows, never native selects (design system "Pickers"). Sizes by their plain names up to the project's own (marked),
+            frame rates 24 to 60 with the project's own marked; the exact pixels are in each size chip's tooltip and in the summary above. */}
+        <div className="export-fields ex-adv-chips">
+          <Chips label={t("export.field.resolution")} testid="export-resolution" value={`${choice.width}x${choice.height}`} onChange={(v) => { const [w, h] = v.split("x").map(Number); edit({ width: w!, height: h! }); }}
+            options={[
+              ...resolutionSteps(src).filter((r) => (formatsOf({ ...choice, width: r.width, height: r.height })?.options.length ?? 1) > 0 || (r.width === choice.width && r.height === choice.height))
+                .map((r) => ({ value: `${r.width}x${r.height}`, label: r.project ? t("export.res.same", { name: r.name }) : r.name, title: shape({ ...choice, ...r }) })),
+              ...(resolutionSteps(src).some((r) => r.width === choice.width && r.height === choice.height) ? [] : [{ value: `${choice.width}x${choice.height}`, label: shape(choice) }]),
+            ]} />
+          <Chips label={t("export.field.fps")} testid="export-fps" value={choice.fps === null ? "same" : String(choice.fps)} onChange={(v) => edit({ fps: v === "same" ? null : Number(v) })}
+            options={[
+              ...fpsSteps(src.fps).map((f) => (f === null
+                ? { value: "same", label: t("export.fps.same", { fps }), title: t("export.fps.value", { fps }) }
+                : { value: String(f), label: String(f), title: t("export.fps.value", { fps: f }) })),
+              ...(choice.fps !== null && !fpsSteps(src.fps).includes(choice.fps) ? [{ value: String(choice.fps), label: String(choice.fps), title: t("export.fps.value", { fps: choice.fps }) }] : []),
+            ]} />
+          <Chips label={t("export.field.format")} testid="export-format" value={format?.id ?? ""} onChange={(v) => edit({ format: v as Choice["format"] })}
+            options={(fmts?.options ?? []).map((o) => ({ value: o.id, label: fmtName(o) }))} />
+          <Chips label={t("export.field.quality")} testid="export-quality" value={choice.quality} onChange={(v) => edit({ quality: v })}
+            options={QUALITIES.map((q) => ({ value: q, label: t(`export.quality.${q}`) }))} />
         </div>
       </details>
 
       {format && choice.capBytes !== undefined && <p className="export-note" data-testid="export-cap-note">{t("export.cap.aims", { cap: formatBytes(choice.capBytes, locale) })}</p>}
       {format && presetWarnings(preset, choice, src, format, locale).map((w) => <p key={w.key} className="export-note" role="status" data-testid={w.key === "export.warn.cap" ? "export-cap-warning" : "export-duration-warning"}>{t(w.key, w.values)}</p>)}
-      {format && format.container === "mp4" && format.audioCodec === "opus" && <p className="export-note" data-testid="export-format-warning">{t("export.warn.limited")}</p>}
+      {/* UX r17 (M2.1-UX-17): the "may play without sound in older apps" caveat is said after the export (export-done-...), not before it. */}
       {format && formatNote(format, fmts?.options ?? []) && <p className="export-note" data-testid="export-format-note">{t(formatNote(format, fmts?.options ?? [])!)}</p>}
       <div className="export-footer">
         {offline.clips > 0 && <p className="ex-why" id="export-why" data-testid="export-why">{t("export.offline.why", { count: offline.clips })}</p>}
@@ -359,7 +372,8 @@ function Progress({ state, src, shot, onCancel, onTuck, onAnother }: { state: Ex
   // Time left: the rate over the last 10 s folded into a moving average, and the figure can only count down (model.ts `stepEta`).
   const eta = useRef(newEta());
   const secs = p && !finishing ? stepEta(eta.current, performance.now(), fraction) : null;
-  const left = secs === null ? t("export.eta.estimating") : secs >= 60 ? t("export.eta.minutes", { minutes: Math.round(secs / 60) }) : t("export.eta.seconds", { seconds: secs });
+  // UX r17 (M2.1-UX-17): no figure before 5% (the early figures were several times too high); the estimate still learns meanwhile.
+  const left = secs === null || fraction < ETA_MIN_FRACTION ? t("export.eta.estimating") : secs >= 60 ? t("export.eta.minutes", { minutes: Math.round(secs / 60) }) : t("export.eta.seconds", { seconds: secs });
   const away = useKeepAwake();
   return (
     <>
