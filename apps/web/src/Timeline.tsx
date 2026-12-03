@@ -483,7 +483,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
       case "fitToVideo": { // UX r17 (C-1): sound past the last picture ends with it; the selected sounds, or every sound when none is selected. One edit, one undo step.
         const sounds = picked.filter((i) => sc.trackKind[sc.clipTrack[i]!] === 1);
         const plan = fitToVideoPlan(sc, sounds.length ? sounds : null);
-        if (plan.ops.length === 0) { const m = say(`timeline.say.fit.${plan.why}`); speak(m); onNotice(t(m.key)); break; }
+        if (plan.ops.length === 0) { const m = say(plan.why === "noPicture" ? "timeline.say.fit.noPicture" : plan.why === "locked" ? "timeline.say.fit.locked" : "timeline.say.fit.fits"); speak(m); onNotice(t(m.key)); break; }
         setFitOffer(null);
         commit(plan.ops, say("timeline.say.fitted", { count: plan.clips.length }));
         break;
