@@ -1,0 +1,135 @@
+/** UX r17 lane L3: "Trim to the video", touch trim zones at cuts, the volume line vs the edge, keys with a selection, marker labels on the ruler, lane inks. */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { addTrackOp, newProject, newTrack, type Project } from "@app/engine-client";
+import { buildKeymap, findConflicts, PRESETS, resolveKey, type KeyLike } from "../../apps/web/src/commands/registry";
+import { fitToVideoPlan, newOverrun, pictureEndTicks } from "../../apps/web/src/timeline/fitMusic";
+import { handleAt, HANDLE_INSIDE_TOUCH } from "../../apps/web/src/timeline/hit";
+import { pointerDown, type Ctx } from "../../apps/web/src/timeline/interact";
+import { jumpTarget, rulerLabelUnderMarker } from "../../apps/web/src/timeline/markers";
+import { buildScene, TICKS_PER_SECOND as TICKS } from "../../apps/web/src/timeline/scene";
+import { mixHex, soundLaneOrdinal, waveInk } from "../../apps/web/src/timeline/soundLane";
+import { gut, LANE, RULER, timeToX, type View } from "../../apps/web/src/timeline/view";
+
+const sec = (s: number) => s * TICKS;
+const id = (s: string) => s.padStart(32, "0");
+const clip = (name: string, media: string, start: number, dur: number) => ({ id: id(name), media, start: sec(start), source_in: 0, duration: sec(dur) });
+
+/** V1: a 5 s picture; A1: a 30 s song from 0. */
+function songOverClip(): Project {
+  const p = structuredClone(newProject("x"));
+  p.media.push({ id: "mv", name: "clip5.mp4", uri: "u", duration: sec(5) } as never, { id: "mu", name: "song.mp3", uri: "u", duration: sec(30) } as never);
+  const [v, a] = p.sequences[0]!.tracks;
+  v!.clips.push(clip("v1", "mv", 0, 5));
+  a!.clips.push(clip("m1", "mu", 0, 30));
+  return p;
+}
+
+test("Trim to the video: one batched trim_out ends the song at the picture's end", () => {
+  const sc = buildScene(songOverClip());
+  assert.equal(pictureEndTicks(sc), sec(5));
+  const plan = fitToVideoPlan(sc);
+  assert.equal(plan.why, null);
+  assert.deepEqual(plan.ops, [{ op: "trim_out", clip: id("m1"), end: sec(5) }]); // one op: one undo step
+  // a song that already ends with the picture, or a project without picture, has nothing to fit
+  const p = songOverClip();
+  p.sequences[0]!.tracks[1]!.clips[0]!.duration = sec(5);
+  assert.equal(fitToVideoPlan(buildScene(p)).why, "fits");
+  const q = songOverClip();
+  q.sequences[0]!.tracks[0]!.clips.length = 0;
+  assert.equal(fitToVideoPlan(buildScene(q)).why, "noPicture");
+  const r = songOverClip();
+  r.sequences[0]!.tracks[1]!.locked = true;
+  assert.equal(fitToVideoPlan(buildScene(r)).why, "locked");
+});
+
+test("the offer: only clips that are new since the project opened, and only once", () => {
+  const seen = new Set<string>();
+  const p = songOverClip();
+  const song = p.sequences[0]!.tracks[1]!.clips.pop()!;
+  assert.deepEqual(newOverrun(buildScene(p), seen), []); // the project as it opened: remembered, no offer
+  p.sequences[0]!.tracks[1]!.clips.push(song);
+  const sc = buildScene(p);
+  assert.deepEqual(newOverrun(sc, seen).map((i) => sc.id[i]), [id("m1")]);
+  assert.deepEqual(newOverrun(sc, seen), []); // asked once
+});
+
+const view = (pps: number): View => ({ width: 1000, height: 400, pps, scrollX: 0, scrollY: 0, compact: false }) as View;
+
+test("touch: the selected clip's trim zone is 44 px, mostly inside, and keeps it at a cut (B-7, C-7)", () => {
+  const p = songOverClip();
+  p.sequences[0]!.tracks[0]!.clips.push(clip("v2", "mv", 5, 5)); // a cut at 5 s
+  const sc = buildScene(p), v = view(40);
+  const sel = new Uint8Array(sc.clipCount);
+  const v1 = sc.id.indexOf(id("v1"));
+  sel[v1] = 1;
+  const edge = timeToX(v, 5), y = RULER + sc.clipTrack[v1]! * LANE + LANE / 2;
+  assert.ok(HANDLE_INSIDE_TOUCH > 22, "mostly inside");
+  for (const dx of [-20, -10, 0, 10, 20]) assert.deepEqual(handleAt(sc, v, sel, edge + dx, y, true), { clip: v1, edge: "end" }, `grab at ${dx} px`);
+  assert.equal(handleAt(sc, v, sel, edge - 30, y, true), null); // the body further in moves the clip
+  // a mouse keeps its 16 px zone, halved outside at a cut
+  assert.equal(handleAt(sc, v, sel, edge + 12, y, false), null);
+});
+
+test("the volume line does not steal an edge trim (C-2)", () => {
+  const sc = buildScene(songOverClip()), v = view(30);
+  const m = sc.id.indexOf(id("m1"));
+  const sel = new Uint8Array(sc.clipCount); sel[m] = 1;
+  const laneY = RULER + sc.clipTrack[m]! * LANE;
+  const xEnd = gut(v) + sc.end[m]! * v.pps;
+  // y of the volume line at volume 1 (the clip's vertical middle): find it by scanning for the "vol" hit
+  const ctx = { scene: sc, view: v, selected: new Set([id("m1")]), selFlags: sel, anchor: m, tool: "select", multi: false } as unknown as Ctx;
+  let lineY = -1;
+  for (let y = laneY; y < laneY + LANE; y++) { const r = pointerDown(ctx, { x: xEnd - 60, y, kind: "mouse", shift: false, additive: false } as never); if (r.g.k === "audio") { lineY = y; break; } }
+  assert.ok(lineY > 0, "the line is there");
+  for (const kind of ["mouse", "touch"] as const) {
+    const r = pointerDown(ctx, { x: xEnd - 3, y: lineY, kind, shift: false, additive: false } as never);
+    assert.equal(r.g.k, "trim", kind);
+  }
+});
+
+test("Up/Down and Shift+Up/Down jump with or without a selection; Mod+Up/Down hop lanes; Alt+M opens the marker list; no conflicts", () => {
+  const k = (key: string, mods: Partial<KeyLike> = {}): KeyLike => ({ key, code: key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...mods });
+  const map = buildKeymap();
+  for (const sel of [false, true]) {
+    assert.equal(resolveKey(k("ArrowUp"), "canvas", map, sel)?.id, "view.prevCut");
+    assert.equal(resolveKey(k("ArrowDown"), "canvas", map, sel)?.id, "view.nextCut");
+    assert.equal(resolveKey(k("ArrowUp", { shiftKey: true }), "canvas", map, sel)?.id, "marker.prev");
+    assert.equal(resolveKey(k("ArrowDown", { shiftKey: true }), "canvas", map, sel)?.id, "marker.next");
+  }
+  assert.equal(resolveKey(k("ArrowDown", { ctrlKey: true }), "canvas", map, true)?.id, "select.down");
+  assert.equal(resolveKey({ key: "µ", code: "KeyM", ctrlKey: false, metaKey: false, shiftKey: false, altKey: true }, "global", map)?.id, "marker.list");
+  for (const preset of PRESETS) assert.deepEqual(findConflicts(buildKeymap({ preset: preset.id, overrides: {} })), []);
+});
+
+test("next cut includes the end of an overlay clip above the main track", () => {
+  const p = songOverClip();
+  const seq = p.sequences[0]!;
+  const ops = addTrackOp(seq.id, newTrack(id("v2t"), "video", "V2"), 2);
+  if (ops.op !== "add_track") throw new Error("op");
+  seq.tracks.push({ ...ops.track, clips: [clip("ov", "mv", 1, 6)] } as never); // 1-7 s, past the 5 s picture
+  const sc = buildScene(p);
+  assert.equal(jumpTarget(sc, sec(5), "nextCut"), sec(7));
+});
+
+test("a ruler time label under a marker's flag or name is left out (A-12)", () => {
+  const p = songOverClip();
+  p.sequences[0]!.markers = [{ id: id("mk"), time: sec(10), name: "Marker 2" }] as never;
+  const sc = buildScene(p), v = view(50);
+  const x = timeToX(v, 10), w = () => 52;
+  assert.equal(rulerLabelUnderMarker(sc, v, x + 4, x + 36, w), true); // the "0:10" label at the flag
+  assert.equal(rulerLabelUnderMarker(sc, v, x + 60, x + 92, w), true); // still under the name (18 + 52 px)
+  assert.equal(rulerLabelUnderMarker(sc, v, x + 80, x + 112, w), false);
+  assert.equal(rulerLabelUnderMarker(sc, v, x - 60, x - 28, w), false);
+});
+
+test("sound lanes take turns: the second sound lane's waveform ink differs, music keeps amber (A-17)", () => {
+  const pal = { audioWave: "#5fd1a8", musicStrip: "#f0b84a", fg: "#f4f4f6" };
+  assert.equal(waveInk(pal, 3, "#f0b84a", 0), "#5fd1a8");
+  assert.notEqual(waveInk(pal, 3, "#f0b84a", 1), "#5fd1a8");
+  assert.equal(waveInk(pal, 4, "#f0b84a", 1), "#f0b84a");
+  assert.equal(mixHex("#000000", "#ffffff", 0.5), "#808080");
+  assert.equal(mixHex("rgb(1,2,3)", "#ffffff", 0.5), "rgb(1,2,3)");
+  const sc = { trackCount: 4, trackKind: new Uint8Array([0, 1, 1, 1]), trackMusic: new Uint8Array([0, 0, 1, 0]) };
+  assert.deepEqual([1, 2, 3].map((t) => soundLaneOrdinal(sc, t)), [0, 1, 1]);
+});

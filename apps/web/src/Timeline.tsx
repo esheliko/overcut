@@ -17,6 +17,9 @@ import { clipboardState } from "./commands/availability";
 import { COMMAND_EVENT, EXPORT_EVENT, PALETTE_EVENT, PLAY_RANGE_EVENT } from "./commands/palette";
 import { selectionText } from "./inspector/detailsModel"; // the same words and number as the Details header
 import { closeSelectedGapOps, gapSelection } from "./timeline/gaps";
+import { fitToVideoPlan, newOverrun, pictureEndTicks } from "./timeline/fitMusic";
+import { ACTION_TOAST_MS } from "./projectConfirm";
+import "./timeline/r17.css";
 import { addMarkerPlan, nextMarkerName, clearRangePlan, frameTick, loopPlan, markerAtTick, moveMarkerPlan, rangePlan } from "./timeline/markers";
 import { MarkerList, MarkerMenu, type MarkerAction } from "./timeline/MarkerMenu";
 import { deleteMarkerOp, newProject, setMarkerPropsOp } from "@app/engine-client";
@@ -91,7 +94,7 @@ const LABELS: Record<string, string> = { "timeline.say.split": "timeline.label.s
   "timeline.say.nudged": "timeline.label.nudged", "timeline.say.trimmed": "timeline.label.trimmed", "timeline.say.duplicated": "timeline.label.duplicated",
   "timeline.say.cut": "timeline.label.cut", "timeline.say.unlinked": "timeline.label.unlinked", "timeline.say.detached": "timeline.label.detached", "timeline.say.attached": "timeline.label.attached", "timeline.say.linked": "timeline.label.linked", "timeline.say.pasted": "timeline.label.pasted", "timeline.say.timed": "timeline.label.timed",
   "timeline.say.laneMoved": "timeline.label.laneMoved", "timeline.say.volume": "timeline.label.volume", "timeline.say.fadeIn": "timeline.label.fade", "timeline.say.fadeOut": "timeline.label.fade",  "timeline.say.rippled": "timeline.label.rippled", "timeline.say.rolled": "timeline.label.rolled", "timeline.say.slipped": "timeline.label.slipped", "timeline.say.slid": "timeline.label.slid",
-  "timeline.say.rippleDeleted": "timeline.label.rippleDeleted", "timeline.say.gapClosed": "timeline.label.gapClosed",
+  "timeline.say.rippleDeleted": "timeline.label.rippleDeleted", "timeline.say.gapClosed": "timeline.label.gapClosed", "timeline.say.fitted": "timeline.label.fitted",
   "timeline.say.replaced": "timeline.label.replaced", "timeline.say.inserted": "timeline.label.inserted", "timeline.say.overwritten": "timeline.label.overwritten", "timeline.say.extended": "timeline.label.extended",
   "timeline.say.track.added": "timeline.label.track.added", "timeline.say.track.removed": "timeline.label.track.removed", "timeline.say.track.moved": "timeline.label.track.edited", "timeline.say.track.renamed": "timeline.label.track.edited",
   ...Object.fromEntries(TRACK_SAY_KEYS.map((k) => [k, "timeline.label.track.edited"])) };
@@ -184,6 +187,24 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
     speak(say("timeline.say.gapSelected", { seconds: Math.round((g.end - g.start) * 10) / 10, time: timecode(Math.round(g.start * FPS)) }));
   }), [speak]);
   const closeMarkerList = useCallback(() => setMarkerList(null), []);
+  // UX r17 (C-1, lead decision): music added past the last picture offers ONE toast action, "Trim to the video". Nothing changes on its own. The clips the
+  // project opened with are only remembered (no offer); an offer goes after ACTION_TOAST_MS, after the action, or once the clips no longer run on.
+  const [fitOffer, setFitOffer] = useState<readonly string[] | null>(null);
+  const seenClips = useRef<{ project: string; ids: Set<string> } | null>(null);
+  useEffect(() => {
+    if (!project) return;
+    const s = seenClips.current;
+    if (!s || s.project !== project.id) { const ids = new Set<string>(); newOverrun(scene, ids); seenClips.current = { project: project.id, ids }; setFitOffer(null); return; }
+    const over = newOverrun(scene, s.ids);
+    if (over.length > 0) setFitOffer(over.map((i) => scene.id[i]!));
+  }, [project, scene]);
+  useEffect(() => { if (!fitOffer) return; const id = setTimeout(() => setFitOffer(null), ACTION_TOAST_MS); return () => clearTimeout(id); }, [fitOffer]);
+  // Fixed like the app's toast (so no panel's stacking covers it), just above the timeline: its top is measured when the toast shows (the user sizes the timeline).
+  const placeFitToast = useCallback((el: HTMLDivElement | null) => {
+    const top = el?.closest(".timeline")?.getBoundingClientRect().top;
+    if (el && top) el.style.setProperty("--tl-fit-bottom", `${Math.round(window.innerHeight - top + 8)}px`);
+  }, []);
+  const fitNow = fitOffer ? fitToVideoPlan(scene, indicesOf(scene, new Set(fitOffer))) : null;
   const [clipMenu, setClipMenu] = useState<DOMRect | null>(null);
   const closeClipMenu = useCallback(() => setClipMenu(null), []);
   /** "Replace with…" (T2-03): the clip being replaced and where its media picker opens (where the clip menu was, else over the timeline). */
@@ -306,6 +327,9 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
         if (gap) { // a selected gap (T2-06): Delete closes it on the main track, linked sound following
           const ops = closeSelectedGapOps(sc, mainTrack(sc), gap);
           gapSelection.set(null);
+          // UX r17 (A-5, C-1): the black at the very end is sound running past the picture; closing it is "Trim to the video".
+          const tail = ops.length === 0 && gap.end >= sc.endSec - 1e-6 ? fitToVideoPlan(sc, null) : null;
+          if (tail && tail.ops.length > 0) { commit(tail.ops, say("timeline.say.fitted", { count: tail.clips.length })); break; }
           if (ops.length === 0) { const m = say("timeline.say.noGap"); speak(m); onNotice(t(m.key)); break; }
           commit(ops, say("timeline.say.gapClosed", { count: 1 }), undefined, gap.start);
           break;
@@ -451,6 +475,19 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
       }
       case "focus": case "jump": window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: cmd })); break; // the canvas owns focus and the playhead's view
       case "markerEdit": window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: cmd })); break; // the canvas knows where the marker's flag is
+      case "markerList": { // UX r17 (A-11): the palette and Alt+M open the list under the More button
+        if (sc.markers.length === 0) { const m = say("timeline.why.markers"); speak(m); onNotice(t(m.key)); break; }
+        setMarkerList(document.querySelector('[data-testid="tl-more"]')?.getBoundingClientRect() ?? new DOMRect(8, 80, 0, 0));
+        break;
+      }
+      case "fitToVideo": { // UX r17 (C-1): sound past the last picture ends with it; the selected sounds, or every sound when none is selected. One edit, one undo step.
+        const sounds = picked.filter((i) => sc.trackKind[sc.clipTrack[i]!] === 1);
+        const plan = fitToVideoPlan(sc, sounds.length ? sounds : null);
+        if (plan.ops.length === 0) { const m = say(`timeline.say.fit.${plan.why}`); speak(m); onNotice(t(m.key)); break; }
+        setFitOffer(null);
+        commit(plan.ops, say("timeline.say.fitted", { count: plan.clips.length }));
+        break;
+      }
       case "marker": {
         const plan = addMarkerPlan(sc, tick, newClipId(), nextMarkerName(sc, t("marker.unnamed")));
         if (plan.ops.length === 0) { speak(plan.say); onNotice(t(plan.say.key, plan.say.values)); break; }
@@ -696,11 +733,12 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
       {clipMenu && <ToolbarMenu name={t("timeline.clipMenu")} anchor={clipMenu} onClose={closeClipMenu} testid="tl-clip-menu"
         items={clipMenuItems({ clips: clipCount, anyLinked, allLocked: oneIdx.length > 0 && editable(scene, oneIdx).length === 0, still: speedTarget(project, selected)?.still ?? false, sound: muteSounds.length > 0, muted: muteSounds.length > 0 && muteSounds.every((c) => (c.audio?.volume ?? 1) === 0),
           detach: detachOps(scene, project, editable(scene, oneIdx), () => "x").why, attach: attachOps(scene, editable(scene, oneIdx), "x").why,
-          group: groupOps(scene, oneIdx, "x").why, grouped: ungroupOps(scene, oneIdx).length > 0 }).map((it) => {
+          group: groupOps(scene, oneIdx, "x").why, grouped: ungroupOps(scene, oneIdx).length > 0,
+          fit: (() => { const snd = oneIdx.filter((i) => scene.trackKind[scene.clipTrack[i]!] === 1 && !scene.link[i]); return snd.length ? fitToVideoPlan(scene, snd).why : undefined; })() }).map((it) => {
           const speed = it.id.startsWith("speed:") ? Number(it.id.slice(6)) : null;
-          const label = speed !== null ? formatSpeed(speed) : it.id === "split" ? t("timeline.split") : it.id === "duplicate" ? t("timeline.duplicate") : it.id === "delete" ? t("timeline.delete") : it.id === "rippleDelete" ? t("timeline.rippleDelete") : it.id === "mute" ? t(muteSounds.length > 0 && muteSounds.every((c) => (c.audio?.volume ?? 1) === 0) ? "audio.unmute" : "audio.mute") : it.id === "detachAudio" ? t("timeline.detachAudio") : it.id === "attachAudio" ? t("timeline.attachAudio") : it.id === "replace" ? t("timeline.replaceWith") : it.id === "extend" ? t("timeline.extendEdit") : it.id === "group" ? t("clip.menu.group") : it.id === "ungroup" ? t("clip.menu.ungroup") : t("timeline.unlink");
+          const label = speed !== null ? formatSpeed(speed) : it.id === "split" ? t("timeline.split") : it.id === "duplicate" ? t("timeline.duplicate") : it.id === "delete" ? t("timeline.delete") : it.id === "rippleDelete" ? t("timeline.rippleDelete") : it.id === "mute" ? t(muteSounds.length > 0 && muteSounds.every((c) => (c.audio?.volume ?? 1) === 0) ? "audio.unmute" : "audio.mute") : it.id === "detachAudio" ? t("timeline.detachAudio") : it.id === "attachAudio" ? t("timeline.attachAudio") : it.id === "replace" ? t("timeline.replaceWith") : it.id === "extend" ? t("timeline.extendEdit") : it.id === "group" ? t("clip.menu.group") : it.id === "ungroup" ? t("clip.menu.ungroup") : it.id === "fitToVideo" ? t("timeline.fit.action") : t("timeline.unlink");
           const hint = it.id === "split" ? KEYS.split : it.id === "duplicate" ? KEYS.dup : it.id === "delete" ? KEYS.del : it.id === "rippleDelete" ? KEYS.rippleDel : speed === 2 ? keyHint("clip.speed2x") : speed === 0.5 ? keyHint("clip.speedHalf") : speed === 1 ? keyHint("clip.speedNormal") : it.id === "detachAudio" ? keyHint("clip.detachAudio") : it.id === "extend" ? keyHint("edit.extend") : it.id === "group" ? keyHint("clip.group") : it.id === "ungroup" ? keyHint("clip.ungroup") : "";
-          const cmd: Command | null = it.id === "split" ? { c: "split" } : it.id === "duplicate" ? { c: "duplicate" } : it.id === "delete" ? { c: "delete" } : it.id === "rippleDelete" ? { c: "rippleDelete" } : it.id === "unlink" ? { c: "unlink" } : it.id === "detachAudio" ? { c: "detachAudio" } : it.id === "attachAudio" ? { c: "attachAudio" } : it.id === "replace" ? { c: "replace" } : it.id === "extend" ? { c: "extend" } : it.id === "group" ? { c: "group" } : it.id === "ungroup" ? { c: "ungroup" } : null;
+          const cmd: Command | null = it.id === "split" ? { c: "split" } : it.id === "duplicate" ? { c: "duplicate" } : it.id === "delete" ? { c: "delete" } : it.id === "rippleDelete" ? { c: "rippleDelete" } : it.id === "unlink" ? { c: "unlink" } : it.id === "detachAudio" ? { c: "detachAudio" } : it.id === "attachAudio" ? { c: "attachAudio" } : it.id === "replace" ? { c: "replace" } : it.id === "extend" ? { c: "extend" } : it.id === "group" ? { c: "group" } : it.id === "ungroup" ? { c: "ungroup" } : it.id === "fitToVideo" ? { c: "fitToVideo" } : null;
           return { id: it.id, section: it.id === "split" ? t("timeline.more.clip") : speed === SPEED_PRESETS[0] ? t("timeline.speed.section") : undefined, label, hint, disabled: it.disabled, reason: it.why ? t(`timeline.why.${it.why}`) : undefined,
             testid: `tl-clip-${it.id.replace(":", "-")}`, onSelect: () => (cmd ? run(cmd) : it.id === "mute" ? toggleMute() : setSpeed(speed!)) };
         })} />}
@@ -720,6 +758,12 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
       {markerList && scene.markers.length > 0 && <MarkerList markers={scene.markers} fps={fps} anchor={markerList} onAct={markerAction} onClose={closeMarkerList}
         onJump={(m) => { const f = Math.round(m.sec * fps); onFrame(f); speak(say("timeline.say.markerJumped", { name: m.name || t("marker.unnamed"), time: timecode(f, fps) })); if (coarsePointer()) closeMarkerList(); /* W5-5: on touch the list closes after a Jump (it covers the timeline); mouse and keyboard keep it to jump on */ }} />}
       {menu && <TrackMenu scene={scene} target={menu.target} anchor={menu.anchor} onAct={trackAction} onClose={closeMenu} />}
+      {fitNow && fitNow.ops.length > 0 && (
+        <div className="toast tl-fit-toast" role="status" data-testid="tl-fit-toast" ref={placeFitToast}>
+          {t("timeline.fit.offer", { seconds: Math.round(scene.endSec - pictureEndTicks(scene) / TICKS_PER_SECOND) })}
+          <button type="button" className="toast-act" data-testid="tl-fit-action" onClick={() => { setFitOffer(null); commit(fitNow.ops, say("timeline.say.fitted", { count: fitNow.clips.length })); }}>{t("timeline.fit.action")}</button>
+        </div>
+      )}
       <div className="tl-stage">
         {scene.clipCount === 0 && <p className="tl-empty" data-testid="tl-empty">{t(coarsePointer() ? "timeline.empty.touch" : "timeline.empty")}</p>}
         <TimelineCanvas scene={scene} fps={fps} playhead={playhead} endFrame={endFrame} playing={playing} onFrame={onFrame} summary={summary}

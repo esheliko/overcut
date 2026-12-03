@@ -78,6 +78,10 @@ export function seamAt(scene: Scene, v: View, selected: Uint8Array, x: number, y
  *  than a third of the clip. The rest of the 44 / 16 px target lies outside the edge (FP-4: half of 44 px inside swallowed the body, so a drag
  *  starting 15 px in trimmed instead of moving). */
 export const HANDLE_INSIDE = 12;
+/** Touch (UX r17 B-7, C-7): the selected clip's trim zone is 44 px, mostly INSIDE the clip (23 in, 21 out), also at a cut, where the unselected
+ *  neighbour's body gives way. A thumb on the edge lands on the clip, and a grab 20 px either side of it still trims. Only selected clips have
+ *  handles on touch, so the body of a clip that is not selected never trims; a drag further in moves or pans as before. */
+export const HANDLE_INSIDE_TOUCH = 23;
 
 /** Trim handle under (x, y) among the clips flagged in `selected`, or null. The zone straddles the edge: at most `HANDLE_INSIDE` px (and a
  *  third of the clip) inside, the rest outside, so it is always `zone` px wide and a narrow clip keeps a body to grab. Where the edge touches
@@ -93,10 +97,12 @@ export function handleAt(scene: Scene, v: View, selected: Uint8Array, x: number,
   for (let i = firstEndingAfter(scene, lo, hi, t - reach); i < hi && scene.start[i]! - reach <= t; i++) {
     if (!any && !selected[i]) continue;
     const w = (scene.end[i]! - scene.start[i]!) * v.pps;
-    const inside = Math.min(HANDLE_INSIDE, zone / 2, w / 3), far = zone - inside;
+    const inside = touch ? Math.min(HANDLE_INSIDE_TOUCH, w / 3) : Math.min(HANDLE_INSIDE, zone / 2, w / 3), far = zone - inside;
     const cutBefore = i > lo && scene.tStart[i - 1]! + scene.tDur[i - 1]! === scene.tStart[i]!;
     const cutAfter = i + 1 < hi && scene.tStart[i]! + scene.tDur[i]! === scene.tStart[i + 1]!;
-    const outS = cutBefore ? Math.min(far, zone / 2) : far, outE = cutAfter ? Math.min(far, zone / 2) : far;
+    // Mouse: at a cut the outside part stops at half the zone. Touch: the selected clip keeps all of it (the neighbour is not a handle on touch).
+    const capS = cutBefore && !touch, capE = cutAfter && !touch;
+    const outS = capS ? Math.min(far, zone / 2) : far, outE = capE ? Math.min(far, zone / 2) : far;
     const x0 = gut(v) + scene.start[i]! * v.pps - v.scrollX, x1 = x0 + w;
     const ds = Math.abs(x - x0), de = Math.abs(x - x1);
     // On a shared edge (a cut) the pointer's side picks: right of it = the right clip's start, left of it = the left clip's end.

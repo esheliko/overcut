@@ -36,6 +36,8 @@ export type Command =
   | { c: "step"; frames?: number; seconds?: number; to?: "start" | "end" }
   /** Markers (M2-046): add one at the playhead, open the menu of the one at the playhead. */
   | { c: "marker" } | { c: "markerEdit" }
+  /** Open the marker list (UX r17); end sound that runs past the last picture at the picture's end (UX r17 "Trim to the video"). */
+  | { c: "markerList" } | { c: "fitToVideo" }
   /** Jump the playhead to the previous or next edit point (a clip start or end on any track) or marker (UX r16). */
   | { c: "jump"; to: "prevCut" | "nextCut" | "prevMarker" | "nextMarker" }
   /** The in/out range (M2-046): set in / out at the playhead, clear it, loop it, play it. */
@@ -128,8 +130,9 @@ export const COMMANDS: readonly CommandDef[] = [
   D("select.pick", "canvas", ["Enter"], { c: "pick" }),
   D("select.left", "canvas", ["ArrowLeft", "Shift+ArrowLeft"], { c: "go", dir: "left" }, { when: "selection" }),
   D("select.right", "canvas", ["ArrowRight", "Shift+ArrowRight"], { c: "go", dir: "right" }, { when: "selection" }),
-  D("select.up", "canvas", ["ArrowUp", "Shift+ArrowUp"], { c: "go", dir: "up" }, { when: "selection" }),
-  D("select.down", "canvas", ["ArrowDown", "Shift+ArrowDown"], { c: "go", dir: "down" }, { when: "selection" }),
+  // UX r17 (A-10): plain Up / Down are edit points and Shift+Up / Down markers, with or without a selection; moving the selection to the lane above / below is Mod+Up / Down.
+  D("select.up", "canvas", ["Mod+ArrowUp"], { c: "go", dir: "up" }, { when: "selection" }),
+  D("select.down", "canvas", ["Mod+ArrowDown"], { c: "go", dir: "down" }, { when: "selection" }),
   D("clip.nudgeBack", "canvas", ["Comma"], { c: "nudge", frames: -1 }, { when: "selection" }),
   D("clip.nudgeForward", "canvas", ["Period"], { c: "nudge", frames: 1 }, { when: "selection" }),
   D("clip.nudgeBack10", "canvas", ["Shift+Comma"], { c: "nudge", frames: -10 }, { when: "selection" }),
@@ -169,6 +172,8 @@ export const COMMANDS: readonly CommandDef[] = [
 
   D("marker.add", "global", ["M"], { c: "marker" }),
   D("marker.edit", "global", [], { c: "markerEdit" }),
+  D("marker.list", "global", ["Alt+M"], { c: "markerList" }), // UX r17 (A-11): Alt+M is free in every preset (M adds, Shift+M mutes)
+  D("clip.fitToVideo", "global", [], { c: "fitToVideo" }),
   D("range.in", "global", ["I"], { c: "range", what: "in" }),
   D("range.out", "global", ["O"], { c: "range", what: "out" }),
   D("range.play", "global", ["Alt+P"], { c: "range", what: "play" }),
@@ -193,11 +198,12 @@ export const COMMANDS: readonly CommandDef[] = [
   D("view.zoomSelection", "canvas", ["Shift+Z"], { c: "zoom", how: "selection" }),
   D("view.pageRight", "canvas", ["PageDown"], { c: "scroll", how: "pageRight" }),
   D("view.pageLeft", "canvas", ["PageUp"], { c: "scroll", how: "pageLeft" }),
-  /** Up / Down with nothing selected jump between edit points (Premiere, Resolve); Shift+Up / Down between markers. Scrolling the tracks is the wheel or the scroll bar (UX r16). */
-  D("view.prevCut", "canvas", ["ArrowUp"], { c: "jump", to: "prevCut" }, { when: "noSelection" }),
-  D("view.nextCut", "canvas", ["ArrowDown"], { c: "jump", to: "nextCut" }, { when: "noSelection" }),
-  D("marker.prev", "canvas", ["Shift+ArrowUp"], { c: "jump", to: "prevMarker" }, { when: "noSelection" }),
-  D("marker.next", "canvas", ["Shift+ArrowDown"], { c: "jump", to: "nextMarker" }, { when: "noSelection" }),
+  /** Up / Down jump between edit points (Premiere, Resolve); Shift+Up / Down between markers, also while clips are selected (UX r17 A-10: they were dead right after every edit).
+   *  Scrolling the tracks is the wheel or the scroll bar (UX r16). */
+  D("view.prevCut", "canvas", ["ArrowUp"], { c: "jump", to: "prevCut" }),
+  D("view.nextCut", "canvas", ["ArrowDown"], { c: "jump", to: "nextCut" }),
+  D("marker.prev", "canvas", ["Shift+ArrowUp"], { c: "jump", to: "prevMarker" }),
+  D("marker.next", "canvas", ["Shift+ArrowDown"], { c: "jump", to: "nextMarker" }),
   D("view.tracksDown", "canvas", [], { c: "scroll", how: "down" }, { when: "noSelection" }),
   D("view.tracksUp", "canvas", [], { c: "scroll", how: "up" }, { when: "noSelection" }),
 
