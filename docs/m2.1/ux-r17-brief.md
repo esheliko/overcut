@@ -33,5 +33,12 @@
 - New feedback chrome ships at its smallest and is shown to the owner first.
 - What headless can't prove goes on issue #88.
 
-## Lanes
-(filled in after triage)
+## Lanes (ledger: [ux-r17-ledger.md](ux-r17-ledger.md))
+| Lane | Wave | Items | Exclusive files |
+|---|---|---|---|
+| L1 shell and layout stability | 1 | UX-1..7 | `apps/web/src/styles.css`, `App.tsx`, `layout/*` except `layout/sheet.ts` and `layout/ToolStrip.tsx`, the preview transport and quality controls, toast and tooltip components, `i18n/en/app.json` |
+| L3 timeline and editing | 1 | UX-8..14 | `apps/web/src/timeline/*`, `markers/*` and the palette command list, `i18n/en/timeline.json` (plus any `app-timeline` Rust op it needs) |
+| L4 export and canvas | 1 | UX-15..18 | `apps/web/src/export/*`, `ProjectDialogs.tsx`, `i18n/en/export.json`, the canvas-from-first-clip toast call site |
+| L2 phone sheets, media and Details | 2 (after L1) | UX-19..25 | `layout/sheet.ts`, `layout/ToolStrip.tsx`, `inspector/*`, `media/*`, `interaction-states.css` |
+
+Lead decisions (2026-12-04, open to the owner): music longer than the pictures gets one toast action, "Trim to the video", plus the same command in the clip menu, and nothing happens automatically. The first clip still sets the canvas, but now with one toast that says so and a "Change" action. Export offers only the sizes up to the project size, under plain labels (4K, 1440p, 1080p, 720p, 480p), and 24/25/30/50/60 fps.
