@@ -347,7 +347,10 @@ fn valid_track_height(h: u32) -> bool {
 fn check_track_props(t: &Track) -> Result<(), OpError> {
     let ok = valid_track_name(&t.name)
         && t.height.is_none_or(valid_track_height)
-        && t.colour.as_deref().is_none_or(app_model::is_track_colour);
+        && t.colour.as_deref().is_none_or(app_model::is_track_colour)
+        && t.subtitle_style
+            .as_deref()
+            .is_none_or(|s| t.kind == TrackKind::Text && s.validate().is_ok());
     ok.then_some(()).ok_or(OpError::BadTrack)
 }
 
@@ -815,6 +818,37 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
             let slot = t.clips[loc.clip].text.as_mut().ok_or(OpError::BadText)?;
             let old = std::mem::replace(slot, text);
             Ok(Inverse(vec![Op::SetClipText { clip, text: old }]))
+        }
+        Op::SetSubtitleStyle { track, style } => {
+            let (si, ti) = find_track(p, track).ok_or(OpError::UnknownTrack(track))?;
+            unlocked(&p.sequences[si].tracks[ti])?;
+            style.validate().map_err(|_| OpError::BadText)?;
+            let t = track_mut(p, si, ti);
+            let slot = t.subtitle_style.as_mut().ok_or(OpError::BadText)?;
+            let mut style = style;
+            style.text.clear();
+            let old = std::mem::replace(slot, style.clone());
+            let mut undo = vec![Op::SetSubtitleStyle {
+                track,
+                style: old.clone(),
+            }];
+            for c in &mut t.clips {
+                let Some(content) = c.text.as_mut() else {
+                    continue;
+                };
+                let mut next = style.clone();
+                next.text.clone_from(&content.text);
+                let prev = std::mem::replace(content, next);
+                let mut restyled = old.clone();
+                restyled.text.clone_from(&prev.text);
+                if restyled != prev {
+                    undo.push(Op::SetClipText {
+                        clip: c.id,
+                        text: prev,
+                    });
+                }
+            }
+            Ok(Inverse(undo))
         }
         Op::SetKeyframe { clip, prop, key } => {
             let (loc, mut x) = key_target(p, clip, key.t)?;

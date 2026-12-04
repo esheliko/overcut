@@ -407,13 +407,37 @@ fn a_v8_file_opens_unchanged_and_the_v9_one_keeps_its_text_track() {
     let json = open_json(&old.write().unwrap()).unwrap();
     assert!(!json.contains("\"text\":"));
     let new = ProjectFile::read(&container(&fixture(9), &[])).unwrap();
-    assert!(!new.migrated());
+    assert_eq!(new.found_version(), 9);
     let track = new.project().sequences[0].tracks.last().unwrap();
     assert_eq!(track.kind, TrackKind::Text);
     let text = track.clips[0].text.as_deref().unwrap();
     assert_eq!(text.text, "Hello שלום\nمرحبا 你好");
     assert_eq!((text.font, text.align), (TextFont::Serif, TextAlign::Right));
     assert_eq!(text.stroke.unwrap().width, 0.08);
+    let back = ProjectFile::read(&new.write().unwrap()).unwrap();
+    assert_eq!(back.project(), new.project());
+}
+
+#[test]
+fn a_v9_file_opens_unchanged_and_the_v10_one_keeps_its_subtitle_track() {
+    let old = ProjectFile::read(&container(&fixture(9), &[])).unwrap();
+    assert_eq!(old.found_version(), 9);
+    assert!(old.migrated());
+    assert!(old.project().sequences[0]
+        .tracks
+        .iter()
+        .all(|t| t.subtitle_style.is_none()));
+    let json = open_json(&old.write().unwrap()).unwrap();
+    assert!(!json.contains("subtitle_style"));
+    let new = ProjectFile::read(&container(&fixture(SCHEMA_VERSION), &[])).unwrap();
+    assert!(!new.migrated());
+    let track = new.project().sequences[0].tracks.last().unwrap();
+    let style = track.subtitle_style.as_deref().unwrap();
+    assert_eq!(style.size, 0.055);
+    assert_eq!(
+        track.clips[0].text.as_deref().unwrap().text,
+        "שלום, עולם\nمرحبا"
+    );
     let back = ProjectFile::read(&new.write().unwrap()).unwrap();
     assert_eq!(back.project(), new.project());
 }

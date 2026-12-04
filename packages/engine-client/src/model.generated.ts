@@ -285,6 +285,10 @@ export interface Track {
   name: string;
   /** While any track of a kind is soloed, only the soloed tracks of that kind are drawn / heard. Schema 2; absent = false. */
   solo?: boolean;
+  /** Marks a text track as a subtitle track (M3 T1-05, schema 10, `docs/features/subtitles.md`) and holds its one track-wide style
+(`text` is unused and kept empty). Every cue clip on the track carries this style with its own words; `Op::SetSubtitleStyle`
+changes them all at once. Only on `TrackKind::Text`; absent on every other track. */
+  subtitle_style?: TextContent | null;
 }
 
 export type TrackId = string;

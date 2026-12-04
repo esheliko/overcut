@@ -63,7 +63,7 @@ import { PhoneSplitter } from "./layout/PhoneSplitter";
 import { MANY_TRACKS } from "./layout/split";
 import { SheetHandle } from "./layout/SheetHandle";
 import { ToolStrip } from "./layout/ToolStrip";
-import { DETAILS_EVENT, takeDetailsRequest, type DetailsRequest } from "./layout/toolStrip";
+import { DETAILS_EVENT, requestDetails, takeDetailsRequest, type DetailsRequest } from "./layout/toolStrip";
 import { useCollapsed } from "./layout/useCollapsed";
 import type { Detent } from "./layout/sheet";
 import { TrimHint } from "./layout/TrimHint";
@@ -72,6 +72,8 @@ import { useLanesCut } from "./layout/useLanesCut";
 import { useMediaBin, type BinItem } from "./media/useMediaBin";
 import { TextTool } from "./text/TextTool";
 import { TextSection } from "./text/TextSection";
+import { splitSubtitles } from "./subtitles/subtitleModel";
+import { importSubtitleFiles } from "./subtitles/importSubtitles";
 
 type EngineState = { status: "loading" } | { status: "ready"; info: EngineInfo; backend: EngineBackend; engine: Engine } | { status: "error"; message: string };
 
@@ -446,7 +448,24 @@ function Editor({ store }: { store: ProjectStore }) {
   });
   const mediaRef = useRef(media);
   mediaRef.current = media;
-  const importFiles = media.importSources;
+  // `.srt` / `.vtt` files become a subtitle track (M3 T1-05); everything else goes to the media bin.
+  const importSources = media.importSources;
+  const importFiles = useCallback(async (sources: Source[], opts?: Parameters<typeof importSources>[1]): Promise<void> => {
+    const { subs, rest } = splitSubtitles(sources);
+    if (subs.length > 0 && core) {
+      await importSubtitleFiles(core, store, subs.map((x) => x.file), {
+        trackName: (n) => t("subtitles.track", { n: String(n) }),
+        label: (name) => t("subtitles.importLabel", { name }),
+        imported: (count, name) => t("subtitles.imported", { count, name }),
+        adjusted: (count) => t("subtitles.adjusted", { count }),
+        failed: (name, why) => t("subtitles.err.read", { name, why }),
+        // Phone: the refusals list (kept until read); wider screens have no such list, so a toast says it.
+        refused: (m) => { if (roomyRef.current) setToast(m); else setRefusals((all) => (all.includes(m) ? all : [...all, m])); },
+        done: (m, first) => { announce(m); setToast(m); if (first) { store.setSelection(new Set([first])); requestDetails({ tab: "text" }); } },
+      });
+    }
+    if (rest.length > 0) await importSources(rest, opts);
+  }, [core, store, t, importSources, setToast]);
   // Phone: the Media sheet covers the timeline, so it closes when an import landed on the timeline (the person sees the result); an import that only reached the bin keeps the sheet and says so (toast).
   const readyCount = media.items.filter((i) => i.status === "ready").length;
   /** "Add media at playhead" / "Add as overlay on a new track": the selected clip's media, else the newest card in the bin (T-01). */

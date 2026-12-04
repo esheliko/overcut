@@ -218,6 +218,7 @@ mod tests {
                 solo: false,
                 height: None,
                 colour: None,
+                subtitle_style: None,
                 clips: (0..per_track as i64)
                     .map(|i| Clip {
                         id: ClipId::new(&mut ids),

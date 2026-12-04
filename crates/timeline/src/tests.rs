@@ -58,6 +58,7 @@ fn base() -> (Project, SeqIds) {
             solo: false,
             height: None,
             colour: None,
+            subtitle_style: None,
             clips: vec![],
         },
     );
@@ -728,6 +729,7 @@ fn resolve(s: &Step, p: &Project, ids: &mut SeqIds) -> Option<Op> {
                     solo: false,
                     height: None,
                     colour: None,
+                    subtitle_style: None,
                     clips,
                 },
             }
@@ -1361,6 +1363,7 @@ fn patch_contract_matches_the_checked_in_file() {
                     solo: false,
                     height: None,
                     colour: None,
+                    subtitle_style: None,
                     clips: vec![],
                 },
                 index: 0,
@@ -3054,6 +3057,7 @@ fn new_track(ids: &mut SeqIds, kind: TrackKind, name: &str) -> Track {
         solo: false,
         height: None,
         colour: None,
+        subtitle_style: None,
         clips: vec![],
     }
 }
@@ -6294,6 +6298,7 @@ fn insert_moves_later_pictures_with_their_sound_and_leaves_unlinked_music() {
 }
 
 mod speed;
+mod subtitles;
 mod text;
 
 /// M2-048 rest (keyframe graph copy / paste): keys copied from clip A are pasted onto clip B as one `Batch` of `SetKeyframe`s. It is one undo

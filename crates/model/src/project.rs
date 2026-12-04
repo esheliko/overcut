@@ -12,7 +12,7 @@ use std::collections::HashSet;
 use std::fmt;
 
 /// Version of the document schema. Bump (and add a migration + fixture, M1-005) on any incompatible change.
-pub const SCHEMA_VERSION: u32 = 9;
+pub const SCHEMA_VERSION: u32 = 10;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Project {
@@ -244,6 +244,11 @@ pub struct Track {
     /// Label colour as `#rrggbb`; `None` = the theme's default for the kind. Schema 2.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colour: Option<String>,
+    /// Marks a text track as a subtitle track (M3 T1-05, schema 10, `docs/features/subtitles.md`) and holds its one track-wide style
+    /// (`text` is unused and kept empty). Every cue clip on the track carries this style with its own words; `Op::SetSubtitleStyle`
+    /// changes them all at once. Only on `TrackKind::Text`; absent on every other track.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle_style: Option<Box<TextContent>>,
     /// Sorted by `start`, never overlapping (see [`Project::validate`]).
     pub clips: Vec<Clip>,
 }
@@ -432,6 +437,7 @@ impl Project {
             solo: false,
             height: None,
             colour: None,
+            subtitle_style: None,
             clips: Vec::new(),
         };
         let id = ProjectId::new(src);
@@ -506,6 +512,14 @@ impl Project {
                         track: t.id,
                         why: "colour must be #rrggbb",
                     });
+                }
+                if let Some(style) = &t.subtitle_style {
+                    if t.kind != TrackKind::Text || style.validate().is_err() {
+                        return Err(ModelError::BadTrack {
+                            track: t.id,
+                            why: "a subtitle style belongs on a text track and must be in range",
+                        });
+                    }
                 }
                 let mut prev_end = Time::ZERO;
                 for c in &t.clips {

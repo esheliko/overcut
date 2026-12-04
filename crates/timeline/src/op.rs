@@ -81,6 +81,13 @@ pub enum Op {
         clip: ClipId,
         text: Box<TextContent>,
     },
+    /// Set the one style of a subtitle track (M3 T1-05, `docs/features/subtitles.md`): the track's `subtitle_style` and the style of every cue
+    /// on it (each cue keeps its words). `BadText` on a track that is not a subtitle track or a style out of range. A drag sends many under
+    /// one `History` key. Inverse: the old style, then the old content of every cue whose style differed from the old track style.
+    SetSubtitleStyle {
+        track: TrackId,
+        style: Box<TextContent>,
+    },
     /// Add a keyframe to one animatable property of a clip's transform, or replace the key at the same clip-relative time (M2-004,
     /// `docs/features/keyframes.md`). Key times are `>= 0`; values are range-checked like `SetClipTransform` (`BadTransform`).
     /// Inverse: `SetKeyframe` of the key it replaced, else `DeleteKeyframe`.

@@ -21,6 +21,7 @@ import { CANVAS_EVENT } from "../inspector/Inspector";
 import { setNotifyTexts } from "./notify";
 import type { QueueRow } from "./QueuePanel";
 import { useExport, type ExportState } from "./useExport";
+import { makeSidecar, projectCues } from "../subtitles/subtitleModel";
 
 const importView = () => import("./ExportDialogView");
 type View = Awaited<ReturnType<typeof importView>>;
@@ -41,6 +42,7 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
   const project = useProjectStore((s) => s.project);
   const playhead = useProjectStore((s) => s.playhead);
   const view = sequenceView(project);
+  const sidecar = useMemo(() => makeSidecar(engine, projectCues(project)), [engine, project]);
   const inOut = project?.sequences[0]?.range ?? null;
   const rangeStart = inOut ? Math.max(0, inOut.start) / TICKS : null;
   const rangeEnd = inOut ? Math.min(view.endTicks, inOut.end) / TICKS : null;
@@ -120,7 +122,8 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
     const p = store.getState().project;
     const seq = p?.sequences.find((s) => s.id === sequence);
     const out: Record<string, Blob> = {};
-    for (const id of new Set(seq?.tracks.flatMap((tr) => tr.clips.map((c) => c.media)))) {
+    // Titles and subtitles (text clips) have no file to read (M3: before this, any title made the dialog's export fail with media_unavailable).
+    for (const id of new Set(seq?.tracks.flatMap((tr) => tr.clips.filter((c) => !c.text).map((c) => c.media)))) {
       const f = await fileOf(id);
       if (!f) throw new ExportError("media_unavailable", "A clip's file is not available.");
       out[id] = f;
@@ -236,6 +239,7 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
           playhead={playhead}
           resume={resumeFirst && ex.state.phase === "idle" ? { done: resumeFirst.done, percent: resumePercent, seconds: keptSeconds(resumeFirst.safeFrames), label: resumeFirst.label, onResume: () => queued(ex.resume(resumeFirst)), onDiscard: () => ex.drop(resumeFirst) } : null}
           queue={queuePanel}
+          sidecar={sidecar}
           onCancel={ex.cancel}
           onBack={ex.reset}
           onClose={close}
