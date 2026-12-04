@@ -9,6 +9,7 @@ test("add, rename and delete a marker; set, loop and clear the in/out range", as
   const pick = async (id: string) => { await page.getByTestId("tl-more").click(); await page.getByTestId(id).click(); };
 
   await page.getByTestId("tl-more").click();
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running")); // measure the settled menu: mid-open rows read 43.9999 px (UX r17 UX-42)
   for (const id of ["tl-marker-add", "tl-range-in", "tl-range-out"]) {
     const b = (await page.getByTestId(id).boundingBox())!;
     expect(b.x + b.width).toBeLessThanOrEqual(page.viewportSize()!.width);

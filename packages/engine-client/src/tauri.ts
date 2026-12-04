@@ -62,6 +62,7 @@ export function createTauriEngine(): Engine {
       media,
       openRenderer: async (canvas) => (await import("./wasm")).openWasmRenderer(canvas),
       openStretcher: async () => (await import("./wasm")).openWasmStretcher(),
+      openDenoiser: async () => (await import("./wasm")).openWasmDenoiser(),
     }),
     subtitles: {
       parse: async (text, fileName) => {

@@ -185,6 +185,18 @@ pub enum Op {
             deserialize_with = "set_or_clear"
         )]
         colour: Option<Option<String>>,
+        /// Mixer gain in dB (M3 AU-02, `docs/features/mixer.md`), `MIN_TRACK_GAIN_DB..=MAX_TRACK_GAIN_DB`; `BadTrack` otherwise. A fader
+        /// drag sends many under one `History` key = one undo step. Inverse: the old gain.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        gain_db: Option<f32>,
+        /// Music ducking (M3 T2-02, `docs/features/mixer.md`): a value marks the track as music with that depth and ramps (`BadTrack` when out
+        /// of range or not an audio track), `null` makes it a plain track again. Inverse: the old setting.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "set_or_clear"
+        )]
+        duck: Option<Option<app_model::TrackDuck>>,
     },
     /// Add a marker or chapter to a sequence (TL-07, M2-007, `docs/features/markers.md`). The marker's id must be new; time `>= 0`; name and
     /// colour as `marker_props_ok`; at most `MAX_MARKERS`. Inverse: `DeleteMarker`.

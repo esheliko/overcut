@@ -22,7 +22,10 @@ pub mod time;
 pub mod transform;
 
 pub use anim::{AnimError, Animated, Easing, Keyframe};
-pub use audio::{ClipAudio, MAX_VOLUME};
+pub use audio::{
+    ClipAudio, TrackDuck, DEFAULT_DUCK_ATTACK, DEFAULT_DUCK_DB, DEFAULT_DUCK_RELEASE,
+    MAX_DUCK_RAMP, MAX_VOLUME, MIN_DUCK_DB,
+};
 pub use file::{
     fingerprint, fingerprint_size, open_json, save_bytes, FileError, ProjectFile,
     FINGERPRINT_WINDOW,
@@ -32,10 +35,11 @@ pub use ids::{
     TrackId,
 };
 pub use project::{
-    is_track_colour, marker_props_ok, Background, BackgroundMode, Clip, ImageFit, Marker,
-    MarkerKind, MediaKind, MediaRef, ModelError, Project, Resolution, Sequence, TimeRange, Track,
-    TrackKind, MAX_BLUR, MAX_MARKERS, MAX_MARKER_NAME, MAX_TRACK_HEIGHT, MAX_TRACK_NAME,
-    MIN_TRACK_HEIGHT, SCHEMA_VERSION,
+    is_track_colour, marker_props_ok, track_gain_linear, track_gain_ok, Background, BackgroundMode,
+    Clip, ImageFit, Marker, MarkerKind, MediaKind, MediaRef, ModelError, Project, Resolution,
+    Sequence, TimeRange, Track, TrackKind, MAX_BLUR, MAX_MARKERS, MAX_MARKER_NAME,
+    MAX_TRACK_GAIN_DB, MAX_TRACK_HEIGHT, MAX_TRACK_NAME, MIN_TRACK_GAIN_DB, MIN_TRACK_HEIGHT,
+    SCHEMA_VERSION,
 };
 pub use text::{
     TextAlign, TextBox, TextContent, TextFont, TextShadow, TextStroke, MAX_TEXT_CHARS,

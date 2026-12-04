@@ -41,9 +41,9 @@ import { ThemeMenu, themeIcon } from "./ThemeMenu";
 import { ExportControl } from "./export/ExportDialog";
 const ShortcutsDialog = lazy(() => import("./commands/ShortcutsDialog").then((m) => ({ default: m.ShortcutsDialog })));
 import { Palette } from "./commands/Palette";
-import { PALETTE_EVENT } from "./commands/palette";
+import { COMMAND_EVENT, PALETTE_EVENT } from "./commands/palette";
 import { currentKeymap } from "./commands/keymap";
-import { chordLabel } from "./commands/registry";
+import { chordLabel, type Command } from "./commands/registry";
 /** The palette's first key as the user sees it (Ctrl+K, or whatever it was remapped to). */
 const paletteKey = (): string => chordLabel(currentKeymap().get("app.palette")?.[0] ?? "Mod+K");
 import { VersionsDialog, useAutoSnapshots } from "./Versions";
@@ -72,6 +72,7 @@ import { GapSection, usePickedGap } from "./inspector/GapSection";
 import { useLanesCut } from "./layout/useLanesCut";
 import { useMediaBin, type BinItem } from "./media/useMediaBin";
 import { TextTool } from "./text/TextTool";
+import { Mixer, MIXER_EVENT } from "./mixer/Mixer";
 import { TextSection } from "./text/TextSection";
 import { splitSubtitles } from "./subtitles/subtitleModel";
 import { importSubtitleFiles } from "./subtitles/importSubtitles";
@@ -86,7 +87,7 @@ export const shown = (x: Tool): boolean => (x.soon ? false : x.id === "edit" ? D
 /** CapCut-style tool strip: the left rail on desktop and tablet, the bottom bar on a phone. */
 const TOOLS: Tool[] = [
   { id: "media", icon: "media" },
-  { id: "audio", icon: "audio", soon: "M3" },
+  { id: "audio", icon: "audio" },
   { id: "text", icon: "text" },
   { id: "captions", icon: "captions", soon: "M3" },
   { id: "effects", icon: "effects", soon: "M4" },
@@ -139,7 +140,7 @@ function Library({ tool, bin, onCollapse }: { tool: Tool; bin: BinProps; onColla
         {tool.soon && <span className="pill">{t("panel.coming", { milestone: tool.soon })}</span>}
         <CollapseButton panel={label} onClick={onCollapse} />
       </header>
-      {tool.id !== "text" && <label className="search">
+      {tool.id !== "text" && tool.id !== "audio" && <label className="search">
         <Icon name="search" size={18} />
         <input type="search" placeholder={search} aria-label={search} disabled={!!tool.soon} value={tool.id === "media" ? query : ""} onChange={(e) => setQuery(e.target.value)} />
       </label>}
@@ -148,6 +149,8 @@ function Library({ tool, bin, onCollapse }: { tool: Tool; bin: BinProps; onColla
           <MediaBin {...bin} query={query} />
         ) : tool.id === "text" ? (
           <TextTool />
+        ) : tool.id === "audio" ? (
+          <Mixer />
         ) : (
           <EmptyState icon={tool.icon} title={label} text={t(`tool.${tool.id}.blurb`)} />
         )}
@@ -904,6 +907,18 @@ function Editor({ store }: { store: ProjectStore }) {
     window.addEventListener(DETAILS_EVENT, open);
     return () => window.removeEventListener(DETAILS_EVENT, open);
   }, [wide, roomy, setInspCollapsed, setLibCollapsed, seekIntoSelection]);
+  // The mixer (M3 AU-02): the palette's "Open the mixer" and the timeline's More menu open the Audio tool's panel (docked) or sheet (phone).
+  useEffect(() => {
+    const open = (e: Event) => {
+      if (e.type === COMMAND_EVENT && (e as CustomEvent<Command>).detail?.c !== "mixer") return;
+      setTool("audio");
+      if (roomy) setLibCollapsed(false); else { setSheet(true); setDetent("peek"); }
+      setTimeout(() => document.querySelector<HTMLElement>('[data-testid="mixer"] input, [data-testid="mixer"] button')?.focus({ preventScroll: true }), 60);
+    };
+    window.addEventListener(MIXER_EVENT, open);
+    window.addEventListener(COMMAND_EVENT, open);
+    return () => { window.removeEventListener(MIXER_EVENT, open); window.removeEventListener(COMMAND_EVENT, open); };
+  }, [roomy, setLibCollapsed]);
   // WCAG 2.4.11 Focus Not Obscured: on a phone the open tool sheet is drawn over the timeline. When keyboard focus moves from the sheet to a control it
   // would cover, the sheet steps aside (closes) instead of leaving focus on something nobody can see.
   useEffect(() => {
@@ -984,7 +999,7 @@ function Editor({ store }: { store: ProjectStore }) {
         <h1 className="sr-only" data-testid="editor-h1">{t("editor.heading", { name: name ?? t("app.untitled") })}</h1>
         {hasProject && <TrimHint toastUp={!!toast} />}
         {hasProject && <Guide ready={!!core && persistence.ready} onImport={importFiles} />}
-        {!roomy && !showHome && <ToolStrip mediaOpen={sheet && active.id === "media"} textOpen={sheet && active.id === "text"} onText={() => pick("text")} editOpen={sheet && active.id === "edit"} editTab={editTab} canOverlay={openId !== null} onMedia={() => pick("media")} onEdit={() => pick("edit")} onCanvas={() => setDialog("canvas")} />}
+        {!roomy && !showHome && <ToolStrip mediaOpen={sheet && active.id === "media"} textOpen={sheet && active.id === "text"} onText={() => pick("text")} audioOpen={sheet && active.id === "audio"} onAudio={() => pick("audio")} editOpen={sheet && active.id === "edit"} editTab={editTab} canOverlay={openId !== null} onMedia={() => pick("media")} onEdit={() => pick("edit")} onCanvas={() => setDialog("canvas")} />}
         {roomy && !railHidden && <nav className="tools" aria-label={t("tools.nav")}>
           {rail.map((x) => (
             <button key={x.id} className="tool" aria-pressed={activeId === x.id && (roomy || sheet)} onClick={() => pick(x.id)}>

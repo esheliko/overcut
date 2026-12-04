@@ -2,6 +2,7 @@
 import { Limiter, type LimiterState } from "@app/engine-client";
 import type { AudioOut, Clock } from "./player";
 import { MeterTap, setMasterTap } from "../audio/meterTap";
+import { TrackMeterTap } from "../audio/trackMeters";
 
 export const performanceClock: Clock = { now: () => performance.now() / 1000 };
 
@@ -27,6 +28,8 @@ function audibleClock(ctx: AudioContext): Clock {
 export class PreviewMaster {
   readonly limiter: Limiter;
   readonly tap: MeterTap;
+  /** The mixer's per-track meters (post-fader, before the limiter; `docs/features/mixer.md`). */
+  readonly tracks: TrackMeterTap;
   /** Limiter state before each scheduled chunk, by its clock start (seconds). */
   private saves: { when: number; state: LimiterState }[] = [];
   private end: number | undefined;
@@ -34,13 +37,14 @@ export class PreviewMaster {
   constructor(readonly rate: number) {
     this.limiter = new Limiter(rate);
     this.tap = new MeterTap(rate);
+    this.tracks = new TrackMeterTap(rate);
   }
 
   /** Seconds the limited sound lags its input. */
   get lead(): number { return this.limiter.latency() / this.rate; }
 
   /** Limits a chunk that starts at clock time `when` (copies it: the caller's arrays stay as they were). Returns what to play and when. */
-  process(left: Float32Array, right: Float32Array, when: number): { left: Float32Array; right: Float32Array; at: number } {
+  process(left: Float32Array, right: Float32Array, when: number): { left: Float32Array; right: Float32Array; at: number; reduction: number } {
     // A gap (a late, trimmed chunk) or a jump: the delayed tail belongs to sound that is no longer next to this one.
     if (this.end !== undefined && Math.abs(when - this.end) > 0.05) this.reset();
     this.saves.push({ when, state: this.limiter.save() });
@@ -48,10 +52,11 @@ export class PreviewMaster {
     const l = left.slice();
     const r = right.slice();
     this.limiter.process(l, r);
+    const reduction = -20 * Math.log10(this.limiter.takeReduction());
     this.end = when + l.length / this.rate;
     const at = when - this.lead;
     this.tap.add(l, r, at);
-    return { left: l, right: r, at };
+    return { left: l, right: r, at, reduction: reduction > 0.01 ? reduction : 0 };
   }
 
   /** Sound from `from` on is replaced: rewind the limiter to the state it had there. */
@@ -64,6 +69,7 @@ export class PreviewMaster {
       this.saves.length = i;
     }
     this.tap.cut(from - this.lead);
+    this.tracks.cut(from);
   }
 
   reset(): void {
@@ -75,6 +81,7 @@ export class PreviewMaster {
   stop(): void {
     this.reset();
     this.tap.stop();
+    this.tracks.stop();
   }
 }
 
@@ -89,13 +96,15 @@ export function createWebAudio(sampleRate = 48_000): AudioOut | undefined {
   let clock: Clock | undefined;
   const master = new PreviewMaster(sampleRate);
   const clockNow = () => (clock ??= audibleClock(get())).now();
-  setMasterTap(master.tap, clockNow);
+  setMasterTap(master.tap, clockNow, master.tracks);
   return {
     sampleRate,
     get clock() { return (clock ??= audibleClock(get())); },
-    schedule(left, right, when) {
+    schedule(left, right, when, tracks) {
       const c = get();
       const limited = master.process(left, right, when);
+      // A track sample mixed at chunk position 0 is heard at the chunk's clock start (the limiter's delay is scheduled early).
+      master.tracks.add(tracks?.peaks ?? {}, tracks?.at ?? when, limited.reduction, left.length);
       let l = limited.left;
       let r = limited.right;
       let at = limited.at;

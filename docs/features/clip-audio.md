@@ -1,4 +1,4 @@
-# Clip volume and fades (AU-01, M2 round 16)
+# Clip volume, fades and noise reduction (AU-01 M2 round 16, T1-08 M3 wave 4)
 
 A clip's own loudness: a volume from 0% to 200%, a fade in and a fade out. Preview and export play exactly the same level.
 Keyframed gain and pan stay in M3 (`docs/FEATURES.md`, AU-01); this page covers the static part that was pulled into M2 because, in the round-16
@@ -68,3 +68,60 @@ No new Tauri command or wasm binding is needed: ops and the evaluated descriptio
 - **Track Mute and Solo for keyboards** (B-03, BD-1): see the track header section in `docs/features/shortcuts.md` ("Mute A1", "Solo A1", `Shift+O`).
 - Tests: `tests/unit/tool-strip.test.ts` (Volume after Delete), smoke `tests/smoke/audio-reach.spec.ts` (iPhone 13, 360x640, 320x568: two taps, the
   slider inside the viewport above the strip, nothing over it, the explainer takes no room, it edits, Volume again closes).
+
+## Reduce noise (M3 wave 4, T1-08)
+Voice recorded on a phone carries hiss, hum, fans and wind. **Reduce noise** turns that steady background down and keeps the voice. Classic DSP, own
+code, no model and no download: it works offline on every device.
+- **Where**: Details, Audio tab, under the fades: a **Reduce noise** switch (off by default, 44 px). On, a **Strength** field and slider (5-100%, 50% when
+  first switched on; double-click puts it back to 50%) appear under it. Off and on again brings back the strength the clip had (this session).
+  One switch press is one undo step; a slider drag or a typing session is one undo step ("Noise reduction strength"). Read-only projects: disabled.
+- A volume or fade edit (Details, the timeline's volume line and fade handles, Mute clip) keeps the clip's noise reduction (`AudioValues.denoise`).
+- Split keeps it on both pieces (the clip's `audio` is copied). Each piece then measures its own noise profile (below), which is what a separately
+  recorded take would need anyway.
+
+### Data model
+`ClipAudio.denoise: f32` (`0..=1`, 0 = off, not written). Schema **11 -> 12** (`v11_to_v12`, only the version changes; with `Track.duck`, `mixer.md`).
+ABI **8 -> 9** (an older engine would drop the field from the op). The op is the existing `set_clip_audio` (it replaces the whole `ClipAudio`; inverse:
+the old value). `Project::validate`, `InsertClip` and the op refuse a value that is not finite or outside `0..=1` (`BadAudio`).
+
+### Engine (`crates/audio/src/denoise.rs`, `app_audio::denoise`)
+Spectral gating over the clip's **whole source window**, processed once (like the pitch-keeping stretch, `speed.md`):
+1. STFT: frames of ~43 ms (2048 samples at 48 kHz), hop a quarter frame, square-root Hann on analysis and synthesis; the output is divided by the window
+   sum actually laid down, so it has exactly the input's length and alignment. A stereo pair is one complex FFT (left real, right imaginary); one real
+   mask for both keeps the stereo image still. Own radix-2 FFT.
+2. Noise profile: per bin, the 20th percentile of the power over up to 512 frames spread over the clip, then a running median over +-12 neighbouring
+   bins (so a steady tone or a held note is not taken for noise), scaled to the mean noise power.
+3. Gate: power spectral subtraction `1 - (1 + 1.5 s) N / P`, floored at `-30 dB x s` (s = strength), smoothed over 3 bins; an open bin closes over a few
+   frames (60% per frame at most) to keep "musical noise" down.
+The mixers read the cleaned clip from `ClipStretchCache` (`packages/engine-client/src/audio-stretch.ts`): read the source window, `Denoiser`
+(the wasm `denoise_audio`), then the stretcher when the speed is not 1. `evaluate` puts `denoise` on every `AudioSegment`; `needsClipProcessing`
+sends such a segment through the cache in **both** mixers (preview `player.ts` -> `mixStretched`, export `AudioMixer`), so preview and export play the
+same samples. The preview runs it in the preview **worker** (where the player mixes), never on the UI thread; the export in the export worker (web)
+or the desktop webview's wasm module (as the stretcher: PCM never crosses IPC, so there is no Tauri command). A clip longer than
+`MAX_STRETCH_SECONDS` (300 s) plays without noise reduction (the same limit as speed), as does a host without the module.
+
+### Edge cases
+- Silence stays silent; a clip shorter than a frame is processed with the frames it has. Strength 0 / NaN returns the input unchanged.
+- Noise that is not steady (a door, traffic passing) is only reduced where it stays under the profile; voice-like noise (babble) is kept.
+- The profile comes from the clip itself: a clip that is all voice with no pause gets a slightly higher profile (still under the voice).
+- First play of a cleaned clip computes it (about 1 s of CPU per 50 s of stereo clip in the worker); later plays and the export reuse nothing across
+  sessions (the cache keeps 3 clips).
+
+### Test plan
+- Rust (`cargo test -p app-audio denoise`): **acceptance fixture** (1 kHz at -12 dBFS + white noise at -40 dBFS, 4 s stereo 48 kHz): noise floor
+  -40.0 -> -61.3 dBFS (**21.3 dB drop**, >= 10 required) with the tone **-0.03 dB** (within 1); strength scales it and 0 is the input; mono and
+  44.1 kHz; silence; shorter than a frame; voice-like bursts keep their level while the pauses drop >= 10 dB; the FFT round-trips.
+  Model: range checks, written only when on, v11 -> v12 migration (`a_v11_file_opens_without_denoise_or_ducking_and_the_v12_one_keeps_both`,
+  fixture `project.v12.json`); the property test draws strengths (some out of range); `evaluate` carries it.
+- TypeScript: `tests/unit/ducking.test.ts` (the cache cleans before it stretches, once per strength; export and preview mix the same cleaned samples;
+  nothing to do = no entry), `tests/unit/clip-audio.test.ts` (kept across volume, mute and fade edits; clamped; not written when off).
+- Smoke: `tests/smoke/audio-clean.spec.ts` (desktop and phone: the switch, 44 px, strength 50 then 80, kept across a volume change, off/on brings it
+  back, the export with it keeps the test tone within 1.5 dB; screenshot at 1280x800 and 360x640).
+
+### Cost (measured 2026-12-05 in the container, the wasm module under node 22, 4-core Xeon, while a smoke run shared the machine)
+- `denoise_audio` (strength 0.5, stereo 48 kHz): 1 s of clip in 48 ms, 10 s in 249 ms, **60 s in 847 ms**: about 14 ms of CPU per second of sound,
+  **2.8 ms per 0.2 s chunk** of audio on a long clip (9.6 ms per 0.2 s on a 1 s clip, where the noise profile dominates). It runs once per clip and
+  strength (cached), in the preview worker or the export worker, never on the UI thread. Memory: the clip's window twice plus a ~2 MB profile.
+- Export of a 60 s project whose 60 s voice clip has Reduce noise: about **+0.85 s** (the one pass over the clip); the mixing itself is unchanged.
+- Preview: the first chunk of a cleaned clip waits for that pass (under 1 s for a minute of sound); a long clip switched on right before Play can
+  start a moment late. Later chunks read the cache.

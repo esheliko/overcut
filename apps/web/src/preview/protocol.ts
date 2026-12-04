@@ -87,7 +87,8 @@ export type FromPreview =
   /** The quality ladder moved while playing (`ladder.ts`): 0 = full pictures. */
   | { type: "rung"; rung: number; name: string }
   | { type: "error"; message: string }
-  | { type: "audio"; left: Float32Array<ArrayBuffer>; right: Float32Array<ArrayBuffer>; when: number }
+  /** `tracks`: the chunk's per-track peaks for the mixer's meters (`audioMix.ts` `TrackPeaks`), block 0 at clock time `at`. */
+  | { type: "audio"; left: Float32Array<ArrayBuffer>; right: Float32Array<ArrayBuffer>; when: number; tracks?: { peaks: Record<string, Float32Array>; at: number } }
   | { type: "audio-stop" }
   /** Cancel the chunks scheduled to start at or after `from` (audible clock seconds): an edit while playing replaces them. */
   | { type: "audio-cut"; from: number }

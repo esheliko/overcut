@@ -1,0 +1,55 @@
+name: apt-get install (cached .deb files)
+description: >-
+  `apt-get install -y <packages>` that keeps the downloaded .deb files in the Actions cache, keyed on the exact files apt resolves
+  for this runner image. Installs exactly what a plain apt-get install would (apt checks every cached file against the index hash
+  and downloads anything missing or changed); it only spares the download, which on a slow Ubuntu mirror took 15-30 minutes.
+inputs:
+  packages:
+    description: Space-separated package names
+    required: true
+  save:
+    description: "'true' saves the cache (pass true on main only; pull requests read main's cache)"
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Resolve the .deb files apt would download
+      id: plan
+      shell: bash
+      env:
+        PKGS: ${{ inputs.packages }}
+      run: |
+        sudo apt-get update -qq
+        list="$RUNNER_TEMP/apt-debs.txt"
+        # shellcheck disable=SC2086 # one package per word
+        sudo apt-get install -y --print-uris $PKGS | sed -nE "s/^'[^']+' ([^ ]+\.deb) .*/\1/p" | sort -u > "$list"
+        echo "apt: $(wc -l < "$list") .deb files to fetch"
+        prefix="apt-debs-${ImageOS:-$RUNNER_OS}-$(echo "$PKGS" | tr ' ' '\n' | sort -u | sha256sum | cut -c1-12)-"
+        { echo "prefix=$prefix"; echo "key=${prefix}$(sha256sum "$list" | cut -c1-16)"; } >> "$GITHUB_OUTPUT"
+    - name: Restore cached .deb files
+      id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/apt-debs
+        key: ${{ steps.plan.outputs.key }}
+        restore-keys: ${{ steps.plan.outputs.prefix }}
+    - name: apt-get install
+      shell: bash
+      env:
+        PKGS: ${{ inputs.packages }}
+      run: |
+        if compgen -G "$HOME/apt-debs/*.deb" > /dev/null; then sudo cp "$HOME"/apt-debs/*.deb /var/cache/apt/archives/; fi
+        # shellcheck disable=SC2086
+        sudo apt-get install -y --download-only $PKGS
+        rm -rf "$HOME/apt-debs" && mkdir -p "$HOME/apt-debs"
+        missing=0
+        while read -r f; do cp "/var/cache/apt/archives/$f" "$HOME/apt-debs/" 2>/dev/null || missing=1; done < "$RUNNER_TEMP/apt-debs.txt"
+        echo "APT_DEBS_COMPLETE=$([ "$missing" = 0 ] && echo true || echo false)" >> "$GITHUB_ENV"
+        # shellcheck disable=SC2086
+        sudo apt-get install -y $PKGS
+    - name: Save .deb files
+      if: inputs.save == 'true' && steps.restore.outputs.cache-hit != 'true' && env.APT_DEBS_COMPLETE == 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ~/apt-debs
+        key: ${{ steps.plan.outputs.key }}

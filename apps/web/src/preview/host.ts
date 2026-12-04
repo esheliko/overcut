@@ -179,7 +179,7 @@ export class PreviewHost {
       case "strip": this.h.onStrip?.(m.progress); return;
       case "proxy": setProxyStatus(m.status); return;
       case "rung": publishRung(m.rung, m.name); this.h.onRung?.(m.rung, m.name); return;
-      case "audio": this.audio?.schedule(m.left, m.right, m.when); return;
+      case "audio": this.audio?.schedule(m.left, m.right, m.when, m.tracks); return;
       case "audio-stop": this.audio?.stop(); return;
       case "audio-cut": this.audio?.cut?.(m.from); return;
       case "request":

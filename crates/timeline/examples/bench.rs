@@ -62,6 +62,8 @@ fn build(tracks_n: usize, per: i64) -> (Project, SeqIds, Vec<(usize, ClipId, i64
             height: None,
             colour: None,
             subtitle_style: None,
+            gain_db: 0.0,
+            duck: None,
             clips: vec![],
         });
     }
