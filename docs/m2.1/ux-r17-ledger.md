@@ -4,13 +4,13 @@ Only the lead edits this file. Each ID is `M2.1-UX-<n>` and never changes. P = s
 
 | ID | What | Source | P | Lane | State |
 |---|---|---|---|---|---|
-| M2.1-UX-1 | Phone: timeline jumps 44 px on every Play/Pause, and the top hops after import (the quality row and progress collapse). Desktop: the play cluster nudges 3 px, and the 9:16 canvas chip gets pushed under Details | B-1, A-18 (transport), C-8 | P1 | L1 | in PR #316 |
-| M2.1-UX-2 | Adding the 3rd or 4th lane grows the timeline and shrinks the preview and Details (a layout jump) | A-3, C-14 | P2 | L1 | in PR #316 |
-| M2.1-UX-3 | Tablet: the Media panel is cut off while space under the timeline is empty | C-5, U-07 | P1 | L1 | in PR #316 |
-| M2.1-UX-4 | The Projects back link is 85x36 on touch (tablet and landscape) | C-6, B-10, U-07 | P2 | L1 | in PR #316 |
-| M2.1-UX-5 | Toasts sit on the picture edge (desktop) and over the lanes (phone after reload). "Recovered unsaved changes" shows even when the work was saved | A-8, B-6, U-02 | P2 | L1 | in PR #316 |
-| M2.1-UX-6 | Tooltips get clipped at the window edge or drop over the ruler and lanes | A-9, U-02 | P2 | L1 | in PR #316 |
-| M2.1-UX-7 | System Back in the editor leaves the app instead of going to Projects | B-5 | P2 | L1 | in PR #316 |
+| M2.1-UX-1 | Phone: timeline jumps 44 px on every Play/Pause, and the top hops after import (the quality row and progress collapse). Desktop: the play cluster nudges 3 px, and the 9:16 canvas chip gets pushed under Details | B-1, A-18 (transport), C-8 | P1 | L1 | done #316 |
+| M2.1-UX-2 | Adding the 3rd or 4th lane grows the timeline and shrinks the preview and Details (a layout jump) | A-3, C-14 | P2 | L1 | done #316 |
+| M2.1-UX-3 | Tablet: the Media panel is cut off while space under the timeline is empty | C-5, U-07 | P1 | L1 | done #316 |
+| M2.1-UX-4 | The Projects back link is 85x36 on touch (tablet and landscape) | C-6, B-10, U-07 | P2 | L1 | done #316 |
+| M2.1-UX-5 | Toasts sit on the picture edge (desktop) and over the lanes (phone after reload). "Recovered unsaved changes" shows even when the work was saved | A-8, B-6, U-02 | P2 | L1 | done #316 |
+| M2.1-UX-6 | Tooltips get clipped at the window edge or drop over the ruler and lanes | A-9, U-02 | P2 | L1 | done #316 |
+| M2.1-UX-7 | System Back in the editor leaves the app instead of going to Projects | B-5 | P2 | L1 | done #316 |
 | M2.1-UX-8 | Music longer than the pictures gives a black tail. Offer "Trim to the video" when it happens and in the clip menu (fade out optional) | C-1, B-3, A-4, U-04 | P1 | L3 | in PR #317 |
 | M2.1-UX-9 | Touch trim zone is 24-34 px at cuts. Make it at least 44 px for the selected clip, mostly inside | B-7, C-7, U-05 | P2 | L3 | in PR #317 |
 | M2.1-UX-10 | The volume line in the middle of an audio clip steals the edge trim | C-2 | P2 | L3 | in PR #317 |
@@ -22,13 +22,13 @@ Only the lead edits this file. Each ID is `M2.1-UX-<n>` and never changes. P = s
 | M2.1-UX-16 | Export has no 60 fps and no 1080p/1440p/4K labels, and Advanced uses native selects | A-7, A-6, U-03 | P2 | L4 | done #315 |
 | M2.1-UX-17 | Export warns about a 0.1 s trailing gap. The default option reads "sound may not play". The ETA starts at 4 min. Tab escapes the dialog | C-3, C-13, A-15, A-19 | P2 | L4 | done #315 |
 | M2.1-UX-18 | The Canvas dialog shows the ratio twice (tiles plus a Shape row) | A-14, C-11 | P2 | L4 | done #315 |
-| M2.1-UX-19 | Phone Edit, Speed and Crop sheets hide the clip lane, shrink the picture to 68x121, and push the fades below the fold | B-2, B-9, A-2 | P1 | L2 (wave 2) | open |
-| M2.1-UX-20 | Phone Media sheet covers the transport and timeline. Tiles have no preview or remove. A double tap adds silently | B-4, U-06 | P2 | L2 (wave 2) | open |
-| M2.1-UX-21 | Details sliders are 102 px wide on the phone, and the grab zone is 14 px of a 44 px row | B-8 | P2 | L2 (wave 2) | open |
-| M2.1-UX-22 | Bin card copy is technical and the card height jumps ("lighter copy") | C-12, A-18 (bin) | P3 | L2 (wave 2) | open |
-| M2.1-UX-23 | Hover and press gaps: bin card buttons, Details headers and tabs, the lighter-copy switch. Bin buttons are 35 px | A-13, r16 leftover | P3 | L2 (wave 2) | open |
-| M2.1-UX-24 | First run: nothing says how to "cut shorter" | C-4 | P2 | L2 (wave 2) | open |
-| M2.1-UX-25 | Small items: axe moderates (h1, banner in dialog), the bare green "saved" dot at 768, the playhead through the empty-state text, two New project buttons, no scroll hint for the cut-off third lane, the ruler and lane drag feeling different, the position cue off canvas, the mixed import landing rule | C-15, C-16, B-13, B-12, B-11, A-20, C-10 | P3 | L2 (wave 2) | open |
+| M2.1-UX-19 | Phone Edit, Speed and Crop sheets hide the clip lane, shrink the picture to 68x121, and push the fades below the fold | B-2, B-9, A-2 | P1 | L2 (wave 2) | in progress (session_01VHHsodZoR7ptQyoekzbVV9) |
+| M2.1-UX-20 | Phone Media sheet covers the transport and timeline. Tiles have no preview or remove. A double tap adds silently | B-4, U-06 | P2 | L2 (wave 2) | in progress (session_01VHHsodZoR7ptQyoekzbVV9) |
+| M2.1-UX-21 | Details sliders are 102 px wide on the phone, and the grab zone is 14 px of a 44 px row | B-8 | P2 | L2 (wave 2) | in progress (session_01VHHsodZoR7ptQyoekzbVV9) |
+| M2.1-UX-22 | Bin card copy is technical and the card height jumps ("lighter copy") | C-12, A-18 (bin) | P3 | L2 (wave 2) | in progress (session_01VHHsodZoR7ptQyoekzbVV9) |
+| M2.1-UX-23 | Hover and press gaps: bin card buttons, Details headers and tabs, the lighter-copy switch. Bin buttons are 35 px | A-13, r16 leftover | P3 | L2 (wave 2) | in progress (session_01VHHsodZoR7ptQyoekzbVV9) |
+| M2.1-UX-24 | First run: nothing says how to "cut shorter" | C-4 | P2 | L2 (wave 2) | in progress (session_01VHHsodZoR7ptQyoekzbVV9) |
+| M2.1-UX-25 | Small items: axe moderates (h1, banner in dialog), the bare green "saved" dot at 768, the playhead through the empty-state text, two New project buttons, no scroll hint for the cut-off third lane, the ruler and lane drag feeling different, the position cue off canvas, the mixed import landing rule | C-15, C-16, B-13, B-12, B-11, A-20, C-10 | P3 | L2 (wave 2) | in progress (session_01VHHsodZoR7ptQyoekzbVV9) |
 | M2.1-UX-26 | #250 centred phone playhead: re-checked, fine headless (60 fps, stays centred) | issue #250, B passes | - | - | done #293 (issue closed 2026-12-04) |
 | M2.1-UX-27 | r16 leftovers that are already fixed: export shows a picture, the ripple trim preview follows, the Canvas dialog uses chips | A report | - | - | done (before r17) |
 | M2.1-UX-28 | Kept copies stored per item, not per content hash (duplicated projects) | r16 leftover | P2 | media | moved -> M3 backlog (not UX chrome, needs storage work; lead decision 2026-12-04) |
