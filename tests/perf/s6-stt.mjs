@@ -266,20 +266,19 @@ try {
   const port = server.address().port;
   const { chromium } = createRequire(import.meta.url)("playwright"); // preinstalled globally (NODE_PATH)
   const browser = await chromium.launch();
-  const pid = browser.process?.()?.pid;
-  const sampler = pid ? treePeakSampler(pid) : null;
+  const sampler = treePeakSampler(process.pid); // Chromium is our child; the WASM heap lives in its renderer, the largest process
   const pg = await browser.newPage();
   await pg.goto(`http://127.0.0.1:${port}/`);
   await pg.waitForFunction(() => window.__result, null, { timeout: 0, polling: 1000 });
   const r = await pg.evaluate(() => window.__result);
-  const mem = sampler?.stop();
+  const mem = sampler.stop();
   await browser.close();
   server.close();
   if (r.error) throw new Error(r.error);
   save(`web-wasm-${tier}${word ? "-word" : ""}-${dtype.replace("/", "+")}`, {
     runtime: `onnxruntime-web WASM in Chromium (${r.threads} threads, crossOriginIsolated=${r.coi})`, tier, dtype, word: !!word,
     audio_s: r.audio_s, load_s: r.load_s, total_s: r.load_s + r.run_s, rtf: r.run_s / r.audio_s,
-    peakMB: mem?.maxProcMB, runtimeMB: fs.statSync(path.join(dist, "ort-wasm-simd-threaded.jsep.wasm")).size / 1e6,
+    peakMB: mem.maxProcMB, runtimeMB: fs.statSync(path.join(dist, "ort-wasm-simd-threaded.jsep.wasm")).size / 1e6,
     downloadMB: dirSizeMB(tjsFiles(repo, dtype)), text: r.text, segments: r.chunks, firstWords: r.firstWords,
   });
 }
