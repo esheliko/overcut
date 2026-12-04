@@ -81,7 +81,7 @@ export function NoticeHost({ place }: { place: boolean }) {
     return () => { cancelAnimationFrame(raf); ro?.disconnect(); mo?.disconnect(); removeEventListener("resize", put); };
   }, [put, n, place]);
   return (
-    <div className="toast" role="status" data-testid={n?.testid ?? "toast"} data-placed={place && n ? "" : undefined} ref={ref}>
+    <div className="toast" role="status" data-testid={n?.testid ?? "toast"} data-placed={place ? "" : undefined} ref={ref}>
       {n?.text}
       {n?.action && <button type="button" className="toast-act" onClick={() => notices.act()} data-testid={n.action.testid ?? "toast-action"}>{n.action.label}</button>}
     </div>

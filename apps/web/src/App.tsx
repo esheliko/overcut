@@ -919,6 +919,7 @@ function Editor({ store }: { store: ProjectStore }) {
 
   return (
     <div className={showHome ? "editor home-mode" : "editor"} ref={editorRef} data-profile={profile} data-testid="editor">
+      <NoticeHost place={hasProject} />{/* first in the DOM (fixed on screen): its action is reached early in tab and reading order */}
       {showHome ? <Home entries={list} current={lastId} busy={homeBusy} onOpen={(e) => openEntry(e)} onNew={homeNew} onOpenFile={homeOpenFile} onRename={homeRename} onDuplicate={homeDuplicate} onArchive={homeArchive} onExport={homeExport} onDelete={homeDelete} /> : <>
       <header className="topbar">
         <div className="brand"><span className="logo" aria-hidden="true"><Icon name="split" size={16} /></span><strong>{t("app.name")}</strong>
@@ -1033,7 +1034,6 @@ function Editor({ store }: { store: ProjectStore }) {
           <button className="icon-btn" aria-label={t("media.refusalDismiss")} onClick={() => setRefusals([])}><Icon name="close" size={18} /></button>
         </div>
       )}
-      <NoticeHost place={hasProject} />
     </div>
   );
 }

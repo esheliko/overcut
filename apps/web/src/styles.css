@@ -173,10 +173,11 @@ h2, p { margin: 0; }
 .toast:not(:empty), .editor.home-mode .toast:not(:empty) { display: flex; align-items: center; gap: 10px; opacity: 1; transform: translate(-50%, 0); }
 /* The toast sits on the timeline's toolbar and ruler rows (App measures the timeline into --toast-top / --toast-x / --toast-max): never on the picture, the transport or a lane (M2.1-UX-5).
    M2.1-UX-30: one notice at a time (layout/notices.ts), and NoticeHost finds it a free slot (--notice-x / --notice-y) where it covers no toolbar control either. */
-.toast[data-placed] { bottom: auto; }
+.toast[data-placed] { bottom: auto; transform: translate(-50%, 0); transition: opacity var(--dur-toast) var(--ease-out); } /* a placed notice fades in where it will stay (no slide: it never brushes what is next to its slot) */
 .toast[data-wait] { visibility: hidden; } /* waiting for a free slot while the layout settles (at most 1.5 s) */
 .toast-act { pointer-events: auto; flex: none; min-height: 44px; margin-block: -10px; margin-inline: 4px -10px; padding: 0 12px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--accent); font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .toast-act:hover { background: var(--accent-soft); }
+.toast-act:active { background: color-mix(in srgb, var(--accent) 26%, transparent); scale: 0.97; } /* every notice's action (was only the export toasts': all notices share one host now, M2.1-UX-30) */
 /* One notice style (V-28): toast, saved-work notes, refusals share a surface, an elevation and a 16 px status icon (info by default, warning on a danger note). The icon is a mask, so it takes the colour of its role. */
 :is(.toast, .persist-note, .refusal-note)::before { content: ""; flex: none; align-self: center; inline-size: 16px; block-size: 16px; background: var(--accent); -webkit-mask: var(--notice-icon, var(--icon-info)) center / contain no-repeat; mask: var(--notice-icon, var(--icon-info)) center / contain no-repeat; }
 :is(.persist-note.danger, .refusal-note)::before { background: var(--danger); --notice-icon: var(--icon-warn); }
@@ -1057,10 +1058,8 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 /* M2.1-UX-32 (AR-2): "Playhead is off this clip / Go to clip" sits in the flow at the top of Details, never floating over a section header (it was
    sticky at the bottom of the column and covered Keyframe graph / Speed at 1440). Same look, no shadow: it is part of the column now. */
 .insp.insp-sections > .insp-hint { position: static; order: -1; margin-block: 0; box-shadow: none; }
-/* M2.1-UX-32 (BR-6): the lanes never shrink when the first clip lands or after a reload. The timeline's overview strip keeps its row while it is
-   hidden (editor 701 px tall or more) (it showed after a reload and took 44 px from the lanes), and on a phone the empty picture already takes the picture's full height, so
-   the first clip (any shape) can only give the timeline room, never take it. */
-@container editor (min-height: 701px) { .tl-overview[hidden] { display: block; visibility: hidden; } } /* not on short phones: there the lanes need every pixel */
+/* M2.1-UX-32 (BR-6): the lanes never shrink when the first clip lands: on a phone the empty picture already takes the picture's full height, so the
+   first clip (any shape) can only give the timeline room, never take it. */
 @container editor ((max-width: 719px) and (min-height: 501px)) {
   .workspace:not([data-sheet]) .canvas[data-loaded="false"] { block-size: var(--pv-h); max-block-size: var(--pv-h); }
 }

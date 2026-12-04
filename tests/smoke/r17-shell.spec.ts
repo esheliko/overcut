@@ -128,7 +128,9 @@ async function toastClear(page: Page, label: string) {
   const pic = await box(page, ".stage .canvas");
   const transport = await box(page, ".transport");
   const cv = await box(page, "[data-testid=timeline-canvas]");
-  const lanes = { x: cv.x, y: cv.y + 30, width: cv.width, height: cv.height - 30 }; // below the ruler
+  // The lanes themselves (60 px each below the ruler). The empty space under the last lane is not a lane: a notice may use it (M2.1-UX-30).
+  const tracks = Number(/(\d+) tracks?/.exec((await page.locator("#tl-summary").textContent()) ?? "")?.[1] ?? 0);
+  const lanes = { x: cv.x, y: cv.y + 30, width: cv.width, height: Math.min(cv.height - 30, tracks * 60) };
   const vw = page.viewportSize()!.width;
   expect(meets(t, pic), `${label}: toast over the picture`).toBe(false);
   expect(meets(t, transport), `${label}: toast over the transport`).toBe(false);

@@ -67,5 +67,5 @@ The preview transport bar stacks (time + ratio over controls) when the preview i
 ## UX r17 (M2.1, lane L5a: shell follow-ups)
 - **Phone picture on short phones** (M2.1-UX-31): `--pv-h` is `clamp(r17 floor, room left after the two-row player bar, the toolbar, the ruler and the lanes, 32 / 30 dvh)`: 390x664 is back to 212 px tall (was 166) with two tracks, 174 (was 153) with three; no lane is cut that was not before. The player bar is exactly two 44 px rows.
 - **Narrow preview column** (M2.1-UX-32): under 300 px of stage width the player bar is three rows of four 44 px cells (time | loop; the four step buttons; shape | Play | status | full screen).
-- **Nothing shrinks the lanes** (M2.1-UX-32): the phone's empty picture already takes `--pv-h`, so the first clip only gives the timeline room; the hidden overview strip keeps its row where the editor is 701 px tall or more.
+- **Nothing shrinks the lanes** (M2.1-UX-32): the phone's empty picture already takes `--pv-h`, so the first clip only gives the timeline room.
 - **Off-clip hint** (M2.1-UX-32): "Playhead is off this clip / Go to clip" is in the Details flow at the top, not sticky over section headers. The hidden `<h1>` and the first-clip hint are inside `<main>`; the export dialog's head is a plain `div` (no banner landmark in a dialog).

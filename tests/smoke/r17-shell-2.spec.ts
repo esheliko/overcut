@@ -224,7 +224,7 @@ test("UX-32: axe finds no 'region' problem on the editor (hidden heading, first-
   expect(await page.locator("[data-testid=export-dialog] header, [data-testid=export-dialog] [role=banner]").count()).toBe(0);
 });
 
-test("UX-32: the lanes never shrink when the first clip lands, nor after a reload", async ({ page, browser }, info) => {
+test("UX-32: the lanes never shrink when the first clip lands", async ({ page, browser }, info) => {
   test.setTimeout(120_000);
   const shapes: (readonly [Page, string])[] = [[page, info.project.name]];
   if (info.project.name === "phone") shapes.push([await shaped(browser, 390, 664, true), "390x664"]);
@@ -235,13 +235,6 @@ test("UX-32: the lanes never shrink when the first clip lands, nor after a reloa
     const empty = await lanes();
     await p.getByTestId("media-input").setInputFiles(VIDEO);
     await expect(p.locator("#tl-summary")).toContainText("1 clip", { timeout: 30_000 });
-    for (let i = 0; i < 6; i++) { expect(await lanes(), `${label}: lanes after the first clip`).toBeGreaterThanOrEqual(empty - 0.5); await p.waitForTimeout(200); }
-    const landed = await lanes();
-    await p.waitForTimeout(1200); // autosave
-    await p.reload();
-    await expect(p.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
-    await expect(p.locator("#tl-summary")).toContainText("1 clip", { timeout: 30_000 });
-    await p.waitForTimeout(1000);
-    expect(await lanes(), `${label}: lanes after a reload`).toBeGreaterThanOrEqual(landed - 0.5);
+    for (let i = 0; i < 8; i++) { expect(await lanes(), `${label}: lanes after the first clip`).toBeGreaterThanOrEqual(empty - 0.5); await p.waitForTimeout(200); }
   }
 });
