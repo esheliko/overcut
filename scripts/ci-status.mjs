@@ -137,7 +137,9 @@ async function main() {
   const lines = [`CI \`${CHECK}\` on main @ \`${head.slice(0, 7)}\`: **${v}**`];
   let failures = [];
   if (v === 'fail') {
-    const ann = gh(`repos/${REPO}/check-runs/${run.id}/annotations?per_page=100`).map((a) => a.message ?? '');
+    // `verify` only aggregates the parallel CI jobs (checks, rust, build, smoke shards): the test annotations sit on the failed jobs themselves.
+    const failed = gh(`repos/${REPO}/commits/${head}/check-runs?per_page=100`).check_runs.filter((r) => r.conclusion === 'failure' && r.check_suite?.id === run.check_suite?.id);
+    const ann = [run, ...failed.filter((r) => r.id !== run.id)].flatMap((r) => gh(`repos/${REPO}/check-runs/${r.id}/annotations?per_page=100`).map((a) => a.message ?? ''));
     failures = parseFailures(ann);
     const green = lastGreenBefore(head);
     const commits = commitsSince(green, head);

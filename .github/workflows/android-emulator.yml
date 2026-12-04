@@ -18,8 +18,17 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: wasm32-unknown-unknown }
       - uses: Swatinem/rust-cache@v2
-      - name: wasm-bindgen CLI
-        run: cargo install wasm-bindgen-cli --version "$(grep -oP 'wasm-bindgen\s*=\s*"=?\K[0-9.]+' crates/wasm/Cargo.toml | head -1)" --locked
+        with: { shared-key: wasm-build, save-if: false } # main's `build` cache (ci.yml)
+      - name: wasm-bindgen CLI (version pinned in crates/wasm/Cargo.toml; cached)
+        id: wbg
+        run: echo "v=$(grep -oP 'wasm-bindgen\s*=\s*"=?\K[0-9.]+' crates/wasm/Cargo.toml | head -1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: wbgcache
+        with:
+          path: ~/.cargo/bin/wasm-bindgen
+          key: wasm-bindgen-${{ runner.os }}-${{ steps.wbg.outputs.v }}
+      - if: steps.wbgcache.outputs.cache-hit != 'true'
+        run: cargo install wasm-bindgen-cli --version ${{ steps.wbg.outputs.v }} --locked
       - run: npm ci --no-audit --no-fund
       - run: npm run build
       - name: Enable KVM
