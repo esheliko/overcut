@@ -10,8 +10,8 @@ export function requestDetails(d: DetailsRequest): void { pending = d; window.di
 export function takeDetailsRequest(): DetailsRequest | null { const d = pending; pending = null; return d; }
 
 /** Names from `icons.tsx` (this file stays free of the React icon module so the unit tests can load it; the strip checks the names at compile time). */
-export type StripIcon = "media" | "text" | "overlay" | "split" | "canvas" | "edit" | "chevronLeft" | "speed" | "crop" | "duplicate" | "trash" | "unlink" | "link" | "keyframe" | "film" | "toolRoll";
-export type StripId = "media" | "text" | "overlay" | "split" | "canvas" | "edit" | "back" | "speed" | "crop" | "duplicate" | "delete" | "detach" | "attach" | "group" | "ungroup" | "keyframe" | "replace" | "extend";
+export type StripIcon = "media" | "text" | "overlay" | "split" | "canvas" | "edit" | "chevronLeft" | "speed" | "crop" | "duplicate" | "trash" | "unlink" | "link" | "keyframe" | "film" | "toolRoll" | "audio";
+export type StripId = "media" | "text" | "overlay" | "split" | "canvas" | "edit" | "back" | "speed" | "crop" | "duplicate" | "delete" | "detach" | "attach" | "group" | "ungroup" | "keyframe" | "replace" | "extend" | "volume";
 export interface StripTool { id: StripId; icon: StripIcon; /** i18n key of the visible label (and the accessible name). */ label: string; /** i18n key of a shorter visible text when the label is long (the accessible name stays the full label). */ short?: string; /** Icon only (a narrow slot): the label stays as the accessible name and the tooltip. */ iconOnly?: boolean; /** Registry id of the shortcut, when it has one (the tooltip shows it). */ key?: string }
 
 const T: Record<StripId, StripTool> = {
@@ -35,13 +35,16 @@ const T: Record<StripId, StripTool> = {
   // are in a library card's menu (a long press on the phone).
   replace: { id: "replace", icon: "film", label: "timeline.replaceWith", short: "strip.replace" },
   extend: { id: "extend", icon: "toolRoll", label: "timeline.extendEdit", short: "strip.extend", key: "edit.extend" },
+  // M3 B-01: the sound's Volume and fades in one tap (the Details Audio tab), like CapCut's Volume button; "Edit" then a drag was 4-5 steps.
+  volume: { id: "volume", icon: "audio", label: "strip.volume.label", short: "strip.volume" },
 };
 
 /** Nothing selected: the global tools. A clip selected: a compact way back, then the tools of that clip. Edit is in both (it is the Details sheet). */
 /** `detach`: the selection holds a video picture (T2-02; defaults to `linked`); `attach`: it is one picture and one sound of the same file that are not linked. */
 /** `group`: the selection can become one group; `grouped`: it holds a grouped clip (T2-01). */
-export function stripTools(sel: { count: number; linked: boolean; overlay: boolean; detach?: boolean; attach?: boolean; group?: boolean; grouped?: boolean }): StripTool[] {
+/** `sound`: one clip with sound is selected (a sound, or a picture with its linked sound): Volume follows Delete (M3 B-01, BP-3). */
+export function stripTools(sel: { count: number; linked: boolean; overlay: boolean; detach?: boolean; attach?: boolean; group?: boolean; grouped?: boolean; sound?: boolean }): StripTool[] {
   if (sel.count === 0) return [T.media, T.text, ...(sel.overlay ? [T.overlay] : []), T.split, T.canvas, T.edit];
   // Most-used first (UX r15 PHONE-6): Split and Delete are in the first visible slots; Back is a compact chevron, not a full slot.
-  return [T.back, T.split, T.delete, T.speed, T.edit, T.crop, T.duplicate, T.replace, T.extend, ...((sel.detach ?? sel.linked) ? [T.detach] : []), ...(sel.attach ? [T.attach] : []), ...(sel.group ? [T.group] : []), ...(sel.grouped ? [T.ungroup] : []), T.keyframe];
+  return [T.back, T.split, T.delete, ...(sel.sound ? [T.volume] : []), T.speed, T.edit, T.crop, T.duplicate, T.replace, T.extend, ...((sel.detach ?? sel.linked) ? [T.detach] : []), ...(sel.attach ? [T.attach] : []), ...(sel.group ? [T.group] : []), ...(sel.grouped ? [T.ungroup] : []), T.keyframe];
 }

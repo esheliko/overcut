@@ -56,3 +56,15 @@ No new Tauri command or wasm binding is needed: ops and the evaluated descriptio
 - Logic: `timeline/fitMusic.ts` (`fitToVideoPlan`): picture end = the latest clip end on a shown video track; every unlocked, unlinked audio-track clip that starts before it and ends after it gets a `trim_out` at the picture end, batched: one edit, one undo step. Reasons it cannot run: no picture, already fits, locked track.
 - Edge zones beat the volume line: within a selected sound's trim zone a drag at the line's height trims (the fade handles at the top corners still win).
 - Tests: `tests/unit/r17-timeline.test.ts`, smoke `tests/smoke/r17-timeline.spec.ts` (toast, undo, export shows no gap, clip menu, palette, Delete on the tail gap).
+
+## Reach on phones and keyboards (M3 wave 2, B-01 / B-03 / B-06)
+- **Volume in the clip strip** (B-01, BP-3): one selected clip with sound (a sound, or a picture with its linked sound) gets **Volume** in the phone clip
+  strip, right after Delete, so it is on the first screen even at 320 px. It opens the Edit sheet on the Audio tab: two taps from the timeline (the clip,
+  then Volume) put the Volume slider on screen with no drag of the sheet. Volume is the highlighted button while that sheet is open; tapping it again
+  closes the sheet, Edit switches to the Video tab. Logic: `layout/toolStrip.ts` (`sound`), `layout/ToolStrip.tsx`.
+- **No explainer above the controls** (B-06, BP-4, BD-6): the "Audio clip" card of a selected sound was a ~170 px block (icon, title, two sentences) above
+  Volume. It is one short heading row in the docked Details; in the phone sheet the Audio tab already names it and the card is for screen readers only.
+  At the peek: Volume on every phone, both fades too on a tall one (390x844); at 360x640 and 320x568 Fade in and out are one short scroll inside the sheet.
+- **Track Mute and Solo for keyboards** (B-03, BD-1): see the track header section in `docs/features/shortcuts.md` ("Mute A1", "Solo A1", `Shift+O`).
+- Tests: `tests/unit/tool-strip.test.ts` (Volume after Delete), smoke `tests/smoke/audio-reach.spec.ts` (iPhone 13, 360x640, 320x568: two taps, the
+  slider inside the viewport above the strip, nothing over it, the explainer takes no room, it edits, Volume again closes).

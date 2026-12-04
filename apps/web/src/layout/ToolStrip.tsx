@@ -1,9 +1,10 @@
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { COMMAND_EVENT } from "../commands/palette";
 import type { Command } from "../commands/registry";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
 import { speedTarget } from "../inspector/speedModel";
+import { soundTarget } from "../inspector/audioModel";
 import { useProjectStore, useStore } from "../store/projectStore";
 import { requestDetails, stripTools, type StripId } from "./toolStrip";
 import { attachOps, detachOps } from "../timeline/detach";
@@ -51,19 +52,26 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
     return { detach: detachOps(scene, project, sel, () => "x").ops.length > 0, attach: attachOps(scene, sel, "x").why === null,
       group: groupOps(scene, sel, "x").why === null, grouped: ungroupOps(scene, sel).length > 0 };
   }, [project, selection]);
-  const tools = stripTools({ count: selection.size, linked, overlay: canOverlay, detach, attach, group, grouped });
+  // B-01: Volume for one clip with sound (a sound, or a picture whose linked sound takes the edit). `audioAsk`: the open sheet was opened by Volume
+  // (the shell only knows Video / Speed / Crop), so Volume is the highlighted button and Edit switches to the Video tab instead of closing the sheet.
+  const sound = useMemo(() => selection.size > 0 && soundTarget(project, selection) != null, [project, selection]);
+  const [audioAsk, setAudioAsk] = useState(false);
+  if (audioAsk && !editOpen) setAudioAsk(false);
+  const tools = stripTools({ count: selection.size, linked, overlay: canOverlay, detach, attach, group, grouped, sound });
   const still = selection.size > 0 && (speedTarget(project, selection)?.still ?? false);
   const act: Record<StripId, () => void> = {
     media: onMedia,
     text: () => onText?.(),
     // Edit always opens the Video tab (never whatever Speed or Crop left behind); tapping it again closes the sheet.
-    edit: () => { if (editOpen && editTab === "video") onEdit(); else requestDetails({ tab: "video" }); },
+    edit: () => { setAudioAsk(false); if (editOpen && editTab === "video" && !audioAsk) onEdit(); else requestDetails({ tab: "video" }); },
+    // Tapping Volume again closes the sheet, like Edit.
+    volume: () => { if (editOpen && audioAsk) { setAudioAsk(false); onEdit(); } else { setAudioAsk(true); requestDetails({ tab: "audio" }); } },
     canvas: onCanvas,
     overlay: () => send({ c: "addMedia", overlay: true }),
     split: () => send({ c: "split" }),
     back: () => store.setSelection(new Set()),
-    speed: () => requestDetails({ tab: "speed" }),
-    crop: () => requestDetails({ tab: "video", focus: "crop" }),
+    speed: () => { setAudioAsk(false); requestDetails({ tab: "speed" }); },
+    crop: () => { setAudioAsk(false); requestDetails({ tab: "video", focus: "crop" }); },
     duplicate: () => send({ c: "duplicate" }),
     delete: () => send({ c: "delete" }),
     detach: () => send({ c: "detachAudio" }),
@@ -78,7 +86,7 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
     <nav ref={nav} className="tools tool-strip" aria-label={t("tools.nav")} data-mode={selection.size > 0 ? "clip" : "global"} data-testid="tool-strip">
       {tools.map((x) => (
         <button key={x.id} className={x.iconOnly ? "tool tool-back" : "tool"} data-testid={`strip-${x.id}`}
-          aria-pressed={x.id === "media" ? mediaOpen : x.id === "text" ? textOpen : x.id === "edit" ? editOpen && editTab === "video" : x.id === "speed" ? editOpen && editTab === "speed" : x.id === "crop" ? editOpen && editTab === "crop" : undefined}
+          aria-pressed={x.id === "media" ? mediaOpen : x.id === "text" ? textOpen : x.id === "edit" ? editOpen && editTab === "video" && !audioAsk : x.id === "volume" ? editOpen && audioAsk : x.id === "speed" ? editOpen && editTab === "speed" : x.id === "crop" ? editOpen && editTab === "crop" : undefined}
           disabled={x.id === "speed" && still} aria-label={x.short || x.iconOnly ? t(x.label) : undefined} title={x.iconOnly ? t(x.label) : undefined} onClick={act[x.id]}>
           <Icon name={x.icon} size={24} />
           {!x.iconOnly && <span>{t(x.short ?? x.label)}</span>}
