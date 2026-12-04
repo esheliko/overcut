@@ -425,7 +425,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
               <Icon name="film" size={30} />
               <span>{t("preview.hint")}</span>
               {!hasMedia && (
-                <button className="chip-btn" disabled={!engine} onClick={open} data-testid="preview-import">
+                <button className="chip-btn" disabled={!engine} onClick={open} data-testid="preview-import" data-guide="import">
                   <Icon name="upload" size={18} /><span>{t("media.import")}</span>
                 </button>
               )}

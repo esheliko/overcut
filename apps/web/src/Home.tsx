@@ -6,6 +6,7 @@ import { VisuallyHidden } from "./a11y/VisuallyHidden";
 import { Icon } from "./icons";
 import { ConfirmDialog, Modal } from "./ProjectDialogs";
 import { ProjectMenu, type MenuItem } from "./ProjectMenu";
+import { requestSample } from "./onboarding/Guide";
 import { formatDuration } from "./media/plan";
 import { validPoster } from "./posterSource";
 import { ACTION_TOAST_MS } from "./projectConfirm";
@@ -120,6 +121,8 @@ export function Home({ entries, current, busy, onOpen, onNew, onOpenFile, onRena
         <div className="home-title">
           <h1>{t("projects.title")}</h1>
           {entries && entries.length > 0 && <span className="home-count" data-testid="projects-count">{view.active}</span>}
+          {/* T1-10: a new project with the sample clip; the guide (if not done) takes it from there. */}
+          <button className="export-secondary home-sample" onClick={() => { requestSample(); onNew(); }} disabled={busy || entries === null} title={t("guide.sample.tryHint")} data-testid="projects-sample"><Icon name="film" size={18} />{t("guide.sample.try")}</button>
         </div>
         {entries === null && <p className="export-note" role="status">{t("projects.loading")}</p>}
         {entries?.length === 0 && (
