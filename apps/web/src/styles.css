@@ -352,7 +352,7 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
    even when the status slot is empty, so Play, Pause, an import and a finished copy never move the timeline under the thumb (nothing jumps wins over
    the shorter bar: design-system.md). The time and loop no longer sit on the picture, so they never cover it or an overlay's handles. */
 @container editor ((max-width: 719px) and (min-height: 501px)) or ((orientation: landscape) and (max-height: 500px) and (max-width: 1000px)) {
-  .player-bar { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr) auto; grid-template-rows: var(--target) var(--target); grid-template-areas: "ratio transport transport transport fs" "tc tc hint loop loop"; align-items: center; min-height: 0; padding: 0 8px; gap: 0; } /* UX-31: no bottom padding: the bar is exactly two targets tall */
+  .player-bar { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr) auto; grid-template-rows: var(--target) var(--target); grid-template-areas: "ratio transport transport transport fs" "tc tc hint loop loop"; align-items: center; min-height: 0; padding: 0 8px 4px; gap: 0; } /* the 4 px keep the loop button's centre clear of the grab bar, which reaches 22 px above the timeline */
   .player-extras { display: contents; }
   .ratio { grid-area: ratio; justify-self: start; padding: 0 10px; min-width: 44px; }
   .fs-btn { grid-area: fs; justify-self: end; }
@@ -388,7 +388,7 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
      that shrank the picture from 112 x 199 to 86 x 153 (B-9). M2.1-UX-31: the picture is back at its pre-r17 size (32 / 30 dvh) wherever the timeline
      still keeps its toolbar, ruler and lanes (plus the stage's padding and borders, --space-5) (two lanes; three with 3+ tracks: 60 px each, timeline/view.ts LANE) under the two-row bar; only
      where that room is missing does it give up height, down to the r17 floor. The bar keeps both rows, so Play / Pause still move nothing. */
-  .workspace { --pv-room: calc(var(--vvh, 100dvh) - var(--top) - env(safe-area-inset-top) - var(--strip-h) - env(safe-area-inset-bottom) - 2 * var(--target));
+  .workspace { --pv-room: calc(var(--vvh, 100dvh) - var(--top) - env(safe-area-inset-top) - var(--strip-h) - env(safe-area-inset-bottom) - 2 * var(--target) - var(--space-1));
     --pv-h: clamp(calc(32dvh - 46px), calc(var(--pv-room) - var(--target) - var(--ruler) - 120px - var(--space-5)), 32dvh); }
   .workspace[data-tracks="many"] { --pv-h: clamp(calc(30dvh - 46px), calc(var(--pv-room) - var(--target) - var(--ruler) - 180px - var(--space-5)), 30dvh); }
 }
@@ -1062,5 +1062,5 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 /* M2.1-UX-32 (BR-6): the lanes never shrink when the first clip lands: on a phone the empty picture already takes the picture's full height, so the
    first clip (any shape) can only give the timeline room, never take it. */
 @container editor ((max-width: 719px) and (min-height: 501px)) {
-  .workspace:not([data-sheet]) .canvas[data-loaded="false"] { block-size: var(--pv-h); max-block-size: var(--pv-h); }
+  .workspace:not([data-sheet]) .canvas:not([data-loaded="true"]) { block-size: var(--pv-h); max-block-size: var(--pv-h); }
 }

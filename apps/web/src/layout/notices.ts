@@ -2,7 +2,8 @@
  * UX r17 L5a (M2.1-UX-30): ONE notice at a time. Every toast in the editor (the app's own, the canvas "Change" offer, "Trim to the video", the export
  * queue note) goes through this queue and is drawn by one host (`NoticeHost.tsx`), so two notices are never drawn on the same spot.
  * - A notice's time starts when it shows, not when it was posted, so a queued one still gets its full time.
- * - A notice with an action is never replaced by one without: the plain one waits its turn. Two plain ones: the newer replaces the older (a status
+ * - A notice with an action is never replaced by one without: the plain one waits its turn. Once one waits, the shown one keeps at most
+ *   MIN_SHOWN_MS in all (so "Change" stays readable, and the next one is not held for long). Two plain ones: the newer replaces the older (a status
  *   like "Saved" is stale once the next one comes). Notices with actions queue in order, ahead of a waiting plain one.
  * - A notice posted again under the same key updates in place (no second copy); `dropNotice(key)` takes it away, shown or waiting.
  * Pure and framework free (a tiny external store for useSyncExternalStore); tests in tests/unit/notices.test.ts.
@@ -21,8 +22,10 @@ export type Notice = {
   onEnd?: () => void;
 };
 
-type Timer = { set(fn: () => void, ms: number): unknown; clear(h: unknown): void };
-const browserTimer: Timer = { set: (fn, ms) => setTimeout(fn, ms), clear: (h) => clearTimeout(h as ReturnType<typeof setTimeout>) };
+type Timer = { set(fn: () => void, ms: number): unknown; clear(h: unknown): void; now(): number };
+const browserTimer: Timer = { set: (fn, ms) => setTimeout(fn, ms), clear: (h) => clearTimeout(h as ReturnType<typeof setTimeout>), now: () => Date.now() };
+/** Once another notice waits, the shown one keeps at most this long in all (CR-4 asked that "Change" is not gone within about 2 s; a queue must not hold the next one 5 s either). */
+export const MIN_SHOWN_MS = 3500;
 
 export function createNotices(timer: Timer = browserTimer) {
   let current: Notice | null = null;
@@ -33,11 +36,24 @@ export function createNotices(timer: Timer = browserTimer) {
   const end = (n: Notice | null | undefined) => { try { n?.onEnd?.(); } catch { /* a source's cleanup must not stop the queue */ } };
   const stop = () => { if (handle !== null) timer.clear(handle); handle = null; };
   const next = () => { show(waiting.shift() ?? null); emit(); };
+  let shownAt = 0, endsAt = 0;
+  const arm = (ms: number) => {
+    stop();
+    endsAt = timer.now() + ms;
+    const h: unknown = timer.set(() => { if (handle !== h) return; handle = null; const old = current; current = null; end(old); next(); }, ms);
+    handle = h;
+  };
   function show(n: Notice | null) {
     stop();
     current = n;
-    if (n) { const h: unknown = timer.set(() => { if (handle !== h) return; handle = null; const old = current; current = null; end(old); next(); }, n.ms); handle = h; }
+    if (n) { shownAt = timer.now(); arm(n.ms); }
   }
+  /** Something waits: the shown notice ends at MIN_SHOWN_MS after it appeared, if that is sooner than its own time. */
+  const hurry = () => {
+    if (!current || waiting.length === 0) return;
+    const at = shownAt + MIN_SHOWN_MS;
+    if (at < endsAt) arm(Math.max(0, at - timer.now()));
+  };
   return {
     get: (): Notice | null => current,
     waitingCount: (): number => waiting.length,
@@ -57,6 +73,7 @@ export function createNotices(timer: Timer = browserTimer) {
         waiting = [...waiting.filter((w) => w.action), n]; // one plain notice waits at most: the newest
         old.forEach(end);
       }
+      hurry();
       emit();
     },
     drop(key: string): void {

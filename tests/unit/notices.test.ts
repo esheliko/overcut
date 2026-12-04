@@ -1,27 +1,28 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createNotices, findSlot, type Notice } from "../../apps/web/src/layout/notices";
+import { createNotices, findSlot, MIN_SHOWN_MS, type Notice } from "../../apps/web/src/layout/notices";
 
 /** A hand-driven clock: `run()` fires the pending timers whose time has come. */
 function clock() {
   let now = 0, seq = 0;
   const timers = new Map<number, { at: number; fn: () => void }>();
   return {
-    timer: { set: (fn: () => void, ms: number) => { const id = ++seq; timers.set(id, { at: now + ms, fn }); return id; }, clear: (h: unknown) => { timers.delete(h as number); } },
+    timer: { set: (fn: () => void, ms: number) => { const id = ++seq; timers.set(id, { at: now + ms, fn }); return id; }, clear: (h: unknown) => { timers.delete(h as number); }, now: () => now },
     advance(ms: number) { now += ms; for (const [id, t] of [...timers].sort((a, b) => a[1].at - b[1].at)) if (t.at <= now && timers.has(id)) { timers.delete(id); t.fn(); } },
   };
 }
 const n = (key: string, text: string, act = false, extra: Partial<Notice> = {}): Notice => ({ key, text, ms: 5000, ...(act ? { action: { label: "Do", run: () => undefined } } : {}), ...extra });
 
-test("one notice at a time: a second actionable notice waits and gets its full time once shown", () => {
+test("one notice at a time: a second actionable notice waits; the shown one keeps MIN_SHOWN_MS, the next its full time once shown", () => {
   const c = clock(), q = createNotices(c.timer);
   q.post(n("canvas", "Canvas set", true));
+  c.advance(1000);
   q.post(n("fit", "Trim to the video", true));
   assert.equal(q.get()?.key, "canvas");
-  c.advance(4999);
-  assert.equal(q.get()?.key, "canvas");
+  c.advance(MIN_SHOWN_MS - 1001);
+  assert.equal(q.get()?.key, "canvas"); // "Change" stays readable
   c.advance(1);
-  assert.equal(q.get()?.key, "fit");
+  assert.equal(q.get()?.key, "fit"); // and the next one is not held its whole 5 s
   c.advance(4999);
   assert.equal(q.get()?.key, "fit"); // its 5 s counted from when it showed
   c.advance(1);

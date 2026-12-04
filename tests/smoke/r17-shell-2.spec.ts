@@ -75,18 +75,21 @@ test("UX-30: first import of a portrait picture and 30 s of music: two notices o
   }
 });
 
-test("UX-30: an info notice waits for the actionable one: 'Change' is not replaced by 'Added to Media'", async ({ page }) => {
+test("UX-30: a later notice waits for the actionable one: 'Change' is not replaced by 'Added to Media' within 3 s", async ({ page }) => {
   test.setTimeout(90_000);
   await ready(page);
   await page.getByTestId("media-input").setInputFiles({ name: "tall.png", mimeType: "image/png", buffer: await portrait(page) });
   await expect(page.getByTestId("canvas-toast")).toBeVisible({ timeout: 30_000 });
+  const t0 = Date.now();
   await page.getByTestId("media-input").setInputFiles({ name: "wide.png", mimeType: "image/png", buffer: await portrait(page) });
-  await expect(page.getByTestId("bin-item")).toHaveCount(2, { timeout: 30_000 });
-  await expect(page.getByTestId("canvas-toast-change")).toBeVisible(); // still there: the second import's note waits
-  await page.getByTestId("canvas-toast-change").click();
-  await expect(page.getByTestId("canvas-dialog")).toBeVisible();
-  await page.getByTestId("canvas-cancel").click();
-  await expect(page.getByTestId("toast")).toContainText("Added to Media"); // then its turn comes
+  // Until "Added to Media" shows, "Change" is the one notice on screen; then its turn comes, never before 3 s of "Change".
+  await expect.poll(async () => {
+    const id = await page.locator(".toast").first().getAttribute("data-testid");
+    if (id !== "toast") expect(id, "the canvas notice holds the spot until its turn ends").toBe("canvas-toast");
+    return id;
+  }, { timeout: 15_000, intervals: [100] }).toBe("toast");
+  expect(Date.now() - t0).toBeGreaterThanOrEqual(3000);
+  await expect(page.getByTestId("toast")).toContainText("Added to Media");
 });
 
 // ---- M2.1-UX-31 ----
