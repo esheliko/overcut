@@ -13,44 +13,49 @@ permissions:
   contents: read
 jobs:
   # `verify` is the one required check: it aggregates the parallel jobs below (split 2026-12 from one ~27 min job; each part now takes a few minutes).
-  # Docs/process-only changes (docs/, process/, .claude/, *.md) still run `checks` (lint covers the rules sync); rust, build and smoke are skipped.
+  # `changes` picks the parts a change needs (scripts/ci-changes.mjs, #327); any doubt runs everything:
+  #   docs-only (*.md, docs/; not CLAUDE.md, process/, .claude/ or a file a test reads): only `changes` runs, `verify` passes;
+  #   process-only (process/, .claude/, CLAUDE.md): `checks` runs (rules sync), rust/build/smoke are skipped;
+  #   no Rust touched (crates/, Cargo.*, toolchain, fixtures, this file): `rust` and the Rust lint are skipped.
   changes:
     name: changes
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      docs: ${{ steps.f.outputs.docs }}
+      rust: ${{ steps.f.outputs.rust }}
       code: ${{ steps.f.outputs.code }}
     steps:
       - uses: actions/checkout@v4
       - id: f
-        name: Does this change touch more than docs/process?
+        name: Which parts does this change need?
         env:
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          code=true
-          if [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ] && git fetch -q --depth=1 origin "$BASE" && files=$(git diff --name-only "$BASE" HEAD); then
-            printf '%s\n' "$files" | head -40
-            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE '^(docs/|process/|\.claude/)|\.md$'; then code=false; fi
-          fi
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-          echo "code changed (full CI): $code"
+        run: node scripts/ci-changes.mjs "$BASE"
 
-  # Lint (TypeScript, boundaries, rules sync, rustfmt, clippy), typecheck, TypeScript unit tests. Always runs.
+  # Lint (TypeScript, boundaries, rules sync; rustfmt and clippy when Rust changed), typecheck, TypeScript unit tests. Skipped for docs-only.
   checks:
     name: checks
+    needs: changes
+    if: needs.changes.outputs.docs != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
-      - uses: dtolnay/rust-toolchain@stable
+      - if: needs.changes.outputs.rust == 'true'
+        uses: dtolnay/rust-toolchain@stable
         with: { components: 'rustfmt, clippy' }
-      - uses: Swatinem/rust-cache@v2
+      - if: needs.changes.outputs.rust == 'true'
+        uses: Swatinem/rust-cache@v2
         with: { shared-key: clippy, save-if: "${{ github.ref == 'refs/heads/main' }}" }
       - run: npm ci --no-audit --no-fund
-      - name: Lint (TypeScript, architecture boundaries, rules sync, rustfmt, clippy)
-        run: npm run lint
+      - name: Lint (TypeScript, architecture boundaries, rules sync)
+        run: npm run lint:ts
+      - name: Lint (rustfmt, clippy)
+        if: needs.changes.outputs.rust == 'true'
+        run: npm run lint:rust
       - run: npm run typecheck
       - name: Unit tests (TypeScript)
         run: npm run test:ts
@@ -59,7 +64,7 @@ jobs:
   rust:
     name: rust
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -152,7 +157,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with: { name: 'playwright-report-${{ matrix.shard }}', path: 'playwright-report', if-no-files-found: ignore }
 
-  # The required check. Green only when every part passed (rust/build/smoke may be skipped only for a docs/process-only change).
+  # The required check. Green only when every part the change needs passed (`changes` decides which; a skipped part is listed in the log).
   verify:
     name: verify
     needs: [changes, checks, rust, build, smoke]
@@ -162,6 +167,8 @@ jobs:
     steps:
       - name: All parts passed?
         env:
+          DOCS: ${{ needs.changes.outputs.docs }}
+          RUST: ${{ needs.changes.outputs.rust }}
           CODE: ${{ needs.changes.outputs.code }}
           R_CHANGES: ${{ needs.changes.result }}
           R_CHECKS: ${{ needs.checks.result }}
@@ -171,9 +178,10 @@ jobs:
         run: |
           bad=""
           ok() { [ "$2" = success ] || bad="$bad $1=$2"; }
-          ok changes "$R_CHANGES"; ok checks "$R_CHECKS"
-          if [ "$CODE" = false ]; then echo "docs/process-only change: rust, build and smoke skipped"
-          else ok rust "$R_RUST"; ok build "$R_BUILD"; ok smoke "$R_SMOKE"; fi
+          ok changes "$R_CHANGES"
+          if [ "$DOCS" = true ]; then echo "docs-only change: checks skipped"; else ok checks "$R_CHECKS"; fi
+          if [ "$RUST" = true ]; then ok rust "$R_RUST"; else echo "no Rust change: rust skipped"; fi
+          if [ "$CODE" = true ]; then ok build "$R_BUILD"; ok smoke "$R_SMOKE"; else echo "no app change: build and smoke skipped"; fi
           if [ -n "$bad" ]; then echo "::error::verify failed:$bad (open the failed job for the details)"; exit 1; fi
           echo "verify: all parts passed"
 
