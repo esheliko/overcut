@@ -108,6 +108,8 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "freeze.", "reverse.", "loop.", "speed.cannot", "speed.noRoomOther", "speed.beyond",
     // M2.1 W5: plain words for every engine edit error (W5-2), Select several (W5-3).
     "timeline.err.", "timeline.multi.",
+    // M3 T1-09 / T2-04: Normalize loudness, measuring, the audio meters.
+    "export.field.loudness", "export.loudness.", "export.measuring", "audio.meters", "audio.lufs", "audio.shortTerm", "audio.integrated",
     // M2-048 rest: the keyframe graph.
     "inspector.graph",
     // T3-02: the image background.

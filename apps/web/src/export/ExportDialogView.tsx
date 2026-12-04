@@ -13,7 +13,7 @@ import { getDesktop } from "../media/sources";
 import { OPENH264_HOST_URL, recordNetworkEvent } from "../privacy/networkLog";
 import { buildCrashReport } from "../errorScreen/crash";
 import { ReportActions } from "../errorScreen/ReportActions";
-import { QUALITIES, PRESET_IDS, mergePresets, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateBytes, formatBytes, formatGapSeconds, newEta, stepEta, ETA_MIN_FRACTION, formatClock, fpsSteps, loadRemembered, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionSteps, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type PresetId, type Source } from "./model";
+import { QUALITIES, PRESET_IDS, mergePresets, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateBytes, formatBytes, formatGapSeconds, newEta, stepEta, ETA_MIN_FRACTION, formatClock, fpsSteps, loadRemembered, loadLoudness, loudnessSettings, saveLoudness, LOUDNESS_CHOICES, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionSteps, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type LoudnessChoice, type PresetId, type Source } from "./model";
 import type { ExportState } from "./useExport";
 import { QueuePanel, type QueueRow } from "./QueuePanel";
 import { ImageSetup, KindTabs, type DialogKind } from "./ImageSetup";
@@ -247,11 +247,13 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, onStar
   const shape = (c: Choice) => `${c.width}×${c.height}`;
   const letterbox = preset !== "custom" && needsBars(preset, src);
   const advAsked = useRef(false); // the person opened "Advanced" (not a remembered custom preset opening it with the dialog)
+  const [loud, setLoud] = useState<LoudnessChoice>(loadLoudness); // T1-09: not part of the preset (changing it keeps the preset and its size cap)
 
   const go = () => {
     if (!format) return;
     saveRemembered(preset === "custom" ? { preset, custom } : { preset });
-    onStart(buildSettings(choice, src, format));
+    saveLoudness(loud);
+    onStart({ ...buildSettings(choice, src, format), ...loudnessSettings(loud) });
   };
 
   const ofps = outputFps(choice, src);
@@ -341,6 +343,8 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, onStar
             options={(fmts?.options ?? []).map((o) => ({ value: o.id, label: fmtName(o) }))} />
           <Chips label={t("export.field.quality")} testid="export-quality" value={choice.quality} onChange={(v) => edit({ quality: v })}
             options={QUALITIES.map((q) => ({ value: q, label: t(`export.quality.${q}`) }))} />
+          <Chips label={t("export.field.loudness")} testid="export-loudness" value={loud} onChange={(v) => setLoud(v as LoudnessChoice)}
+            options={LOUDNESS_CHOICES.map((c) => ({ value: c, label: t(`export.loudness.${c}`), title: t(`export.loudness.${c}.title`) }))} />
         </div>
       </details>
 
@@ -382,6 +386,7 @@ function Progress({ state, src, shot, onCancel, onTuck, onAnother }: { state: Ex
   const fraction = p?.fraction ?? 0;
   const percent = Math.floor(fraction * 100);
   const finishing = p?.phase === "finalizing";
+  const measuring = p?.phase === "measuring"; // T1-09: the mix is measured before the first frame
   // Time left: the rate over the last 10 s folded into a moving average, and the figure can only count down (model.ts `stepEta`).
   const eta = useRef(newEta());
   const secs = p && !finishing ? stepEta(eta.current, performance.now(), fraction) : null;
@@ -397,7 +402,7 @@ function Progress({ state, src, shot, onCancel, onTuck, onAnother }: { state: Ex
       </div>
       {p?.resumedFrom ? <p className="export-note" data-testid="export-resumed">{t("export.resumed", { percent: Math.floor((p.resumedFrom / p.totalFrames) * 100), seconds: Math.floor((p.resumedFrom / src.fps) * 10) / 10 })}</p> : null}
       <p className="export-meta">
-        <span>{p ? t("export.frames", { done: p.framesDone, total: p.totalFrames }) : t("export.starting")}</span>
+        <span data-testid={measuring ? "export-measuring" : undefined}>{measuring ? t("export.measuring", { percent: Math.floor((p?.measured ?? 0) * 100) }) : p ? t("export.frames", { done: p.framesDone, total: p.totalFrames }) : t("export.starting")}</span>
         <span>{finishing ? "" : left}</span>
       </p>
       <p className="export-note ex-awake" data-testid="export-awake" role={away ? "alert" : undefined}>{t(away ? "export.awake.paused" : "export.awake")}</p>

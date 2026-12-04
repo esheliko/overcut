@@ -1,5 +1,7 @@
 /** Web Audio output for the player: an AudioContext whose output position is the master clock. */
+import { Limiter, type LimiterState } from "@app/engine-client";
 import type { AudioOut, Clock } from "./player";
+import { MeterTap, setMasterTap } from "../audio/meterTap";
 
 export const performanceClock: Clock = { now: () => performance.now() / 1000 };
 
@@ -16,6 +18,66 @@ function audibleClock(ctx: AudioContext): Clock {
   };
 }
 
+/**
+ * The master bus of the preview (`docs/features/loudness.md`): every chunk goes through the same look-ahead limiter the exporter runs (-1 dBTP),
+ * in order, and is scheduled `latency` samples early so the limiter's delay does not move the sound against the picture. The limiter's state is
+ * saved at each chunk start, so an edit that replaces sound from a chunk boundary (`cut`) continues from exactly the state the old sound had
+ * there. Then the meters get what is heard (`MeterTap`).
+ */
+export class PreviewMaster {
+  readonly limiter: Limiter;
+  readonly tap: MeterTap;
+  /** Limiter state before each scheduled chunk, by its clock start (seconds). */
+  private saves: { when: number; state: LimiterState }[] = [];
+  private end: number | undefined;
+
+  constructor(readonly rate: number) {
+    this.limiter = new Limiter(rate);
+    this.tap = new MeterTap(rate);
+  }
+
+  /** Seconds the limited sound lags its input. */
+  get lead(): number { return this.limiter.latency() / this.rate; }
+
+  /** Limits a chunk that starts at clock time `when` (copies it: the caller's arrays stay as they were). Returns what to play and when. */
+  process(left: Float32Array, right: Float32Array, when: number): { left: Float32Array; right: Float32Array; at: number } {
+    // A gap (a late, trimmed chunk) or a jump: the delayed tail belongs to sound that is no longer next to this one.
+    if (this.end !== undefined && Math.abs(when - this.end) > 0.05) this.reset();
+    this.saves.push({ when, state: this.limiter.save() });
+    if (this.saves.length > 16) this.saves.shift();
+    const l = left.slice();
+    const r = right.slice();
+    this.limiter.process(l, r);
+    this.end = when + l.length / this.rate;
+    const at = when - this.lead;
+    this.tap.add(l, r, at);
+    return { left: l, right: r, at };
+  }
+
+  /** Sound from `from` on is replaced: rewind the limiter to the state it had there. */
+  cut(from: number): void {
+    const eps = 0.5 / this.rate;
+    const i = this.saves.findIndex((s) => s.when >= from - eps);
+    if (i >= 0) {
+      this.limiter.load(this.saves[i]!.state);
+      this.end = this.saves[i]!.when;
+      this.saves.length = i;
+    }
+    this.tap.cut(from - this.lead);
+  }
+
+  reset(): void {
+    this.limiter.reset();
+    this.saves = [];
+    this.end = undefined;
+  }
+
+  stop(): void {
+    this.reset();
+    this.tap.stop();
+  }
+}
+
 /** `undefined` where the browser has no Web Audio (the player then plays silently against the performance clock). */
 export function createWebAudio(sampleRate = 48_000): AudioOut | undefined {
   const Ctor = typeof AudioContext !== "undefined" ? AudioContext : undefined;
@@ -25,14 +87,18 @@ export function createWebAudio(sampleRate = 48_000): AudioOut | undefined {
   const live = new Map<AudioBufferSourceNode, number>();
   const get = () => (ctx ??= new Ctor({ sampleRate, latencyHint: "interactive" }));
   let clock: Clock | undefined;
+  const master = new PreviewMaster(sampleRate);
+  const clockNow = () => (clock ??= audibleClock(get())).now();
+  setMasterTap(master.tap, clockNow);
   return {
     sampleRate,
     get clock() { return (clock ??= audibleClock(get())); },
     schedule(left, right, when) {
       const c = get();
-      let l = left;
-      let r = right;
-      let at = when;
+      const limited = master.process(left, right, when);
+      let l = limited.left;
+      let r = limited.right;
+      let at = limited.at;
       // Never start in the past: trim the part that is already over, so the rest stays aligned with the clock instead of shifting later.
       if (at < c.currentTime) {
         const skip = Math.min(l.length, Math.ceil((c.currentTime - at) * c.sampleRate));
@@ -54,6 +120,7 @@ export function createWebAudio(sampleRate = 48_000): AudioOut | undefined {
     stop() {
       for (const s of live.keys()) { try { s.stop(); } catch { /* already ended */ } }
       live.clear();
+      master.stop();
     },
     cut(from) {
       // Half a sample of slack: chunk start times are computed, not copied.
@@ -62,6 +129,7 @@ export function createWebAudio(sampleRate = 48_000): AudioOut | undefined {
         try { s.stop(); } catch { /* already ended */ }
         live.delete(s);
       }
+      master.cut(from);
     },
     async resume() {
       const c = get();

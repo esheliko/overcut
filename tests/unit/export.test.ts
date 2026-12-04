@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { AudioMixer } from "../../packages/engine-client/src/export/audio-mix";
+import { MasterStage } from "../../packages/engine-client/src/export/loudness";
 import { createTestPatternAudio } from "../../packages/engine-client/src/export/media";
 import type { MediaAudio } from "../../packages/engine-client/src/export/media";
 import { createExportApi, exportNotYet, type WorkerLike } from "../../packages/engine-client/src/export/job";
@@ -117,7 +118,7 @@ test("mixer: places a segment at its offset and applies gain; silence elsewhere"
   assert.deepEqual(Array.from(out.subarray(8, 16)), [0, 0, 0.25, 0.25, 0.25, 0.25, 0, 0], "both channels");
 });
 
-test("mixer: values above 1 clamp, speed 2 reads every second source sample", async () => {
+test("mixer: sums above 1 pass through to the master stage (limiter, or a clip at full scale when it is off), speed 2 reads every second source sample", async () => {
   const media = {
     read: async (start: number, count: number, out: Float32Array[]) => {
       for (const ch of out) for (let i = 0; i < count; i++) ch[i] = (start + i) / 100;
@@ -130,6 +131,9 @@ test("mixer: values above 1 clamp, speed 2 reads every second source sample", as
   assert.deepEqual(Array.from(out.subarray(0, 4)).map((v) => Math.round(v * 100)), [10, 12, 14, 16]);
   const loud = new Float32Array(8);
   await mixer.mix({ time: 0, frame: 0, video_time: 0, sample: 0, audio_samples: 4, layers: [], audio: [{ track: "a", clip: "c", media: "m", out_start: 0, len: 4, source_start: 500 * 14700, speed: { num: 1, den: 1 }, gain: 1, fade_in: 0, fade_out: 0, clip_len: 0, clip_source_in: 0, clip_source_len: 0, clip_offset: 0 }] }, 4, loud);
+  assert.ok(loud[0]! > 1, "the mixer no longer clips: the master limiter needs the real level (docs/features/loudness.md)");
+  const clip = new MasterStage(48_000, 0, false);
+  clip.process(loud, 4);
   assert.equal(loud[0], 1);
 });
 

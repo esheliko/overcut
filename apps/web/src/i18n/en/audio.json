@@ -1,0 +1,9 @@
+{
+  "audio.meters": "Audio levels",
+  "audio.lufs.title": "Loudness of what you hear: short-term (last 3 s) and integrated (since you pressed Play), in LUFS",
+  "audio.shortTerm": "Short-term loudness (last 3 seconds)",
+  "audio.shortTerm.short": "S",
+  "audio.integrated": "Integrated loudness (since Play)",
+  "audio.integrated.short": "I",
+  "audio.lufs": "LUFS"
+}

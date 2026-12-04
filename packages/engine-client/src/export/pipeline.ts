@@ -1,6 +1,7 @@
 import type { FrameDescription } from "../types";
 import { frameMicros, frameTicks, sampleMicros, sampleTicks, type ExportPlan } from "./plan";
 import { ExportError, type ExportProgress } from "./types";
+import { MasterStage, measureForTarget, type LoudnessReport, type LoudnessSettings } from "./loudness";
 
 /** Samples handed to the audio encoder at a time (about 43 ms at 48 kHz: shorter than one video frame at 24 fps). */
 export const AUDIO_BLOCK = 2048;
@@ -35,6 +36,11 @@ export interface ExportEnv<F extends { close(): void }> {
   mix(desc: FrameDescription, frames: number, out: Float32Array): Promise<void>;
   video: VideoPort<F>;
   audio: AudioPort;
+  /**
+   * The master bus (`docs/features/loudness.md`): the limiter (default on) and loudness normalization (`loudness`: measured before the first
+   * frame). From `ExportSettings.limiter` / `.loudness`; absent = limiter on, no normalization.
+   */
+  master?: { limiter?: boolean; loudness?: LoudnessSettings };
   /** Finalizes the file (index, flush to storage) and returns its size. Only after both ports flushed. */
   finish(): Promise<{ fileBytes: number }>;
   /** Closes everything without flushing and deletes the partial file. Safe to call at any point, more than once. */
@@ -72,6 +78,8 @@ export interface PipelineResult {
   timingMs: Record<string, number>;
   /** How many pictures were taken while exporting (W5-1: about one per `PICTURE_EVERY_MS`, never while one is still being made). */
   pictures?: number;
+  /** What loudness normalization measured and applied (only when it was on). */
+  loudness?: LoudnessReport;
 }
 
 const PROGRESS_EVERY_MS = 200;
@@ -125,20 +133,64 @@ export async function runExport<F extends { close(): void }>(env: ExportEnv<F>, 
   const hasAudio = plan.totalSamples > 0;
   const audioStart = Number((BigInt(plan.startFrame) * BigInt(plan.sampleRate) * BigInt(plan.fpsDen) * 2n + BigInt(plan.fpsNum)) / (BigInt(plan.fpsNum) * 2n));
   const scratch = new Float32Array(AUDIO_BLOCK * 2);
+  let part = new Float32Array(0);
+  /** The raw mix of export samples `[start, start + n)` into planar `out` (silence past the end). */
+  const mixRange = async (start: number, n: number, out: Float32Array): Promise<void> => {
+    out.fill(0);
+    const m = Math.max(0, Math.min(n, plan.totalSamples - start));
+    if (m === 0) return;
+    const desc = await env.evaluate(sampleTicks(audioStart + start, plan.sampleRate), m);
+    if (m === n) return env.mix(desc, n, out);
+    if (part.length < m * 2) part = new Float32Array(m * 2);
+    const p = part.subarray(0, m * 2);
+    p.fill(0);
+    await env.mix(desc, m, p);
+    out.set(p.subarray(0, m), 0);
+    out.set(p.subarray(m, m * 2), n);
+  };
+  let loudness: LoudnessReport | undefined;
+  let master: MasterStage | undefined;
+  let rawDone = 0;
+  /** Master bus: normalization measured first (only once a frame is due, so a resumed job measures again too), then the limiter primed with its look-ahead. */
+  const openMaster = async (): Promise<MasterStage> => {
+    if (master) return master;
+    const want = env.master?.loudness;
+    if (want && hasAudio) {
+      const t = env.now();
+      loudness = await measureForTarget(plan.totalSamples, plan.sampleRate, want.target, mixRange, checkCancelled, (f) => {
+        const now = env.now();
+        if (now - lastEmit < PROGRESS_EVERY_MS && f < 1) return;
+        lastEmit = now;
+        onProgress({ framesDone: from, totalFrames: plan.totalFrames, fraction: from / plan.totalFrames, elapsedMs: now - t0, etaMs: null, fps: 0, phase: "measuring", measured: f });
+      });
+      lap("loudness", t);
+    }
+    const m = new MasterStage(plan.sampleRate, loudness?.gainDb ?? 0, env.master?.limiter !== false);
+    if (m.latency > 0) {
+      const head = new Float32Array(m.latency * 2);
+      await mixRange(0, m.latency, head);
+      m.process(head, m.latency); // the limiter's start-up silence comes out here and is dropped: output sample 0 lines up with mix sample 0
+    }
+    rawDone = m.latency;
+    return (master = m);
+  };
   let audioDone = 0;
   const feedAudio = async (target: number): Promise<void> => {
-    while (hasAudio && audioDone < Math.min(target, plan.totalSamples)) {
+    if (!hasAudio) return;
+    const bus = await openMaster();
+    while (audioDone < Math.min(target, plan.totalSamples)) {
       const n = Math.min(AUDIO_BLOCK, Math.min(target, plan.totalSamples) - audioDone);
-      const desc = await env.evaluate(sampleTicks(audioStart + audioDone, plan.sampleRate), n);
       const out = scratch.subarray(0, n * 2);
-      out.fill(0);
-      await env.mix(desc, n, out);
+      await mixRange(rawDone, n, out);
+      bus.process(out, n);
       env.audio.encode(out, n, audioDone);
       audioDone += n;
+      rawDone += n;
     }
   };
 
   try {
+    if (env.master?.loudness && hasAudio) await openMaster(); // measure up front (also before a segmented job's picture), so progress never steps back
     for (let i = from; i < plan.totalFrames; i++) {
       checkCancelled();
       let t = env.now();
@@ -203,7 +255,7 @@ export async function runExport<F extends { close(): void }>(env: ExportEnv<F>, 
     checkCancelled();
     const { fileBytes } = await env.finish();
     const split = Object.fromEntries(Object.entries({ ...timing, ...env.timing?.() }).map(([k, v]) => [k, Math.round(v)]));
-    return { frames: plan.totalFrames, encodedFrames: plan.totalFrames - from, fileBytes, encodeMs: env.now() - t0, peakEncodeQueue: env.peakQueue(), timingMs: split, pictures };
+    return { frames: plan.totalFrames, encodedFrames: plan.totalFrames - from, fileBytes, encodeMs: env.now() - t0, peakEncodeQueue: env.peakQueue(), timingMs: split, pictures, ...(loudness ? { loudness } : null) };
   } catch (e) {
     await env.abort();
     throw e;

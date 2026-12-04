@@ -215,6 +215,7 @@ export async function createWebEnv(input: WebEnvInput): Promise<WebEnv> {
       }
     },
     mix: (desc, frames, out) => mixer.mix(desc, frames, out),
+    master: { limiter: settings.limiter, loudness: settings.loudness },
     video: output.video,
     audio: output.audio,
     finish: async () => {

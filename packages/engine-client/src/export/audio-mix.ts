@@ -10,7 +10,7 @@ export const CHANNELS = 2;
  * Sums the audio segments of one `evaluate` window into `out` (planar: channel 0 then channel 1, `frames` samples each, already zeroed).
  * Segments come from the engine (position, source start, speed, volume and fades); decoding is the host's `MediaAudio`.
  * Speed other than 1 plays the clip's pre-stretched audio (pitch kept, `ClipStretchCache`); without a stretcher, or for a clip too long to
- * hold, it picks the nearest source sample (pitch shifts). The result is clamped to [-1, 1].
+ * hold, it picks the nearest source sample (pitch shifts). The sum is not clamped: the master stage (`loudness.ts`: gain, then the limiter) does that.
  */
 export class AudioMixer {
   private planar: Float32Array[] = [new Float32Array(0), new Float32Array(0)];
@@ -57,11 +57,6 @@ export class AudioMixer {
           out[base + j] = (out[base + j] ?? 0) + v * segmentGain(seg, j);
         }
       }
-    }
-    for (let i = 0; i < out.length; i++) {
-      const v = out[i] ?? 0;
-      if (v > 1) out[i] = 1;
-      else if (v < -1) out[i] = -1;
     }
   }
 }

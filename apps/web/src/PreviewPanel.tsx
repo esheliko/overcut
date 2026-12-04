@@ -27,6 +27,7 @@ import type { Clip } from "@app/engine-client";
 import { setProxyStatus } from "./media/proxy-state";
 import { ProxyHint } from "./preview/proxy/ProxyHint";
 import { QualityControls } from "./preview/QualityControls";
+import { AudioMeters } from "./audio/AudioMeters";
 
 const IDLE = { rate: { num: 30, den: 1 } as Rate, size: { width: 1920, height: 1080 }, endTicks: 60 * TICKS_PER_SECOND };
 
@@ -434,6 +435,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
           {showHandles && !playing && handled && <HandlesLayer clip={handled} rate={rate} size={size} boxRef={boxRef} picture={pictureOf?.(handled.media)} hidden={playing} onEdit={(next, key, what) => editTransform(handled.id, next, key, t(`preview.undo.${what}`))} />}
           {badge && <span className="rate-badge" aria-live="polite">{badge}</span>}
         </div>
+        <AudioMeters />
         {field}
       </div>
       {problem && <p className="preview-problem" role="alert" data-testid="preview-problem">{problem}</p>}

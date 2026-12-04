@@ -119,6 +119,7 @@ export function serveExportWorker(scope: WorkerScope, openEvaluator: OpenEvaluat
           codecs: info.codecs,
           safeLevel: msg.settings.safeLevel ?? 0,
           timingMs: r.timingMs,
+          ...(r.loudness ? { loudness: r.loudness } : null),
           capture: web.capture(),
           resumedFrom: "preset" in web && web.journal && !web.restarted && web.env.segments?.from ? web.env.segments.from : undefined,
         },
