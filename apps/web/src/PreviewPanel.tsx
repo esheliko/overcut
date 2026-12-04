@@ -115,7 +115,7 @@ function MissingFrame({ missing, reopen, rate, onRelink }: { missing: ReadonlyMa
 }
 
 /** The drag handles of the selected clip. Hidden while playing and for a moment after the playhead moved (scrubbing), so they never cover the picture being watched. */
-function HandlesLayer({ clip, rate, size, boxRef, picture, hidden, onEdit }: { clip: Clip; rate: Rate; size: { width: number; height: number }; boxRef: { current: HTMLElement | null }; picture?: { width: number; height: number }; hidden: boolean; onEdit(next: Parameters<ReturnType<typeof useTransformEdit>>[1], key: number): void }) {
+function HandlesLayer({ clip, rate, size, boxRef, picture, hidden, onEdit }: { clip: Clip; rate: Rate; size: { width: number; height: number }; boxRef: { current: HTMLElement | null }; picture?: { width: number; height: number }; hidden: boolean; onEdit(next: Parameters<ReturnType<typeof useTransformEdit>>[1], key: number, what: "position" | "scale" | "rotation"): void }) {
   const frame = useProjectStore((s) => s.playhead);
   const [moving, setMoving] = useState(false);
   const last = useRef(frame);
@@ -431,7 +431,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
             </div>
           )}
           {missing && missing.size > 0 && onRelink && !playing && <MissingFrame missing={missing} reopen={reopen} rate={rate} onRelink={onRelink} />}
-          {showHandles && !playing && handled && <HandlesLayer clip={handled} rate={rate} size={size} boxRef={boxRef} picture={pictureOf?.(handled.media)} hidden={playing} onEdit={(next, key) => editTransform(handled.id, next, key)} />}
+          {showHandles && !playing && handled && <HandlesLayer clip={handled} rate={rate} size={size} boxRef={boxRef} picture={pictureOf?.(handled.media)} hidden={playing} onEdit={(next, key, what) => editTransform(handled.id, next, key, t(`preview.undo.${what}`))} />}
           {badge && <span className="rate-badge" aria-live="polite">{badge}</span>}
         </div>
         {field}

@@ -151,6 +151,8 @@ h2, p { margin: 0; }
 .tl-stage { direction: ltr; flex: 1; min-height: 0; position: relative; }
 .tl-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; cursor: default; background: var(--surface); }
 .tl-empty { position: absolute; inset-inline: calc(var(--gutter-w, 48px) + 12px) 12px; inset-block-start: 30px; margin: 0; z-index: 1; display: grid; place-items: center; min-block-size: 51px; padding: 8px 12px; border: 0; color: var(--muted); font-size: var(--text-sm); text-align: center; pointer-events: none; }
+/* M2.1-UX-25 (B-13): the text sits on its own small plate, so the phone's centred playhead passes behind it instead of through the words. */
+.tl-empty { inline-size: fit-content; margin-inline: auto; min-block-size: 0; margin-block-start: 10px; border-radius: var(--radius-sm); background: var(--surface); }
 .tl-canvas:focus-visible { outline: none; }
 .tl-playhead-layer { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; } /* the time bubble: a transparent layer over the timeline canvas (display none unless a bubble is shown) */
 .tl-playhead-clip { position: absolute; top: 0; bottom: 0; right: 0; overflow: hidden; pointer-events: none; contain: strict; } /* the playhead's window: right of the track headers */
@@ -228,7 +230,10 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
 @container editor (max-width: 899px) {
   .save-state { padding: 8px; }
   .save-state .chip-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .save-state[data-state="saved"] .dot { display: none; } /* M2.1-UX-25: saved reads as a check, not a bare green "online" dot */
+  .save-state[data-state="saved"] .save-ic { display: block; }
 }
+.save-state .save-ic { display: none; flex: none; color: var(--ok); }
 @media (min-width: 480px) { .tc-total { display: inline; } }
 /* Small phones (<480 px): logo | project name (takes the rest, ellipsis, tap to rename) | Export | "..."; theme toggle and engine status are in the menu. */
 @media (max-width: 479px) {
@@ -379,9 +384,15 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
 }
 /* r16 PHONE-3 / PHONE-13: with a sheet open the picture and the timeline shrink into the room above it (CapCut mobile), they are never covered. --sheet-h is set on the workspace by SheetHandle. */
 @container editor (max-width: 719px) and (min-height: 501px) {
-  .workspace[data-sheet] { --above: calc(var(--vvh, 100dvh) - var(--top, 52px) - env(safe-area-inset-top) - var(--strip-h) - env(safe-area-inset-bottom) - var(--sheet-h, 0px)); --pv-h: max(72px, calc(var(--above) - 138px - 56px)); grid-template-rows: auto minmax(0, 1fr) auto; }
+  .workspace[data-sheet] { --above: calc(var(--vvh, 100dvh) - var(--top, 52px) - env(safe-area-inset-top) - var(--strip-h) - env(safe-area-inset-bottom) - var(--sheet-h, 0px)); --pv-h: max(72px, calc(var(--above) - 250px)); grid-template-rows: auto minmax(0, 1fr) auto; } /* 250 px: the player bar (two rows), the timeline toolbar, the ruler and ONE whole lane (M2.1-UX-19, sheet.ts LANE_ROOM) */
   .workspace[data-sheet] .timeline { margin-block-end: var(--sheet-h, 0px); min-block-size: 0; }
   .workspace[data-sheet] .library[data-open="true"] { z-index: 20; }
+  /* M2.1-UX-19: the Edit sheet's tabs sit right under the handle, beside the close button, so the first three values (or Volume and both fades) show at the peek. */
+  .workspace[data-sheet] .library[data-open="true"] { padding-block-start: 10px; }
+  .workspace[data-sheet] .sheet-handle { padding-block-start: var(--space-1); }
+  .workspace[data-sheet] .sheet-close { top: 10px; }
+  .workspace[data-sheet] .library .segmented { position: relative; z-index: 3; margin: 0 calc(var(--target) + var(--space-2)) 0 var(--space-3); padding: 0; } /* above the handle's lower half: a tap picks a tab, the strip above the tabs still drags */
+  .workspace[data-sheet] .library .panel-body { padding-block-start: 0; }
 }
 @container editor (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) { .splitter { display: none; } .ratio span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); } .ratio { padding: 0; justify-content: center; } }
 @keyframes slide-in { from { transform: translateX(-24px); opacity: 0; } }
@@ -1001,3 +1012,16 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 }
 /* T2-06: the Canvas dialog's pickers are chip rows (export/Chips), each takes the full width of the dialog so every choice is visible. */
 .pj-dialog .export-fields > .ex-chips-field { grid-column: 1 / -1; }
+/* M2.1-UX-24: the first-clip hint sits in the timeline's empty space under the last lane (TrimHint.tsx), never on the picture, the transport, the toolbar,
+   the ruler or a clip; one line, small, a 44 px close; hidden while a toast, a saved-work note or a phone sheet is up (one notice at a time). */
+.toast-hint { position: fixed; z-index: var(--z-sticky); translate: -50% 0; display: flex; align-items: center; gap: var(--space-1); inline-size: max-content; padding: 0 0 0 var(--space-3); border-radius: var(--radius-md); border: 1px solid var(--line); background: var(--surface-3); color: var(--fg); box-shadow: var(--elev-1); font-size: var(--text-sm); } /* left / top / max size: TrimHint measures the empty space under the lanes */
+.toast-hint[hidden] { display: none; }
+.toast-hint > span { min-inline-size: 0; }
+.toast-hint .icon-btn { flex: none; min-inline-size: var(--target); min-block-size: var(--target); }
+.editor.home-mode .toast-hint, body:has(.library[data-open="true"][data-detent]) .toast-hint, body:has(.persist-notes:not(:empty), .refusal-note:not(:empty)) .toast-hint { display: none; } /* one notice at a time; a phone sheet keeps the spot clear */
+/* M2.1-UX-25 (B-12): on a phone, when the project has more lanes than the timeline shows, its bottom edge fades out: the lanes scroll (useLanesCut.ts). */
+@container editor (max-width: 719px) {
+  .workspace[data-lanes-cut] .timeline { position: relative; }
+  .workspace[data-lanes-cut] .timeline::after { content: ""; position: absolute; z-index: 2; inset-inline: 0; inset-block-end: 0; block-size: var(--space-5); background: linear-gradient(to bottom, transparent, var(--surface)); pointer-events: none; }
+  .workspace[data-lanes-cut][data-sheet] .timeline::after { display: none; }
+}

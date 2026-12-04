@@ -1,18 +1,27 @@
 import { useEffect, useRef, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent } from "react";
 import { useI18n } from "../i18n";
-import { DETENTS, detentHeights, settle, stepDetent, type Detent } from "./sheet";
+import { RULER } from "../timeline/view";
+import { DETENTS, detentHeights, mediaDetentHeights, settle, stepDetent, type Detent } from "./sheet";
 
 /**
  * The grab handle of the phone tool sheet: drag it to any height (the sheet follows the finger), let go and it snaps to the detent the motion was
  * heading for (small / half / full; flick down from small to close). Keyboard: up / down arrows change the detent, Escape closes. The parent
  * `.library` carries the height in `--sheet-h` and the detent in `data-detent` (styles.css); the transition is off while dragging.
  */
-export function SheetHandle({ detent, onDetent, onClose }: { detent: Detent; onDetent(d: Detent): void; onClose(): void }) {
+export function SheetHandle({ detent, onDetent, onClose, media = false }: { detent: Detent; onDetent(d: Detent): void; onClose(): void; /** The Media sheet: its peek ends under the timeline ruler (sheet.ts). */ media?: boolean }) {
   const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; y: number; h: number; samples: { y: number; t: number }[]; moved: boolean } | null>(null);
   const sheet = () => ref.current?.parentElement ?? null;
-  const heights = () => detentHeights(window.innerHeight);
+  const heights = () => {
+    if (!media) return detentHeights(window.innerHeight);
+    // The Media sheet does not reflow the shell, so the ruler stays where it is: the room under it is measured, not assumed.
+    const ruler = document.querySelector<HTMLElement>('[data-testid="timeline-canvas"]')?.getBoundingClientRect();
+    const el = ref.current?.parentElement;
+    const bottom = el ? window.innerHeight - parseFloat(getComputedStyle(el).bottom) : NaN; // the computed edge, not the box: the sheet slides in with a transform
+    const room = ruler && ruler.height > 0 && Number.isFinite(bottom) ? bottom - (ruler.top + RULER) : undefined;
+    return mediaDetentHeights(window.innerHeight, room);
+  };
 
   // The detent sets the height (a pixel value, so the drag can start from it and CSS can transition between detents).
   useEffect(() => {
@@ -20,8 +29,12 @@ export function SheetHandle({ detent, onDetent, onClose }: { detent: Detent; onD
     const set = () => { const px = `${heights()[detent]}px`; const el = sheet(); if (el) { el.style.setProperty("--sheet-h", px); el.parentElement?.style.setProperty("--sheet-h", px); } };
     set();
     window.addEventListener("resize", set);
-    return () => { const el = sheet(); window.removeEventListener("resize", set); el?.style.removeProperty("--sheet-h"); el?.parentElement?.style.removeProperty("--sheet-h"); };
-  }, [detent]);
+    // The Media sheet's peek follows the ruler: an import that resizes the picture moves the timeline, so its canvas is watched too (its height changes with it).
+    const cv = media && typeof ResizeObserver !== "undefined" ? document.querySelector<HTMLElement>('[data-testid="timeline-canvas"]') : null;
+    const ro = cv ? new ResizeObserver(() => { if (!sheet()?.dataset.dragging) set(); }) : null;
+    if (cv) ro?.observe(cv);
+    return () => { ro?.disconnect(); const el = sheet(); window.removeEventListener("resize", set); el?.style.removeProperty("--sheet-h"); el?.parentElement?.style.removeProperty("--sheet-h"); };
+  }, [detent, media]);
   // Escape closes the sheet from anywhere (a dialog or menu that is open handles its own Escape first: it stops the event).
   useEffect(() => {
     const on = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")) onClose(); };
