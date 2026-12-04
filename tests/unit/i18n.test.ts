@@ -125,7 +125,9 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     // UX r17 L5b (M2.1-UX-33): the phone Media sheet's search icon and the short Import label.
     "media.search", "media.importShort",
     // UX r17 L5c (M2.1-UX-34): History step names, the "Trim to the video" note, the gap menu, the export banner's fix.
-    "history.op.", "timeline.fit.done", "timeline.fit.undo", "timeline.gapMenu", "export.gap.fitMusic", "export.gap.fitted"];
+    "history.op.", "timeline.fit.done", "timeline.fit.undo", "timeline.gapMenu", "export.gap.fitMusic", "export.gap.fitted",
+    // M3 T1-05 / T2-06: subtitles.
+    "subtitles."];
   // Copy deliberately reworded after the split (M2.1 R-03): compared with its pre-split text, so any other change still fails.
   const REWORDED_AFTER_SPLIT: Record<string, string> = { "export.preset.x": "X", "export.awake": "Editing is paused until it finishes. Keep this screen open.",
     // T3-04: local-only crash reports (copy and save) replaced the diagnostics-report wording.

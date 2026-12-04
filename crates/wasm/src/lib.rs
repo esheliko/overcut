@@ -106,6 +106,18 @@ pub fn media_fingerprint(size: f64, first: &[u8], last: &[u8]) -> Result<String,
     app_model::fingerprint(size as u64, first, last).map_err(|e| e.to_json())
 }
 
+/// Reads an `.srt` / `.vtt` file (M3 T1-05): the cues as JSON, or throws the `{line, message}` JSON of the first problem.
+#[wasm_bindgen]
+pub fn subtitles_parse(src: &str, name: &str) -> Result<String, String> {
+    app_timeline::subtitles::parse_json(src, name)
+}
+
+/// Writes cues (JSON) as an `"srt"` or `"vtt"` file (M3 T2-06).
+#[wasm_bindgen]
+pub fn subtitles_write(cues_json: &str, format: &str) -> Result<String, String> {
+    app_timeline::subtitles::write_json(cues_json, format)
+}
+
 /// Normalises the browser's raw probe JSON into `app_core::Capabilities` JSON (host `web`).
 #[wasm_bindgen]
 pub fn capabilities(probe_json: &str) -> Result<String, String> {

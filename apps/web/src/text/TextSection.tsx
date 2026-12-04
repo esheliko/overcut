@@ -1,9 +1,11 @@
 import { useRef, useState, type ReactNode } from "react";
-import type { TextContent } from "@app/engine-client";
+import type { Op, TextContent } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { useProjectStore, useStore } from "../store/projectStore";
 import { newGestureKey } from "../inspector/transformModel";
 import { editText, fieldsOf, hexOf, LINE_RANGE, selectedTextClip, SIZE_RANGE, SPACING_RANGE, STROKE_RANGE, WRAP_RANGE, type TextEdit } from "./textModel";
+import { subtitleTrackOf, trackStyleOf } from "../subtitles/subtitleModel";
+import { CueTimes } from "../subtitles/CueTimes";
 import "../inspector/inspector.css";
 import "./text.css";
 
@@ -27,9 +29,14 @@ export function TextSection(): ReactNode {
   const f = fieldsOf(content);
   const gesture = () => key.current ?? (key.current = newGestureKey());
   const end = () => { key.current = undefined; };
+  // A subtitle cue (M3 T1-05): its words are its own, its style is the track's, so a style change restyles every cue of the track.
+  const subTrack = subtitleTrackOf(project, clip.id);
   const apply = (e: TextEdit, coalesce = true) => {
     const next = editText(content, e);
-    void store.apply({ op: "set_clip_text", clip: clip.id, text: next }, coalesce ? gesture() : undefined, t("text.undoLabel")).then(() => setFailed(false), () => setFailed(true));
+    const op: Op = subTrack && e.k !== "text"
+      ? { op: "set_subtitle_style", track: subTrack.id, style: trackStyleOf(next) }
+      : { op: "set_clip_text", clip: clip.id, text: next };
+    void store.apply(op, coalesce ? gesture() : undefined, t(subTrack && e.k !== "text" ? "subtitles.style.undo" : "text.undoLabel")).then(() => setFailed(false), () => setFailed(true));
   };
   const num = (id: string, label: string, value: number, range: { min: number; max: number }, k: "size" | "spacing" | "line" | "wrap", unit = "%") => (
     <label className="insp-field text-num" key={id}>
@@ -48,6 +55,7 @@ export function TextSection(): ReactNode {
           onFocus={end} onBlur={() => { end(); setDraft(null); }}
           onChange={(e) => { const v = e.currentTarget.value; setDraft({ clip: clip.id, text: v }); apply({ k: "text", v }); }} />
       </label>
+      {subTrack && <CueTimes clip={clip} readOnly={readOnly} />}
       <div className="insp-row" role="group" aria-label={t("text.font")}>
         {FONTS.map((x) => <button key={x} aria-pressed={(content.font ?? "sans") === x} disabled={readOnly} data-testid={`text-font-${x}`} className={`text-font-${x}`} onClick={() => apply({ k: "font", v: x }, false)}>{t(`text.font.${x}`)}</button>)}
       </div>

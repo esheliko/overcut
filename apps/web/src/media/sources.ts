@@ -17,7 +17,7 @@ type PickerWindow = Window & {
 };
 type HandleItem = DataTransferItem & { getAsFileSystemHandle?: () => Promise<FileSystemHandle | null> };
 
-export const ACCEPT = "video/*,audio/*,image/*";
+export const ACCEPT = "video/*,audio/*,image/*,.srt,.vtt"; // subtitles go to the subtitle importer (M3 T1-05)
 
 // ---- desktop app: native dialog and paths (M1-041). Set once the engine is up; undefined in a browser. ----
 let desktop: DesktopApi | undefined;

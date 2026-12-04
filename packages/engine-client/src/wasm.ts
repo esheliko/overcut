@@ -10,7 +10,7 @@ import type { Stretcher } from "./audio-stretch";
 import type { TextModule } from "./text";
 import { wrapRenderer, type GpuRenderer } from "./render";
 import { wasmProxyPlanner, type ProxyPlanner } from "./proxy";
-import { parseCapabilities, parseEngineInfo, parseOpenedProject, toProjectFileError, type Engine, type FrameDescription, type MediaApi } from "./types";
+import { parseCapabilities, parseEngineInfo, parseOpenedProject, toProjectFileError, toSubtitleError, type Cue, type Engine, type FrameDescription, type MediaApi } from "./types";
 
 /** Browser backend: loads the UI-thread WebAssembly build once (no GPU code: the compositing Workers load `@app/wasm-pkg-gpu` below). Run the engine inside a Web Worker when it starts doing real work (see docs). */
 export async function createWasmEngine(opts: { spawnExportWorker: () => WorkerLike }): Promise<Engine> {
@@ -68,6 +68,16 @@ export async function createWasmEngine(opts: { spawnExportWorker: () => WorkerLi
       } catch (e) {
         throw toProjectFileError(e);
       }
+    },
+    subtitles: {
+      parse: async (text, fileName) => {
+        try {
+          return JSON.parse(wasm.subtitles_parse(text, fileName)) as Cue[];
+        } catch (e) {
+          throw toSubtitleError(e);
+        }
+      },
+      write: async (cues, format) => wasm.subtitles_write(JSON.stringify(cues), format),
     },
     peaks: {
       begin: async (sampleRate, channels, resume) => {
