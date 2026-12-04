@@ -68,6 +68,15 @@ fn fs_layer(v: VOut) -> @location(0) vec4<f32> {
     return shade(v.uv);
 }
 
+// RGBA layers only (no YUV planes): `shade` in mode 0 with one texture sample instead of three. Identical output; a software rasterizer (the
+// WebGL2 fallback on SwiftShader) pays per sample, so a title or an imported video frame costs about a third less to draw (M3 W1-05).
+@fragment
+fn fs_layer_rgba(v: VOut) -> @location(0) vec4<f32> {
+    let c = textureSample(tex, samp, v.uv);
+    let o = c.a * layer.rot.z;
+    return vec4(c.rgb * o, o); // premultiplied, linear
+}
+
 // Backdrop source (TL-19): the same layer, but each (small) target pixel averages a 10 x 10 grid of taps over the source area it covers (found from the uv
 // derivatives, so it follows the display rotation too). A single bilinear sample of a 1080p picture into a tiny target aliases into stripes.
 @fragment

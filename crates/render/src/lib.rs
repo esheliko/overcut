@@ -305,6 +305,8 @@ struct Slot {
     views: Vec<wgpu::TextureView>,
     group: Option<wgpu::BindGroup>,
     group_gen: u64,
+    /// What the RGBA texture holds when the caller named it ([`Compositor::set_layer_rgba_tagged`]); 0 = unnamed (anything else wrote it).
+    tag: u64,
 }
 
 /// Layers in (bottom first), frame out.
@@ -314,6 +316,8 @@ pub struct Compositor {
     accum: AccumFormat,
     layer_bgl: wgpu::BindGroupLayout,
     layer_pipe: wgpu::RenderPipeline,
+    /// RGBA layers only: one texture sample per pixel instead of three (M3 W1-05; same maths as `fs_layer` in RGBA mode).
+    rgba_pipe: wgpu::RenderPipeline,
     prefilter_pipe: wgpu::RenderPipeline,
     present_bgl: wgpu::BindGroupLayout,
     present_pipe: wgpu::RenderPipeline,
@@ -329,6 +333,7 @@ pub struct Compositor {
     scratch: Vec<u8>,
     readback: Option<(wgpu::Buffer, u64)>,
     stats: AllocStats,
+    uploads: u64,
     background: Background,
     bg_bgl: wgpu::BindGroupLayout,
     blur_pipe: wgpu::RenderPipeline,
@@ -442,6 +447,14 @@ impl Compositor {
             accum.texture_format(),
             Some(premul),
         );
+        let rgba_pipe = mk(
+            "layer rgba",
+            &layer_bgl,
+            "vs_layer",
+            "fs_layer_rgba",
+            accum.texture_format(),
+            Some(premul),
+        );
         let prefilter_pipe = mk(
             "backdrop source",
             &layer_bgl,
@@ -527,6 +540,7 @@ impl Compositor {
             accum,
             layer_bgl,
             layer_pipe,
+            rgba_pipe,
             prefilter_pipe,
             present_bgl,
             present_pipe,
@@ -546,6 +560,7 @@ impl Compositor {
                 buffers: 1,
                 bind_groups: 0,
             },
+            uploads: 0,
             background: Background::default(),
             bg_bgl,
             blur_pipe,
@@ -748,6 +763,7 @@ impl Compositor {
                 views: vec![],
                 group: None,
                 group_gen: 0,
+                tag: 0,
             });
         }
         let slot = &mut self.slots[i];
@@ -792,6 +808,7 @@ impl Compositor {
             slot.w = l.width;
             slot.h = l.height;
             slot.group = None;
+            slot.tag = 0;
         }
         let up = |tex: &wgpu::Texture, data: &[u8], w: u32, h: u32, bpp: u32| {
             assert_eq!(
@@ -815,13 +832,19 @@ impl Compositor {
             );
         };
         match l.pixels {
-            Pixels::Rgba8Srgb(d) => up(&slot.textures[0], d, l.width, l.height, 4),
+            Pixels::Rgba8Srgb(d) => {
+                up(&slot.textures[0], d, l.width, l.height, 4);
+                slot.tag = 0;
+                self.uploads += 1;
+            }
             Pixels::Resident => {}
             Pixels::Yuv420 { y, u, v, .. } => {
                 let (cw, ch) = (l.width.div_ceil(2), l.height.div_ceil(2));
                 up(&slot.textures[0], y, l.width, l.height, 1);
                 up(&slot.textures[1], u, cw, ch, 1);
                 up(&slot.textures[2], v, cw, ch, 1);
+                slot.tag = 0;
+                self.uploads += 1;
             }
         }
         if slot.group.is_none() || slot.group_gen != self.ubuf_gen {
@@ -888,7 +911,42 @@ impl Compositor {
     /// (`Queue::copy_external_image_to_texture`). Pair with [`Pixels::Resident`]. Allocates only when the slot is new or its size changed.
     pub fn layer_texture(&mut self, i: usize, width: u32, height: u32) -> &wgpu::Texture {
         self.ensure_rgba_slot(i, width, height);
+        self.slots[i].tag = 0; // the platform writes something we cannot name
         &self.slots[i].textures[0]
+    }
+
+    /// Slot `i` is an RGBA slot of `width` x `height` that still holds the pixels last written with
+    /// [`Compositor::set_layer_rgba_tagged`] under `tag` (non-zero): draw it as [`Pixels::Resident`] without uploading again (M3 W1-05: a
+    /// title's bitmap is uploaded once per change, not every frame).
+    pub fn layer_holds(&self, i: usize, width: u32, height: u32, tag: u64) -> bool {
+        tag != 0
+            && self.slots.get(i).is_some_and(|s| {
+                s.kind == Kind::Rgba
+                    && !s.textures.is_empty()
+                    && s.w == width
+                    && s.h == height
+                    && s.tag == tag
+            })
+    }
+
+    /// [`Compositor::set_layer_rgba`], remembering that slot `i` now holds the picture named `tag` (the caller's id for these exact pixels;
+    /// 0 = no name) until anything else is written there.
+    pub fn set_layer_rgba_tagged(
+        &mut self,
+        i: usize,
+        width: u32,
+        height: u32,
+        data: &[u8],
+        tag: u64,
+    ) {
+        self.set_layer_rgba(i, width, height, data);
+        self.slots[i].tag = tag;
+    }
+
+    /// Layer pictures uploaded from CPU memory so far (RGBA or YUV, one per layer). Unlike [`AllocStats`] it grows with every frame of video;
+    /// a still title adds one per change.
+    pub fn upload_count(&self) -> u64 {
+        self.uploads
     }
 
     /// Upload RGBA pixels (sRGB, straight alpha, `width * height * 4` bytes) into slot `i` now. Pair with [`Pixels::Resident`].
@@ -899,6 +957,8 @@ impl Compositor {
             "wrong RGBA length"
         );
         self.ensure_rgba_slot(i, width, height);
+        self.slots[i].tag = 0;
+        self.uploads += 1;
         self.queue.write_texture(
             self.slots[i].textures[0].as_image_copy(),
             data,
@@ -1059,7 +1119,9 @@ impl Compositor {
                 pass.set_bind_group(0, &bd.group_up, &[]);
                 pass.draw(0..3, 0..1);
             }
-            pass.set_pipeline(&self.layer_pipe);
+            // A software rasterizer pays for every texture sample: RGBA layers (titles, and every imported video frame on the web) take the
+            // one-sample pipeline, YUV planes the full one. Switched only when the kind changes from one layer to the next.
+            let mut current = None;
             for (i, slot) in self
                 .slots
                 .iter()
@@ -1067,6 +1129,13 @@ impl Compositor {
                 .enumerate()
                 .skip(usize::from(image_blur))
             {
+                if current != Some(slot.kind) {
+                    pass.set_pipeline(match slot.kind {
+                        Kind::Rgba => &self.rgba_pipe,
+                        Kind::Yuv => &self.layer_pipe,
+                    });
+                    current = Some(slot.kind);
+                }
                 pass.set_bind_group(
                     0,
                     slot.group.as_ref().expect("bind group"),

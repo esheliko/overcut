@@ -91,7 +91,9 @@ declare module "@app/wasm-pkg-gpu" {
     resize(w: number, h: number): void;
     begin(): void;
     set_background(mode: number, r: number, g: number, b: number, blur: number): void;
-    add_rgba(rgba: Uint8Array, w: number, h: number, params: Float64Array): void;
+    add_rgba(rgba: Uint8Array, w: number, h: number, params: Float64Array, key: number): void;
+    add_resident(w: number, h: number, params: Float64Array, key: number): boolean;
+    uploads(): number;
     add_external(source: unknown, w: number, h: number, params: Float64Array): void;
     render(seqW: number, seqH: number, outW: number, outH: number, present: boolean): void;
     read_rgba8(seqW: number, seqH: number, outW: number, outH: number, dest: Uint8Array): Promise<void>;

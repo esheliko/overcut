@@ -4,7 +4,7 @@
 //! accumulation format is chosen from the adapter (`AccumFormat::for_adapter`). The preview presents into the canvas; export renders the same
 //! frames and reads them back (or captures the canvas): both run the same shader pass, so pixels agree (tested).
 //!
-//! Per frame: `begin()`, then `add_rgba` / `add_external` per layer (bottom first; pixels go into persistent GPU slots right away), then `render`.
+//! Per frame: `begin()`, then `add_rgba` / `add_resident` / `add_external` per layer (bottom first; pixels go into persistent GPU slots right away), then `render`.
 
 use app_render::{AccumFormat, Compositor, Layer, Pixels, OUTPUT_FORMAT};
 use js_sys::Uint8Array;
@@ -241,8 +241,16 @@ impl GpuRenderer {
         });
     }
 
-    /// Next layer (bottom first) from RGBA bytes (sRGB, straight alpha), `w * h * 4` of them.
-    pub fn add_rgba(&mut self, rgba: &[u8], w: u32, h: u32, params: &[f64]) -> Result<(), String> {
+    /// Next layer (bottom first) from RGBA bytes (sRGB, straight alpha), `w * h * 4` of them. `key`: the caller's id for exactly these pixels
+    /// (a cached title bitmap, M3 W1-05; 0 = none): while the slot keeps them, [`GpuRenderer::add_resident`] draws them again without the bytes.
+    pub fn add_rgba(
+        &mut self,
+        rgba: &[u8],
+        w: u32,
+        h: u32,
+        params: &[f64],
+        key: f64,
+    ) -> Result<(), String> {
         let e = entry(w, h, params)?;
         if rgba.len() != (w as usize) * (h as usize) * 4 {
             return Err(format!(
@@ -251,9 +259,32 @@ impl GpuRenderer {
                 w * h * 4
             ));
         }
-        self.comp.set_layer_rgba(self.entries.len(), w, h, rgba);
+        self.comp
+            .set_layer_rgba_tagged(self.entries.len(), w, h, rgba, tag(key));
         self.entries.push(e);
         Ok(())
+    }
+
+    /// Next layer from the pixels already in its slot: true when the slot still holds the `w` x `h` picture last added with `key`
+    /// (non-zero), so no bytes cross over and nothing is uploaded; false (nothing added) when the caller must `add_rgba` it.
+    pub fn add_resident(
+        &mut self,
+        w: u32,
+        h: u32,
+        params: &[f64],
+        key: f64,
+    ) -> Result<bool, String> {
+        let e = entry(w, h, params)?;
+        if !self.comp.layer_holds(self.entries.len(), w, h, tag(key)) {
+            return Ok(false);
+        }
+        self.entries.push(e);
+        Ok(true)
+    }
+
+    /// Layer pictures uploaded from CPU memory so far (grows with every RGBA layer that was not resident).
+    pub fn uploads(&self) -> f64 {
+        self.comp.upload_count() as f64
     }
 
     /// Next layer from a platform image: a WebCodecs `VideoFrame` (imported on the GPU, no CPU copy) or an `ImageBitmap`. (A canvas is not accepted: the WebGL2 backend cannot copy from one; read it with `getImageData` and use `add_rgba`.)
@@ -408,6 +439,15 @@ impl GpuRenderer {
 fn recycle(mut v: Vec<Layer<'static>>) -> Vec<Layer<'static>> {
     v.clear();
     v
+}
+
+/// A JS key (a non-negative whole number below 2^53) as a slot tag; anything else is 0, "no key".
+fn tag(key: f64) -> u64 {
+    if key.is_finite() && key >= 1.0 {
+        key as u64
+    } else {
+        0
+    }
 }
 
 fn entry(w: u32, h: u32, p: &[f64]) -> Result<Entry, String> {

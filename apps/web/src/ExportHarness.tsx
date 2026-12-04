@@ -1,7 +1,7 @@
 /** Export harness: open `/#export-harness`. Drives `engine.export` end to end on a synthetic project (the `test:pattern` media: a flash frame and a click
  *  on every second) and exposes `window.__exportHarness` for the smoke test and for manual measurement. Not linked from the UI; the export dialog is M1-035. */
 import { useEffect, useState } from "react";
-import { PROJECT_SCHEMA_VERSION, ExportError, createEngine, type Engine, type ExportSettings, type ExportStats, type Project } from "@app/engine-client";
+import { PROJECT_SCHEMA_VERSION, ExportError, createEngine, type Engine, type ExportSettings, type ExportStats, type Project, type TextContent } from "@app/engine-client";
 
 const TICKS = 705_600_000;
 const hex = (n: number) => n.toString(16).padStart(32, "0");
@@ -42,6 +42,8 @@ export interface HarnessRun {
   realMedia?: { base64: string; name: string };
   /** Cancel after this many progress events (to test cancel). */
   cancelAfterProgress?: number;
+  /** A title over the whole timeline, on a text track above the picture (M3 W1-03: every export format draws titles). */
+  title?: TextContent;
 }
 export interface HarnessOutcome {
   ok: boolean;
@@ -89,6 +91,9 @@ export async function runHarness(engine: Engine, run: HarnessRun, keep = false):
     m.uri = `file:${run.realMedia.name}`;
     m.name = run.realMedia.name;
     sources[m.id] = new Blob([Uint8Array.from(atob(run.realMedia.base64), (c) => c.charCodeAt(0))], { type: "video/webm" });
+  }
+  if (run.title) {
+    project.sequences[0]!.tracks.push({ id: hex(8), kind: "text", locked: false, muted: false, name: "T1", clips: [{ id: hex(9), media: hex(0), start: 0, source_in: 0, duration: run.seconds * TICKS, text: run.title }] });
   }
   await engine.editing.open(project);
   const out: HarnessOutcome = { ok: false, progressEvents: 0, leftoverFiles: 0 };
