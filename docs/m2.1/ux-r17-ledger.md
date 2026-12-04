@@ -47,7 +47,7 @@ Only the lead edits this file. Each ID is `M2.1-UX-<n>` and never changes. P = s
 | M2.1-UX-29 | Real touch feel, the long-press cue strength, and phone frame timing | B (headless limit) | - | - | moved -> field validation #88 |
 
 ## Lead handoff
-- Waves 1 and 2 merged: #315 (L4), #316 (L1), #317 (L3), #318 (L2). The re-audit (`ux-r17-reaudit-{a,b,c}.md`) found 30 fixed, 14 partly, 4 not fixed and 0 regressed, plus 1 new P1 (BR-1) and 9 new P2s. They became rows UX-30..35.
-- Wave 3 dispatched 2026-12-04 05:47 IST, with briefs in `r17-briefs/`: L5a session_01VHHsocma4vcMPisv5WW7Xi (ux-r17-l5a-shell), L5b session_01VHHsob45CEWZy83CnwZLHm (ux-r17-l5b-panels), L5c session_01VHHsoeCMrEQ4qMSr6wPCKg (ux-r17-l5c-timeline).
-- Next: once wave 3 merges, run one final re-audit (the same journeys, one auditor per persona), write the before/after table in the brief, open a docs PR from claude/awesome-hawking-bstfpc, and report to the owner.
-- Owner asks: none open. Lead decisions are in the brief and can be overruled.
+- Done: waves 1-3 merged (#315 #316 #317 #318 #319 #320 #321), main green at 5f03739. The final audit shows no P0/P1, so the exit bar is met. Before/after is in the brief, under Result.
+- Running: wave 4 L6 session_01VHHsoc2jNDE41twYE6HLiX (branch ux-r17-l6-final, brief in `r17-briefs/L6.md`) for UX-38..41.
+- Next: when L6 merges, mark UX-38..41, take one phone and tablet shot of the first-import notices, and send them to the owner. Then this round is closed. If the lead is out of context, a fresh session can finish from this file.
+- Owner asks: none. Lead decisions (overrulable) are in the brief. The phone/tablet notice slot goes over the overview strip (L6, lead decision 2026-12-04).

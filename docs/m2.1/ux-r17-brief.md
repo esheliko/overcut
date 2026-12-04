@@ -42,3 +42,31 @@
 | L2 phone sheets, media and Details | 2 (after L1) | UX-19..25 | `layout/sheet.ts`, `layout/ToolStrip.tsx`, `inspector/*`, `media/*`, `interaction-states.css` |
 
 Lead decisions (2026-12-04, open to the owner): music longer than the pictures gets one toast action, "Trim to the video", plus the same command in the clip menu, and nothing happens automatically. The first clip still sets the canvas, but now with one toast that says so and a "Change" action. Export offers only the sizes up to the project size, under plain labels (4K, 1440p, 1080p, 720p, 480p), and 24/25/30/50/60 fps.
+
+## Result (2026-12-04)
+Merged lanes:
+- **#315 L4, export and canvas:** canvas toast with a Change action, export chips with 4K/1440p/1080p/720p/480p and 24-60 fps, no false gap alarm, Tab trapped in the dialog, one ratio control.
+- **#316 L1, shell:** nothing jumps on Play, Pause or import; stable timeline height; tablet media panel; 44 px Projects link; notices off the work; tooltips clamped; Back returns to Projects.
+- **#317 L3, timeline:** "Trim to the video", 44 px touch trim zones, the volume line no longer steals trims, keys work with a selection, Marker list in the palette, selectable gaps, ink per lane.
+- **#318 L2, phone:** sheets keep the clip lane, compact Details rows, tile menu, plain bin copy, first-run trim hint, hover and press states.
+- **#319 L5c:** drop zone text, export gap banner "Trim to the video", fit after trim, labels.
+- **#321 L5a:** one notice at a time, compact status chip, landscape transport, axe clean. It also fixed the main red left by #318.
+- **#320 L5b:** media sheet tiles visible, tab scroll reset, small-picture handles, off-picture tint, one New project button.
+
+Wave 4 (L6) is running for the last P2s: phone and tablet notices over the timeline toolbar, the trim hint over a lane, and the export header z-index.
+
+| Audit | Baseline (main @ eab3e66) | Re-audit 1 (after waves 1-2) | Final (main @ 5f03739) |
+|---|---|---|---|
+| A desktop | 0 P0, 1 P1, 9 P2, 10 P3 | 14 of 20 fixed, 0 regressed, new: 2 P2 | 19 of 20 fixed or closed, new: 3 P3, axe 0 |
+| B phone | 0 P0, 3 P1, 7 P2, 3 P3 | 5 of 13 fixed, 0 regressed, new: 1 P1, 5 P2 | Play/Pause jump 0 px (was 44), no notice overlap, new: 2 P2 (to L6), 2 P3 |
+| C first-time + tablet | 0 P0, 2 P1, 7 P2, 7 P3 | 12 of 16 fixed, 0 regressed, new: 2 P2 | 0 hesitation points, axe 0 in 3 themes, new: 1 P2 (to L6), 2 P3 |
+
+**Exit bar (no P0/P1 in the same journeys): met in the final audit.** The P2s left over are in L6.
+
+| | Before | After |
+|---|---|---|
+| Phone 390x844 | ![](img/r17-before-phone.png) | ![](img/r17-final-phone.png) |
+| Tablet 1024x768 | ![](img/r17-before-tablet.png) | ![](img/r17-final-tablet.png) |
+| Desktop 1440x900 | ![](img/r17-before-desktop.png) | ![](img/r17-final-desktop.png) |
+
+Evidence: the audits in `ux-r17-audit-*.md`, `ux-r17-reaudit-*.md` and `ux-r17-final-*.md`, with screenshots under `img/r17-audit`, `img/r17-reaudit` and `img/r17-final`. Still for field validation (#88): real touch feel, the long-press cue, and frame timing on a real phone.
