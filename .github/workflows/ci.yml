@@ -109,7 +109,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: wasm-pkg, path: packages/engine-client/wasm-pkg, retention-days: 2 }
 
-  # Playwright smoke (desktop and phone viewports) against the built app, split into shards (`--shard`, whole spec files per shard).
+  # Playwright smoke (desktop and phone viewports) against the built app, split into shards of whole spec files balanced by measured time
+  # (scripts/smoke-shard.mjs + tests/smoke/durations.json; every spec runs in exactly one shard, checked by tests/unit/smoke-shard.test.ts).
   smoke:
     name: smoke (${{ matrix.shard }}/5)
     needs: build
@@ -146,7 +147,11 @@ jobs:
             echo "::warning::browser install failed (try $i), retrying in 30s"; sleep 30
           done
       - name: Smoke test shard ${{ matrix.shard }}/5 (desktop and phone viewports)
-        run: npm run smoke -- --shard=${{ matrix.shard }}/5
+        run: |
+          files=$(node scripts/smoke-shard.mjs ${{ matrix.shard }} 5)
+          echo "spec files in this shard:"; echo "$files"
+          # shellcheck disable=SC2086 # one spec path per word
+          npm run smoke -- $files
       - name: Upload report on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -208,10 +213,12 @@ jobs:
           set -o pipefail
           { echo '### perf vs baseline'; echo '```'; node tests/perf/compare.mjs perf-results.json tests/perf/baseline.json; echo '```'; } 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # Non-blocking: short time-boxed cargo-fuzz run per target. Runs only on pushes to main (issue #91). A crash uploads its artifact; nothing requires the job.
+  # Non-blocking: short time-boxed cargo-fuzz run per target. Runs only on pushes to main (issue #91) that change code (not docs/process only).
+  # A crash uploads its artifact; nothing requires the job.
   fuzz:
     name: fuzz
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: changes
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     continue-on-error: true
     timeout-minutes: 20
