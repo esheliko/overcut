@@ -12,17 +12,85 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  verify:
-    name: verify
+  # `verify` is the one required check: it aggregates the parallel jobs below (split 2026-12 from one ~27 min job; each part now takes a few minutes).
+  # Docs/process-only changes (docs/, process/, .claude/, *.md) still run `checks` (lint covers the rules sync); rust, build and smoke are skipped.
+  changes:
+    name: changes
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.f.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: f
+        name: Does this change touch more than docs/process?
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          code=true
+          if [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ] && git fetch -q --depth=1 origin "$BASE" && files=$(git diff --name-only "$BASE" HEAD); then
+            printf '%s\n' "$files" | head -40
+            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE '^(docs/|process/|\.claude/)|\.md$'; then code=false; fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "code changed (full CI): $code"
+
+  # Lint (TypeScript, boundaries, rules sync, rustfmt, clippy), typecheck, TypeScript unit tests. Always runs.
+  checks:
+    name: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - uses: dtolnay/rust-toolchain@stable
-        with: { targets: wasm32-unknown-unknown, components: 'rustfmt, clippy' }
+        with: { components: 'rustfmt, clippy' }
       - uses: Swatinem/rust-cache@v2
+        with: { shared-key: clippy, save-if: "${{ github.ref == 'refs/heads/main' }}" }
+      - run: npm ci --no-audit --no-fund
+      - name: Lint (TypeScript, architecture boundaries, rules sync, rustfmt, clippy)
+        run: npm run lint
+      - run: npm run typecheck
+      - name: Unit tests (TypeScript)
+        run: npm run test:ts
+
+  # Rust unit tests (debug) and the 10k-sequence undo/redo gate (release). Needs a software Vulkan adapter for the render golden tests.
+  rust:
+    name: rust
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only # smaller target dir and cache; panics still carry line numbers
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: rust-test, save-if: "${{ github.ref == 'refs/heads/main' }}" }
+      - name: Software GPU adapter (the render golden tests skip without one)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq mesa-vulkan-drivers libgl1-mesa-dri libegl1
+      - name: Unit tests (Rust)
+        run: cargo test --workspace
+      - name: Undo/redo 10k-sequence gate (#175)
+        run: PROPTEST_CASES=10000 cargo test -p app-timeline --release
+
+  # WebAssembly engine + web app, built once; the smoke shards, perf and deploy-web use the artifacts.
+  build:
+    name: build
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: wasm32-unknown-unknown }
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: wasm-build, save-if: "${{ github.ref == 'refs/heads/main' }}" }
       - name: wasm-bindgen CLI (version pinned in crates/wasm/Cargo.toml; cached)
         id: wbg
         run: echo "v=$(grep -oP 'wasm-bindgen\s*=\s*"=?\K[0-9.]+' crates/wasm/Cargo.toml | head -1)" >> "$GITHUB_OUTPUT"
@@ -33,18 +101,35 @@ jobs:
           key: wasm-bindgen-${{ runner.os }}-${{ steps.wbg.outputs.v }}
       - if: steps.wbgcache.outputs.cache-hit != 'true'
         run: cargo install wasm-bindgen-cli --version ${{ steps.wbg.outputs.v }} --locked
-      - name: Software GPU adapter (the render golden tests skip without one)
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq mesa-vulkan-drivers libgl1-mesa-dri libegl1
       - run: npm ci --no-audit --no-fund
-      - name: Lint (TypeScript, architecture boundaries, rules sync, rustfmt, clippy)
-        run: npm run lint
-      - run: npm run typecheck
-      - name: Unit tests (TypeScript and Rust)
-        run: npm test
       - name: Build (WebAssembly engine + web app)
         run: npm run build
-      - name: Undo/redo 10k-sequence gate (turns on when the script lands in main, #175)
-        run: npm run test:e2 --if-present
+      - uses: actions/upload-artifact@v4
+        with: { name: web-dist, path: apps/web/dist, retention-days: 2 }
+      - uses: actions/upload-artifact@v4
+        with: { name: wasm-pkg, path: packages/engine-client/wasm-pkg, retention-days: 2 }
+
+  # Playwright smoke (desktop and phone viewports) against the built app, split into shards (`--shard`, whole spec files per shard).
+  smoke:
+    name: smoke (${{ matrix.shard }}/5)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - uses: actions/download-artifact@v4
+        with: { name: web-dist, path: apps/web/dist }
+      - uses: actions/download-artifact@v4
+        with: { name: wasm-pkg, path: packages/engine-client/wasm-pkg }
+      - name: Software GPU adapter (as before the split, so WebGPU/WebGL in the browser sees the same drivers)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq mesa-vulkan-drivers libgl1-mesa-dri libegl1
       - name: Playwright version (the browser cache key)
         id: pwv
         run: echo "v=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
@@ -60,22 +145,45 @@ jobs:
             [ "$i" = 3 ] && exit 1
             echo "::warning::browser install failed (try $i), retrying in 30s"; sleep 30
           done
-      - name: Smoke test (desktop and phone viewports)
-        run: npm run smoke
-      - uses: actions/upload-artifact@v4
-        with: { name: web-dist, path: apps/web/dist, retention-days: 2 }
+      - name: Smoke test shard ${{ matrix.shard }}/5 (desktop and phone viewports)
+        run: npm run smoke -- --shard=${{ matrix.shard }}/5
       - name: Upload report on failure
         if: failure()
         uses: actions/upload-artifact@v4
-        with: { name: playwright-report, path: playwright-report, if-no-files-found: ignore }
+        with: { name: 'playwright-report-${{ matrix.shard }}', path: 'playwright-report', if-no-files-found: ignore }
+
+  # The required check. Green only when every part passed (rust/build/smoke may be skipped only for a docs/process-only change).
+  verify:
+    name: verify
+    needs: [changes, checks, rust, build, smoke]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: All parts passed?
+        env:
+          CODE: ${{ needs.changes.outputs.code }}
+          R_CHANGES: ${{ needs.changes.result }}
+          R_CHECKS: ${{ needs.checks.result }}
+          R_RUST: ${{ needs.rust.result }}
+          R_BUILD: ${{ needs.build.result }}
+          R_SMOKE: ${{ needs.smoke.result }}
+        run: |
+          bad=""
+          ok() { [ "$2" = success ] || bad="$bad $1=$2"; }
+          ok changes "$R_CHANGES"; ok checks "$R_CHECKS"
+          if [ "$CODE" = false ]; then echo "docs/process-only change: rust, build and smoke skipped"
+          else ok rust "$R_RUST"; ok build "$R_BUILD"; ok smoke "$R_SMOKE"; fi
+          if [ -n "$bad" ]; then echo "::error::verify failed:$bad (open the failed job for the details)"; exit 1; fi
+          echo "verify: all parts passed"
 
   # Non-blocking (M1 exit criterion "budgets measured in CI", issue #51): not required by deploy-web. Numbers are runner numbers; refresh
   # tests/perf/baseline.json from this job's `perf-results` artifact (docs/PERFORMANCE.md, "Refreshing the baseline").
   # Runs only on pushes to main, not on every pull request, to save Actions minutes (issue #91).
   perf:
     name: perf
-    needs: verify
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [changes, verify]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     continue-on-error: true
     timeout-minutes: 25
