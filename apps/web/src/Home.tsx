@@ -53,7 +53,7 @@ function RenameDialog({ shown, onApply, onClose }: { shown: string; onApply(name
 /**
  * The projects library (PM-06, PM-08): every project on this device with its real facts (name, last edit, canvas, length, clip count) and a small
  * poster (the frame at the playhead, saved with the project's row when it is left; a placeholder tinted with the first track colour until then).
- * Responsive grid of 16:9 poster cards, newest edit first. "New project" is the accent button in the header (always reachable); the empty state repeats it as the call to action. Per-project actions live in the card's "…" menu (a real button: touch, keyboard and mouse alike).
+ * Responsive grid of 16:9 poster cards, newest edit first. "New project" is ONE accent button (M2.1-UX-33): in the header, and on a phone at the bottom within thumb reach (home-library.css); no second copy in the grid or the empty state. Per-project actions live in the card's "…" menu (a real button: touch, keyboard and mouse alike).
  * Archive hides a project from the main list without deleting it ("Archived" filter, Restore); Delete asks first.
  */
 export function Home({ entries, current, busy, onOpen, onNew, onOpenFile, onRename, onDuplicate, onArchive, onExport, onDelete }: HomeProps) {
@@ -113,7 +113,7 @@ export function Home({ entries, current, busy, onOpen, onNew, onOpenFile, onRena
         <div className="brand"><span className="logo" aria-hidden="true"><Icon name="split" size={16} /></span><strong>{t("app.name")}</strong></div>
         <div className="home-actions">
           <button className="export-secondary" onClick={onOpenFile} disabled={busy} title={t("projects.openFile.hint")} data-testid="projects-open-file"><Icon name="upload" size={18} /><span className="home-btn-label">{t("projects.openFile")}</span></button>
-          <button className="export-go" onClick={onNew} disabled={busy} data-testid="projects-new"><Icon name="plus" size={18} />{t("projects.new")}</button>
+          <button className="export-go home-new" onClick={onNew} disabled={busy} data-reach={entries ? "" : undefined} data-testid="projects-new"><Icon name="plus" size={18} />{t("projects.new")}</button>
         </div>
       </header>
       <main className="home-body">
@@ -126,9 +126,6 @@ export function Home({ entries, current, busy, onOpen, onNew, onOpenFile, onRena
           <div className="empty home-empty" data-testid="projects-empty">
             <strong>{t("projects.empty.title")}</strong>
             <p>{t("projects.empty.text")}</p>
-            <div className="lib-empty-actions">
-              <button className="export-go" onClick={onNew} disabled={busy} data-testid="projects-empty-new"><Icon name="plus" size={18} />{t("projects.new")}</button>
-            </div>
           </div>
         )}
         {entries && entries.length > 0 && (view.archived > 0 || filter === "archived") && (
@@ -150,11 +147,6 @@ export function Home({ entries, current, busy, onOpen, onNew, onOpenFile, onRena
         )}
         {view.shown.length > 0 && (
           <ul className="project-list" aria-label={t(filter === "archived" ? "projects.list.archived" : "projects.list")}>
-            {filter === "active" && (
-              <li className="project-new-tile" data-testid="project-new-tile">
-                <button type="button" onClick={onNew} disabled={busy} data-testid="projects-new-first"><Icon name="plus" size={28} /><strong>{t("projects.new")}</strong></button>
-              </li>
-            )}
             {[...view.shown].sort((x, y) => y.modified - x.modified).map((e) => {
               const archived = isArchived(e);
               const isCurrent = e.id === current && !archived;
@@ -195,7 +187,6 @@ export function Home({ entries, current, busy, onOpen, onNew, onOpenFile, onRena
           </ul>
         )}
       </main>
-      {entries && entries.length > 0 && <button className="export-go home-fab" onClick={onNew} disabled={busy} data-testid="projects-new-fab"><Icon name="plus" size={20} />{t("projects.new")}</button>}
       {menu && <ProjectMenu label={t("projects.menu", { name: nameOf(menu.entry) })} items={itemsFor(menu.entry)} anchor={menu.anchor} onClose={closeMenu} />}
       {note && (
         <div className="lib-note" role="status" data-testid="library-note" onPointerEnter={() => setNoteHeld(true)} onPointerLeave={() => setNoteHeld(false)} onFocus={() => setNoteHeld(true)} onBlur={() => setNoteHeld(false)}>

@@ -120,6 +120,8 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "export.canvasSet",
     // UX r17 L2 (M2.1-UX-20/24/25): the bin tile menu (Preview, Remove), the first-clip trim hint, the editor's hidden heading, the off-picture note.
     "media.menu", "media.preview", "media.remove", "hint.", "editor.heading", "inspector.offCanvas", "details.gap.", "preview.undo.",
+    // UX r17 L5b (M2.1-UX-33): the phone Media sheet's search icon and the short Import label.
+    "media.search", "media.importShort",
     // UX r17 L5c (M2.1-UX-34): History step names, the "Trim to the video" note, the gap menu, the export banner's fix.
     "history.op.", "timeline.fit.done", "timeline.fit.undo", "timeline.gapMenu", "export.gap.fitMusic", "export.gap.fitted"];
   // Copy deliberately reworded after the split (M2.1 R-03): compared with its pre-split text, so any other change still fails.

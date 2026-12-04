@@ -127,3 +127,54 @@ test("every visible control has a hover and a pressed look (editor, Canvas, expo
   await expect(page.getByTestId("project-open").first()).toBeVisible({ timeout: 15_000 });
   expect(await statesMissing(page), "projects").toEqual([]);
 });
+
+/** M2.1-UX-33 (r17 re-audit A-13): the controls the re-audit still found without a hover or a pressed look, each scrolled into view first (the sweep
+ *  above only reaches what is on screen): the bin card's tag, menu and "+" buttons, the lighter-copy switch, "Clear smooth editing copies", and the
+ *  Keyframe graph and Speed section headers in Details. */
+test("the bin card buttons, the lighter-copy switch and its Clear, and the Keyframe graph and Speed headers have a hover and a pressed look", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "hover is a pointer state");
+  test.setTimeout(120_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  await page.getByTestId("media-input").setInputFiles([resolve(FIX, "h264_aac.mp4"), resolve("tests/fixtures/uhd4k.mp4")]); // the 4K clip gets a lighter copy by itself
+  await expect(page.locator("#tl-summary")).toContainText("2 clips", { timeout: 30_000 });
+  const cv = page.getByTestId("timeline-canvas");
+  const tl = (await cv.boundingBox())!;
+  await page.mouse.click(tl.x + Number(await cv.getAttribute("data-gutter")) + 20, tl.y + 60);
+  await expect(page.getByTestId("insp-graph")).toBeAttached();
+  const card = page.getByTestId("bin-item").filter({ hasText: "uhd4k" });
+  await card.click(); // the selected card shows its switch
+  await expect(page.getByTestId("bin-clear-proxies")).toBeVisible({ timeout: 60_000 });
+  const looks = async (target: ReturnType<Page["locator"]>, hoverFirst?: ReturnType<Page["locator"]>) => {
+    await target.scrollIntoViewIfNeeded();
+    if (hoverFirst) await hoverFirst.hover();
+    const look = () => target.evaluate((e, props) => { const s = getComputedStyle(e) as unknown as Record<string, string>; return props.map((p) => s[p]).join("|"); }, [...PROPS]);
+    const box = (await target.boundingBox())!;
+    await page.mouse.move(0, 0);
+    if (hoverFirst) await hoverFirst.hover({ position: { x: 4, y: 4 } }); // the card's own hover (its buttons show), not the button's
+    const rest = await look();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    const hover = await look();
+    await page.mouse.down();
+    const press = await look();
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
+    return { hover: rest !== hover, press: hover !== press };
+  };
+  const targets: [string, ReturnType<Page["locator"]>, ReturnType<Page["locator"]>?][] = [
+    ["bin tag", card.getByTestId("bin-tag-edit"), card],
+    ["bin menu", card.getByTestId("bin-menu-btn"), card],
+    ["bin add", card.getByRole("button", { name: /^Add uhd4k/ }), card],
+    ["lighter-copy switch", card.getByTestId("bin-proxy-switch"), card],
+    ["Clear smooth editing copies", page.getByTestId("bin-clear-proxies")],
+    ["Keyframe graph header", page.getByTestId("insp-graph")],
+    ["Speed header", page.getByTestId("insp-sec-speed").locator(".insp-sec-t")],
+  ];
+  const missing: string[] = [];
+  for (const [name, target, host] of targets) {
+    const r = await looks(target, host);
+    if (!r.hover || !r.press) missing.push(`${name}${r.hover ? "" : " (no hover)"}${r.press ? "" : " (no press)"}`);
+  }
+  expect(missing).toEqual([]);
+});

@@ -14,6 +14,14 @@ test("accent: pick a colour beside the theme, it applies at once, is remembered 
   const swatches = picker.getByRole("menuitemradio");
   await expect(swatches).toHaveCount(7);
   await picker.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished))); // measure the settled popover, not a frame of its open animation (43.99998 px mid-scale)
+  // M2.1-UX-37: the animation can run on the popover around the picker (not in its subtree), and a slow CI runner caught 43.99 px. Wait for every
+  // animation in the page, then for two frames in a row with the same swatch heights.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+  await expect.poll(() => picker.evaluate(async (el) => {
+    const read = () => [...el.querySelectorAll('[role="menuitemradio"]')].map((x) => x.getBoundingClientRect().height).join();
+    const a = read(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    return a === read();
+  })).toBe(true);
   for (const s of await swatches.all()) expect((await s.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   const before = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim());
   await page.getByTestId("accent-violet").click();

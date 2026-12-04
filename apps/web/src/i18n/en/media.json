@@ -121,5 +121,7 @@
   "collect.again": "Back",
   "collect.close": "Close",
   "collect.undoLabel": "collect media",
-  "collect.cancel": "Cancel"
+  "collect.cancel": "Cancel",
+  "media.search": "Search media",
+  "media.importShort": "Import"
 }
