@@ -53,10 +53,14 @@ test("first import: rail shows only working tools, the zoom fits the clip, undo 
   // Split with the playhead on the clip start: a visible hint, and nothing changed.
   await page.getByRole("button", { name: "Split at playhead" }).click();
   await expect(page.locator(".toast")).toContainText("Nothing to split here");
-  // The toast never lies over a lane or the picture (M2.1-UX-5): it sits on the timeline's toolbar and ruler rows, above the first lane.
+  // The toast never lies over a lane or the picture (M2.1-UX-5). Since M2.1-UX-30 it takes the first free slot: a toolbar gap, or the empty space
+  // under the last lane (lanes: 60 px each under the 30 px ruler).
   await expect.poll(async () => {
-    const [tb, cv] = await Promise.all([page.locator(".toast").boundingBox(), page.getByTestId("timeline-canvas").boundingBox()]);
-    return !!(tb && cv && tb.y + tb.height <= cv.y + 30 + 1);
+    const [tb, cv, pic] = await Promise.all([page.locator(".toast").boundingBox(), page.getByTestId("timeline-canvas").boundingBox(), page.locator(".stage .canvas").boundingBox()]);
+    const tracks = Number(/(\d+) tracks?/.exec((await page.locator("#tl-summary").textContent()) ?? "")?.[1] ?? 0);
+    if (!tb || !cv || !pic) return false;
+    const over = (a: typeof tb, b: { x: number; y: number; width: number; height: number }) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    return !over(tb, { x: cv.x, y: cv.y + 30, width: cv.width, height: tracks * 60 }) && !over(tb, pic);
   }, { timeout: 5_000 }).toBe(true);
   await expect(page.locator("#tl-summary")).toContainText("1 clip");
 

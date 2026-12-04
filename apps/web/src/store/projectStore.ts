@@ -44,6 +44,8 @@ export class ProjectStore {
   private undoStack: (string | null)[] = [];
   private redoStack: (string | null)[] = [];
   private lastCoalesce: number | undefined;
+  /** Names a step made without a label from its operations (M2.1-UX-34 h: History never shows a bare "Edit"); set by the editor, which knows the words. */
+  private unnamed: ((ops: Op | Op[]) => string) | null = null;
   private recovered = false; // the engine held history before this session's first edit
   private rev: number | null = null; // the engine revision `state.project` reflects (null until the first outcome after a read)
 
@@ -167,10 +169,12 @@ export class ProjectStore {
   readonly apply = (ops: Op | Op[], coalesce?: number, label?: string) => this.run((e) => e.apply(ops, coalesce), (changed) => {
     if (!changed) return;
     const merged = coalesce !== undefined && coalesce === this.lastCoalesce && this.undoStack.length > 0; // same undo step as the one before
-    if (!merged) this.undoStack.push(label ?? null);
+    if (!merged) this.undoStack.push(label ?? this.unnamed?.(ops) ?? null);
     this.lastCoalesce = coalesce;
     this.redoStack = [];
   });
+  /** The fallback name of a step applied without a label (see `unnamed`). */
+  readonly setUnnamedLabel = (fn: ((ops: Op | Op[]) => string) | null): void => { this.unnamed = fn; };
   readonly undo = () => this.run((e) => e.undo(), (changed) => { if (changed) { this.redoStack.push(this.undoStack.pop() ?? null); this.lastCoalesce = undefined; } });
   readonly redo = () => this.run((e) => e.redo(), (changed) => { if (changed) { this.undoStack.push(this.redoStack.pop() ?? null); this.lastCoalesce = undefined; } });
 

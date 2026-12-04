@@ -84,9 +84,14 @@
 
 /* M2.1-UX-22: the lighter-copy switch and its progress share one row of a fixed height, so the card does not grow or shrink while the copy is made. */
 .bin-proxy-row { display: flex; align-items: center; gap: var(--space-1); min-block-size: var(--target); block-size: var(--target); min-inline-size: 0; overflow: hidden; }
-.bin-proxy-row .bin-proxy-switch { flex: none; min-block-size: var(--target); }
+.bin-proxy-row .bin-proxy-switch { flex: 0 1 auto; min-inline-size: 0; min-block-size: var(--target); } /* M2.1-UX-33 (C-12, AR-4): the switch may shrink, so its label ends in an ellipsis (full text in the tooltip), never a hard cut at the card's edge */
 .bin-proxy-row > .bin-proxy { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bin-proxy-switch > span:not(.bin-proxy-knob) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bin-proxy-switch > span:not(.bin-proxy-knob) { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The "On the timeline" pill and the tag line shrink with a narrow card and end in an ellipsis too (both carry a tooltip). */
+.bin .bin-line { max-inline-size: 100%; }
+.bin .bin-on-timeline { min-inline-size: 0; flex: 0 1 auto; }
+.bin .bin-on-label { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+.bin .bin-tags { min-inline-size: 0; max-inline-size: 100%; }
 /* M2.1-UX-20: every tile has its menu button (Preview, Remove, tags, Insert / Overwrite). In the grid it sits on the poster's bottom-start corner (the
    duration badge is bottom-end), clear of the "+", overlay and tag buttons along the top (a narrow card has no room for a fourth one there). 44 px on touch. */
 .bin .bin-list[data-view="grid"] > .bin-card { container-type: inline-size; } /* the poster is 16:9 of the card's width: 56.25cqi tall */
@@ -96,3 +101,40 @@
 .bin-preview :is(video, img) { max-inline-size: 100%; max-block-size: 60dvh; border-radius: var(--radius-sm); background: var(--stage); }
 .bin-preview audio { inline-size: 100%; }
 .bin .bin-list:not([data-view="grid"]) .bin-menu-btn { display: none; } /* list rows stay two lines; their menu is the long press, right-click or the menu key */
+
+/* M2.1-UX-33 (BR-5): the phone sheet has no room for a search row above the media: search is an icon on the Import row, and the panel's search field
+   appears (above that row) only while it is open or holds a query (MediaBin.tsx `data-search`). Wider layouts keep the always-open field. */
+.bin-search-btn { display: none; }
+@container editor (max-width: 719px) {
+  .bin-bar .bin-search-btn { display: grid; }
+  .bin-search-btn[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); }
+  .library:has(> .panel-body > .bin:not([data-search])) > .search { display: none; }
+  /* The row ends clear of the sheet's close button (it sits over the row's end). */
+  .bin-bar { padding-inline-end: calc(var(--target) - var(--space-1)); }
+  /* It reaches up into the sheet handle's lower half: it sits above it (a tap there is Import, Search...), the strip above it still drags, as with the Edit sheet's tabs. */
+  .library[data-detent] .bin-bar { position: relative; z-index: 3; pointer-events: none; } /* only its buttons take taps: the close button beside them stays reachable */
+  .library[data-detent] .bin-bar > * { pointer-events: auto; }
+  /* A tile is the poster and one line: the "On the timeline" pill is a check (and its count) at the end of the name's line, its words for screen readers and the tooltip, as in the list. */
+  .bin .bin-list[data-view="grid"] .bin-text { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: var(--space-1); }
+  .bin .bin-list[data-view="grid"] .bin-text > * { grid-column: 1 / -1; }
+  .bin .bin-list[data-view="grid"] .bin-text > strong { grid-column: 1; grid-row: 1; }
+  .bin .bin-list[data-view="grid"] .bin-text > .bin-line { grid-column: 2; grid-row: 1; }
+  .bin .bin-list[data-view="grid"] .bin-on-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .bin .bin-list[data-view="grid"] .bin-on-timeline { padding: 2px 5px; line-height: 1; }
+  /* ...and it is spaced tightly, so the bar and one whole row of tiles fit the peek even on a 360 x 640 phone (r17 re-audit BR-5). */
+  .library .bin { gap: var(--space-1); }
+  .bin .bin-list[data-view="grid"] > .bin-card { gap: var(--space-1); padding-block-end: var(--space-1); }
+}
+/* A narrow phone sheet (its row also holds Search, and ends clear of the close button): Import says just "Import" (its full name stays for screen readers and
+   the tooltip), and on the narrowest only its icon; the row never cuts a word. Docked panels (tablet, desktop) keep "Import media". */
+.bin-import-short { display: none; }
+@container editor (max-width: 719px) {
+  @container bin (max-width: 380px) {
+    .bin-bar > .bin-import > .bin-import-long { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .bin-bar > .bin-import > .bin-import-short { display: inline; }
+  }
+  @container bin (max-width: 300px) {
+    .bin-bar > .bin-import > .bin-import-short { display: none; }
+    .bin-bar > .bin-import { flex: 1 1 var(--target); }
+  }
+}

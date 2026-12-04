@@ -104,14 +104,14 @@ test("desktop: a toast sits above the player bar, tooltips wrap, the More menu h
   expect(menu.y + menu.height).toBeLessThanOrEqual(page.viewportSize()!.height);
 });
 
-test("projects home: New project is the first tile on wider screens and there is no full-width bar (FIRST-5)", async ({ page }, info) => {
+test("projects home: on wider screens New project is one header button, never a full-width bar (FIRST-5, M2.1-UX-33)", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "desktop only");
   await ready(page);
   await importClip(page, false);
   await page.getByRole("button", { name: "Projects" }).first().click();
-  const tile = page.getByTestId("projects-new-first");
-  await expect(tile).toBeVisible();
-  await expect(page.getByTestId("projects-new-fab")).toBeHidden();
-  const b = (await tile.boundingBox())!;
+  const btn = page.getByTestId("projects-new");
+  await expect(btn).toBeVisible();
+  await expect(page.getByRole("button", { name: "New project" })).toHaveCount(1);
+  const b = (await btn.boundingBox())!;
   expect(b.width).toBeLessThan(page.viewportSize()!.width / 2);
 });

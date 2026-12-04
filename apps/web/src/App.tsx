@@ -1,7 +1,7 @@
 import { LEGACY_PROJECT_ID, createEngine, newProject, summarize, summarizeExtra, type ProjectEntry, type SnapshotKind, type Engine, type EngineBackend, type EngineInfo, type Op, type Project } from "@app/engine-client";
 import { installKeepFocus } from "./a11y/keepFocus";
 import { errorText, openFailureKind } from "./openError";
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { announce } from "./a11y/announcer";
 import { useRovingTabindex } from "./a11y/roving";
 import { reportAppInfo } from "./errorScreen/crash";
@@ -12,6 +12,8 @@ import { Icon, type IconName } from "./icons";
 import { PersistenceNotes, usePersistence } from "./persistence";
 import { useBackClose } from "./layout/backStack";
 import { useKeyboardInset } from "./layout/useKeyboardInset";
+import { NoticeHost } from "./layout/NoticeHost";
+import { dropNotice, notices, postNotice } from "./layout/notices";
 import { Home } from "./Home";
 import { capturePoster } from "./posterSource";
 import { createProject, deleteProject, duplicateProject, getRegistry, loadProjects, projectBytes, setArchived } from "./projects";
@@ -318,10 +320,10 @@ function Editor({ store }: { store: ProjectStore }) {
   const [playing, setPlaying] = useState(false);
   const [palette, setPalette] = useState(false); // the command palette (Ctrl/Cmd+K, the top-bar button, the app menu)
   useEffect(() => { const open = () => setPalette(true); window.addEventListener(PALETTE_EVENT, open); return () => window.removeEventListener(PALETTE_EVENT, open); }, []);
-  const [toast, setToastText] = useState<string | null>(null);
-  const [toastAct, setToastAct] = useState<{ label: string; run(): void } | null>(null); // an action on the toast ("Add to timeline"); plain toasts carry none
-  const setToast = useCallback((m: string | null) => { setToastText(m); setToastAct(null); }, []);
-  const showToast = useCallback((m: string, act: { label: string; run(): void }) => { setToastText(m); setToastAct(act); }, []);
+  // M2.1-UX-30: the app's toasts go through the one notice queue (layout/notices.ts), with the canvas offer, "Trim to the video" and the export note.
+  const toast = useSyncExternalStore(notices.subscribe, () => notices.get()?.text ?? null, () => null);
+  const setToast = useCallback((m: string | null) => { if (m) postNotice({ key: "app", text: m, ms: toastDuration(m) }); else dropNotice("app"); }, []); // 3 s; longer text a little longer, never more than 5 s
+  const showToast = useCallback((m: string, act: { label: string; run(): void }) => postNotice({ key: "app", text: m, ms: ACTION_TOAST_MS, action: act }), []); // an action ("Add to timeline"): 5 s (r16 FIRST-8)
   const [overlayAt, setOverlayAt] = useState<number | null>(null); // the overlay picker is open: the tick where the chosen media goes
   const [refusals, setRefusals] = useState<string[]>([]); // phone: files refused in an import, kept on screen until dismissed (the Media sheet closes after a successful one)
   // F3: the theme is picked from a small menu (System, Dark, Light, High contrast), not cycled.
@@ -353,12 +355,6 @@ function Editor({ store }: { store: ProjectStore }) {
     return () => { alive = false; cancelAnimationFrame(raf); window.clearTimeout(timer); };
   }, []);
 
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), toastAct ? ACTION_TOAST_MS : toastDuration(toast)); // 3 s; longer text a little longer, never more than 5 s; 5 s when it offers an action (r16 FIRST-8)
-    return () => clearTimeout(t);
-  }, [toast, toastAct, setToast]);
-
   const soon = useCallback((m: string) => setToast(m), []);
   // M2.1-UX-5: notices (the toast, saved-work notes) sit on the timeline's toolbar and ruler rows: under the transport, above the first lane, never
   // on the picture. The timeline's box is measured into CSS variables (--toast-top, --toast-x, --toast-max) whenever it moves, because its size
@@ -389,8 +385,12 @@ function Editor({ store }: { store: ProjectStore }) {
     if (ws) ro.observe(ws);
     const tl = ws?.querySelector<HTMLElement>(".timeline");
     if (tl) ro.observe(tl);
+    // The open phone sheet settles after the toast appears (it opens, then moves to its peek: 391 to 486 px at 390x844), so its size and the end of
+    // its height transition re-place the notice; measured once it ended up over the ruler and the first lane (ux-r15-b, main red since #318).
+    const lib = ws?.querySelector<HTMLElement>(".library");
+    if (lib) { ro.observe(lib); lib.addEventListener("transitionend", place); }
     addEventListener("resize", place);
-    return () => { ro.disconnect(); removeEventListener("resize", place); clear(); };
+    return () => { ro.disconnect(); lib?.removeEventListener("transitionend", place); removeEventListener("resize", place); clear(); };
   }, [hasProject, toast, sheet]);
   // A refused file stays long enough to read (two short lines), then leaves by itself; it can be dismissed sooner.
   useEffect(() => {
@@ -923,8 +923,8 @@ function Editor({ store }: { store: ProjectStore }) {
 
   return (
     <div className={showHome ? "editor home-mode" : "editor"} ref={editorRef} data-profile={profile} data-testid="editor">
+      <NoticeHost place={hasProject} />{/* first in the DOM (fixed on screen): its action is reached early in tab and reading order */}
       {showHome ? <Home entries={list} current={lastId} busy={homeBusy} onOpen={(e) => openEntry(e)} onNew={homeNew} onOpenFile={homeOpenFile} onRename={homeRename} onDuplicate={homeDuplicate} onArchive={homeArchive} onExport={homeExport} onDelete={homeDelete} /> : <>
-      {!showHome && <h1 className="sr-only" data-testid="editor-h1">{t("editor.heading", { name: name ?? t("app.untitled") })}</h1>}
       <header className="topbar">
         <div className="brand"><span className="logo" aria-hidden="true"><Icon name="split" size={16} /></span><strong>{t("app.name")}</strong>
           <button type="button" className="topbar-projects" data-testid="topbar-projects" onClick={() => void goHome()} aria-label={t("menu.projects")} title={t("menu.projects")}><Icon name="chevronLeft" size={16} /><span>{t("menu.projects")}</span></button>
@@ -952,6 +952,9 @@ function Editor({ store }: { store: ProjectStore }) {
       </header>
 
       <main className="workspace" ref={workspaceRef} data-sheet={!roomy && sheet && active.id === "edit" ? detent : undefined} data-tracks={(project?.sequences[0]?.tracks.length ?? 0) >= MANY_TRACKS ? "many" : undefined} data-lanes-cut={lanesCut ? "" : undefined} data-inspector={wide && DETAILS_READY} data-rail={railHidden ? "none" : undefined} data-lib={roomy && libCollapsed ? "collapsed" : undefined} data-insp={inspCollapsed ? "collapsed" : undefined}>
+        {/* Inside the main landmark (M2.1-UX-32, axe "region"): the hidden heading and the first-clip hint (both are out of the grid's flow). */}
+        <h1 className="sr-only" data-testid="editor-h1">{t("editor.heading", { name: name ?? t("app.untitled") })}</h1>
+        {hasProject && <TrimHint toastUp={!!toast} />}
         {!roomy && !showHome && <ToolStrip mediaOpen={sheet && active.id === "media"} editOpen={sheet && active.id === "edit"} editTab={editTab} canOverlay={openId !== null} onMedia={() => pick("media")} onEdit={() => pick("edit")} onCanvas={() => setDialog("canvas")} />}
         {roomy && !railHidden && <nav className="tools" aria-label={t("tools.nav")}>
           {rail.map((x) => (
@@ -1035,8 +1038,6 @@ function Editor({ store }: { store: ProjectStore }) {
           <button className="icon-btn" aria-label={t("media.refusalDismiss")} onClick={() => setRefusals([])}><Icon name="close" size={18} /></button>
         </div>
       )}
-      {hasProject && <TrimHint toastUp={!!toast} />}
-      <div className="toast" role="status" data-testid="toast">{toast}{toast && toastAct && <button className="toast-act" onClick={toastAct.run} data-testid="toast-action">{toastAct.label}</button>}</div>
     </div>
   );
 }
