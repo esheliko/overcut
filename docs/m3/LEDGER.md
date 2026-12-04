@@ -73,6 +73,11 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | W1-03 | GIF/PNG/image-sequence exports omit titles (only the video exporters draw text) | #332 report | text | open (P2) |
 | W1-04 | No bundled Indic font (Devanagari etc. fall back to a system font or tofu) | #332 | text | open (P2) |
 | W1-05 | Title bitmaps are re-uploaded to the GPU every frame: 3 titles take a 1080p composite from 35 to 69 ms on software GL (container); upload once per change | #332 measured cost | text/render | open (P2, perf budget) |
+| W1A-1 | **P0**: exporting any project with a title from the UI fails (media_unavailable): `ExportDialog.tsx` `sources()`/`sourcesOf` look up a file for text clips' empty media id. Not on `main` (m3 only) | journeys-w1 | text | in wave 2 subtitles lane (lead added 2026-12-04, with a UI-export smoke step) |
+| W1A-2 | "Add text" does not focus the words field (15 Tabs on keyboard, extra tap on phone) | journeys-w1 | text | open (P2) |
+| W1A-3 | Text colour is a native colour well only: no hex field or swatches | journeys-w1 | text | open (P2) |
+| W1A-4 | Phone: Text tool sits behind a back chevron while a clip is selected; the Text sheet shrinks the preview to ~50 px wide at 360x640 | journeys-w1 | ui | open (P2) |
+| W1A-6 | P3s: no loudness feedback on the export-ready sheet, the "WebM · smallest file" chip overflows, thin meters | journeys-w1 | ui | open (P3) |
 
 ## Waves (plan; the lead updates it)
 - **Lane 0** (2026-12-04): baseline journey audit, 2 Sonnet auditors (desktop + first-time user; phone + tablet). Runs alongside the S6 spike (lead decision 2026-12-04: the spike is engine research and does not depend on the audit).
