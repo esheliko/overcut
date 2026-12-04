@@ -2,7 +2,6 @@ import type { StreamTargetChunk } from "mediabunny";
 import type { Project } from "../model.generated";
 import type { FrameDescription, MediaApi } from "../types";
 import { layerOf, type GpuLayer, type GpuRenderer } from "../render";
-import { createTextLayers } from "../text";
 import type { DrawableFrame } from "./media";
 import type { ExportEnv } from "./pipeline";
 import { planExport, type ExportPlan } from "./plan";
@@ -171,7 +170,6 @@ export async function createImageEnv(input: ImageEnvInput): Promise<ImageEnv> {
     dispose();
   };
 
-  const texts = createTextLayers(project);
   const env: ExportEnv<ImageFrame> = {
     plan,
     evaluate: (ticks, samples) => input.evaluate(settings.sequence, ticks, samples),
@@ -180,7 +178,6 @@ export async function createImageEnv(input: ImageEnvInput): Promise<ImageEnv> {
       try {
         const layers: GpuLayer[] = [];
         for (const layer of desc.layers) {
-          if (layer.text) { const g = await texts.layer(layer, seq, plan); if (g) layers.push(g); continue; } // a title (M3 T1-03)
           const v = videoOf(layer.media);
           if (!v) continue;
           const t = performance.now();
