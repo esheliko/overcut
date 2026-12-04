@@ -920,7 +920,6 @@ function Editor({ store }: { store: ProjectStore }) {
   return (
     <div className={showHome ? "editor home-mode" : "editor"} ref={editorRef} data-profile={profile} data-testid="editor">
       {showHome ? <Home entries={list} current={lastId} busy={homeBusy} onOpen={(e) => openEntry(e)} onNew={homeNew} onOpenFile={homeOpenFile} onRename={homeRename} onDuplicate={homeDuplicate} onArchive={homeArchive} onExport={homeExport} onDelete={homeDelete} /> : <>
-      {!showHome && <h1 className="sr-only" data-testid="editor-h1">{t("editor.heading", { name: name ?? t("app.untitled") })}</h1>}
       <header className="topbar">
         <div className="brand"><span className="logo" aria-hidden="true"><Icon name="split" size={16} /></span><strong>{t("app.name")}</strong>
           <button type="button" className="topbar-projects" data-testid="topbar-projects" onClick={() => void goHome()} aria-label={t("menu.projects")} title={t("menu.projects")}><Icon name="chevronLeft" size={16} /><span>{t("menu.projects")}</span></button>
@@ -948,6 +947,9 @@ function Editor({ store }: { store: ProjectStore }) {
       </header>
 
       <main className="workspace" ref={workspaceRef} data-sheet={!roomy && sheet && active.id === "edit" ? detent : undefined} data-tracks={(project?.sequences[0]?.tracks.length ?? 0) >= MANY_TRACKS ? "many" : undefined} data-lanes-cut={lanesCut ? "" : undefined} data-inspector={wide && DETAILS_READY} data-rail={railHidden ? "none" : undefined} data-lib={roomy && libCollapsed ? "collapsed" : undefined} data-insp={inspCollapsed ? "collapsed" : undefined}>
+        {/* Inside the main landmark (M2.1-UX-32, axe "region"): the hidden heading and the first-clip hint (both are out of the grid's flow). */}
+        <h1 className="sr-only" data-testid="editor-h1">{t("editor.heading", { name: name ?? t("app.untitled") })}</h1>
+        {hasProject && <TrimHint toastUp={!!toast} />}
         {!roomy && !showHome && <ToolStrip mediaOpen={sheet && active.id === "media"} editOpen={sheet && active.id === "edit"} editTab={editTab} canOverlay={openId !== null} onMedia={() => pick("media")} onEdit={() => pick("edit")} onCanvas={() => setDialog("canvas")} />}
         {roomy && !railHidden && <nav className="tools" aria-label={t("tools.nav")}>
           {rail.map((x) => (
@@ -1031,7 +1033,6 @@ function Editor({ store }: { store: ProjectStore }) {
           <button className="icon-btn" aria-label={t("media.refusalDismiss")} onClick={() => setRefusals([])}><Icon name="close" size={18} /></button>
         </div>
       )}
-      {hasProject && <TrimHint toastUp={!!toast} />}
       <NoticeHost place={hasProject} />
     </div>
   );

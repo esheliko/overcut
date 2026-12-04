@@ -165,10 +165,10 @@ export function Dialog({ src, gaps, offline, onShowGap, state, locale, onStart, 
 
   return (
     <dialog ref={ref} className="export-dialog" aria-labelledby="export-title" data-testid="export-dialog" data-phase={state.phase} onCancel={(e) => { e.preventDefault(); dismiss(); }} onKeyDown={trapTab}>
-      <header className="export-head">
+      <div className="export-head">
         <h2 id="export-title" ref={head} tabIndex={-1}>{title}</h2>
         <button className="icon-btn" onClick={dismiss} aria-label={running ? t("export.minimize") : t("export.close")} data-testid="export-close"><Icon name={running ? "minus" : "close"} size={20} /></button>
-      </header>
+      </div>
       <div className="export-body">{queue && queue.length > 0 ? <QueuePanel rows={queue} /> : null}{body}</div>
     </dialog>
   );
