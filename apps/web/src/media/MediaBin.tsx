@@ -482,7 +482,7 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
       {field}
       {/* Import and Filter and sort share one row, so the media starts higher in the panel */}
       <div className="bin-bar">
-      <button className="primary bin-import" onClick={open} title={t("media.import")} data-testid="import-more"><Icon name="plus" size={18} /><span className="bin-import-long">{t("media.import")}</span><span className="bin-import-short" aria-hidden="true">{t("media.importShort")}</span></button>
+      <button className="primary bin-import" onClick={open} title={t("media.import")} data-testid="import-more" data-guide="media-import"><Icon name="plus" size={18} /><span className="bin-import-long">{t("media.import")}</span><span className="bin-import-short" aria-hidden="true">{t("media.importShort")}</span></button>
       {onAllow && items.some((i) => i.needsPermission) && (
         <button className="bin-filter-toggle bin-relink-all" onClick={onAllow} data-testid="allow-all"><Icon name="check" size={18} /><span>{t("media.permission.allow")}</span></button>
       )}

@@ -222,7 +222,7 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
           <Icon name="export" size={18} /><span className="export-chip-text">{t(resumeFirst.done ? "export.resume.chip.done" : "export.resume.chip", { percent: resumePercent })}</span>
         </button>
       ) : (
-        <button className="primary" data-testid="export-open" onPointerEnter={warm} onFocus={warm} onTouchStart={warm} disabled={!engine || !src} title={!src ? t("export.needClip") : withKey(t("export.go"), "app.export")} onClick={() => setOpen(true)}>
+        <button className="primary" data-testid="export-open" data-guide="export" onPointerEnter={warm} onFocus={warm} onTouchStart={warm} disabled={!engine || !src} title={!src ? t("export.needClip") : withKey(t("export.go"), "app.export")} onClick={() => setOpen(true)}>
           <Icon name="export" size={18} /><span>{t("export.label")}</span>
         </button>
       )}

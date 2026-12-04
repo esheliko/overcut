@@ -31,7 +31,7 @@ export function TextTool(): ReactNode {
   };
   return (
     <div className="text-tool" data-testid="text-tool">
-      <button type="button" className="text-add" disabled={!project || readOnly} data-testid="text-add" onClick={() => void add("plain")}>
+      <button type="button" className="text-add" disabled={!project || readOnly} data-testid="text-add" data-guide="text" onClick={() => void add("plain")}>
         <Icon name="text" size={22} />
         <span>{t("text.add")}</span>
       </button>
