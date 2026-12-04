@@ -144,6 +144,12 @@
 .insp-state strong { color: var(--fg); font-size: var(--text-base); }
 .insp-state p { margin: 0; max-inline-size: 30ch; color: var(--muted); font-size: var(--text-sm); }
 .insp-state-ic { display: grid; place-items: center; inline-size: 48px; block-size: 48px; border-radius: 50%; background: var(--surface-3); color: var(--accent); }
+/* M3 B-06 (BP-4, BD-6): the "Audio clip" card was a ~170 px explainer above Volume, which pushed Volume and the fades below the fold. It is one short
+   heading row now (the hint stays for screen readers); in the phone sheet the Audio tab already names it, so the whole card is for screen readers only. */
+.insp-state[data-testid="insp-audio"] { flex-direction: row; justify-content: flex-start; gap: var(--space-2); padding: var(--space-1) var(--space-2); text-align: start; }
+.insp-state[data-testid="insp-audio"] .insp-state-ic { inline-size: 24px; block-size: 24px; background: none; }
+.insp-state[data-testid="insp-audio"] p,
+.library[data-detent] .insp-state[data-testid="insp-audio"] { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 
 /* Compact on a mouse: 32 px rows (the slider under the number), 44 px targets on touch. */
 @media (pointer: fine) { .insp-sec .insp-fl { min-block-size: 32px; } .insp-sec .insp-fl input { min-block-size: 28px; } }

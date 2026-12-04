@@ -121,7 +121,7 @@ export const COMMANDS: readonly CommandDef[] = [
   D("tool.slide", "global", ["U"], { c: "tool", tool: "slide" }),
 
   D("track.mute", "global", ["Shift+M"], { c: "trackToggle", part: "mute" }),
-  D("track.solo", "global", [], { c: "trackToggle", part: "solo" }),
+  D("track.solo", "global", ["Shift+O"], { c: "trackToggle", part: "solo" }), // M3 B-03: "O" of sOlo; Shift+S splits, Shift+L is playback
   D("track.lock", "global", [], { c: "trackToggle", part: "lock" }),
   D("track.hide", "global", ["Shift+H"], { c: "trackToggle", part: "hide" }),
 

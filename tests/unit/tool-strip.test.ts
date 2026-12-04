@@ -20,6 +20,16 @@ test("a clip selected: back first, then the clip's tools; Detach only for a link
   assert.ok(ids({ count: 1, linked: true, overlay: true }).includes("detach"));
 });
 
+test("M3 B-01: a clip with sound gets Volume right after Delete (in the strip's first screen); a silent picture does not", () => {
+  const sound = stripTools({ count: 1, linked: false, overlay: true, sound: true }).map((t) => t.id);
+  assert.deepEqual(sound.slice(0, 4), ["back", "split", "delete", "volume"]);
+  assert.ok(!ids({ count: 1, linked: false, overlay: true }).includes("volume" as never));
+  assert.ok(!stripTools({ count: 0, linked: false, overlay: true, sound: true }).some((t) => t.id === "volume"), "nothing selected: no Volume");
+  const vol = stripTools({ count: 1, linked: true, overlay: true, sound: true }).find((t) => t.id === "volume")!;
+  assert.equal(vol.icon, "audio");
+  assert.equal(vol.short, "strip.volume");
+});
+
 test("every strip tool has a label key and an icon name", () => {
   for (const t of [...stripTools({ count: 0, linked: false, overlay: true }), ...stripTools({ count: 2, linked: true, overlay: true })]) { assert.ok(t.label); assert.ok(t.icon); }
 });

@@ -20,7 +20,7 @@
 ## Test plan
 - `tests/unit/commands.test.ts`: every pre-registry shortcut resolves as before, presets, bind/conflict/reset, chord recording and labels, settings validation, labels exist.
 - `tests/smoke/shortcuts.spec.ts`: remap Split to Q, Q splits and S does not, clash asks, survives reload, preset switch.
-- M2 a11y: `Mod+Alt+Left/Right` hop the selected clip over its neighbour (keyboard reorder, `hopStep`; Alt+Shift+Arrow is already the 30-frame playhead step), `Alt+Up/Down` change lane, track switches as commands (`Shift+M` mute, `Shift+H` hide; solo and lock have no default key because `Shift+L`/`Shift+S` belong to playback and split) plus the More menu's "Track options" for the same switches. The app menu focuses its first item on open, Up/Down/Home/End move, Escape returns focus to its button; the history and timing sheets restore focus like the other dialogs.
+- M2 a11y: `Mod+Alt+Left/Right` hop the selected clip over its neighbour (keyboard reorder, `hopStep`; Alt+Shift+Arrow is already the 30-frame playhead step), `Alt+Up/Down` change lane, track switches as commands (`Shift+M` mute, `Shift+H` hide, `Shift+O` solo since M3 B-03; lock has no default key because `Shift+L` belongs to playback) plus the More menu's "Track options" for the same switches. The app menu focuses its first item on open, Up/Down/Home/End move, Escape returns focus to its button; the history and timing sheets restore focus like the other dialogs.
 - M2-041 command palette: `Ctrl/Cmd+K` (command `app.palette`, remappable), a visible search button in the top bar (hidden under 480 px) and a "Commands" row at the top of the app menu. Lists every registry command except the player's own keys, labelled `cmd.<id>`, with its current key; type words (all must match, any order), arrows move, Enter runs, Esc closes. Recently run commands come first (stored locally, `overcut.palette.recent`). A command runs through `overcut:command` (the timeline canvas executes what it owns and forwards the rest), so the palette and the keys share one path. Works at 320 px (44 px input and rows). Tests: `tests/unit/palette.test.ts`, `tests/smoke/palette.spec.ts`.
 
 ## M2 UX additions
@@ -30,3 +30,14 @@
 - M2.1 T2-01: `Ctrl/Cmd+G` groups the selected clips (`clip.group`), `Ctrl/Cmd+Shift+G` ungroups them (`clip.ungroup`). No preset binds either; the clip menu and the phone strip offer both.
 - M2.1 T2-03: `W` inserts media at the playhead (`edit.insert`, later clips move along), `D` overwrites at the playhead (`edit.overwrite`), `E` extends the selected clip's nearest edge to the playhead (`edit.extend`); "Replace the clip's media…" (`clip.replace`) has no default key. Without a media id the first two use the library's picked card, else its newest. Comma and period stay with nudge and the player, so the Premiere-style `,` / `.` were not free. The CapCut and Premiere presets keep `W` for trim end, so Insert has no key there (palette and the library card's menu still offer it).
 - UX r17 (A-10): `Up/Down` (previous/next edit point on any track, overlay ends included) and `Shift+Up/Down` (markers) work with or without a selection; moving the selection to the clip on the lane above/below is `Mod+Up/Down`. `Alt+M` opens the marker list.
+
+## M3 wave 2 (B-03): track Mute and Solo for keyboards and screen readers
+- `Shift+O` solos (`track.solo`; "O" of sOlo; `Shift+S` and `Shift+L` stay clear of split and playback). No preset binds it; plain `O` stays the range out point.
+  Mute and solo act on the selected clip's **sound** track: with a picture and its linked sound selected, the sound's track switches (before, the picture's
+  V1 was picked and the key only said "audio only").
+- Every audio track's Mute and Solo are real buttons (`timeline/TrackSwitches.tsx`), named "Mute A1" / "Solo A1" with `aria-pressed`, in a group named
+  after the track. They lie exactly over the painted switches (24 px targets), take no pointer events (mouse and touch still hit the canvas as before) and
+  show the shared focus ring. Tab order: the timeline canvas, then each audio track's Mute and Solo. A button whose lane is scrolled out is transparent
+  and focusing it scrolls its lane into view; on the compact touch header only the focused one shows. Space or Enter flips it (one undo step, announced).
+- Tests: `tests/unit/commands.test.ts` (Shift+O in every preset), smoke `tests/smoke/track-a11y.spec.ts` (1440x900, keyboard only: Tab to Mute A1,
+  Space, the track is muted and the evaluated frame has no sound segment, Solo with Enter, Shift+O on the selected clip, axe on the buttons).

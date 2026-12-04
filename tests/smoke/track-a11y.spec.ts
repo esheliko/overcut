@@ -1,0 +1,87 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { resolve } from "node:path";
+
+/**
+ * M3 B-03 (journeys-desktop BD-1): Mute and Solo of an audio track are reachable with Tab from the timeline (real buttons over the painted switches,
+ * named "Mute A1" / "Solo A1", `aria-pressed`, a visible focus ring), Space flips them, and Shift+O solos the selected sound's track. The effect is
+ * read back from the project (the track's `muted` / `solo`) and from the evaluated audio (a muted track yields no sound segment). Keyboard only.
+ */
+const CLIP = resolve("crates/media/tests/fixtures/h264_aac.mp4"); // a picture with sound: V1 + A1
+
+type Track = { name: string; kind: string; muted?: boolean; solo?: boolean };
+const tracks = (page: Page) => page.evaluate(async () => {
+  const { session } = (window as unknown as { __overcut: { session: { editing: { project(): Promise<unknown> } } } }).__overcut;
+  const p = (await session.editing.project()) as { sequences: { tracks: Track[] }[] };
+  return p.sequences[0]!.tracks.map((t) => ({ name: t.name, kind: t.kind, muted: !!t.muted, solo: !!t.solo }));
+});
+const a1 = async (page: Page) => (await tracks(page)).find((t) => t.name === "A1")!;
+
+test.use({ viewport: { width: 1440, height: 900 } });
+
+test("keyboard only: Tab from the timeline reaches Mute A1 and Solo A1, Space flips them, Shift+O solos; axe is clean", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "desktop keyboard journey");
+  await page.goto("/?e2e=bare");
+  await page.waitForFunction(() => !!(window as unknown as { __overcut?: unknown }).__overcut, undefined, { timeout: 30_000 });
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  await page.getByTestId("media-input").setInputFiles(CLIP);
+  await expect(page.locator("#tl-summary")).toContainText("1 clip");
+  await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
+
+  await page.locator("body").focus();
+  await page.keyboard.press("Alt+T"); // focus the timeline (view.focusTimeline)
+  await expect(page.getByTestId("timeline-canvas")).toBeFocused();
+  const mute = page.getByRole("button", { name: "Mute A1" });
+  const solo = page.getByRole("button", { name: "Solo A1" });
+  // Tab walks from the canvas to the track switches (the "to playhead" chip in between is hidden unless the playhead is off screen).
+  for (let i = 0; i < 3 && !(await mute.evaluate((b) => b === document.activeElement)); i++) await page.keyboard.press("Tab");
+  await expect(mute).toBeFocused();
+  await expect(mute).toHaveAttribute("aria-pressed", "false");
+  // The focus ring is visible and sits on the painted switch inside the A1 header.
+  const ring = await mute.evaluate((b) => { const s = getComputedStyle(b); return { style: s.outlineStyle, width: parseFloat(s.outlineWidth), opacity: Number(s.opacity) }; });
+  expect(ring.style).not.toBe("none");
+  expect(ring.width).toBeGreaterThanOrEqual(2);
+  expect(ring.opacity).toBe(1);
+  const mb = (await mute.boundingBox())!, cv = (await page.getByTestId("timeline-canvas").boundingBox())!;
+  const gutter = Number(await page.getByTestId("timeline-canvas").getAttribute("data-gutter"));
+  expect(mb.x).toBeGreaterThanOrEqual(cv.x);
+  expect(mb.x + mb.width).toBeLessThanOrEqual(cv.x + gutter);
+  expect(mb.width).toBeGreaterThanOrEqual(24);
+
+  await page.keyboard.press("Space");
+  await expect(mute).toHaveAttribute("aria-pressed", "true");
+  expect((await a1(page)).muted).toBe(true);
+  // Heard: a muted track yields no sound segment in the evaluated frame (the mixers play what `evaluate` lists).
+  const segs = () => page.evaluate(async () => {
+    const { session } = (window as unknown as { __overcut: { session: { editing: { project(): Promise<{ sequences: { id: string }[] }>; evaluate(s: string, t: number, n: number): Promise<{ audio: unknown[] }> } } } }).__overcut;
+    const seq = (await session.editing.project()).sequences[0]!.id;
+    return (await session.editing.evaluate(seq, 0, 4800)).audio.length;
+  });
+  const muted = await segs();
+  expect(muted).toBe(0);
+
+  await page.keyboard.press("Tab");
+  await expect(solo).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(solo).toHaveAttribute("aria-pressed", "true");
+  expect((await a1(page)).solo).toBe(true);
+  await page.keyboard.press("Space");
+  await expect(solo).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Space"); // unmute again
+  await expect(mute).toHaveAttribute("aria-pressed", "false");
+  expect(await segs()).toBeGreaterThan(0);
+
+  // Shift+O: solo the selected sound's track, from the timeline (the clip is selected with Enter; picture and sound are linked, the sound's track is the one).
+  await page.keyboard.press("Alt+T");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Shift+O");
+  await expect(solo).toHaveAttribute("aria-pressed", "true");
+  expect((await a1(page)).solo).toBe(true);
+  await page.keyboard.press("Shift+O");
+  await expect(solo).toHaveAttribute("aria-pressed", "false");
+
+  const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).include("[data-testid=tl-switches]").analyze();
+  const bad = r.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
+  expect(bad).toEqual([]);
+});
