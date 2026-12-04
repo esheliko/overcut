@@ -43,6 +43,7 @@ M0 Foundations ──► M1 First cut ──► M2 Real editing ──► M3 Sou
 **Goal**: audio and text at CapCut level, including auto captions.
 - AU-01/02/04-09/12, TX-01..07/10, AI-01, PM-10, PV-03/05, EX-07/08, UX-08/13.
 - Mixer, ducking, noise reduction, loudness, beats; text animations; captions from speech on-device with RTL/CJK shaping; recording; onboarding.
+- **Kickoff (owner, 2026-12-04)**: exit criteria in testable words (CAP, FTU, A11Y, Loudness, UX bar), tiers and device runs are in [m3/LEDGER.md](m3/LEDGER.md) and plan section 4c. Lands on the `m3` branch, merged into `main` once at the exit. Tier 3 (TX-03, TX-07, AU-08, AU-09, PV-03, EX-08, UX-13) moves to M4 if time runs out. Out: cloud speech-to-text, screen and system-audio capture. "Public beta" means a tagged release with a beta label in the app; no announcement until the owner says so.
 - **Exit**: auto-captions on a 10 min video in < 3 min on the reference laptop, word error rate within 10% of the model's published figure; the first-time-user test "add captions and export" under 3 min; accessibility smoke audit (keyboard-only) of every M1-M3 flow.
 
 ## M4 Look (~8 weeks)

@@ -1,0 +1,69 @@
+# M3 Sound and words: ledger
+
+The ONE list of open M3 items. Only the lead edits it. Every finding, follow-up, deferral and scope change goes here.
+States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who decided)`.
+
+## Kickoff decisions (owner, 2026-12-04 IST: "all as recommended. all changes should be in an "m3" branch")
+1. **Exit criteria (testable):**
+   - **CAP:** auto-captions on a 10 min English clip finish in < 3 min on the Windows laptop (one-click check in `/diagnostics`, like E3); word error rate within 10% of the model's published figure on a fixed test set, checked in CI.
+   - **FTU:** the automated first-time journey "import, add captions, export" passes in < 3 min at desktop and phone sizes in CI.
+   - **A11Y:** a keyboard-only smoke (axe + Tab-only Playwright) passes on every M1-M3 flow.
+   - **Loudness:** "normalize" exports land at -14 LUFS ±1 (test).
+   - **UX bar:** `docs/m3/journeys.md` shows no P0/P1 at the CapCut bar, in the baseline and the final audit.
+2. **Landing branch: `m3`** (owner). Every worker PR targets `m3`; `m3` merges into `main` once, at the exit (one integration PR with the `preview` label). Hotfixes for live bugs still land on `main` and `m3` merges `main` right away.
+3. **Device runs:** Windows laptop + Galaxy S24, after the captions wave and at exit. Mac, iPhone 14 and the 5-person test stay field validation (#88).
+4. **Scope:** tiers below. Out: cloud speech-to-text, the remote crash endpoint (ADR 0019), screen and system-audio capture.
+5. **Decisions:** (a) caption models download from this repo's GitHub release assets, only on a user click, size shown first, pinned SHA-256, visible in the network log; (b) ADR 0014 accepted as recommended; (c) ADR 0012: a worker does a desk search and writes findings, the owner makes the final call; (d) "public beta" = a tagged release plus a "beta" label in the app, no announcement until the owner says so.
+
+## Items
+| ID | What | Source | Lane | State |
+|---|---|---|---|---|
+| T1-01 | S6 spike: on-device speech-to-text (model, runtime on web + native, speed, size, WER); ADR 0008 results | IMPLEMENTATION_PLAN S6, ADR 0008 | speech | open |
+| T1-02 | Auto captions + minimal model manager (download on click, checksum, delete, size shown) | AI-01, TX-05, kickoff 5a | speech | open |
+| T1-03 | Text layers: fonts (OFL bundled), size, colour, stroke, shadow, background, alignment, spacing | TX-01 | text | open |
+| T1-04 | Complex scripts shaped in the engine (Arabic, Hebrew, Indic, CJK) | TX-10 | text | open |
+| T1-05 | Subtitle track: import/edit/export SRT and VTT, burn-in | TX-04 | text | open |
+| T1-06 | Caption styles and karaoke word highlight, auto line breaks | TX-06 | text | open |
+| T1-07 | Mixer: track gain, solo/mute, master limiter | AU-02 | audio | open |
+| T1-08 | Noise reduction (classic DSP) | AU-05 | audio | open |
+| T1-09 | Loudness normalization (LUFS targets), export lands at -14 LUFS ±1 | AU-07, exit Loudness | audio | open |
+| T1-10 | Onboarding: 60 s guided first edit, contextual tips, sample project | UX-08 | ui | open |
+| T1-11 | `/diagnostics` captions check (CAP) and FTU + keyboard-only smoke journeys | exit CAP/FTU/A11Y | qa | open |
+| T2-01 | Text animations in/out/loop, per character and word | TX-02 | text | open |
+| T2-02 | Auto ducking music under speech | AU-04 | audio | open |
+| T2-03 | EQ, compressor, gate presets | AU-06 | audio | open |
+| T2-04 | Audio meters and loudness readout | PV-05 | audio | open |
+| T2-05 | Microphone voice-over recording | PM-10 (mic only) | audio | open |
+| T2-06 | Subtitle sidecar export, chapters | EX-07 | text | open |
+| T2-07 | Audio-only projects and export (WAV/AAC/Opus/FLAC/MP3) | AU-12 | audio | open |
+| T3-01 | Text templates and saved styles | TX-03 | text | open (moves to M4 if time runs out) |
+| T3-02 | Shapes, lines, arrows, SVG import | TX-07 | text | open (moves to M4 if time runs out) |
+| T3-03 | Beat detection, beat markers, cut to beat | AU-08 | audio | open (moves to M4 if time runs out) |
+| T3-04 | Voice effects | AU-09 | audio | open (moves to M4 if time runs out) |
+| T3-05 | Full-screen / external-display preview, safe areas | PV-03 | ui | open (moves to M4 if time runs out) |
+| T3-06 | Share sheet / save to gallery / clipboard | EX-08 | ui | open (moves to M4 if time runs out) |
+| T3-07 | In-app help and keyboard cheat sheet | UX-13 | ui | open (moves to M4 if time runs out) |
+| G-01 | ADR 0014 governance: accept the recommendation, fill `GOVERNANCE.md` | kickoff 5b | lead | in kickoff docs PR |
+| G-02 | ADR 0012 name and trademark desk search, findings for the owner | kickoff 5c | research | open |
+| G-03 | Public beta: tagged release and a "beta" label in the app; no announcement | kickoff 5d | release | open (at exit) |
+| C-01 | U-01: the first clip silently sets the project canvas | M2.1 ledger | edit | open (triage after baseline) |
+| C-02 | U-02: toasts/tooltips over controls at the window edge | M2.1 ledger | ui | open (triage after baseline; partly done in r17) |
+| C-03 | U-03: export offers no 60 fps and no 1080p/4K beyond project size | M2.1 ledger | export | open (triage after baseline) |
+| C-04 | U-04: music longer than the pictures: offer loop/fade/trim | M2.1 ledger | audio | open (triage after baseline) |
+| C-05 | U-05: trim handle hit zone < 44 px on touch | M2.1 ledger | ui | open (triage after baseline; partly done #306) |
+| C-06 | U-06: phone media sheet, per-tile actions, 511 MB copied in full | M2.1 ledger | media | open (triage after baseline; sheet part done #318) |
+| C-07 | U-07: tablet layout, media panel cut off | M2.1 ledger | ui | open (triage after baseline) |
+| C-08 | M2.1-UX-35: second video import goes to the bin only | r17 ledger | edit | open (needs an owner call on the r16 landing rule) |
+| C-09 | M2.1-UX-28: kept copies per item, not per content hash | r17 ledger | media | open |
+| C-10 | M2.1-UX-41: leftover P3s (hover gaps, third lane 16 px, small phone picture) | r17 ledger | ui | open (P3) |
+| C-11 | FP-5, FP-6, FF-2..7, L-01 (M2.1 P2/P3) | M2.1 ledger | media | open (P2/P3) |
+
+## Waves (plan; the lead updates it)
+- **Lane 0** (2026-12-04): baseline journey audit, 2 Sonnet auditors (desktop + first-time user; phone + tablet). Runs alongside the S6 spike (lead decision 2026-12-04: the spike is engine research and does not depend on the audit).
+- **Wave 1:** speech (T1-01 spike, then T1-02), text (T1-03 + T1-04; owns the schema bump for the text track), audio (T1-09 loudness + master limiter + T2-04 meters; no schema bump).
+- **Wave 2:** captions UI + T1-05/T1-06 (text lane), mixer track gain + T1-08 + T2-02 (audio, schema bump), onboarding T1-10.
+- **Wave 3:** Tier 2 remainder, T1-11 exit checks, carried rows; device run 1 after the captions wave.
+- **Wave 4:** Tier 3 as budget allows, final audit, `m3` -> `main`.
+
+## Lead handoff
+- Kickoff answered 2026-12-04. Branch `m3` created from `main` at `9a2291b`.
