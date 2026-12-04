@@ -44,8 +44,8 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | T3-06 | Share sheet / save to gallery / clipboard | EX-08 | ui | open (moves to M4 if time runs out) |
 | T3-07 | In-app help and keyboard cheat sheet | UX-13 | ui | open (moves to M4 if time runs out) |
 | G-01 | ADR 0014 governance: accept the recommendation, fill `GOVERNANCE.md` | kickoff 5b | lead | in kickoff docs PR |
-| G-02 | ADR 0012 name and trademark desk search, findings for the owner | kickoff 5c | research | findings in [name-check.md](name-check.md); owner decision pending |
-| G-03 | Public beta: tagged release and a "beta" label in the app; no announcement | kickoff 5d | release | open (at exit) |
+| G-02 | ADR 0012 name and trademark desk search, findings for the owner | kickoff 5c | research | done: owner 2026-12-04 23:34 IST "name clash is no concern since we are in vercel for now": keep OverCut; revisit before store listings or a domain launch |
+| G-03 | Public beta: tagged release and a "beta" label in the app; no announcement | kickoff 5d; owner 2026-12-04 23:34 IST: "no intention of going public in the near future" | release | open (at exit; nothing public, no announcement, name revisit only if that changes) |
 | C-01 | U-01: the first clip silently sets the project canvas | M2.1 ledger | edit | open (triage after baseline) |
 | C-02 | U-02: toasts/tooltips over controls at the window edge | M2.1 ledger | ui | open (triage after baseline; partly done in r17) |
 | C-03 | U-03: export offers no 60 fps and no 1080p/4K beyond project size | M2.1 ledger | export | open (triage after baseline) |
@@ -94,9 +94,9 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 
 ## Lead handoff
 - **Merged on `m3`:** wave 1 #330 (audio: T1-09, T2-04, limiter), #332 (text: T1-03, T1-04); wave 2 #333 (subtitles T1-05, sidecar, P0 W1A-1 fixed), #335 (B-01, B-03, B-06: phone Volume in the strip, keyboard Mute/Solo, Shift+O). Lead docs #326, #328, #329 (main -> m3: CI split #325), #331, #334. Schema 10, ABI 7.
-- **Blocked:** S6 spike session_01VHHsoeTSDchuYUjwn7kCcQ waits on the owner approving its environment prompt (Hugging Face + openslr.org hosts) since 2026-12-04 19:26 IST. Captions (T1-02, T1-06, CAP in T1-11) wait on it. Not counted as a running worker while blocked (lead decision 2026-12-04).
+- **S6 spike** session_01VHHsoeTSDchuYUjwn7kCcQ unblocked 2026-12-04 23:34 IST (owner approved the hosts); captions (T1-02, T1-06, CAP) start when it reports. Onboarding is session_01VHHsodGR9zMGnuKQak52sj (`m3-w3-onboarding`).
 - **Wave-2 re-audit** (`journeys-w2.md`): 0 P0, 0 P1, 5 P2. F1 completes end to end (10 clicks, 43 s machine time). W1A-1 fixed.
 - **Running (wave 3):** mixer session_01VHHsofTWCnERFbMLvVnohY (`m3-w3-mixer`, T1-07 rest, owns the schema bump); onboarding (T1-10).
 - **Next:** T1-11 FTU + keyboard-only exit smoke (with B-04); a text/subtitles polish lane for W1A-2..4, W2A-1..4, W1-03. Wave 4: T1-08 noise reduction, T2-02 ducking, captions once S6 lands.
-- **Owner asks open:** S6 environment prompt; name option (keep / qualify / rename, `name-check.md`).
+- **Owner asks open:** none. S6 environment prompt approved 2026-12-04 23:34 IST; name kept (G-02).
 - **Process notes:** merge only on verify conclusion `success` for the PR's latest head and only when up to date with `m3`. Read worker results from the PR body (`gh api repos/esheliko/overcut/pulls/<n> --jq .body`), not `list_events` (huge). Worker cost runs ~$10 each: keep briefs to 1-2 items.
