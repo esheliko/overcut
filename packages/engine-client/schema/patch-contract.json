@@ -38,7 +38,7 @@
           }
         ],
         "name": "T",
-        "schema_version": 11,
+        "schema_version": 12,
         "sequences": [
           {
             "frame_rate": {
@@ -141,7 +141,7 @@
           }
         ],
         "name": "T",
-        "schema_version": 11,
+        "schema_version": 12,
         "sequences": [
           {
             "frame_rate": {
@@ -264,7 +264,7 @@
           }
         ],
         "name": "T",
-        "schema_version": 11,
+        "schema_version": 12,
         "sequences": [
           {
             "frame_rate": {
@@ -378,7 +378,7 @@
           }
         ],
         "name": "T",
-        "schema_version": 11,
+        "schema_version": 12,
         "sequences": [
           {
             "frame_rate": {
@@ -524,7 +524,7 @@
           }
         ],
         "name": "T",
-        "schema_version": 11,
+        "schema_version": 12,
         "sequences": [
           {
             "frame_rate": {
@@ -639,7 +639,7 @@
           }
         ],
         "name": "T",
-        "schema_version": 11,
+        "schema_version": 12,
         "sequences": [
           {
             "frame_rate": {
@@ -793,7 +793,7 @@
           }
         ],
         "name": "T",
-        "schema_version": 11,
+        "schema_version": 12,
         "sequences": [
           {
             "frame_rate": {
@@ -908,7 +908,7 @@
           }
         ],
         "name": "T",
-        "schema_version": 11,
+        "schema_version": 12,
         "sequences": [
           {
             "frame_rate": {
@@ -1046,7 +1046,7 @@
           }
         ],
         "name": "T",
-        "schema_version": 11,
+        "schema_version": 12,
         "sequences": [
           {
             "frame_rate": {
@@ -1162,7 +1162,7 @@
           }
         ],
         "name": "T",
-        "schema_version": 11,
+        "schema_version": 12,
         "sequences": [
           {
             "frame_rate": {
@@ -1301,7 +1301,273 @@
           }
         ],
         "name": "T",
-        "schema_version": 11,
+        "schema_version": 12,
+        "sequences": [
+          {
+            "frame_rate": {
+              "den": 1,
+              "num": 30
+            },
+            "id": "00000000000000000000000000000002",
+            "name": "Sequence 1",
+            "resolution": {
+              "height": 1080,
+              "width": 1920
+            },
+            "sample_rate": 48000,
+            "tracks": [
+              {
+                "clips": [
+                  {
+                    "duration": 4000,
+                    "id": "0000000000000000000000000000000a",
+                    "media": "00000000000000000000000000000005",
+                    "source_in": 0,
+                    "speed": {
+                      "den": 1,
+                      "num": 1
+                    },
+                    "start": 0
+                  },
+                  {
+                    "duration": 6000,
+                    "id": "0000000000000000000000000000000c",
+                    "media": "00000000000000000000000000000005",
+                    "source_in": 4000,
+                    "speed": {
+                      "den": 1,
+                      "num": 1
+                    },
+                    "start": 4000
+                  }
+                ],
+                "id": "00000000000000000000000000000003",
+                "kind": "video",
+                "locked": false,
+                "muted": false,
+                "name": "V1"
+              },
+              {
+                "clips": [
+                  {
+                    "duration": 10000,
+                    "id": "0000000000000000000000000000000b",
+                    "media": "00000000000000000000000000000005",
+                    "source_in": 10000,
+                    "speed": {
+                      "den": 1,
+                      "num": 1
+                    },
+                    "start": 30000
+                  }
+                ],
+                "id": "00000000000000000000000000000009",
+                "kind": "video",
+                "locked": false,
+                "muted": false,
+                "name": "V2"
+              },
+              {
+                "clips": [],
+                "duck": {
+                  "amount_db": -12.0,
+                  "attack": 105840000,
+                  "release": 282240000
+                },
+                "gain_db": -12.0,
+                "id": "00000000000000000000000000000004",
+                "kind": "audio",
+                "locked": false,
+                "muted": true,
+                "name": "A1"
+              }
+            ]
+          }
+        ]
+      },
+      "before": {
+        "id": "00000000000000000000000000000001",
+        "media": [
+          {
+            "duration": 100000,
+            "hash": null,
+            "id": "00000000000000000000000000000005",
+            "kind": "video",
+            "name": "m",
+            "uri": "m"
+          },
+          {
+            "duration": 50000,
+            "hash": null,
+            "id": "00000000000000000000000000000006",
+            "kind": "audio",
+            "name": "m",
+            "uri": "m"
+          },
+          {
+            "duration": null,
+            "hash": null,
+            "id": "00000000000000000000000000000007",
+            "kind": "image",
+            "name": "m",
+            "uri": "m"
+          },
+          {
+            "duration": null,
+            "hash": null,
+            "id": "00000000000000000000000000000008",
+            "kind": "video",
+            "name": "m",
+            "uri": "m"
+          }
+        ],
+        "name": "T",
+        "schema_version": 12,
+        "sequences": [
+          {
+            "frame_rate": {
+              "den": 1,
+              "num": 30
+            },
+            "id": "00000000000000000000000000000002",
+            "name": "Sequence 1",
+            "resolution": {
+              "height": 1080,
+              "width": 1920
+            },
+            "sample_rate": 48000,
+            "tracks": [
+              {
+                "clips": [
+                  {
+                    "duration": 4000,
+                    "id": "0000000000000000000000000000000a",
+                    "media": "00000000000000000000000000000005",
+                    "source_in": 0,
+                    "speed": {
+                      "den": 1,
+                      "num": 1
+                    },
+                    "start": 0
+                  },
+                  {
+                    "duration": 6000,
+                    "id": "0000000000000000000000000000000c",
+                    "media": "00000000000000000000000000000005",
+                    "source_in": 4000,
+                    "speed": {
+                      "den": 1,
+                      "num": 1
+                    },
+                    "start": 4000
+                  }
+                ],
+                "id": "00000000000000000000000000000003",
+                "kind": "video",
+                "locked": false,
+                "muted": false,
+                "name": "V1"
+              },
+              {
+                "clips": [
+                  {
+                    "duration": 10000,
+                    "id": "0000000000000000000000000000000b",
+                    "media": "00000000000000000000000000000005",
+                    "source_in": 10000,
+                    "speed": {
+                      "den": 1,
+                      "num": 1
+                    },
+                    "start": 30000
+                  }
+                ],
+                "id": "00000000000000000000000000000009",
+                "kind": "video",
+                "locked": false,
+                "muted": false,
+                "name": "V2"
+              },
+              {
+                "clips": [],
+                "gain_db": -12.0,
+                "id": "00000000000000000000000000000004",
+                "kind": "audio",
+                "locked": false,
+                "muted": true,
+                "name": "A1"
+              }
+            ]
+          }
+        ]
+      },
+      "name": "mark an audio track as music that ducks under the voice",
+      "patch": {
+        "sequences": [
+          {
+            "id": "00000000000000000000000000000002",
+            "tracks": [
+              {
+                "id": "00000000000000000000000000000004",
+                "shell": {
+                  "clips": [],
+                  "duck": {
+                    "amount_db": -12.0,
+                    "attack": 105840000,
+                    "release": 282240000
+                  },
+                  "gain_db": -12.0,
+                  "id": "00000000000000000000000000000004",
+                  "kind": "audio",
+                  "locked": false,
+                  "muted": true,
+                  "name": "A1"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "after": {
+        "id": "00000000000000000000000000000001",
+        "media": [
+          {
+            "duration": 100000,
+            "hash": null,
+            "id": "00000000000000000000000000000005",
+            "kind": "video",
+            "name": "m",
+            "uri": "m"
+          },
+          {
+            "duration": 50000,
+            "hash": null,
+            "id": "00000000000000000000000000000006",
+            "kind": "audio",
+            "name": "m",
+            "uri": "m"
+          },
+          {
+            "duration": null,
+            "hash": null,
+            "id": "00000000000000000000000000000007",
+            "kind": "image",
+            "name": "m",
+            "uri": "m"
+          },
+          {
+            "duration": null,
+            "hash": null,
+            "id": "00000000000000000000000000000008",
+            "kind": "video",
+            "name": "m",
+            "uri": "m"
+          }
+        ],
+        "name": "T",
+        "schema_version": 12,
         "sequences": [
           {
             "frame_rate": {
@@ -1377,6 +1643,11 @@
               },
               {
                 "clips": [],
+                "duck": {
+                  "amount_db": -12.0,
+                  "attack": 105840000,
+                  "release": 282240000
+                },
                 "gain_db": -12.0,
                 "id": "00000000000000000000000000000004",
                 "kind": "audio",
@@ -1425,7 +1696,7 @@
           }
         ],
         "name": "T",
-        "schema_version": 11,
+        "schema_version": 12,
         "sequences": [
           {
             "frame_rate": {
@@ -1493,6 +1764,11 @@
               },
               {
                 "clips": [],
+                "duck": {
+                  "amount_db": -12.0,
+                  "attack": 105840000,
+                  "release": 282240000
+                },
                 "gain_db": -12.0,
                 "id": "00000000000000000000000000000004",
                 "kind": "audio",
@@ -1570,7 +1846,7 @@
           }
         ],
         "name": "T",
-        "schema_version": 11,
+        "schema_version": 12,
         "sequences": [
           {
             "frame_rate": {
@@ -1638,6 +1914,11 @@
               },
               {
                 "clips": [],
+                "duck": {
+                  "amount_db": -12.0,
+                  "attack": 105840000,
+                  "release": 282240000
+                },
                 "gain_db": -12.0,
                 "id": "00000000000000000000000000000004",
                 "kind": "audio",
@@ -1694,7 +1975,7 @@
           }
         ],
         "name": "T",
-        "schema_version": 11,
+        "schema_version": 12,
         "sequences": [
           {
             "frame_rate": {
@@ -1770,6 +2051,11 @@
               },
               {
                 "clips": [],
+                "duck": {
+                  "amount_db": -12.0,
+                  "attack": 105840000,
+                  "release": 282240000
+                },
                 "gain_db": -12.0,
                 "id": "00000000000000000000000000000004",
                 "kind": "audio",
@@ -1835,7 +2121,7 @@
           }
         ],
         "name": "T",
-        "schema_version": 11,
+        "schema_version": 12,
         "sequences": [
           {
             "frame_rate": {
@@ -1910,6 +2196,11 @@
               },
               {
                 "clips": [],
+                "duck": {
+                  "amount_db": -12.0,
+                  "attack": 105840000,
+                  "release": 282240000
+                },
                 "gain_db": -12.0,
                 "id": "00000000000000000000000000000004",
                 "kind": "audio",
@@ -1966,7 +2257,7 @@
           }
         ],
         "name": "T",
-        "schema_version": 11,
+        "schema_version": 12,
         "sequences": [
           {
             "frame_rate": {
@@ -2034,6 +2325,11 @@
               },
               {
                 "clips": [],
+                "duck": {
+                  "amount_db": -12.0,
+                  "attack": 105840000,
+                  "release": 282240000
+                },
                 "gain_db": -12.0,
                 "id": "00000000000000000000000000000004",
                 "kind": "audio",
@@ -2122,7 +2418,7 @@
           }
         ],
         "name": "T",
-        "schema_version": 11,
+        "schema_version": 12,
         "sequences": [
           {
             "frame_rate": {
@@ -2197,6 +2493,11 @@
               },
               {
                 "clips": [],
+                "duck": {
+                  "amount_db": -12.0,
+                  "attack": 105840000,
+                  "release": 282240000
+                },
                 "gain_db": -12.0,
                 "id": "00000000000000000000000000000004",
                 "kind": "audio",
@@ -2245,7 +2546,7 @@
           }
         ],
         "name": "T",
-        "schema_version": 11,
+        "schema_version": 12,
         "sequences": [
           {
             "frame_rate": {
@@ -2320,6 +2621,11 @@
               },
               {
                 "clips": [],
+                "duck": {
+                  "amount_db": -12.0,
+                  "attack": 105840000,
+                  "release": 282240000
+                },
                 "gain_db": -12.0,
                 "id": "00000000000000000000000000000004",
                 "kind": "audio",
@@ -2392,7 +2698,7 @@
           }
         ],
         "name": "T",
-        "schema_version": 11,
+        "schema_version": 12,
         "sequences": [
           {
             "frame_rate": {
@@ -2467,6 +2773,11 @@
               },
               {
                 "clips": [],
+                "duck": {
+                  "amount_db": -12.0,
+                  "attack": 105840000,
+                  "release": 282240000
+                },
                 "gain_db": -12.0,
                 "id": "00000000000000000000000000000004",
                 "kind": "audio",
@@ -2523,7 +2834,7 @@
           }
         ],
         "name": "T",
-        "schema_version": 11,
+        "schema_version": 12,
         "sequences": [
           {
             "frame_rate": {
@@ -2598,6 +2909,11 @@
               },
               {
                 "clips": [],
+                "duck": {
+                  "amount_db": -12.0,
+                  "attack": 105840000,
+                  "release": 282240000
+                },
                 "gain_db": -12.0,
                 "id": "00000000000000000000000000000004",
                 "kind": "audio",
@@ -2675,7 +2991,7 @@
           }
         ],
         "name": "T",
-        "schema_version": 11,
+        "schema_version": 12,
         "sequences": [
           {
             "frame_rate": {
@@ -2743,6 +3059,11 @@
               },
               {
                 "clips": [],
+                "duck": {
+                  "amount_db": -12.0,
+                  "attack": 105840000,
+                  "release": 282240000
+                },
                 "gain_db": -12.0,
                 "id": "00000000000000000000000000000004",
                 "kind": "audio",
@@ -2799,7 +3120,7 @@
           }
         ],
         "name": "T",
-        "schema_version": 11,
+        "schema_version": 12,
         "sequences": [
           {
             "frame_rate": {
@@ -2874,6 +3195,11 @@
               },
               {
                 "clips": [],
+                "duck": {
+                  "amount_db": -12.0,
+                  "attack": 105840000,
+                  "release": 282240000
+                },
                 "gain_db": -12.0,
                 "id": "00000000000000000000000000000004",
                 "kind": "audio",
@@ -2955,7 +3281,7 @@
           }
         ],
         "name": "T",
-        "schema_version": 11,
+        "schema_version": 12,
         "sequences": [
           {
             "frame_rate": {
@@ -3031,6 +3357,11 @@
               },
               {
                 "clips": [],
+                "duck": {
+                  "amount_db": -12.0,
+                  "attack": 105840000,
+                  "release": 282240000
+                },
                 "gain_db": -12.0,
                 "id": "00000000000000000000000000000004",
                 "kind": "audio",
@@ -3079,7 +3410,7 @@
           }
         ],
         "name": "T",
-        "schema_version": 11,
+        "schema_version": 12,
         "sequences": [
           {
             "frame_rate": {
@@ -3147,6 +3478,11 @@
               },
               {
                 "clips": [],
+                "duck": {
+                  "amount_db": -12.0,
+                  "attack": 105840000,
+                  "release": 282240000
+                },
                 "gain_db": -12.0,
                 "id": "00000000000000000000000000000004",
                 "kind": "audio",
@@ -3220,7 +3556,7 @@
           }
         ],
         "name": "T",
-        "schema_version": 11,
+        "schema_version": 12,
         "sequences": [
           {
             "frame_rate": {
@@ -3288,6 +3624,11 @@
               },
               {
                 "clips": [],
+                "duck": {
+                  "amount_db": -12.0,
+                  "attack": 105840000,
+                  "release": 282240000
+                },
                 "gain_db": -12.0,
                 "id": "00000000000000000000000000000004",
                 "kind": "audio",
@@ -3336,7 +3677,7 @@
           }
         ],
         "name": "T",
-        "schema_version": 11,
+        "schema_version": 12,
         "sequences": [
           {
             "frame_rate": {
@@ -3412,6 +3753,11 @@
               },
               {
                 "clips": [],
+                "duck": {
+                  "amount_db": -12.0,
+                  "attack": 105840000,
+                  "release": 282240000
+                },
                 "gain_db": -12.0,
                 "id": "00000000000000000000000000000004",
                 "kind": "audio",

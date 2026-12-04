@@ -262,6 +262,7 @@ function startPlayer(c: PreviewConfig): void {
     sequence: c.sequence,
     evaluate: async (ticks, n) => (ev && cfg?.sequence ? ev.evaluate(cfg.sequence, ticks, n) : idleDescription(ticks, n)),
     stretch: (planar, rate, num, den) => (ev?.stretch ? ev.stretch(planar, rate, num, den) : planar),
+    denoise: (planar, rate, strength) => (ev?.denoise ? ev.denoise(planar, rate, strength) : planar),
     // Paused frames and stills: the complete lighter copy unless "Full quality" is on. Playback: the ladder's rung decides (`playMedia`).
     media: (id) => (quality.full ? undefined : proxies.handle(id)) ?? handles.get(id),
     text: textLayer,

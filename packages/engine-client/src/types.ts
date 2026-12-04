@@ -1,5 +1,5 @@
 import type { ExportApi } from "./export/types";
-import type { Background, Clip, ClipAudio, ClipId, ClipTransform, Easing, Fit, GroupId, Keyframe, LinkId, Marker, MarkerId, MarkerKind, MediaId, MediaRef, Project, Rational, Resolution, SequenceId, TextContent, Time, TimeRange, Track, TrackId } from "./model.generated";
+import type { Background, Clip, ClipAudio, ClipId, ClipTransform, Easing, Fit, GroupId, Keyframe, LinkId, Marker, MarkerId, MarkerKind, MediaId, MediaRef, Project, Rational, Resolution, SequenceId, TextContent, Time, TimeRange, Track, TrackDuck, TrackId } from "./model.generated";
 import type { Capabilities } from "./capabilities";
 import type { EditPatch } from "./patch";
 import type { ProxyPlanner } from "./proxy";
@@ -424,6 +424,8 @@ export interface TrackProps {
   height?: number | null;
   colour?: string | null;
   gain_db?: number;
+  /** Music ducking (M3 T2-02): a value marks the track as music, `null` makes it plain again. */
+  duck?: TrackDuck | null;
 }
 
 /** What the engine reports after every edit. Re-read `project()` when `revision` moved. */
@@ -535,6 +537,19 @@ export interface AudioSegment {
   clip_source_len: number;
   /** Samples from the clip's first sample to this segment's first sample (an index into the stretched clip). */
   clip_offset: number;
+  /** Noise reduction `0..=1` (M3 T1-08): the mixers play the clip's whole source window cleaned (`ClipStretchCache`). Absent = 0 (off). */
+  denoise?: number;
+  /** A music track's duck (M3 T2-02): linear gain at full depth; absent = 1 (no ducking). The depth per sample comes from `FrameDescription.duck`. */
+  duck?: number;
+  /** The duck's attack and release in samples; absent = 0. */
+  duck_attack?: number;
+  duck_release?: number;
+}
+
+/** Where the voice plays in the window (window-relative samples `[start, end)`, sorted, never overlapping): what music tracks duck under. */
+export interface DuckSpan {
+  start: number;
+  end: number;
 }
 
 export interface FrameDescription {
@@ -547,6 +562,8 @@ export interface FrameDescription {
   layers: VideoLayer[];
   /** Samples not covered are silence. */
   audio: AudioSegment[];
+  /** Voice spans for the music tracks' ducking (M3 T2-02); absent when the window holds no ducking segment. */
+  duck?: DuckSpan[];
   /** What is drawn behind `layers` (TL-19). Absent = black. */
   background?: Background;
 }
@@ -583,7 +600,7 @@ export interface Recovery {
   validLog: string;
 }
 
-export const EXPECTED_ABI = 8;
+export const EXPECTED_ABI = 9;
 
 export function parseEngineInfo(json: string): EngineInfo {
   const v: unknown = JSON.parse(json);

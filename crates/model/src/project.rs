@@ -12,7 +12,7 @@ use std::collections::HashSet;
 use std::fmt;
 
 /// Version of the document schema. Bump (and add a migration + fixture, M1-005) on any incompatible change.
-pub const SCHEMA_VERSION: u32 = 11;
+pub const SCHEMA_VERSION: u32 = 12;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Project {
@@ -276,6 +276,10 @@ pub struct Track {
     /// written). At `MIN_TRACK_GAIN_DB` the track is silent (the fader's "-inf"). Only audio tracks are heard; on others it is kept but unused.
     #[serde(default, skip_serializing_if = "is_zero_db")]
     pub gain_db: f32,
+    /// Marks an audio track as **music** that ducks under the voice (M3 T2-02, schema 12, `docs/features/mixer.md`); `None` = a plain track
+    /// (its clips count as voice for the music tracks). Only on `TrackKind::Audio`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duck: Option<crate::audio::TrackDuck>,
     /// Sorted by `start`, never overlapping (see [`Project::validate`]).
     pub clips: Vec<Clip>,
 }
@@ -466,6 +470,7 @@ impl Project {
             colour: None,
             subtitle_style: None,
             gain_db: 0.0,
+            duck: None,
             clips: Vec::new(),
         };
         let id = ProjectId::new(src);
@@ -545,6 +550,14 @@ impl Project {
                     return Err(ModelError::BadTrack {
                         track: t.id,
                         why: "gain must be -60..=12 dB",
+                    });
+                }
+                if t.duck
+                    .is_some_and(|d| t.kind != TrackKind::Audio || !d.is_in_range())
+                {
+                    return Err(ModelError::BadTrack {
+                        track: t.id,
+                        why: "ducking belongs on an audio track and must be in range",
                     });
                 }
                 if let Some(style) = &t.subtitle_style {

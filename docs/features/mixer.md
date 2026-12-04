@@ -67,3 +67,49 @@ The ballistics are shared (`PeakBallistics` in `meterTap.ts`).
   segment, node micro-benchmark), i.e. about 0.015 % of one core per track. Per chunk, one 20-float array per track crosses to the main thread.
 - **Engine**: one multiply per segment in `evaluate`; export is unchanged (the gain is in the segment). Memory: at most 16 unread chunks of
   per-track peaks (a few KB).
+
+## Duck under voice (M3 wave 4, T2-02, closes B-05)
+Music sits under the voice without keyframes: mark the music track once, and wherever someone talks it goes down and comes back after.
+- **Where**: each mixer strip, under the fader: **Duck under voice** (a 44 px switch). On, the track is **music** and a depth picker shows next to it:
+  −6, **−12 (default)**, −18, −24 dB (a depth set elsewhere, e.g. in a file, is listed too). One press or one pick is one undo step. Locked tracks
+  and read-only projects: disabled.
+- **What counts as voice**: every audible clip on any other audio track that is heard (not muted, not hidden, not silenced by a solo, not at −inf, clip
+  volume above 0, not reversed or frozen) and is not itself music. There is no speech detection: a sound-effects track counts as voice too; mark it
+  as music (or mute it) if it should not duck the music. Two music tracks never duck each other.
+- **Shape**: fully down while the voice plays; it starts falling **0.15 s** before the voice starts (attack) and rises back over **0.4 s** after it stops
+  (release); the ramps are straight lines in dB. Voices closer together than attack + release keep the music partly down in between (the larger of
+  the two ramps). Attack and release are in the file (ticks, 0-5 s each) but not in the UI yet.
+- The duck multiplies the track's own fader and the clip's volume and fades; the meters show the ducked level; the limiter and Normalize loudness
+  come after it (`loudness.md`).
+
+### Data model
+`Track.duck: Option<TrackDuck { amount_db: f32 (−40..0, default −12), attack: Time (default 0.15 s), release: Time (default 0.4 s) }>`, only on audio
+tracks, not written when off. Schema **11 -> 12** (with `ClipAudio.denoise`, `clip-audio.md`), ABI **8 -> 9**. Op: `set_track_props { duck }`
+(a value sets, `null` clears, absent leaves it; inverse: the old setting; `BadTrack` out of range or on a non-audio track).
+
+### Engine and parity
+`evaluate` puts on each segment of a music track `duck` (the linear gain at full depth, `10^(amount/20)`), `duck_attack` and `duck_release` (samples),
+and, only when the window holds such a segment, fills `FrameDescription.duck` with the **voice spans** near the window (window-relative samples,
+sorted, merged where they overlap or touch; as far out as the longest attack / release reaches). `duck_depth(spans, attack, release, o)` is the
+envelope; `AudioSegment::gain_ducked(i, spans)` = `gain_at(i) * duck^depth` is the one definition of a music sample's level. The TypeScript twins
+are `duckDepth` and `segmentGain(seg, i, spans)` (`packages/engine-client/src/audio-gain.ts`); both mixers pass the description's spans
+(`AudioMixer`, `mixSegment` / `mixStretched`), so **preview and export duck identically**. The envelope depends only on absolute sample positions:
+cutting the audio into windows differently gives the same values. No new binding: the op and the description are JSON the bindings already carry.
+
+### Test plan
+- Rust: `evaluate.rs` `music_ducks_by_the_set_amount_under_the_voice_with_linear_db_ramps` (fixture timings: voice 1-2 s and 3-3.5 s, music 0-5 s:
+  0 dB before 0.85 s, −6 dB halfway down the attack, −12 under the voice, −6 halfway up the release, 0 in the gap),
+  `the_duck_is_the_same_however_the_audio_is_cut_into_windows`, `only_heard_voice_ducks_and_a_plain_project_writes_no_spans`,
+  `overlapping_voices_merge_and_a_deeper_duck_goes_deeper`; `tests/mixer.rs` (op, inverse, wire `null`, refusals); the property test marks and
+  unmarks music; the patch contract has a duck case; model fixture `project.v12.json` and the v11 -> v12 test.
+- TypeScript: `tests/unit/ducking.test.ts` (the twin gives the engine's values at the same points, preview and export identical samples, the duck
+  section of a mixed fixture is −12 ± 0.05 dB, strip model and op).
+- Smoke: `tests/smoke/audio-clean.spec.ts` (desktop and phone: the switch and depth picker are 44 px, the default lands in the project, **the exported
+  music under a voice measures −11.99 dB against the same export with ducking off**, −18 and off; screenshots at 1280x800 and 360x640).
+
+### Cost (measured 2026-12-05 in the container, node 22, 4-core Xeon, while a smoke run shared the machine)
+- Ducking: per 0.2 s chunk of a music segment inside a ramp or the voice, the gain costs ~0.5 ms instead of ~0.01 ms (node micro-benchmark, two
+  spans, every sample ramped or ducked: the worst case); none for tracks that do not duck. `evaluate` adds one pass over the other audio tracks'
+  clips only when the window holds a ducking segment (no allocation once the span list has grown).
+- Export of a 60 s project with a ducked music track: about +0.15 s of mixing (derived from the per-chunk figure; no extra pass, the limiter and
+  loudness stages are unchanged).

@@ -241,8 +241,12 @@
   .library[data-detent] [data-testid="audio-section"] { gap: 0; }
   .library[data-detent] [data-testid="audio-section"] > .insp-row { order: 1; padding-block-start: var(--space-1); } /* Mute under the three values, so Volume and both fades fit the peek */
   .library[data-detent] [data-testid="audio-section"] > .insp-help { order: 2; }
+  .library[data-detent] [data-testid="audio-section"] > .insp-denoise { order: 3; padding-block-start: var(--space-1); } /* Reduce noise (T1-08): switch, Strength and hint stay one block, after Mute */
 }
 /* M2.1-UX-25 (A-20): the clip is entirely off the picture: Position X and Y are tinted (the note under Position Y says why). M2.1-UX-33: the tint used
    --icon-warn, which is an icon (an SVG URL), not a colour, so it never showed; it is the danger hue, the one warning colour the tokens have. */
 .insp-field[data-off] .insp-fl input { box-shadow: inset 0 0 0 2px var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
 .insp-field[data-off] .insp-fl input:focus { box-shadow: inset 0 0 0 2px var(--danger), 0 0 0 2px var(--focus-ring); } /* the field being typed in keeps the tint under its focus ring */
+
+/* Reduce noise (M3 T1-08): the switch, its Strength row and the hint, one block under the fades. */
+.insp-denoise { grid-column: 1 / -1; display: grid; gap: inherit; }

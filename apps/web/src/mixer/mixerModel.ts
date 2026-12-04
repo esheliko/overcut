@@ -3,7 +3,7 @@
  * show and the edits they send. The fader is `set_track_props { gain_db }`; the engine folds it into every segment's gain, so preview and export
  * hear exactly the same level.
  */
-import { MAX_TRACK_GAIN_DB, MIN_TRACK_GAIN_DB, type Op, type Project } from "@app/engine-client";
+import { MAX_TRACK_GAIN_DB, MIN_TRACK_GAIN_DB, type Op, type Project, type TrackDuck } from "@app/engine-client";
 
 export { MAX_TRACK_GAIN_DB, MIN_TRACK_GAIN_DB };
 
@@ -26,6 +26,21 @@ export interface Strip {
   locked: boolean;
   /** Heard in the output now: not muted, not hidden, and not silenced by another track's solo. */
   live: boolean;
+  /** Music that ducks under the voice (M3 T2-02): its setting, or null for a plain track (whose clips are voice for the music). */
+  duck: TrackDuck | null;
+}
+
+/** Ducking (M3 T2-02, `docs/features/mixer.md`): the depths the strip offers (dB), the default first, and the default ramps (ticks: 0.15 s / 0.4 s,
+ *  twins of `app_model::DEFAULT_DUCK_*`). */
+export const DUCK_DEPTHS = [-6, -12, -18, -24] as const;
+export const DEFAULT_DUCK_DB = -12;
+export const DEFAULT_DUCK_ATTACK = 105_840_000;
+export const DEFAULT_DUCK_RELEASE = 282_240_000;
+
+/** The edit that marks a track as music ducking by `amountDb` (keeping its ramps when it already ducks), or makes it plain again (`null`). */
+export function duckOp(track: string, amountDb: number | null, was: TrackDuck | null = null): Op {
+  const duck = amountDb === null ? null : { amount_db: amountDb, attack: was?.attack ?? DEFAULT_DUCK_ATTACK, release: was?.release ?? DEFAULT_DUCK_RELEASE };
+  return { op: "set_track_props", track, duck };
 }
 
 /** The audio tracks of the first sequence, in the timeline's order (A1 first), as mixer strips. */
@@ -41,6 +56,7 @@ export function mixerStrips(project: Project | null | undefined): Strip[] {
     solo: !!t.solo,
     locked: t.locked,
     live: !t.muted && !t.hidden && (!anySolo || !!t.solo),
+    duck: t.duck ?? null,
   }));
 }
 

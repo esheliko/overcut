@@ -350,6 +350,7 @@ fn a_v5_file_opens_with_plain_clips_and_the_v6_one_keeps_volume_and_fades() {
         volume: 0.5,
         fade_in: Time::from_ticks(100),
         fade_out: Time::from_ticks(200),
+        ..Default::default()
     };
     assert_eq!(new.project().sequences[0].tracks[0].clips[0].audio, want);
     let back = ProjectFile::read(&new.write().unwrap()).unwrap();
@@ -452,14 +453,41 @@ fn a_v10_file_opens_at_0_db_and_the_v11_one_keeps_its_mixer_gain() {
         .all(|t| t.gain_db == 0.0));
     let json = open_json(&old.write().unwrap()).unwrap();
     assert!(!json.contains("gain_db"));
-    let new = ProjectFile::read(&container(&fixture(SCHEMA_VERSION), &[])).unwrap();
-    assert!(!new.migrated());
+    let new = ProjectFile::read(&container(&fixture(11), &[])).unwrap();
     let a1 = new.project().sequences[0]
         .tracks
         .iter()
         .find(|t| t.name == "A1")
         .unwrap();
     assert_eq!(a1.gain_db, -12.5);
+    let back = ProjectFile::read(&new.write().unwrap()).unwrap();
+    assert_eq!(back.project(), new.project());
+}
+
+#[test]
+fn a_v11_file_opens_without_denoise_or_ducking_and_the_v12_one_keeps_both() {
+    let old = ProjectFile::read(&container(&fixture(11), &[])).unwrap();
+    assert_eq!(old.found_version(), 11);
+    assert!(old.migrated());
+    let tracks = &old.project().sequences[0].tracks;
+    assert!(tracks.iter().all(|t| t.duck.is_none()));
+    assert!(tracks
+        .iter()
+        .flat_map(|t| &t.clips)
+        .all(|c| c.audio.denoise == 0.0));
+    let json = open_json(&old.write().unwrap()).unwrap();
+    assert!(!json.contains("denoise") && !json.contains("\"duck\""));
+    let new = ProjectFile::read(&container(&fixture(SCHEMA_VERSION), &[])).unwrap();
+    assert!(!new.migrated());
+    let tracks = &new.project().sequences[0].tracks;
+    let a1 = tracks.iter().find(|t| t.name == "A1").unwrap();
+    let duck = a1.duck.unwrap();
+    assert_eq!(duck.amount_db, -18.0);
+    assert_eq!(duck.attack.ticks(), 70_560_000);
+    assert_eq!(duck.release.ticks(), 282_240_000);
+    let v1 = tracks.iter().find(|t| t.name == "V1").unwrap();
+    assert_eq!(v1.clips[0].audio.denoise, 0.75);
+    assert_eq!(v1.clips[0].audio.volume, 0.5);
     let back = ProjectFile::read(&new.write().unwrap()).unwrap();
     assert_eq!(back.project(), new.project());
 }

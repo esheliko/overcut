@@ -1,8 +1,8 @@
 /** Mixing of evaluated audio segments into a stereo window. Pure; the player feeds it decoded source samples. */
 import { TICKS_PER_SECOND } from "./timing";
-import { segmentGain, type AudioSegment } from "@app/engine-client";
+import { segmentGain, type AudioSegment, type DuckSpan } from "@app/engine-client";
 
-type GainFields = Pick<AudioSegment, "gain" | "fade_in" | "fade_out" | "clip_len" | "clip_offset">;
+type GainFields = Pick<AudioSegment, "gain" | "fade_in" | "fade_out" | "clip_len" | "clip_offset"> & Partial<Pick<AudioSegment, "duck" | "duck_attack" | "duck_release">>;
 
 /** Output samples per block of the mixer's per-track meters (10 ms at 48 kHz; `docs/features/mixer.md`). */
 export const TRACK_PEAK_BLOCK = 480;
@@ -24,9 +24,9 @@ export const sourceSamplesFor = (seg: Pick<AudioSegment, "len" | "speed">): numb
  * Add `src` (interleaved, `channels`) into stereo `left`/`right` at `seg.out_start`, scaled by the segment's gain and fades (`segmentGain`) and resampled by
  * `speed` (linear). Mono goes to both sides; more than two channels use the first two. `skip` drops that many output samples from the start of
  * the segment (the clock moved on while the chunk was being prepared). `peaks` (optional, `trackPeakSlot`) collects the per-block peak of what
- * this segment added, for the mixer's track meters.
+ * this segment added, for the mixer's track meters. `spans` (the description's `duck`) ducks a music track under the voice.
  */
-export function mixSegment(left: Float32Array, right: Float32Array, seg: Pick<AudioSegment, "out_start" | "len" | "speed"> & GainFields, src: Float32Array, channels: number, skip = 0, peaks?: Float32Array): void {
+export function mixSegment(left: Float32Array, right: Float32Array, seg: Pick<AudioSegment, "out_start" | "len" | "speed"> & GainFields, src: Float32Array, channels: number, skip = 0, peaks?: Float32Array, spans?: readonly DuckSpan[]): void {
   const speed = seg.speed.num / seg.speed.den;
   const srcFrames = Math.floor(src.length / channels);
   const r = channels > 1 ? 1 : 0;
@@ -47,7 +47,7 @@ export function mixSegment(left: Float32Array, right: Float32Array, seg: Pick<Au
       l = src[i0 * channels]! * (1 - f) + src[i1 * channels]! * f;
       rr = src[i0 * channels + r]! * (1 - f) + src[i1 * channels + r]! * f;
     }
-    const g = segmentGain(seg, i);
+    const g = segmentGain(seg, i, spans);
     const a = l * g;
     const b = rr * g;
     left[o]! += a;
@@ -64,9 +64,10 @@ function peak(peaks: Float32Array, o: number, a: number, b: number): void {
 
 /**
  * Add a pre-stretched clip (`ClipStretchCache`: pitch kept, index 0 = the clip's first sample) into `left`/`right`: the segment's samples are
- * `clip[clip_offset ..][0 .. len]`, scaled by `gain`. Mono clips go to both sides. `skip` and `peaks` as in `mixSegment`.
+ * `clip[clip_offset ..][0 .. len]`, scaled by `gain`. Mono clips go to both sides. `skip`, `peaks` and `spans` as in `mixSegment`. A clip with
+ * noise reduction comes through here too (cleaned by the same cache).
  */
-export function mixStretched(left: Float32Array, right: Float32Array, seg: Pick<AudioSegment, "out_start" | "len"> & GainFields, clip: Float32Array[], skip = 0, peaks?: Float32Array): void {
+export function mixStretched(left: Float32Array, right: Float32Array, seg: Pick<AudioSegment, "out_start" | "len"> & GainFields, clip: Float32Array[], skip = 0, peaks?: Float32Array, spans?: readonly DuckSpan[]): void {
   const l = clip[0];
   const r = clip[1] ?? l;
   if (!l || !r) return;
@@ -75,7 +76,7 @@ export function mixStretched(left: Float32Array, right: Float32Array, seg: Pick<
     if (o < 0 || o >= left.length) continue;
     const k = seg.clip_offset + i;
     if (k >= l.length) break;
-    const g = segmentGain(seg, i);
+    const g = segmentGain(seg, i, spans);
     const a = l[k]! * g;
     const b = r[k]! * g;
     left[o]! += a;
