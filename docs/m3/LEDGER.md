@@ -45,7 +45,7 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | T3-07 | In-app help and keyboard cheat sheet | UX-13 | ui | open (moves to M4 if time runs out) |
 | G-01 | ADR 0014 governance: accept the recommendation, fill `GOVERNANCE.md` | kickoff 5b | lead | in kickoff docs PR |
 | G-02 | ADR 0012 name and trademark desk search, findings for the owner | kickoff 5c | research | done: owner 2026-12-04 23:34 IST "name clash is no concern since we are in vercel for now": keep OverCut; revisit before store listings or a domain launch |
-| G-03 | Public beta: tagged release and a "beta" label in the app; no announcement | kickoff 5d | release | open (at exit) |
+| G-03 | Public beta: tagged release and a "beta" label in the app; no announcement | kickoff 5d; owner 2026-12-04 23:34 IST: "no intention of going public in the near future" | release | open (at exit; nothing public, no announcement, name revisit only if that changes) |
 | C-01 | U-01: the first clip silently sets the project canvas | M2.1 ledger | edit | open (triage after baseline) |
 | C-02 | U-02: toasts/tooltips over controls at the window edge | M2.1 ledger | ui | open (triage after baseline; partly done in r17) |
 | C-03 | U-03: export offers no 60 fps and no 1080p/4K beyond project size | M2.1 ledger | export | open (triage after baseline) |
