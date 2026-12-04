@@ -1,0 +1,6 @@
+/* UX r17 lane L3 (timeline and editing). Tokens only. */
+
+/* "Trim to the video" (C-1): the shared toast look and layer, fixed just above the timeline like the app's toast (never over a lane). Timeline.tsx measures
+   the timeline's top into --tl-fit-bottom when it shows. When the app's own toast shows at the same time, this one sits a row above it. */
+.toast.tl-fit-toast { bottom: var(--tl-fit-bottom, calc(env(safe-area-inset-bottom) + 84px)); }
+:root:has(.toast[data-testid="toast"]:not(:empty)) .toast.tl-fit-toast { bottom: calc(var(--tl-fit-bottom, 84px) + var(--space-2) + var(--target)); }

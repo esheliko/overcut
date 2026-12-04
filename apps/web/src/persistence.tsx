@@ -15,6 +15,8 @@ type Hook = { session: ProjectSession; engine: Engine; kill(): void; storageKind
  */
 export function usePersistence(engine: Engine | null, projectId: string | null) {
   const [recovered, setRecovered] = useState<RecoveryNote | null>(null);
+  /** M2.1-UX-5 (B-6): say "Recovered unsaved changes" only when the last session really left unsaved work (not after a reload while "Saved"). */
+  const [notify, setNotify] = useState(false);
   const [status, setStatus] = useState<SaveStatus>("saved");
   const [problem, setProblem] = useState<string | null>(null);
   const [session, setSession] = useState<ProjectSession | null>(null);
@@ -24,6 +26,7 @@ export function usePersistence(engine: Engine | null, projectId: string | null) 
   useEffect(() => {
     setSession(null);
     setRecovered(null);
+    setNotify(false);
     setProblem(null);
     if (!engine || !projectId) return; // no project open (the projects list is showing)
     let alive = true;
@@ -52,6 +55,7 @@ export function usePersistence(engine: Engine | null, projectId: string | null) 
             if (!alive) return;
             setStatus(s);
             reportSaveStatus(s);
+            markDurable(projectId, s === "saved");
             setProblem(err ? err.message : null);
           },
           onFirstProject: () => void navigator.storage?.persist?.().catch(() => undefined),
@@ -61,6 +65,7 @@ export function usePersistence(engine: Engine | null, projectId: string | null) 
         setSession(opened.session);
         reportSaveStatus("saved");
         setRecovered(opened.recovered);
+        setNotify(!!opened.recovered && (opened.recovered.dropped > 0 || !wasDurable(projectId)));
         if (e2e) (window as unknown as { __overcut: Hook }).__overcut = { session: opened.session, engine, kill: () => terminate?.(), storageKind: storage.kind };
       } catch (err) {
         reportSaveStatus("error");
@@ -88,7 +93,7 @@ export function usePersistence(engine: Engine | null, projectId: string | null) 
     }
   };
   const dismiss = useCallback(() => setRecovered(null), []);
-  return { ready: session !== null, session, epoch, recovered, status, problem, undoRecovery, dismiss };
+  return { ready: session !== null, session, epoch, recovered, notify, status, problem, undoRecovery, dismiss };
 }
 
 /** Copies of imported media that are still being saved on the device (ADR 0021, M2.1 R-01). */
@@ -114,10 +119,21 @@ function UnfinishedNote({ list }: { list: Unfinished[] }) {
   );
 }
 
+/** Per project, on this device: was every edit in durable storage the last time the save status changed? Then a journal found on the next open is
+ *  work that was saved (a reload, a closed tab), not unsaved work rescued after a crash. Storage unavailable: unknown, so the note shows. */
+const DURABLE_KEY = "overcut.durable.";
+function markDurable(id: string, saved: boolean): void {
+  try { if (saved) localStorage.setItem(DURABLE_KEY + id, "1"); else localStorage.removeItem(DURABLE_KEY + id); } catch { /* not remembered: the note shows */ }
+}
+function wasDurable(id: string): boolean {
+  try { return localStorage.getItem(DURABLE_KEY + id) === "1"; } catch { return false; }
+}
+
 /** Small, non-blocking notes: what was recovered (with an undo), why saving is not working, and a media copy that is not finished yet. */
 export function PersistenceNotes({ state, extra }: { state: ReturnType<typeof usePersistence>; extra?: ReactNode }) {
   const { t } = useI18n();
-  const { recovered, problem, undoRecovery, dismiss } = state;
+  const { problem, undoRecovery, dismiss } = state;
+  const recovered = state.notify ? state.recovered : null; // a quiet recovery (everything was saved) restores the work without a note
   const copies = useUnfinishedCopies();
   // A small copy is finished before anyone could leave: only one that takes a moment is worth a note.
   const slow = copies.filter((c) => c.percent > 0);

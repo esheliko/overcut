@@ -49,3 +49,10 @@ No new Tauri command or wasm binding is needed: ops and the evaluated descriptio
 - Rust: model (defaults not written, range checks, v5 and v6 fixtures), `SetClipAudio` (undo, one step per drag, refusals, split), `evaluate` (volume, ramps, windows, shortening), property test step.
 - TypeScript: `tests/unit/audio-gain.test.ts` (parity), `tests/unit/clip-audio.test.ts` (model, hit, drag, ops), clip menu.
 - Smoke: `tests/smoke/clip-audio.spec.ts` (Details volume and fade, line drag, mute, export level).
+
+## Trim to the video (UX r17, C-1)
+- When a new sound clip (a song added to a short video) ends after the last picture, the timeline shows ONE toast for 5 s: "The sound runs N s past the video · Trim to the video". Nothing changes on its own (lead decision). The clips a project opened with never raise it, and each clip is offered once.
+- The same action is "Trim to the video" in the audio clip's context menu (selected sound clips) and in the palette (selected sound clips, else every sound clip running past the picture). Delete on the selected black after the last picture does the same.
+- Logic: `timeline/fitMusic.ts` (`fitToVideoPlan`): picture end = the latest clip end on a shown video track; every unlocked, unlinked audio-track clip that starts before it and ends after it gets a `trim_out` at the picture end, batched: one edit, one undo step. Reasons it cannot run: no picture, already fits, locked track.
+- Edge zones beat the volume line: within a selected sound's trim zone a drag at the line's height trims (the fade handles at the top corners still win).
+- Tests: `tests/unit/r17-timeline.test.ts`, smoke `tests/smoke/r17-timeline.spec.ts` (toast, undo, export shows no gap, clip menu, palette, Delete on the tail gap).

@@ -400,19 +400,17 @@ test("ripple edits (on by default): shortening a clip's end is a ripple trim tha
   assert.equal(pointerUp(k, pointerMove(k, od.g, mouse(oto, oy)).g, mouse(oto, oy)).fx.ops?.[0]?.op, "ripple_trim");
 });
 
-test("FP-4: a touch drag 15 px inside a 117 px clip's left edge is the body (no trim); the 44 px zone lies mostly outside the edge", () => {
+test("FP-4 (touch zone per UX r17 B-7): a drag 15 px inside a 117 px clip's left edge is the body with a mouse; on touch the 44 px zone lies mostly INSIDE (23 px), the body starts past it", () => {
   const i = 4, dur = scene.end[i]! - scene.start[i]!;
   const v = view({ pps: 117 / dur, scrollX: timeToX(view({ pps: 117 / dur }), scene.start[i]!) - 200 });
   const x0 = timeToX(v, scene.start[i]!), y = cy(0), sel = flagsOf(scene, [i]);
   assert.ok(Math.abs(timeToX(v, scene.end[i]!) - x0 - 117) < 0.01);
-  assert.equal(handleAt(scene, v, sel, x0 + 15, y, true), null, "15 px inside is the clip body");
-  assert.notEqual(pointerDown(ctx([i], v), touch(x0 + 15, y)).g.k, "trim");
-  assert.deepEqual(handleAt(scene, v, sel, x0 + 11, y, true), { clip: i, edge: "start" }, "the drawn 10 px handle (+2) still trims");
-  assert.equal(handleAt(scene, v, sel, x0 + 15, y, false), null, "mouse: same body");
+  assert.equal(handleAt(scene, v, sel, x0 + 15, y, false), null, "mouse: 15 px inside is the clip body");
+  assert.deepEqual(handleAt(scene, v, sel, x0 + 20, y, true), { clip: i, edge: "start" }, "touch: 20 px inside trims (r17)");
+  assert.equal(handleAt(scene, v, sel, x0 + 30, y, true), null, "touch: 30 px inside is the clip body");
+  assert.notEqual(pointerDown(ctx([i], v), touch(x0 + 30, y)).g.k, "trim");
   let lo = Infinity, hi = -Infinity;
   for (let x = x0 - 60; x <= x0 + 60; x += 0.5) if (handleAt(scene, v, sel, x, y, true)?.edge === "start") { lo = Math.min(lo, x); hi = Math.max(hi, x); }
-  const cutBefore = scene.tStart[i - 1]! + scene.tDur[i - 1]! === scene.tStart[i]!;
-  assert.ok(hi <= x0 + 12, `reaches ${hi - x0}px inside`);
-  if (cutBefore) assert.ok(x0 - lo <= HANDLE_TOUCH / 2 + 0.5, "at a cut the neighbour keeps its body");
-  else assert.ok(hi - lo >= HANDLE_TOUCH - 1, `start zone ${hi - lo}px`);
+  assert.ok(hi <= x0 + 23, `reaches ${hi - x0}px inside`);
+  assert.ok(hi - lo >= HANDLE_TOUCH - 1, `start zone ${hi - lo}px`); // the full 44 px, also at a cut (the unselected neighbour gives way on touch)
 });

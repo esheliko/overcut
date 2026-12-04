@@ -1,4 +1,5 @@
 import { useId, type MouseEvent } from "react";
+import { placeTip } from "./tipPlace";
 import { Icon, type IconName } from "../icons";
 
 type Props = {
@@ -30,7 +31,7 @@ type Props = {
 export function ToolButton({ icon, label, tip, keys, reason, disabled, pressed, text, size = 20, className, testid, onClick, menu, dataTool }: Props) {
   const why = useId();
   return (
-    <span className="tb">
+    <span className="tb" onPointerEnter={(e) => placeTip(e.currentTarget)} onFocus={(e) => placeTip(e.currentTarget)}>
       <button type="button" className={className ? `icon-btn tb-btn ${className}` : "icon-btn tb-btn"} aria-label={label} aria-pressed={pressed} aria-haspopup={menu ? "menu" : undefined} aria-expanded={menu ? menu.open : undefined}
         aria-describedby={disabled && reason ? why : undefined} disabled={disabled} data-testid={testid} data-tool={dataTool} onClick={onClick}>
         <Icon name={icon} size={size} />

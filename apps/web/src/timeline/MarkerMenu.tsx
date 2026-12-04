@@ -4,7 +4,7 @@ import { useI18n } from "../i18n";
 import { MARKER_COLOURS } from "./markers";
 import type { SceneMarker } from "./scene";
 import { Icon } from "../icons";
-import { timecode } from "../timecode";
+import { timecodeHMS } from "../preview/timing";
 
 export type MarkerAction =
   | { a: "rename"; id: string; name: string }
@@ -96,7 +96,7 @@ export function MarkerList({ markers, fps, anchor, onJump, onAct, onClose }: Lis
   const editRef = useRef(editing);
   editRef.current = editing;
   const sorted = [...markers].sort((a, b) => a.ticks - b.ticks);
-  const time = (m: SceneMarker) => timecode(Math.round(m.sec * fps), fps);
+  const time = (m: SceneMarker) => timecodeHMS(Math.round(m.sec * fps), { num: Math.round(fps * 1000), den: 1000 }); // UX r17 (A-11): the transport's format
   const nameOf = (m: SceneMarker) => m.name || t("marker.unnamed");
 
   useLayoutEffect(() => {

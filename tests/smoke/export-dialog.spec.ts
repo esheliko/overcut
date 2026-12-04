@@ -72,11 +72,11 @@ test("a chosen preset is remembered, and Advanced shows a live size", async ({ p
   await expect(page.getByTestId("export-preset-small")).toBeChecked();
   await page.getByText("Advanced").click();
   await expect(page.getByTestId("export-quality")).toBeVisible();
-  await page.getByTestId("export-quality").selectOption("low"); // the 160x120 fixture is at the minimum bitrate, so the figure cannot move here; scaling is a unit test
+  await page.getByTestId("export-quality-low").click(); // UX r17: a chip row, no select. The 160x120 fixture is at the minimum bitrate, so the figure cannot move here; scaling is a unit test
   await expect(est).toContainText(/Up to about .* (MB|KB)/);
   await expect(page.getByTestId("export-preset-small")).not.toBeChecked(); // an Advanced change makes it a custom choice
   await page.getByTestId("export-preset-small").check({ force: true }); // picking the chip again resets Advanced to the preset
-  await expect(page.getByTestId("export-quality")).toHaveValue("medium");
+  await expect(page.getByTestId("export-quality")).toHaveAttribute("data-value", "medium"); // UX r17: chips, no select
   await expect(page.getByTestId("export-go")).toBeEnabled();
   await page.getByTestId("export-go").click();
   await expect(page.getByTestId("export-done")).toBeVisible({ timeout: 90_000 });
@@ -134,7 +134,7 @@ test("platform presets: picking Discord aims under its cap, labels the figure a 
   await page.getByTestId("export-preset-whatsapp").check({ force: true });
   await expect(page.getByTestId("export-cap-note")).toContainText("16 MB");
   await page.getByText("Advanced").click();
-  await page.getByTestId("export-quality").selectOption("low");
+  await page.getByTestId("export-quality-low").click(); // UX r17: chips, no select
   await expect(page.getByTestId("export-cap-note")).toHaveCount(0); // custom: no cap claim
   expect(await noOverflow(page)).toBeLessThanOrEqual(0);
 });

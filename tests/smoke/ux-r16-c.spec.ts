@@ -87,8 +87,8 @@ test("desktop: a toast sits above the player bar, tooltips wrap, the More menu h
   const toast = page.locator(".toast");
   await expect(toast).toContainText(/\S/, { timeout: 10_000 }).catch(() => undefined);
   if (await toast.count() && (await toast.evaluate((e) => e.textContent ?? "")).trim()) {
-    const t = (await toast.boundingBox())!, bar = (await page.locator(".player-bar").boundingBox())!;
-    expect(t.y + t.height).toBeLessThanOrEqual(bar.y + 1);
+    const t = (await toast.boundingBox())!, transport = (await page.locator(".transport").boundingBox())!;
+    expect(t.y).toBeGreaterThanOrEqual(transport.y + transport.height - 1); // M2.1-UX-5: on the timeline's toolbar row, under the transport, never on the picture
   }
   await page.getByTestId("tl-magnetic").hover();
   const tip = page.locator(".tb:has([data-testid=tl-magnetic]) .tb-tip");

@@ -27,9 +27,9 @@ test("one import rule: the first import lands on the timeline, later ones in the
   await expect(toast).toContainText("Added to Media");
   expect(await clips(page)).toBe(before);
   if (phone) await expect(page.getByTestId("panel-tool")).toBeVisible(); // the sheet stays: an import into the bin never closes into nothing
-  // The toast sits above the timeline (never on the picture or over a lane) and offers the one tap that places it.
+  // The toast sits on the timeline's toolbar row (M2.1-UX-5: never on the picture or over a lane) and offers the one tap that places it.
   // Polled: the toast slides in (toast-in) and is placed from the timeline's measured top, so read it once it has settled.
-  await expect.poll(async () => { const [tb, tl] = await Promise.all([toast.boundingBox(), page.locator(".timeline").first().boundingBox()]); return !!(tb && tl && tb.y + tb.height <= tl.y + 1); }, { timeout: 5_000 }).toBe(true);
+  await expect.poll(async () => { const [tb, cv] = await Promise.all([toast.boundingBox(), page.getByTestId("timeline-canvas").boundingBox()]); return !!(tb && cv && tb.y + tb.height <= cv.y + 30 + 1); }, { timeout: 5_000 }).toBe(true);
   await page.getByTestId("toast-action").click();
   await expect.poll(() => clips(page)).toBeGreaterThan(before);
 });
@@ -102,9 +102,10 @@ test("phone: the clip strip leads with Split and Delete, Back deselects instead 
   await expect(page.getByTestId("strip-edit")).toHaveAttribute("aria-pressed", "false");
   await page.getByRole("button", { name: "Close panel" }).click();
   await page.getByTestId("strip-back").click();
-  // Ratio in one tap.
+  // Ratio from the strip (UX r17 M2.1-UX-18: one shape row, staged like the dialog's other fields, then Apply).
   await page.getByTestId("strip-canvas").click();
-  await page.getByTestId("canvas-ratio-9x16").click();
+  await page.getByTestId("canvas-shape-9:16").click();
+  await page.getByTestId("canvas-apply").click();
   await expect(page.getByTestId("canvas-open")).toHaveAccessibleName(/9:16/);
 });
 

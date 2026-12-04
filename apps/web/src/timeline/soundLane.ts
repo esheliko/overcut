@@ -31,5 +31,29 @@ export function planSound(p: Project, spans: readonly SoundSpan[], newId: () => 
   return { tracks, ops };
 }
 
-/** Waveform ink per clip kind (T2-06): music in `music` (the theme's `--clip-music-wave`), every other sound in the sound lane's wave colour. Pure, so it is unit-tested. */
-export const waveInk = (p: { audioWave: string; musicStrip: string }, kind: number, music: string = p.musicStrip): string => (kind === CK_MUSIC ? music : p.audioWave);
+/** Waveform ink per clip kind (T2-06): music in `music` (the theme's `--clip-music-wave`), every other sound in the sound lane's wave colour. UX r17 (A-17): sound
+ *  lanes take turns, so two of them read apart: `lane` is the lane's place among the sound (not music) lanes, and every second one mixes the wave colour 45 % toward
+ *  the theme's text colour (paler in the dark themes, deeper in the light one; both still well above 3:1 on the clip body). Pure, so it is unit-tested. */
+export const waveInk = (p: { audioWave: string; musicStrip: string; fg?: string }, kind: number, music: string = p.musicStrip, lane = 0): string =>
+  (kind === CK_MUSIC ? music : lane % 2 === 1 && p.fg ? mixHex(p.audioWave, p.fg, 0.45) : p.audioWave);
+
+/** Where track `t` stands among the sound lanes that are not music lanes (0 = the first), for `waveInk`. Scans the tracks (a handful), allocates nothing. */
+export function soundLaneOrdinal(scene: { trackCount: number; trackKind: Uint8Array; trackMusic: Uint8Array }, t: number): number {
+  let n = 0;
+  for (let k = 0; k < t && k < scene.trackCount; k++) if (scene.trackKind[k] === 1 && !scene.trackMusic[k]) n++;
+  return n;
+}
+
+const mixed = { a: "", b: "", t: -1, out: "" };
+/** `#rrggbb` `a` mixed `t` of the way toward `b` (sRGB); `a` unchanged when either is not a 6-digit hex. The last answer is kept: the painter asks per clip per frame. */
+export function mixHex(a: string, b: string, t: number): string {
+  if (mixed.a === a && mixed.b === b && mixed.t === t) return mixed.out;
+  const hex = /^#[0-9a-f]{6}$/i;
+  let out = a;
+  if (hex.test(a) && hex.test(b)) {
+    const ch = (s: string, i: number) => parseInt(s.slice(1 + i * 2, 3 + i * 2), 16);
+    out = `#${[0, 1, 2].map((i) => Math.round(ch(a, i) + (ch(b, i) - ch(a, i)) * t).toString(16).padStart(2, "0")).join("")}`;
+  }
+  mixed.a = a; mixed.b = b; mixed.t = t; mixed.out = out;
+  return out;
+}
