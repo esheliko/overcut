@@ -159,8 +159,10 @@ export function placeLayer(
   props: Pick<TransformValues, "position" | "scale" | "rotation" | "anchor" | "crop" | "flip" | "fit">,
   display: { width: number; height: number },
   canvas: { width: number; height: number },
+  /** Scale 1 is the picture's own size, `fit` is ignored (a title, M3 T1-03: its size comes from the font size). */
+  natural = false,
 ): { center: [number, number]; scale: [number, number]; angle: number; crop: [number, number, number, number]; flip: [boolean, boolean] } {
-  const [fx, fy] = fitScale(props.fit, display, canvas);
+  const [fx, fy] = natural ? [1, 1] : fitScale(props.fit, display, canvas);
   const sx = fx * props.scale[0];
   const sy = fy * props.scale[1];
   const w = display.width * sx;

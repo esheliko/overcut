@@ -118,6 +118,11 @@ typed_id!(
     /// Id of a [`crate::MediaRef`].
     MediaId
 );
+
+impl MediaId {
+    /// The all-zero id: "no media". Text clips carry it (they draw from `Clip::text`); no `MediaRef` may use it.
+    pub const NONE: MediaId = MediaId(Id::from_u128(0));
+}
 typed_id!(
     /// Id of a [`crate::Marker`].
     MarkerId

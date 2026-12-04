@@ -70,6 +70,8 @@ import { TrimHint } from "./layout/TrimHint";
 import { GapSection, usePickedGap } from "./inspector/GapSection";
 import { useLanesCut } from "./layout/useLanesCut";
 import { useMediaBin, type BinItem } from "./media/useMediaBin";
+import { TextTool } from "./text/TextTool";
+import { TextSection } from "./text/TextSection";
 
 type EngineState = { status: "loading" } | { status: "ready"; info: EngineInfo; backend: EngineBackend; engine: Engine } | { status: "error"; message: string };
 
@@ -82,7 +84,7 @@ export const shown = (x: Tool): boolean => (x.soon ? false : x.id === "edit" ? D
 const TOOLS: Tool[] = [
   { id: "media", icon: "media" },
   { id: "audio", icon: "audio", soon: "M3" },
-  { id: "text", icon: "text", soon: "M3" },
+  { id: "text", icon: "text" },
   { id: "captions", icon: "captions", soon: "M3" },
   { id: "effects", icon: "effects", soon: "M4" },
   { id: "transitions", icon: "transitions", soon: "M4" },
@@ -134,13 +136,15 @@ function Library({ tool, bin, onCollapse }: { tool: Tool; bin: BinProps; onColla
         {tool.soon && <span className="pill">{t("panel.coming", { milestone: tool.soon })}</span>}
         <CollapseButton panel={label} onClick={onCollapse} />
       </header>
-      <label className="search">
+      {tool.id !== "text" && <label className="search">
         <Icon name="search" size={18} />
         <input type="search" placeholder={search} aria-label={search} disabled={!!tool.soon} value={tool.id === "media" ? query : ""} onChange={(e) => setQuery(e.target.value)} />
-      </label>
+      </label>}
       <div className="panel-body">
         {tool.id === "media" ? (
           <MediaBin {...bin} query={query} />
+        ) : tool.id === "text" ? (
+          <TextTool />
         ) : (
           <EmptyState icon={tool.icon} title={label} text={t(`tool.${tool.id}.blurb`)} />
         )}
@@ -195,7 +199,7 @@ function Details({ onCollapse }: { onCollapse?: () => void }) {
         </div>
       )}
       <div className="panel-body insp-body" ref={body}>
-        {picked.length === 0 && gap ? <GapSection gap={gap} /> : tab === "speed" ? <SpeedSection /> : tab === "duration" ? <DurationSection /> : tab === "audio" && withSound ? <AudioSection /> : <Inspector />}
+        {picked.length === 0 && gap ? <GapSection gap={gap} /> : tab === "text" ? <TextSection /> : tab === "speed" ? <SpeedSection /> : tab === "duration" ? <DurationSection /> : tab === "audio" && withSound ? <AudioSection /> : <Inspector />}
       </div>
       <div className="insp-fade" aria-hidden="true" />
     </>
@@ -959,7 +963,7 @@ function Editor({ store }: { store: ProjectStore }) {
         {/* Inside the main landmark (M2.1-UX-32, axe "region"): the hidden heading and the first-clip hint (both are out of the grid's flow). */}
         <h1 className="sr-only" data-testid="editor-h1">{t("editor.heading", { name: name ?? t("app.untitled") })}</h1>
         {hasProject && <TrimHint toastUp={!!toast} />}
-        {!roomy && !showHome && <ToolStrip mediaOpen={sheet && active.id === "media"} editOpen={sheet && active.id === "edit"} editTab={editTab} canOverlay={openId !== null} onMedia={() => pick("media")} onEdit={() => pick("edit")} onCanvas={() => setDialog("canvas")} />}
+        {!roomy && !showHome && <ToolStrip mediaOpen={sheet && active.id === "media"} textOpen={sheet && active.id === "text"} onText={() => pick("text")} editOpen={sheet && active.id === "edit"} editTab={editTab} canOverlay={openId !== null} onMedia={() => pick("media")} onEdit={() => pick("edit")} onCanvas={() => setDialog("canvas")} />}
         {roomy && !railHidden && <nav className="tools" aria-label={t("tools.nav")}>
           {rail.map((x) => (
             <button key={x.id} className="tool" aria-pressed={activeId === x.id && (roomy || sheet)} onClick={() => pick(x.id)}>

@@ -1,5 +1,5 @@
 import type { ExportApi } from "./export/types";
-import type { Background, Clip, ClipAudio, ClipId, ClipTransform, Easing, Fit, GroupId, Keyframe, LinkId, Marker, MarkerId, MarkerKind, MediaId, MediaRef, Project, Rational, Resolution, SequenceId, Time, TimeRange, Track, TrackId } from "./model.generated";
+import type { Background, Clip, ClipAudio, ClipId, ClipTransform, Easing, Fit, GroupId, Keyframe, LinkId, Marker, MarkerId, MarkerKind, MediaId, MediaRef, Project, Rational, Resolution, SequenceId, TextContent, Time, TimeRange, Track, TrackId } from "./model.generated";
 import type { Capabilities } from "./capabilities";
 import type { EditPatch } from "./patch";
 import type { ProxyPlanner } from "./proxy";
@@ -268,6 +268,7 @@ export type Op =
   | { op: "set_clip_transform"; clip: ClipId; transform: ClipTransform }
   /** Replace the clip's volume and fades (round 16). One slider drag = many of these = one undo step. */
   | { op: "set_clip_audio"; clip: ClipId; audio: ClipAudio }
+  | { op: "set_clip_text"; clip: ClipId; text: TextContent }
   /** Add a keyframe to one animatable property, or replace the key at the same clip-relative time (M2-004, `docs/features/keyframes.md`). */
   | { op: "set_keyframe"; clip: ClipId; prop: TransformProp; key: Keyframe }
   /** Move the key at `from` to `to` (refused when another key is there) and optionally give it `value`. A drag = many of these = one undo step. */
@@ -455,6 +456,8 @@ export interface VideoLayer {
   freeze?: boolean;
   /** T3-02: the sequence's image background, not a clip (always the bottom layer; `clip`/`track` carry the media id). Absent = false. */
   backdrop?: boolean;
+  /** A text clip (M3 T1-03): `media` is the nil id and the picture is the clip's `text`, read from the project by `clip` and drawn by `app-text`. */
+  text?: boolean;
 }
 
 export interface TransformValues {
@@ -538,7 +541,7 @@ export interface Recovery {
   validLog: string;
 }
 
-export const EXPECTED_ABI = 5;
+export const EXPECTED_ABI = 6;
 
 export function parseEngineInfo(json: string): EngineInfo {
   const v: unknown = JSON.parse(json);

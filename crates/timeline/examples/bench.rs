@@ -79,6 +79,7 @@ fn build(tracks_n: usize, per: i64) -> (Project, SeqIds, Vec<(usize, ClipId, i64
                 reverse: false,
                 transform: Default::default(),
                 audio: Default::default(),
+                text: None,
             };
             clip_ids.push((ti, c.id, k));
             track.clips.push(c);

@@ -47,6 +47,9 @@ rule as a forward clip. Its sound is silent. Not written when false. */
   speed?: Rational;
   /** Where the clip starts on the sequence timeline. */
   start: Time;
+  /** What a text clip writes and how (M3 T1-03, schema 9, `docs/features/text.md`). `Some` exactly on text tracks, whose clips have
+`media == MediaId::NONE` and speed 1 (`source_in` is kept by trims but read by nothing). Absent on every other clip. */
+  text?: TextContent | null;
   /** Position, scale, rotation, crop, flip, opacity and fit (M2-003). The identity is the default and is not written. */
   transform?: ClipTransform;
 }
@@ -202,6 +205,60 @@ export interface Sequence {
 
 export type SequenceId = string;
 
+export type TextAlign = "left" | "center" | "right";
+
+/** A filled box behind the whole text block. */
+export interface TextBox {
+  colour: number[];
+  /** `0..=1`. */
+  opacity: number;
+  /** Space around the text as a fraction of the font size, `0..=2`. */
+  padding: number;
+}
+
+/** What a text clip writes and how it looks. */
+export interface TextContent {
+  align?: TextAlign;
+  background?: TextBox | null;
+  /** Fill colour (sRGB). */
+  colour?: number[];
+  font?: TextFont;
+  /** Extra space after every letter as a fraction of the font size, `-0.5..=2`. Not written when 0. */
+  letter_spacing?: number;
+  /** Distance between baselines as a multiple of the font size, `0.5..=4`. */
+  line_spacing?: number;
+  shadow?: TextShadow | null;
+  /** Font size (the em) as a fraction of the canvas height, `MIN_TEXT_SIZE..=MAX_TEXT_SIZE`. Default 0.08 (86 px on 1080p). */
+  size?: number;
+  stroke?: TextStroke | null;
+  /** The text, as typed (any script; `\n` starts a new line). May be empty (draws nothing). */
+  text: string;
+  /** Lines wrap at this width, a fraction of the canvas width, `0.05..=4`. */
+  wrap?: number;
+}
+
+/** The bundled typefaces (`apps/web/public/fonts`, all SIL OFL). Hebrew, Arabic and Chinese/Japanese fall back to Noto by script. */
+export type TextFont = "sans" | "serif" | "display";
+
+/** A soft copy of the letters behind them. */
+export interface TextShadow {
+  /** Blur radius as a fraction of the font size, `0..=1`. */
+  blur: number;
+  colour: number[];
+  /** Offset as a fraction of the font size, `-1..=1` each (+ right, + down). */
+  offset_x: number;
+  offset_y: number;
+  /** `0..=1`. */
+  opacity: number;
+}
+
+/** An outline drawn around every letter, under the fill. */
+export interface TextStroke {
+  colour: number[];
+  /** Outline width as a fraction of the font size, `0..=0.3`. */
+  width: number;
+}
+
 /** A point in time or a duration, in ticks. Serialized as a plain integer. */
 export type Time = number;
 
@@ -232,4 +289,4 @@ export interface Track {
 
 export type TrackId = string;
 
-export type TrackKind = "video" | "audio";
+export type TrackKind = "video" | "audio" | "text";

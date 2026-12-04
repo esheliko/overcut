@@ -4,6 +4,7 @@ import { openBlobMedia } from "./blob-media";
 import { AudioMixer } from "./audio-mix";
 import type { Stretcher } from "../audio-stretch";
 import { layerOf, renderExportFrame, type GpuLayer, type GpuRenderer } from "../render";
+import { createTextLayers } from "../text";
 import { openMedia, type DrawableFrame, type MediaAudio, type MediaVideo, type OpenedMedia } from "./media";
 import { outputFrameTimes, type ExportEnv } from "./pipeline";
 import { planExport, type ExportPlan } from "./plan";
@@ -87,7 +88,7 @@ export async function openUsedMedia(plan: ExportPlan, project: Project, settings
     }
   };
   const used = new Set<string>();
-  for (const t of plan.sequence.tracks) for (const c of t.clips) used.add(c.media);
+  for (const t of plan.sequence.tracks) for (const c of t.clips) if (!c.text) used.add(c.media); // a title has no media (M3 T1-03)
   // The image background (T3-02) is media like a clip's: it must be readable too, or the export would quietly differ from the preview.
   const bg = plan.sequence.background;
   if (bg?.mode === "image" && bg.image) used.add(bg.image);
@@ -183,6 +184,7 @@ export async function createWebEnv(input: WebEnvInput): Promise<WebEnv> {
 
   const mixer = new AudioMixer(plan.sampleRate, audioOf, input.stretch);
   let mime = "";
+  const texts = createTextLayers(project);
   const env: ExportEnv<VideoFrame> = {
     plan,
     evaluate: (ticks, samples) => input.evaluate(settings.sequence, ticks, samples),
@@ -191,6 +193,7 @@ export async function createWebEnv(input: WebEnvInput): Promise<WebEnv> {
       try {
         const layers: GpuLayer[] = [];
         for (const layer of desc.layers) {
+          if (layer.text) { const g = await texts.layer(layer, seq, plan); if (g) layers.push(g); continue; } // a title (M3 T1-03): the preview's raster
           const v = videoOf(layer.media);
           if (!v) continue;
           const t = performance.now();

@@ -28,6 +28,8 @@ pub enum OpError {
     NoKeyframe,
     /// `SetClipAudio` with a volume outside `0..=2`, or a negative or non-finite value.
     BadAudio,
+    /// `SetClipText` on a clip that is not a text clip, or a style out of range (`TextContent::validate`).
+    BadText,
     /// `MoveKeyframe` onto a time that already holds another key.
     KeyframeOccupied,
     /// The id of a new clip is already used by something in the document.
@@ -154,6 +156,9 @@ pub(crate) fn sub(a: Time, b: Time) -> Result<Time, OpError> {
 
 /// Checks the clip as it would stand on `track` (everything but its position among the neighbours is checked here).
 fn check_clip(p: &Project, track: &Track, c: &Clip) -> Result<(), OpError> {
+    if let Some(text) = &c.text {
+        return check_text_clip(track, c, text);
+    }
     let media = p
         .media
         .iter()
@@ -176,6 +181,7 @@ fn check_clip(p: &Project, track: &Track, c: &Clip) -> Result<(), OpError> {
     let kind_ok = match track.kind {
         TrackKind::Video => matches!(media.kind, MediaKind::Video | MediaKind::Image),
         TrackKind::Audio => matches!(media.kind, MediaKind::Audio | MediaKind::Video),
+        TrackKind::Text => false,
     };
     if !kind_ok {
         return Err(OpError::KindMismatch);
@@ -191,6 +197,27 @@ fn check_clip(p: &Project, track: &Track, c: &Clip) -> Result<(), OpError> {
             return Err(OpError::BeyondMedia);
         }
     }
+    Ok(())
+}
+
+/// A text clip (M3 T1-03): on a text track, no media, speed 1, forward, a valid style and transform.
+fn check_text_clip(track: &Track, c: &Clip, text: &app_model::TextContent) -> Result<(), OpError> {
+    if track.kind != TrackKind::Text || c.media != MediaId::NONE {
+        return Err(OpError::KindMismatch);
+    }
+    if c.duration <= Time::ZERO {
+        return Err(OpError::EmptyClip);
+    }
+    if c.start < Time::ZERO || c.source_in < Time::ZERO {
+        return Err(OpError::OutOfRange);
+    }
+    if c.speed != (Rational { num: 1, den: 1 }) || c.reverse {
+        return Err(OpError::BadSpeed);
+    }
+    c.end().ok_or(OpError::OutOfRange)?;
+    c.source_window().ok_or(OpError::OutOfRange)?;
+    c.transform.validate().map_err(|_| OpError::BadTransform)?;
+    text.validate().map_err(|_| OpError::BadText)?;
     Ok(())
 }
 
@@ -780,6 +807,15 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
             let old = std::mem::replace(&mut t.clips[loc.clip].audio, audio);
             Ok(Inverse(vec![Op::SetClipAudio { clip, audio: old }]))
         }
+        Op::SetClipText { clip, text } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            text.validate().map_err(|_| OpError::BadText)?;
+            let t = track_mut(p, loc.seq, loc.track);
+            let slot = t.clips[loc.clip].text.as_mut().ok_or(OpError::BadText)?;
+            let old = std::mem::replace(slot, text);
+            Ok(Inverse(vec![Op::SetClipText { clip, text: old }]))
+        }
         Op::SetKeyframe { clip, prop, key } => {
             let (loc, mut x) = key_target(p, clip, key.t)?;
             let old = x
@@ -905,6 +941,7 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
                     fade_in: Time::ZERO,
                     ..c.audio
                 },
+                text: c.text.clone(),
             };
             let undo = restore_geometry(c);
             let old_audio = c.audio;

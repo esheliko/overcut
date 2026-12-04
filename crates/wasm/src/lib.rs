@@ -6,6 +6,8 @@ mod image_export;
 mod media;
 #[cfg(all(target_arch = "wasm32", feature = "render"))]
 mod render;
+#[cfg(all(target_arch = "wasm32", feature = "render"))]
+mod text;
 
 use wasm_bindgen::prelude::wasm_bindgen;
 

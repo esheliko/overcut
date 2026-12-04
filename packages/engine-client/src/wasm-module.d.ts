@@ -105,4 +105,17 @@ declare module "@app/wasm-pkg-gpu" {
     free(): void;
   }
   export function encodePng(rgba: Uint8Array, width: number, height: number): Uint8Array;
+  /** Text clips to pixels (M3 T1-03): fonts, shaping, bidi, wrap, raster. Mirrors `TextEngine` in crates/wasm/src/text.rs. */
+  export class TextEngine {
+    constructor();
+    static font_file(name: string): string | undefined;
+    static fonts_needed(contentJson: string): string;
+    add_font(name: string, bytes: Uint8Array): void;
+    has_font(name: string): boolean;
+    render(contentJson: string, canvasW: number, canvasH: number, scale: number): Uint8Array;
+    last_width(): number;
+    last_height(): number;
+    last_missing(): string;
+    free(): void;
+  }
 }

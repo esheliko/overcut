@@ -355,6 +355,7 @@
   "timeline.err.BadTransform": "That position, size or crop is out of range",
   "timeline.err.NoKeyframe": "There is no keyframe there",
   "timeline.err.BadAudio": "That volume is out of range",
+  "timeline.err.BadText": "That text style is out of range",
   "timeline.err.KeyframeOccupied": "There is already a keyframe at that time",
   "timeline.err.IdInUse": "That clip already exists; try again",
   "timeline.err.TrackLocked": "The track is locked",

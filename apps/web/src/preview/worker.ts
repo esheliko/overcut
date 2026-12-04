@@ -2,7 +2,7 @@
  * The preview Worker (M1-023): the Rust GPU compositor on the transferred canvas, the player loop (`Player`), decoding and audio mixing, all off the
  * UI thread. The UI thread sends commands and the audible clock; it receives the playhead, state, and mixed audio to schedule.
  */
-import { reportWorkerNetwork, openEvaluator, openMediaApi, openRenderer, layerOf, renderExportFrame, type DecodedFrame, type Evaluator, type GpuLayer, type GpuRenderer, type LayerSource, type MediaApi, type MediaHandle } from "@app/engine-client";
+import { reportWorkerNetwork, openEvaluator, openMediaApi, openRenderer, layerOf, renderExportFrame, createTextLayers, openTextPainter, textLayerOf, textScale, textsOf, type DecodedFrame, type Evaluator, type FrameDescription, type GpuLayer, type GpuRenderer, type LayerSource, type MediaApi, type MediaHandle, type TextContent, type TextPainter } from "@app/engine-client";
 import { epochNow, type FromPreview, type PreviewConfig, type PreviewRpc, type ToPreview } from "./protocol";
 import { Player, type AudioOut } from "./player";
 import { frameStartTicks } from "./timing";
@@ -32,6 +32,21 @@ let mediaApi: MediaApi | undefined;
 let remote: ReturnType<typeof createRemoteMedia> | undefined;
 let projectJson = "";
 let backing = { width: 1, height: 1 };
+
+// --- titles (M3 T1-03): the clips' text, drawn by the wasm text engine into cached bitmaps ------------------------------------------------------------
+const FONTS = `${import.meta.env.BASE_URL}fonts/`;
+let texts = new Map<string, TextContent>();
+let painter: TextPainter | undefined;
+const redrawPaused = (): void => { if (player && !player.isPlaying) player.seek(player.frame); };
+// Opened once (the GPU wasm module is loaded already for the compositor); a failure leaves titles undrawn, never the preview.
+const painterReady = openTextPainter(FONTS).then((p) => { painter = p; p.onFonts = redrawPaused; redrawPaused(); return p; }, () => undefined);
+/** A title as a layer at the preview's resolution (sharp on a small canvas): the same raster and placement export uses. */
+function textLayer(l: FrameDescription["layers"][number]): GpuLayer | undefined {
+  const content = texts.get(l.clip);
+  if (!content || !painter || !cfg) return undefined;
+  const raster = painter.draw(content, cfg.size, textScale(backing.width, cfg.size.width));
+  return raster ? textLayerOf(l, raster, cfg.size) : undefined;
+}
 
 // --- the audible clock, sampled by the UI thread and extrapolated here ---------------------------------------------------------------------------
 let anchor: { audio: number; epoch: number } | undefined;
@@ -206,6 +221,7 @@ async function configure(c: PreviewConfig): Promise<void> {
     const old = ev;
     ev = c.project ? await openEvaluator(c.project) : undefined;
     projectJson = c.project;
+    try { texts = c.project ? textsOf(JSON.parse(c.project) as Parameters<typeof textsOf>[0]) : new Map(); } catch { texts = new Map(); }
     old?.free();
   }
   if (player) player.reconfigure({ rate: c.rate, size: c.size, endTicks: c.endTicks, sequence: c.sequence });
@@ -247,6 +263,7 @@ function startPlayer(c: PreviewConfig): void {
     stretch: (planar, rate, num, den) => (ev?.stretch ? ev.stretch(planar, rate, num, den) : planar),
     // Paused frames and stills: the complete lighter copy unless "Full quality" is on. Playback: the ladder's rung decides (`playMedia`).
     media: (id) => (quality.full ? undefined : proxies.handle(id)) ?? handles.get(id),
+    text: textLayer,
     playMedia: (id, spec) => proxies.handle(id) ?? (spec.proxy ? proxies.partial(id) : undefined) ?? handles.get(id),
     canvasLong: () => Math.max(backing.width, backing.height),
     ladder: quality.ladder ? {} : undefined,
@@ -457,13 +474,28 @@ async function parity(frame: number): Promise<unknown> {
   const held: { release(): void }[] = [];
   try {
     const layers: GpuLayer[] = [];
+    const exportLayers: GpuLayer[] = [];
+    // Titles: the preview's painter vs the exporters' own (`createTextLayers`, fonts loaded before the first frame), at this canvas size.
+    await painterReady;
+    const exportTexts = createTextLayers(JSON.parse(projectJson) as Parameters<typeof createTextLayers>[0], FONTS);
+    for (const c of texts.values()) await painter?.ready(c);
     for (const l of desc.layers) {
+      if (l.text) {
+        const p = textLayer(l);
+        const x = await exportTexts.layer(l, a.size, { width: canvas.width });
+        if (p) layers.push(p);
+        if (x) exportLayers.push(x);
+        continue;
+      }
       const h = handles.get(l.media);
       if (!h?.info.video) continue;
       const f = await still(h, h.frameIndexAt(l.source_time));
       held.push(f);
-      layers.push(layerOf(l, { source: f.kind === "gpu" ? f.frame : { rgba: f.rgba }, width: f.width, height: f.height, rotation: h.info.video.rotation }, a.size));
+      const g = layerOf(l, { source: f.kind === "gpu" ? f.frame : { rgba: f.rgba }, width: f.width, height: f.height, rotation: h.info.video.rotation }, a.size);
+      layers.push(g);
+      exportLayers.push(g);
     }
+    exportTexts.dispose();
     const times = { timestamp: 0, duration: 1 };
     gpu.present(layers, a.size, desc.background);
     const shown = (await capture()).data;
@@ -474,7 +506,7 @@ async function parity(frame: number): Promise<unknown> {
       const r = await openRenderer(c, gpu!.info.backend);
       try {
         r.resize(c.width, c.height);
-        const vf = await renderExportFrame(r, c, mode, layers, a.size, times, desc.background);
+        const vf = await renderExportFrame(r, c, mode, exportLayers, a.size, times, desc.background);
         const out = new Uint8Array(vf.allocationSize({ format: "RGBA" }));
         await vf.copyTo(out, { format: "RGBA" });
         vf.close();
@@ -490,9 +522,45 @@ async function parity(frame: number): Promise<unknown> {
       for (let i = 0; i < p.length; i++) if (i % 4 !== 3) m = Math.max(m, Math.abs(p[i]! - q[i]!));
       return m;
     };
-    return { width: canvas.width, height: canvas.height, layers: layers.length, previewVsReadback: maxDiff(shown, exported), previewVsCanvasCapture: maxDiff(shown, snapshot), lit: shown.some((v, i) => i % 4 !== 3 && v > 16) };
+    const titles = desc.layers.filter((l) => l.text).length;
+    return { width: canvas.width, height: canvas.height, layers: layers.length, texts: titles, bench: titles ? await textBench(desc, a.size) : undefined, previewVsReadback: maxDiff(shown, exported), previewVsCanvasCapture: maxDiff(shown, snapshot), lit: shown.some((v, i) => i % 4 !== 3 && v > 16) };
   } finally {
     for (const h of held) h.release();
+  }
+}
+
+/**
+ * The cost of this frame's titles at the sequence size (test only, with `parity`): drawing them once (a fresh painter, fonts already loaded:
+ * shaping + raster), and one composite + readback per frame with only the titles vs with nothing (the steady state: the bitmaps are cached).
+ */
+async function textBench(desc: FrameDescription, size: { width: number; height: number }): Promise<unknown> {
+  const fresh = await openTextPainter(FONTS);
+  const list = desc.layers.filter((l) => l.text);
+  for (const l of list) { const c = texts.get(l.clip); if (c) await fresh.ready(c); }
+  let t = performance.now();
+  const layers: GpuLayer[] = [];
+  for (const l of list) { const c = texts.get(l.clip); const r = c && fresh.draw(c, size, 1); if (r) layers.push(textLayerOf(l, r, size)); }
+  const rasterMs = performance.now() - t;
+  const c = new OffscreenCanvas(size.width, size.height);
+  const r = await openRenderer(c, gpu!.info.backend);
+  const N = 20;
+  const run = async (ls: GpuLayer[]): Promise<number> => {
+    await r.readback(ls, size, size); // warm: textures and targets exist before timing
+    const t0 = performance.now();
+    for (let i = 0; i < N; i++) await r.readback(ls, size, size);
+    return (performance.now() - t0) / N;
+  };
+  try {
+    r.resize(size.width, size.height);
+    const none = await run([]);
+    const withText = await run(layers);
+    t = performance.now();
+    for (let i = 0; i < N; i++) for (const l of list) { const c2 = texts.get(l.clip); if (c2) fresh.draw(c2, size, 1); }
+    const cachedMs = (performance.now() - t) / N;
+    return { size: `${size.width}x${size.height}`, titles: layers.length, bitmaps: layers.map((l) => `${l.width}x${l.height}`), rasterMs, cachedLookupMs: cachedMs, frameMsNoText: none, frameMsWithText: withText };
+  } finally {
+    r.dispose();
+    fresh.dispose();
   }
 }
 

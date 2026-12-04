@@ -1,0 +1,18 @@
+/* The Text tool (M3 T1-03): the add panel and the Details Text tab. Every target is at least 44 px. */
+.text-tool { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 12px; }
+.text-add { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; border: 0; border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-fg, #fff); font-weight: 600; font-size: var(--text-md, 1rem); }
+.text-add:disabled { opacity: var(--disabled-opacity); }
+.text-hint { margin: 0; color: var(--muted); font-size: var(--text-sm); }
+.text-presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.text-preset { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 72px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); }
+.text-preset:disabled { opacity: var(--disabled-opacity); }
+.text-preset-sample { font-size: 1.4rem; font-weight: 700; line-height: 1; padding: 2px 6px; border-radius: 4px; }
+.text-preset-outline .text-preset-sample { color: #fff; -webkit-text-stroke: 1.5px #000; paint-order: stroke fill; }
+.text-preset-box .text-preset-sample { color: #fff; background: rgba(0, 0, 0, 0.6); }
+
+.text-sec .text-words { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: var(--text-sm); }
+.text-sec textarea { min-height: 88px; padding: 10px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font: inherit; font-size: var(--text-md, 1rem); resize: vertical; }
+.text-sec textarea:focus { outline: none; box-shadow: 0 0 0 2px var(--focus-ring); }
+.text-sec .text-colour input[type="color"] { width: 44px; height: 32px; padding: 0; border: 0; background: none; }
+.text-sec .text-font-serif { font-family: Georgia, "Times New Roman", serif; }
+.text-sec .text-font-display { letter-spacing: 0.06em; text-transform: uppercase; }

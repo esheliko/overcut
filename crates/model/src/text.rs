@@ -1,0 +1,213 @@
+//! Text clips (M3 T1-03, TX-01, `docs/features/text.md`).
+//!
+//! A text clip is a clip on a [`crate::TrackKind::Text`] track whose `text` holds what to write and how it looks. Placement, scale,
+//! rotation, opacity and their keyframes are the clip's ordinary `transform`, so text moves and animates like any picture. Sizes are
+//! fractions of the canvas (like the transform), so a title keeps its look when the canvas changes. Style values are plain numbers
+//! for now; text animations (TX-02) can turn them into `Animated` later with `#[serde(default)]`, as the transform did.
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// Longest text a clip may hold, in characters.
+pub const MAX_TEXT_CHARS: usize = 5_000;
+/// Bounds of [`TextContent::size`] (fraction of the canvas height).
+pub const MIN_TEXT_SIZE: f64 = 0.005;
+pub const MAX_TEXT_SIZE: f64 = 1.0;
+
+/// The bundled typefaces (`apps/web/public/fonts`, all SIL OFL). Hebrew, Arabic and Chinese/Japanese fall back to Noto by script.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TextFont {
+    /// Inter Bold.
+    #[default]
+    Sans,
+    /// Lora Bold.
+    Serif,
+    /// Bebas Neue (capitals only by design).
+    Display,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TextAlign {
+    Left,
+    #[default]
+    Center,
+    Right,
+}
+
+/// An outline drawn around every letter, under the fill.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct TextStroke {
+    pub colour: [u8; 3],
+    /// Outline width as a fraction of the font size, `0..=0.3`.
+    pub width: f64,
+}
+
+/// A soft copy of the letters behind them.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct TextShadow {
+    pub colour: [u8; 3],
+    /// `0..=1`.
+    pub opacity: f64,
+    /// Offset as a fraction of the font size, `-1..=1` each (+ right, + down).
+    pub offset_x: f64,
+    pub offset_y: f64,
+    /// Blur radius as a fraction of the font size, `0..=1`.
+    pub blur: f64,
+}
+
+/// A filled box behind the whole text block.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct TextBox {
+    pub colour: [u8; 3],
+    /// `0..=1`.
+    pub opacity: f64,
+    /// Space around the text as a fraction of the font size, `0..=2`.
+    pub padding: f64,
+}
+
+fn default_size() -> f64 {
+    0.08
+}
+fn white() -> [u8; 3] {
+    [255, 255, 255]
+}
+fn default_line_spacing() -> f64 {
+    1.2
+}
+fn default_wrap() -> f64 {
+    0.9
+}
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
+}
+
+/// What a text clip writes and how it looks.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct TextContent {
+    /// The text, as typed (any script; `\n` starts a new line). May be empty (draws nothing).
+    pub text: String,
+    #[serde(default)]
+    pub font: TextFont,
+    /// Font size (the em) as a fraction of the canvas height, `MIN_TEXT_SIZE..=MAX_TEXT_SIZE`. Default 0.08 (86 px on 1080p).
+    #[serde(default = "default_size")]
+    pub size: f64,
+    /// Fill colour (sRGB).
+    #[serde(default = "white")]
+    pub colour: [u8; 3],
+    #[serde(default)]
+    pub align: TextAlign,
+    /// Extra space after every letter as a fraction of the font size, `-0.5..=2`. Not written when 0.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub letter_spacing: f64,
+    /// Distance between baselines as a multiple of the font size, `0.5..=4`.
+    #[serde(default = "default_line_spacing")]
+    pub line_spacing: f64,
+    /// Lines wrap at this width, a fraction of the canvas width, `0.05..=4`.
+    #[serde(default = "default_wrap")]
+    pub wrap: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stroke: Option<TextStroke>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shadow: Option<TextShadow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<TextBox>,
+}
+
+impl TextContent {
+    /// The style a new title starts with: white sans at 8% of the canvas height, centred.
+    pub fn new(text: &str) -> TextContent {
+        TextContent {
+            text: text.to_string(),
+            font: TextFont::Sans,
+            size: default_size(),
+            colour: white(),
+            align: TextAlign::Center,
+            letter_spacing: 0.0,
+            line_spacing: default_line_spacing(),
+            wrap: default_wrap(),
+            stroke: None,
+            shadow: None,
+            background: None,
+        }
+    }
+
+    /// Every number finite and in range, the text not too long.
+    pub fn validate(&self) -> Result<(), &'static str> {
+        let within = |v: f64, lo: f64, hi: f64| v.is_finite() && v >= lo && v <= hi;
+        if self.text.chars().count() > MAX_TEXT_CHARS {
+            return Err("text is longer than 5000 characters");
+        }
+        if !within(self.size, MIN_TEXT_SIZE, MAX_TEXT_SIZE) {
+            return Err("text size is out of range");
+        }
+        if !within(self.letter_spacing, -0.5, 2.0) || !within(self.line_spacing, 0.5, 4.0) {
+            return Err("text spacing is out of range");
+        }
+        if !within(self.wrap, 0.05, 4.0) {
+            return Err("text wrap width is out of range");
+        }
+        if let Some(s) = self.stroke {
+            if !within(s.width, 0.0, 0.3) {
+                return Err("text outline width is out of range");
+            }
+        }
+        if let Some(s) = self.shadow {
+            if !within(s.opacity, 0.0, 1.0)
+                || !within(s.offset_x, -1.0, 1.0)
+                || !within(s.offset_y, -1.0, 1.0)
+                || !within(s.blur, 0.0, 1.0)
+            {
+                return Err("text shadow is out of range");
+            }
+        }
+        if let Some(b) = self.background {
+            if !within(b.opacity, 0.0, 1.0) || !within(b.padding, 0.0, 2.0) {
+                return Err("text box is out of range");
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_minimal_document_gets_the_defaults_and_round_trips() {
+        let t: TextContent = serde_json::from_str(r#"{"text":"Hi"}"#).unwrap();
+        assert_eq!(t, TextContent::new("Hi"));
+        let json = serde_json::to_string(&t).unwrap();
+        assert!(!json.contains("letter_spacing") && !json.contains("stroke"));
+        assert_eq!(serde_json::from_str::<TextContent>(&json).unwrap(), t);
+        assert!(t.validate().is_ok());
+    }
+
+    #[test]
+    fn out_of_range_values_are_refused() {
+        let mut t = TextContent::new("x");
+        t.size = 0.0;
+        assert!(t.validate().is_err());
+        t.size = f64::NAN;
+        assert!(t.validate().is_err());
+        let mut t = TextContent::new("x");
+        t.stroke = Some(TextStroke {
+            colour: [0, 0, 0],
+            width: 0.5,
+        });
+        assert!(t.validate().is_err());
+        let mut t = TextContent::new("x");
+        t.shadow = Some(TextShadow {
+            colour: [0, 0, 0],
+            opacity: 2.0,
+            offset_x: 0.0,
+            offset_y: 0.0,
+            blur: 0.0,
+        });
+        assert!(t.validate().is_err());
+        let t = TextContent::new(&"a".repeat(MAX_TEXT_CHARS + 1));
+        assert!(t.validate().is_err());
+    }
+}

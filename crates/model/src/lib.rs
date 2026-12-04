@@ -17,6 +17,7 @@ pub mod file;
 pub mod ids;
 pub mod project;
 pub mod schema;
+pub mod text;
 pub mod time;
 pub mod transform;
 
@@ -35,6 +36,10 @@ pub use project::{
     MarkerKind, MediaKind, MediaRef, ModelError, Project, Resolution, Sequence, TimeRange, Track,
     TrackKind, MAX_BLUR, MAX_MARKERS, MAX_MARKER_NAME, MAX_TRACK_HEIGHT, MAX_TRACK_NAME,
     MIN_TRACK_HEIGHT, SCHEMA_VERSION,
+};
+pub use text::{
+    TextAlign, TextBox, TextContent, TextFont, TextShadow, TextStroke, MAX_TEXT_CHARS,
+    MAX_TEXT_SIZE, MIN_TEXT_SIZE,
 };
 pub use time::{Rational, Time, TICKS_PER_SECOND};
 pub use transform::{ClipTransform, Fit, TransformError, TransformProp, TransformValues};
