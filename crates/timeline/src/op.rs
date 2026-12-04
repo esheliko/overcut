@@ -185,6 +185,10 @@ pub enum Op {
             deserialize_with = "set_or_clear"
         )]
         colour: Option<Option<String>>,
+        /// Mixer gain in dB (M3 AU-02, `docs/features/mixer.md`), `MIN_TRACK_GAIN_DB..=MAX_TRACK_GAIN_DB`; `BadTrack` otherwise. A fader
+        /// drag sends many under one `History` key = one undo step. Inverse: the old gain.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        gain_db: Option<f32>,
     },
     /// Add a marker or chapter to a sequence (TL-07, M2-007, `docs/features/markers.md`). The marker's id must be new; time `>= 0`; name and
     /// colour as `marker_props_ok`; at most `MAX_MARKERS`. Inverse: `DeleteMarker`.

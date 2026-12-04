@@ -6,7 +6,7 @@
  * Everything platform-specific (clock, audio output, renderer, media) is injected, so the logic runs under fake clocks in unit tests.
  */
 import { ClipStretchCache, layerOf, ReverseReader, reverseChunk, type ReverseStats, type AudioSegment, type DecodedFrame, type FrameDescription, type FrameStream, type LayerSource, type MediaHandle, type Stretcher } from "@app/engine-client";
-import { limit, mixSegment, mixStretched, sampleAtTicks, sourceSamplesFor } from "./audioMix";
+import { limit, mixSegment, mixStretched, sampleAtTicks, sourceSamplesFor, trackPeakSlot, type TrackPeaks } from "./audioMix";
 import type { RenderLayer, Renderer } from "./renderer";
 import { FrameCache, type Thumb } from "./scrubCache";
 import { AudibleLog, samplesToTicks } from "./drift";
@@ -19,8 +19,11 @@ export interface AudioOut {
   readonly sampleRate: number;
   /** The clock audio is played against (seconds). */
   readonly clock: Clock;
-  /** Play stereo samples starting at clock time `when`. Returns false if the output is not running. */
-  schedule(left: Float32Array, right: Float32Array, when: number): void;
+  /**
+   * Play stereo samples starting at clock time `when`. Returns false if the output is not running. `tracks`: the chunk's per-track peaks
+   * (`audioMix.ts`) for the mixer's meters; block 0 starts at clock time `tracks.at` (the chunk's start, before any late head was trimmed).
+   */
+  schedule(left: Float32Array, right: Float32Array, when: number, tracks?: { peaks: TrackPeaks; at: number }): void;
   /** Stop everything scheduled and not yet heard. */
   stop(): void;
   /**
@@ -155,6 +158,8 @@ export interface PlayerStats {
 }
 
 const CHUNK_SECONDS = 0.2;
+/** One mixed chunk and its per-track peaks (the mixer's meters). */
+type MixedChunk = { left: Float32Array; right: Float32Array; peaks?: TrackPeaks };
 const AHEAD_SECONDS = 0.8;
 /** Time between starting the clock and the first audio sample, so the first chunk is ready. */
 const START_LEAD = 0.06;
@@ -943,18 +948,19 @@ export class Player {
   // --- audio ------------------------------------------------------------------------------------------------------
 
   /** One chunk of mixed sound starting at timeline `startTicks` (the first `skip` samples left silent: they are cut). */
-  private async mixChunk(startTicks: number, skip: number): Promise<{ left: Float32Array; right: Float32Array }> {
+  private async mixChunk(startTicks: number, skip: number): Promise<MixedChunk> {
     const n = Math.round(CHUNK_SECONDS * (this.d.audio?.sampleRate ?? 48_000));
     const desc = await this.d.evaluate(startTicks, n);
     const left = new Float32Array(n);
     const right = new Float32Array(n);
-    await Promise.all(desc.audio.map((seg) => this.mixOne(left, right, seg, skip)));
+    const peaks: TrackPeaks = {};
+    await Promise.all(desc.audio.map((seg) => this.mixOne(left, right, seg, skip, trackPeakSlot(peaks, seg.track, n))));
     limit(left);
     limit(right);
-    return { left, right };
+    return { left, right, peaks };
   }
 
-  private async audioLoop(gen: number, first?: { left: Float32Array; right: Float32Array }): Promise<void> {
+  private async audioLoop(gen: number, first?: MixedChunk): Promise<void> {
     const a = this.d.audio;
     if (!a) return;
     const rate = a.sampleRate;
@@ -973,7 +979,7 @@ export class Player {
         if (startTicks >= this.d.endTicks) { first = undefined; await new Promise((r) => setTimeout(r, 40)); continue; }
         // The clock may have passed this chunk's start while it was prepared (slow decode): drop the late head instead of drifting.
         const lateBefore = Math.max(0, a.clock.now() - this.audioWhen);
-        const { left, right } = first ?? (await this.mixChunk(startTicks, Math.min(n, Math.floor(lateBefore * rate))));
+        const { left, right, peaks } = first ?? (await this.mixChunk(startTicks, Math.min(n, Math.floor(lateBefore * rate))));
         first = undefined;
         if (gen !== this.audioToken || !this.playing) return;
         if (this.swapPending) continue; // an edit landed while this chunk was mixed from the old project
@@ -986,7 +992,7 @@ export class Player {
         const k = Math.round(this.audioSent / n);
         this.heads.set(k, { left: left.slice(0, FADE_SAMPLES), right: right.slice(0, FADE_SAMPLES) });
         this.heads.delete(k - 12);
-        a.schedule(skip > 0 ? left.subarray(skip) : left, skip > 0 ? right.subarray(skip) : right, when);
+        a.schedule(skip > 0 ? left.subarray(skip) : left, skip > 0 ? right.subarray(skip) : right, when, peaks && { peaks, at: this.audioWhen });
         this.audible.add(this.audioWhen, startTicks);
         this.audioSent += n;
         this.audioWhen = this.anchor.at + this.audioSent / rate;
@@ -1004,7 +1010,7 @@ export class Player {
    * boundary, so there is no hole; the first `FADE_SAMPLES` crossfade from the old chunk where the sound at that point changed. Chunks stay on the
    * sample grid of the anchor (vfr-drift.md: audio is scheduled from the sample count). Undefined when playback stopped meanwhile.
    */
-  private async swapAudio(gen: number, a: AudioOut, n: number): Promise<{ left: Float32Array; right: Float32Array } | undefined> {
+  private async swapAudio(gen: number, a: AudioOut, n: number): Promise<MixedChunk | undefined> {
     const rate = a.sampleRate;
     for (;;) {
       this.swapPending = false;
@@ -1064,17 +1070,17 @@ export class Player {
     }));
   }
 
-  private async mixOne(left: Float32Array, right: Float32Array, seg: AudioSegment, skip: number): Promise<void> {
+  private async mixOne(left: Float32Array, right: Float32Array, seg: AudioSegment, skip: number, peaks?: Float32Array): Promise<void> {
     const media = this.d.media(seg.media);
     const ch = media?.info.audio?.channels;
     if (!media || !ch) return;
     if (seg.speed.num !== seg.speed.den) {
       const clip = await this.stretchCache(media.audioRate)?.get(seg);
-      if (clip) return mixStretched(left, right, seg, clip, skip);
+      if (clip) return mixStretched(left, right, seg, clip, skip, peaks);
     }
     const start = sampleAtTicks(seg.source_start, media.audioRate);
     const src = await media.audio(start, sourceSamplesFor(seg));
-    mixSegment(left, right, seg, src, ch, skip);
+    mixSegment(left, right, seg, src, ch, skip, peaks);
   }
 
   private fail(e: unknown): void {

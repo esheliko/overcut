@@ -273,6 +273,9 @@ export interface Track {
   clips: Clip[];
   /** Label colour as `#rrggbb`; `None` = the theme's default for the kind. Schema 2. */
   colour?: string | null;
+  /** Mixer gain in dB (M3 AU-02, schema 11, `docs/features/mixer.md`): `MIN_TRACK_GAIN_DB..=MAX_TRACK_GAIN_DB`, 0 = as recorded (not
+written). At `MIN_TRACK_GAIN_DB` the track is silent (the fader's "-inf"). Only audio tracks are heard; on others it is kept but unused. */
+  gain_db?: number;
   /** Row height in UI pixels (`MIN_TRACK_HEIGHT..=MAX_TRACK_HEIGHT`); `None` = the view's default for the kind. Schema 2. */
   height?: number | null;
   /** Out of the output entirely (eye off): neither drawn nor heard. Added in schema 2; absent = false. */

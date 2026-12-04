@@ -32,10 +32,11 @@ pub use ids::{
     TrackId,
 };
 pub use project::{
-    is_track_colour, marker_props_ok, Background, BackgroundMode, Clip, ImageFit, Marker,
-    MarkerKind, MediaKind, MediaRef, ModelError, Project, Resolution, Sequence, TimeRange, Track,
-    TrackKind, MAX_BLUR, MAX_MARKERS, MAX_MARKER_NAME, MAX_TRACK_HEIGHT, MAX_TRACK_NAME,
-    MIN_TRACK_HEIGHT, SCHEMA_VERSION,
+    is_track_colour, marker_props_ok, track_gain_linear, track_gain_ok, Background, BackgroundMode,
+    Clip, ImageFit, Marker, MarkerKind, MediaKind, MediaRef, ModelError, Project, Resolution,
+    Sequence, TimeRange, Track, TrackKind, MAX_BLUR, MAX_MARKERS, MAX_MARKER_NAME,
+    MAX_TRACK_GAIN_DB, MAX_TRACK_HEIGHT, MAX_TRACK_NAME, MIN_TRACK_GAIN_DB, MIN_TRACK_HEIGHT,
+    SCHEMA_VERSION,
 };
 pub use text::{
     TextAlign, TextBox, TextContent, TextFont, TextShadow, TextStroke, MAX_TEXT_CHARS,
