@@ -924,6 +924,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
         ref={canvas}
         className="tl-canvas"
         data-testid="timeline-canvas"
+        data-guide="timeline"
         role="slider"
         tabIndex={0}
         aria-label={t("timeline.playhead")}

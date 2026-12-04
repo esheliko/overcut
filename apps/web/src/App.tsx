@@ -67,6 +67,7 @@ import { DETAILS_EVENT, requestDetails, takeDetailsRequest, type DetailsRequest 
 import { useCollapsed } from "./layout/useCollapsed";
 import type { Detent } from "./layout/sheet";
 import { TrimHint } from "./layout/TrimHint";
+import { Guide } from "./onboarding/Guide";
 import { GapSection, usePickedGap } from "./inspector/GapSection";
 import { useLanesCut } from "./layout/useLanesCut";
 import { useMediaBin, type BinItem } from "./media/useMediaBin";
@@ -982,6 +983,7 @@ function Editor({ store }: { store: ProjectStore }) {
         {/* Inside the main landmark (M2.1-UX-32, axe "region"): the hidden heading and the first-clip hint (both are out of the grid's flow). */}
         <h1 className="sr-only" data-testid="editor-h1">{t("editor.heading", { name: name ?? t("app.untitled") })}</h1>
         {hasProject && <TrimHint toastUp={!!toast} />}
+        {hasProject && <Guide ready={!!core && persistence.ready} onImport={importFiles} />}
         {!roomy && !showHome && <ToolStrip mediaOpen={sheet && active.id === "media"} textOpen={sheet && active.id === "text"} onText={() => pick("text")} editOpen={sheet && active.id === "edit"} editTab={editTab} canOverlay={openId !== null} onMedia={() => pick("media")} onEdit={() => pick("edit")} onCanvas={() => setDialog("canvas")} />}
         {roomy && !railHidden && <nav className="tools" aria-label={t("tools.nav")}>
           {rail.map((x) => (

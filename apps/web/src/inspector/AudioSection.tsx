@@ -70,6 +70,7 @@ export function AudioSection(): ReactNode {
                 inputMode="decimal"
                 disabled={disabled}
                 data-testid={`audio-${r.f}`}
+                data-guide={r.f === "volume" ? "volume" : undefined}
                 min={r.min}
                 max={r.max}
                 step={r.step}
