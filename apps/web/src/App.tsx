@@ -1,7 +1,7 @@
 import { LEGACY_PROJECT_ID, createEngine, newProject, summarize, summarizeExtra, type ProjectEntry, type SnapshotKind, type Engine, type EngineBackend, type EngineInfo, type Op, type Project } from "@app/engine-client";
 import { installKeepFocus } from "./a11y/keepFocus";
 import { errorText, openFailureKind } from "./openError";
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { announce } from "./a11y/announcer";
 import { useRovingTabindex } from "./a11y/roving";
 import { reportAppInfo } from "./errorScreen/crash";
@@ -12,6 +12,8 @@ import { Icon, type IconName } from "./icons";
 import { PersistenceNotes, usePersistence } from "./persistence";
 import { useBackClose } from "./layout/backStack";
 import { useKeyboardInset } from "./layout/useKeyboardInset";
+import { NoticeHost } from "./layout/NoticeHost";
+import { dropNotice, notices, postNotice } from "./layout/notices";
 import { Home } from "./Home";
 import { capturePoster } from "./posterSource";
 import { createProject, deleteProject, duplicateProject, getRegistry, loadProjects, projectBytes, setArchived } from "./projects";
@@ -318,10 +320,10 @@ function Editor({ store }: { store: ProjectStore }) {
   const [playing, setPlaying] = useState(false);
   const [palette, setPalette] = useState(false); // the command palette (Ctrl/Cmd+K, the top-bar button, the app menu)
   useEffect(() => { const open = () => setPalette(true); window.addEventListener(PALETTE_EVENT, open); return () => window.removeEventListener(PALETTE_EVENT, open); }, []);
-  const [toast, setToastText] = useState<string | null>(null);
-  const [toastAct, setToastAct] = useState<{ label: string; run(): void } | null>(null); // an action on the toast ("Add to timeline"); plain toasts carry none
-  const setToast = useCallback((m: string | null) => { setToastText(m); setToastAct(null); }, []);
-  const showToast = useCallback((m: string, act: { label: string; run(): void }) => { setToastText(m); setToastAct(act); }, []);
+  // M2.1-UX-30: the app's toasts go through the one notice queue (layout/notices.ts), with the canvas offer, "Trim to the video" and the export note.
+  const toast = useSyncExternalStore(notices.subscribe, () => notices.get()?.text ?? null, () => null);
+  const setToast = useCallback((m: string | null) => { if (m) postNotice({ key: "app", text: m, ms: toastDuration(m) }); else dropNotice("app"); }, []); // 3 s; longer text a little longer, never more than 5 s
+  const showToast = useCallback((m: string, act: { label: string; run(): void }) => postNotice({ key: "app", text: m, ms: ACTION_TOAST_MS, action: act }), []); // an action ("Add to timeline"): 5 s (r16 FIRST-8)
   const [overlayAt, setOverlayAt] = useState<number | null>(null); // the overlay picker is open: the tick where the chosen media goes
   const [refusals, setRefusals] = useState<string[]>([]); // phone: files refused in an import, kept on screen until dismissed (the Media sheet closes after a successful one)
   // F3: the theme is picked from a small menu (System, Dark, Light, High contrast), not cycled.
@@ -352,12 +354,6 @@ function Editor({ store }: { store: ProjectStore }) {
     }
     return () => { alive = false; cancelAnimationFrame(raf); window.clearTimeout(timer); };
   }, []);
-
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), toastAct ? ACTION_TOAST_MS : toastDuration(toast)); // 3 s; longer text a little longer, never more than 5 s; 5 s when it offers an action (r16 FIRST-8)
-    return () => clearTimeout(t);
-  }, [toast, toastAct, setToast]);
 
   const soon = useCallback((m: string) => setToast(m), []);
   // M2.1-UX-5: notices (the toast, saved-work notes) sit on the timeline's toolbar and ruler rows: under the transport, above the first lane, never
@@ -1036,7 +1032,7 @@ function Editor({ store }: { store: ProjectStore }) {
         </div>
       )}
       {hasProject && <TrimHint toastUp={!!toast} />}
-      <div className="toast" role="status" data-testid="toast">{toast}{toast && toastAct && <button className="toast-act" onClick={toastAct.run} data-testid="toast-action">{toastAct.label}</button>}</div>
+      <NoticeHost place={hasProject} />
     </div>
   );
 }
