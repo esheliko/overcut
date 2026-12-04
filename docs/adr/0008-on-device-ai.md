@@ -4,3 +4,39 @@
 **Decision.** All AI features run locally with open-weight models fetched on demand (checksummed, versioned, removable, size and licence shown), using WebGPU/ONNX-WASM on the web and native runtimes in apps. Each task has quality tiers selected by device capability. Tasks produce ops so results are editable and undoable. Models whose licence forbids free redistribution or commercial use of outputs are not shipped. Cloud AI is never required; optional bring-your-own-key integrations (AI-14) are post-1.0 and visibly off-device.
 
 **Consequences.** (+) privacy, offline, zero server cost. (-) large downloads, slower than datacentre GPUs on weak devices (mitigated by tiers and background jobs), model-licence review is part of adding any model.
+
+## Results (S6, 2026-12-04)
+Spike M3 T1-01. Method, raw numbers and the laptop reasoning: [docs/m3/s6-stt.md](../m3/s6-stt.md); bench: `tests/perf/s6-stt.mjs` and `tests/perf/s6-candle/`. **Container numbers** (Xeon, 4 vCPU, AVX-512, no GPU), 10 min English clip from LibriSpeech test-clean (64 utterances, 40 speakers), long-form, greedy decoding. Multilingual Whisper weights (MIT, 99 languages).
+
+| Runtime | Tier (weights) | Download | Peak RAM | 10 min clip | RTF | WER (published*) | Word times | Projected laptop |
+|---|---|---|---|---|---|---|---|---|
+| ONNX Runtime native (MIT) | tiny (fp32) | 154 MB | 1.1 GB | 28 s | 0.047 | 6.3 % (7.5) | yes (`_timestamped` export + DTW) | ~1.4 min |
+| ONNX Runtime native | base (fp32) | 293 MB | 1.6 GB | 50 s | 0.083 | 5.8 % (5.0) | yes | **~2.5 min** |
+| ONNX Runtime native | small (fp32) | 971 MB | 3.5 GB | 123 s | 0.204 | 3.1 % (3.4) | yes | ~6 min |
+| ONNX Runtime Web, WASM, 4 threads (Chromium) | tiny (fp32) | 154 MB + 24 MB runtime | WEB_TINY_GB | 62 s | 0.103 | 6.3 % | yes | **~2.1 min** |
+| ONNX Runtime Web, WASM | base (fp32) | 293 MB | 2.0 GB | 118 s | 0.196 | 5.8 % | yes | ~3.9 min |
+| ONNX Runtime Web, WASM | small (fp32) | 971 MB | WEB_SMALL_GB | 317 s | 0.528 | 3.1 % | yes | ~10.5 min |
+| candle 0.11 native (MIT/Apache-2.0) | tiny / base / small (fp32) | 154 / 293 / 969 MB | 0.6 / 0.9 / 2.3 GB | 143 / 322 / 792 s | 0.24 / 0.54 / 1.32 | 7.9 / 4.3 / 7.1** % | no (needs a patched model + our DTW) | ~7 / ~16 / ~40 min |
+CANDLE_WASM_ADR_ROW
+
+\* Whisper model cards, short-form test-clean. \*\* Bench-decoder deletions, not the model (s6-stt.md). Projection: native x3 (AVX-512 here, AVX2 on a 10th-gen i5), WASM x2 (4-wide SIMD on both). int8 (`q8`) variants were measured and are **slower and less accurate on CPU** in every case (tiny q8 loops: 45 % WER); they only shrink download and memory. whisper.cpp (MIT) was not measured: building it was refused by the session's permission policy.
+
+**Findings.**
+1. ONNX Runtime is 3-6x faster than candle on the same CPU and weights; candle loses in decoding (no self-attention KV cache in candle-transformers' Whisper) and has no word timings. One ONNX file serves both platforms with identical output (same WER native and web).
+2. Exit bar (10 min in < 3 min on the Windows laptop): **met by base on desktop (native ORT) and by tiny on the web (WASM)**; base on a WASM-only browser projects to ~3.9 min and misses. WebGPU could change the web picture but was not measurable here (no GPU).
+3. Size bar (default tier <= 150 MB): tiny fp32 is 154 MB (at the bar); base fp32 is 293 MB. Quantising to int8 meets the size but costs speed and accuracy on CPU, so it is not the answer; fp16 weights stored as download format (base ~147 MB) and widened to fp32 at install is the untested candidate.
+4. Word timings work (DTW over cross-attention), at no measurable extra cost per window, but transformers.js 3.8.1's long-form chunk merge corrupts them; our pipeline must own windowing.
+5. GitHub release assets send no CORS headers (checked: neither the `github.com/.../releases/download` redirect nor `release-assets.githubusercontent.com` returns `Access-Control-Allow-Origin`), so **the web app cannot fetch models straight from release assets**. The desktop app can. The web needs a same-origin route (e.g. a rewrite/proxy on the app's own host) or another CORS-enabled mirror: an owner decision.
+
+**Recommendation** (for the lead to accept).
+- **Runtime: ONNX Runtime on every platform.** Web: onnxruntime-web in the engine Worker (WASM SIMD + threads now, WebGPU execution provider when the device has it). Desktop: native ONNX Runtime from Rust (the `ort` crate, MIT/Apache-2.0, in `apps/desktop/src-tauri`, never in `app-core`). One ONNX model set, so one registry and one set of checksums.
+- **Pipeline in Rust, inference behind a trait.** `crates/ai` owns everything that is logic: log-mel, the 30 s seek loop, OpenAI's timestamp rules, greedy decoding, word timings (DTW over the alignment heads), and turning segments into caption ops. It calls a small `SpeechModel` trait (`encode(mel) -> features`, `decode_step(tokens, features, cache) -> logits + cross-attention`) implemented by an ORT-web backend (JS, via engine-client) and an ORT-native backend (Tauri). This keeps one decoding behaviour everywhere, unit-testable without a model, and avoids transformers.js's long-form bugs. Use transformers.js only as a reference, not as a dependency.
+- **Tiers by device**: `tiny` default on the web without WebGPU and on phones; `base` default on desktop and on web with WebGPU (pending a lab measurement); `small` optional "best quality" on desktop (6 min per 10 min on the laptop, 3.5 GB). Multilingual weights everywhere (TX-05 needs 50+ languages); the language is auto-detected or chosen.
+- **Weights in fp32 at runtime.** No int8 for Whisper on CPU.
+
+**Model-manager shape this implies** (for T1-02).
+- Registry entry: `{ id: "whisper-base", task: "stt", tier, version, format: "onnx", files: [{ name, url, sha256, bytes }], runtime_bytes, peak_ram_bytes, licence: "MIT", languages, word_timestamps: true }`. Encoder and decoder are separate files (the decoder is the `_timestamped` merged export with cross-attention outputs).
+- Lifecycle: explicit user action to download (size and licence shown first), streamed to OPFS on the web and to `<app data>/models/<id>/<version>/` on desktop, SHA-256 verified before use, resumable, cancellable, removable, listed with its size; every request goes into the network log (XT-06). Offline after download.
+- Capability probe picks the default tier: RAM, `navigator.gpu` (WebGPU), cross-origin isolation (threads), native vs web.
+- Jobs run in the background in chunks with progress and cancel; results become ops (captions on a text track), never direct state.
+- Hosting: release assets for desktop; the web route waits on finding 5.
