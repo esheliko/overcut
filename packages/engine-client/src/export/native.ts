@@ -200,6 +200,7 @@ export async function createNativeEnv(
       }
     },
     mix: (desc, frames, out) => mixer.mix(desc, frames, out),
+    master: { limiter: settings.limiter, loudness: settings.loudness },
     video: videoPort,
     audio: audioPort,
     finish: async () => {
@@ -254,6 +255,7 @@ export function createNativeExportApi(host: NativeExportHost): ExportApi {
               speedVsRealtime: seconds / (r.encodeMs / 1000),
               peakEncodeQueue: r.peakEncodeQueue,
               codecs: `${web.encoder()} + ${webm ? "opus" : "aac"}`,
+              ...(r.loudness ? { loudness: r.loudness } : null),
             },
             file: async () => {
               const parts: Uint8Array[] = [];

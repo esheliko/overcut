@@ -1,0 +1,17 @@
+/* T2-04 (PV-05): stereo meters and loudness readout along the bottom edge of the picture area, just above the transport. An overlay: it takes no
+   layout room (the picture keeps its size, so preview/export picture parity is unchanged) and lets every tap through (read-only, not a target). */
+.au-meters { position: absolute; z-index: 1; inset-inline: 12px; inset-block-end: 2px; display: flex; align-items: center; gap: var(--space-2, 8px); block-size: 14px; padding-inline: 6px; border-radius: 4px; pointer-events: none; font-size: 11px; line-height: 1; color: var(--stage-fg, #e8e8e8); background: color-mix(in srgb, var(--stage, #000) 55%, transparent); font-variant-numeric: tabular-nums; }
+.au-bars { flex: 1; min-inline-size: 40px; display: grid; gap: 2px; container-type: inline-size; }
+.au-track { position: relative; display: block; block-size: 3px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, currentColor 18%, transparent); }
+/* The fill is the full green-amber-red scale, scaled from the start: the colour at a level is always the same (-18 dB and -6 dB steps). */
+.au-fill { position: absolute; inset: 0; transform-origin: left center; transform: scaleX(0); background: linear-gradient(to right, #2fa860 0 70%, #d9a400 70% 90%, #e5484d 90% 100%); will-change: transform; }
+.au-hold { position: absolute; inset-block: 0; inset-inline-start: -2px; inline-size: 2px; background: currentColor; transform: translateX(0); }
+.au-lufs { flex: none; white-space: nowrap; }
+.au-lufs abbr { text-decoration: none; opacity: 0.75; }
+.au-sep { margin-inline: 4px; opacity: 0.6; }
+.au-unit { margin-inline-start: 4px; opacity: 0.75; }
+.au-meters :is(.au-lufs span[data-testid]) { display: inline-block; min-inline-size: 4ch; text-align: end; }
+/* A very narrow preview column (phone landscape with Edit open): bars only, the readout would squeeze them to nothing. */
+@container stage (max-width: 300px) { .au-lufs { display: none; } }
+/* The row hangs in the picture area's bottom padding: that area is its containing block. */
+.stage-view:has(> .au-meters) { position: relative; }

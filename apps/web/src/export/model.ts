@@ -1,6 +1,6 @@
 /** Export dialog logic with no React and no DOM: presets, sizes, bitrates, the size estimate, formatting, the remembered choice, and error mapping.
  *  Unit-tested in tests/unit/export-dialog.test.ts. Rules: docs/features/export-dialog.md. */
-import { ExportError, type DesktopCodecs, type ExportErrorCode, type ExportFormatId, type ExportFormatOption, type ExportFailureDetail, type ExportFormats, type ExportSettings } from "@app/engine-client";
+import { ExportError, LOUDNESS_TARGETS, type LoudnessTargetId, type DesktopCodecs, type ExportErrorCode, type ExportFormatId, type ExportFormatOption, type ExportFailureDetail, type ExportFormats, type ExportSettings } from "@app/engine-client";
 import { estimateImageBytes, imageWarnings, type ImageFormatId, type ImageFormatOption, type ImageSample } from "@app/engine-client";
 
 export type PresetId = "original" | "youtube" | "vertical" | "x" | "facebook" | "whatsapp" | "discord" | "small";
@@ -319,6 +319,31 @@ function isChoice(c: unknown): c is Choice {
 export function usableCustom(c: Choice | undefined, src: Source): Choice | null {
   if (!c || c.width > even(src.width) || c.height > even(src.height) || (c.fps !== null && !fpsSteps(src.fps).includes(c.fps))) return null;
   return c;
+}
+
+// ---- loudness (T1-09, docs/features/loudness.md) ----
+/** "Normalize loudness" in the dialog: a platform family's integrated target, or off (the mix as made). Remembered per device, never in the project. */
+export type LoudnessChoice = LoudnessTargetId | "off";
+export const LOUDNESS_CHOICES: readonly LoudnessChoice[] = ["web", "podcast", "broadcast", "off"];
+/** The default: -14 LUFS, what the big video and music platforms play at. */
+export const DEFAULT_LOUDNESS: LoudnessChoice = "web";
+const LOUDNESS_KEY = "overcut.export.loudness";
+
+export function loadLoudness(store: Pick<Storage, "getItem"> | undefined = safeStorage()): LoudnessChoice {
+  try {
+    const v = store?.getItem(LOUDNESS_KEY);
+    if (v && (LOUDNESS_CHOICES as readonly string[]).includes(v)) return v as LoudnessChoice;
+  } catch { /* unreadable: the default */ }
+  return DEFAULT_LOUDNESS;
+}
+
+export function saveLoudness(c: LoudnessChoice, store: Pick<Storage, "setItem"> | undefined = safeStorage()): void {
+  try { store?.setItem(LOUDNESS_KEY, c); } catch { /* private mode: lasts this session */ }
+}
+
+/** The settings part for a loudness choice (`ExportSettings.loudness`); the master limiter stays on either way. */
+export function loudnessSettings(c: LoudnessChoice): Pick<ExportSettings, "loudness"> {
+  return c === "off" ? {} : { loudness: { target: LOUDNESS_TARGETS[c] } };
 }
 
 // ---- errors ----

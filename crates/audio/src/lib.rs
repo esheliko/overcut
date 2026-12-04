@@ -5,7 +5,10 @@
 //!
 //! **Rules**: the audio callback is allocation-free and lock-free; audio is the master clock for playback; DSP has golden-signal tests.
 //!
-//! Status: waveform peaks (`peaks`, M1-013). Playback clock arrives with M1, the mixer with M3.
+//! Status: waveform peaks (`peaks`, M1-013), pitch-keeping stretch (`stretch`), loudness and true peak (`loudness`, T1-09) and the master limiter
+//! (`limiter`, T1-07). The mixer itself runs in the hosts (`docs/features/loudness.md`).
 
+pub mod limiter;
+pub mod loudness;
 pub mod peaks;
 pub mod stretch;

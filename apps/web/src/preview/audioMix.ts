@@ -61,10 +61,10 @@ export function mixStretched(left: Float32Array, right: Float32Array, seg: Pick<
   }
 }
 
-/** Hard limiter so summed tracks clip softly instead of wrapping (full scale is 1.0). */
-export function limit(buf: Float32Array): void {
-  for (let i = 0; i < buf.length; i++) {
-    const v = buf[i]!;
-    if (v > 1 || v < -1) buf[i] = Math.tanh(v);
-  }
+/**
+ * Kept for the player's call sites: the sum is no longer clipped here. The master limiter (`PreviewMaster` in `audio.ts`, the same
+ * `@app/engine-client` Limiter the exporter runs, -1 dBTP) limits the whole mix where it is played, so preview and export share one curve.
+ */
+export function limit(buf: Float32Array): Float32Array {
+  return buf;
 }
