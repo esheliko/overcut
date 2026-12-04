@@ -107,6 +107,13 @@ test("every visible control has a hover and a pressed look (editor, Canvas, expo
   await page.getByTestId("media-input").setInputFiles(resolve(FIX, "h264_aac.mp4"));
   await expect(page.locator("#tl-summary")).toContainText("1 clip", { timeout: 30_000 });
   expect(await statesMissing(page), "editor").toEqual([]);
+  // M2.1-UX-23: Details with a clip selected (its tabs and section headers) and a bin card under the pointer (its "+", menu and tag buttons).
+  const tl = (await page.getByTestId("timeline-canvas").boundingBox())!;
+  await page.mouse.click(tl.x + Number(await page.getByTestId("timeline-canvas").getAttribute("data-gutter")) + 20, tl.y + 60);
+  await expect(page.getByRole("tab", { name: "Audio" })).toBeVisible();
+  expect(await statesMissing(page), "Details with a clip").toEqual([]);
+  await page.getByTestId("bin-item").first().hover();
+  expect(await statesMissing(page), "bin card").toEqual([]);
   await page.getByTestId("canvas-open").click();
   await expect(page.getByTestId("canvas-apply")).toBeVisible();
   expect(await statesMissing(page), "Canvas dialog").toEqual([]);

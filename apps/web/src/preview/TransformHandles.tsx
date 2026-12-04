@@ -32,7 +32,8 @@ interface Props {
   boxRef: { current: HTMLElement | null };
   /** The playhead in ticks from the clip's start: an animated clip shows (and is dragged from) its values at that moment. */
   rel?: number;
-  onEdit(next: ReturnType<typeof setFields>, key: number): void;
+  /** `what`: which handle gesture made the edit, so history names it ("clip position", "clip scale", "clip rotation"; M2.1-UX-14). */
+  onEdit(next: ReturnType<typeof setFields>, key: number, what: "position" | "scale" | "rotation"): void;
 }
 
 /**
@@ -118,7 +119,7 @@ export function TransformHandles({ clip, canvas, picture, boxRef, rel, onEdit }:
       deg = snapRotation(deg, e.shiftKey); // right angles within 3 degrees, 15-degree steps with Shift
       patch = { rotation: deg };
     }
-    onEdit(setFields(tr, patch), d.key);
+    onEdit(setFields(tr, patch), d.key, d.mode === "move" ? "position" : d.mode === "scale" ? "scale" : "rotation");
   };
   const nudge = (e: RKeyboardEvent<HTMLElement>) => {
     const cmd = resolveKey(e.nativeEvent, "preview", currentKeymap())?.command;
@@ -129,7 +130,7 @@ export function TransformHandles({ clip, canvas, picture, boxRef, rel, onEdit }:
     window.clearTimeout(b.timer);
     b.timer = window.setTimeout(() => { burst.current = null; }, 600);
     b.x += cmd.dx * cmd.px; b.y += cmd.dy * cmd.px;
-    onEdit(setFields(tr, { position_x: b.v.position_x + b.x / canvas.width, position_y: b.v.position_y + b.y / canvas.height }), b.key);
+    onEdit(setFields(tr, { position_x: b.v.position_x + b.x / canvas.width, position_y: b.v.position_y + b.y / canvas.height }), b.key, "position");
   };
   // Two fingers anywhere on the preview scale and rotate the selected picture (r16 PHONE-1). Capture-phase listeners on the stage view, because the handles stop their own events;
   // the latest values and callback are read through a ref so the listeners are set up once per mounted gizmo.
@@ -159,7 +160,7 @@ export function TransformHandles({ clip, canvas, picture, boxRef, rel, onEdit }:
       e.stopPropagation(); // the picture's own drag must not also move it
       const g = geom(), k = g.d / pinch.d0;
       const deg = snapRotation(pinch.v.rotation + ((g.a - pinch.a0) * 180) / Math.PI, false);
-      live.current.onEdit(setFields(live.current.tr, { scale_x: pinch.v.scale_x * k, scale_y: pinch.v.scale_y * k, rotation: deg }), pinch.key);
+      live.current.onEdit(setFields(live.current.tr, { scale_x: pinch.v.scale_x * k, scale_y: pinch.v.scale_y * k, rotation: deg }), pinch.key, "scale");
     };
     const up = (e: PointerEvent) => { fingers.delete(e.pointerId); if (fingers.size < 2) pinch = null; };
     const prevTouch = host.style.touchAction;

@@ -117,7 +117,9 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     // UX r17 L3: Trim to the video, the marker list command.
     "timeline.fit.", "timeline.say.fit", "timeline.label.fitted", "timeline.why.noPicture", "timeline.why.fits", "cmd.marker.list", "cmd.clip.fitToVideo",
     // UX r17 (M2.1-UX-15): the canvas toast.
-    "export.canvasSet"];
+    "export.canvasSet",
+    // UX r17 L2 (M2.1-UX-20/24/25): the bin tile menu (Preview, Remove), the first-clip trim hint, the editor's hidden heading, the off-picture note.
+    "media.menu", "media.preview", "media.remove", "hint.", "editor.heading", "inspector.offCanvas", "details.gap.", "preview.undo."];
   // Copy deliberately reworded after the split (M2.1 R-03): compared with its pre-split text, so any other change still fails.
   const REWORDED_AFTER_SPLIT: Record<string, string> = { "export.preset.x": "X", "export.awake": "Editing is paused until it finishes. Keep this screen open.",
     // T3-04: local-only crash reports (copy and save) replaced the diagnostics-report wording.

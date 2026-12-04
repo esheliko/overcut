@@ -200,3 +200,25 @@
 
 /* A focused value shows its ring on the number box only, not around the whole row. */
 .insp-sec .insp-field:focus-within { box-shadow: none; }
+
+/* ---- UX r17 L2 (M2.1-UX-19, UX-21): phone sheet value rows ----
+   One 44 px row per value, Video and Audio alike: the name sits at the top left and the slider's track runs under it across all the room the number,
+   the reset and the diamond leave (about 230 px at 390 px, was 102 px on the Video tab); the diamond stays right after the number (D-06). A sideways
+   drag anywhere on the row edits (touchSlide.ts); a vertical swipe still scrolls (D-05). Three values (or Volume and both fades) fit the Edit sheet's peek. */
+@media (pointer: coarse) {
+  .library[data-detent] .insp-field { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto auto; grid-template-areas: "name num unit dia reset"; align-items: center; column-gap: var(--space-1); min-block-size: var(--target); padding: 0 0 0 var(--space-1); background: none; border-radius: 0; }
+  .library[data-detent] .insp-fl { display: contents; }
+  .library[data-detent] .insp-fl > span { grid-area: name; align-self: start; padding-block-start: var(--space-1); color: var(--muted); font-size: var(--text-sm); line-height: 1.3; pointer-events: none; }
+  .library[data-detent] .insp-field input.insp-slider { grid-area: name; align-self: end; inline-size: 100%; min-inline-size: 0; block-size: 24px; min-block-size: 24px; margin: 0; }
+  .library[data-detent] .insp-fl input { grid-area: num; inline-size: 52px; min-block-size: var(--target); block-size: var(--target); }
+  .library[data-detent] .insp-fl > em { grid-area: unit; inline-size: 1.1em; }
+  .library[data-detent] .insp-fieldreset { grid-area: reset; }
+  .library[data-detent] .insp-diamond { grid-area: dia; }
+  .library[data-detent] .insp-field > .insp-sub { grid-column: 1 / -1; }
+  .library[data-detent] .insp-sec-b { gap: 0; padding-block-start: 0; }
+  .library[data-detent] [data-testid="audio-section"] { gap: 0; }
+  .library[data-detent] [data-testid="audio-section"] > .insp-row { order: 1; padding-block-start: var(--space-1); } /* Mute under the three values, so Volume and both fades fit the peek */
+  .library[data-detent] [data-testid="audio-section"] > .insp-help { order: 2; }
+}
+/* M2.1-UX-25 (A-20): the clip is entirely off the picture: Position X and Y are tinted (the note under Position Y says why). */
+.insp-field[data-off] .insp-fl input { box-shadow: inset 0 0 0 2px var(--icon-warn); background: color-mix(in srgb, var(--icon-warn) 14%, transparent); }

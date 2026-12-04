@@ -50,12 +50,14 @@ test("phone sheet: the handle steps through detents and Escape closes", async ({
   await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" }).click();
   const sheet = page.getByTestId("panel-tool");
   const handle = page.getByTestId("sheet-handle");
-  await expect(sheet).toHaveAttribute("data-detent", "half");
-  const half = (await sheet.boundingBox())!.height;
+  await expect(sheet).toHaveAttribute("data-detent", "peek"); // M2.1-UX-20: Media opens at a peek that ends under the ruler (was half)
+  const peek = (await sheet.boundingBox())!.height;
   await handle.focus();
   await page.keyboard.press("ArrowUp");
+  await expect(sheet).toHaveAttribute("data-detent", "half");
+  await page.keyboard.press("ArrowUp");
   await expect(sheet).toHaveAttribute("data-detent", "full");
-  await expect.poll(async () => (await sheet.boundingBox())!.height).toBeGreaterThan(half + 40);
+  await expect.poll(async () => (await sheet.boundingBox())!.height).toBeGreaterThan(peek + 80);
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await expect(sheet).toHaveAttribute("data-detent", "peek");

@@ -81,3 +81,18 @@
 @container editor (max-width: 719px) {
   .library[data-open="true"] > .panel-body { padding-block-end: calc(12px + max(env(safe-area-inset-bottom), var(--sheet-clear, 0px))); scroll-padding-block-end: calc(80px + var(--sheet-clear, 0px)); }
 }
+
+/* M2.1-UX-22: the lighter-copy switch and its progress share one row of a fixed height, so the card does not grow or shrink while the copy is made. */
+.bin-proxy-row { display: flex; align-items: center; gap: var(--space-1); min-block-size: var(--target); block-size: var(--target); min-inline-size: 0; overflow: hidden; }
+.bin-proxy-row .bin-proxy-switch { flex: none; min-block-size: var(--target); }
+.bin-proxy-row > .bin-proxy { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bin-proxy-switch > span:not(.bin-proxy-knob) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* M2.1-UX-20: every tile has its menu button (Preview, Remove, tags, Insert / Overwrite). In the grid it sits on the poster's bottom-start corner (the
+   duration badge is bottom-end), clear of the "+", overlay and tag buttons along the top (a narrow card has no room for a fourth one there). 44 px on touch. */
+.bin .bin-list[data-view="grid"] > .bin-card { container-type: inline-size; } /* the poster is 16:9 of the card's width: 56.25cqi tall */
+.bin .bin-list[data-view="grid"] .bin-menu-btn { inset-block-start: calc(56.25cqi - var(--target) - var(--space-1)); inset-inline: var(--space-1) auto; }
+@media (pointer: coarse) { .bin .bin-act { min-inline-size: var(--target); min-block-size: var(--target); } }
+.bin-preview { display: grid; place-items: center; min-block-size: 120px; }
+.bin-preview :is(video, img) { max-inline-size: 100%; max-block-size: 60dvh; border-radius: var(--radius-sm); background: var(--stage); }
+.bin-preview audio { inline-size: 100%; }
+.bin .bin-list:not([data-view="grid"]) .bin-menu-btn { display: none; } /* list rows stay two lines; their menu is the long press, right-click or the menu key */

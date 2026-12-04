@@ -4,7 +4,7 @@ import { useI18n } from "../i18n";
 import { Icon } from "../icons";
 import { useProjectStore, useStore } from "../store/projectStore";
 import { intentOf, touchSlide } from "./touchSlide";
-import { isIdentity, newGestureKey, setField, setFit, toggleFlip, valuesOf, RESET, rangeOf, type NumKey } from "./transformModel";
+import { isIdentity, newGestureKey, setField, setFit, toggleFlip, valuesOf, RESET, rangeOf, type NumKey, fullyOff } from "./transformModel";
 import { SpeedSection } from "./Speed";
 import { AudioControls } from "./AudioControls";
 import { pickedClips, selectionCount, selectionText } from "./detailsModel";
@@ -46,13 +46,13 @@ export function selectedVideoClip(project: Project | null, selection: ReadonlySe
 export function useTransformEdit() {
   const store = useStore();
   const { t } = useI18n();
-  return (clip: string, next: ClipTransform, key?: number) => {
+  return (clip: string, next: ClipTransform, key?: number, label?: string) => { // label: what history calls the step (M2.1-UX-14: "clip position" for a handle drag), else "clip transform"
     const s = store.getState();
     const c = selectedVideoClip(s.project, new Set([clip]));
     const rate = s.project?.sequences[0]?.frame_rate;
     const cur = c?.transform;
     const animated = c && rate && cur ? NUM_KEYS.filter((k) => cur[k]?.keys?.length && next[k]?.value !== cur[k]?.value) : [];
-    if (!c || !rate || animated.length === 0) return void store.apply({ op: "set_clip_transform", clip, transform: next }, key, t("inspector.undoLabel"));
+    if (!c || !rate || animated.length === 0) return void store.apply({ op: "set_clip_transform", clip, transform: next }, key, label ?? t("inspector.undoLabel"));
     const rel = relativeTicks(c, s.playhead, rate);
     const keyed: ClipTransform = { ...next };
     const ops: Op[] = [];
@@ -61,7 +61,7 @@ export function useTransformEdit() {
       ops.push(...setKeyOps(clip, cur, [k], rel, next[k]!.value, ticksPerFrame(rate) / 2));
     }
     const rest = JSON.stringify(keyed) !== JSON.stringify(cur);
-    void store.apply(rest ? [{ op: "set_clip_transform", clip, transform: keyed }, ...ops] : ops, key, t("inspector.undoLabel"));
+    void store.apply(rest ? [{ op: "set_clip_transform", clip, transform: keyed }, ...ops] : ops, key, label ?? t("inspector.undoLabel"));
   };
 }
 
@@ -172,6 +172,7 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
   const tol = ticksPerFrame(rate) / 2;
   const onClip = rel >= 0 && rel < clip.duration;
   const v = valuesOf(tr, rel);
+  const off = fullyOff(v); // M2.1-UX-25: the clip is entirely outside the picture; Position X / Y are tinted and say so
   const goToClip = () => store.setPlayhead(Math.max(0, ticksToFrame(clip.start, rate)));
   const gesture = () => key.current ?? (key.current = newGestureKey());
   const label = t("inspector.undoLabel");
@@ -256,6 +257,7 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
         key={f.key}
         className="insp-field"
         data-keystate={state}
+        data-off={(f.key === "position_x" || f.key === "position_y") && off ? "" : undefined}
         {...(readOnly ? {} : touchSlide(slide, { begin: () => { key.current = newGestureKey(); }, set: (x) => typed(x), end: () => { key.current = undefined; } }))}
       >
         <label className="insp-fl">
@@ -330,7 +332,7 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
           onBlur={() => { key.current = undefined; setClamped(null); }}
           onChange={(e) => typed(Number(e.currentTarget.value))}
         />
-        <span className="insp-note" role="status" aria-live="polite" data-testid={`insp-note-${f.key}`}>{clamped?.key === f.key ? clamped.text : ""}</span>
+        <span className="insp-note" role="status" aria-live="polite" data-testid={`insp-note-${f.key}`}>{clamped?.key === f.key ? clamped.text : f.key === "position_y" && off ? t("inspector.offCanvas") : ""}</span>
         {state !== "none" && (
           <div className="insp-sub">
             <button type="button" className="insp-kbtn" data-testid={`insp-prevkey-${f.key}`} aria-label={t("inspector.prevKey", { name })} title={t("inspector.prevKey", { name })} disabled={neighbourKey(anim, rel, tol, -1) === undefined} onClick={() => step(f, -1)}><Icon name="chevronLeft" size={18} /></button>

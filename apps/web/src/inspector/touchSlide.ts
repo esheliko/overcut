@@ -43,8 +43,10 @@ export function touchSlide(state: { current: Slide | null }, on: { begin(): void
       if (e.pointerType !== "touch" || e.target !== e.currentTarget) return;
       const input = e.currentTarget.querySelector<HTMLInputElement>("input.insp-slider");
       if (!input || input.disabled) return;
+      // The whole row height is the grab band (M2.1-UX-21: was the track's own 14 px band), across the slider's width: a phone row is 44 px and its track is a
+      // line near the bottom, so a thumb that lands on the name above it still edits. The row itself must be the target (not the number, a button or a label box).
       const r = input.getBoundingClientRect();
-      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
+      if (e.clientX < r.left || e.clientX > r.right) return;
       state.current = { id: e.pointerId, x: e.clientX, y: e.clientY, v: Number(input.value), input, intent: "pending" };
     },
     onPointerMove: (e: PointerEvent<HTMLElement>) => {
