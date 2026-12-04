@@ -16,6 +16,7 @@ import type { MediaLayer } from "./media-layer";
 import { canvasCommand, isModifierKey, type Command } from "./shortcuts";
 import { jumpTarget, markerAt } from "./markers";
 import { COMMAND_EVENT } from "../commands/palette";
+import { onHintBelow } from "./hintSlot";
 import { toolCursor } from "./cursors";
 import { CUE_MS, onCue } from "./commitCue";
 import { haptic } from "./haptics";
@@ -70,6 +71,8 @@ type Props = {
   onMarkerMenu?: (id: string, at: DOMRect) => void;
   /** Right-click (or the context-menu key) on a clip: open its menu. `at` is where the pointer was, or the clip's rectangle, in viewport pixels. */
   onClipMenu?: (at: DOMRect) => void;
+  /** A gap on the main track was right-clicked or long-pressed (M2.1-UX-34 i): it is selected; open its menu ("Close gap") at `at` (viewport pixels). */
+  onGapMenu?: (at: DOMRect) => void;
   /** The edit tool picked in the toolbar (select when absent). */
   tool?: Tool;
   /** A pointer went down on this track (its id): paste targets it. */
@@ -85,7 +88,7 @@ const cursorFor = (g: Gesture): string => g.k === "move" || g.k === "tdrag" || (
 /** Height (px) of the strip at the top of the first picture lane where a dropped card makes a new track above it. */
 const NEW_TRACK_STRIP = 14;
 
-export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, endFrame, playing, onFrame, summary, selected = NO_SEL, onSelect, onEdit, onCommand, onAnnounce, onNotice, onReady, media, onDropMedia, onTrackMenu, onMarkerMenu, onClipMenu, tool = "select", onLane }: Props) {
+export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, endFrame, playing, onFrame, summary, selected = NO_SEL, onSelect, onEdit, onCommand, onAnnounce, onNotice, onReady, media, onDropMedia, onTrackMenu, onMarkerMenu, onClipMenu, onGapMenu, tool = "select", onLane }: Props) {
   const { t } = useI18n();
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<View>({ pps: zoomStore.get(), scrollX: 0, scrollY: 0, width: 300, height: 150 });
@@ -94,8 +97,8 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   const stats = useRef<DrawStats>({ clipsDrawn: 0, tracksDrawn: 0 });
   const raf = useRef(0);
   const appliedSel = useRef<ReadonlySet<string> | null>(null);
-  const live = useRef({ scene, fps, endFrame, playing, onFrame, selected, onSelect, onEdit, onCommand, onAnnounce, onNotice, onTrackMenu, onMarkerMenu, onClipMenu, tool, onLane });
-  live.current = { scene, fps, endFrame, playing, onFrame, selected, onSelect, onEdit, onCommand, onAnnounce, onNotice, onTrackMenu, onMarkerMenu, onClipMenu, tool, onLane };
+  const live = useRef({ scene, fps, endFrame, playing, onFrame, selected, onSelect, onEdit, onCommand, onAnnounce, onNotice, onTrackMenu, onMarkerMenu, onClipMenu, onGapMenu, tool, onLane });
+  live.current = { scene, fps, endFrame, playing, onFrame, selected, onSelect, onEdit, onCommand, onAnnounce, onNotice, onTrackMenu, onMarkerMenu, onClipMenu, onGapMenu, tool, onLane };
   /** The playhead in whole frames, kept current by the subscription below (no React render per tick). */
   const fr = useRef(playhead ? playhead.get() : frameProp);
   const firstFrame = useRef(fr.current);
@@ -263,6 +266,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
       c.dataset.fullDraws = String(++dc.full); // test hook (W5-7): whole-canvas repaints and their time
       c.dataset.fullMs = dc.fullMs.toFixed(1);
       c.dataset.rulerHidden = String(stats.current.labelsHidden ?? 0); // test hook (r17 A-12): ruler time labels left out under a marker
+      if (c.dataset.dropZone !== stats.current.dropZone) c.dataset.dropZone = stats.current.dropZone ?? ""; // test hook (M2.1-UX-34 a): where "Drop media here" is drawn
     }
     if (media?.fading && !raf.current) raf.current = requestAnimationFrame(drawAgain.current); // a thumbnail is fading in: one more frame (the flag clears when none is)
     paintPlayhead();
@@ -271,6 +275,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   }, [lengthSec, media, paintPlayhead, flushPan, followCentre]);
   drawAgain.current = draw;
   const invalidate = useCallback(() => { if (!raf.current) raf.current = requestAnimationFrame(draw); }, [draw]);
+  useEffect(() => onHintBelow(invalidate), [invalidate]); // the first-run hint took or freed its row: the drop zone moves
   /** Only the playhead layer changed (playback, the time bubble): the clips, ruler and thumbnails are not repainted. */
   const invalidatePlayhead = useCallback(() => {
     if (raf.current || phRaf.current) return; // a full draw is queued: it paints the playhead too
@@ -648,16 +653,33 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     g.mode = r.g.k === "scrub" ? "scrub" : r.g.k === "pan" ? "pan" : r.g.k === "idle" ? "none" : "edit";
     run(r);
     stopHold();
+    // M2.1-UX-34 (i): press and hold on the black of a gap on the main track opens its menu (Close gap).
+    const lp0 = local(e), onGap = e.pointerType === "touch" && ptr.current.size <= 1 && gapUnder(lp0.x, lp0.y) !== null, cx = e.clientX, cy = e.clientY;
+    const gapHeld = () => { if (gapMenuAt(lp0.x, lp0.y, cx, cy)) { gesture.current.mode = "none"; gest.current = IDLE; syncPreview(IDLE); haptic(); } };
     if (e.pointerType === "touch" && ((r.g.k === "press" && r.g.then === "pan") || r.g.k === "hdr")) {
       // Press and hold on a clip picks it up (a short buzz where the device has one); dragging then moves it instead of panning.
       hold.current = window.setTimeout(() => {
         hold.current = 0;
         const lp = longPress(ctxNow(), gest.current);
-        if (lp) { run(lp); haptic(); }
+        if (lp) { run(lp); haptic(); } else if (onGap) gapHeld();
       }, PICKUP_MS);
-    }
+    } else if (onGap) hold.current = window.setTimeout(() => { hold.current = 0; gapHeld(); }, PICKUP_MS);
     c.dataset.pointer = ""; // focus by pointer: no focus frame (keyboard focus shows it, see .tl-canvas:focus-visible)
     c.focus({ preventScroll: true });
+  };
+  /** The picture gap under canvas point (x, y) on the main track, or null (M2.1-UX-34 i). */
+  const gapUnder = (x: number, y: number) => {
+    const sc = live.current.scene, v = view.current, main = mainTrack(sc);
+    return main >= 0 && x >= gut(v) && y >= RULER && trackAtY(sc, v, y) === main ? gapAt(sc, xToTime(v, x)) : null;
+  };
+  /** Selects the gap under (x, y), when there is one, and opens its menu at the viewport point (cx, cy). */
+  const gapMenuAt = (x: number, y: number, cx: number, cy: number): boolean => {
+    const gap = gapUnder(x, y);
+    if (!gap || !live.current.onGapMenu) return false;
+    if (live.current.selected.size > 0) setSelection(new Set());
+    gapSelection.set(gap);
+    live.current.onGapMenu(new DOMRect(cx, cy, 1, 1));
+    return true;
   };
   const onMove = (e: React.PointerEvent) => {
     if (!ptr.current.has(e.pointerId)) {
@@ -890,6 +912,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
             return;
           }
           const mi = markerAt(live.current.scene, v, p.x, p.y, false);
+          if (mi < 0 && gapMenuAt(p.x, p.y, e.clientX, e.clientY)) { e.preventDefault(); return; }
           if (mi >= 0) { e.preventDefault(); const id = live.current.scene.markers[mi]!.id; live.current.onMarkerMenu?.(id, markerRect(id)); return; }
           if (t >= 0 && p.x < gut(v)) { e.preventDefault(); live.current.onTrackMenu?.(t, headerRect(t)); }
         }}

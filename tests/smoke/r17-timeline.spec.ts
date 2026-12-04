@@ -118,7 +118,7 @@ test("'Trim to the video' is also in the audio clip's menu and the palette; Dele
   await expect.poll(async () => ends(await tracks(page))).toBeGreaterThan(20 * TICKS);
   // A tap on the black after the picture picks that gap; Delete closes it: the sound now ends with the picture.
   await page.keyboard.press("Escape");
-  const g = await at(page, 4, 0);
+  const g = await at(page, 3.2, 0); // just past the picture: "Trim to the video" now zooms the 3 s project to fit (M2.1-UX-34 e), so 4 s is off the view
   await page.mouse.click(g.x, g.y);
   await expect(cv(page)).toHaveAttribute("data-gap", /^3\.000-/);
   await expect(live(page)).toContainText("Gap selected");
@@ -140,7 +140,13 @@ for (const device of ["phone", "tablet"] as const) {
       await apply(page, { op: "insert_clip", track: v.id, clip: { id: "0".repeat(29) + "a01", media: first.media, start: first.duration, source_in: 0, duration: 2 * TICKS } }); // a cut at 3 s
       await expect(page.locator("#tl-summary")).toContainText("2 clips");
       await cv(page).focus();
-      for (let i = 0; i < 12 && Number(await cv(page).getAttribute("data-pps")) < 60; i++) await page.keyboard.press("="); // zoom so a 3 s clip is wide
+      // Zoom so a 3 s clip is wide; each step waits for the canvas to show it (a slow machine read the old zoom and over-zoomed: the cut left the view, a flake).
+      for (let i = 0; i < 12; i++) {
+        const pps = await cv(page).getAttribute("data-pps");
+        if (Number(pps) >= 60) break;
+        await page.keyboard.press("=");
+        await expect(cv(page)).not.toHaveAttribute("data-pps", pps!);
+      }
       const dur = async () => (await tracks(page)).flatMap((t) => t.clips).find((c) => c.id === first.id)!.duration;
       await page.evaluate(() => (window as unknown as { __overcutStore: { setPlayhead(f: number): void } }).__overcutStore.setPlayhead(75)); // the cut on screen (the phone's centred playhead follows)
       // Wait for the view to settle (the phone's centred playhead scrolls to follow): the cut on the canvas and the scroll unchanged between two reads.
