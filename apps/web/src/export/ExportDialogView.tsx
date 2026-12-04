@@ -100,7 +100,8 @@ export function trapTab(e: KeyboardEvent<HTMLElement>): void {
 }
 
 /** What stands between the person and a good file: black gaps in the picture (a warning), clips whose file is not readable (a blocker). */
-export interface DialogGaps { count: number; seconds: number }
+/** `music`: the black is sound running past the last picture, which "Trim to the video" removes in one tap (M2.1-UX-34 c). */
+export interface DialogGaps { count: number; seconds: number; music?: boolean }
 export interface DialogOffline { clips: number; reconnect(): void }
 
 export interface DialogProps {
@@ -108,6 +109,8 @@ export interface DialogProps {
   gaps: DialogGaps;
   offline: DialogOffline;
   onShowGap(): void;
+  /** Ends the sound with the video (the timeline's "Trim to the video"); the dialog stays open and the warning goes. */
+  onFitMusic?(): void;
   state: ExportState;
   locale: string;
   onStart(settings: ReturnType<typeof buildSettings>): void;
@@ -123,10 +126,16 @@ export interface DialogProps {
   queue?: QueueRow[] | null;
 }
 
+/** M2.1-UX-34 (d): "Advanced" opened by the person scrolls into view (its chips were below the fold), smoothly unless motion is reduced. */
+function revealAdvanced(el: HTMLElement): void {
+  const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  requestAnimationFrame(() => el.scrollIntoView?.({ block: "nearest", behavior: still ? "auto" : "smooth" }));
+}
+
 /** `seconds`: video already encoded and kept (W1-2). */
 export interface ResumeOffer { done: boolean; percent: number; seconds: number; label?: string; onResume(): void; onDiscard(): void }
 
-export function Dialog({ src, gaps, offline, onShowGap, state, locale, onStart, playhead = 0, onCancel, onBack, onClose, onTuck, resume, queue }: DialogProps) {
+export function Dialog({ src, gaps, offline, onShowGap, onFitMusic, state, locale, onStart, playhead = 0, onCancel, onBack, onClose, onTuck, resume, queue }: DialogProps) {
   const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
   const head = useRef<HTMLHeadingElement>(null);
@@ -157,18 +166,18 @@ export function Dialog({ src, gaps, offline, onShowGap, state, locale, onStart, 
 
   let body: ReactNode;
   let title = t(kind === "image" ? "export.image.title" : "export.title");
-  if (state.phase === "running" && another) body = <><KindTabs kind={kind} onKind={setKind} />{kind === "image" ? <ImageSetup src={src} playhead={playhead} locale={locale} blocked={offline.clips > 0} shot={shot} onStart={start} /> : <Setup src={src} shot={shot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onStart={start} />}</>;
+  if (state.phase === "running" && another) body = <><KindTabs kind={kind} onKind={setKind} />{kind === "image" ? <ImageSetup src={src} playhead={playhead} locale={locale} blocked={offline.clips > 0} shot={shot} onStart={start} /> : <Setup src={src} shot={shot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onFitMusic={onFitMusic} onStart={start} />}</>;
   else if (state.phase === "running") { title = t("export.running.title"); body = <Progress state={state} src={src} shot={shot} onCancel={onCancel} onTuck={onTuck} onAnother={() => setAnother(true)} />; }
   else if (state.phase === "done") { title = t("export.done.title"); body = <Done state={state} src={src} shot={shot} locale={locale} onClose={onClose} onAgain={onBack} />; }
   else if (state.phase === "failed") { title = t("export.failed.title"); body = <Failed error={state.error} onRetry={() => lastSettings.current && start(lastSettings.current)} onBack={onBack} />; }
-  else body = <>{resume && <ResumeCard offer={resume} />}<KindTabs kind={kind} onKind={setKind} />{kind === "image" ? <ImageSetup src={src} playhead={playhead} locale={locale} blocked={offline.clips > 0} shot={shot} onStart={start} /> : <Setup src={src} shot={shot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onStart={start} />}</>;
+  else body = <>{resume && <ResumeCard offer={resume} />}<KindTabs kind={kind} onKind={setKind} />{kind === "image" ? <ImageSetup src={src} playhead={playhead} locale={locale} blocked={offline.clips > 0} shot={shot} onStart={start} /> : <Setup src={src} shot={shot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onFitMusic={onFitMusic} onStart={start} />}</>;
 
   return (
     <dialog ref={ref} className="export-dialog" aria-labelledby="export-title" data-testid="export-dialog" data-phase={state.phase} onCancel={(e) => { e.preventDefault(); dismiss(); }} onKeyDown={trapTab}>
-      <header className="export-head">
+      <div className="export-head">
         <h2 id="export-title" ref={head} tabIndex={-1}>{title}</h2>
         <button className="icon-btn" onClick={dismiss} aria-label={running ? t("export.minimize") : t("export.close")} data-testid="export-close"><Icon name={running ? "minus" : "close"} size={20} /></button>
-      </header>
+      </div>
       <div className="export-body">{queue && queue.length > 0 ? <QueuePanel rows={queue} /> : null}{body}</div>
     </dialog>
   );
@@ -191,7 +200,7 @@ function ResumeCard({ offer }: { offer: ResumeOffer }) {
 }
 
 // ---- 1. settings ----
-function Setup({ src, shot, locale, gaps, offline, onShowGap, onStart }: { src: Source; shot: string | null; locale: string; gaps: DialogGaps; offline: DialogOffline; onShowGap(): void; onStart(s: ReturnType<typeof buildSettings>): void }) {
+function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, onStart }: { src: Source; shot: string | null; locale: string; gaps: DialogGaps; offline: DialogOffline; onShowGap(): void; onFitMusic?(): void; onStart(s: ReturnType<typeof buildSettings>): void }) {
   const { t } = useI18n();
   const remembered = useMemo(() => loadRemembered(), []);
   const [preset, setPreset] = useState<PresetId | "custom">(() => (remembered.preset === "custom" && !usableCustom(remembered.custom, src) ? "original" : remembered.preset));
@@ -237,6 +246,7 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onStart }: { src: 
   const pickPreset = (id: PresetId) => { setPreset(id); setCustom(presetChoice(id, src)); };
   const shape = (c: Choice) => `${c.width}×${c.height}`;
   const letterbox = preset !== "custom" && needsBars(preset, src);
+  const advAsked = useRef(false); // the person opened "Advanced" (not a remembered custom preset opening it with the dialog)
 
   const go = () => {
     if (!format) return;
@@ -273,7 +283,10 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onStart }: { src: 
       {gaps.count > 0 && (
         <div className="ex-alert" role="status" data-testid="export-warning">
           <p><strong>{t("export.gap.title", { count: gaps.count, seconds: formatGapSeconds(gaps.seconds) })}</strong></p>
-          <button type="button" className="export-secondary ex-alert-btn" onClick={onShowGap} data-testid="export-show-gap">{t("export.gap.show")}</button>
+          <div className="ex-alert-acts">
+            {gaps.music && onFitMusic && <button type="button" className="export-secondary ex-alert-btn" onClick={onFitMusic} data-testid="export-fit-music">{t("export.gap.fitMusic")}</button>}
+            <button type="button" className="export-secondary ex-alert-btn" onClick={onShowGap} data-testid="export-show-gap">{t("export.gap.show")}</button>
+          </div>
         </div>
       )}
       <div className="ex-hero">
@@ -306,8 +319,8 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onStart }: { src: 
       </fieldset>
       {letterbox && <p className="export-note">{t("export.verticalNote")}</p>}
 
-      <details className="export-adv" open={preset === "custom" || undefined}>
-        <summary>{t("export.advanced")}</summary>
+      <details className="export-adv" open={preset === "custom" || undefined} data-testid="export-adv" onToggle={(e) => { if (e.currentTarget.open && advAsked.current) revealAdvanced(e.currentTarget); advAsked.current = false; }}>
+        <summary onClick={() => { advAsked.current = true; }}>{t("export.advanced")}</summary>
         {/* UX r17 (M2.1-UX-16): chip rows, never native selects (design system "Pickers"). Sizes by their plain names up to the project's own (marked),
             frame rates 24 to 60 with the project's own marked; the exact pixels are in each size chip's tooltip and in the summary above. */}
         <div className="export-fields ex-adv-chips">

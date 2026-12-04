@@ -41,6 +41,7 @@
 .ex-alert { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-2); box-shadow: inset 3px 0 0 var(--warn, var(--accent)); }
 .ex-alert p { flex: 1 1 200px; margin: 0; min-inline-size: 0; }
 .ex-alert-block { box-shadow: inset 3px 0 0 var(--danger); }
+.ex-alert-acts { display: flex; flex-wrap: wrap; gap: var(--space-2); } /* M2.1-UX-34 (c): "Trim to the video" next to "Show first gap" */
 .ex-alert-btn { flex: 0 0 auto; min-block-size: var(--target, 44px); padding-inline: var(--space-4); font-size: var(--text-base); }
 .ex-why { margin: 0 0 var(--space-2); color: var(--danger); font-size: var(--text-sm); font-weight: 600; text-align: center; }
 
@@ -75,7 +76,7 @@
 /* Video or pictures (M2-032): a two-way segmented switch above the settings. */
 .ex-kind { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-block-end: var(--space-3); border-radius: var(--radius-md); background: var(--surface-2, color-mix(in srgb, var(--fg) 6%, transparent)); }
 .ex-kind button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-block-size: 44px; min-inline-size: 0; padding-inline: var(--space-2); border: 0; border-radius: calc(var(--radius-md) - 2px); background: transparent; color: var(--muted); font-weight: 600; }
-.ex-kind button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ex-kind button span { min-inline-size: 0; text-align: center; overflow-wrap: anywhere; } /* M2.1-UX-34 (f): a narrow tab wraps, never cuts its name */
 .ex-kind .ex-kind-on { background: var(--bg); color: var(--fg); box-shadow: var(--elev-1, 0 1px 2px rgb(0 0 0 / 0.15)); }
 .ex-image { display: flex; flex-direction: column; gap: var(--space-2); }
 .ex-image-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: var(--space-2) var(--space-3); }

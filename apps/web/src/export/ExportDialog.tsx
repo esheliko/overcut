@@ -2,7 +2,9 @@
 import { ExportError, type Engine } from "@app/engine-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { announce } from "../a11y/announcer";
-import { EXPORT_EVENT } from "../commands/palette";
+import { COMMAND_EVENT, EXPORT_EVENT } from "../commands/palette";
+import type { Command } from "../commands/registry";
+import { fitToVideoPlan } from "../timeline/fitMusic";
 import { withKey } from "../commands/keymap";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
@@ -14,6 +16,7 @@ import { buildScene } from "../timeline/scene";
 import { jobLabel, warnGaps, type Source } from "./model";
 import { adoptedNotice } from "../canvas";
 import { ACTION_TOAST_MS } from "../projectConfirm";
+import { postNotice } from "../layout/notices";
 import { CANVAS_EVENT } from "../inspector/Inspector";
 import { setNotifyTexts } from "./notify";
 import type { QueueRow } from "./QueuePanel";
@@ -53,7 +56,16 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
   const [, loaded] = useState(0);
   // What the dialog warns about (worked out only while it is open): black gaps in the picture, and clips whose file cannot be read (an encode would fail at the end).
   // UX r17 (M2.1-UX-17): a black tail under 0.25 s (sound a little longer than the picture) is not worth a warning.
-  const gaps = useMemo(() => { if (!open) return []; const scene = buildScene(project); return warnGaps(pictureGaps(scene), scene.endSec); }, [open, project]);
+  // M2.1-UX-34 (c): a warned gap at the very end that is sound running past the pictures is fixed right here by "Trim to the video".
+  const { gaps, music } = useMemo(() => {
+    if (!open) return { gaps: [], music: false };
+    const scene = buildScene(project), gaps = warnGaps(pictureGaps(scene), scene.endSec);
+    return { gaps, music: gaps.some((g) => g.end >= scene.endSec - 1e-6) && fitToVideoPlan(scene, null).ops.length > 0 };
+  }, [open, project]);
+  const fitMusic = useCallback(() => {
+    window.dispatchEvent(new CustomEvent<Command>(COMMAND_EVENT, { detail: { c: "fitToVideo", all: true } })); // the timeline's command: one edit, one undo step, its note
+    announce(t("export.gap.fitted"));
+  }, [t]);
   const needFile = useMemo(() => {
     if (!open || !offline || offline.ids.size === 0) return 0;
     let n = 0;
@@ -137,10 +149,8 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
   const percent = running?.progress ? Math.floor(running.progress.fraction * 100) : 0;
   // Editing stays open while exports run or wait (FD-3, docs/features/export.md "Editing while exporting"): each job exports the project snapshot taken when Export was pressed.
   // "Added to the export queue (2nd)": the dialog tucks away so the note and the progress chip are both in view.
-  const [note, setNote] = useState<string | null>(null);
   // UX r17 (M2.1-UX-15): the first picture sets the canvas; say so once, with a way to change it (the Canvas dialog). Not on later imports, not when
   // the shape did not change, not for an opened project, and once per project per session (an undo and redo of the import does not say it again).
-  const [canvasNote, setCanvasNote] = useState<string | null>(null);
   const before = useRef(project);
   useEffect(() => {
     const said = adoptedNotice(before.current, project);
@@ -149,15 +159,14 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
     canvasSaid.add(project.id);
     const m = t("export.canvasSet", said);
     announce(m);
-    setCanvasNote(m);
+    // One notice at a time (M2.1-UX-30): the app's queue shows it, its 5 s counted from when it shows.
+    postNotice({ key: "canvas", text: m, ms: ACTION_TOAST_MS, testid: "canvas-toast", action: { label: t("export.canvasSet.change"), testid: "canvas-toast-change", run: () => window.dispatchEvent(new Event(CANVAS_EVENT)) } });
   }, [project, t]);
-  useEffect(() => { if (!canvasNote) return; const h = window.setTimeout(() => setCanvasNote(null), ACTION_TOAST_MS); return () => window.clearTimeout(h); }, [canvasNote]);
-  useEffect(() => { if (!note) return; const h = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(h); }, [note]);
   const queued = (place: number) => {
     if (place <= 1) return;
     setOpen(false);
     const msg = t("export.queued", { place });
-    setNote(msg);
+    postNotice({ key: "export-queue", text: msg, ms: 4000, testid: "export-toast" });
     announce(msg);
   };
   const resumeFirst = ex.resumable[0] ?? null;
@@ -217,9 +226,10 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
       {open && src && project && loadedView && (
         <loadedView.Dialog
           src={src}
-          gaps={{ count: gaps.length, seconds: gaps.reduce((a, g) => a + (g.end - g.start), 0) }}
+          gaps={{ count: gaps.length, seconds: gaps.reduce((a, g) => a + (g.end - g.start), 0), music }}
           offline={{ clips: needFile, reconnect: offline?.reconnect ?? (() => undefined) }}
           onShowGap={showGap}
+          onFitMusic={fitMusic}
           state={ex.state}
           locale={locale}
           onStart={(s) => queued(ex.start(project.sequences[0]!.id, s, jobLabel(s, projectName || t("export.queue.unnamed"))))}
@@ -231,13 +241,6 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
           onClose={close}
           onTuck={() => setOpen(false)}
         />
-      )}
-      {note && <div className="toast export-toast" role="status" data-testid="export-toast">{note}</div>}
-      {canvasNote && !note && (
-        <div className="toast export-toast" role="status" data-testid="canvas-toast">
-          {canvasNote}
-          <button className="toast-act" onClick={() => { setCanvasNote(null); window.dispatchEvent(new Event(CANVAS_EVENT)); }} data-testid="canvas-toast-change">{t("export.canvasSet.change")}</button>
-        </div>
       )}
     </>
   );
