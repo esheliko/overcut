@@ -89,7 +89,8 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 ## Lead handoff
 - **Wave 1 merged on `m3`:** #330 audio (T1-09, T2-04, limiter), #332 text (T1-03, T1-04, schema 9, ABI 6). Lead docs #326, #328, #329 (main -> m3 sync: CI split #325), #331 (name check G-02).
 - **Blocked:** S6 spike session_01VHHsoeTSDchuYUjwn7kCcQ waits on the owner approving its environment prompt (Hugging Face + openslr.org hosts) since 2026-12-04 19:26 IST. Captions (T1-02, T1-06, T1-11 CAP) wait on it. It holds a worker slot.
-- **Running (wave 2):** text lane session_01VHHsoccpDBGaQxRGcRN9ZA (`m3-w2-subtitles`: T1-05 + sidecar, owns the schema bump).
-- **Next:** re-audit the wave-1 journeys (D1, D2, P1, P2) with one Sonnet auditor; then spawn the wave-2 audio/a11y lane: B-01 + B-06 (phone Edit sheet volume/fades in reach), B-03 (Mute/Solo focusable and named, Solo shortcut), B-11 (done-sheet note); no schema bump. Wave 3: T1-07 track gain + T1-08 noise reduction (schema), T1-10 onboarding, T1-11 exit checks, captions once S6 lands.
+- **Running (wave 2):** text lane session_01VHHsoccpDBGaQxRGcRN9ZA (`m3-w2-subtitles`: T1-05 + sidecar, owns the schema bump); lead added P0 W1A-1 to it). Audio lane session_01VHHsocyh5fqSopjkq8A6Ye (`m3-w2-audio-reach`: B-01, B-06, B-03; touches only the track header in `timeline/`).
+- **Done:** wave-1 re-audit (`journeys-w1.md`): 1 P0 (W1A-1), 4 P2. Loudness exit met in the UI journey (-14.0 LUFS desktop and iPhone).
+- **Next:** when both wave-2 PRs merge, re-run D2/F1/P2 (export with a title through the UI) with one auditor. Wave 3: T1-07 track gain + T1-08 noise reduction (schema), T1-10 onboarding, T1-11 exit checks, captions once S6 lands.
 - **Owner asks open:** S6 environment prompt; name option (keep / qualify / rename, `name-check.md`).
 - **Process notes:** merge only on verify conclusion `success`. Read worker results from the PR body (`gh api repos/esheliko/overcut/pulls/<n>`), not `list_events` (huge).
