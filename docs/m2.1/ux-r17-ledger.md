@@ -11,13 +11,13 @@ Only the lead edits this file. Each ID is `M2.1-UX-<n>` and never changes. P = s
 | M2.1-UX-5 | Toasts sit on the picture edge (desktop) and over the lanes (phone after reload). "Recovered unsaved changes" shows even when the work was saved | A-8, B-6, U-02 | P2 | L1 | done #316 |
 | M2.1-UX-6 | Tooltips get clipped at the window edge or drop over the ruler and lanes | A-9, U-02 | P2 | L1 | done #316 |
 | M2.1-UX-7 | System Back in the editor leaves the app instead of going to Projects | B-5 | P2 | L1 | done #316 |
-| M2.1-UX-8 | Music longer than the pictures gives a black tail. Offer "Trim to the video" when it happens and in the clip menu (fade out optional) | C-1, B-3, A-4, U-04 | P1 | L3 | in PR #317 |
-| M2.1-UX-9 | Touch trim zone is 24-34 px at cuts. Make it at least 44 px for the selected clip, mostly inside | B-7, C-7, U-05 | P2 | L3 | in PR #317 |
-| M2.1-UX-10 | The volume line in the middle of an audio clip steals the edge trim | C-2 | P2 | L3 | in PR #317 |
-| M2.1-UX-11 | Up/Down (cut) and Shift+Up/Down (marker) do nothing while a clip is selected. Next cut skips the end of the overlay | A-10 | P2 | L3 | in PR #317 |
-| M2.1-UX-12 | Marker list only lives under More: add it to the palette and give it a key. Its time format differs from the transport. Marker labels overlap the ruler numbers | A-11, A-12, r16 leftover | P2 | L3 | in PR #317 |
-| M2.1-UX-13 | A gap is not selectable ("Show first gap" can't select it, Delete does nothing) | A-5, r16 leftover | P2 | L3 | in PR #317 |
-| M2.1-UX-14 | Every sound lane shares one waveform ink. Two history entries are just named "Edit" | A-17, A-16, r16 leftover | P3 | L3 | in PR #317 |
+| M2.1-UX-8 | Music longer than the pictures gives a black tail. Offer "Trim to the video" when it happens and in the clip menu (fade out optional) | C-1, B-3, A-4, U-04 | P1 | L3 | done #317 |
+| M2.1-UX-9 | Touch trim zone is 24-34 px at cuts. Make it at least 44 px for the selected clip, mostly inside | B-7, C-7, U-05 | P2 | L3 | done #317 |
+| M2.1-UX-10 | The volume line in the middle of an audio clip steals the edge trim | C-2 | P2 | L3 | done #317 |
+| M2.1-UX-11 | Up/Down (cut) and Shift+Up/Down (marker) do nothing while a clip is selected. Next cut skips the end of the overlay | A-10 | P2 | L3 | done #317 |
+| M2.1-UX-12 | Marker list only lives under More: add it to the palette and give it a key. Its time format differs from the transport. Marker labels overlap the ruler numbers | A-11, A-12, r16 leftover | P2 | L3 | done #317 |
+| M2.1-UX-13 | A gap is not selectable (selection, Delete and Show first gap done in #317; the Details label for a gap was handed to L2) ("Show first gap" can't select it, Delete does nothing) | A-5, r16 leftover | P2 | L3 | done #317 |
+| M2.1-UX-14 | Every sound lane shares one waveform ink (done in #317; the handle-drag history labels were handed to L2). Two history entries are just named "Edit" | A-17, A-16, r16 leftover | P3 | L3 | done #317 |
 | M2.1-UX-15 | The first clip silently sets the canvas (portrait first gives a 9:16 project). Say so once, with an action to change it | A-1, C-9, U-01 | P1 | L4 | done #315 |
 | M2.1-UX-16 | Export has no 60 fps and no 1080p/1440p/4K labels, and Advanced uses native selects | A-7, A-6, U-03 | P2 | L4 | done #315 |
 | M2.1-UX-17 | Export warns about a 0.1 s trailing gap. The default option reads "sound may not play". The ETA starts at 4 min. Tab escapes the dialog | C-3, C-13, A-15, A-19 | P2 | L4 | done #315 |
