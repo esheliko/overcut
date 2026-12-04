@@ -20,9 +20,9 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 |---|---|---|---|---|
 | T1-01 | S6 spike: on-device speech-to-text (model, runtime on web + native, speed, size, WER); ADR 0008 results | IMPLEMENTATION_PLAN S6, ADR 0008 | speech | open |
 | T1-02 | Auto captions + minimal model manager (download on click, checksum, delete, size shown) | AI-01, TX-05, kickoff 5a | speech | open |
-| T1-03 | Text layers: fonts (OFL bundled), size, colour, stroke, shadow, background, alignment, spacing | TX-01 | text | open |
-| T1-04 | Complex scripts shaped in the engine (Arabic, Hebrew, Indic, CJK) | TX-10 | text | open |
-| T1-05 | Subtitle track: import/edit/export SRT and VTT, burn-in | TX-04 | text | open |
+| T1-03 | Text layers: fonts (OFL bundled), size, colour, stroke, shadow, background, alignment, spacing | TX-01 | text | done #332 |
+| T1-04 | Complex scripts shaped in the engine (Arabic, Hebrew, Indic, CJK) | TX-10 | text | done #332 (rustybuzz + bidi + UAX 14; Indic shaped by rustybuzz but no bundled Indic font yet: W1-04) |
+| T1-05 | Subtitle track: import/edit/export SRT and VTT, burn-in | TX-04 | text | wave 2, session_01VHHsoccpDBGaQxRGcRN9ZA |
 | T1-06 | Caption styles and karaoke word highlight, auto line breaks | TX-06 | text | open |
 | T1-07 | Mixer: track gain, solo/mute, master limiter | AU-02 | audio | master limiter done #330; track gain open (wave 2) |
 | T1-08 | Noise reduction (classic DSP) | AU-05 | audio | open |
@@ -34,7 +34,7 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | T2-03 | EQ, compressor, gate presets | AU-06 | audio | open |
 | T2-04 | Audio meters and loudness readout | PV-05 | audio | done #330 |
 | T2-05 | Microphone voice-over recording | PM-10 (mic only) | audio | open |
-| T2-06 | Subtitle sidecar export, chapters | EX-07 | text | open |
+| T2-06 | Subtitle sidecar export, chapters | EX-07 | text | sidecar: wave 2 (with T1-05); chapters open |
 | T2-07 | Audio-only projects and export (WAV/AAC/Opus/FLAC/MP3) | AU-12 | audio | open |
 | T3-01 | Text templates and saved styles | TX-03 | text | open (moves to M4 if time runs out) |
 | T3-02 | Shapes, lines, arrows, SVG import | TX-07 | text | open (moves to M4 if time runs out) |
@@ -70,6 +70,9 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | B-11 | Export-done sheet: the "may play without sound" note is cut off behind the footer at 360x640 (needs a real iPhone check) | #330 report | ui (wave 2) | open |
 | W1-01 | Meter and limiter run as TypeScript copies of the Rust DSP (tests pin them to the Rust values), no wasm/Tauri binding; move to the engine if exact engine execution matters | #330 report | audio | proposed (P3) |
 | W1-02 | Wave-1 audio worker cost ~$11 against the ~$2.50 budget: wave-2 briefs are sized smaller (one item each where possible) | lead | lead | open (process note) |
+| W1-03 | GIF/PNG/image-sequence exports omit titles (only the video exporters draw text) | #332 report | text | open (P2) |
+| W1-04 | No bundled Indic font (Devanagari etc. fall back to a system font or tofu) | #332 | text | open (P2) |
+| W1-05 | Title bitmaps are re-uploaded to the GPU every frame: 3 titles take a 1080p composite from 35 to 69 ms on software GL (container); upload once per change | #332 measured cost | text/render | open (P2, perf budget) |
 
 ## Waves (plan; the lead updates it)
 - **Lane 0** (2026-12-04): baseline journey audit, 2 Sonnet auditors (desktop + first-time user; phone + tablet). Runs alongside the S6 spike (lead decision 2026-12-04: the spike is engine research and does not depend on the audit).
@@ -79,7 +82,9 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 - **Wave 4:** Tier 3 as budget allows, final audit, `m3` -> `main`.
 
 ## Lead handoff
-- Kickoff answered 2026-12-04. Branch `m3` created from `main` at `9a2291b`. Baseline audit done ([journeys.md](journeys.md): 0 P0, 2 P1).
-- Running (wave 1): S6 spike session_01VHHsoeTSDchuYUjwn7kCcQ (`m3-s6-stt`), text lane session_01VHHsofSTwyvamMbXCSDfec (`m3-w1-text`, owns the schema bump; may touch ~6 lines in `engine-client/src/export/web-env.ts` and `native.ts`, lead OK), audio lane session_01VHHsofK7gKWuNFhphEQuiN (`m3-w1-audio`).
-- Blocker: `verify` hits its 30-minute timeout on PRs (#314, process session asked of the owner 2026-12-04 19:23 IST). #326 was merged on a cancelled verify (docs only; lead error, re-verify dispatched on `m3`).
-- Next: when wave 1 merges, check `m3`, re-run the touched journeys, plan wave 2 (captions build on the S6 result, mixer + B-01/B-03/B-06, onboarding).
+- **Wave 1 merged on `m3`:** #330 audio (T1-09, T2-04, limiter), #332 text (T1-03, T1-04, schema 9, ABI 6). Lead docs #326, #328, #329 (main -> m3 sync: CI split #325), #331 (name check G-02).
+- **Blocked:** S6 spike session_01VHHsoeTSDchuYUjwn7kCcQ waits on the owner approving its environment prompt (Hugging Face + openslr.org hosts) since 2026-12-04 19:26 IST. Captions (T1-02, T1-06, T1-11 CAP) wait on it. It holds a worker slot.
+- **Running (wave 2):** text lane session_01VHHsoccpDBGaQxRGcRN9ZA (`m3-w2-subtitles`: T1-05 + sidecar, owns the schema bump).
+- **Next:** re-audit the wave-1 journeys (D1, D2, P1, P2) with one Sonnet auditor; then spawn the wave-2 audio/a11y lane: B-01 + B-06 (phone Edit sheet volume/fades in reach), B-03 (Mute/Solo focusable and named, Solo shortcut), B-11 (done-sheet note); no schema bump. Wave 3: T1-07 track gain + T1-08 noise reduction (schema), T1-10 onboarding, T1-11 exit checks, captions once S6 lands.
+- **Owner asks open:** S6 environment prompt; name option (keep / qualify / rename, `name-check.md`).
+- **Process notes:** merge only on verify conclusion `success`. Read worker results from the PR body (`gh api repos/esheliko/overcut/pulls/<n>`), not `list_events` (huge).
