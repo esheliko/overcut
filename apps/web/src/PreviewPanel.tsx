@@ -24,6 +24,7 @@ import { useHoldRepeat } from "./preview/holdRepeat";
 import { trimPreview } from "./timeline/trimPreview";
 import { useProjectStore, useStore } from "./store/projectStore";
 import type { Clip } from "@app/engine-client";
+import { setProxyStatus } from "./media/proxy-state";
 import { ProxyHint } from "./preview/proxy/ProxyHint";
 import { QualityControls } from "./preview/QualityControls";
 
@@ -243,6 +244,8 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
       bench: (width: number, height: number, frames: number) => host.rpc({ name: "bench", width, height, frames }),
       strip: () => host.rpc({ name: "strip" }),
       rpc: (r: Parameters<typeof host.rpc>[0]) => host.rpc(r),
+      /** Tests: show a lighter-copy status (progress, a copy in use) without making a real one (r17-shell.spec.ts). */
+      proxyStatus: (st: Parameters<typeof setProxyStatus>[0]) => setProxyStatus(st),
     };
     return () => { setPosterSource(null); release(); if (hostRef.current === host) { hostRef.current = null; playerRef.current = null; } };
   }, [emit]);

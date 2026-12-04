@@ -26,6 +26,8 @@ Source of truth: `apps/web/src/theme/tokens.css` (colours, type, radius, elevati
 - **Media cards**: grid (16:9 poster, name under) or list, chosen with one toggle and remembered; "On the timeline" is a pill with a use count.
 - **Export**: tiles that give the same file for the project are merged and named on one tile; the dialog shows the output's frame, with the size and length prominent.
 
+- **Nothing jumps beats a compact row** (UX r17): a status that comes and goes (lighter-copy progress, "Full quality", scrub prep) gets a reserved slot or shrinks in place; it never adds or removes a row that moves the timeline or the transport. Notices sit on the timeline's toolbar and ruler rows; tooltips are fixed to the window, above their button and inside its edges.
+
 ## Edge cases
 - Disabled controls are 0.5 opacity (icon buttons are pinned at 3:1 by the contrast test).
 - Canvas text uses `Inter`; `redrawWhenFontsLoad()` repaints the canvases once the faces are in.
