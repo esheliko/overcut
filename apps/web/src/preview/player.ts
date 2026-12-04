@@ -5,7 +5,7 @@
  * the layers to the compositor. A frame that cannot be ready in time is skipped, never waited for.
  * Everything platform-specific (clock, audio output, renderer, media) is injected, so the logic runs under fake clocks in unit tests.
  */
-import { ClipStretchCache, layerOf, ReverseReader, reverseChunk, type ReverseStats, type AudioSegment, type DecodedFrame, type FrameDescription, type FrameStream, type LayerSource, type MediaHandle, type Stretcher } from "@app/engine-client";
+import { ClipStretchCache, needsClipProcessing, layerOf, ReverseReader, reverseChunk, type ReverseStats, type AudioSegment, type DecodedFrame, type FrameDescription, type FrameStream, type LayerSource, type MediaHandle, type Stretcher, type Denoiser, type DuckSpan } from "@app/engine-client";
 import { limit, mixSegment, mixStretched, sampleAtTicks, sourceSamplesFor, trackPeakSlot, type TrackPeaks } from "./audioMix";
 import type { RenderLayer, Renderer } from "./renderer";
 import { FrameCache, type Thumb } from "./scrubCache";
@@ -44,6 +44,8 @@ export interface PlayerDeps {
   evaluate(ticks: number, audioSamples: number): Promise<FrameDescription>;
   /** Pitch-keeping stretch for clips whose speed is not 1 (the wasm `stretch_audio`); without it they are resampled (pitch shifts). */
   stretch?: Stretcher;
+  /** Noise reduction for clips that have some (the wasm `denoise_audio`, in this worker); without it they play as recorded. */
+  denoise?: Denoiser;
   media(id: string): MediaHandle | undefined;
   /** A title (M3 T1-03, `layer.text`) as a compositor layer, drawn in its place in the stack; undefined = nothing to draw yet. Synchronous (bitmaps are cached). */
   text?(layer: FrameDescription["layers"][number]): RenderLayer | undefined;
@@ -954,7 +956,7 @@ export class Player {
     const left = new Float32Array(n);
     const right = new Float32Array(n);
     const peaks: TrackPeaks = {};
-    await Promise.all(desc.audio.map((seg) => this.mixOne(left, right, seg, skip, trackPeakSlot(peaks, seg.track, n))));
+    await Promise.all(desc.audio.map((seg) => this.mixOne(left, right, seg, skip, trackPeakSlot(peaks, seg.track, n), desc.duck)));
     limit(left);
     limit(right);
     return { left, right, peaks };
@@ -1051,10 +1053,10 @@ export class Player {
 
   private stretched?: ClipStretchCache;
 
-  /** Whole clips stretched once and kept (a few at a time); built on first use, rate = the audio output's. */
+  /** Whole clips stretched and/or cleaned once and kept (a few at a time); built on first use, rate = the audio output's. */
   private stretchCache(rate: number): ClipStretchCache | undefined {
-    const stretch = this.d.stretch;
-    if (!stretch) return undefined;
+    const { stretch, denoise } = this.d;
+    if (!stretch && !denoise) return undefined;
     return (this.stretched ??= new ClipStretchCache(rate, stretch, async (id, start, count) => {
       const m = this.d.media(id);
       const ch = m?.info.audio?.channels ?? 0;
@@ -1067,20 +1069,20 @@ export class Player {
         planar[1]![i] = pcm[i * ch + (ch > 1 ? 1 : 0)]!;
       }
       return planar;
-    }));
+    }, 3, denoise));
   }
 
-  private async mixOne(left: Float32Array, right: Float32Array, seg: AudioSegment, skip: number, peaks?: Float32Array): Promise<void> {
+  private async mixOne(left: Float32Array, right: Float32Array, seg: AudioSegment, skip: number, peaks?: Float32Array, spans?: DuckSpan[]): Promise<void> {
     const media = this.d.media(seg.media);
     const ch = media?.info.audio?.channels;
     if (!media || !ch) return;
-    if (seg.speed.num !== seg.speed.den) {
+    if (needsClipProcessing(seg)) {
       const clip = await this.stretchCache(media.audioRate)?.get(seg);
-      if (clip) return mixStretched(left, right, seg, clip, skip, peaks);
+      if (clip) return mixStretched(left, right, seg, clip, skip, peaks, spans);
     }
     const start = sampleAtTicks(seg.source_start, media.audioRate);
     const src = await media.audio(start, sourceSamplesFor(seg));
-    mixSegment(left, right, seg, src, ch, skip, peaks);
+    mixSegment(left, right, seg, src, ch, skip, peaks, spans);
   }
 
   private fail(e: unknown): void {

@@ -27,3 +27,10 @@
 .library[data-detent] .mx > .mx-strip:first-child .mx-head { padding-inline-end: 44px; }
 /* ...and the strips start under the sheet's 44 px drag handle (the peek hides the panel header, so nothing else pushes them down). */
 .library[data-detent] .mx { padding-block-start: 30px; }
+/* M3 T2-02 ducking: "Duck under voice" (a 44 px switch) and, while on, the depth. Wraps under the fader; never wider than the strip. */
+.mx-duck { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-block-size: 44px; }
+.mx-duck-sw { min-block-size: 44px; padding-inline: 12px; border: 0; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--muted); font: inherit; }
+.mx-duck-sw[aria-pressed="true"] { color: var(--fg); box-shadow: inset 0 0 0 2px var(--accent); }
+.mx-duck-db { min-block-size: 44px; min-inline-size: 44px; border: 0; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--fg); font: inherit; font-variant-numeric: tabular-nums; padding-inline: 8px; }
+.mx-duck-sw:focus-visible, .mx-duck-db:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.mx-duck-sw:disabled, .mx-duck-db:disabled { opacity: 0.4; }

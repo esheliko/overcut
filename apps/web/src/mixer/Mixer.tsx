@@ -5,13 +5,14 @@ import { useProjectStore, useStore } from "../store/projectStore";
 import { newGestureKey } from "../inspector/transformModel";
 import { touchSlide } from "../inspector/touchSlide";
 import { masterTap, onMasterTap } from "../audio/meterTap";
-import { clampDb, formatDb, gainOp, GAIN_STEP, MAX_TRACK_GAIN_DB, meterFraction, MIN_TRACK_GAIN_DB, mixerStrips, parseDb, type Strip } from "./mixerModel";
+import { clampDb, DEFAULT_DUCK_DB, DUCK_DEPTHS, duckOp, formatDb, gainOp, GAIN_STEP, MAX_TRACK_GAIN_DB, meterFraction, MIN_TRACK_GAIN_DB, mixerStrips, parseDb, type Strip } from "./mixerModel";
 export { MIXER_EVENT, openMixer } from "./mixerModel";
 import "../audio/meters.css";
 import "./mixer.css";
 
 /**
- * The mixer (M3 AU-02, `docs/features/mixer.md`): a strip per audio track (name, Mute, Solo, a dB field, the fader and a post-fader peak meter) and
+ * The mixer (M3 AU-02, `docs/features/mixer.md`): a strip per audio track (name, Mute, Solo, a dB field, the fader and a post-fader peak meter, and
+ * "Duck under voice" with its depth: M3 T2-02) and
  * the master strip (the stereo meter after the -1 dBTP limiter, and how much the limiter is turning the mix down). One fader drag or one typing
  * session is one undo step; double-click puts a fader back to 0 dB. The meters are painted straight from an animation-frame loop that runs only
  * while there is sound.
@@ -51,6 +52,12 @@ function TrackStrip({ strip, readOnly }: { strip: Strip; readOnly: boolean }): R
     announce(t(`timeline.say.track.${part === "muted" ? "mute" : "solo"}.${on ? "on" : "off"}`, { name }), "polite");
   };
   const reset = () => { key.current = undefined; set(0); };
+  const duckDb = strip.duck?.amount_db ?? null;
+  const setDuck = (db: number | null) => {
+    void store.apply(duckOp(strip.id, db, strip.duck), undefined, t(db === null ? "mixer.duck.offUndo" : "mixer.duck.undo", { name }));
+    announce(t(db === null ? "mixer.duck.saidOff" : "mixer.duck.saidOn", { name, db: formatDb(db ?? 0) }), "polite");
+  };
+  const depths: number[] = duckDb === null || (DUCK_DEPTHS as readonly number[]).includes(duckDb) ? [...DUCK_DEPTHS] : [...DUCK_DEPTHS, duckDb].sort((a, b) => b - a);
   const p = (clampDb(strip.gainDb) - MIN_TRACK_GAIN_DB) / (MAX_TRACK_GAIN_DB - MIN_TRACK_GAIN_DB);
   return (
     <div className="mx-strip" role="group" aria-label={t("mixer.strip", { name })} data-testid={`mixer-strip-${name}`} data-track={strip.id} data-gain={strip.gainDb} data-live={strip.live || undefined}>
@@ -105,6 +112,16 @@ function TrackStrip({ strip, readOnly }: { strip: Strip; readOnly: boolean }): R
           onChange={(e) => set(Number(e.currentTarget.value), dragging.current)}
         />
         <span className="mx-meter" aria-hidden="true" data-meter={strip.id}><span className="au-fill" /><span className="au-hold" /></span>
+      </div>
+      <div className="mx-duck" data-on={duckDb !== null || undefined}>
+        <button type="button" className="mx-duck-sw" aria-pressed={duckDb !== null} title={t("mixer.duck.title")} disabled={off} data-testid={`mixer-duck-${name}`} onClick={() => setDuck(duckDb === null ? DEFAULT_DUCK_DB : null)}>
+          {t("mixer.duck")}
+        </button>
+        {duckDb !== null && (
+          <select className="mx-duck-db" aria-label={t("mixer.duck.depth", { name })} disabled={off} data-testid={`mixer-duck-db-${name}`} value={duckDb} onChange={(e) => setDuck(Number(e.currentTarget.value))}>
+            {depths.map((d) => <option key={d} value={d}>{formatDb(d)}</option>)}
+          </select>
+        )}
       </div>
       <span className="insp-note mx-note" role="status" aria-live="polite">{note}</span>
     </div>

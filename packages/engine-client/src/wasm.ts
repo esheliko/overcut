@@ -6,7 +6,7 @@ import { opfsJobStore } from "./export/job-store";
 import { opfsStorage } from "./export/storage";
 import { createWebMedia, type WasmMediaClass } from "./decode/media";
 import type { GpuRenderer as GpuRendererClass } from "@app/wasm-pkg-gpu";
-import type { Stretcher } from "./audio-stretch";
+import type { Denoiser, Stretcher } from "./audio-stretch";
 import type { TextModule } from "./text";
 import { wrapRenderer, type GpuRenderer } from "./render";
 import { wasmProxyPlanner, type ProxyPlanner } from "./proxy";
@@ -131,6 +131,22 @@ const stretcherOf = (wasm: { stretch_audio(p: Float32Array, c: number, r: number
   return planar.map((_, i) => out.slice(i * n, (i + 1) * n));
 };
 
+/** Wraps the wasm `denoise_audio` (planar in, planar out, same length). */
+const denoiserOf = (wasm: { denoise_audio(p: Float32Array, c: number, r: number, s: number): Float32Array }): Denoiser => (planar, rate, strength) => {
+  const len = planar[0]?.length ?? 0;
+  const flat = new Float32Array(len * planar.length);
+  planar.forEach((c, i) => flat.set(c, i * len));
+  const out = wasm.denoise_audio(flat, planar.length, rate, strength);
+  return planar.map((_, i) => out.slice(i * len, (i + 1) * len));
+};
+
+/** Noise reduction (Rust spectral gating in the wasm module; like the stretcher, the desktop webview runs the same module: PCM never crosses IPC). */
+export async function openWasmDenoiser(): Promise<Denoiser> {
+  const wasm = await import("@app/wasm-pkg-gpu");
+  await wasm.default();
+  return denoiserOf(wasm);
+}
+
 /** The pitch-keeping stretcher (Rust WSOLA in the wasm module; the desktop webview runs the same module, so PCM never crosses IPC). */
 export async function openWasmStretcher(): Promise<Stretcher> {
   const wasm = await import("@app/wasm-pkg-gpu");
@@ -148,6 +164,7 @@ export async function openWasmTextModule(): Promise<TextModule> {
 export interface Evaluator {
   evaluate(sequence: string, ticks: number, samples: number): FrameDescription;
   stretch: Stretcher;
+  denoise: Denoiser;
   media: MediaApi;
   free(): void;
 }
@@ -159,6 +176,7 @@ export async function openWasmEvaluator(projectJson: string): Promise<Evaluator>
   return {
     evaluate: (sequence, ticks, samples) => JSON.parse(editor.evaluate(sequence, BigInt(ticks), samples)) as FrameDescription,
     stretch: stretcherOf(wasm),
+    denoise: denoiserOf(wasm),
     media: createWebMedia(wasm.MediaFile as unknown as WasmMediaClass),
     free: () => editor.free(),
   };

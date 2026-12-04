@@ -220,6 +220,7 @@ mod tests {
                 colour: None,
                 subtitle_style: None,
                 gain_db: 0.0,
+                duck: None,
                 clips: (0..per_track as i64)
                     .map(|i| Clip {
                         id: ClipId::new(&mut ids),

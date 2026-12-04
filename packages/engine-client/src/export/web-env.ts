@@ -2,7 +2,7 @@ import type { MediaRef, Project } from "../model.generated";
 import type { FrameDescription, MediaApi } from "../types";
 import { openBlobMedia } from "./blob-media";
 import { AudioMixer } from "./audio-mix";
-import type { Stretcher } from "../audio-stretch";
+import type { Denoiser, Stretcher } from "../audio-stretch";
 import { layerOf, renderExportFrame, type GpuLayer, type GpuRenderer } from "../render";
 import { createTextLayers } from "../text";
 import { openMedia, type DrawableFrame, type MediaAudio, type MediaVideo, type OpenedMedia } from "./media";
@@ -33,6 +33,8 @@ export interface WebEnvInput {
   evaluate(sequence: string, ticks: number, audioSamples: number): FrameDescription;
   /** Pitch-keeping audio stretch for clips whose speed is not 1 (the wasm module in the worker). */
   stretch?: Stretcher;
+  /** Noise reduction for clips that have some (the wasm module in the worker). */
+  denoise?: Denoiser;
   /** The production decoder, used for media whose file is in `settings.sources`. */
   media?: MediaApi;
   /** Creates the GPU compositor (the same Rust one the preview uses) on the export's own canvas. */
@@ -182,7 +184,7 @@ export async function createWebEnv(input: WebEnvInput): Promise<WebEnv> {
   }
   stage("encoding");
 
-  const mixer = new AudioMixer(plan.sampleRate, audioOf, input.stretch);
+  const mixer = new AudioMixer(plan.sampleRate, audioOf, input.stretch, input.denoise);
   let mime = "";
   const texts = createTextLayers(project);
   const env: ExportEnv<VideoFrame> = {

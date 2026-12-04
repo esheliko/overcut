@@ -23,5 +23,20 @@
   "mixer.soloUndo": "Solo {name}",
   "mixer.limiter": "Limiter −1 dBTP",
   "mixer.limiter.title": "Every mix goes through a limiter that keeps peaks under −1 dBTP. The number is how much it is turning the sound down right now.",
-  "mixer.gr.none": "idle"
+  "mixer.gr.none": "idle",
+  "audio.denoise": "Reduce noise",
+  "audio.denoise.strength": "Strength",
+  "audio.denoise.hint": "Turns down steady background noise (hiss, hum, fans, wind) and keeps the voice. Off by default.",
+  "audio.denoise.undoLabel": "Noise reduction strength",
+  "audio.denoise.onUndo": "Reduce noise",
+  "audio.denoise.offUndo": "Stop reducing noise",
+  "audio.denoise.saidOn": "Noise reduction on",
+  "audio.denoise.saidOff": "Noise reduction off",
+  "mixer.duck": "Duck under voice",
+  "mixer.duck.title": "Mark this track as music: it turns down by the depth while any other audio track plays (the voice), and comes back up after.",
+  "mixer.duck.depth": "How far {name} ducks",
+  "mixer.duck.undo": "Duck {name}",
+  "mixer.duck.offUndo": "Stop ducking {name}",
+  "mixer.duck.saidOn": "{name} ducks {db} under the voice",
+  "mixer.duck.saidOff": "{name} no longer ducks"
 }

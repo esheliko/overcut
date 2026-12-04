@@ -52,7 +52,7 @@ export function audioHit(scene: Scene, v: View, selected: Uint8Array, x: number,
 export interface AudioDrag { part: AudioPart; clip: number; sx: number; sy: number; from: AudioValues; to: AudioValues; /** The pointer has travelled past the slop: before that a press on the line is only a press (a finger wobbles). */ moved: boolean }
 
 export const startAudioDrag = (scene: Scene, hit: { clip: number; part: AudioPart }, x: number, y: number): AudioDrag => {
-  const from: AudioValues = { volume: scene.volume[hit.clip]!, fadeIn: scene.tFadeIn[hit.clip]!, fadeOut: scene.tFadeOut[hit.clip]! };
+  const from: AudioValues = { volume: scene.volume[hit.clip]!, fadeIn: scene.tFadeIn[hit.clip]!, fadeOut: scene.tFadeOut[hit.clip]!, denoise: scene.denoise[hit.clip]! };
   return { part: hit.part, clip: hit.clip, sx: x, sy: y, from, to: from, moved: false };
 };
 

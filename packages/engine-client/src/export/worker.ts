@@ -1,6 +1,6 @@
 import type { FrameDescription, MediaApi } from "../types";
 import type { GpuRenderer } from "../render";
-import type { Stretcher } from "../audio-stretch";
+import type { Denoiser, Stretcher } from "../audio-stretch";
 import { runExport } from "./pipeline";
 import { opfsStorage, type ExportStorage } from "./storage";
 import { EXPORT_PICTURE_WIDTH, ExportError, type ExportFailureDetail, type FromWorker, type ToWorker } from "./types";
@@ -21,7 +21,7 @@ const detailOf = (e: unknown): Pick<ExportFailureDetail, "name" | "message" | "s
   e instanceof Error ? { name: e.name, message: e.message, stack: e.stack?.slice(0, 1500) } : { message: String(e).slice(0, 300) };
 
 /** Loads the engine inside the worker and opens the snapshotted project (the wasm backend's `openWasmEvaluator`; tests pass a fake). */
-export type OpenEvaluator = (projectJson: string) => Promise<{ evaluate(sequence: string, ticks: number, samples: number): FrameDescription; stretch?: Stretcher; media: MediaApi; free(): void }>;
+export type OpenEvaluator = (projectJson: string) => Promise<{ evaluate(sequence: string, ticks: number, samples: number): FrameDescription; stretch?: Stretcher; denoise?: Denoiser; media: MediaApi; free(): void }>;
 
 /** Creates the GPU compositor on the export's own `OffscreenCanvas` (the wasm backend's `openWasmRenderer`). */
 export type OpenRenderer = (canvas: OffscreenCanvas) => Promise<GpuRenderer>;
@@ -92,7 +92,7 @@ export function serveExportWorker(scope: WorkerScope, openEvaluator: OpenEvaluat
       // Pictures (GIF, WebP, APNG, stills, sequences: M2-032) take their own env; they are short and not stored, so no job store.
       web = image
         ? await createImageEnv({ jobId, project: msg.project, settings: { ...msg.settings, image }, storage, evaluate: engine.evaluate, media: engine.media, openRenderer, codec: openImageCodec ? await openImageCodec() : noImageCodec(), onStage: stage })
-        : await createWebEnv({ jobId, project: msg.project, settings: msg.settings, signal: ctl.signal, storage, evaluate: engine.evaluate, stretch: engine.stretch, media: engine.media, openRenderer, onStage: stage, jobs: jobStore, resume: msg.resume, label: msg.label });
+        : await createWebEnv({ jobId, project: msg.project, settings: msg.settings, signal: ctl.signal, storage, evaluate: engine.evaluate, stretch: engine.stretch, denoise: engine.denoise, media: engine.media, openRenderer, onStage: stage, jobs: jobStore, resume: msg.resume, label: msg.label });
       stage("encoding");
       const env = web.env as { pace?: () => Promise<void>; pauseRequested?: () => boolean };
       if (web.journal) env.pauseRequested = () => pausing.has(jobId);

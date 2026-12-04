@@ -131,7 +131,9 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     // M3 B-01 / B-03: the phone strip's Volume, the track header's Mute / Solo buttons.
     "strip.volume", "track.switch.",
     // M3 AU-02: the mixer.
-    "mixer.", "cmd.view.mixer"];
+    "mixer.", "cmd.view.mixer",
+    // M3 T1-08: Reduce noise in the clip's Audio tab.
+    "audio.denoise"];
   // Copy deliberately reworded after the split (M2.1 R-03): compared with its pre-split text, so any other change still fails.
   const REWORDED_AFTER_SPLIT: Record<string, string> = { "export.preset.x": "X", "export.awake": "Editing is paused until it finishes. Keep this screen open.",
     // T3-04: local-only crash reports (copy and save) replaced the diagnostics-report wording.

@@ -8,7 +8,7 @@ export { createExportApi, exportNotYet, type ExportHost, type WorkerLike } from 
 import type { WorkerLike } from "./export/job";
 import type { GpuRenderer } from "./render";
 import type { Evaluator } from "./wasm";
-import type { Stretcher } from "./audio-stretch";
+import type { Denoiser, Stretcher } from "./audio-stretch";
 import type { ProxyPlanner } from "./proxy";
 export { probeExportFormats, type ExportFormatId, type ExportFormatOption, type ExportFormats } from "./export/options";
 export { probeImageFormats, estimateImageBytes, imageWarnings, IMAGE_LIMITS, type ImageFormatId, type ImageFormatOption } from "./export/image-formats";
@@ -56,13 +56,17 @@ export async function openEvaluator(projectJson: string): Promise<Evaluator> {
 export async function openStretcher(): Promise<Stretcher> {
   return (await import("./wasm")).openWasmStretcher();
 }
-export { ClipStretchCache, MAX_STRETCH_SECONDS, type ReadPlanar, type Stretcher } from "./audio-stretch";
+/** Noise reduction for clips (`docs/features/clip-audio.md`). Browser and desktop webview (same wasm module). */
+export async function openDenoiser(): Promise<Denoiser> {
+  return (await import("./wasm")).openWasmDenoiser();
+}
+export { ClipStretchCache, MAX_STRETCH_SECONDS, needsClipProcessing, type Denoiser, type ReadPlanar, type Stretcher } from "./audio-stretch";
 /** The proxy job logic (ADR 0016) for a Worker or the desktop webview (same wasm module). */
 export async function openProxyPlanner(): Promise<ProxyPlanner> {
   return (await import("./wasm")).openWasmProxyPlanner();
 }
 export { canEncodeProxy, createProxyHandle, createProxySegmentWriter, tauriProxyPlanner, type ProxySegmentWriter, wasmProxyPlanner, type ProxyEvent, type ProxyHandle, type ProxyInput, type ProxyJob, type ProxyJobState, type ProxyMode, type ProxyPlan, type ProxyPlanner, type ProxyReason, type ProxyResumed, type ProxySegments, type ProxyShape, type ProxyTier } from "./proxy";
-export { segmentGain, trackGainLinear, MIN_TRACK_GAIN_DB, MAX_TRACK_GAIN_DB, type GainSegment } from "./audio-gain";
+export { duckDepth, segmentGain, trackGainLinear, MIN_TRACK_GAIN_DB, MAX_TRACK_GAIN_DB, type GainSegment } from "./audio-gain";
 export * from "./model.generated";
 export { codecName } from "./decode/errors";
 export { FINGERPRINT_WINDOW, fingerprintFile, fingerprintSize, relinkMedia, type Candidate, type RelinkResult, type Sliceable } from "./media";

@@ -54,6 +54,54 @@ fn is_false(b: &bool) -> bool {
     !*b
 }
 
+/// A stretch of voice that music tracks duck under (M3 T2-02, `docs/features/mixer.md`): samples `[start, end)` relative to the window start
+/// (either may lie outside the window: a voice just before or after it still ramps the music inside it). Sorted, never overlapping.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct DuckSpan {
+    pub start: i64,
+    pub end: i64,
+}
+
+/// How far down (`0..=1` of the track's duck depth) music is at window sample `o`: 1 inside a voice span, a straight ramp from 0 over the
+/// `attack` samples before it and back to 0 over the `release` samples after it, the largest over all spans. The TypeScript twin is
+/// `duckDepth` in `packages/engine-client/src/audio-gain.ts`.
+pub fn duck_depth(spans: &[DuckSpan], attack: u32, release: u32, o: i64) -> f32 {
+    let mut d = 0.0f32;
+    for s in spans {
+        let v = if o < s.start {
+            let before = s.start - o;
+            if before >= i64::from(attack) {
+                0.0
+            } else {
+                1.0 - before as f32 / attack as f32
+            }
+        } else if o < s.end {
+            return 1.0;
+        } else {
+            let after = o - s.end + 1;
+            if after >= i64::from(release) {
+                0.0
+            } else {
+                1.0 - after as f32 / release as f32
+            }
+        };
+        if v > d {
+            d = v;
+        }
+    }
+    d
+}
+
+fn is_zero_f32(v: &f32) -> bool {
+    *v == 0.0
+}
+fn is_one_f32(v: &f32) -> bool {
+    *v == 1.0
+}
+fn is_zero_u32(v: &u32) -> bool {
+    *v == 0
+}
+
 /// A run of one clip inside the audio window.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct AudioSegment {
@@ -82,6 +130,19 @@ pub struct AudioSegment {
     pub clip_source_len: Time,
     /// Samples from the clip's first sample to this segment's first sample (0 when the segment starts with the clip).
     pub clip_offset: u32,
+    /// The clip's noise reduction (`0..=1`, M3 T1-08, `docs/features/clip-audio.md`): the mixers play the clip's whole source window
+    /// cleaned by `app_audio::denoise` (like a stretched clip). Not written when 0.
+    #[serde(skip_serializing_if = "is_zero_f32")]
+    pub denoise: f32,
+    /// A music track's duck (M3 T2-02): the linear gain at full depth (`10^(amount_db/20)`); 1 = the track does not duck (not written).
+    /// The depth at each sample comes from the description's `duck` spans: see [`AudioSegment::gain_ducked`].
+    #[serde(skip_serializing_if = "is_one_f32")]
+    pub duck: f32,
+    /// The duck's attack and release in samples at the sequence rate. Not written when 0.
+    #[serde(skip_serializing_if = "is_zero_u32")]
+    pub duck_attack: u32,
+    #[serde(skip_serializing_if = "is_zero_u32")]
+    pub duck_release: u32,
 }
 
 impl AudioSegment {
@@ -99,6 +160,28 @@ impl AudioSegment {
             e = e.min(left as f32 / self.fade_out as f32);
         }
         self.gain * e
+    }
+
+    /// `gain_at(i)` times the duck of a music track: `duck^depth` (linear in dB) with the depth of `duck_depth` at the segment's sample
+    /// `i`. The one definition of a sample's level for both mixers (TypeScript twin: `segmentGain(seg, i, spans)`).
+    pub fn gain_ducked(&self, i: u32, spans: &[DuckSpan]) -> f32 {
+        let g = self.gain_at(i);
+        if self.duck == 1.0 || spans.is_empty() {
+            return g;
+        }
+        let d = duck_depth(
+            spans,
+            self.duck_attack,
+            self.duck_release,
+            i64::from(self.out_start) + i64::from(i),
+        );
+        if d <= 0.0 {
+            g
+        } else if d >= 1.0 {
+            g * self.duck
+        } else {
+            g * self.duck.powf(d)
+        }
     }
 }
 
@@ -119,6 +202,10 @@ pub struct FrameDescription {
     pub layers: Vec<VideoLayer>,
     /// Track order, then time. Samples not covered by any segment are silence.
     pub audio: Vec<AudioSegment>,
+    /// Where the voice plays, for the music tracks' ducking (M3 T2-02). Only filled when the window holds a ducking segment; not written
+    /// while empty.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub duck: Vec<DuckSpan>,
     /// The sequence's background (TL-19): what the compositor draws behind `layers`. Absent from the JSON while black (the default).
     #[serde(skip_serializing_if = "Background::is_default")]
     pub background: Background,
@@ -160,6 +247,7 @@ fn fade_samples(a: &app_model::ClipAudio, rate: u32, clip_len: u32) -> (u32, u32
 pub fn evaluate_into(seq: &Sequence, t: Time, audio_samples: u32, out: &mut FrameDescription) {
     out.layers.clear();
     out.audio.clear();
+    out.duck.clear();
     out.background = seq.background;
     out.time = t;
     out.audio_samples = audio_samples;
@@ -254,6 +342,17 @@ pub fn evaluate_into(seq: &Sequence, t: Time, audio_samples: u32, out: &mut Fram
                 if track_gain <= 0.0 {
                     continue;
                 }
+                // A music track ducks under the voice (`docs/features/mixer.md`): its depth and ramps go on each of its segments.
+                let (duck, duck_attack, duck_release) = match track.duck {
+                    Some(d) => (
+                        10f32.powf(d.amount_db / 20.0),
+                        ceil_sample(d.attack.ticks().max(0), rate).clamp(0, i64::from(u32::MAX))
+                            as u32,
+                        ceil_sample(d.release.ticks().max(0), rate).clamp(0, i64::from(u32::MAX))
+                            as u32,
+                    ),
+                    None => (1.0, 0, 0),
+                };
                 // First clip that can still cover sample `s0`: its end sample is beyond `s0`.
                 let first = track
                     .clips
@@ -267,8 +366,7 @@ pub fn evaluate_into(seq: &Sequence, t: Time, audio_samples: u32, out: &mut Fram
                     if a >= b {
                         continue;
                     }
-                    // Muted, reversed and frozen clips are silent (`docs/features/speed.md`).
-                    if c.audio.volume <= 0.0 || c.reverse || c.is_freeze() {
+                    if !is_audible(c) {
                         continue;
                     }
                     let at = Time::from_sample_index(a, rate).unwrap_or(c.start);
@@ -298,12 +396,74 @@ pub fn evaluate_into(seq: &Sequence, t: Time, audio_samples: u32, out: &mut Fram
                                 as i64,
                         ),
                         clip_offset: (a - ceil_sample(c.start.ticks(), rate)).max(0) as u32,
+                        denoise: c.audio.denoise,
+                        duck,
+                        duck_attack,
+                        duck_release,
                     });
                 }
             }
             TrackKind::Audio => {}
         }
     }
+    if out.audio.iter().any(|a| a.duck != 1.0) {
+        voice_spans(seq, solo[1], s0, s1, out);
+    }
+}
+
+/// Muted, reversed and frozen clips are silent (`docs/features/speed.md`).
+fn is_audible(c: &app_model::Clip) -> bool {
+    c.audio.volume > 0.0 && !c.reverse && !c.is_freeze()
+}
+
+/// Fills `out.duck` with the voice near the window `[s0, s1)`: every audible clip on a heard audio track that is not music, as far as the
+/// longest attack / release of the window's music reaches. Sorted and merged where they overlap or touch (the largest of the ramps over
+/// touching spans is the ramp of their union, so merging changes no value). Allocation-free once `out.duck` has grown.
+fn voice_spans(seq: &Sequence, audio_solo: bool, s0: i64, s1: i64, out: &mut FrameDescription) {
+    let rate = seq.sample_rate;
+    let (attack, release) = out.audio.iter().fold((0u32, 0u32), |(a, r), s| {
+        (a.max(s.duck_attack), r.max(s.duck_release))
+    });
+    let (lo, hi) = (
+        s0.saturating_sub(i64::from(release)),
+        s1.saturating_add(i64::from(attack)),
+    );
+    for track in seq.tracks.iter().filter(|t| {
+        t.kind == TrackKind::Audio
+            && t.duck.is_none()
+            && t.is_live(audio_solo)
+            && app_model::track_gain_linear(t.gain_db) > 0.0
+    }) {
+        let first = track
+            .clips
+            .partition_point(|c| ceil_sample(end_ticks(c), rate) <= lo);
+        for c in &track.clips[first..] {
+            let a = ceil_sample(c.start.ticks(), rate);
+            if a >= hi {
+                break;
+            }
+            let b = ceil_sample(end_ticks(c), rate);
+            if a < b && is_audible(c) {
+                out.duck.push(DuckSpan {
+                    start: a - s0,
+                    end: b - s0,
+                });
+            }
+        }
+    }
+    out.duck.sort_unstable_by_key(|s| s.start);
+    let mut w = 0usize;
+    for r in 0..out.duck.len() {
+        let s = out.duck[r];
+        if w > 0 && s.start <= out.duck[w - 1].end {
+            let prev = &mut out.duck[w - 1];
+            prev.end = prev.end.max(s.end);
+        } else {
+            out.duck[w] = s;
+            w += 1;
+        }
+    }
+    out.duck.truncate(w);
 }
 
 /// Convenience wrapper that allocates a fresh description (tests, one-off calls). Hot paths use [`evaluate_into`].
@@ -498,8 +658,173 @@ mod tests {
             volume,
             fade_in: Time::from_ticks(fade_in_ticks),
             fade_out: Time::from_ticks(fade_out_ticks),
+            ..Default::default()
         };
         seq(Rational::FPS_30, &[c])
+    }
+
+    // ---- Ducking (M3 T2-02, `docs/features/mixer.md`) ----
+
+    /// Voice on A1 at 1.0-2.0 s and 3.0-3.5 s; music on a new track A2 over 0-5 s marked to duck by the default (-12 dB, 0.15 s / 0.4 s).
+    fn ducked() -> (Sequence, ClipId) {
+        let voice = [
+            clip(1, SEC, 0, SEC, one()),
+            clip(2, 3 * SEC, 0, SEC / 2, one()),
+        ];
+        let mut s = seq(Rational::FPS_30, &voice);
+        s.tracks[0].clips.clear(); // no pictures needed
+        let music = clip(50, 0, 0, 5 * SEC, one());
+        let id = music.id;
+        s.tracks.push(app_model::Track {
+            id: TrackId(Id::from_u128(9_000)),
+            name: "A2".into(),
+            duck: Some(app_model::TrackDuck::default()),
+            clips: vec![music],
+            ..s.tracks[1].clone()
+        });
+        (s, id)
+    }
+
+    /// The music's gain at timeline sample `n`, evaluated through windows of `win` samples.
+    fn music_gain(s: &Sequence, id: ClipId, n: i64, win: u32) -> f32 {
+        let start = n - n % i64::from(win);
+        let w = evaluate(s, Time::from_sample_index(start, 48_000).unwrap(), win);
+        let seg = w.audio.iter().find(|a| a.clip == id).unwrap();
+        seg.gain_ducked((n - start) as u32 - seg.out_start, &w.duck)
+    }
+
+    #[test]
+    fn music_ducks_by_the_set_amount_under_the_voice_with_linear_db_ramps() {
+        let (s, id) = ducked();
+        let db = |g: f32| 20.0 * g.log10();
+        let at = |n: i64| db(music_gain(&s, id, n, 9_600));
+        let near = |a: f32, b: f32| (a - b).abs() < 0.01;
+        // attack 0.15 s = 7200 samples before the voice at 48000; release 0.4 s = 19200 after it ends at 96000
+        assert!(near(at(0), 0.0));
+        assert!(near(at(40_799), 0.0), "the fall starts 0.15 s early");
+        assert!(
+            near(at(44_400), -6.0),
+            "halfway down the attack = half the dB"
+        );
+        assert!(near(at(48_000), -12.0), "fully down when the voice starts");
+        assert!(near(at(72_000), -12.0));
+        assert!(near(at(95_999), -12.0));
+        assert!(near(at(96_000 + 9_599), -6.0), "halfway up the release");
+        assert!(
+            near(at(96_000 + 19_199), 0.0),
+            "back up 0.4 s after the voice"
+        );
+        assert!(
+            near(at(125_000), 0.0),
+            "the gap between the voices is at full level"
+        );
+        assert!(
+            near(at(144_000 - 3_600), -6.0),
+            "the second voice ramps the same"
+        );
+        assert!(near(at(150_000), -12.0));
+        assert!(near(at(239_999), 0.0));
+        // the voice itself never ducks
+        let w = evaluate(&s, Time::from_sample_index(48_000, 48_000).unwrap(), 4_800);
+        let voice = w.audio.iter().find(|a| a.duck == 1.0).unwrap();
+        assert_eq!(voice.gain_ducked(100, &w.duck), 1.0);
+    }
+
+    #[test]
+    fn the_duck_is_the_same_however_the_audio_is_cut_into_windows() {
+        let (s, id) = ducked();
+        for n in (0..240_000).step_by(997) {
+            let a = music_gain(&s, id, n, 9_600);
+            let b = music_gain(&s, id, n, 1_024);
+            let c = music_gain(&s, id, n, 48_000);
+            assert!(
+                (a - b).abs() < 1e-6 && (a - c).abs() < 1e-6,
+                "sample {n}: {a} {b} {c}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_heard_voice_ducks_and_a_plain_project_writes_no_spans() {
+        let (mut s, id) = ducked();
+        let full = 10f32.powf(-12.0 / 20.0);
+        assert!((music_gain(&s, id, 72_000, 4_800) - full).abs() < 1e-6);
+        // the voice track muted: no duck
+        s.tracks[1].muted = true;
+        assert_eq!(music_gain(&s, id, 72_000, 4_800), 1.0);
+        s.tracks[1].muted = false;
+        // the voice track at -inf or the voice clip at 0 %: no duck there
+        s.tracks[1].gain_db = app_model::MIN_TRACK_GAIN_DB;
+        assert_eq!(music_gain(&s, id, 72_000, 4_800), 1.0);
+        s.tracks[1].gain_db = 0.0;
+        s.tracks[1].clips[0].audio.volume = 0.0;
+        assert_eq!(music_gain(&s, id, 72_000, 4_800), 1.0);
+        assert!((music_gain(&s, id, 150_000, 4_800) - full).abs() < 1e-6);
+        // no music track: nothing to duck, no spans in the description
+        let w = evaluate(&ducked().0, Time::ZERO, 4_800);
+        assert!(
+            w.duck.is_empty(),
+            "the voice is too far ahead to reach this window"
+        );
+        let w = evaluate(
+            &ducked().0,
+            Time::from_sample_index(38_400, 48_000).unwrap(),
+            4_800,
+        );
+        assert_eq!(
+            w.duck,
+            vec![DuckSpan {
+                start: 9_600,
+                end: 57_600
+            }]
+        );
+        let mut plain = ducked().0;
+        plain.tracks[2].duck = None;
+        let w = evaluate(
+            &plain,
+            Time::from_sample_index(48_000, 48_000).unwrap(),
+            4_800,
+        );
+        assert!(w.duck.is_empty() && w.audio.iter().all(|a| a.duck == 1.0));
+        assert!(!serde_json::to_string(&w).unwrap().contains("duck"));
+    }
+
+    #[test]
+    fn overlapping_voices_merge_and_a_deeper_duck_goes_deeper() {
+        let (mut s, id) = ducked();
+        // a second voice track overlapping the first voice and bridging the gap to the second
+        let mut extra = s.tracks[1].clone();
+        extra.id = TrackId(Id::from_u128(9_001));
+        extra.clips = vec![Clip {
+            id: ClipId(Id::from_u128(77_777)),
+            ..clip(3, SEC + SEC / 2, 0, 2 * SEC, one())
+        }];
+        s.tracks.push(extra);
+        let w = evaluate(&s, Time::ZERO, 240_000);
+        assert_eq!(
+            w.duck,
+            vec![DuckSpan {
+                start: 48_000,
+                end: 168_000
+            }]
+        );
+        s.tracks[2].duck = Some(app_model::TrackDuck {
+            amount_db: -24.0,
+            ..Default::default()
+        });
+        let g = music_gain(&s, id, 130_000, 4_800);
+        assert!((20.0 * g.log10() + 24.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_denoised_clip_carries_its_strength() {
+        let mut c = clip(1, 0, 0, SEC, one());
+        c.audio.denoise = 0.6;
+        let w = evaluate(&seq(Rational::FPS_30, &[c]), Time::ZERO, 100);
+        assert_eq!(w.audio[0].denoise, 0.6);
+        assert!(serde_json::to_string(&w)
+            .unwrap()
+            .contains("\"denoise\":0.6"));
     }
 
     #[test]

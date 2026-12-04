@@ -134,6 +134,16 @@ pub fn stretch_audio(planar: &[f32], channels: u32, rate: u32, num: u32, den: u3
     app_audio::stretch::stretch(&chans, rate, num, den).concat()
 }
 
+/// Noise reduction (`app_audio::denoise`, M3 T1-08) of a clip's whole source window. `planar`: `channels` equal-length channels one after
+/// the other; the result has the same layout and length. `strength` `0..=1` (0 = unchanged).
+#[wasm_bindgen]
+pub fn denoise_audio(planar: &[f32], channels: u32, rate: u32, strength: f32) -> Vec<f32> {
+    let n = channels.max(1) as usize;
+    let len = planar.len() / n;
+    let chans: Vec<&[f32]> = (0..n).map(|c| &planar[c * len..(c + 1) * len]).collect();
+    app_audio::denoise::denoise(&chans, rate, strength).concat()
+}
+
 /// A waveform extraction in progress (`app_audio::peaks::PeaksBuilder`). PCM goes in as interleaved i16 chunks.
 #[wasm_bindgen]
 pub struct PeaksJob(Option<app_audio::peaks::PeaksBuilder>);

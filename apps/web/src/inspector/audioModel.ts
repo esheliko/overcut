@@ -1,4 +1,4 @@
-/** Pure logic of clip volume and fades (`docs/features/clip-audio.md`): which clip a volume edit lands on, the ops, and the limits the UI keeps.
+/** Pure logic of clip volume, fades and noise reduction (`docs/features/clip-audio.md`): which clip a volume edit lands on, the ops, and the limits the UI keeps.
  *  Shared by the Details Audio tab, the timeline's volume line and fade handles, and the clip menu's Mute. */
 import type { Clip, ClipAudio, Op, Project } from "@app/engine-client";
 
@@ -12,27 +12,34 @@ export const FADE_STEP_TICKS = TICKS / 100;
 /** Snap radius of the volume line around 100% (volume units): the line "clicks" onto the original level. */
 export const SNAP_VOLUME = 0.03;
 
-export interface AudioValues { volume: number; fadeIn: number; fadeOut: number }
+/** `denoise` (M3 T1-08): noise reduction `0..=1`, 0 = off; absent counts as 0. Every edit carries it so a volume or fade change keeps it. */
+export interface AudioValues { volume: number; fadeIn: number; fadeOut: number; denoise?: number }
 
-export const audioOf = (c: Pick<Clip, "audio">): AudioValues => ({ volume: c.audio?.volume ?? 1, fadeIn: c.audio?.fade_in ?? 0, fadeOut: c.audio?.fade_out ?? 0 });
+/** Strength "Reduce noise" starts at when it is switched on (`docs/features/clip-audio.md`). */
+export const DEFAULT_DENOISE = 0.5;
+
+export const audioOf = (c: Pick<Clip, "audio">): AudioValues => ({ volume: c.audio?.volume ?? 1, fadeIn: c.audio?.fade_in ?? 0, fadeOut: c.audio?.fade_out ?? 0, denoise: c.audio?.denoise ?? 0 });
 
 /** The most a fade may be: half the clip, in ticks, on the 10 ms grid. Both fades at the maximum meet in the middle and never overlap. */
 export const maxFadeTicks = (duration: number): number => Math.floor(duration / 2 / FADE_STEP_TICKS) * FADE_STEP_TICKS;
 
-/** Clamp and round to what the engine takes: volume 0..2 to whole percent, fades 0..half the clip on the 10 ms grid. */
+/** Clamp and round to what the engine takes: volume 0..2 to whole percent, fades 0..half the clip on the 10 ms grid, noise reduction 0..1 to whole percent. */
 export function clampAudio(v: AudioValues, duration: number): AudioValues {
   const max = maxFadeTicks(duration);
   const fade = (x: number) => Math.min(max, Math.max(0, Math.round(x / FADE_STEP_TICKS) * FADE_STEP_TICKS));
-  return { volume: Math.min(MAX_VOLUME, Math.max(0, Math.round(v.volume * 100) / 100)), fadeIn: fade(v.fadeIn), fadeOut: fade(v.fadeOut) };
+  const out: AudioValues = { volume: Math.min(MAX_VOLUME, Math.max(0, Math.round(v.volume * 100) / 100)), fadeIn: fade(v.fadeIn), fadeOut: fade(v.fadeOut) };
+  const dn = Number.isFinite(v.denoise) ? Math.min(1, Math.max(0, Math.round(v.denoise! * 100) / 100)) : 0;
+  if (dn > 0) out.denoise = dn;
+  return out;
 }
 
 /** The wire form of a value set (the engine does not write defaults, so a plain clip stays plain in the file). */
-export const toAudio = (v: AudioValues): ClipAudio => ({ volume: v.volume, fade_in: v.fadeIn, fade_out: v.fadeOut });
+export const toAudio = (v: AudioValues): ClipAudio => ({ volume: v.volume, fade_in: v.fadeIn, fade_out: v.fadeOut, ...(v.denoise ? { denoise: v.denoise } : {}) });
 
 /** One `set_clip_audio`. Edits that share a coalescing key are one undo step (a slider drag, a field session). */
 export const audioOp = (clip: Clip, next: AudioValues): Op => ({ op: "set_clip_audio", clip: clip.id, audio: toAudio(clampAudio(next, clip.duration)) });
 
-export const isSame = (a: AudioValues, b: AudioValues): boolean => a.volume === b.volume && a.fadeIn === b.fadeIn && a.fadeOut === b.fadeOut;
+export const isSame = (a: AudioValues, b: AudioValues): boolean => a.volume === b.volume && a.fadeIn === b.fadeIn && a.fadeOut === b.fadeOut && (a.denoise ?? 0) === (b.denoise ?? 0);
 
 /** The clip that carries the sound of the selection: the selected audio clip, or the audio clip linked to the selected picture. Null when the
  *  selection is not exactly one such clip (or one picture-and-sound pair), or a picture has no sound. */

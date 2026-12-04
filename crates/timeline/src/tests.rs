@@ -60,6 +60,7 @@ fn base() -> (Project, SeqIds) {
             colour: None,
             subtitle_style: None,
             gain_db: 0.0,
+            duck: None,
             clips: vec![],
         },
     );
@@ -733,6 +734,7 @@ fn resolve(s: &Step, p: &Project, ids: &mut SeqIds) -> Option<Op> {
                     colour: None,
                     subtitle_style: None,
                     gain_db: 0.0,
+                    duck: None,
                     clips,
                 },
             }
@@ -764,6 +766,13 @@ fn resolve(s: &Step, p: &Project, ids: &mut SeqIds) -> Option<Op> {
             height,
             colour: None,
             gain_db: gain.map(f32::from),
+            // some gains also mark or unmark music (an amount of 0 dB, or a video track, is refused)
+            duck: gain.filter(|g| g % 4 == 0).map(|g| {
+                (g <= 0).then(|| app_model::TrackDuck {
+                    amount_db: f32::from(g),
+                    ..Default::default()
+                })
+            }),
         },
         Step::RippleTrim {
             clip,
@@ -913,6 +922,8 @@ fn resolve(s: &Step, p: &Project, ids: &mut SeqIds) -> Option<Op> {
                 volume: f32::from(volume) / 10.0,
                 fade_in: t(i64::from(fade_in)),
                 fade_out: t(i64::from(fade_out)),
+                // 0..=1.1: some out of range
+                denoise: f32::from(volume % 12) / 10.0,
             },
         },
         Step::SetKey {
@@ -1302,6 +1313,12 @@ fn editor_outcomes_carry_a_patch_that_keeps_a_ui_copy_equal_to_the_project() {
 fn patch_contract_matches_the_checked_in_file() {
     let (p, mut ids) = base();
     let tracks: Vec<TrackId> = p.sequences[0].tracks.iter().map(|t| t.id).collect();
+    let audio_track = p.sequences[0]
+        .tracks
+        .iter()
+        .find(|t| t.kind == TrackKind::Audio)
+        .unwrap()
+        .id;
     let m = p.media[0].id;
     let (a, b) = (clip(&mut ids, m, 0, 0, 10), clip(&mut ids, m, 20, 10, 10));
     let (aid, bid) = (a.id, b.id);
@@ -1353,6 +1370,7 @@ fn patch_contract_matches_the_checked_in_file() {
                 name: None,
                 colour: None,
                 gain_db: None,
+                duck: None,
             }),
         ),
         (
@@ -1367,6 +1385,22 @@ fn patch_contract_matches_the_checked_in_file() {
                 name: None,
                 colour: None,
                 gain_db: Some(-12.0),
+                duck: None,
+            }),
+        ),
+        (
+            "mark an audio track as music that ducks under the voice",
+            to(&Op::SetTrackProps {
+                track: audio_track,
+                muted: None,
+                solo: None,
+                locked: None,
+                hidden: None,
+                height: None,
+                name: None,
+                colour: None,
+                gain_db: None,
+                duck: Some(Some(app_model::TrackDuck::default())),
             }),
         ),
         (
@@ -1385,6 +1419,7 @@ fn patch_contract_matches_the_checked_in_file() {
                     colour: None,
                     subtitle_style: None,
                     gain_db: 0.0,
+                    duck: None,
                     clips: vec![],
                 },
                 index: 0,
@@ -3080,6 +3115,7 @@ fn new_track(ids: &mut SeqIds, kind: TrackKind, name: &str) -> Track {
         colour: None,
         subtitle_style: None,
         gain_db: 0.0,
+        duck: None,
         clips: vec![],
     }
 }
@@ -3095,6 +3131,7 @@ struct P {
     height: Option<Option<u32>>,
     colour: Option<Option<String>>,
     gain_db: Option<f32>,
+    duck: Option<Option<app_model::TrackDuck>>,
 }
 
 impl P {
@@ -3109,6 +3146,7 @@ impl P {
             height: self.height,
             colour: self.colour,
             gain_db: self.gain_db,
+            duck: self.duck,
         }
     }
 }
@@ -3805,6 +3843,7 @@ fn ripple_all_tracks_shifts_other_unlocked_tracks_and_skips_locked_ones() {
             height: None,
             colour: None,
             gain_db: None,
+            duck: None,
         },
     )
     .unwrap();
@@ -4195,6 +4234,7 @@ fn compound_ops_refuse_a_locked_track_and_unknown_ids() {
             height: None,
             colour: None,
             gain_db: None,
+            duck: None,
         },
     )
     .unwrap();
@@ -5125,6 +5165,7 @@ fn set_clip_audio_sets_volume_and_fades_and_undoes_in_one_step() {
         volume: 0.5,
         fade_in: t(2),
         fade_out: t(3),
+        ..Default::default()
     };
     let after = do_undo(
         &mut p,
@@ -5196,6 +5237,7 @@ fn split_gives_the_fade_in_to_the_left_and_the_fade_out_to_the_right_and_undo_re
         volume: 0.7,
         fade_in: t(2),
         fade_out: t(3),
+        ..Default::default()
     };
     let id = c.id;
     p.sequences[0].tracks[0].clips = vec![c];
@@ -5225,6 +5267,7 @@ fn a_clip_with_audio_survives_the_file_round_trip_and_a_plain_one_writes_nothing
                 volume: 1.5,
                 fade_in: t(1),
                 fade_out: Time::ZERO,
+                ..Default::default()
             },
         },
     )

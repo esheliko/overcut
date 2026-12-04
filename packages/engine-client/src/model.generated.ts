@@ -56,6 +56,9 @@ rule as a forward clip. Its sound is silent. Not written when false. */
 
 /** Linear gain, fade in and fade out of one clip. `Default` is the plain clip (full level, no fades) and is not written. */
 export interface ClipAudio {
+  /** Noise reduction strength (M3 T1-08, schema 12): `0..=1`, 0 = off (the default, not written). Spectral gating over the clip's whole
+source window (`app_audio::denoise`); 1 turns the noise floor down by `app_audio::denoise::MAX_REDUCTION_DB`. */
+  denoise?: number;
   /** Length of the rise from silence at the clip's start, in ticks (`>= 0`). Not written when 0. */
   fade_in?: Time;
   /** Length of the fall to silence at the clip's end, in ticks (`>= 0`). Not written when 0. */
@@ -273,6 +276,9 @@ export interface Track {
   clips: Clip[];
   /** Label colour as `#rrggbb`; `None` = the theme's default for the kind. Schema 2. */
   colour?: string | null;
+  /** Marks an audio track as **music** that ducks under the voice (M3 T2-02, schema 12, `docs/features/mixer.md`); `None` = a plain track
+(its clips count as voice for the music tracks). Only on `TrackKind::Audio`. */
+  duck?: TrackDuck | null;
   /** Mixer gain in dB (M3 AU-02, schema 11, `docs/features/mixer.md`): `MIN_TRACK_GAIN_DB..=MAX_TRACK_GAIN_DB`, 0 = as recorded (not
 written). At `MIN_TRACK_GAIN_DB` the track is silent (the fader's "-inf"). Only audio tracks are heard; on others it is kept but unused. */
   gain_db?: number;
@@ -292,6 +298,18 @@ written). At `MIN_TRACK_GAIN_DB` the track is silent (the fader's "-inf"). Only 
 (`text` is unused and kept empty). Every cue clip on the track carries this style with its own words; `Op::SetSubtitleStyle`
 changes them all at once. Only on `TrackKind::Text`; absent on every other track. */
   subtitle_style?: TextContent | null;
+}
+
+/** Automatic ducking of a **music** track (M3 T2-02, schema 12, `docs/features/mixer.md`): while any clip on an audible audio track that is
+not itself music plays (the voice), this track is turned down by `amount_db`. It starts falling `attack` before the voice starts and is
+fully down when it does; it rises back over `release` after the voice stops. The ramp is linear in dB. */
+export interface TrackDuck {
+  /** How far the music goes down, in dB: `MIN_DUCK_DB..0` (negative). */
+  amount_db?: number;
+  /** Ticks, `0..=MAX_DUCK_RAMP`. */
+  attack?: Time;
+  /** Ticks, `0..=MAX_DUCK_RAMP`. */
+  release?: Time;
 }
 
 export type TrackId = string;
