@@ -137,9 +137,9 @@ function run(bin, argv, opts = {}) {
   return new Promise((resolve, reject) => {
     const p = spawn(bin, argv, { stdio: ["ignore", "inherit", "inherit"], ...opts });
     const s = treePeakSampler(p.pid);
-    p.on("exit", (code) => {
+    p.on("exit", (code, signal) => {
       const mem = s.stop();
-      code === 0 ? resolve(mem) : reject(new Error(`${bin} exited ${code}`));
+      code === 0 ? resolve(mem) : reject(new Error(`${bin} exited ${code ?? signal}`));
     });
   });
 }
@@ -149,6 +149,26 @@ function save(name, out) {
   Object.assign(out, wer(ref, out.text));
   fs.writeFileSync(res("results", `${name}.json`), JSON.stringify(out, null, 1));
   console.log(name, JSON.stringify({ rtf: out.rtf?.toFixed(3), total_s: out.total_s?.toFixed(1), wer: (out.wer * 100).toFixed(2) + "%", peakMB: out.peakMB?.toFixed(0), downloadMB: out.downloadMB?.toFixed(1) }));
+}
+
+// Cut clip.f32 at the silent gaps between utterances into parts of about `seconds` each; returns the part files.
+function splitClip(seconds) {
+  const { utterances } = JSON.parse(fs.readFileSync(res("data", "manifest.json"), "utf8"));
+  const pcm = fs.readFileSync(res("data", "clip.f32"));
+  const files = [];
+  let start = 0;
+  let t = 0;
+  utterances.forEach((u, i) => {
+    t += u.seconds + GAP_SECONDS;
+    const end = Math.round(t * 16000) * 4;
+    if (t - start / 4 / 16000 >= seconds || i === utterances.length - 1) {
+      const f = res("data", `clip.part${files.length}.f32`);
+      fs.writeFileSync(f, pcm.subarray(start, Math.min(end, pcm.length)));
+      files.push(f);
+      start = end;
+    }
+  });
+  return files;
 }
 
 // ---------- candle ----------
@@ -174,7 +194,22 @@ const wasi = new WASI({ version: "preview1", args: ["s6-candle", ...a], preopens
 const { instance } = await WebAssembly.instantiate(fs.readFileSync(wasmFile), wasi.getImportObject());
 wasi.start(instance);`,
     );
-    mem = await run(process.execPath, ["--no-warnings", runner, wasmFile, model, res("data", "clip.f32"), out]);
+    // In this container a single Node process running the WASI build for ~6.5 min is killed by a signal (cause unknown, a
+    // 10 s clip runs fine), so the clip is cut at utterance gaps into ~2 min parts, each its own process; times are summed.
+    const parts = splitClip(120);
+    const raws = [];
+    mem = { maxProcMB: 0 };
+    for (const [i, part] of parts.entries()) {
+      const partOut = `${out}.${i}`;
+      const m = await run(process.execPath, ["--no-warnings", runner, wasmFile, model, part, partOut]);
+      mem.maxProcMB = Math.max(mem.maxProcMB, m.maxProcMB);
+      raws.push(JSON.parse(fs.readFileSync(partOut, "utf8")));
+    }
+    const sum = (k) => raws.reduce((a, r) => a + r[k], 0);
+    const load = raws[0].load_s;
+    const merged = { runtime: raws[0].runtime, audio_s: sum("audio_s"), load_s: load, encode_s: sum("encode_s"), decode_s: sum("decode_s"), total_s: load + sum("total_s") - sum("load_s"), text: raws.map((r) => r.text).join(" "), segments: raws.flatMap((r) => r.segments), parts: parts.length };
+    merged.rtf = (merged.total_s - load) / merged.audio_s;
+    fs.writeFileSync(out, JSON.stringify(merged));
     runtimeMB = fs.statSync(wasmFile).size / 1e6;
   } else {
     execFileSync("cargo", ["build", "--release", "--manifest-path", manifest], { env, stdio: "inherit" });
