@@ -174,7 +174,10 @@ export function pointerDown(c: Ctx, e: PEvent): R {
   const tl = toolDown(c, e);
   if (tl) return tl;
   // W5-3: in "Select several" the trim and volume handles rest, so a tap just beside a selected clip picks its neighbour instead of trimming.
-  const ah = c.multi ? null : audioHit(scene, view, c.selFlags, e.x, e.y, touch); // the volume line and fade handles of a selected sound win over the trim zone at its corners
+  // The fade handles of a selected sound win over the trim zone at its corners; the volume line does not (UX r17 C-2: a drag at the clip's end, at its
+  // vertical middle where the line runs, trims like on a picture).
+  const ah0 = c.multi ? null : audioHit(scene, view, c.selFlags, e.x, e.y, touch);
+  const ah = ah0 && ah0.part === "vol" && handleAt(scene, view, c.selFlags, e.x, e.y, touch, !touch) ? null : ah0;
   if (ah) return { g: { k: "audio", ...startAudioDrag(scene, ah, e.x, e.y) }, fx: NONE };
   const hd = c.multi ? null : handleAt(scene, view, c.selFlags, e.x, e.y, touch);
   if (hd && !scene.trackLocked[scene.clipTrack[hd.clip]!]) {

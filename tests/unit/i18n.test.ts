@@ -114,6 +114,8 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "canvas.bg.image", "canvas.bg.picture", "canvas.bg.fit", "canvas.bg.noImage",
     // M2-052: collect media.
     "collect.",
+    // UX r17 L3: Trim to the video, the marker list command.
+    "timeline.fit.", "timeline.say.fit", "timeline.label.fitted", "timeline.why.noPicture", "timeline.why.fits", "cmd.marker.list", "cmd.clip.fitToVideo",
     // UX r17 (M2.1-UX-15): the canvas toast.
     "export.canvasSet"];
   // Copy deliberately reworded after the split (M2.1 R-03): compared with its pre-split text, so any other change still fails.

@@ -4,6 +4,7 @@ import { readColors, readToken } from "../theme/tokens";
 import { CK_MUSIC, CK_OVERLAY, CK_PHOTO, CK_SOUND, CK_VIDEO, firstEndingAfter, TICKS_PER_SECOND, type Scene } from "./scene";
 import { clipDetail, formatDur, formatTick, gut, LANE, MARKER_NAME_PPS, minorDivisions, RULER, tickStep, timeToX, type View } from "./view";
 import { addTrackRect } from "./hit";
+import { rulerLabelUnderMarker } from "./markers";
 import { IND, SW, switchX, TOGGLES, togglesFor, type Toggle } from "./header";
 import { formatSpeed } from "../inspector/speedModel";
 import { CUE_MS } from "./commitCue";
@@ -172,7 +173,23 @@ export const newOverlay = (): Overlay => ({ selected: null, ghosts: null, ghostD
 
 const NO_UI: Overlay = newOverlay();
 
-export interface DrawStats { clipsDrawn: number; tracksDrawn: number }
+export interface DrawStats { clipsDrawn: number; tracksDrawn: number; /** Ruler time labels left out because a marker sits there (UX r17, a test hook). */ labelsHidden?: number }
+
+/** Marker name widths in px at `FONT`, measured once per name (the ruler asks for them on every paint; not per frame of playback). */
+const markerWidths = new Map<string, number>();
+/** The context `markerWidthOf` measures with: set once per paint, so the ruler hands the same function every time (no closure per label). */
+let markerCtx: CanvasRenderingContext2D | null = null;
+const markerWidthOf = (name: string): number => (markerCtx ? markerNameWidth(markerCtx, name) : 0);
+function markerNameWidth(ctx: CanvasRenderingContext2D, name: string): number {
+  let w = markerWidths.get(name);
+  if (w === undefined) {
+    const was = ctx.font;
+    ctx.font = FONT; w = ctx.measureText(name).width; ctx.font = was;
+    if (markerWidths.size > 256) markerWidths.clear();
+    markerWidths.set(name, w);
+  }
+  return w;
+}
 
 /** `dpr` is applied via setTransform; callers pass the device pixel ratio the backing store was sized with. The playhead is NOT drawn here: it lives on its
  *  own layer (`drawPlayheadStrip`), so playback moves it without repainting clips, ruler and thumbnails. `playheadSec` only keeps ruler labels clear of its head. */
@@ -582,6 +599,8 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
   ctx.fillStyle = p.muted;
   const phx = timeToX(v, playheadSec);
   const k0 = Math.ceil(t0 / step - 1e-9);
+  let hidden = 0;
+  markerCtx = ctx;
   for (let k = k0; k * step <= t1; k++) {
     const s = k * step;
     const x = timeToX(v, s);
@@ -589,6 +608,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
     ctx.moveTo(Math.round(x) + 0.5, 0);
     ctx.lineTo(Math.round(x) + 0.5, RULER);
     if (x + 6 < phx + 10 && x + 36 > phx - 10) continue; // the playhead's head sits on this label: leave it out rather than print under the head
+    if (scene.markers.length > 0 && rulerLabelUnderMarker(scene, v, x + 4, x + 36, markerWidthOf)) { hidden++; continue; } // r17 A-12: a marker's flag or name sits here
     ctx.fillText(label(s, step), x + 6, 9);
   }
   ctx.stroke();
@@ -654,6 +674,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
   ctx.restore();
 
   stats.clipsDrawn = drawn;
+  stats.labelsHidden = hidden;
   stats.tracksDrawn = lastTrack - firstTrack + 1;
 }
 

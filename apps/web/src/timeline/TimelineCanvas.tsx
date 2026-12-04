@@ -262,6 +262,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
       dc.fullMs += performance.now() - t0;
       c.dataset.fullDraws = String(++dc.full); // test hook (W5-7): whole-canvas repaints and their time
       c.dataset.fullMs = dc.fullMs.toFixed(1);
+      c.dataset.rulerHidden = String(stats.current.labelsHidden ?? 0); // test hook (r17 A-12): ruler time labels left out under a marker
     }
     if (media?.fading && !raf.current) raf.current = requestAnimationFrame(drawAgain.current); // a thumbnail is fading in: one more frame (the flag clears when none is)
     paintPlayhead();
@@ -666,7 +667,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
         const t = trackAtY(sc, v, p.y);
         const part = t >= 0 && p.x < gut(v) ? headerPart(v, p.x, p.y - RULER + v.scrollY - t * LANE, sc.trackKind[t]!) : null;
         const ah = !part && t >= 0 ? audioHit(sc, v, flags.current, p.x, p.y, false) : null; // the volume line and fade handles of a selected sound
-        if (ah) { setCursor(ah.part === "vol" ? "ns-resize" : "ew-resize"); return; }
+        if (ah && !(ah.part === "vol" && handleAt(sc, v, flags.current, p.x, p.y, false, true))) { setCursor(ah.part === "vol" ? "ns-resize" : "ew-resize"); return; } // r17 C-2: the edge zone wins over the line
         const body = !part && t >= 0 && p.x >= gut(v) && !handleAt(sc, v, flags.current, p.x, p.y, false, true) && hitTest(sc, v, p.x, p.y, 0).kind === "clip";
         setCursor(part ? (part === "name" ? "grab" : "pointer") : p.y < RULER && p.x >= gut(v) ? "pointer" : handleAt(sc, v, flags.current, p.x, p.y, false, true) ? (live.current.tool !== "select" ? toolCursor(live.current.tool) : "ew-resize") : live.current.tool !== "select" ? (hitTest(sc, v, p.x, p.y, 0).kind === "clip" ? toolCursor(live.current.tool) : "crosshair") : body ? "grab" : "");
       }

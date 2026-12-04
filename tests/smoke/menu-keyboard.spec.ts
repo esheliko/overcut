@@ -28,7 +28,7 @@ test("track switches from the keyboard: Shift+M mutes the selected clip's audio 
   await page.keyboard.press("Enter"); // select the clip at the playhead
   await page.keyboard.press("Shift+M"); // a video track has no mute: a short message, nothing changes
   await expect(page.locator('[data-announcer="polite"]')).toContainText(/audio tracks/i);
-  await page.keyboard.press("ArrowDown"); // the audio clip below
+  await page.keyboard.press("ControlOrMeta+ArrowDown"); // the audio clip below (r17: plain Down is the next cut, Mod+Down the lane below)
   await page.keyboard.press("Shift+M");
   await expect(page.locator('[data-announcer="polite"]')).toContainText(/muted/i);
   await page.keyboard.press("Shift+M");

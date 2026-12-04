@@ -101,6 +101,8 @@
   "cmd.view.prevCut": "Playhead to the previous edit point",
   "cmd.view.nextCut": "Playhead to the next edit point",
   "cmd.marker.edit": "Edit the marker at the playhead",
+  "cmd.marker.list": "Marker list",
+  "cmd.clip.fitToVideo": "Trim to the video (sound ends with the picture)",
   "cmd.range.in": "Set the in point at the playhead",
   "cmd.range.out": "Set the out point at the playhead",
   "cmd.range.play": "Play the in/out range",

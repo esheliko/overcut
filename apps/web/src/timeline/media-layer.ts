@@ -8,7 +8,7 @@ import { INTERVALS, THUMB_H, THUMB_W, ThumbService, intervalFor } from "../media
 import { TILE_COLS, WaveformService } from "../media/waveform";
 import type { Palette } from "./draw";
 import type { Scene } from "./scene";
-import { waveInk } from "./soundLane";
+import { soundLaneOrdinal, waveInk } from "./soundLane";
 import { LANE, type View } from "./view";
 
 /** Geometry shared with draw.ts's clip body (y offset inside the lane and height). */
@@ -69,7 +69,7 @@ export class MediaLayer {
 /** Waveform ink per clip kind (T2-06): sound (a clip's own or a voice) in the sound lane's green, music in amber, from the theme tokens `--clip-audio-wave` / `--clip-music-wave`
  *  (at least 3:1 on their body in the dark, light and high-contrast themes), so a music bed and a voice-over read apart at a glance. `music` defaults to the music strip colour. */
 export { waveInk };
-const inkOf = (p: Palette, kind: number) => waveInk(p, kind, musicInk.ink || p.musicStrip);
+const inkOf = (p: Palette, kind: number, lane: number) => waveInk(p, kind, musicInk.ink || p.musicStrip, lane);
 /** `--clip-music-wave`, read once per palette (a theme change builds a new palette object). */
 const musicInk = { pal: null as Palette | null, ink: "" };
 function readMusicInk(p: Palette) {
@@ -80,11 +80,13 @@ function readMusicInk(p: Palette) {
 
 type TileCanvas = HTMLCanvasElement | OffscreenCanvas;
 /** Tinted copies of the white tiles, one per tile and ink, made once (not per frame) and dropped with the tile itself (weak keys). A theme change re-tints on next use. */
-const tints = new WeakMap<object, { ink: string; c: TileCanvas }>();
+const tints = new WeakMap<object, { ink: string; c: TileCanvas }[]>();
+/** Up to two inks per tile (r17 A-17: one media on two sound lanes is drawn in both lane inks without re-tinting every frame). */
 function tinted(src: TileCanvas, ink: string): TileCanvas {
-  const hit = tints.get(src);
-  if (hit && hit.ink === ink) return hit.c;
-  const c = hit?.c ?? (typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(src.width, src.height) : Object.assign(document.createElement("canvas"), { width: src.width, height: src.height }));
+  const list = tints.get(src) ?? [];
+  for (const h of list) if (h.ink === ink) return h.c;
+  const old = list.length >= 2 ? list.shift() : undefined;
+  const c = old?.c ?? (typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(src.width, src.height) : Object.assign(document.createElement("canvas"), { width: src.width, height: src.height }));
   if (c.width !== src.width || c.height !== src.height) { c.width = src.width; c.height = src.height; }
   const g = c.getContext("2d") as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
   if (!g) return src;
@@ -94,7 +96,8 @@ function tinted(src: TileCanvas, ink: string): TileCanvas {
   g.fillStyle = ink;
   g.fillRect(0, 0, c.width, c.height);
   g.globalCompositeOperation = "source-over";
-  tints.set(src, { ink, c });
+  list.push({ ink, c });
+  tints.set(src, list);
   return c;
 }
 
@@ -103,7 +106,7 @@ export function drawWaveform(ctx: CanvasRenderingContext2D, layer: MediaLayer, s
   const m = scene.mediaById.get(scene.media[i]!);
   const mid = y + BODY_Y + BODY_H / 2;
   const a0 = ctx.globalAlpha; // a muted or hidden track is drawn faded: keep that
-  const ink = inkOf(p, scene.clipKind[i]!);
+  const ink = inkOf(p, scene.clipKind[i]!, soundLaneOrdinal(scene, scene.clipTrack[i]!)); // r17 A-17: sound lanes take turns
   ctx.fillStyle = ink; // the wave's own ink per kind (T2-06; it was the label ink for every lane)
   ctx.globalAlpha = a0 * 0.5;
   ctx.fillRect(a, mid, b - a, 1); // baseline: visible while data is on its way, under the waveform otherwise

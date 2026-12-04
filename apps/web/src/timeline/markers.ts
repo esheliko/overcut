@@ -3,7 +3,7 @@ import { addMarkerOp, moveMarkerOp, newMarker, setRangeOp, type Op } from "@app/
 import { timecode } from "../timecode";
 import type { Say } from "./edit";
 import { TICKS_PER_SECOND as TPS, type Scene } from "./scene";
-import { gut, RULER, timeToX, type View } from "./view";
+import { gut, MARKER_NAME_PPS, RULER, timeToX, type View } from "./view";
 
 /** Colours a marker can take (the menu's swatches); `null` is the default (the accent). */
 export const MARKER_COLOURS = ["#ef4444", "#f59e0b", "#eab308", "#22c55e", "#06b6d4", "#3b82f6", "#a855f7", "#ec4899"] as const;
@@ -83,4 +83,19 @@ export function jumpTarget(scene: Scene, tick: number, to: "prevCut" | "nextCut"
   if (to === "prevMarker" || to === "nextMarker") for (const m of scene.markers) see(m.ticks);
   else for (let i = 0; i < scene.clipCount; i++) { see(scene.tStart[i]!); see(scene.tStart[i]! + scene.tDur[i]!); }
   return best;
+}
+
+/**
+ * UX r17 (A-12): whether a ruler time label spanning x in [a, b] would sit under a marker's flag or name, so the label is left out and the marker
+ * reads clearly (the time is on the flag's own tooltip and in the marker list). `nameWidth` measures a name in px (the painter caches it). Markers are
+ * in time order, so the scan stops at the first one right of the label. Pure.
+ */
+export function rulerLabelUnderMarker(scene: Scene, v: View, a: number, b: number, nameWidth: (name: string) => number): boolean {
+  for (const m of scene.markers) {
+    const x = timeToX(v, m.sec);
+    if (x - 2 > b) return false;
+    const end = m.name && v.pps >= MARKER_NAME_PPS ? x + (m.chapter ? 11 : 18) + nameWidth(m.name) : x + (m.chapter ? 9 : 15);
+    if (end + 2 >= a) return true;
+  }
+  return false;
 }

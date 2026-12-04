@@ -230,7 +230,7 @@ test("the keys: Up/Down = edit points, Shift+Up/Down = markers, without a select
   assert.equal(resolveKey(k("ArrowDown"), "canvas", map, false)?.id, "view.nextCut");
   assert.equal(resolveKey(k("ArrowUp", true), "canvas", map, false)?.id, "marker.prev");
   assert.equal(resolveKey(k("ArrowDown", true), "canvas", map, false)?.id, "marker.next");
-  assert.equal(resolveKey(k("ArrowUp"), "canvas", map, true)?.id, "select.up"); // with a selection the arrows still move between clips
+  assert.equal(resolveKey(k("ArrowUp"), "canvas", map, true)?.id, "view.prevCut"); // r17 (A-10): with a selection too; the lane hop is Mod+Up / Down
   for (const preset of PRESETS) assert.deepEqual(findConflicts(buildKeymap({ preset: preset.id, overrides: {} })), []);
   // Option+T on a Mac types a different character: the physical key still matches
   assert.equal(resolveKey({ key: "†", code: "KeyT", ctrlKey: false, metaKey: false, shiftKey: false, altKey: true }, "global", map)?.id, "view.focusTimeline");

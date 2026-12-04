@@ -1,0 +1,50 @@
+/** "Trim to the video" (M2.1-UX-8): sound that runs on after the last picture is cut at the picture's end, so the project ends with the video and the
+ *  export has no black tail. Pure; one plan = one edit (a batch of `trim_out`s, ADR 0006), so it is one undo step. Times are ticks. */
+import type { Op } from "@app/engine-client";
+import { batchOp } from "./edit";
+import type { Scene } from "./scene";
+
+/** Where the picture ends: the latest clip end on a shown video track, or 0 when there is no picture (a sound-only project has nothing to fit). */
+export function pictureEndTicks(scene: Scene): number {
+  let end = 0;
+  for (let t = 0; t < scene.trackCount; t++) {
+    if (scene.trackKind[t] !== 0 || scene.trackHidden[t]) continue;
+    for (let i = scene.trackFirst[t]!; i < scene.trackFirst[t + 1]!; i++) end = Math.max(end, scene.tStart[i]! + scene.tDur[i]!);
+  }
+  return end;
+}
+
+/** Why the action cannot run: no picture, nothing runs past it, or every such sound is on a locked track. */
+export type FitWhy = "noPicture" | "fits" | "locked";
+export interface FitPlan { ops: Op[]; clips: number[]; why: FitWhy | null }
+
+/** A sound clip (audio track) that starts before the picture ends and ends after it by at least half a frame. Linked camera sound is left alone: it trims with its picture. */
+function runsOn(scene: Scene, i: number, end: number): boolean {
+  if (scene.trackKind[scene.clipTrack[i]!] !== 1 || scene.link[i]) return false;
+  const s = scene.tStart[i]!, e = s + scene.tDur[i]!;
+  return s + scene.frameTicks <= end && e - end > scene.frameTicks / 2;
+}
+
+/** The trims that end every sound running past the picture at the picture's end. `only`: just these clips (the clip menu, a selection); null = every sound clip. */
+export function fitToVideoPlan(scene: Scene, only: readonly number[] | null = null): FitPlan {
+  const end = pictureEndTicks(scene);
+  if (end <= 0) return { ops: [], clips: [], why: "noPicture" };
+  const pool = only ?? Array.from({ length: scene.clipCount }, (_, i) => i);
+  const over = pool.filter((i) => runsOn(scene, i, end));
+  if (over.length === 0) return { ops: [], clips: [], why: "fits" };
+  const free = over.filter((i) => !scene.trackLocked[scene.clipTrack[i]!]);
+  if (free.length === 0) return { ops: [], clips: [], why: "locked" };
+  return { ops: batchOp(free.map((i): Op => ({ op: "trim_out", clip: scene.id[i]!, end }))), clips: free, why: null };
+}
+
+/** Sound clips that are new in `scene` since `seen` (clip ids) and run past the picture: what the one-time "Trim to the video" offer is about. Adds every clip id to `seen`. */
+export function newOverrun(scene: Scene, seen: Set<string>): number[] {
+  const end = pictureEndTicks(scene), out: number[] = [];
+  for (let i = 0; i < scene.clipCount; i++) {
+    const id = scene.id[i]!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    if (end > 0 && runsOn(scene, i, end) && !scene.trackLocked[scene.clipTrack[i]!]) out.push(i);
+  }
+  return out;
+}
