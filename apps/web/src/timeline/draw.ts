@@ -2,7 +2,7 @@
  *  one fillStyle per track pass (no paths: software rasterizers are slow on thousands of sub-rects), ruler labels cached by second. Only clips intersecting the viewport are touched (binary search per visible track). */
 import { readColors, readToken } from "../theme/tokens";
 import { CK_MUSIC, CK_OVERLAY, CK_PHOTO, CK_SOUND, CK_VIDEO, firstEndingAfter, TICKS_PER_SECOND, type Scene } from "./scene";
-import { clipDetail, formatDur, formatTick, gut, LANE, MARKER_NAME_PPS, minorDivisions, RULER, tickStep, timeToX, type View } from "./view";
+import { centreX, clipDetail, formatDur, formatTick, gut, LANE, MARKER_NAME_PPS, minorDivisions, RULER, tickStep, timeToX, type View } from "./view";
 import { addTrackRect } from "./hit";
 import { rulerLabelUnderMarker } from "./markers";
 import { IND, SW, switchX, TOGGLES, togglesFor, type Toggle } from "./header";
@@ -10,6 +10,7 @@ import { formatSpeed } from "../inspector/speedModel";
 import { CUE_MS } from "./commitCue";
 import { mainTrack } from "./ripple";
 import { pictureGaps } from "./gaps";
+import { hintBelow } from "./hintSlot";
 import { drawAudioHandles, drawAudioLines, newAudioPreview, type AudioPreview } from "./audioDraw";
 import { drawFilmstrip, drawWaveform, type MediaLayer } from "./media-layer";
 
@@ -173,7 +174,8 @@ export const newOverlay = (): Overlay => ({ selected: null, ghosts: null, ghostD
 
 const NO_UI: Overlay = newOverlay();
 
-export interface DrawStats { clipsDrawn: number; tracksDrawn: number; /** Ruler time labels left out because a marker sits there (UX r17, a test hook). */ labelsHidden?: number }
+export interface DrawStats { clipsDrawn: number; tracksDrawn: number; /** Ruler time labels left out because a marker sits there (UX r17, a test hook). */ labelsHidden?: number;
+  /** The "Drop media here" zone as "x,y,w,h" in css px, "" when not drawn (M2.1-UX-34 a, a test hook). */ dropZone?: string }
 
 /** Marker name widths in px at `FONT`, measured once per name (the ruler asks for them on every paint; not per frame of playback). */
 const markerWidths = new Map<string, number>();
@@ -424,21 +426,25 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
   }
 
   // Drop zone (r14): a soft invitation under the tracks while the project is thin (video and its sound, at most two tracks in use); a drop or paste still lands where it always did.
+  stats.dropZone = "";
   if (scene.clipCount > 0) {
     let used = 0;
     for (let t = 0; t < scene.trackCount && used < 3; t++) if (scene.trackFirst[t] !== scene.trackFirst[t + 1]) used++;
-    const zy = RULER + scene.trackCount * LANE - v.scrollY + 10, zh = Math.min(H - zy - 10, 84);
-    if (used <= 2 && zh >= 44) {
-      const zx = gut(v) + 12, zw = W - zx - 12;
+    const zy = RULER + scene.trackCount * LANE - v.scrollY + 10 + hintBelow(), zh = Math.min(H - zy - 10, 84); // the first-run hint, when it is there, keeps its row above
+    // M2.1-UX-34 (a): with the centred playhead (phone) the zone starts right of the line, so neither the line nor the empty lead before 0 cuts it.
+    const zx = v.centre ? Math.max(gut(v), centreX(v)) + 12 : gut(v) + 12, zw = W - zx - 12;
+    if (used <= 2 && zh >= 44 && zw >= 96) {
+      stats.dropZone = `${Math.round(zx)},${Math.round(zy)},${Math.round(zw)},${Math.round(zh)}`;
       ctx.save();
       ctx.strokeStyle = p.lineStrong; ctx.globalAlpha = 0.6; ctx.lineWidth = 1; ctx.setLineDash([6, 5]);
       ctx.beginPath(); rr(ctx, zx + 0.5, zy + 0.5, zw - 1, zh - 1, 8); ctx.stroke();
       ctx.setLineDash([]); ctx.globalAlpha = 1;
       ctx.fillStyle = p.muted; ctx.font = FONT; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       const cx = zx + zw / 2, cy = zy + zh / 2;
-      ctx.fillText("Drop media here", cx + 8, cy);
+      const label = ctx.measureText("Drop media here").width + 40 <= zw ? "Drop media here" : "Drop here";
+      ctx.fillText(label, cx + 8, cy);
       ctx.strokeStyle = p.muted; ctx.lineWidth = 1.5;
-      const tw = ctx.measureText("Drop media here").width, px = cx - tw / 2 - 4;
+      const tw = ctx.measureText(label).width, px = cx - tw / 2 - 4;
       ctx.beginPath(); ctx.moveTo(px - 5, cy); ctx.lineTo(px + 5, cy); ctx.moveTo(px, cy - 5); ctx.lineTo(px, cy + 5); ctx.stroke();
       ctx.restore();
     }

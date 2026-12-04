@@ -37,7 +37,7 @@ export type Command =
   /** Markers (M2-046): add one at the playhead, open the menu of the one at the playhead. */
   | { c: "marker" } | { c: "markerEdit" }
   /** Open the marker list (UX r17); end sound that runs past the last picture at the picture's end (UX r17 "Trim to the video"). */
-  | { c: "markerList" } | { c: "fitToVideo" }
+  | { c: "markerList" } | { c: "fitToVideo"; all?: boolean }
   /** Jump the playhead to the previous or next edit point (a clip start or end on any track) or marker (UX r16). */
   | { c: "jump"; to: "prevCut" | "nextCut" | "prevMarker" | "nextMarker" }
   /** The in/out range (M2-046): set in / out at the playhead, clear it, loop it, play it. */

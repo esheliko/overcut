@@ -17,7 +17,8 @@ import { clipboardState } from "./commands/availability";
 import { COMMAND_EVENT, EXPORT_EVENT, PALETTE_EVENT, PLAY_RANGE_EVENT } from "./commands/palette";
 import { selectionText } from "./inspector/detailsModel"; // the same words and number as the Details header
 import { closeSelectedGapOps, gapSelection } from "./timeline/gaps";
-import { fitToVideoPlan, newOverrun, pictureEndTicks } from "./timeline/fitMusic";
+import { fitToVideoPlan, newOverrun, pictureEndTicks, type FitPlan } from "./timeline/fitMusic";
+import { opsLabelKey, SAY_LABELS } from "./timeline/historyLabels";
 import { ACTION_TOAST_MS } from "./projectConfirm";
 import "./timeline/r17.css";
 import { addMarkerPlan, nextMarkerName, clearRangePlan, frameTick, loopPlan, markerAtTick, moveMarkerPlan, rangePlan } from "./timeline/markers";
@@ -36,7 +37,7 @@ import { chordLabel } from "./commands/registry";
 import { currentKeymap } from "./commands/keymap";
 import { buildScene, TICKS_PER_SECOND } from "./timeline/scene";
 import { globalCommand, type Command } from "./timeline/shortcuts";
-import { clampPps, fitPps, gut, ppsToSlider, shouldAutoFit, sliderToPps } from "./timeline/view";
+import { clampPps, fitPps, formatTick, gut, ppsToSlider, shouldAutoFit, sliderToPps } from "./timeline/view";
 import { loadZoom, saveZoom, zoomStore } from "./timeline/zoomStore";
 import { clipMenuItems } from "./timeline/clipMenu";
 import { extendOps, placeOps, replaceOps, sourceOf, targetClip } from "./timeline/classicEdits";
@@ -50,7 +51,7 @@ import { Overview } from "./timeline/Overview";
 import { CUE_OF, emitCue } from "./timeline/commitCue";
 import { haptic } from "./timeline/haptics";
 import { TrackMenu, type TrackAction, type TrackMenuTarget } from "./timeline/TrackMenu";
-import { addTrack, removeTrack, renameTrack, reorderTrack, toggleTrack, TRACK_SAY_KEYS } from "./timeline/tracks";
+import { addTrack, removeTrack, renameTrack, reorderTrack, toggleTrack } from "./timeline/tracks";
 import { useProjectStore, useStore } from "./store/projectStore";
 /** Touch screens have nothing to drop files from: the empty-timeline hint only mentions what they can do. */
 /** The phone bar (<= 480 px) drops the zoom buttons and the clip tools, so the More menu carries them there; wider bars show them, and More does not repeat them (customer r15: "too long, I don't understand a thing there"). */
@@ -90,14 +91,6 @@ const typing = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closes
 const NO_SELECTION: ReadonlySet<string> = new Set();
 const KEYS = { rippleDel: "Shift+Del", closeGap: "Ctrl+Del", undo: "Ctrl+Z", redo: "Ctrl+Shift+Z", split: "S", del: "Del", dup: "Ctrl+D", copy: "Ctrl+C", cut: "Ctrl+X", paste: "Ctrl+V" };
 /** The history step name (lower case, "Undo <name>") for an edit, from the message that announces it. */
-const LABELS: Record<string, string> = { "timeline.say.split": "timeline.label.split", "timeline.say.deleted": "timeline.label.deleted", "timeline.say.moved": "timeline.label.moved",
-  "timeline.say.nudged": "timeline.label.nudged", "timeline.say.trimmed": "timeline.label.trimmed", "timeline.say.duplicated": "timeline.label.duplicated",
-  "timeline.say.cut": "timeline.label.cut", "timeline.say.unlinked": "timeline.label.unlinked", "timeline.say.detached": "timeline.label.detached", "timeline.say.attached": "timeline.label.attached", "timeline.say.linked": "timeline.label.linked", "timeline.say.pasted": "timeline.label.pasted", "timeline.say.timed": "timeline.label.timed",
-  "timeline.say.laneMoved": "timeline.label.laneMoved", "timeline.say.volume": "timeline.label.volume", "timeline.say.fadeIn": "timeline.label.fade", "timeline.say.fadeOut": "timeline.label.fade",  "timeline.say.rippled": "timeline.label.rippled", "timeline.say.rolled": "timeline.label.rolled", "timeline.say.slipped": "timeline.label.slipped", "timeline.say.slid": "timeline.label.slid",
-  "timeline.say.rippleDeleted": "timeline.label.rippleDeleted", "timeline.say.gapClosed": "timeline.label.gapClosed", "timeline.say.fitted": "timeline.label.fitted",
-  "timeline.say.replaced": "timeline.label.replaced", "timeline.say.inserted": "timeline.label.inserted", "timeline.say.overwritten": "timeline.label.overwritten", "timeline.say.extended": "timeline.label.extended",
-  "timeline.say.track.added": "timeline.label.track.added", "timeline.say.track.removed": "timeline.label.track.removed", "timeline.say.track.moved": "timeline.label.track.edited", "timeline.say.track.renamed": "timeline.label.track.edited",
-  ...Object.fromEntries(TRACK_SAY_KEYS.map((k) => [k, "timeline.label.track.edited"])) };
 /** The first key of a registry command as shown to the user ("" when it has none). */
 /** Where a menu opened from the keyboard or the palette sits: near the timeline's top left corner. */
 const canvasAnchor = (): DOMRect => { const r = document.querySelector("[data-testid=timeline-canvas]")?.getBoundingClientRect(); return new DOMRect((r?.left ?? 0) + 80, (r?.top ?? 0) + 40, 1, 1); };
@@ -123,6 +116,8 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
   }, [engine]);
   // The one shared project (M1-024): read here, changed only through the store's engine ops. Without a project the sample is shown read-only.
   const store = useStore();
+  // M2.1-UX-34 (h): an edit applied without a name (a clip or an overlay added from Media) is named from its operations, never a bare "Edit" in History.
+  useEffect(() => { store.setUnnamedLabel((ops) => t(opsLabelKey(ops))); return () => store.setUnnamedLabel(null); }, [store, t]);
   const project = useProjectStore((s) => s.project);
   const canUndo = useProjectStore((s) => s.canUndo);
   const canRedo = useProjectStore((s) => s.canRedo);
@@ -206,6 +201,8 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
   }, []);
   const fitNow = fitOffer ? fitToVideoPlan(scene, indicesOf(scene, new Set(fitOffer))) : null;
   const [clipMenu, setClipMenu] = useState<DOMRect | null>(null);
+  const [gapMenu, setGapMenu] = useState<DOMRect | null>(null); // M2.1-UX-34 (i): right-click or long-press on a gap
+  const closeGapMenu = useCallback(() => setGapMenu(null), []);
   const closeClipMenu = useCallback(() => setClipMenu(null), []);
   /** "Replace with…" (T2-03): the clip being replaced and where its media picker opens (where the clip menu was, else over the timeline). */
   const [replaceMenu, setReplaceMenu] = useState<{ clip: string; anchor: DOMRect } | null>(null);
@@ -257,20 +254,36 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
   const commit = useCallback((ops: Op[], s: Say, after?: (out: { changed: boolean }) => void, at?: number) => {
     const p = live.current.proj;
     if (!p.ready) { onNotice(t("timeline.notReady")); return; }
-    const labelKey = LABELS[s.key];
+    const labelKey = SAY_LABELS[s.key] ?? opsLabelKey(ops);
     const cue = CUE_OF[s.key];
     // Where the edit lands for the commit cue (seconds): the playhead unless the caller knows better (a ripple delete: where the removed clip began).
     const sec = at ?? store.getState().playhead / FPS;
-    p.apply(closeStartGap(live.current.scene, ops), undefined, labelKey ? t(labelKey, s.values) : undefined).then((out) => { if (out?.changed) after?.(out); return out; }).then((out) => { if (out?.changed) { speak(s); if (cue) emitCue({ sec, kind: cue }); if (cue === "split") haptic(); } }).catch((e: unknown) => {
+    p.apply(closeStartGap(live.current.scene, ops), undefined, t(labelKey, s.values)).then((out) => { if (out?.changed) after?.(out); return out; }).then((out) => { if (out?.changed) { speak(s); if (cue) emitCue({ sec, kind: cue }); if (cue === "split") haptic(); } }).catch((e: unknown) => {
       const m = t("timeline.notPossible", { message: t(`timeline.err.${editErrorName(e)}`) });
       onNotice(m);
       announce(m);
     });
   }, [speak, onNotice, t, store]);
 
+  /** "Trim to the video" from anywhere (the offer, the clip menu, the palette, Delete on the black tail, the Export dialog): one edit, then (M2.1-UX-34 e)
+   *  a project that now fills less than half the view is zoomed to fit, and (g) one short note says where the sound ends, with Undo. */
+  const [fitDone, setFitDone] = useState<string | null>(null);
+  useEffect(() => { if (!fitDone) return; const id = setTimeout(() => setFitDone(null), ACTION_TOAST_MS); return () => clearTimeout(id); }, [fitDone]);
+  const applyFit = useCallback((plan: FitPlan) => {
+    const endSec = pictureEndTicks(live.current.scene) / TICKS_PER_SECOND;
+    setFitOffer(null);
+    commit(plan.ops, say("timeline.say.fitted", { count: plan.clips.length }), (out) => {
+      if (!out.changed) return;
+      const h = canvasHandle.current;
+      if (h) { const v = h.view; if (endSec < (v.width - gut(v)) / v.pps / 2) zoomStore.set(fitPps(v, endSec), "fit"); }
+      setFitDone(formatTick(Math.round(endSec), 1));
+    });
+  }, [commit]);
+
   const undoRedo = useCallback((which: "undo" | "redo") => {
     const p = live.current.proj;
     if (!p.ready) return;
+    setFitDone(null); // the note about the last "Trim to the video" is stale once history moves
     const what = which === "undo" ? undoLabelRef.current : redoLabelRef.current;
     (which === "undo" ? p.undo() : p.redo())
       .then((out) => {
@@ -329,7 +342,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
           gapSelection.set(null);
           // UX r17 (A-5, C-1): the black at the very end is sound running past the picture; closing it is "Trim to the video".
           const tail = ops.length === 0 && gap.end >= sc.endSec - 1e-6 ? fitToVideoPlan(sc, null) : null;
-          if (tail && tail.ops.length > 0) { commit(tail.ops, say("timeline.say.fitted", { count: tail.clips.length })); break; }
+          if (tail && tail.ops.length > 0) { applyFit(tail); break; }
           if (ops.length === 0) { const m = say("timeline.say.noGap"); speak(m); onNotice(t(m.key)); break; }
           commit(ops, say("timeline.say.gapClosed", { count: 1 }), undefined, gap.start);
           break;
@@ -482,10 +495,9 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
       }
       case "fitToVideo": { // UX r17 (C-1): sound past the last picture ends with it; the selected sounds, or every sound when none is selected. One edit, one undo step.
         const sounds = picked.filter((i) => sc.trackKind[sc.clipTrack[i]!] === 1);
-        const plan = fitToVideoPlan(sc, sounds.length ? sounds : null);
+        const plan = fitToVideoPlan(sc, sounds.length && !cmd.all ? sounds : null); // `all`: the Export dialog fits every sound, whatever is selected
         if (plan.ops.length === 0) { const m = say(plan.why === "noPicture" ? "timeline.say.fit.noPicture" : plan.why === "locked" ? "timeline.say.fit.locked" : "timeline.say.fit.fits"); speak(m); onNotice(t(m.key)); break; }
-        setFitOffer(null);
-        commit(plan.ops, say("timeline.say.fitted", { count: plan.clips.length }));
+        applyFit(plan);
         break;
       }
       case "marker": {
@@ -730,6 +742,8 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
       {dialog === "history" && <Suspense fallback={null}><HistoryDialog onClose={closeDialog} onJumped={(what) => { speak(say("history.jumped", { what })); onNotice(t("history.jumped", { what })); }} /></Suspense>}
       {dialog === "timing" && oneClip && <Suspense fallback={null}><TimingDialog scene={scene} clip={oneClip[0]!} fps={fps} onClose={closeDialog}
         onApply={(ops, field, name) => commit(mirrorTrims(scene, ops), say("timeline.say.timed", { field, name }))} /></Suspense>}
+      {gapMenu && <ToolbarMenu name={t("timeline.gapMenu")} anchor={gapMenu} onClose={closeGapMenu} testid="tl-gap-menu"
+        items={[{ id: "closeGap", label: t("details.gap.close"), testid: "tl-gap-close", onSelect: () => run({ c: "delete" }) }]} />}
       {clipMenu && <ToolbarMenu name={t("timeline.clipMenu")} anchor={clipMenu} onClose={closeClipMenu} testid="tl-clip-menu"
         items={clipMenuItems({ clips: clipCount, anyLinked, allLocked: oneIdx.length > 0 && editable(scene, oneIdx).length === 0, still: speedTarget(project, selected)?.still ?? false, sound: muteSounds.length > 0, muted: muteSounds.length > 0 && muteSounds.every((c) => (c.audio?.volume ?? 1) === 0),
           detach: detachOps(scene, project, editable(scene, oneIdx), () => "x").why, attach: attachOps(scene, editable(scene, oneIdx), "x").why,
@@ -758,16 +772,22 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
       {markerList && scene.markers.length > 0 && <MarkerList markers={scene.markers} fps={fps} anchor={markerList} onAct={markerAction} onClose={closeMarkerList}
         onJump={(m) => { const f = Math.round(m.sec * fps); onFrame(f); speak(say("timeline.say.markerJumped", { name: m.name || t("marker.unnamed"), time: timecode(f, fps) })); if (coarsePointer()) closeMarkerList(); /* W5-5: on touch the list closes after a Jump (it covers the timeline); mouse and keyboard keep it to jump on */ }} />}
       {menu && <TrackMenu scene={scene} target={menu.target} anchor={menu.anchor} onAct={trackAction} onClose={closeMenu} />}
+      {fitDone && !(fitNow && fitNow.ops.length > 0) && (
+        <div className="toast tl-fit-toast" role="status" data-testid="tl-fit-done" ref={placeFitToast}>
+          {t("timeline.fit.done", { time: fitDone })}
+          <button type="button" className="toast-act" data-testid="tl-fit-undo" onClick={() => { setFitDone(null); undoRedo("undo"); }}>{t("timeline.fit.undo")}</button>
+        </div>
+      )}
       {fitNow && fitNow.ops.length > 0 && (
         <div className="toast tl-fit-toast" role="status" data-testid="tl-fit-toast" ref={placeFitToast}>
           {t("timeline.fit.offer", { seconds: Math.round(scene.endSec - pictureEndTicks(scene) / TICKS_PER_SECOND) })}
-          <button type="button" className="toast-act" data-testid="tl-fit-action" onClick={() => { setFitOffer(null); commit(fitNow.ops, say("timeline.say.fitted", { count: fitNow.clips.length })); }}>{t("timeline.fit.action")}</button>
+          <button type="button" className="toast-act" data-testid="tl-fit-action" onClick={() => applyFit(fitNow)}>{t("timeline.fit.action")}</button>
         </div>
       )}
       <div className="tl-stage">
         {scene.clipCount === 0 && <p className="tl-empty" data-testid="tl-empty">{t(coarsePointer() ? "timeline.empty.touch" : "timeline.empty")}</p>}
         <TimelineCanvas scene={scene} fps={fps} playhead={playhead} endFrame={endFrame} playing={playing} onFrame={onFrame} summary={summary}
-          selected={selected} onSelect={(ids) => { const all = expandLinks(scene, ids); setSelected(all.size === ids.size ? ids : all); }} onEdit={commit} onCommand={run} onAnnounce={speak} onNotice={(s) => onNotice(t(s.key, s.values))} onReady={ready} media={media} onDropMedia={dropMedia} onTrackMenu={(track, at) => openMenu({ kind: "track", track }, at)} onMarkerMenu={openMarkerMenu} onClipMenu={(at) => setClipMenu(at)} tool={tool} onLane={(id) => { armed.current = id; }} />
+          selected={selected} onSelect={(ids) => { const all = expandLinks(scene, ids); setSelected(all.size === ids.size ? ids : all); }} onEdit={commit} onCommand={run} onAnnounce={speak} onNotice={(s) => onNotice(t(s.key, s.values))} onReady={ready} media={media} onDropMedia={dropMedia} onTrackMenu={(track, at) => openMenu({ kind: "track", track }, at)} onMarkerMenu={openMarkerMenu} onClipMenu={(at) => setClipMenu(at)} onGapMenu={setGapMenu} tool={tool} onLane={(id) => { armed.current = id; }} />
       </div>
       <Overview scene={scene} lengthSec={lengthSec} handle={getHandle} />
     </section>
