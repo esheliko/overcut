@@ -1,6 +1,7 @@
 /** Import of `.srt` / `.vtt` files (M3 T1-05, `docs/features/subtitles.md`): read, parse in the engine, add one subtitle track per file (one undo step). */
 import { newId, SubtitleError, type Engine } from "@app/engine-client";
 import type { ProjectStore } from "../store/projectStore";
+import { requestWordsFocus } from "../text/focusWords";
 import { importCueOps } from "./subtitleModel";
 
 export interface SubtitleTexts {
@@ -25,6 +26,7 @@ export async function importSubtitleFiles(engine: Engine, store: ProjectStore, f
       await store.apply(ops, undefined, tx.label(file.name));
       const add = ops[0];
       const first = add && add.op === "add_track" ? (add.track.clips[0]?.id ?? null) : null;
+      if (first) requestWordsFocus(first, false); // W2A-4: the first cue's words take focus (caret at the end), once Details shows it
       tx.done(adjusted > 0 ? `${tx.imported(count, file.name)} ${tx.adjusted(adjusted)}` : tx.imported(count, file.name), first);
       ok++;
     } catch (e) {

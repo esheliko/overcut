@@ -178,3 +178,55 @@ test("text cost: three titles at 1080p (measurement)", async ({ page }, info) =>
   });
   console.log("text cost (1080p, 3 titles):", JSON.stringify(r));
 });
+
+/** The first title's colour in the saved project. */
+async function titleColour(page: Page): Promise<number[] | null> {
+  return page.evaluate(async () => {
+    type Doc = { sequences: { tracks: { clips: { text?: { colour?: number[] } }[] }[] }[] };
+    const { session } = (window as unknown as { __overcut: { session: { editing: { project(): Promise<Doc> } } } }).__overcut;
+    const p = await session.editing.project();
+    for (const tr of p.sequences[0]!.tracks) for (const c of tr.clips) if (c.text) return c.text.colour ?? null;
+    return null;
+  });
+}
+
+test("text: Add text puts focus in the words; colour by hex field and swatches (W1A-2, W1A-3)", async ({ page }, info) => {
+  test.setTimeout(90_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const phone = info.project.name === "phone";
+  await page.setViewportSize(phone ? { width: 360, height: 640 } : { width: 1280, height: 800 });
+  await open(page);
+  if (phone) await page.getByTestId("strip-text").click();
+  else await page.getByRole("navigation", { name: /tools/i }).getByRole("button", { name: "Text" }).click();
+  await page.getByTestId("text-add").click();
+
+  // Zero Tabs and no extra tap: the words field has focus with the placeholder selected, so typing replaces it.
+  const words = page.getByTestId("text-words");
+  await expect(words).toBeFocused({ timeout: 10_000 });
+  await page.keyboard.type("Hi");
+  await expect(words).toHaveValue("Hi");
+
+  // A hex colour applies as typed; a bad one says so and changes nothing; a swatch is one tap.
+  const hex = page.getByTestId("text-colour-hex");
+  await hex.fill("#ff0000");
+  await expect.poll(() => titleColour(page), { timeout: 10_000 }).toEqual([255, 0, 0]);
+  await hex.fill("#ff00zz");
+  await hex.press("Enter");
+  await expect(page.getByTestId("text-colour-error")).toBeVisible();
+  await expect(hex).toHaveAttribute("aria-invalid", "true");
+  expect(await titleColour(page)).toEqual([255, 0, 0]);
+  await page.getByTestId("text-colour-swatch-yellow").click();
+  await expect.poll(() => titleColour(page), { timeout: 10_000 }).toEqual([255, 212, 0]);
+  await expect(page.getByTestId("text-colour-error")).toHaveCount(0);
+  await expect(hex).toHaveValue("#ffd400");
+  await expect(page.getByTestId("text-colour-swatch-yellow")).toHaveAttribute("aria-pressed", "true");
+  for (const id of ["white", "yellow", "black", "red", "blue"]) {
+    const b = (await page.getByTestId(`text-colour-swatch-${id}`).boundingBox())!;
+    expect(Math.min(b.width, b.height), `${id} swatch is a 44 px target`).toBeGreaterThanOrEqual(44);
+  }
+  expect(await page.evaluate(() => document.scrollingElement!.scrollWidth <= innerWidth), "no horizontal page scroll").toBe(true);
+  if (process.env.TEXT_SHOTS) await page.getByTestId("text-colour-field").evaluate((el) => el.scrollIntoView({ block: "start" }));
+  if (process.env.TEXT_SHOTS) await page.screenshot({ path: `${process.env.TEXT_SHOTS}/text-colour-${phone ? "360x640" : "1280x800"}.png` });
+  expect(errors).toEqual([]);
+});

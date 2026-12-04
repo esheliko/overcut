@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isCancel } from "./model";
 import { finishedNotice } from "./notify";
 import { setLivePicture } from "./LivePicture";
+import { withoutSubtitles } from "../subtitles/subtitleModel";
 
 export type ExportState =
   | { phase: "idle" }
@@ -135,12 +136,13 @@ export function useExport(engine: Engine | null, sources: (sequence: string) => 
   }, []);
 
   /** Adds an export; returns its place in the queue (1 = it starts now). */
-  const start = useCallback((sequence: string, settings: Omit<ExportSettings, "sequence" | "sources">, label?: string): number => {
+  const start = useCallback((sequence: string, { burnSubtitles, ...settings }: Omit<ExportSettings, "sequence" | "sources"> & { burnSubtitles?: boolean }, label?: string): number => {
     if (!engine) return 0;
     if (!active) { discard(); setOutcome(null); }
     let id = 0;
     // The project and its files as they are now (FD-3): editing goes on while exports run or wait, and a queued export still makes what was on screen when Export was pressed.
-    const project = engine.editing.project();
+    // W2A-3: "Burn in subtitles" off exports the snapshot with its subtitle tracks hidden (an export option, never written to the project).
+    const project = burnSubtitles === false ? engine.editing.project().then(withoutSubtitles) : engine.editing.project();
     const files = sources(sequence);
     project.catch(() => undefined); files.catch(() => undefined); // read when the job starts; a job cancelled before then never awaits them
     const r = queue.add(async () => track(() => id, await engine.export.start({ ...settings, sequence, sources: await files }, { label, project: await project })), label);

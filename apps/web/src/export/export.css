@@ -117,3 +117,21 @@
 .ex-chip.ex-tile .ratio-glyph { color: inherit; }
 /* The canvas toast's Change (UX r17): pressed look, like every control (button-chrome.spec). */
 .export-toast .toast-act:active { background: color-mix(in srgb, var(--accent) 26%, transparent); scale: 0.97; }
+
+/* W2A-3: "Burn in subtitles", a switch row shown only when the project has subtitles. */
+.ex-toggle { display: flex; align-items: center; gap: var(--space-3); min-block-size: var(--target, 44px); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--surface-2); cursor: pointer; }
+.ex-toggle input { flex: none; inline-size: 22px; block-size: 22px; margin: 0; accent-color: var(--accent); }
+.ex-toggle .ex-tx { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
+.ex-toggle .ex-tx > span { color: var(--muted); font-size: var(--text-sm); }
+
+/* W2A-1 / B-11: the done card's head is the picture beside its size, length and format, then the file name on one line; everything under it
+   (the notes, Save .srt / Save .vtt) then fits above the sticky footer at 360 x 640, 390 x 844 and 1280 x 800. */
+.ex-done-head { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--space-3); align-items: center; }
+.ex-done-head .ex-stage .ex-frame { inline-size: 100%; block-size: auto; max-block-size: 180px; }
+.ex-done-head .ex-frame .export-ok { inline-size: 28px; block-size: 28px; inset-block-end: 6px; inset-inline-end: 6px; }
+.ex-done-head .ex-done-file { grid-column: 1 / -1; grid-template-columns: 1fr; }
+.ex-done-head .ex-done-facts { grid-template-columns: 1fr; gap: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--surface-2); }
+.ex-done-head .ex-done-facts div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); padding: 4px 0; border-radius: 0; background: none; }
+.ex-done-head .ex-done-facts dd { text-align: end; }
+.export-sidecar { display: flex; flex-direction: column; gap: var(--space-2); }
+.export-sidecar .export-note { margin: 0; }

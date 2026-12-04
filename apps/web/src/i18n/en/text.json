@@ -34,5 +34,13 @@
   "history.op.set_clip_text": "Edit text",
   "details.tab.text": "Text",
   "details.tab.place": "Position",
-  "strip.text": "Text"
+  "strip.text": "Text",
+  "text.colour.hex": "{name}, hex",
+  "text.colour.bad": "Type a colour as #rrggbb or #rgb, for example #ffd400.",
+  "text.colour.swatches": "{name}: quick colours",
+  "text.colour.white": "White",
+  "text.colour.yellow": "Yellow",
+  "text.colour.black": "Black",
+  "text.colour.red": "Red",
+  "text.colour.blue": "Blue"
 }

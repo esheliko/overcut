@@ -13,7 +13,7 @@ import { getDesktop } from "../media/sources";
 import { OPENH264_HOST_URL, recordNetworkEvent } from "../privacy/networkLog";
 import { buildCrashReport } from "../errorScreen/crash";
 import { ReportActions } from "../errorScreen/ReportActions";
-import { QUALITIES, PRESET_IDS, mergePresets, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateBytes, formatBytes, formatGapSeconds, newEta, stepEta, ETA_MIN_FRACTION, formatClock, fpsSteps, loadRemembered, loadLoudness, loudnessSettings, saveLoudness, LOUDNESS_CHOICES, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionSteps, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type LoudnessChoice, type PresetId, type Source } from "./model";
+import { QUALITIES, PRESET_IDS, mergePresets, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateBytes, formatBytes, formatGapSeconds, newEta, stepEta, ETA_MIN_FRACTION, formatClock, fpsSteps, loadRemembered, loadLoudness, loudnessSettings, saveLoudness, LOUDNESS_CHOICES, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionSteps, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type LoudnessChoice, type PresetId, type Source, type StartSettings } from "./model";
 import type { ExportState } from "./useExport";
 import { QueuePanel, type QueueRow } from "./QueuePanel";
 import { ImageSetup, KindTabs, type DialogKind } from "./ImageSetup";
@@ -115,7 +115,7 @@ export interface DialogProps {
   onFitMusic?(): void;
   state: ExportState;
   locale: string;
-  onStart(settings: ReturnType<typeof buildSettings>): void;
+  onStart(settings: StartSettings): void;
   /** Project frame under the playhead: where a still frame and a picture range start (M2-032). */
   playhead?: number;
   onCancel(): void;
@@ -145,7 +145,7 @@ export function Dialog({ src, gaps, offline, onShowGap, onFitMusic, state, local
   const head = useRef<HTMLHeadingElement>(null);
   const running = state.phase === "running";
   const [shot] = useState<string | null>(snapshotPreview);
-  const lastSettings = useRef<ReturnType<typeof buildSettings> | null>(null);
+  const lastSettings = useRef<StartSettings | null>(null);
   // While one export runs, "Export another" shows the settings again; pressing Export there queues the new one.
   const [another, setAnother] = useState(false);
   useEffect(() => { if (!running) setAnother(false); }, [running]);
@@ -166,15 +166,15 @@ export function Dialog({ src, gaps, offline, onShowGap, onFitMusic, state, local
   // Esc and the close button: while exporting they tuck the dialog away (the export goes on); otherwise they close it.
   const dismiss = () => (running ? onTuck() : onClose());
   useBackClose(true, dismiss); // Back / swipe-back is the phone's close: a running export goes to the background, as with the X
-  const start = (s: ReturnType<typeof buildSettings>) => { lastSettings.current = s; setAnother(false); onStart(s); };
+  const start = (s: StartSettings) => { lastSettings.current = s; setAnother(false); onStart(s); };
 
   let body: ReactNode;
   let title = t(kind === "image" ? "export.image.title" : "export.title");
-  if (state.phase === "running" && another) body = <><KindTabs kind={kind} onKind={setKind} />{kind === "image" ? <ImageSetup src={src} playhead={playhead} locale={locale} blocked={offline.clips > 0} shot={shot} onStart={start} /> : <Setup src={src} shot={shot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onFitMusic={onFitMusic} onStart={start} />}</>;
+  if (state.phase === "running" && another) body = <><KindTabs kind={kind} onKind={setKind} />{kind === "image" ? <ImageSetup src={src} playhead={playhead} locale={locale} blocked={offline.clips > 0} shot={shot} onStart={start} /> : <Setup src={src} shot={shot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onFitMusic={onFitMusic} subtitles={Boolean(sidecar)} onStart={start} />}</>;
   else if (state.phase === "running") { title = t("export.running.title"); body = <Progress state={state} src={src} shot={shot} onCancel={onCancel} onTuck={onTuck} onAnother={() => setAnother(true)} />; }
   else if (state.phase === "done") { title = t("export.done.title"); body = <Done state={state} src={src} shot={shot} locale={locale} onClose={onClose} onAgain={onBack} sidecar={sidecar} />; }
   else if (state.phase === "failed") { title = t("export.failed.title"); body = <Failed error={state.error} onRetry={() => lastSettings.current && start(lastSettings.current)} onBack={onBack} />; }
-  else body = <>{resume && <ResumeCard offer={resume} />}<KindTabs kind={kind} onKind={setKind} />{kind === "image" ? <ImageSetup src={src} playhead={playhead} locale={locale} blocked={offline.clips > 0} shot={shot} onStart={start} /> : <Setup src={src} shot={shot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onFitMusic={onFitMusic} onStart={start} />}</>;
+  else body = <>{resume && <ResumeCard offer={resume} />}<KindTabs kind={kind} onKind={setKind} />{kind === "image" ? <ImageSetup src={src} playhead={playhead} locale={locale} blocked={offline.clips > 0} shot={shot} onStart={start} /> : <Setup src={src} shot={shot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onFitMusic={onFitMusic} subtitles={Boolean(sidecar)} onStart={start} />}</>;
 
   return (
     <dialog ref={ref} className="export-dialog" aria-labelledby="export-title" data-testid="export-dialog" data-phase={state.phase} onCancel={(e) => { e.preventDefault(); dismiss(); }} onKeyDown={trapTab}>
@@ -204,7 +204,7 @@ function ResumeCard({ offer }: { offer: ResumeOffer }) {
 }
 
 // ---- 1. settings ----
-function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, onStart }: { src: Source; shot: string | null; locale: string; gaps: DialogGaps; offline: DialogOffline; onShowGap(): void; onFitMusic?(): void; onStart(s: ReturnType<typeof buildSettings>): void }) {
+function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtitles, onStart }: { src: Source; shot: string | null; locale: string; gaps: DialogGaps; offline: DialogOffline; onShowGap(): void; onFitMusic?(): void; subtitles: boolean; onStart(s: StartSettings): void }) {
   const { t } = useI18n();
   const remembered = useMemo(() => loadRemembered(), []);
   const [preset, setPreset] = useState<PresetId | "custom">(() => (remembered.preset === "custom" && !usableCustom(remembered.custom, src) ? "original" : remembered.preset));
@@ -252,12 +252,13 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, onStar
   const letterbox = preset !== "custom" && needsBars(preset, src);
   const advAsked = useRef(false); // the person opened "Advanced" (not a remembered custom preset opening it with the dialog)
   const [loud, setLoud] = useState<LoudnessChoice>(loadLoudness); // T1-09: not part of the preset (changing it keeps the preset and its size cap)
+  const [burn, setBurn] = useState(true); // W2A-3: on by default (the cues in the picture, as before); off = a clean video plus the .srt / .vtt on the done card
 
   const go = () => {
     if (!format) return;
     saveRemembered(preset === "custom" ? { preset, custom } : { preset });
     saveLoudness(loud);
-    onStart({ ...buildSettings(choice, src, format), ...loudnessSettings(loud) });
+    onStart({ ...buildSettings(choice, src, format), ...loudnessSettings(loud), ...(subtitles ? { burnSubtitles: burn } : {}) });
   };
 
   const ofps = outputFps(choice, src);
@@ -324,6 +325,12 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, onStar
         })}
       </fieldset>
       {letterbox && <p className="export-note">{t("export.verticalNote")}</p>}
+      {subtitles && (
+        <label className="ex-toggle" data-testid="export-burn-row">
+          <input type="checkbox" role="switch" checked={burn} onChange={(e) => setBurn(e.currentTarget.checked)} data-testid="export-burn" aria-describedby="export-burn-hint" />
+          <span className="ex-tx"><strong>{t("export.burn")}</strong><span id="export-burn-hint">{t(burn ? "export.burn.on" : "export.burn.off")}</span></span>
+        </label>
+      )}
 
       <details className="export-adv" open={preset === "custom" || undefined} data-testid="export-adv" onToggle={(e) => { if (e.currentTarget.open && advAsked.current) revealAdvanced(e.currentTarget); advAsked.current = false; }}>
         <summary onClick={() => { advAsked.current = true; }}>{t("export.advanced")}</summary>
@@ -565,13 +572,19 @@ function Done({ state, src, shot, locale, onClose, onAgain, sidecar }: { state: 
   useEffect(() => { if (note) announce(note); }, [note]);
   return (
     <>
-      <div className="ex-stage"><PreviewFrame shot={still} width={src.width} height={src.height} badge={<span className="export-ok" aria-hidden="true"><Icon name="check" size={22} /></span>} /></div>
-      <dl className="export-facts" data-testid="export-done">
-        <div><dt>{t("export.fact.file")}</dt><dd data-testid="export-filename">{file.name}</dd></div>
-        <div><dt>{t("export.fact.size")}</dt><dd data-testid="export-filesize">{formatBytes(result.fileBytes, locale)}</dd></div>
-        <div><dt>{t("export.fact.length")}</dt><dd>{formatClock(result.stats.durationSeconds || src.seconds)}</dd></div>
-        <div><dt>{t("export.fact.format")}</dt><dd>{kind}</dd></div>
-      </dl>
+      {/* W2A-1 / B-11: the picture and the short facts side by side, the file name on its own line under them, so the notes and the subtitle
+          buttons below fit above the sticky footer on a 360 x 640 phone without a scroll. */}
+      <div className="ex-done-head" data-testid="export-done">
+        <div className="ex-stage"><PreviewFrame shot={still} width={src.width} height={src.height} badge={<span className="export-ok" aria-hidden="true"><Icon name="check" size={22} /></span>} /></div>
+        <dl className="export-facts ex-done-facts">
+          <div><dt>{t("export.fact.size")}</dt><dd data-testid="export-filesize">{formatBytes(result.fileBytes, locale)}</dd></div>
+          <div><dt>{t("export.fact.length")}</dt><dd>{formatClock(result.stats.durationSeconds || src.seconds)}</dd></div>
+          <div><dt>{t("export.fact.format")}</dt><dd>{kind}</dd></div>
+        </dl>
+        <dl className="export-facts ex-done-file">
+          <div><dt>{t("export.fact.file")}</dt><dd data-testid="export-filename">{file.name}</dd></div>
+        </dl>
+      </div>
       {/* Only what is true of this file: Opus sound inside an MP4 (no AAC encoder here), compatibility settings after an encoder failure, a resume that had to start over. */}
       {result.mime.startsWith("video/mp4") && /opus/i.test(`${result.stats.codecs} ${result.mime}`) && <p className="export-note" data-testid="export-done-limited">{t("export.warn.limited")}</p>}
       {(result.stats.safeLevel ?? 0) > 0 && <p className="export-note">{t("export.warn.compat")}</p>}

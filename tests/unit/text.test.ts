@@ -136,3 +136,21 @@ test("textsOf maps every text clip of the project by id", () => {
   assert.equal(m.size, 1);
   assert.equal(m.get("c1")?.text, "Hi");
 });
+
+test("colour field (W1A-3): hex text parses to #rrggbb; anything else is refused", async () => {
+  const { parseHex, SWATCHES } = await import("../../apps/web/src/text/textModel");
+  assert.equal(parseHex("#FF0000"), "#ff0000");
+  assert.equal(parseHex(" ffd400 "), "#ffd400");
+  assert.equal(parseHex("#fd0"), "#ffdd00");
+  for (const bad of ["", "#", "#ff00", "#gg0000", "red", "#ff00000", "rgb(1,2,3)"]) assert.equal(parseHex(bad), null, bad);
+  assert.deepEqual(SWATCHES.map((s) => s.hex), ["#ffffff", "#ffd400", "#000000", "#ff3b30", "#0a84ff"]);
+  for (const s of SWATCHES) assert.equal(parseHex(s.hex), s.hex);
+});
+
+test("words focus (W1A-2 / W2A-4): a request is taken once, and only for its clip", async () => {
+  const { requestWordsFocus, takeWordsFocus } = await import("../../apps/web/src/text/focusWords");
+  requestWordsFocus("c1", true);
+  assert.equal(takeWordsFocus("c2"), null);
+  assert.deepEqual(takeWordsFocus("c1"), { clip: "c1", select: true });
+  assert.equal(takeWordsFocus("c1"), null);
+});

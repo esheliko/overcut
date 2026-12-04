@@ -81,6 +81,23 @@ export function hexOf(c: readonly number[] | undefined): string {
   return `#${[r, g, b].map((x) => clamp(Math.round(x), 0, 255).toString(16).padStart(2, "0")).join("")}`;
 }
 
+/** A typed colour as `#rrggbb` (lower case), or null: `#rrggbb`, `rrggbb`, `#rgb` or `rgb`, spaces around ignored (M3 W1A-3). */
+export function parseHex(text: string): string | null {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(text.trim());
+  if (!m) return null;
+  const h = m[1]!.toLowerCase();
+  return `#${h.length === 3 ? [...h].map((x) => x + x).join("") : h}`;
+}
+
+/** The colour field's swatches: the usual caption colours first. */
+export const SWATCHES = [
+  { id: "white", hex: "#ffffff" },
+  { id: "yellow", hex: "#ffd400" },
+  { id: "black", hex: "#000000" },
+  { id: "red", hex: "#ff3b30" },
+  { id: "blue", hex: "#0a84ff" },
+] as const;
+
 export function rgbOf(hex: string): [number, number, number] {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
   if (!m) return [255, 255, 255];
