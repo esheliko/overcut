@@ -78,6 +78,12 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | W1A-3 | Text colour is a native colour well only: no hex field or swatches | journeys-w1 | text | open (P2) |
 | W1A-4 | Phone: Text tool sits behind a back chevron while a clip is selected; the Text sheet shrinks the preview to ~50 px wide at 360x640 | journeys-w1 | ui | open (P2) |
 | W1A-6 | P3s: no loudness feedback on the export-ready sheet, the "WebM · smallest file" chip overflows, thin meters | journeys-w1 | ui | open (P3) |
+| W2A-1 | Save .srt / Save .vtt sit under the sticky footer of the export Done card (half-cut on desktop, below the fold on phones) | journeys-w2 | export/ui | open (P2) |
+| W2A-2 | Malformed .srt message: `-->` renders as an arrow so "expected"/"found" look identical; desktop toast vanishes in ~7 s, not dismissable | journeys-w2 | text | open (P2) |
+| W2A-3 | Subtitles are always burned in: no way to export a clean video plus a .srt (hidden track drops from both) | journeys-w2 (from spec) | text/export | open (P2) |
+| W2A-4 | After .srt import or Add text, focus does not move into Details (19 Tabs to the cue words); phone Text behind the back chevron (with W1A-2, W1A-4) | journeys-w2 | text/ui | open (P2) |
+| W2A-5 | Phone Volume sheet shrinks the preview to 68x121 (iPhone 13) and 41x72 (320) | journeys-w2 | ui | open (P2) |
+| W2A-6 | P3s: Fade out under the strip, coarse volume drag, short preview lag after a style change, extra trailing blank line in .srt | journeys-w2 | - | open (P3) |
 
 ## Waves (plan; the lead updates it)
 - **Lane 0** (2026-12-04): baseline journey audit, 2 Sonnet auditors (desktop + first-time user; phone + tablet). Runs alongside the S6 spike (lead decision 2026-12-04: the spike is engine research and does not depend on the audit).
@@ -89,6 +95,8 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 ## Lead handoff
 - **Merged on `m3`:** wave 1 #330 (audio: T1-09, T2-04, limiter), #332 (text: T1-03, T1-04); wave 2 #333 (subtitles T1-05, sidecar, P0 W1A-1 fixed), #335 (B-01, B-03, B-06: phone Volume in the strip, keyboard Mute/Solo, Shift+O). Lead docs #326, #328, #329 (main -> m3: CI split #325), #331, #334. Schema 10, ABI 7.
 - **Blocked:** S6 spike session_01VHHsoeTSDchuYUjwn7kCcQ waits on the owner approving its environment prompt (Hugging Face + openslr.org hosts) since 2026-12-04 19:26 IST. Captions (T1-02, T1-06, CAP in T1-11) wait on it. Not counted as a running worker while blocked (lead decision 2026-12-04).
-- **Next (wave 3):** re-audit wave 2 (D2/F1/P1/P2 + subtitles + phone volume, one auditor); then T1-07 track gain + mixer panel (owns the schema bump), T1-10 onboarding (no schema), then T1-11 FTU + keyboard-only exit smoke (with B-04). Wave 4: T1-08 noise reduction, T2-02 ducking, captions once S6 lands.
+- **Wave-2 re-audit** (`journeys-w2.md`): 0 P0, 0 P1, 5 P2. F1 completes end to end (10 clicks, 43 s machine time). W1A-1 fixed.
+- **Running (wave 3):** mixer session_01VHHsofTWCnERFbMLvVnohY (`m3-w3-mixer`, T1-07 rest, owns the schema bump); onboarding (T1-10).
+- **Next:** T1-11 FTU + keyboard-only exit smoke (with B-04); a text/subtitles polish lane for W1A-2..4, W2A-1..4, W1-03. Wave 4: T1-08 noise reduction, T2-02 ducking, captions once S6 lands.
 - **Owner asks open:** S6 environment prompt; name option (keep / qualify / rename, `name-check.md`).
 - **Process notes:** merge only on verify conclusion `success` for the PR's latest head and only when up to date with `m3`. Read worker results from the PR body (`gh api repos/esheliko/overcut/pulls/<n> --jq .body`), not `list_events` (huge). Worker cost runs ~$10 each: keep briefs to 1-2 items.
