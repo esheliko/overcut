@@ -146,3 +146,47 @@ export function NoticeHost({ place }: { place: boolean }) {
     </div>
   );
 }
+
+/** Which saved-work note shows: a danger note first (saving is failing), then "Recovered unsaved changes" (it leaves on its own), else the first. */
+const notePick = (notes: HTMLElement[]): HTMLElement | undefined =>
+  notes.find((n) => n.classList.contains("danger")) ?? notes.find((n) => n.dataset.testid === "recovery-note") ?? notes[0];
+
+/**
+ * The saved-work notes (`.persist-notes`: recovered changes, files to choose again, a save problem) follow the notice rules too (UX r17 UX-43):
+ * one at a time (the others are held, `data-held`, and show when it goes), placed like the notice: on touch the notice row at the timeline's foot,
+ * else a free slot; never on a lane. Stacked at the timeline's top they covered the lanes on a phone after a reload. No slot: the CSS place.
+ */
+export function usePlacedNotes(ref: { current: HTMLElement | null }, active: boolean): void {
+  const tracks = useProjectStore((s) => s.project?.sequences[0]?.tracks.length ?? 0);
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (!box || !active) return;
+    let busy = false;
+    const put = () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const notes = [...box.querySelectorAll<HTMLElement>(":scope > .persist-note")];
+        const keep = notePick(notes);
+        for (const n of notes) { if (n === keep) delete n.dataset.held; else n.dataset.held = ""; }
+        delete box.dataset.placed;
+        const at = keep ? rowSlot(box, tracks) ?? noticeSlot(box, tracks) : null;
+        if (!at) { box.style.removeProperty("--notes-x"); box.style.removeProperty("--notes-y"); return; }
+        box.dataset.placed = "";
+        box.style.setProperty("--notes-x", `${at.x}px`);
+        box.style.setProperty("--notes-y", `${at.y}px`);
+      } finally { busy = false; }
+    };
+    put();
+    const mo = typeof MutationObserver === "undefined" ? null : new MutationObserver(put);
+    mo?.observe(box, { childList: true });
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(put);
+    for (const sel of [".workspace", ".workspace .timeline", ".workspace .stage", ".workspace .library"]) { const e = document.querySelector(sel); if (e) ro?.observe(e); }
+    let raf = 0;
+    const until = performance.now() + 800; // the layout settles under a reopened project's first frames
+    const tick = () => { put(); raf = performance.now() < until ? requestAnimationFrame(tick) : 0; };
+    raf = requestAnimationFrame(tick);
+    addEventListener("resize", put);
+    return () => { cancelAnimationFrame(raf); mo?.disconnect(); ro?.disconnect(); removeEventListener("resize", put); };
+  }, [ref, active, tracks]);
+}
