@@ -124,3 +124,15 @@ export function snapMove(box: { cx: number; cy: number; hw: number; hh: number }
   const y = axis(box.cy, box.hh, canvas.height);
   return { dx: x.d, dy: y.d, guides: { ...(x.at !== undefined ? { x: x.at } : {}), ...(y.at !== undefined ? { y: y.at } : {}) } };
 }
+
+/**
+ * Whether the clip is certainly entirely off the picture (M2.1-UX-25, audit A-20: Position 70 % hid a picture-in-picture with no cue). Positions are
+ * canvas fractions from the centre and a clip at scale 1 fills the canvas, so its half size is scale / 2; a rotated clip is measured by its half diagonal
+ * (it is off only when even that misses), so the cue never shows for a clip that still pokes in.
+ */
+export function fullyOff(v: Values): boolean {
+  const square = Math.abs(((v.rotation % 180) + 180) % 180) < 0.01;
+  const hx = square ? Math.abs(v.scale_x) / 2 : Math.hypot(v.scale_x, v.scale_y) / 2;
+  const hy = square ? Math.abs(v.scale_y) / 2 : hx;
+  return Math.abs(v.position_x) - hx >= 0.5 || Math.abs(v.position_y) - hy >= 0.5;
+}

@@ -56,3 +56,18 @@
 :is(.topbar-projects, .export-secondary, .insp-info-edit, .ex-chip, .ex-kind button, .lib-more, .tb-btn):active:not(:disabled) { scale: 0.96; }
 :is(.export-adv > summary, .project-open, .project-new-tile > button):active:not(:disabled) { scale: 0.99; }
 .ex-chip:disabled { opacity: var(--disabled-opacity); cursor: default; }
+
+/*
+ * M2.1-UX-23 (r17 audit A-13): the bin card's "+", tag, overlay and menu buttons, the smooth-editing-copy switch, "Clear smooth editing copies",
+ * and the Details section headers and tabs had no hover or no pressed look. Same tokens as above; the press uses `scale` (composes with transforms).
+ */
+:is(.bin-act, .bin-link, .insp-sec-t, .segmented button) { transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), scale var(--dur-instant) var(--ease-out); }
+@media (hover: hover) {
+  .bin .bin-card .bin-act:hover:not(:disabled) { background-color: var(--surface-hover); color: var(--fg); }
+  :is(.bin-link, .bin-proxy-switch):hover:not(:disabled) { background-color: var(--accent-soft); color: var(--fg); }
+  .insp-sec-t:hover { background-color: var(--surface-hover); }
+  .segmented button:hover:not([aria-selected="true"]) { background-color: var(--surface-hover); color: var(--fg); }
+  .segmented button[aria-selected="true"]:hover { box-shadow: var(--elev-1); }
+}
+:is(.bin-act, .bin-link, .segmented button):active:not(:disabled) { scale: 0.96; }
+.insp-sec-t:active { scale: 0.99; }

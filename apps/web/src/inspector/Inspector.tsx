@@ -4,7 +4,7 @@ import { useI18n } from "../i18n";
 import { Icon } from "../icons";
 import { useProjectStore, useStore } from "../store/projectStore";
 import { intentOf, touchSlide } from "./touchSlide";
-import { isIdentity, newGestureKey, setField, setFit, toggleFlip, valuesOf, RESET, rangeOf, type NumKey } from "./transformModel";
+import { isIdentity, newGestureKey, setField, setFit, toggleFlip, valuesOf, RESET, rangeOf, type NumKey, fullyOff } from "./transformModel";
 import { SpeedSection } from "./Speed";
 import { AudioControls } from "./AudioControls";
 import { pickedClips, selectionCount, selectionText } from "./detailsModel";
@@ -172,6 +172,7 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
   const tol = ticksPerFrame(rate) / 2;
   const onClip = rel >= 0 && rel < clip.duration;
   const v = valuesOf(tr, rel);
+  const off = fullyOff(v); // M2.1-UX-25: the clip is entirely outside the picture; Position X / Y are tinted and say so
   const goToClip = () => store.setPlayhead(Math.max(0, ticksToFrame(clip.start, rate)));
   const gesture = () => key.current ?? (key.current = newGestureKey());
   const label = t("inspector.undoLabel");
@@ -256,6 +257,7 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
         key={f.key}
         className="insp-field"
         data-keystate={state}
+        data-off={(f.key === "position_x" || f.key === "position_y") && off ? "" : undefined}
         {...(readOnly ? {} : touchSlide(slide, { begin: () => { key.current = newGestureKey(); }, set: (x) => typed(x), end: () => { key.current = undefined; } }))}
       >
         <label className="insp-fl">
@@ -330,7 +332,7 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
           onBlur={() => { key.current = undefined; setClamped(null); }}
           onChange={(e) => typed(Number(e.currentTarget.value))}
         />
-        <span className="insp-note" role="status" aria-live="polite" data-testid={`insp-note-${f.key}`}>{clamped?.key === f.key ? clamped.text : ""}</span>
+        <span className="insp-note" role="status" aria-live="polite" data-testid={`insp-note-${f.key}`}>{clamped?.key === f.key ? clamped.text : f.key === "position_y" && off ? t("inspector.offCanvas") : ""}</span>
         {state !== "none" && (
           <div className="insp-sub">
             <button type="button" className="insp-kbtn" data-testid={`insp-prevkey-${f.key}`} aria-label={t("inspector.prevKey", { name })} title={t("inspector.prevKey", { name })} disabled={neighbourKey(anim, rel, tol, -1) === undefined} onClick={() => step(f, -1)}><Icon name="chevronLeft" size={18} /></button>

@@ -72,9 +72,9 @@ test("a 4K clip gets a lighter copy in the background that survives a reload, th
   await expect.poll(async () => (await status(page))?.items[0]?.reason, { timeout: 30_000 }).toBe("resolution");
   const hint = page.getByTestId("proxy-hint");
   await expect(hint).toBeVisible({ timeout: 30_000 });
-  await expect(hint).toHaveAttribute("title", /Making a lighter copy for smooth editing… \d+%/);
+  await expect(hint).toHaveAttribute("title", /Preparing smooth playback \d+%/);
   await showBin(page);
-  await expect(page.getByTestId("bin-proxy-progress")).toContainText(/Making a lighter copy for smooth editing… \d+%/);
+  await expect(page.getByTestId("bin-proxy-progress")).toContainText(/Preparing smooth playback \d+%/);
   await expect(page.getByTestId("bin-proxy-switch")).toHaveAttribute("aria-checked", "true");
   await expect(page.getByRole("dialog")).toHaveCount(0); // never a modal
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

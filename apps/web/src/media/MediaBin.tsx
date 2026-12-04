@@ -42,6 +42,10 @@ type Props = {
   onAllow?: () => void;
   /** One file picker for every offline item (matched by name): offered when two or more are offline. */
   onRelinkAll?: () => void;
+  /** The file behind a ready item, for the tile menu's Preview (M2.1-UX-20). Absent: no Preview row. */
+  onPreview?: (id: string) => Promise<File | null>;
+  /** Removes a media the timeline does not use from the project (one undo step). Absent: no Remove row. */
+  onDelete?: (id: string) => void;
 };
 
 /** The picker control: Chromium desktop gets persistent handles, everything else the plain input (which opens the camera roll on a phone). */
@@ -108,6 +112,8 @@ export function binNeighbour(from: HTMLElement, key: string): HTMLElement | null
 function Card({ item, tags, onTimeline, uses, selected, stop, onSelect, onAdd, onAddOverlay, onRemove, onRelink, onAllow, onEditTags, onMenu }: { item: BinItem; tags: readonly string[]; onTimeline: boolean; uses: number; selected: boolean; /** The one tab stop of the grid (roving tabindex): arrows move between cards, Enter adds, T edits tags. */ stop: boolean; onSelect: (id: string) => void; onEditTags?: (id: string) => void; /** The card's menu (T2-03): right-click, a long press, the menu key. */ onMenu?: (id: string, at: DOMRect) => void } & Pick<Props, "onAdd" | "onAddOverlay" | "onRemove" | "onRelink" | "onAllow">) {
   const { t } = useI18n();
   const press = useRef<{ timer: number; x: number; y: number } | null>(null);
+  const touched = useRef(false); // the last press was a finger: a quick second tap must not add the clip silently (M2.1-UX-20); "+" adds, with its feedback
+
   const endPress = () => { if (press.current) { clearTimeout(press.current.timer); press.current = null; } };
   const ready = item.status === "ready";
   // The duration is a badge on the poster; the meta line keeps what does not fit there (size first, so a narrow panel cuts the codec, never the size). The full line is the tooltip.
@@ -131,11 +137,12 @@ function Card({ item, tags, onTimeline, uses, selected, stop, onSelect, onAdd, o
       tabIndex={ready ? (stop ? 0 : -1) : undefined}
       data-bin-id={ready ? item.id : undefined}
       onClick={ready ? () => onSelect(item.id) : undefined}
-      onDoubleClick={ready ? (e) => { if (!(e.target as Element).closest("button, a, summary")) onAdd(item.id); } : undefined}
+      onDoubleClick={ready ? (e) => { if (!touched.current && !(e.target as Element).closest("button, a, summary")) onAdd(item.id); } : undefined}
       onFocus={ready ? (e) => { if (e.target === e.currentTarget) onSelect(item.id); } : undefined}
       onKeyDown={ready ? (e) => cardKey(e, item.id, { onAdd, onAddOverlay: item.kind !== "audio" ? onAddOverlay : undefined, onEditTags, onMenu }) : undefined}
       onContextMenu={ready && onMenu ? (e) => { if ((e.target as Element).closest("button, a, summary")) return; e.preventDefault(); endPress(); onSelect(item.id); onMenu(item.id, new DOMRect(e.clientX, e.clientY, 1, 1)); } : undefined}
       onPointerDown={ready && onMenu ? (e) => {
+        touched.current = e.pointerType === "touch";
         if (e.pointerType !== "touch" || (e.target as Element).closest("button, a, summary")) return;
         endPress();
         const el = e.currentTarget, x = e.clientX, y = e.clientY;
@@ -179,6 +186,7 @@ function Card({ item, tags, onTimeline, uses, selected, stop, onSelect, onAdd, o
       </span>
       {onEditTags && <button className="bin-act bin-tag-btn" aria-label={t("media.tags.edit", { name: item.name })} title={t("media.tags.editShort")} tabIndex={-1} onClick={() => onEditTags(item.id)} data-testid="bin-tag-edit"><Icon name="tag" size={18} /><span className="sr-only">{t("media.tags.editShort")}</span></button>}
       {ready && onAddOverlay && item.kind !== "audio" && !onTimeline && <button className="bin-act bin-tag-btn bin-overlay-btn" aria-label={t("media.addOverlay", { name: item.name })} title={t("media.addOverlayShort")} tabIndex={-1} onClick={() => onAddOverlay(item.id)} data-testid="bin-add-overlay"><Icon name="overlay" size={20} /></button>}
+      {ready && onMenu && <button className="icon-btn bin-act bin-menu-btn" aria-label={t("media.menu", { name: item.name })} title={t("media.menuShort")} aria-haspopup="menu" tabIndex={-1} data-testid="bin-menu-btn" onClick={(e) => { e.stopPropagation(); onSelect(item.id); onMenu(item.id, e.currentTarget.getBoundingClientRect()); }}><Icon name="more" size={20} /></button>}
       {ready && <button className="icon-btn bin-act" aria-label={t("media.add", { name: item.name })} title={t("media.addShort")} tabIndex={-1} onClick={() => onAdd(item.id)}><Icon name="plus" size={20} /></button>}
       {item.status === "unsupported" && <button className="icon-btn bin-act" aria-label={t("media.dismiss", { name: item.name })} onClick={() => onRemove(item.id)}><Icon name="close" size={18} /></button>}
     </li>
@@ -291,7 +299,6 @@ function ProxyLine({ id, selected }: { id: string; selected: boolean }) {
   const tip = inUse ? `${t("media.proxy.inUse")}. ${t("media.proxy.toggleHint")}` : t("media.proxy.toggleHint");
   return (
     <>
-      {active && <span className="bin-proxy" role="status" data-testid="bin-proxy-progress">{t("media.proxy.making", { percent: percent(p.progress).replace("%", "") })}</span>}
       {p.state === "unsupported" && on && <span className="bin-proxy">{t("media.proxy.unsupported")}</span>}
       {stopped && (
         <span className="bin-proxy bin-proxy-stopped" role="status" data-testid="bin-proxy-stopped">
@@ -303,16 +310,42 @@ function ProxyLine({ id, selected }: { id: string; selected: boolean }) {
           )}
         </span>
       )}
-      {showSwitch && (
-        <button
-          type="button" role="switch" aria-checked={on} className="bin-link bin-proxy-switch" data-testid="bin-proxy-switch" data-source={p.source}
-          title={tip}
-          onClick={(e) => { e.stopPropagation(); setProxyMode(id, on ? "off" : "on"); }}
-        >
-          <span className="bin-proxy-knob" aria-hidden="true" />{t("media.proxy.toggle")}
-        </button>
+      {/* M2.1-UX-22: ONE row whatever the state: the switch, and while the copy is made its progress in the label's place, so the card never changes height as it runs and finishes. */}
+      {(showSwitch || active) && (
+        <span className="bin-proxy-row" data-testid="bin-proxy-row">
+          <button
+            type="button" role="switch" aria-checked={on} aria-label={t("media.proxy.toggle")} className="bin-link bin-proxy-switch" data-testid="bin-proxy-switch" data-source={p.source}
+            title={tip}
+            onClick={(e) => { e.stopPropagation(); setProxyMode(id, on ? "off" : "on"); }}
+          >
+            <span className="bin-proxy-knob" aria-hidden="true" />{!active && <span aria-hidden="true">{t("media.proxy.toggle")}</span>}
+          </button>
+          {active && <span className="bin-proxy" role="status" data-testid="bin-proxy-progress">{t("media.proxy.making", { percent: percent(p.progress).replace("%", "") })}</span>}
+        </span>
       )}
     </>
+  );
+}
+
+/** The tile menu's Preview (M2.1-UX-20): the source file played (or shown) on its own, in a dialog, without touching the timeline. */
+function PreviewDialog({ item, load, onClose }: { item: BinItem; load: (id: string) => Promise<File | null>; onClose(): void }) {
+  const { t } = useI18n();
+  const [url, setUrl] = useState<string | null | undefined>(undefined); // undefined: loading, null: the file is not available
+  useEffect(() => {
+    let live = true, made: string | null = null;
+    void load(item.id).then((f) => { if (!live) return; made = f ? URL.createObjectURL(f) : null; setUrl(made); }, () => live && setUrl(null));
+    return () => { live = false; if (made) URL.revokeObjectURL(made); };
+  }, [item.id, load]);
+  return (
+    <Modal title={item.name} titleId="bin-preview-title" testId="bin-preview" onClose={onClose}>
+      <div className="bin-preview">
+        {url === undefined ? <p className="bin-count">{t("media.preview.loading")}</p>
+          : url === null ? <p className="bin-count">{t("media.preview.missing")}</p>
+          : item.kind === "image" ? <img src={url} alt={item.name} />
+          : item.kind === "audio" ? <audio src={url} controls autoPlay data-testid="bin-preview-media" />
+          : <video src={url} controls autoPlay playsInline data-testid="bin-preview-media" />}
+      </div>
+    </Modal>
   );
 }
 
@@ -365,7 +398,7 @@ function StorageLine({ refresh }: { refresh: string }) {
 }
 
 /** Media tool panel body: the big empty-state target, then the list of imported media with "+" to add each to the timeline. */
-export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOverlay, onRemove, onRelink, onAllow, onRelinkAll }: Props) {
+export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOverlay, onRemove, onRelink, onAllow, onRelinkAll, onPreview, onDelete }: Props) {
   const { t } = useI18n();
   const { open, field } = useImportPicker(onImport);
   const [binRoot, setBinRoot] = useState<HTMLDivElement | null>(null);
@@ -398,6 +431,7 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
   // T2-03: the timeline's Insert / Overwrite / Replace read which card is picked and whether a video has sound (the project does not know that).
   useEffect(() => { setBinState(items.map((i) => ({ id: i.id, ready: i.status === "ready", hasAudio: i.kind === "audio" || !!i.hasAudio })), selected); }, [items, selected]);
   const [menu, setMenu] = useState<{ id: string; anchor: DOMRect } | null>(null);
+  const [previewing, setPreviewing] = useState<string | null>(null);
   const openMenu = (id: string, anchor: DOMRect) => setMenu({ id, anchor });
   const selection = useProjectStore((s) => s.selection);
   const menuItem = menu ? items.find((i) => i.id === menu.id && i.status === "ready") : undefined;
@@ -408,7 +442,10 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
     { id: "replace", label: t("timeline.replaceSelected"), testid: "bin-menu-replace", disabled: selection.size === 0, reason: selection.size === 0 ? t("timeline.why.select") : undefined, onSelect: () => send({ c: "replace", media: menuItem.id }) },
     ...(onAddOverlay && menuItem.kind !== "audio" ? [{ id: "overlay", label: t("media.addOverlayShort"), testid: "bin-menu-overlay", onSelect: () => onAddOverlay(menuItem.id) }] : []),
     ...(meta.has(menuItem.id) ? [{ id: "tags", label: t("media.tags.editShort"), testid: "bin-menu-tags", onSelect: () => setEditing(menuItem.id) }] : []),
+    ...(onPreview ? [{ id: "preview", label: t("media.preview"), testid: "bin-menu-preview", onSelect: () => setPreviewing(menuItem.id) }] : []),
+    ...(onDelete ? [{ id: "remove", label: t("media.remove"), testid: "bin-menu-remove", disabled: uses.has(menuItem.id), reason: uses.has(menuItem.id) ? t("media.remove.used") : undefined, onSelect: () => onDelete(menuItem.id) }] : []),
   ] : [];
+  const previewItem = previewing ? items.find((i) => i.id === previewing && i.status === "ready") : undefined;
   const stopId = (shown.some((i) => i.id === rove && i.status === "ready") ? rove : shown.find((i) => i.status === "ready")?.id) ?? null;
   const card = (i: BinItem) => <Card key={i.id} item={i} stop={stopId === i.id} tags={meta.get(i.id)?.tags ?? []} onTimeline={uses.has(i.id)} uses={uses.get(i.id) ?? 0} selected={selected === i.id} onSelect={(id) => { setSelected(id); setRove(id); }} onAdd={onAdd} onAddOverlay={onAddOverlay} onRemove={onRemove} onRelink={onRelink} onAllow={onAllow} onEditTags={meta.has(i.id) ? setEditing : undefined} onMenu={openMenu} />;
   const pending = shown.filter((i) => !meta.has(i.id));
@@ -488,6 +525,7 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
       )}
       <ProxyStorageLine />
       <StorageLine refresh={items.map((i) => `${i.id}${i.keeping === undefined ? "" : "*"}`).join(",")} />
+      {previewItem && onPreview && <PreviewDialog item={previewItem} load={onPreview} onClose={() => setPreviewing(null)} />}
       {menuItem && <ToolbarMenu name={t("timeline.binMenu.name")} anchor={menu!.anchor} onClose={() => setMenu(null)} testid="bin-menu" items={menuRows} />}
       {editItem && meta.has(editItem.id) && <TagsDialog item={editItem} tags={meta.get(editItem.id)!.tags} onTags={onTags} onClose={() => setEditing(null)} />}
     </div>

@@ -24,10 +24,10 @@ test("every strip tool has a label key and an icon name", () => {
   for (const t of [...stripTools({ count: 0, linked: false, overlay: true }), ...stripTools({ count: 2, linked: true, overlay: true })]) { assert.ok(t.label); assert.ok(t.icon); }
 });
 
-test("the Edit sheet opens at about 30 % (the timeline ruler and playhead stay in view) and each detent is taller than the one before", () => {
+test("the Edit sheet opens at about 25-28 % (one whole lane, the ruler and the playhead stay in view: M2.1-UX-19) and each detent is taller than the one before", () => {
   for (const vh of [568, 667, 844, 932]) {
     const h = detentHeights(vh);
     assert.ok(h.peek < h.half && h.half < h.full, String(vh));
-    assert.ok(h.peek / vh >= 0.28 && h.peek / vh <= 0.36, `${vh}: ${h.peek}`);
+    assert.ok(h.peek / vh >= 0.24 && h.peek / vh <= 0.29, `${vh}: ${h.peek}`);
   }
 });

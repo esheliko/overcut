@@ -64,6 +64,8 @@ import { ToolStrip } from "./layout/ToolStrip";
 import { DETAILS_EVENT, takeDetailsRequest, type DetailsRequest } from "./layout/toolStrip";
 import { useCollapsed } from "./layout/useCollapsed";
 import type { Detent } from "./layout/sheet";
+import { TrimHint } from "./layout/TrimHint";
+import { useLanesCut } from "./layout/useLanesCut";
 import { useMediaBin, type BinItem } from "./media/useMediaBin";
 
 type EngineState = { status: "loading" } | { status: "ready"; info: EngineInfo; backend: EngineBackend; engine: Engine } | { status: "error"; message: string };
@@ -107,6 +109,8 @@ type BinProps = {
   onRelinkAll?: () => void;
   meta: BinMeta;
   onTags: (id: string, tags: readonly string[]) => void;
+  onPreview: (id: string) => Promise<File | null>;
+  onDelete: (id: string) => void;
 };
 
 /** The header button that folds a docked side panel into a slim strip (tablet and up; phones use a sheet with its own close button). */
@@ -539,6 +543,11 @@ function Editor({ store }: { store: ProjectStore }) {
     onAdd: (id) => void media.addToTimeline(id).then((ok) => ok && announce(t("media.added"))),
     onAddOverlay: (id) => addOverlayOf(id),
     onRemove: media.remove,
+    onPreview: media.fileOf,
+    onDelete: (id) => {
+      const name = media.items.find((i) => i.id === id)?.name ?? "";
+      void store.apply({ op: "remove_media", media: id }, undefined, t("media.remove.undoLabel", { name })).then(() => announce(t("media.removed", { name }), "polite"), () => setToast(t("media.remove.used")));
+    },
     onRelinkAll: () => void locate(),
     onAllow: () => void allow(),
     onRelink: (id) => void media.relink(id).then(async (ok) => {
@@ -798,6 +807,7 @@ function Editor({ store }: { store: ProjectStore }) {
     setToast(t("projects.deleted", { name: e.name || t("app.untitled") }));
   });
   const showHome = openId === null && list !== null;
+  const lanesCut = useLanesCut(workspaceRef, project?.sequences[0]?.tracks.length ?? 0);
 
   const restoreVersion = async (id: string, label: string) => {
     const session = persistence.session;
@@ -838,7 +848,7 @@ function Editor({ store }: { store: ProjectStore }) {
     setSheet(id === tool ? !sheet : true);
     setTool(id);
     if (id === "edit") { setEditTab("video"); if (opening) seekIntoSelection(); }
-    if (opening) setDetent(id === "edit" ? "peek" : "half"); // Edit starts small so the picture and the timeline stay in view
+    if (opening) setDetent("peek"); // Edit starts small so the picture and one lane stay in view; Media at a peek that ends under the ruler (transport and playhead visible, M2.1-UX-20)
   };
   const closeSheet = useCallback(() => setSheet(false), []);
   const [editTab, setEditTab] = useState<"video" | "speed" | "crop">("video"); // which Details tab the phone strip's button opened (it highlights that button)
@@ -907,10 +917,12 @@ function Editor({ store }: { store: ProjectStore }) {
   const themeName = t(`theme.${themePref}`);
   // "Saved on this device" follows autosave (persistence.status); it does not claim a save before the project is open.
   const saveState = persistence.status === "error" ? "error" : !persistence.ready ? "opening" : persistence.status;
+  const saveLabel = savedAt > 0 && saveState === "saved" ? t("save.state.justNow") : t(`save.state.${saveState}`);
 
   return (
     <div className={showHome ? "editor home-mode" : "editor"} ref={editorRef} data-profile={profile} data-testid="editor">
       {showHome ? <Home entries={list} current={lastId} busy={homeBusy} onOpen={(e) => openEntry(e)} onNew={homeNew} onOpenFile={homeOpenFile} onRename={homeRename} onDuplicate={homeDuplicate} onArchive={homeArchive} onExport={homeExport} onDelete={homeDelete} /> : <>
+      {!showHome && <h1 className="sr-only" data-testid="editor-h1">{t("editor.heading", { name: name ?? t("app.untitled") })}</h1>}
       <header className="topbar">
         <div className="brand"><span className="logo" aria-hidden="true"><Icon name="split" size={16} /></span><strong>{t("app.name")}</strong>
           <button type="button" className="topbar-projects" data-testid="topbar-projects" onClick={() => void goHome()} aria-label={t("menu.projects")} title={t("menu.projects")}><Icon name="chevronLeft" size={16} /><span>{t("menu.projects")}</span></button>
@@ -925,9 +937,10 @@ function Editor({ store }: { store: ProjectStore }) {
             // Developer detail ("Engine overcut v0.1.0 (wasm)") is not for the top bar: it lives in the app menu and on the Diagnostics page. This hidden probe is what tests wait on.
             : <span hidden data-testid="engine" data-state={engine.status} data-backend={engine.status === "ready" ? engine.backend : undefined} />}
           {/* A click saves now too (mouse convenience; the keyboard has Ctrl/Cmd+S and the menu's Save row, so this stays a status, not a second "Save" button). */}
-          <span className="chip save-state" role="status" data-testid="save-state" data-state={saveState} data-just={savedAt > 0 && saveState === "saved" ? "" : undefined} title={t("save.now")} onClick={() => void saveNow()}>
+          <span className="chip save-state" role="status" aria-label={saveLabel} data-testid="save-state" data-state={saveState} data-just={savedAt > 0 && saveState === "saved" ? "" : undefined} title={t("save.now")} onClick={() => void saveNow()}>
             <span className="dot" aria-hidden="true" />
-            <span className="chip-text">{savedAt > 0 && saveState === "saved" ? t("save.state.justNow") : t(`save.state.${saveState}`)}</span>
+            {saveState === "saved" && <Icon name="check" size={16} strokeWidth={3} className="save-ic" aria-hidden="true" />}
+            <span className="chip-text">{saveLabel}</span>
           </span>
           <button className="icon-btn palette-btn" aria-label={t("palette.open")} title={`${t("palette.open")} (${paletteKey()})`} data-testid="palette-open" onClick={() => setPalette(true)}><Icon name="search" size={20} /></button>
           <ExportControl engine={core} fileOf={media.fileOf} projectName={name} offline={{ ids: missingMedia, reconnect: waiting > 0 ? allow : () => void locate() }} />
@@ -936,7 +949,7 @@ function Editor({ store }: { store: ProjectStore }) {
         </div>
       </header>
 
-      <main className="workspace" ref={workspaceRef} data-sheet={!roomy && sheet && active.id === "edit" ? detent : undefined} data-tracks={(project?.sequences[0]?.tracks.length ?? 0) >= MANY_TRACKS ? "many" : undefined} data-inspector={wide && DETAILS_READY} data-rail={railHidden ? "none" : undefined} data-lib={roomy && libCollapsed ? "collapsed" : undefined} data-insp={inspCollapsed ? "collapsed" : undefined}>
+      <main className="workspace" ref={workspaceRef} data-sheet={!roomy && sheet && active.id === "edit" ? detent : undefined} data-tracks={(project?.sequences[0]?.tracks.length ?? 0) >= MANY_TRACKS ? "many" : undefined} data-lanes-cut={lanesCut ? "" : undefined} data-inspector={wide && DETAILS_READY} data-rail={railHidden ? "none" : undefined} data-lib={roomy && libCollapsed ? "collapsed" : undefined} data-insp={inspCollapsed ? "collapsed" : undefined}>
         {!roomy && !showHome && <ToolStrip mediaOpen={sheet && active.id === "media"} editOpen={sheet && active.id === "edit"} editTab={editTab} canOverlay={openId !== null} onMedia={() => pick("media")} onEdit={() => pick("edit")} onCanvas={() => setDialog("canvas")} />}
         {roomy && !railHidden && <nav className="tools" aria-label={t("tools.nav")}>
           {rail.map((x) => (
@@ -949,7 +962,7 @@ function Editor({ store }: { store: ProjectStore }) {
 
         {!roomy && sheet && active.id !== "edit" && <div className="sheet-scrim" data-testid="sheet-scrim" aria-hidden="true" onClick={closeSheet} />}
         <section className="library" data-open={sheet} data-detent={!roomy && sheet ? detent : undefined} data-collapsed={roomy && libCollapsed ? "true" : undefined} aria-label={activeLabel} data-testid="panel-tool">
-          {!roomy && sheet && <SheetHandle detent={detent} onDetent={setDetent} onClose={closeSheet} />}
+          {!roomy && sheet && <SheetHandle detent={detent} onDetent={setDetent} onClose={closeSheet} media={active.id === "media"} />}
           <button className="sheet-close icon-btn" aria-label={t("panel.close")} onClick={() => setSheet(false)}><Icon name="close" size={18} /></button>
           {roomy && libCollapsed && <button className="icon-btn panel-expand" aria-label={t("panel.expand", { panel: activeLabel })} title={t("panel.expand", { panel: activeLabel })} onClick={() => setLibCollapsed(false)} data-testid="panel-expand"><Icon name="chevronRight" size={18} /></button>}
           {active.id === "edit" ? <Details /> : <Library tool={active} bin={binProps} onCollapse={() => setLibCollapsed(true)} />}
@@ -1020,6 +1033,7 @@ function Editor({ store }: { store: ProjectStore }) {
           <button className="icon-btn" aria-label={t("media.refusalDismiss")} onClick={() => setRefusals([])}><Icon name="close" size={18} /></button>
         </div>
       )}
+      {hasProject && <TrimHint toastUp={!!toast} />}
       <div className="toast" role="status" data-testid="toast">{toast}{toast && toastAct && <button className="toast-act" onClick={toastAct.run} data-testid="toast-action">{toastAct.label}</button>}</div>
     </div>
   );
