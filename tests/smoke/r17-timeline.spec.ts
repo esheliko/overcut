@@ -143,9 +143,17 @@ for (const device of ["phone", "tablet"] as const) {
       for (let i = 0; i < 12 && Number(await cv(page).getAttribute("data-pps")) < 60; i++) await page.keyboard.press("="); // zoom so a 3 s clip is wide
       const dur = async () => (await tracks(page)).flatMap((t) => t.clips).find((c) => c.id === first.id)!.duration;
       await page.evaluate(() => (window as unknown as { __overcutStore: { setPlayhead(f: number): void } }).__overcutStore.setPlayhead(75)); // the cut on screen (the phone's centred playhead follows)
-      await page.waitForTimeout(300);
+      // Wait for the view to settle (the phone's centred playhead scrolls to follow): the cut on the canvas and the scroll unchanged between two reads.
+      const settled = async () => {
+        const a = await cv(page).getAttribute("data-scrollx");
+        await page.waitForTimeout(100);
+        const b = (await cv(page).boundingBox())!, e = await at(page, 3, 0);
+        return a === (await cv(page).getAttribute("data-scrollx")) && e.x > b.x + 40 && e.x < b.x + b.width - 40;
+      };
+      await expect.poll(settled).toBe(true);
       for (const dx of [-20, 20]) {
         await select(page, [first.id]);
+        await expect.poll(settled).toBe(true);
         const e = await at(page, 3, 0);
         await touchDrag(page, e.x + dx, e.y, -36);
         await expect.poll(dur, { message: `grab at ${dx} px` }).toBeLessThan(first.duration);
