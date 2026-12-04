@@ -354,16 +354,38 @@ function Editor({ store }: { store: ProjectStore }) {
   }, [toast, toastAct, setToast]);
 
   const soon = useCallback((m: string) => setToast(m), []);
-  // The toast sits just above the timeline (never on the picture, never over a lane): measured when it shows, because the timeline's height is the user's to change.
+  // M2.1-UX-5: notices (the toast, saved-work notes) sit on the timeline's toolbar and ruler rows: under the transport, above the first lane, never
+  // on the picture. The timeline's box is measured into CSS variables (--toast-top, --toast-x, --toast-max) whenever it moves, because its size
+  // is the user's to change. A phone sheet that covers the timeline: the notice rides just above the sheet instead.
+  const hasProject = openId !== null;
   useEffect(() => {
-    if (!toast) return;
-    const sheetTop = document.querySelector<HTMLElement>('.workspace:not([data-sheet]) .library[data-open="true"][data-detent]')?.offsetTop; // offsetTop: the sheet's place without its slide-in transform // the Edit sheet leaves the timeline visible above it: the toast then rides above the timeline instead // a phone sheet covers the timeline: the toast rides above it
-    // Desktop and tablet: above the player bar (the strip right over the timeline toolbar), so it never covers the transport or a lane (r16 FIRST-8, DESK-8). Phone: above the sheet, or above the timeline.
-    const bar = document.querySelector<HTMLElement>(".preview .player-bar, .player-bar")?.getBoundingClientRect();
-    const top = sheetTop ?? (window.innerWidth > 480 && bar && bar.top > 0 ? bar.top : document.querySelector<HTMLElement>(".timeline")?.getBoundingClientRect().top);
-    if (top && top > 0) document.documentElement.style.setProperty("--toast-bottom", `${Math.round(window.innerHeight - top + 8)}px`);
-    else document.documentElement.style.removeProperty("--toast-bottom");
-  }, [toast]);
+    const root = document.documentElement.style;
+    const clear = () => { for (const v of ["--toast-top", "--toast-bottom", "--toast-x", "--toast-max"]) root.removeProperty(v); };
+    if (!hasProject) { clear(); return; }
+    const place = () => {
+      const sheetTop = document.querySelector<HTMLElement>('.workspace:not([data-sheet]) .library[data-open="true"][data-detent]')?.offsetTop; // offsetTop: the sheet's place without its slide-in transform
+      if (sheetTop && sheetTop > 0) {
+        clear();
+        root.setProperty("--toast-bottom", `${Math.round(window.innerHeight - sheetTop + 8)}px`);
+        return;
+      }
+      const tl = document.querySelector<HTMLElement>(".workspace .timeline")?.getBoundingClientRect();
+      if (!tl || tl.height <= 0 || tl.width <= 0) return clear();
+      root.setProperty("--toast-top", `${Math.round(tl.top + 4)}px`);
+      root.setProperty("--toast-bottom", "auto");
+      root.setProperty("--toast-x", `${Math.round(tl.left + tl.width / 2)}px`);
+      root.setProperty("--toast-max", `${Math.round(Math.max(200, tl.width - 16))}px`);
+    };
+    place();
+    if (typeof ResizeObserver === "undefined") return clear;
+    const ro = new ResizeObserver(place);
+    const ws = workspaceRef.current;
+    if (ws) ro.observe(ws);
+    const tl = ws?.querySelector<HTMLElement>(".timeline");
+    if (tl) ro.observe(tl);
+    addEventListener("resize", place);
+    return () => { ro.disconnect(); removeEventListener("resize", place); clear(); };
+  }, [hasProject, toast, sheet]);
   // A refused file stays long enough to read (two short lines), then leaves by itself; it can be dismissed sooner.
   useEffect(() => {
     if (refusals.length === 0) return;
@@ -734,6 +756,9 @@ function Editor({ store }: { store: ProjectStore }) {
     if (openId) { cameFrom.current = { id: openId, name: name ?? "" }; setFromEditor(true); }
     setOpenId(null);
   };
+  // M2.1-UX-7: the editor is a history entry over the projects list, so the system Back (or a swipe back) returns to Projects instead of leaving
+  // the app. Sheets and dialogs opened in the editor stack above it (layout/backStack.ts): Back closes them first.
+  useBackClose(openId !== null, () => void goHome());
   const homeTask = async (run: () => Promise<void>) => {
     setHomeBusy(true);
     try { await run(); } catch (e) { fail("projects.failed", e); } finally { setHomeBusy(false); }
@@ -938,7 +963,7 @@ function Editor({ store }: { store: ProjectStore }) {
             <Details onCollapse={() => setInspCollapsed(true)} />
           </section>
         )}
-        {roomy && <Splitter workspace={workspaceRef} tracks={project?.sequences[0]?.tracks.length ?? 2} />}
+        {roomy && <Splitter workspace={workspaceRef} fitLanes={profile === "tablet"} />}
         {profile === "phone-portrait" && !showHome && openId !== null && <PhoneSplitter workspace={workspaceRef} />}
 
         <div className="tl-drop" data-over={tlOver} onDropCapture={() => setTlOver(false)} onDragOver={(e) => { if (e.dataTransfer.types.includes(BIN_DRAG_TYPE)) { e.preventDefault(); setTlOver(true); } }} onDragLeave={() => setTlOver(false)} onDrop={(e) => {

@@ -100,8 +100,8 @@ test("Add as overlay on a new track selects the new clip, so it can be sized at 
   await expect(page.getByTestId("tl-selected")).toHaveText(/1 clip \+ linked audio/);
 });
 
-test("phone: the loop button and the time chip fade away while the on-canvas handles are up, and come back on deselect", async ({ page }, info) => {
-  test.skip(info.project.name !== "phone", "the chips sit on the picture only on a phone");
+test("phone: the loop button and the time sit in the player bar, off the picture, so an overlay's handles are never covered (M2.1-UX-1)", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "the phone player bar");
   await page.goto("/");
   await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
   await page.getByTestId("media-input").setInputFiles(resolve("crates/media/tests/fixtures/flash_click.mp4"));
@@ -111,14 +111,12 @@ test("phone: the loop button and the time chip fade away while the on-canvas han
   await page.getByTestId("tl-add-overlay").click(); // the new overlay is selected; on a phone its handles show while the Edit sheet is open
   await page.getByTestId("overlay-choice").first().click(); // UX r15: chosen in the overlay picker
   await expect(page.locator(".canvas.framed")).toBeVisible(); // r16 PHONE-1: the handles show for a selected clip with no sheet open
-  await expect(loop).toBeHidden();
-  await expect(tc).toBeHidden();
-  expect(await page.evaluate(() => getComputedStyle(document.querySelector('[data-testid="loop-toggle"]')!).pointerEvents)).toBe("none");
-  // Deselect (the tool strip's Back): the handles go, the chips return.
-  await page.getByTestId("strip-back").click();
-  await expect(page.locator(".canvas.framed")).toHaveCount(0);
-  await expect(loop).toBeVisible();
-  await expect(tc).toBeVisible();
+  const pic = (await page.locator(".stage .canvas").boundingBox())!;
+  for (const el of [loop, tc]) {
+    await expect(el).toBeVisible();
+    const b = (await el.boundingBox())!;
+    expect(b.y).toBeGreaterThanOrEqual(pic.y + pic.height - 0.5); // under the picture, not on it
+  }
 });
 
 /** FP-4: on a selected clip, a drag that starts 15 px inside its left edge (touch: 30 px, UX r17) is the clip body (touch: scrolls, mouse: moves), never a trim; only
