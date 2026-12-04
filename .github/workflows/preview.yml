@@ -37,6 +37,8 @@ jobs:
         with: { targets: wasm32-unknown-unknown }
       - uses: Swatinem/rust-cache@v2
         if: env.VERCEL_TOKEN != ''
+        # Reuse main's `build` cache (ci.yml); a PR-scoped save would only evict main's caches from the 10 GB repo limit.
+        with: { shared-key: wasm-build, save-if: false }
       - name: wasm-bindgen CLI (version pinned in crates/wasm/Cargo.toml; cached)
         if: env.VERCEL_TOKEN != ''
         id: wbg
