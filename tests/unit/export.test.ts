@@ -345,14 +345,17 @@ test("job: a snapshot passed to start is what the worker exports, not the projec
   let asked = 0;
   const snap = project({ seconds: 2 });
   const later = project({ seconds: 5 }); // edited after Export was pressed
-  const api = createExportApi({ spawn: () => w, project: async () => (asked++, later), storage: storage([]) });
+  // A short cancel grace: the silent worker never answers, and a job left running would hold the test process open for 4 x the 120 s stall limit.
+  const api = createExportApi({ spawn: () => w, project: async () => (asked++, later), storage: storage([]), cancelGraceMs: 1 });
   const job = await api.start(settings, { project: snap });
   const start = w.received.find((m) => m.type === "start");
   assert.equal(start?.type === "start" ? start.project : null, snap);
   assert.equal(asked, 0);
   job.cancel();
-  await api.start(settings); // without a snapshot: the open project, read now
+  const again = await api.start(settings); // without a snapshot: the open project, read now
   assert.equal(asked, 1);
+  again.cancel();
+  await Promise.allSettled([job.result, again.result]);
 });
 
 test("job: invalid settings fail on the calling thread before any worker exists", async () => {

@@ -57,6 +57,16 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | C-09 | M2.1-UX-28: kept copies per item, not per content hash | r17 ledger | media | open |
 | C-10 | M2.1-UX-41: leftover P3s (hover gaps, third lane 16 px, small phone picture) | r17 ledger | ui | open (P3) |
 | C-11 | FP-5, FP-6, FF-2..7, L-01 (M2.1 P2/P3) | M2.1 ledger | media | open (P2/P3) |
+| B-01 | BP-1 (P1): phone Edit sheet opens at peek with an explainer; Volume and Fades below the fold, reached only by dragging the sheet | journeys-phone | audio (wave 2, inspector) | open |
+| B-02 | BP-2/BD-3 (P1/P2): export sound is Opus in MP4 where the browser has no AAC encoder (container); the "may play silent" warning is cut off at 360 px | journeys-phone, journeys-desktop | audio | in wave 1 audio lane (check; device run confirms AAC on real Chrome) |
+| B-03 | BD-1 (P2): Mute/Solo painted on the canvas: not focusable, no name; Solo has no shortcut. Blocks the A11Y exit | journeys-desktop | timeline (wave 2) | open |
+| B-04 | BD-2/BD-7 (P2/P3): 30 Tabs to the timeline, no skip link; focus lands on "Collapse Media" after import; export dialog focus on the heading | journeys-desktop | qa (T1-11) | open |
+| B-05 | BD-4/BD-5 (P2): music joins at 100% over the voice with no hint; export has no audio/loudness controls | journeys-desktop | audio (ducking T2-02 / loudness T1-09) | open |
+| B-06 | BP-3/BP-4 (P2): no Volume/Fade/Detach in the phone clip action strip; 170 px explainer above Volume | journeys-phone | audio (wave 2, with B-01) | open |
+| B-07 | BP-5/BP-6/BP-7 (P2): sheet covers the timeline at half/full detent; at 320x568 the music lane is below the fold and the tool strip clips "Edit" without a scroll hint | journeys-phone | ui (wave 2) | open |
+| B-08 | BP-8 (P2): 768x1024 "Full quality" toggle overlaps "Jump to end" by 17 px | journeys-phone | ui (wave 2) | open |
+| B-09 | BD-6/BD-8/BD-9, BP-10/BP-11 (P3): Audio panel overflow at 1440, gap warning for long music, empty lower third at 1920, 24 px sliders, tablet tile buttons and jargon | journeys | ui | open (P3) |
+| B-10 | BD-10/BP-9: software export 0.25x-0.24x realtime in the container; device numbers are field validation | journeys | - | moved -> field validation #88 (container artefact; lead 2026-12-04) |
 
 ## Waves (plan; the lead updates it)
 - **Lane 0** (2026-12-04): baseline journey audit, 2 Sonnet auditors (desktop + first-time user; phone + tablet). Runs alongside the S6 spike (lead decision 2026-12-04: the spike is engine research and does not depend on the audit).
@@ -66,4 +76,7 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 - **Wave 4:** Tier 3 as budget allows, final audit, `m3` -> `main`.
 
 ## Lead handoff
-- Kickoff answered 2026-12-04. Branch `m3` created from `main` at `9a2291b`.
+- Kickoff answered 2026-12-04. Branch `m3` created from `main` at `9a2291b`. Baseline audit done ([journeys.md](journeys.md): 0 P0, 2 P1).
+- Running (wave 1): S6 spike session_01VHHsoeTSDchuYUjwn7kCcQ (`m3-s6-stt`), text lane session_01VHHsofSTwyvamMbXCSDfec (`m3-w1-text`, owns the schema bump; may touch ~6 lines in `engine-client/src/export/web-env.ts` and `native.ts`, lead OK), audio lane session_01VHHsofK7gKWuNFhphEQuiN (`m3-w1-audio`).
+- Blocker: `verify` hits its 30-minute timeout on PRs (#314, process session asked of the owner 2026-12-04 19:23 IST). #326 was merged on a cancelled verify (docs only; lead error, re-verify dispatched on `m3`).
+- Next: when wave 1 merges, check `m3`, re-run the touched journeys, plan wave 2 (captions build on the S6 result, mixer + B-01/B-03/B-06, onboarding).
