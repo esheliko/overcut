@@ -2,6 +2,13 @@
 
 Every change to a rule, instruction, hook, CI or deploy mechanism gets an entry here (newest first) with an expected effect and a review-by date, so a change is judged by what happened, not by feel. Format and workflow: `.claude/skills/process/SKILL.md`. Checked by `tests/unit/process-changelog.test.ts`.
 
+## 2026-12-04 · #327 · CI runs only the parts a change needs
+What: new `scripts/ci-changes.mjs` (tested) decides per change: Markdown/docs-only skips `checks` too (only `changes` + `verify` run); no Rust change skips the `rust` job, rustfmt and clippy; no app change skips build and smoke (as before). `verify` stays the one required check and goes green for skipped parts.
+Why: owner asked that CI run only what the PR's changes need, e.g. an md-only PR should not run the verify stage.
+Expected effect: md/docs-only PRs get a green `verify` in under 1 minute; TypeScript-only PRs no longer run the Rust test job; no red `main` traced to a skipped part.
+Review by: 2026-12-18
+Status: pending
+
 ## 2026-12-02 · owner · UI/UX polish playbook, decisions register, tablet shots
 What: new `/polish` skill (`.claude/skills/polish/SKILL.md`), `process/polish-brief.md`, the register `docs/features/ux-decisions.md`, the retro `docs/m2/ux-retro.md`; `scripts/shot.mjs` gets `--tablet` (1024x768 touch) and `--desktop` (1440x900); one pointer added to rule `orchestration`.
 Why: in M2 and M2.1 polish, five audit additions were later removed by the owner or customers; #272 was redone as #273 the next morning; tablet regressed in five rounds; finding IDs were reused across rounds; owner UX asks were left unanswered at the M2.1 exit.
