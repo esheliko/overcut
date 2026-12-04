@@ -16,19 +16,19 @@ Only the lead edits this file. Each ID is `M2.1-UX-<n>` and never changes. P = s
 | M2.1-UX-10 | The volume line in the middle of an audio clip steals the edge trim | C-2 | P2 | L3 | done #317 |
 | M2.1-UX-11 | Up/Down (cut) and Shift+Up/Down (marker) do nothing while a clip is selected. Next cut skips the end of the overlay | A-10 | P2 | L3 | done #317 |
 | M2.1-UX-12 | Marker list only lives under More: add it to the palette and give it a key. Its time format differs from the transport. Marker labels overlap the ruler numbers | A-11, A-12, r16 leftover | P2 | L3 | done #317 |
-| M2.1-UX-13 | A gap is not selectable (selection, Delete and Show first gap done in #317; the Details label for a gap was handed to L2) ("Show first gap" can't select it, Delete does nothing) | A-5, r16 leftover | P2 | L3 | done #317 |
-| M2.1-UX-14 | Every sound lane shares one waveform ink (done in #317; the handle-drag history labels were handed to L2). Two history entries are just named "Edit" | A-17, A-16, r16 leftover | P3 | L3 | done #317 |
+| M2.1-UX-13 | A gap is not selectable (selection, Delete and Show first gap done in #317; the Details label for a gap was handed to L2) ("Show first gap" can't select it, Delete does nothing) | A-5, r16 leftover | P2 | L3+L2 | done #317 #318 |
+| M2.1-UX-14 | Every sound lane shares one waveform ink (done in #317; the handle-drag history labels were handed to L2). Two history entries are just named "Edit" | A-17, A-16, r16 leftover | P3 | L3+L2 | done #317 #318 |
 | M2.1-UX-15 | The first clip silently sets the canvas (portrait first gives a 9:16 project). Say so once, with an action to change it | A-1, C-9, U-01 | P1 | L4 | done #315 |
 | M2.1-UX-16 | Export has no 60 fps and no 1080p/1440p/4K labels, and Advanced uses native selects | A-7, A-6, U-03 | P2 | L4 | done #315 |
 | M2.1-UX-17 | Export warns about a 0.1 s trailing gap. The default option reads "sound may not play". The ETA starts at 4 min. Tab escapes the dialog | C-3, C-13, A-15, A-19 | P2 | L4 | done #315 |
 | M2.1-UX-18 | The Canvas dialog shows the ratio twice (tiles plus a Shape row) | A-14, C-11 | P2 | L4 | done #315 |
-| M2.1-UX-19 | Phone Edit, Speed and Crop sheets hide the clip lane, shrink the picture to 68x121, and push the fades below the fold | B-2, B-9, A-2 | P1 | L2 (wave 2) | in progress (session_01VHHsodZoR7ptQyoekzbVV9) |
-| M2.1-UX-20 | Phone Media sheet covers the transport and timeline. Tiles have no preview or remove. A double tap adds silently | B-4, U-06 | P2 | L2 (wave 2) | in progress (session_01VHHsodZoR7ptQyoekzbVV9) |
-| M2.1-UX-21 | Details sliders are 102 px wide on the phone, and the grab zone is 14 px of a 44 px row | B-8 | P2 | L2 (wave 2) | in progress (session_01VHHsodZoR7ptQyoekzbVV9) |
-| M2.1-UX-22 | Bin card copy is technical and the card height jumps ("lighter copy") | C-12, A-18 (bin) | P3 | L2 (wave 2) | in progress (session_01VHHsodZoR7ptQyoekzbVV9) |
-| M2.1-UX-23 | Hover and press gaps: bin card buttons, Details headers and tabs, the lighter-copy switch. Bin buttons are 35 px | A-13, r16 leftover | P3 | L2 (wave 2) | in progress (session_01VHHsodZoR7ptQyoekzbVV9) |
-| M2.1-UX-24 | First run: nothing says how to "cut shorter" | C-4 | P2 | L2 (wave 2) | in progress (session_01VHHsodZoR7ptQyoekzbVV9) |
-| M2.1-UX-25 | Small items: axe moderates (h1, banner in dialog), the bare green "saved" dot at 768, the playhead through the empty-state text, two New project buttons, no scroll hint for the cut-off third lane, the ruler and lane drag feeling different, the position cue off canvas, the mixed import landing rule | C-15, C-16, B-13, B-12, B-11, A-20, C-10 | P3 | L2 (wave 2) | in progress (session_01VHHsodZoR7ptQyoekzbVV9) |
+| M2.1-UX-19 | Phone Edit, Speed and Crop sheets hide the clip lane, shrink the picture to 68x121, and push the fades below the fold | B-2, B-9, A-2 | P1 | L2 (wave 2) | done #318 |
+| M2.1-UX-20 | Phone Media sheet covers the transport and timeline. Tiles have no preview or remove. A double tap adds silently | B-4, U-06 | P2 | L2 (wave 2) | done #318 |
+| M2.1-UX-21 | Details sliders are 102 px wide on the phone, and the grab zone is 14 px of a 44 px row | B-8 | P2 | L2 (wave 2) | done #318 |
+| M2.1-UX-22 | Bin card copy is technical and the card height jumps ("lighter copy") | C-12, A-18 (bin) | P3 | L2 (wave 2) | done #318 |
+| M2.1-UX-23 | Hover and press gaps: bin card buttons, Details headers and tabs, the lighter-copy switch. Bin buttons are 35 px | A-13, r16 leftover | P3 | L2 (wave 2) | done #318 |
+| M2.1-UX-24 | First run: nothing says how to "cut shorter" | C-4 | P2 | L2 (wave 2) | done #318 |
+| M2.1-UX-25 | Small items: axe moderates (h1, banner in dialog), the bare green "saved" dot at 768, the playhead through the empty-state text, two New project buttons, no scroll hint for the cut-off third lane, the ruler and lane drag feeling different, the position cue off canvas, the mixed import landing rule | C-15, C-16, B-13, B-12, B-11, A-20, C-10 | P3 | L2 (wave 2) | done #318 |
 | M2.1-UX-26 | #250 centred phone playhead: re-checked, fine headless (60 fps, stays centred) | issue #250, B passes | - | - | done #293 (issue closed 2026-12-04) |
 | M2.1-UX-27 | r16 leftovers that are already fixed: export shows a picture, the ripple trim preview follows, the Canvas dialog uses chips | A report | - | - | done (before r17) |
 | M2.1-UX-28 | Kept copies stored per item, not per content hash (duplicated projects) | r16 leftover | P2 | media | moved -> M3 backlog (not UX chrome, needs storage work; lead decision 2026-12-04) |
