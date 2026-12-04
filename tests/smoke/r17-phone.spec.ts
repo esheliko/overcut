@@ -242,3 +242,46 @@ test("UX-25: the empty timeline's text sits on its own plate (the playhead passe
   const bg = await page.getByTestId("tl-empty").evaluate((e) => getComputedStyle(e).backgroundColor);
   expect(bg).not.toBe("rgba(0, 0, 0, 0)");
 });
+
+/** A 30 s mono 8 kHz WAV (as r17-timeline.spec.ts): sound that runs past a 3 s picture leaves a gap on the main track. */
+function song(seconds = 30): Buffer {
+  const rate = 8000, n = rate * seconds, b = Buffer.alloc(44 + n * 2);
+  b.write("RIFF", 0); b.writeUInt32LE(36 + n * 2, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(Math.sin((i / rate) * 2 * Math.PI * 330) * 6000), 44 + i * 2);
+  return b;
+}
+
+test("UX-13: a selected gap is named in Details, and its Close gap closes it", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "desktop: Details is docked");
+  await ready(page);
+  await page.getByTestId("media-input").setInputFiles(resolve(FIX, "flash_click.mp4"));
+  await expect(page.locator("#tl-summary")).toContainText("1 clip", { timeout: 30_000 });
+  await page.getByTestId("media-input").setInputFiles({ name: "song.wav", mimeType: "audio/wav", buffer: song() });
+  await expect(page.locator("#tl-summary")).toContainText("2 clips", { timeout: 30_000 });
+  await page.keyboard.press("Escape");
+  const c = page.getByTestId("timeline-canvas"), b = (await c.boundingBox())!;
+  const [g, pps, sx] = await Promise.all(["data-gutter", "data-pps", "data-scrollx"].map(async (k) => Number(await c.getAttribute(k))));
+  await page.mouse.click(b.x + g! + 4 * pps! - sx!, b.y + 30 + 30); // the black after the picture, on the main track
+  await expect(c).toHaveAttribute("data-gap", /^3\.000-/);
+  const details = page.getByTestId("gap-details");
+  await expect(details).toContainText(/Gap · \d+(\.\d)? s/);
+  await page.getByTestId("gap-close").click();
+  await expect(c).toHaveAttribute("data-gap", "");
+  await expect(details).toHaveCount(0);
+});
+
+test("UX-14: a drag on the picture's handles is named in history (clip position), not a bare edit", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "mouse drag");
+  await ready(page);
+  await importClip(page, false);
+  const box = (await page.getByTestId("timeline-canvas").boundingBox())!;
+  await page.mouse.click(box.x + (await originShift(page)) + 68, box.y + 60);
+  const body = (await page.locator(".th-body").boundingBox())!;
+  await page.mouse.move(body.x + body.width / 2, body.y + body.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(body.x + body.width / 2 + 40, body.y + body.height / 2 + 10, { steps: 5 });
+  await page.mouse.up();
+  const undo = page.getByRole("button", { name: /^Undo/ }).first();
+  await expect.poll(async () => `${await undo.getAttribute("aria-label")} ${await undo.getAttribute("title")}`).toContain("clip position");
+});

@@ -46,13 +46,13 @@ export function selectedVideoClip(project: Project | null, selection: ReadonlySe
 export function useTransformEdit() {
   const store = useStore();
   const { t } = useI18n();
-  return (clip: string, next: ClipTransform, key?: number) => {
+  return (clip: string, next: ClipTransform, key?: number, label?: string) => { // label: what history calls the step (M2.1-UX-14: "clip position" for a handle drag), else "clip transform"
     const s = store.getState();
     const c = selectedVideoClip(s.project, new Set([clip]));
     const rate = s.project?.sequences[0]?.frame_rate;
     const cur = c?.transform;
     const animated = c && rate && cur ? NUM_KEYS.filter((k) => cur[k]?.keys?.length && next[k]?.value !== cur[k]?.value) : [];
-    if (!c || !rate || animated.length === 0) return void store.apply({ op: "set_clip_transform", clip, transform: next }, key, t("inspector.undoLabel"));
+    if (!c || !rate || animated.length === 0) return void store.apply({ op: "set_clip_transform", clip, transform: next }, key, label ?? t("inspector.undoLabel"));
     const rel = relativeTicks(c, s.playhead, rate);
     const keyed: ClipTransform = { ...next };
     const ops: Op[] = [];
@@ -61,7 +61,7 @@ export function useTransformEdit() {
       ops.push(...setKeyOps(clip, cur, [k], rel, next[k]!.value, ticksPerFrame(rate) / 2));
     }
     const rest = JSON.stringify(keyed) !== JSON.stringify(cur);
-    void store.apply(rest ? [{ op: "set_clip_transform", clip, transform: keyed }, ...ops] : ops, key, t("inspector.undoLabel"));
+    void store.apply(rest ? [{ op: "set_clip_transform", clip, transform: keyed }, ...ops] : ops, key, label ?? t("inspector.undoLabel"));
   };
 }
 

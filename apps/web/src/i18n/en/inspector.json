@@ -186,5 +186,11 @@
   "loop.times": "Loop plays",
   "loop.undoLabel": "loop clip",
   "loop.announce": "The clip now plays {times} times. Later clips moved to follow.",
-  "inspector.offCanvas": "Off the picture: this clip does not show"
+  "inspector.offCanvas": "Off the picture: this clip does not show",
+  "details.gap.title": "Gap · {seconds} s",
+  "details.gap.text": "Black between clips on the main track.",
+  "details.gap.close": "Close gap",
+  "preview.undo.position": "clip position",
+  "preview.undo.scale": "clip scale",
+  "preview.undo.rotation": "clip rotation"
 }

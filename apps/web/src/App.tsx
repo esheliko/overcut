@@ -65,6 +65,7 @@ import { DETAILS_EVENT, takeDetailsRequest, type DetailsRequest } from "./layout
 import { useCollapsed } from "./layout/useCollapsed";
 import type { Detent } from "./layout/sheet";
 import { TrimHint } from "./layout/TrimHint";
+import { GapSection, usePickedGap } from "./inspector/GapSection";
 import { useLanesCut } from "./layout/useLanesCut";
 import { useMediaBin, type BinItem } from "./media/useMediaBin";
 
@@ -154,6 +155,7 @@ function Details({ onCollapse }: { onCollapse?: () => void }) {
   const project = useProjectStore((s) => s.project);
   const selection = useProjectStore((s) => s.selection);
   const picked = useMemo(() => pickedClips(project, selection), [project, selection]);
+  const gap = usePickedGap(); // M2.1-UX-13: a selected gap is named in Details
   const kind = detailsKind(picked);
   // A picture with its own sound also gets Audio (volume and fades land on its linked sound, r16 lane D).
   const withSound = kind === "video" && soundTarget(project, selection)?.picture != null;
@@ -191,7 +193,7 @@ function Details({ onCollapse }: { onCollapse?: () => void }) {
         </div>
       )}
       <div className="panel-body insp-body" ref={body}>
-        {tab === "speed" ? <SpeedSection /> : tab === "duration" ? <DurationSection /> : tab === "audio" && withSound ? <AudioSection /> : <Inspector />}
+        {picked.length === 0 && gap ? <GapSection gap={gap} /> : tab === "speed" ? <SpeedSection /> : tab === "duration" ? <DurationSection /> : tab === "audio" && withSound ? <AudioSection /> : <Inspector />}
       </div>
       <div className="insp-fade" aria-hidden="true" />
     </>
