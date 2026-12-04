@@ -164,11 +164,11 @@ function Card({ item, tags, onTimeline, uses, selected, stop, onSelect, onAdd, o
         {ready && item.kind === "video" && <ProxyLine id={item.id} selected={selected} />}
         {ready && (
           <span className="bin-line">
-            {onTimeline && <span className="bin-on-timeline" data-testid="bin-on-timeline" title={t("media.onTimeline")}><Icon name="check" size={12} strokeWidth={3} aria-hidden="true" /><span className="bin-on-label">{t("media.onTimeline")}{uses > 1 ? ` ×${uses}` : ""}</span></span>}
+            {onTimeline && <span className="bin-on-timeline" data-testid="bin-on-timeline" title={`${t("media.onTimeline")}${uses > 1 ? ` ×${uses}` : ""}`}><Icon name="check" size={12} strokeWidth={3} aria-hidden="true" /><span className="bin-on-label">{t("media.onTimeline")}{uses > 1 ? ` ×${uses}` : ""}</span></span>}
             <span className="bin-meta" title={tooltip}>{meta}</span>
           </span>
         )}
-        {tags.length > 0 && <span className="bin-tags" data-testid="bin-tags">{tags.map((x) => `#${x}`).join(" ")}</span>}
+        {tags.length > 0 && <span className="bin-tags" data-testid="bin-tags" title={tags.map((x) => `#${x}`).join(" ")}>{tags.map((x) => `#${x}`).join(" ")}</span>}
         {offline && <span role="alert" data-testid={needsPermission ? "bin-needs-permission" : undefined}>{t(needsPermission ? "media.permission.card" : offlineReason(item.uri) === "reopen" ? "media.offline.missing" : "media.offline")}</span>}
         {item.status === "unsupported" && (
           <span role="alert" className="bin-error" data-testid="bin-error">
@@ -296,7 +296,7 @@ function ProxyLine({ id, selected }: { id: string; selected: boolean }) {
   const stopped = p.state === "failed" && on; // W3-1: a build that stopped says so and offers Retry (it also retries by itself a few times)
   const showSwitch = selected || active || p.mode !== "auto" || p.state === "ready" || stopped;
   const inUse = p.source === "proxy";
-  const tip = inUse ? `${t("media.proxy.inUse")}. ${t("media.proxy.toggleHint")}` : t("media.proxy.toggleHint");
+  const tip = `${t(inUse ? "media.proxy.inUse" : "media.proxy.toggle")}. ${t("media.proxy.toggleHint")}`; // starts with the label, which a narrow card may end in an ellipsis
   return (
     <>
       {p.state === "unsupported" && on && <span className="bin-proxy">{t("media.proxy.unsupported")}</span>}
@@ -320,7 +320,7 @@ function ProxyLine({ id, selected }: { id: string; selected: boolean }) {
           >
             <span className="bin-proxy-knob" aria-hidden="true" />{!active && <span aria-hidden="true">{t("media.proxy.toggle")}</span>}
           </button>
-          {active && <span className="bin-proxy" role="status" data-testid="bin-proxy-progress">{t("media.proxy.making", { percent: percent(p.progress).replace("%", "") })}</span>}
+          {active && <span className="bin-proxy" role="status" data-testid="bin-proxy-progress" title={t("media.proxy.making", { percent: percent(p.progress).replace("%", "") })}>{t("media.proxy.making", { percent: percent(p.progress).replace("%", "") })}</span>}
         </span>
       )}
     </>
@@ -421,6 +421,18 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
   const [selected, setSelected] = useState<string | null>(null); // the card last tapped: the one the "+" next to it will add
   const [filterOpen, setFilterOpen] = useState(false);
   const filterBtn = useRef<HTMLButtonElement>(null);
+  // M2.1-UX-33 (BR-5): in the phone sheet the search field folds into an icon on this row (media.css), so the first row of tiles shows without a scroll.
+  // The icon opens the panel's own search field and focuses it; the field folds away again when it is left empty.
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchField = () => binRoot?.closest(".library")?.querySelector<HTMLInputElement>(".search input") ?? null;
+  useEffect(() => {
+    const input = searchField();
+    if (!searchOpen || !input) return;
+    input.focus({ preventScroll: true });
+    const leave = () => { if (!input.value) setSearchOpen(false); };
+    input.addEventListener("blur", leave);
+    return () => input.removeEventListener("blur", leave);
+  }, [searchOpen, binRoot]);
   const tagList = allTags(meta);
   const activeTag = tagList.some((x) => x.toLowerCase() === filter.tag.toLowerCase()) ? filter.tag : ""; // a tag nobody uses any more stops filtering
   const shown = viewBin(items, meta, { ...filter, tag: activeTag, query });
@@ -466,17 +478,18 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
     );
   }
   return (
-    <div className="bin" data-view={view} ref={setBinRoot}>
+    <div className="bin" data-view={view} data-search={searchOpen || !!query || undefined} ref={setBinRoot}>
       {field}
       {/* Import and Filter and sort share one row, so the media starts higher in the panel */}
       <div className="bin-bar">
-      <button className="primary bin-import" onClick={open} data-testid="import-more"><Icon name="plus" size={18} /><span>{t("media.import")}</span></button>
+      <button className="primary bin-import" onClick={open} title={t("media.import")} data-testid="import-more"><Icon name="plus" size={18} /><span className="bin-import-long">{t("media.import")}</span><span className="bin-import-short" aria-hidden="true">{t("media.importShort")}</span></button>
       {onAllow && items.some((i) => i.needsPermission) && (
         <button className="bin-filter-toggle bin-relink-all" onClick={onAllow} data-testid="allow-all"><Icon name="check" size={18} /><span>{t("media.permission.allow")}</span></button>
       )}
       {onRelinkAll && items.filter((i) => i.status === "offline" && !i.needsPermission && offlineReason(i.uri) !== "reopen").length >= 2 && (
         <button className="bin-filter-toggle bin-relink-all" onClick={onRelinkAll} data-testid="relink-all"><Icon name="upload" size={18} /><span>{t("media.relinkAll", { count: items.filter((i) => i.status === "offline" && !i.needsPermission && offlineReason(i.uri) !== "reopen").length })}</span></button>
       )}
+      <button className="bin-view-btn bin-search-btn" aria-label={t("media.search")} title={t("media.search")} aria-expanded={searchOpen || !!query} onClick={() => { if (searchOpen && !query) setSearchOpen(false); else { setSearchOpen(true); searchField()?.focus({ preventScroll: true }); } }} data-testid="bin-search-toggle"><Icon name="search" size={20} /></button>
       <button
         ref={filterBtn}
         className="bin-filter-toggle"

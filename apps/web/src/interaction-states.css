@@ -39,7 +39,7 @@
  * `transform`, so it composes with a control's own transform (the phone project row's "More" button is centred with translateY). tests/smoke/button-chrome
  * hovers and presses every visible control on the editor, the Canvas and export dialogs and the project library, and fails on one that does not change.
  */
-:is(.topbar-projects, .export-secondary, .insp-info-edit, .ex-chip, .ex-kind button, .export-adv > summary, .project-open, .project-new-tile > button, .lib-more, .tb-btn) {
+:is(.topbar-projects, .export-secondary, .insp-info-edit, .ex-chip, .ex-kind button, .export-adv > summary, .project-open, .lib-more, .tb-btn) {
   transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), scale var(--dur-instant) var(--ease-out);
 }
 @media (hover: hover) {
@@ -54,7 +54,7 @@
   .bin .bin-list .bin-act:hover:not(:disabled) { background-color: var(--surface-hover); }
 }
 :is(.topbar-projects, .export-secondary, .insp-info-edit, .ex-chip, .ex-kind button, .lib-more, .tb-btn):active:not(:disabled) { scale: 0.96; }
-:is(.export-adv > summary, .project-open, .project-new-tile > button):active:not(:disabled) { scale: 0.99; }
+:is(.export-adv > summary, .project-open):active:not(:disabled) { scale: 0.99; }
 .ex-chip:disabled { opacity: var(--disabled-opacity); cursor: default; }
 
 /*

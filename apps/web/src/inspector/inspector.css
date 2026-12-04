@@ -19,6 +19,22 @@
 .th-se { left: 100%; top: 100%; cursor: nwse-resize; } .th-sw { left: 0; top: 100%; cursor: nesw-resize; }
 .th-rot { left: 50%; top: -30px; cursor: grab; }
 .th-rot::after { background: var(--accent); box-shadow: 0 0 0 2px #fff; }
+/* M2.1-UX-33 (BR-9): a small picture (a 9:16 clip at 320 x 568 with the Edit sheet open is 41 x 72 px) was hidden under its four 44 px corner targets.
+   Below 100 px a side, each target keeps its 44 px but lies outside the corner (only --space-2 of it over the picture) and its dot is smaller, so the
+   picture shows and a drag on it still moves the clip. */
+.th { container: th / size; }
+@container th (width < 100px) or (height < 100px) {
+  .th-h { --th-out: calc(var(--target) - var(--space-2)); }
+  .th-h::after { position: absolute; width: var(--space-2); height: var(--space-2); }
+  .th-nw { margin: calc(-1 * var(--th-out)) 0 0 calc(-1 * var(--th-out)); }
+  .th-ne { margin: calc(-1 * var(--th-out)) 0 0 calc(-1 * var(--space-2)); }
+  .th-se { margin: calc(-1 * var(--space-2)) 0 0 calc(-1 * var(--space-2)); }
+  .th-sw { margin: calc(-1 * var(--space-2)) 0 0 calc(-1 * var(--th-out)); }
+  .th-nw::after, .th-sw::after { left: calc(var(--th-out) - var(--space-1)); }
+  .th-ne::after, .th-se::after { left: calc(var(--space-2) - var(--space-1)); }
+  .th-nw::after, .th-ne::after { top: calc(var(--th-out) - var(--space-1)); }
+  .th-se::after, .th-sw::after { top: calc(var(--space-2) - var(--space-1)); }
+}
 /* Snap guides while a move catches the canvas centre or an edge (preview/TransformHandles.tsx): a hairline across the frame, outlined so it reads on any picture. */
 .th-guide { position: absolute; z-index: 3; pointer-events: none; background: var(--accent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--stage) 55%, transparent); }
 .th-guide-v { top: 0; bottom: 0; inline-size: 1px; margin-inline-start: -0.5px; }
@@ -220,5 +236,7 @@
   .library[data-detent] [data-testid="audio-section"] > .insp-row { order: 1; padding-block-start: var(--space-1); } /* Mute under the three values, so Volume and both fades fit the peek */
   .library[data-detent] [data-testid="audio-section"] > .insp-help { order: 2; }
 }
-/* M2.1-UX-25 (A-20): the clip is entirely off the picture: Position X and Y are tinted (the note under Position Y says why). */
-.insp-field[data-off] .insp-fl input { box-shadow: inset 0 0 0 2px var(--icon-warn); background: color-mix(in srgb, var(--icon-warn) 14%, transparent); }
+/* M2.1-UX-25 (A-20): the clip is entirely off the picture: Position X and Y are tinted (the note under Position Y says why). M2.1-UX-33: the tint used
+   --icon-warn, which is an icon (an SVG URL), not a colour, so it never showed; it is the danger hue, the one warning colour the tokens have. */
+.insp-field[data-off] .insp-fl input { box-shadow: inset 0 0 0 2px var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
+.insp-field[data-off] .insp-fl input:focus { box-shadow: inset 0 0 0 2px var(--danger), 0 0 0 2px var(--focus-ring); } /* the field being typed in keeps the tint under its focus ring */
