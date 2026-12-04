@@ -40,3 +40,16 @@ CANDLE_WASM_ADR_ROW
 - Capability probe picks the default tier: RAM, `navigator.gpu` (WebGPU), cross-origin isolation (threads), native vs web.
 - Jobs run in the background in chunks with progress and cancel; results become ops (captions on a text track), never direct state.
 - Hosting: release assets for desktop; the web route waits on finding 5.
+
+**Files to mirror into the release assets** (fp32 ONNX with cross-attention outputs, from Hugging Face `onnx-community`; the SHA-256 is the LFS object id at the pinned revision; licence inherited from OpenAI's MIT weights, to re-check when added to the registry). Each model also needs its small JSON files (`config.json`, `generation_config.json`, `preprocessor_config.json`, `tokenizer.json` 2.48 MB, `tokenizer_config.json`, `added_tokens.json`, `special_tokens_map.json`, `vocab.json`, `normalizer.json`; ~3.9 MB together), pinned by the same revision.
+
+| Model (revision) | File | Bytes | SHA-256 |
+|---|---|---|---|
+| `whisper-tiny_timestamped` (`517244293732ee2d58139af5814231b7e6830a0d`) | `onnx/encoder_model.onnx` | 32,894,434 | `8944ec04111e040305cdb07ac97f50363024255bf0bdc67ab93ecb76645f31ae` |
+| | `onnx/decoder_model_merged.onnx` | 118,664,208 | `af18473ff5c662308f6b25b6cbe371c8b5160da3d08f3b5c25124851451c56d2` |
+| `whisper-base_timestamped` (`608c49e61301901684bc36cac8f74b95ff6b5a8e`) | `onnx/encoder_model.onnx` | 82,451,730 | `7fcea817bb2be4d86729b521e5a7fcbec28fa743edfed67e882b33ff15852540` |
+| | `onnx/decoder_model_merged.onnx` | 208,686,733 | `cec3e1ce94220497665b629710fb24f049025d4f88673563f38e475af6b8a06d` |
+
+Source URL pattern: `https://huggingface.co/onnx-community/<model>/resolve/<revision>/<file>`. The benchmark ran the non-`_timestamped` fp32 exports for speed and WER; the `_timestamped` ones add cross-attention outputs to the same weights (word-timing cost measured on base q8 only).
+
+**Not measured** (proposed follow-ups): WebGPU (no GPU in the container); real reference devices (laptop, Mac, phones), so every "projected" number is an estimate; whisper.cpp; word-time accuracy against forced alignment; non-English WER (multilingual tiny/base are weak on low-resource languages); fp16-download-then-widen; the `_timestamped` fp32 exports end to end; a candle decoder with a self-attention KV cache.
