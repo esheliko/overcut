@@ -20,9 +20,9 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 |---|---|---|---|---|
 | T1-01 | S6 spike: on-device speech-to-text (model, runtime on web + native, speed, size, WER); ADR 0008 results | IMPLEMENTATION_PLAN S6, ADR 0008 | speech | open |
 | T1-02 | Auto captions + minimal model manager (download on click, checksum, delete, size shown) | AI-01, TX-05, kickoff 5a | speech | open |
-| T1-03 | Text layers: fonts (OFL bundled), size, colour, stroke, shadow, background, alignment, spacing | TX-01 | text | open |
-| T1-04 | Complex scripts shaped in the engine (Arabic, Hebrew, Indic, CJK) | TX-10 | text | open |
-| T1-05 | Subtitle track: import/edit/export SRT and VTT, burn-in | TX-04 | text | open |
+| T1-03 | Text layers: fonts (OFL bundled), size, colour, stroke, shadow, background, alignment, spacing | TX-01 | text | done #332 |
+| T1-04 | Complex scripts shaped in the engine (Arabic, Hebrew, Indic, CJK) | TX-10 | text | done #332 (rustybuzz + bidi + UAX 14; Indic shaped by rustybuzz but no bundled Indic font yet: W1-04) |
+| T1-05 | Subtitle track: import/edit/export SRT and VTT, burn-in | TX-04 | text | done #333 (schema 10, ABI 7) |
 | T1-06 | Caption styles and karaoke word highlight, auto line breaks | TX-06 | text | open |
 | T1-07 | Mixer: track gain, solo/mute, master limiter | AU-02 | audio | master limiter done #330; track gain open (wave 2) |
 | T1-08 | Noise reduction (classic DSP) | AU-05 | audio | open |
@@ -34,7 +34,7 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | T2-03 | EQ, compressor, gate presets | AU-06 | audio | open |
 | T2-04 | Audio meters and loudness readout | PV-05 | audio | done #330 |
 | T2-05 | Microphone voice-over recording | PM-10 (mic only) | audio | open |
-| T2-06 | Subtitle sidecar export, chapters | EX-07 | text | open |
+| T2-06 | Subtitle sidecar export, chapters | EX-07 | text | sidecar done #333; chapters open |
 | T2-07 | Audio-only projects and export (WAV/AAC/Opus/FLAC/MP3) | AU-12 | audio | open |
 | T3-01 | Text templates and saved styles | TX-03 | text | open (moves to M4 if time runs out) |
 | T3-02 | Shapes, lines, arrows, SVG import | TX-07 | text | open (moves to M4 if time runs out) |
@@ -57,12 +57,12 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | C-09 | M2.1-UX-28: kept copies per item, not per content hash | r17 ledger | media | open |
 | C-10 | M2.1-UX-41: leftover P3s (hover gaps, third lane 16 px, small phone picture) | r17 ledger | ui | open (P3) |
 | C-11 | FP-5, FP-6, FF-2..7, L-01 (M2.1 P2/P3) | M2.1 ledger | media | open (P2/P3) |
-| B-01 | BP-1 (P1): phone Edit sheet opens at peek with an explainer; Volume and Fades below the fold, reached only by dragging the sheet | journeys-phone | audio (wave 2, inspector) | open |
+| B-01 | BP-1 (P1): phone Edit sheet opens at peek with an explainer; Volume and Fades below the fold, reached only by dragging the sheet | journeys-phone | audio (wave 2, inspector) | done #335 |
 | B-02 | BP-2/BD-3 (P1/P2): export sound is Opus in MP4 where the browser has no AAC encoder (container); the "may play silent" warning is cut off at 360 px | journeys-phone, journeys-desktop | audio | AAC check done #330 (AAC picked wherever supported); the cut-off note is B-11 |
-| B-03 | BD-1 (P2): Mute/Solo painted on the canvas: not focusable, no name; Solo has no shortcut. Blocks the A11Y exit | journeys-desktop | timeline (wave 2) | open |
+| B-03 | BD-1 (P2): Mute/Solo painted on the canvas: not focusable, no name; Solo has no shortcut. Blocks the A11Y exit | journeys-desktop | timeline (wave 2) | done #335 |
 | B-04 | BD-2/BD-7 (P2/P3): 30 Tabs to the timeline, no skip link; focus lands on "Collapse Media" after import; export dialog focus on the heading | journeys-desktop | qa (T1-11) | open |
 | B-05 | BD-4/BD-5 (P2): music joins at 100% over the voice with no hint; export has no audio/loudness controls | journeys-desktop | audio (ducking T2-02 / loudness T1-09) | open |
-| B-06 | BP-3/BP-4 (P2): no Volume/Fade/Detach in the phone clip action strip; 170 px explainer above Volume | journeys-phone | audio (wave 2, with B-01) | open |
+| B-06 | BP-3/BP-4 (P2): no Volume/Fade/Detach in the phone clip action strip; 170 px explainer above Volume | journeys-phone | audio (wave 2, with B-01) | done #335 |
 | B-07 | BP-5/BP-6/BP-7 (P2): sheet covers the timeline at half/full detent; at 320x568 the music lane is below the fold and the tool strip clips "Edit" without a scroll hint | journeys-phone | ui (wave 2) | open |
 | B-08 | BP-8 (P2): 768x1024 "Full quality" toggle overlaps "Jump to end" by 17 px | journeys-phone | ui (wave 2) | open |
 | B-09 | BD-6/BD-8/BD-9, BP-10/BP-11 (P3): Audio panel overflow at 1440, gap warning for long music, empty lower third at 1920, 24 px sliders, tablet tile buttons and jargon | journeys | ui | open (P3) |
@@ -70,6 +70,14 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | B-11 | Export-done sheet: the "may play without sound" note is cut off behind the footer at 360x640 (needs a real iPhone check) | #330 report | ui (wave 2) | open |
 | W1-01 | Meter and limiter run as TypeScript copies of the Rust DSP (tests pin them to the Rust values), no wasm/Tauri binding; move to the engine if exact engine execution matters | #330 report | audio | proposed (P3) |
 | W1-02 | Wave-1 audio worker cost ~$11 against the ~$2.50 budget: wave-2 briefs are sized smaller (one item each where possible) | lead | lead | open (process note) |
+| W1-03 | GIF/PNG/image-sequence exports omit titles (only the video exporters draw text) | #332 report | text | open (P2) |
+| W1-04 | No bundled Indic font (Devanagari etc. fall back to a system font or tofu) | #332 | text | open (P2) |
+| W1-05 | Title bitmaps are re-uploaded to the GPU every frame: 3 titles take a 1080p composite from 35 to 69 ms on software GL (container); upload once per change | #332 measured cost | text/render | open (P2, perf budget) |
+| W1A-1 | **P0**: exporting any project with a title from the UI fails (media_unavailable): `ExportDialog.tsx` `sources()`/`sourcesOf` look up a file for text clips' empty media id. Not on `main` (m3 only) | journeys-w1 | text | done #333 (export through the dialog, smoke on desktop and phone) |
+| W1A-2 | "Add text" does not focus the words field (15 Tabs on keyboard, extra tap on phone) | journeys-w1 | text | open (P2) |
+| W1A-3 | Text colour is a native colour well only: no hex field or swatches | journeys-w1 | text | open (P2) |
+| W1A-4 | Phone: Text tool sits behind a back chevron while a clip is selected; the Text sheet shrinks the preview to ~50 px wide at 360x640 | journeys-w1 | ui | open (P2) |
+| W1A-6 | P3s: no loudness feedback on the export-ready sheet, the "WebM · smallest file" chip overflows, thin meters | journeys-w1 | ui | open (P3) |
 
 ## Waves (plan; the lead updates it)
 - **Lane 0** (2026-12-04): baseline journey audit, 2 Sonnet auditors (desktop + first-time user; phone + tablet). Runs alongside the S6 spike (lead decision 2026-12-04: the spike is engine research and does not depend on the audit).
@@ -79,7 +87,8 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 - **Wave 4:** Tier 3 as budget allows, final audit, `m3` -> `main`.
 
 ## Lead handoff
-- Kickoff answered 2026-12-04. Branch `m3` created from `main` at `9a2291b`. Baseline audit done ([journeys.md](journeys.md): 0 P0, 2 P1).
-- Running (wave 1): S6 spike session_01VHHsoeTSDchuYUjwn7kCcQ (`m3-s6-stt`), text lane session_01VHHsofSTwyvamMbXCSDfec (`m3-w1-text`, owns the schema bump; may touch ~6 lines in `engine-client/src/export/web-env.ts` and `native.ts`, lead OK), audio lane session_01VHHsofK7gKWuNFhphEQuiN (`m3-w1-audio`).
-- Blocker: `verify` hits its 30-minute timeout on PRs (#314, process session asked of the owner 2026-12-04 19:23 IST). #326 was merged on a cancelled verify (docs only; lead error, re-verify dispatched on `m3`).
-- Next: when wave 1 merges, check `m3`, re-run the touched journeys, plan wave 2 (captions build on the S6 result, mixer + B-01/B-03/B-06, onboarding).
+- **Merged on `m3`:** wave 1 #330 (audio: T1-09, T2-04, limiter), #332 (text: T1-03, T1-04); wave 2 #333 (subtitles T1-05, sidecar, P0 W1A-1 fixed), #335 (B-01, B-03, B-06: phone Volume in the strip, keyboard Mute/Solo, Shift+O). Lead docs #326, #328, #329 (main -> m3: CI split #325), #331, #334. Schema 10, ABI 7.
+- **Blocked:** S6 spike session_01VHHsoeTSDchuYUjwn7kCcQ waits on the owner approving its environment prompt (Hugging Face + openslr.org hosts) since 2026-12-04 19:26 IST. Captions (T1-02, T1-06, CAP in T1-11) wait on it. Not counted as a running worker while blocked (lead decision 2026-12-04).
+- **Next (wave 3):** re-audit wave 2 (D2/F1/P1/P2 + subtitles + phone volume, one auditor); then T1-07 track gain + mixer panel (owns the schema bump), T1-10 onboarding (no schema), then T1-11 FTU + keyboard-only exit smoke (with B-04). Wave 4: T1-08 noise reduction, T2-02 ducking, captions once S6 lands.
+- **Owner asks open:** S6 environment prompt; name option (keep / qualify / rename, `name-check.md`).
+- **Process notes:** merge only on verify conclusion `success` for the PR's latest head and only when up to date with `m3`. Read worker results from the PR body (`gh api repos/esheliko/overcut/pulls/<n> --jq .body`), not `list_events` (huge). Worker cost runs ~$10 each: keep briefs to 1-2 items.
