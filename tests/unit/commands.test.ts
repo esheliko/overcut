@@ -127,3 +127,10 @@ test("speed, keyframe and export have registered, remappable keyboard commands (
   const reserved = new Set(["Mod+T", "Mod+W", "Mod+N", "Mod+Shift+T", "Mod+Shift+N", "Mod+L", "Mod+R", "Mod+P", "Mod+F", "Mod+H", "Mod+Q"]);
   for (const i of ["clip.speed2x", "clip.speedHalf", "clip.keyframeAtPlayhead", "app.export"]) for (const k of by(i).keys) assert.ok(!reserved.has(k), `${i}: ${k} is a browser shortcut`);
 });
+
+test("M3 B-03: Shift+O solos the track (Shift+M mutes); no preset takes it and plain O stays the range out point", () => {
+  assert.equal(id({ key: "O", shiftKey: true }, "global"), "track.solo");
+  assert.equal(id({ key: "M", shiftKey: true }, "global"), "track.mute");
+  assert.notEqual(id({ key: "o" }, "global"), "track.solo");
+  for (const p of PRESETS) assert.equal(resolveKey(key({ key: "O", shiftKey: true }), "global", buildKeymap({ preset: p.id, overrides: {} }))?.id, "track.solo", p.id);
+});

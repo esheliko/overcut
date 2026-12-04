@@ -18,6 +18,8 @@ import type { ExportState } from "./useExport";
 import { QueuePanel, type QueueRow } from "./QueuePanel";
 import { ImageSetup, KindTabs, type DialogKind } from "./ImageSetup";
 import { Chips } from "./Chips";
+import { SidecarActions } from "../subtitles/Sidecar";
+import type { Sidecar } from "../subtitles/subtitleModel";
 
 const KIND_KEY = "overcut.export.kind";
 import "./export.css";
@@ -124,6 +126,8 @@ export interface DialogProps {
   resume?: ResumeOffer | null;
   /** The export queue (T1-06), when it has more to show than the main view. */
   queue?: QueueRow[] | null;
+  /** The project's subtitles, offered as a `.srt` / `.vtt` next to a finished video (M3 T2-06); absent without subtitles. */
+  sidecar?: Sidecar;
 }
 
 /** M2.1-UX-34 (d): "Advanced" opened by the person scrolls into view (its chips were below the fold), smoothly unless motion is reduced. */
@@ -135,7 +139,7 @@ function revealAdvanced(el: HTMLElement): void {
 /** `seconds`: video already encoded and kept (W1-2). */
 export interface ResumeOffer { done: boolean; percent: number; seconds: number; label?: string; onResume(): void; onDiscard(): void }
 
-export function Dialog({ src, gaps, offline, onShowGap, onFitMusic, state, locale, onStart, playhead = 0, onCancel, onBack, onClose, onTuck, resume, queue }: DialogProps) {
+export function Dialog({ src, gaps, offline, onShowGap, onFitMusic, state, locale, onStart, playhead = 0, onCancel, onBack, onClose, onTuck, resume, queue, sidecar }: DialogProps) {
   const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
   const head = useRef<HTMLHeadingElement>(null);
@@ -168,7 +172,7 @@ export function Dialog({ src, gaps, offline, onShowGap, onFitMusic, state, local
   let title = t(kind === "image" ? "export.image.title" : "export.title");
   if (state.phase === "running" && another) body = <><KindTabs kind={kind} onKind={setKind} />{kind === "image" ? <ImageSetup src={src} playhead={playhead} locale={locale} blocked={offline.clips > 0} shot={shot} onStart={start} /> : <Setup src={src} shot={shot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onFitMusic={onFitMusic} onStart={start} />}</>;
   else if (state.phase === "running") { title = t("export.running.title"); body = <Progress state={state} src={src} shot={shot} onCancel={onCancel} onTuck={onTuck} onAnother={() => setAnother(true)} />; }
-  else if (state.phase === "done") { title = t("export.done.title"); body = <Done state={state} src={src} shot={shot} locale={locale} onClose={onClose} onAgain={onBack} />; }
+  else if (state.phase === "done") { title = t("export.done.title"); body = <Done state={state} src={src} shot={shot} locale={locale} onClose={onClose} onAgain={onBack} sidecar={sidecar} />; }
   else if (state.phase === "failed") { title = t("export.failed.title"); body = <Failed error={state.error} onRetry={() => lastSettings.current && start(lastSettings.current)} onBack={onBack} />; }
   else body = <>{resume && <ResumeCard offer={resume} />}<KindTabs kind={kind} onKind={setKind} />{kind === "image" ? <ImageSetup src={src} playhead={playhead} locale={locale} blocked={offline.clips > 0} shot={shot} onStart={start} /> : <Setup src={src} shot={shot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onFitMusic={onFitMusic} onStart={start} />}</>;
 
@@ -530,7 +534,7 @@ function useOutputFrame(file: Blob, fallback: string | null, skip = false): stri
 }
 
 // ---- 3. done ----
-function Done({ state, src, shot, locale, onClose, onAgain }: { state: Extract<ExportState, { phase: "done" }>; src: Source; shot: string | null; locale: string; onClose(): void; onAgain(): void }) {
+function Done({ state, src, shot, locale, onClose, onAgain, sidecar }: { state: Extract<ExportState, { phase: "done" }>; src: Source; shot: string | null; locale: string; onClose(): void; onAgain(): void; sidecar?: Sidecar }) {
   const { t } = useI18n();
   const { result } = state;
   const file = useMemo(() => new File([state.file], saveName(result.fileName, src.name), { type: state.file.type }), [state.file, result.fileName, src.name]);
@@ -574,6 +578,7 @@ function Done({ state, src, shot, locale, onClose, onAgain }: { state: Extract<E
       {result.warnings.some((w) => w.startsWith("The saved export could not be continued")) && <p className="export-note">{t("export.warn.restarted")}</p>}
       {failed && <p className="export-error" role="alert" data-testid="export-save-error">{t("export.err.save")}</p>}
       {note && <p className="export-note" role="status" data-testid="export-note">{note}</p>}
+      {sidecar && result.mime.startsWith("video/") && <SidecarActions sidecar={sidecar} videoName={file.name} />}
       <div className="export-footer export-done-footer">
       <div className="export-actions">
         <button className="primary export-go" onClick={() => void run("save")} data-testid="export-save"><Icon name="download" size={20} /><span>{t("export.save")}</span></button>

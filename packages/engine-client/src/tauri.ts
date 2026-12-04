@@ -7,7 +7,7 @@ import { createNativeExportApi } from "./export/native";
 import { toStorageError, type ProjectStorage } from "./persist/storage";
 import { createTauriExportBackend, createTauriMedia } from "./native-media";
 import { tauriProxyPlanner } from "./proxy";
-import { parseCapabilities, parseEngineInfo, parseOpenedProject, toProjectFileError, type Engine } from "./types";
+import { parseCapabilities, parseEngineInfo, parseOpenedProject, toProjectFileError, toSubtitleError, type Cue, type Engine } from "./types";
 
 /** Native backend: the Rust engine runs in the Tauri shell process; commands are defined in apps/desktop/src-tauri/src/lib.rs. */
 export function createTauriEngine(): Engine {
@@ -63,6 +63,16 @@ export function createTauriEngine(): Engine {
       openRenderer: async (canvas) => (await import("./wasm")).openWasmRenderer(canvas),
       openStretcher: async () => (await import("./wasm")).openWasmStretcher(),
     }),
+    subtitles: {
+      parse: async (text, fileName) => {
+        try {
+          return JSON.parse(await invoke<string>("subtitles_parse", { src: text, name: fileName })) as Cue[];
+        } catch (e) {
+          throw toSubtitleError(e);
+        }
+      },
+      write: async (cues, format) => await invoke<string>("subtitles_write", { cuesJson: JSON.stringify(cues), format }),
+    },
     peaks: {
       // PCM crosses IPC as JSON number arrays for now; native hosts will decode and extract in Rust without crossing (follow-up).
       begin: async (sampleRate, channels, resume) => {

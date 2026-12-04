@@ -426,7 +426,9 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
       }
       case "export": window.dispatchEvent(new Event(EXPORT_EVENT)); break;
       case "trackToggle": {
-        const row = mine.length ? sc.clipTrack[mine[0]!]! : sc.trackId.indexOf(armed.current ?? "");
+        // Mute and solo belong to a sound: a picture selected with its linked sound switches the sound's track (M3 B-03), not "audio only" on V1.
+        const pickI = cmd.part === "mute" || cmd.part === "solo" ? (mine.find((i) => sc.trackKind[sc.clipTrack[i]!] === 1) ?? mine[0]) : mine[0];
+        const row = pickI !== undefined ? sc.clipTrack[pickI]! : sc.trackId.indexOf(armed.current ?? "");
         if (row < 0) { const m = say("timeline.say.noTrack"); speak(m); onNotice(t(m.key)); break; }
         const r = toggleTrack(sc, row, cmd.part);
         if (r.ops.length === 0) { speak(r.say); onNotice(t(r.say.key, r.say.values)); break; }

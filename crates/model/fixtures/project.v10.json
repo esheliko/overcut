@@ -1,0 +1,301 @@
+{
+  "schema_version": 10,
+  "id": "00000000000000000000000000000001",
+  "name": "Fixture v6",
+  "media": [
+    {
+      "id": "00000000000000000000000000000010",
+      "kind": "video",
+      "name": "clip.mp4",
+      "uri": "media/clip.mp4",
+      "hash": "b3-64k:1000:00",
+      "duration": 2540160000
+    },
+    {
+      "id": "00000000000000000000000000000011",
+      "kind": "image",
+      "name": "backdrop.png",
+      "uri": "media/backdrop.png",
+      "hash": "b3-64k:500:00"
+    }
+  ],
+  "sequences": [
+    {
+      "id": "00000000000000000000000000000002",
+      "name": "Sequence 1",
+      "frame_rate": {
+        "num": 30,
+        "den": 1
+      },
+      "resolution": {
+        "width": 1920,
+        "height": 1080
+      },
+      "sample_rate": 48000,
+      "tracks": [
+        {
+          "id": "00000000000000000000000000000003",
+          "kind": "video",
+          "name": "V1",
+          "muted": false,
+          "locked": false,
+          "clips": [
+            {
+              "id": "00000000000000000000000000000020",
+              "media": "00000000000000000000000000000010",
+              "start": 0,
+              "source_in": 0,
+              "duration": 1411200000,
+              "speed": {
+                "num": 1,
+                "den": 1
+              },
+              "transform": {
+                "position_x": {
+                  "value": 0.25
+                },
+                "scale_x": {
+                  "value": 0.5
+                },
+                "scale_y": {
+                  "value": 0.5
+                },
+                "rotation": {
+                  "value": 12.5,
+                  "keys": [
+                    {
+                      "t": 0,
+                      "v": 0.0,
+                      "easing": {
+                        "kind": "linear"
+                      }
+                    },
+                    {
+                      "t": 1000,
+                      "v": 45.0,
+                      "easing": {
+                        "kind": "hold"
+                      }
+                    }
+                  ]
+                },
+                "crop_left": {
+                  "value": 0.1
+                },
+                "opacity": {
+                  "value": 0.8
+                },
+                "flip_h": true,
+                "fit": "cover"
+              },
+              "audio": {
+                "volume": 0.5,
+                "fade_in": 100,
+                "fade_out": 200
+              }
+            }
+          ],
+          "hidden": true,
+          "height": 64,
+          "colour": "#2de2d6"
+        },
+        {
+          "id": "0000000000000000000000000000003a",
+          "kind": "video",
+          "muted": false,
+          "locked": false,
+          "clips": [
+            {
+              "id": "00000000000000000000000000000021",
+              "media": "00000000000000000000000000000010",
+              "start": 0,
+              "source_in": 5644800,
+              "duration": 705600000,
+              "speed": {
+                "num": 0,
+                "den": 1
+              }
+            },
+            {
+              "id": "00000000000000000000000000000022",
+              "media": "00000000000000000000000000000010",
+              "start": 705600000,
+              "source_in": -1411200000,
+              "duration": 705600000,
+              "speed": {
+                "num": 1,
+                "den": 1
+              },
+              "reverse": true
+            }
+          ],
+          "hidden": true,
+          "height": 64,
+          "colour": "#2de2d6",
+          "name": "Holds"
+        },
+        {
+          "id": "00000000000000000000000000000004",
+          "kind": "audio",
+          "name": "A1",
+          "muted": false,
+          "locked": false,
+          "clips": [],
+          "solo": true
+        },
+        {
+          "id": "0000000000000000000000000000003c",
+          "kind": "text",
+          "name": "T1",
+          "muted": false,
+          "locked": false,
+          "clips": [
+            {
+              "id": "00000000000000000000000000000030",
+              "media": "00000000000000000000000000000000",
+              "start": 0,
+              "source_in": 0,
+              "duration": 2116800000,
+              "speed": {
+                "num": 1,
+                "den": 1
+              },
+              "transform": {
+                "position_y": {
+                  "value": 0.3
+                }
+              },
+              "text": {
+                "text": "Hello שלום\nمرحبا 你好",
+                "font": "serif",
+                "size": 0.1,
+                "colour": [
+                  255,
+                  220,
+                  0
+                ],
+                "align": "right",
+                "letter_spacing": 0.05,
+                "line_spacing": 1.4,
+                "wrap": 0.8,
+                "stroke": {
+                  "colour": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "width": 0.08
+                },
+                "shadow": {
+                  "colour": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "opacity": 0.6,
+                  "offset_x": 0.05,
+                  "offset_y": 0.08,
+                  "blur": 0.1
+                },
+                "background": {
+                  "colour": [
+                    20,
+                    20,
+                    20
+                  ],
+                  "opacity": 0.5,
+                  "padding": 0.3
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "00000000000000000000000000000005",
+          "kind": "text",
+          "name": "Subtitles",
+          "muted": false,
+          "locked": false,
+          "subtitle_style": {
+            "text": "",
+            "size": 0.055,
+            "stroke": {
+              "colour": [
+                0,
+                0,
+                0
+              ],
+              "width": 0.1
+            }
+          },
+          "clips": [
+            {
+              "id": "00000000000000000000000000000041",
+              "media": "00000000000000000000000000000000",
+              "start": 705600,
+              "source_in": 0,
+              "duration": 1764000000,
+              "speed": {
+                "num": 1,
+                "den": 1
+              },
+              "transform": {
+                "position_y": {
+                  "value": 0.38
+                }
+              },
+              "text": {
+                "text": "שלום, עולם\nمرحبا",
+                "size": 0.055,
+                "stroke": {
+                  "colour": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "width": 0.1
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "markers": [
+        {
+          "id": "00000000000000000000000000000030",
+          "time": 0,
+          "kind": "chapter",
+          "name": "Intro"
+        },
+        {
+          "id": "00000000000000000000000000000031",
+          "time": 705600000,
+          "name": "Beat",
+          "colour": "#e2572d"
+        },
+        {
+          "id": "00000000000000000000000000000032",
+          "time": 1411200000,
+          "kind": "chapter",
+          "name": "Part two"
+        }
+      ],
+      "range": {
+        "start": 352800000,
+        "end": 1058400000
+      },
+      "loop_range": true,
+      "background": {
+        "mode": "image",
+        "colour": [
+          18,
+          52,
+          86
+        ],
+        "blur": 70,
+        "image": "00000000000000000000000000000011",
+        "image_fit": "blur"
+      }
+    }
+  ]
+}

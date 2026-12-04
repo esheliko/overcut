@@ -27,7 +27,7 @@ export const SAY_LABELS: Readonly<Record<string, string>> = {
 /** Every operation kind -> the name of a step made of it. A `Record` over the union: a new kind fails the type check until it is named here. */
 export const OP_LABELS: Readonly<Record<Exclude<Op["op"], "batch">, string>> = {
   insert_clip: "history.op.insert_clip", split: "history.op.split", trim_in: "history.op.trim", trim_out: "history.op.trim", move: "history.op.move",
-  set_link: "history.op.set_link", set_clip_transform: "history.op.set_clip_transform", set_clip_audio: "history.op.set_clip_audio", set_clip_text: "history.op.set_clip_text",
+  set_link: "history.op.set_link", set_clip_transform: "history.op.set_clip_transform", set_clip_audio: "history.op.set_clip_audio", set_clip_text: "history.op.set_clip_text", set_subtitle_style: "history.op.set_subtitle_style",
   set_keyframe: "history.op.keyframe", move_keyframe: "history.op.keyframe", delete_keyframe: "history.op.keyframe", set_easing: "history.op.keyframe",
   delete: "history.op.delete", add_marker: "history.op.marker", move_marker: "history.op.marker", set_marker_props: "history.op.marker", delete_marker: "history.op.marker",
   set_range: "history.op.set_range", set_clip: "history.op.set_clip", set_clip_speed: "history.op.set_clip_speed", set_clip_reverse: "history.op.set_clip_speed",

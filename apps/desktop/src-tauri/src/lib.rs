@@ -108,6 +108,18 @@ fn editor_recover(
     Ok(report)
 }
 
+/// Reads an `.srt` / `.vtt` file (M3 T1-05); same answer as the wasm `subtitles_parse`.
+#[tauri::command]
+fn subtitles_parse(src: String, name: String) -> Result<String, String> {
+    app_timeline::subtitles::parse_json(&src, &name)
+}
+
+/// Writes cues as an `srt` / `vtt` file (M3 T2-06); same answer as the wasm `subtitles_write`.
+#[tauri::command]
+fn subtitles_write(cues_json: String, format: String) -> Result<String, String> {
+    app_timeline::subtitles::write_json(&cues_json, &format)
+}
+
 #[tauri::command]
 fn media_fingerprint(size: f64, first: Vec<u8>, last: Vec<u8>) -> Result<String, String> {
     if !(size >= 0.0 && size.fract() == 0.0 && size < 9_007_199_254_740_992.0) {
@@ -364,6 +376,8 @@ macro_rules! handlers {
             editor_checkpoint,
             editor_recover,
             media_fingerprint,
+            subtitles_parse,
+            subtitles_write,
             store_read,
             store_write_atomic,
             store_append,

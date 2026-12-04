@@ -50,6 +50,45 @@ export interface Engine {
   readonly media: MediaApi;
   /** Waveform peaks (M1-013): extract from PCM, then read min/max columns for drawing. */
   readonly peaks: PeaksApi;
+  /** Subtitle files (M3 T1-05, T2-06, `docs/features/subtitles.md`): `.srt` / `.vtt` to cues and back, the same Rust code on every backend. */
+  readonly subtitles: SubtitlesApi;
+}
+
+/** One subtitle: shown from `start` until just before `end` (ticks). */
+export interface Cue {
+  start: number;
+  end: number;
+  /** The words; `\n` between lines. */
+  text: string;
+}
+
+export type SubtitleFormat = "srt" | "vtt";
+
+/** A subtitle file that could not be read: `line` is 1-based (0 = the file as a whole). */
+export class SubtitleError extends Error {
+  constructor(readonly line: number, message: string) {
+    super(line > 0 ? `line ${line}: ${message}` : message);
+    this.name = "SubtitleError";
+  }
+}
+
+/** Turns what the engine threw (`{line, message}` JSON) into a `SubtitleError`. */
+export function toSubtitleError(e: unknown): SubtitleError {
+  const raw = e instanceof Error ? e.message : String(e);
+  try {
+    const o = JSON.parse(raw) as { line?: unknown; message?: unknown };
+    if (typeof o.line === "number" && typeof o.message === "string") return new SubtitleError(o.line, o.message);
+  } catch {
+    // not JSON: fall through
+  }
+  return new SubtitleError(0, raw);
+}
+
+export interface SubtitlesApi {
+  /** Reads a subtitle file; `fileName` picks the dialect by extension (a file starting `WEBVTT` is always WebVTT). Rejects with `SubtitleError`. */
+  parse(text: string, fileName: string): Promise<Cue[]>;
+  /** Writes cues as a file (times rounded to the nearest millisecond). */
+  write(cues: readonly Cue[], format: SubtitleFormat): Promise<string>;
 }
 
 import type { DesktopApi } from "./desktop";
@@ -269,6 +308,7 @@ export type Op =
   /** Replace the clip's volume and fades (round 16). One slider drag = many of these = one undo step. */
   | { op: "set_clip_audio"; clip: ClipId; audio: ClipAudio }
   | { op: "set_clip_text"; clip: ClipId; text: TextContent }
+  | { op: "set_subtitle_style"; track: TrackId; style: TextContent }
   /** Add a keyframe to one animatable property, or replace the key at the same clip-relative time (M2-004, `docs/features/keyframes.md`). */
   | { op: "set_keyframe"; clip: ClipId; prop: TransformProp; key: Keyframe }
   /** Move the key at `from` to `to` (refused when another key is there) and optionally give it `value`. A drag = many of these = one undo step. */
@@ -541,7 +581,7 @@ export interface Recovery {
   validLog: string;
 }
 
-export const EXPECTED_ABI = 6;
+export const EXPECTED_ABI = 7;
 
 export function parseEngineInfo(json: string): EngineInfo {
   const v: unknown = JSON.parse(json);

@@ -23,6 +23,7 @@ mod recovery;
 mod ripple;
 mod snap;
 mod sound;
+pub mod subtitles;
 
 pub use apply::{apply, apply_all, OpError};
 pub use editor::{EditOutcome, Editor};
