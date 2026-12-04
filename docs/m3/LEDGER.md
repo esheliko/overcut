@@ -24,15 +24,15 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | T1-04 | Complex scripts shaped in the engine (Arabic, Hebrew, Indic, CJK) | TX-10 | text | open |
 | T1-05 | Subtitle track: import/edit/export SRT and VTT, burn-in | TX-04 | text | open |
 | T1-06 | Caption styles and karaoke word highlight, auto line breaks | TX-06 | text | open |
-| T1-07 | Mixer: track gain, solo/mute, master limiter | AU-02 | audio | open |
+| T1-07 | Mixer: track gain, solo/mute, master limiter | AU-02 | audio | master limiter done #330; track gain open (wave 2) |
 | T1-08 | Noise reduction (classic DSP) | AU-05 | audio | open |
-| T1-09 | Loudness normalization (LUFS targets), export lands at -14 LUFS ±1 | AU-07, exit Loudness | audio | open |
+| T1-09 | Loudness normalization (LUFS targets), export lands at -14 LUFS ±1 | AU-07, exit Loudness | audio | done #330 (export measured -14.0 LUFS) |
 | T1-10 | Onboarding: 60 s guided first edit, contextual tips, sample project | UX-08 | ui | open |
 | T1-11 | `/diagnostics` captions check (CAP) and FTU + keyboard-only smoke journeys | exit CAP/FTU/A11Y | qa | open |
 | T2-01 | Text animations in/out/loop, per character and word | TX-02 | text | open |
 | T2-02 | Auto ducking music under speech | AU-04 | audio | open |
 | T2-03 | EQ, compressor, gate presets | AU-06 | audio | open |
-| T2-04 | Audio meters and loudness readout | PV-05 | audio | open |
+| T2-04 | Audio meters and loudness readout | PV-05 | audio | done #330 |
 | T2-05 | Microphone voice-over recording | PM-10 (mic only) | audio | open |
 | T2-06 | Subtitle sidecar export, chapters | EX-07 | text | open |
 | T2-07 | Audio-only projects and export (WAV/AAC/Opus/FLAC/MP3) | AU-12 | audio | open |
@@ -44,7 +44,7 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | T3-06 | Share sheet / save to gallery / clipboard | EX-08 | ui | open (moves to M4 if time runs out) |
 | T3-07 | In-app help and keyboard cheat sheet | UX-13 | ui | open (moves to M4 if time runs out) |
 | G-01 | ADR 0014 governance: accept the recommendation, fill `GOVERNANCE.md` | kickoff 5b | lead | in kickoff docs PR |
-| G-02 | ADR 0012 name and trademark desk search, findings for the owner | kickoff 5c | research | open |
+| G-02 | ADR 0012 name and trademark desk search, findings for the owner | kickoff 5c | research | findings in [name-check.md](name-check.md); owner decision pending |
 | G-03 | Public beta: tagged release and a "beta" label in the app; no announcement | kickoff 5d | release | open (at exit) |
 | C-01 | U-01: the first clip silently sets the project canvas | M2.1 ledger | edit | open (triage after baseline) |
 | C-02 | U-02: toasts/tooltips over controls at the window edge | M2.1 ledger | ui | open (triage after baseline; partly done in r17) |
@@ -58,7 +58,7 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | C-10 | M2.1-UX-41: leftover P3s (hover gaps, third lane 16 px, small phone picture) | r17 ledger | ui | open (P3) |
 | C-11 | FP-5, FP-6, FF-2..7, L-01 (M2.1 P2/P3) | M2.1 ledger | media | open (P2/P3) |
 | B-01 | BP-1 (P1): phone Edit sheet opens at peek with an explainer; Volume and Fades below the fold, reached only by dragging the sheet | journeys-phone | audio (wave 2, inspector) | open |
-| B-02 | BP-2/BD-3 (P1/P2): export sound is Opus in MP4 where the browser has no AAC encoder (container); the "may play silent" warning is cut off at 360 px | journeys-phone, journeys-desktop | audio | in wave 1 audio lane (check; device run confirms AAC on real Chrome) |
+| B-02 | BP-2/BD-3 (P1/P2): export sound is Opus in MP4 where the browser has no AAC encoder (container); the "may play silent" warning is cut off at 360 px | journeys-phone, journeys-desktop | audio | AAC check done #330 (AAC picked wherever supported); the cut-off note is B-11 |
 | B-03 | BD-1 (P2): Mute/Solo painted on the canvas: not focusable, no name; Solo has no shortcut. Blocks the A11Y exit | journeys-desktop | timeline (wave 2) | open |
 | B-04 | BD-2/BD-7 (P2/P3): 30 Tabs to the timeline, no skip link; focus lands on "Collapse Media" after import; export dialog focus on the heading | journeys-desktop | qa (T1-11) | open |
 | B-05 | BD-4/BD-5 (P2): music joins at 100% over the voice with no hint; export has no audio/loudness controls | journeys-desktop | audio (ducking T2-02 / loudness T1-09) | open |
@@ -67,6 +67,9 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | B-08 | BP-8 (P2): 768x1024 "Full quality" toggle overlaps "Jump to end" by 17 px | journeys-phone | ui (wave 2) | open |
 | B-09 | BD-6/BD-8/BD-9, BP-10/BP-11 (P3): Audio panel overflow at 1440, gap warning for long music, empty lower third at 1920, 24 px sliders, tablet tile buttons and jargon | journeys | ui | open (P3) |
 | B-10 | BD-10/BP-9: software export 0.25x-0.24x realtime in the container; device numbers are field validation | journeys | - | moved -> field validation #88 (container artefact; lead 2026-12-04) |
+| B-11 | Export-done sheet: the "may play without sound" note is cut off behind the footer at 360x640 (needs a real iPhone check) | #330 report | ui (wave 2) | open |
+| W1-01 | Meter and limiter run as TypeScript copies of the Rust DSP (tests pin them to the Rust values), no wasm/Tauri binding; move to the engine if exact engine execution matters | #330 report | audio | proposed (P3) |
+| W1-02 | Wave-1 audio worker cost ~$11 against the ~$2.50 budget: wave-2 briefs are sized smaller (one item each where possible) | lead | lead | open (process note) |
 
 ## Waves (plan; the lead updates it)
 - **Lane 0** (2026-12-04): baseline journey audit, 2 Sonnet auditors (desktop + first-time user; phone + tablet). Runs alongside the S6 spike (lead decision 2026-12-04: the spike is engine research and does not depend on the audit).
