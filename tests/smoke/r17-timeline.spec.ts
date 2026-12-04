@@ -141,7 +141,10 @@ for (const device of ["phone", "tablet"] as const) {
       await apply(page, { op: "insert_clip", track: v.id, clip: { id: "0".repeat(29) + "a01", media: first.media, start: first.duration, source_in: 0, duration: 2 * TICKS } }); // a cut at 3 s
       await expect(page.locator("#tl-summary")).toContainText("2 clips");
       await cv(page).focus();
-      for (let i = 0; i < 12 && Number(await cv(page).getAttribute("data-pps")) < 60; i++) await page.keyboard.press("="); // zoom so a 3 s clip is wide
+      // Zoom so a 3 s clip is wide, one step at a time: each press waits for its zoom to land (reading the scale before it did overshot to ~280 px/s
+      // and pushed the cut off a phone's canvas, a 1-in-4 flake).
+      const pps = async () => Number(await cv(page).getAttribute("data-pps"));
+      for (let i = 0; i < 12 && (await pps()) < 60; i++) { const was = await pps(); await page.keyboard.press("="); await expect.poll(pps).not.toBe(was); }
       const dur = async () => (await tracks(page)).flatMap((t) => t.clips).find((c) => c.id === first.id)!.duration;
       await page.evaluate(() => (window as unknown as { __overcutStore: { setPlayhead(f: number): void } }).__overcutStore.setPlayhead(75)); // the cut on screen (the phone's centred playhead follows)
       // Wait for the view to settle (the phone's centred playhead scrolls to follow): the cut on the canvas and the scroll unchanged between two reads.
