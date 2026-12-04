@@ -115,14 +115,18 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     // M2-052: collect media.
     "collect.",
     // UX r17 L3: Trim to the video, the marker list command.
-    "timeline.fit.", "timeline.say.fit", "timeline.label.fitted", "timeline.why.noPicture", "timeline.why.fits", "cmd.marker.list", "cmd.clip.fitToVideo"];
+    "timeline.fit.", "timeline.say.fit", "timeline.label.fitted", "timeline.why.noPicture", "timeline.why.fits", "cmd.marker.list", "cmd.clip.fitToVideo",
+    // UX r17 (M2.1-UX-15): the canvas toast.
+    "export.canvasSet"];
   // Copy deliberately reworded after the split (M2.1 R-03): compared with its pre-split text, so any other change still fails.
   const REWORDED_AFTER_SPLIT: Record<string, string> = { "export.preset.x": "X", "export.awake": "Editing is paused until it finishes. Keep this screen open.",
     // T3-04: local-only crash reports (copy and save) replaced the diagnostics-report wording.
     "crash.copy": "Copy diagnostics report", "crash.report": "Diagnostics report",
     "crash.privacy": "The report stays on this device unless you paste it somewhere. It describes the error and your device, never your project or files.",
     // W5-2: the reason is a plain sentence now, so the prefix is short.
-    "timeline.notPossible": "That edit was not possible: {message}" };
+    "timeline.notPossible": "That edit was not possible: {message}",
+    // UX r17 (M2.1-UX-16/17): Advanced is chips named "1080p · project" / "30 · project"; no sound warning in the format name before export.
+    "export.res.same": "Same as project ({size})", "export.fps.same": "Same as project ({fps} fps)", "export.format.mp4-h264.opus": "MP4 · the sound may not play in some apps" };
   const old = Object.entries(merged).filter(([k]) => !ADDED_AFTER_SPLIT.some((p) => k.startsWith(p))).map(([k, v]) => [k, REWORDED_AFTER_SPLIT[k] ?? v] as [string, string]);
   assert.equal(old.length, 1052);
   const digest = createHash("sha256").update(JSON.stringify(old.sort(([a], [b]) => (a < b ? -1 : 1)))).digest("hex");
