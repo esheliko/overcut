@@ -9,7 +9,7 @@ import { reportFatal } from "./errorScreen/ErrorScreen";
 import { useI18n } from "./i18n";
 import { useIncoming } from "./incoming";
 import { Icon, type IconName } from "./icons";
-import { PersistenceNotes, usePersistence } from "./persistence";
+import { PersistenceNotes, usePersistence, useUnfinishedCopies } from "./persistence";
 import { useBackClose } from "./layout/backStack";
 import { useKeyboardInset } from "./layout/useKeyboardInset";
 import { NoticeHost } from "./layout/NoticeHost";
@@ -307,6 +307,9 @@ function Editor({ store }: { store: ProjectStore }) {
   const [lastId, setLastId] = useState<string | null>(null);
   const [homeBusy, setHomeBusy] = useState(false);
   const persistence = usePersistence(core, openId);
+  /** A touch tablet reserves the timeline's notice row (M2.1-UX-38, styles.css). Read per render: a pointer change re-renders through the profile. */
+  const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  const copiesRunning = useUnfinishedCopies().length > 0; // a media copy being saved: the save pill says "Saving…" (M2.1-UX-38)
   const [tool, setTool] = useState("media");
   const [sheet, setSheet] = useState(false); // phone only: tool panel open above the bottom bar
   const [detent, setDetent] = useState<Detent>("half"); // phone only: how tall that sheet is (small / half / full)
@@ -918,7 +921,8 @@ function Editor({ store }: { store: ProjectStore }) {
   const railHidden = roomy && rail.length === 1;
   const themeName = t(`theme.${themePref}`);
   // "Saved on this device" follows autosave (persistence.status); it does not claim a save before the project is open.
-  const saveState = persistence.status === "error" ? "error" : !persistence.ready ? "opening" : persistence.status;
+  // A media copy still being saved on the device shows on the save pill (M2.1-UX-38: a short copy never takes the notice slot; PersistenceNotes).
+  const saveState = persistence.status === "error" ? "error" : !persistence.ready ? "opening" : copiesRunning ? "saving" : persistence.status;
   const saveLabel = savedAt > 0 && saveState === "saved" ? t("save.state.justNow") : t(`save.state.${saveState}`);
 
   return (
@@ -951,7 +955,7 @@ function Editor({ store }: { store: ProjectStore }) {
         </div>
       </header>
 
-      <main className="workspace" ref={workspaceRef} data-sheet={!roomy && sheet && active.id === "edit" ? detent : undefined} data-tracks={(project?.sequences[0]?.tracks.length ?? 0) >= MANY_TRACKS ? "many" : undefined} data-lanes-cut={lanesCut ? "" : undefined} data-inspector={wide && DETAILS_READY} data-rail={railHidden ? "none" : undefined} data-lib={roomy && libCollapsed ? "collapsed" : undefined} data-insp={inspCollapsed ? "collapsed" : undefined}>
+      <main className="workspace" ref={workspaceRef} data-sheet={!roomy && sheet && active.id === "edit" ? detent : undefined} data-tracks={(project?.sequences[0]?.tracks.length ?? 0) >= MANY_TRACKS ? "many" : undefined} data-lanes-cut={lanesCut ? "" : undefined} data-notice-row={profile === "tablet" && coarse ? "" : undefined} data-inspector={wide && DETAILS_READY} data-rail={railHidden ? "none" : undefined} data-lib={roomy && libCollapsed ? "collapsed" : undefined} data-insp={inspCollapsed ? "collapsed" : undefined}>
         {/* Inside the main landmark (M2.1-UX-32, axe "region"): the hidden heading and the first-clip hint (both are out of the grid's flow). */}
         <h1 className="sr-only" data-testid="editor-h1">{t("editor.heading", { name: name ?? t("app.untitled") })}</h1>
         {hasProject && <TrimHint toastUp={!!toast} />}

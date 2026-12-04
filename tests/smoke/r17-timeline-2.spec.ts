@@ -91,7 +91,7 @@ test("(b) the trim hint is marked seen only once it is on screen, and never sits
 });
 
 for (const c of [{ name: "360x640, one clip", w: 360, h: 640, three: false }, { name: "390x844, three lanes", w: 390, h: 844, three: true }]) {
-  test(`(b) phone ${c.name}: the trim hint still shows, inside the timeline, off the drop zone, close >= 44 px`, async ({ page }) => {
+  test(`(b) phone ${c.name}: the trim hint shows where there is room, inside the timeline, off the lanes and the drop zone, close >= 44 px`, async ({ page }) => {
     test.skip(!isPhone(), "phone sizes");
     await page.setViewportSize({ width: c.w, height: c.h });
     await ready(page, false);
@@ -100,10 +100,21 @@ for (const c of [{ name: "360x640, one clip", w: 360, h: 640, three: false }, { 
     await importFiles(page, c.three ? [CLIP, wav] : CLIP, c.three ? 2 : 1); // the picture with its sound, and the music: V1, A1, A2
     if (c.three) await expect(page.locator("#tl-summary")).toContainText("3 tracks");
     const hint = page.getByTestId("trim-hint");
+    // M2.1-UX-39 (changed): at 360x640 the clip's two lanes fill the timeline, so there is no place off the lanes: the hint waits, not marked seen
+    // (it used to sit on the lowest lane, audit BF-2).
+    if (c.w === 360) {
+      await expect(hint).toBeAttached({ timeout: 15_000 });
+      await page.waitForTimeout(3000);
+      if (!(await hint.isVisible())) { expect(await page.evaluate(() => localStorage.getItem("overcut.hint.trim"))).toBeNull(); return; }
+    }
     await expect(hint).toBeVisible({ timeout: 15_000 });
     const h = (await hint.boundingBox())!, b = (await cv(page).boundingBox())!;
-    expect(h.y).toBeGreaterThanOrEqual(b.y + RULER - 0.5); // not on the ruler, the toolbar or the picture
-    expect(h.y + h.height).toBeLessThanOrEqual(b.y + b.height + 0.5);
+    // M2.1-UX-39 (changed): on touch the hint sits in the notice row at the timeline's foot, under the canvas (it was inside the canvas, on the
+    // lowest lane when nothing was free). Not on the ruler, the toolbar, the picture or a lane; inside the timeline.
+    const t = (await page.locator(".workspace .timeline").boundingBox())!;
+    const lanesEnd = Math.min(b.y + b.height, b.y + RULER + (c.three ? 3 : 1) * LANE);
+    expect(h.y).toBeGreaterThanOrEqual(lanesEnd - 0.5);
+    expect(h.y + h.height).toBeLessThanOrEqual(t.y + t.height + 0.5);
     expect(h.x).toBeGreaterThanOrEqual(-0.5);
     expect(h.x + h.width).toBeLessThanOrEqual(c.w + 0.5);
     const z = await zone(page);

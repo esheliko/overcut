@@ -5,6 +5,7 @@ import { useI18n } from "../i18n";
 import { Icon } from "../icons";
 import { useProjectStore } from "../store/projectStore";
 import { setHintBelow } from "../timeline/hintSlot";
+import { noticeSlot, rowSlot, touchRow } from "./NoticeHost";
 
 /** The hint's height: one row with its 44 px close button. */
 const HINT_H = 44;
@@ -27,11 +28,11 @@ const seen = (): boolean => { try { return localStorage.getItem(TRIM_HINT_KEY) =
 const markSeen = (): void => { try { localStorage.setItem(TRIM_HINT_KEY, "1"); } catch { /* private mode */ } };
 
 /**
- * First run (M2.1-UX-24, audit C-4): when the first clip lands on an empty timeline, one small line says how to cut it shorter. It sits in the
- * timeline's empty space under the last lane (measured), and the "Drop media here" zone moves down under it (hintSlot). With no room there (three
- * lanes on a phone, 360x640) it sits on the lowest lane, over the clip it talks about (M2.1-UX-34 b). Never over the picture, the transport, the
- * toolbar or the ruler. It steps aside while a toast is up, goes away for good after a trim or a split, or its close button; it is marked seen only
- * once it was really on screen (audit BR-3), so it is shown once, ever.
+ * First run (M2.1-UX-24, audit C-4): when the first clip lands on an empty timeline, one small line says how to cut it shorter. It is a notice
+ * (M2.1-UX-39): on touch (phone, tablet) it sits in the notice row at the timeline's foot (NoticeHost rowSlot); with a mouse in the timeline's
+ * empty space under the last lane (measured, and the "Drop media here" zone moves down under it: hintSlot), else in a free notice slot. Never on a
+ * lane, the picture, the transport or a toolbar control: with no free place it waits. It steps aside while a notice is up, goes away for good after
+ * a trim or a split, or its close button; it is marked seen only once it was really on screen (audit BR-3), so it is shown once, ever.
  */
 export function TrimHint({ toastUp }: { toastUp: boolean }) {
   const { t } = useI18n();
@@ -45,32 +46,49 @@ export function TrimHint({ toastUp }: { toastUp: boolean }) {
     if (shown) { if (prev && trimmed(prev.shape, shape)) setShown(false); return; } // a trim or a split: the hint did its job (more clips landing is not one)
     if (prev && prev.count === 0 && count > 0 && !seen()) setShown(true);
   }, [id, count, shape, shown]);
-  const [at, setAt] = useState<{ x: number; y: number; w: number; lane: boolean } | null>(null);
+  const [at, setAt] = useState<{ x: number; y: number; w: number; slot: "below" | "row" | "free" | "none" } | null>(null);
   const tracks = (project?.sequences[0]?.tracks.length ?? 0);
+  const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (!shown) return;
+    if (!shown || toastUp) return;
     const cv = document.querySelector<HTMLElement>('[data-testid="timeline-canvas"]');
     if (!cv) return;
     const place = () => {
       const r = cv.getBoundingClientRect();
       const g = Number(cv.dataset.gutter ?? 48);
-      const top = r.top + RULER + tracks * LANE + 8, x = r.left + g + (r.width - g) / 2, w = r.width - g - 16;
-      const lane = Math.min(r.top + RULER + tracks * LANE, r.bottom) - LANE + (LANE - HINT_H) / 2; // centred on the lowest lane in view
-      const next = r.height <= 0 ? null : top + HINT_H <= r.bottom - 4 ? { x, y: top, w, lane: false } : lane >= r.top + RULER ? { x, y: lane, w, lane: true } : null;
-      setAt(next);
-      setHintBelow(next && !next.lane ? HINT_H + 8 : 0);
+      const w = r.width - g - 16;
+      const el = ref.current;
+      const ready = !!el && el.offsetWidth > 0;
+      const row = ready ? rowSlot(el!, tracks) : null;
+      const top = r.top + RULER + tracks * LANE + 8;
+      let next: typeof at = null;
+      if (r.height <= 0) next = null;
+      else if (row) next = { x: row.x + el!.offsetWidth / 2, y: row.y, w: r.width - 16, slot: "row" };
+      else if (!touchRow() && top + HINT_H <= r.bottom - 4) next = { x: r.left + g + (r.width - g) / 2, y: top, w, slot: "below" };
+      else {
+        // No room in the notice row or under the lanes: a free notice slot (never on a lane, a control, the picture or the transport), else it waits.
+        const p = ready ? noticeSlot(el!, tracks) : null;
+        next = p ? { x: p.x + el!.offsetWidth / 2, y: p.y, w, slot: "free" } : { x: r.left + r.width / 2, y: r.top, w, slot: "none" };
+      }
+      setAt((o) => (o && next && o.x === next.x && o.y === next.y && o.w === next.w && o.slot === next.slot ? o : next));
+      setHintBelow(next?.slot === "below" ? HINT_H + 8 : 0);
     };
     place();
+    const raf = requestAnimationFrame(place); // once more with its own size (its slot form changes it)
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
     ro?.observe(cv);
+    const tl = cv.closest(".timeline");
+    if (tl) ro?.observe(tl);
     addEventListener("resize", place);
-    return () => { ro?.disconnect(); removeEventListener("resize", place); setHintBelow(0); };
-  }, [shown, tracks]);
-  const onScreen = shown && !!at && !toastUp;
+    // Waiting for a place (a phone sheet up, the layout settling): look again now and then; nothing else tells it the sheet went away.
+    const iv = setInterval(() => { if (ref.current?.dataset.slot === "none") place(); }, 300);
+    return () => { cancelAnimationFrame(raf); clearInterval(iv); ro?.disconnect(); removeEventListener("resize", place); setHintBelow(0); };
+  }, [shown, tracks, toastUp]);
+  const onScreen = shown && !!at && at.slot !== "none" && !toastUp;
   useEffect(() => { if (onScreen) markSeen(); }, [onScreen]);
   if (!shown) return null;
   return (
-    <div className="toast-hint" role="note" data-testid="trim-hint" data-slot={at?.lane ? "lane" : "below"} hidden={!onScreen} style={at ? { left: at.x, top: at.y, maxInlineSize: at.w } : undefined}>
+    <div className="toast-hint" role="note" data-testid="trim-hint" ref={ref} data-slot={at?.slot ?? "none"} hidden={!shown || toastUp || !at} style={at ? { left: at.x, top: at.y, maxInlineSize: at.w } : undefined}>
       <span>{t("hint.trim")}</span>
       <button type="button" className="icon-btn" aria-label={t("hint.close")} title={t("hint.close")} data-testid="trim-hint-close" onClick={() => setShown(false)}><Icon name="close" size={16} /></button>
     </div>
