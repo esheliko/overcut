@@ -6,14 +6,20 @@ import { layerOf, placeLayer, wrapRenderer, type GpuLayer, type RawGpuRenderer }
 /** Records what the wrapper sends to the generated class. */
 function fakeRaw() {
   const calls: unknown[][] = [];
+  const slots: string[] = [];
+  let slot = 0;
+  let uploads = 0;
   const raw: RawGpuRenderer = {
     info: () => JSON.stringify({ backend: "webgl2", accum: "float16", adapter: "fake" }),
     alloc_stats: () => JSON.stringify({ textures: 1, buffers: 2, bind_groups: 3, errors: 0 }),
     resize: (w, h) => calls.push(["resize", w, h]),
-    begin: () => calls.push(["begin"]),
+    begin: () => { calls.push(["begin"]); slot = 0; },
     set_background: (...a) => calls.push(["bg", ...a]),
-    add_rgba: (rgba, w, h, p) => calls.push(["rgba", rgba.length, w, h, [...p]]),
-    add_external: (_s, w, h, p) => calls.push(["external", w, h, [...p]]),
+    // Slot model of the compositor: a keyed picture stays resident in its slot until anything else is written there (M3 W1-05).
+    add_rgba: (rgba, w, h, p, key) => { calls.push(["rgba", rgba.length, w, h, [...p]]); slots[slot++] = key > 0 ? `${key}:${w}x${h}` : ""; uploads++; },
+    add_resident: (w, h, _p, key) => { const hit = slots[slot] === `${key}:${w}x${h}`; if (hit) { calls.push(["resident", key]); slot++; } return hit; },
+    uploads: () => uploads,
+    add_external: (_s, w, h, p) => { calls.push(["external", w, h, [...p]]); slots[slot++] = ""; },
     render: (...a) => calls.push(["render", ...a]),
     read_rgba8: async (sw, sh, ow, oh, dest) => { calls.push(["read", sw, sh, ow, oh, dest.length]); dest.fill(7); },
     free: () => calls.push(["free"]),
@@ -38,6 +44,26 @@ test("present: layers are packed in order with clamped opacity and drawn at the 
   ]);
   assert.equal(r.info.backend, "webgl2");
   assert.deepEqual(r.allocStats(), { textures: 1, buffers: 2, bind_groups: 3, errors: 0 });
+});
+
+test("a keyed layer (a cached title bitmap) is uploaded once over 60 frames, and again when it changes or moves to another slot (W1-05)", async () => {
+  const { raw, calls } = fakeRaw();
+  const r = wrapRenderer(raw, { width: 8, height: 8 });
+  const seq = { width: 1920, height: 1080 };
+  const video = layer({ source: {} as unknown as VideoFrame });
+  const title = layer({ source: { rgba: new Uint8Array(16), key: 41 } });
+  for (let i = 0; i < 60; i++) await r.readback([video, title], seq, seq);
+  assert.equal(r.uploads(), 1, "60 frames of an unchanged title = 1 upload");
+  assert.equal(calls.filter((c) => c[0] === "resident").length, 59);
+  // A new bitmap (new key) is uploaded once, then resident again.
+  for (let i = 0; i < 5; i++) await r.readback([video, layer({ source: { rgba: new Uint8Array(16), key: 42 } })], seq, seq);
+  assert.equal(r.uploads(), 2);
+  // The same bitmap in another slot (the clip under it ended): uploaded there once.
+  for (let i = 0; i < 5; i++) await r.readback([layer({ source: { rgba: new Uint8Array(16), key: 42 } })], seq, seq);
+  assert.equal(r.uploads(), 3);
+  // RGBA without a key is uploaded every frame, as before.
+  for (let i = 0; i < 3; i++) await r.readback([layer()], seq, seq);
+  assert.equal(r.uploads(), 6);
 });
 
 test("the background (TL-19) is set before the layers of every frame: black by default, colour and blur with their values", async () => {

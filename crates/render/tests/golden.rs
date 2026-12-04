@@ -1126,3 +1126,93 @@ fn blur_background_cost() {
         );
     }
 }
+
+/// M3 W1-05: a still title is uploaded once per change, not once per frame. The flow `crates/wasm` follows: `layer_holds` -> draw resident,
+/// else `set_layer_rgba_tagged`. A video frame under it is uploaded every frame as before; the pixels equal an every-frame upload.
+#[test]
+fn a_tagged_layer_is_uploaded_once_while_unchanged_and_again_when_it_changes_or_moves() {
+    let _gpu = gpu();
+    for (name, backend) in BACKENDS {
+        let Some((mut c, _)) = headless_compositor(backend) else {
+            eprintln!("SKIPPED {name}: no adapter");
+            continue;
+        };
+        let (w, h) = (96u32, 54u32);
+        let video = gradient(96, 54);
+        let title = checker(32, 32);
+        let other = gradient(32, 32);
+        let resident = |i: &Img, center: [f32; 2]| Layer {
+            pixels: Pixels::Resident,
+            ..i.layer(center, [1.0, 1.0], 0.0, 0.8)
+        };
+        // Every frame: the video in slot 0 (uploaded), then the title in slot 1 (uploaded only when the slot does not hold `tag`).
+        let frame = |c: &mut app_render::Compositor, t: &Img, tag: u64| -> Vec<u8> {
+            if !c.layer_holds(1, t.w, t.h, tag) {
+                c.set_layer_rgba_tagged(1, t.w, t.h, &t.rgba, tag);
+            }
+            c.render_to_rgba8(
+                w,
+                h,
+                &[
+                    video.layer([48.0, 27.0], [1.0, 1.0], 0.0, 1.0),
+                    resident(t, [40.0, 30.0]),
+                ],
+            )
+        };
+        let reference = c.render_to_rgba8(
+            w,
+            h,
+            &[
+                video.layer([48.0, 27.0], [1.0, 1.0], 0.0, 1.0),
+                title.layer([40.0, 30.0], [1.0, 1.0], 0.0, 0.8),
+            ],
+        );
+        let start = c.upload_count();
+        for _ in 0..60 {
+            assert_eq!(
+                frame(&mut c, &title, 7),
+                reference,
+                "{name}: same pixels as uploading every frame"
+            );
+        }
+        assert_eq!(
+            c.upload_count() - start,
+            60 + 1,
+            "{name}: 60 video uploads + the title once"
+        );
+
+        // A changed title (a new tag) is uploaded once more, then stays.
+        let start = c.upload_count();
+        for _ in 0..10 {
+            frame(&mut c, &title, 8);
+        }
+        assert_eq!(
+            c.upload_count() - start,
+            10 + 1,
+            "{name}: changed title uploaded once"
+        );
+
+        // Anything else written into the slot forgets the tag: the next frame with the title uploads it again.
+        c.set_layer_rgba(1, other.w, other.h, &other.rgba);
+        assert!(
+            !c.layer_holds(1, title.w, title.h, 8),
+            "{name}: an untagged write clears the tag"
+        );
+        let start = c.upload_count();
+        assert_eq!(
+            frame(&mut c, &title, 8),
+            reference,
+            "{name}: the title is back, not the other picture"
+        );
+        assert_eq!(
+            c.upload_count() - start,
+            2,
+            "{name}: the video and the title uploaded again"
+        );
+        // Another slot, another size or tag 0 never counts as held.
+        assert!(!c.layer_holds(0, title.w, title.h, 8));
+        assert!(!c.layer_holds(1, title.w + 1, title.h, 8));
+        assert!(!c.layer_holds(1, title.w, title.h, 0));
+        assert!(!c.layer_holds(9, title.w, title.h, 8));
+    }
+}
