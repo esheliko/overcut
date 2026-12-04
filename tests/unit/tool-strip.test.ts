@@ -6,7 +6,7 @@ import { detentHeights } from "../../apps/web/src/layout/sheet";
 const ids = (o: { count: number; linked: boolean; overlay: boolean }) => stripTools(o).map((t) => t.id);
 
 test("nothing selected: the global tools, Media and Edit always there", () => {
-  assert.deepEqual(ids({ count: 0, linked: false, overlay: true }), ["media", "text", "overlay", "split", "canvas", "edit"]);
+  assert.deepEqual(ids({ count: 0, linked: false, overlay: true }), ["media", "audio", "text", "overlay", "split", "canvas", "edit"]);
   assert.ok(!ids({ count: 0, linked: false, overlay: false }).includes("overlay"));
 });
 

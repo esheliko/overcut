@@ -68,7 +68,8 @@ pub struct AudioSegment {
     pub source_start: Time,
     /// Source seconds per timeline second (the mixer resamples by this and the media rate).
     pub speed: Rational,
-    /// The clip's volume (linear, `0..=2`; `docs/features/clip-audio.md`). The fades come on top: see [`AudioSegment::gain_at`].
+    /// The clip's volume (linear, `0..=2`; `docs/features/clip-audio.md`) times its track's mixer gain (linear, `0..=~3.98`;
+    /// `docs/features/mixer.md`). The fades come on top: see [`AudioSegment::gain_at`].
     pub gain: f32,
     /// Fade in and fade out of the whole clip, in samples at the sequence rate (already shortened so both fit in `clip_len`).
     pub fade_in: u32,
@@ -248,6 +249,11 @@ pub fn evaluate_into(seq: &Sequence, t: Time, audio_samples: u32, out: &mut Fram
             }
             TrackKind::Audio if audio_samples > 0 => {
                 let rate = seq.sample_rate;
+                // The mixer fader (`docs/features/mixer.md`) scales every clip of the track; at "-inf" the track yields nothing.
+                let track_gain = app_model::track_gain_linear(track.gain_db);
+                if track_gain <= 0.0 {
+                    continue;
+                }
                 // First clip that can still cover sample `s0`: its end sample is beyond `s0`.
                 let first = track
                     .clips
@@ -281,7 +287,7 @@ pub fn evaluate_into(seq: &Sequence, t: Time, audio_samples: u32, out: &mut Fram
                         len: (b - a) as u32,
                         source_start,
                         speed: c.speed,
-                        gain: c.audio.volume,
+                        gain: c.audio.volume * track_gain,
                         fade_in,
                         fade_out,
                         clip_len,
@@ -494,6 +500,28 @@ mod tests {
             fade_out: Time::from_ticks(fade_out_ticks),
         };
         seq(Rational::FPS_30, &[c])
+    }
+
+    #[test]
+    fn the_track_gain_scales_every_segment_and_minus_inf_leaves_none() {
+        let mut s = faded(0.5, 0, 0);
+        let set = |s: &mut Sequence, db: f32| {
+            for t in s.tracks.iter_mut().filter(|t| t.kind == TrackKind::Audio) {
+                t.gain_db = db;
+            }
+        };
+        set(&mut s, -12.0);
+        let w = evaluate(&s, Time::ZERO, 100);
+        let want = 0.5 * 10f32.powf(-12.0 / 20.0);
+        assert!((w.audio[0].gain - want).abs() < 1e-7);
+        assert!((w.audio[0].gain_at(50) - want).abs() < 1e-7);
+        set(&mut s, 12.0);
+        let loud = evaluate(&s, Time::ZERO, 100).audio[0].gain;
+        assert!((loud - 0.5 * 3.981_072).abs() < 1e-5);
+        set(&mut s, app_model::MIN_TRACK_GAIN_DB);
+        assert!(evaluate(&s, Time::ZERO, 100).audio.is_empty());
+        set(&mut s, 0.0);
+        assert_eq!(evaluate(&s, Time::ZERO, 100).audio[0].gain, 0.5);
     }
 
     #[test]

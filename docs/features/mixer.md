@@ -1,0 +1,69 @@
+# Mixer: per-track level, Mute, Solo, track meters (M3 wave 3, T1-07 remainder, AU-02)
+
+Balance voice, music and effects in one place, the way CapCut-level editors do, and export exactly what you hear.
+
+## Behaviour
+- **Where**: the **Audio** tool (live since M3). Desktop and tablet: the rail's Audio button docks the mixer in the tool panel; it is also in the
+  timeline's **More** menu ("Open the mixer", Tracks section) and the command palette (`view.mixer`, no default key). Phone: **Audio** in the
+  tool strip (nothing selected: Media, Text, Audio, ...) opens it in the sheet at the peek; tapping it again closes it. Opening it from the
+  palette or the menu moves focus to the first strip.
+- **One strip per audio track**, in timeline order (A1 first): the name, **M** (Mute) and **S** (Solo) (the same `muted` / `solo` as the track
+  header, so the two always agree), a **dB field** and the **fader** with the track's **meter** under it. A strip whose track is not heard
+  (muted, hidden, or silenced by another track's solo) is dimmed.
+- **Fader**: -inf (bottom, written as -60 dB) to +12 dB, default 0 dB ("as recorded"). Arrows move 0.5 dB; a pointer or touch drag clicks into
+  0 dB within 0.75 dB; double-click (fader or field) puts it back to 0 dB. The dB field takes "-12", "−6,5 dB", "+3", "-inf"; a value past the
+  ends is clamped and a note says the range. One drag, one keyboard press-and-hold or one typing session is **one undo step** ("A2 level").
+  Touch follows the Details rule (D-05): a vertical swipe over the mixer scrolls the sheet, only a sideways drag moves a fader.
+- **Track meters**: the post-fader peak of what that track adds to the mix (before the limiter), -60..0 dBFS with the master meter's colours,
+  hold (1.5 s) and fall (24 dB/s). They follow what is heard (the output clock), not what is mixed ahead.
+- **Master strip**: the stereo master meter (the same reading as the preview's meter row: after the limiter) and the **limiter** (-1 dBTP,
+  `loudness.md`) with how much it is turning the mix down right now ("−2.4 dB", or "idle").
+- Locked tracks and read-only projects: faders and fields are disabled (Mute / Solo stay, like the header switches, except read-only).
+
+## Data model
+`Track.gain_db: f32` (dB, `MIN_TRACK_GAIN_DB = -60` .. `MAX_TRACK_GAIN_DB = 12`; 0 is not written). Schema **10 -> 11** (`v10_to_v11`, only the
+version changes: older files open at 0 dB everywhere; older apps must not open a file whose levels they would drop). ABI **7 -> 8** (an older
+engine would silently ignore the new op field). `Project::validate` and the op refuse a gain that is not finite or out of range (`BadTrack`).
+
+Op: `set_track_props { track, gain_db }` (the existing track patch gains one field). Inverse: the old gain. A fader drag sends many under one
+`History` key. Valid on any track kind (only audio tracks are heard).
+
+## Engine and parity
+`evaluate` multiplies `track_gain_linear(gain_db)` (`10^(dB/20)`, 0 at -60) into every `AudioSegment.gain` of the track; at -inf the track yields
+no segment (nothing is decoded). So the level lives in the one definition of a sample's gain, `AudioSegment::gain_at` / `segmentGain`, and
+**preview and export cannot disagree**: both mixers already call it (`clip-audio.md`). The TypeScript twin `trackGainLinear`
+(`packages/engine-client/src/audio-gain.ts`) is only for readouts. No new wasm binding or Tauri command: the op and the evaluated description are
+JSON the existing bindings carry.
+
+Track meters (preview only): `mixSegment` / `mixStretched` (`preview/audioMix.ts`) take an optional per-track array and record, per 10 ms block
+(480 samples), the larger absolute sample the segment added. The player passes them with each chunk (`AudioOut.schedule(..., tracks)`, through
+the worker message) to `PreviewMaster`, which hands them to `TrackMeterTap` (`apps/web/src/audio/trackMeters.ts`) with the chunk's clock time
+and the limiter's gain reduction (`Limiter.takeReduction`). The mixer's single animation-frame loop reads it; the master strip shows
+`MeterTap.lastRead` (the preview meter's reading, so the master samples are not consumed twice). Unread chunks are capped at 16 (3.2 s).
+The ballistics are shared (`PeakBallistics` in `meterTap.ts`).
+
+## Edge cases
+- +12 dB on a loud track: the limiter catches it in preview and export alike (the strip's reduction readout shows it).
+- A track at -inf yields no segment: its meter stays down; Mute and -inf are independent (unmuting does not bring back a -inf fader).
+- An edit while playing (PV-06) replaces sound from a chunk boundary: the track tap drops the chunks that were not heard.
+- No audio tracks: the mixer says so and still shows the master strip.
+
+## Test plan
+- Rust: `crates/timeline/src/tests/mixer.rs` (op and inverse, both ends, refusals incl. NaN/inf, a bad gain refuses the whole patch, one undo
+  step per drag, journal replay, wire format), `evaluate.rs` `the_track_gain_scales_every_segment_and_minus_inf_leaves_none`, model fixtures
+  `project.v11.json` and `a_v10_file_opens_at_0_db_and_the_v11_one_keeps_its_mixer_gain`, the property test now draws gains (some out of range),
+  the patch contract has a gain case.
+- TypeScript: `tests/unit/mixer.test.ts` (twin values, strips, dB parse / format / clamp / snap, **preview and export identical samples at
+  -12 dB and exactly 12 dB under 0 dB**, the per-track peaks, `TrackMeterTap` timing, hold / fall, cut, limiter reduction), `tool-strip.test.ts`.
+- Smoke: `tests/smoke/mixer.spec.ts` (desktop and phone: open from the rail / strip, 44 px targets, no overflow, mute A1, lower A2 by 12 dB in
+  the dB field, keyboard fader steps, export and decode: -12 +-1 dB; track meters move while playing, A1 at -inf stays down, cost per frame;
+  desktop: the More menu and the palette open it).
+
+## Cost (measured 2026-12-04 in the container, node 22 / headless Chromium, 4-core Xeon)
+- **Mixer open during playback** (`tests/smoke/mixer.spec.ts`, 3 runs each): the mixer's meter read + paint is **65-230 us per animation frame**
+  (desktop 104-227, phone 65-119; `data-cost-us`), next to the preview meter's own. Frame interval while playing with it open: mean 16.7-18.9 ms,
+  p95 16.7 ms (one phone run 33.3 ms; the headless container, not a device). The loop stops when nothing plays.
+- **Audio CPU**: the per-block peak in the mix loop costs about 0.03 ms per track per 0.2 s chunk (0.073 -> 0.104 ms for a stereo 9600-sample
+  segment, node micro-benchmark), i.e. about 0.015 % of one core per track. Per chunk, one 20-float array per track crosses to the main thread.
+- **Engine**: one multiply per segment in `evaluate`; export is unchanged (the gain is in the segment). Memory: at most 16 unread chunks of
+  per-track peaks (a few KB).

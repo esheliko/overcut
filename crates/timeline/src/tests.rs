@@ -59,6 +59,7 @@ fn base() -> (Project, SeqIds) {
             height: None,
             colour: None,
             subtitle_style: None,
+            gain_db: 0.0,
             clips: vec![],
         },
     );
@@ -195,6 +196,7 @@ enum Step {
         locked: Option<bool>,
         hidden: Option<bool>,
         height: Option<Option<u32>>,
+        gain: Option<i8>,
     },
     RippleTrim {
         clip: usize,
@@ -399,8 +401,8 @@ fn step() -> impl Strategy<Value = Step> {
         1 => (any::<bool>(), any::<usize>(), any::<bool>()).prop_map(|(video, index, with_clip)| Step::AddTrack { video, index, with_clip }),
         1 => any::<usize>().prop_map(|track| Step::RemoveTrack { track }),
         1 => (any::<usize>(), any::<usize>()).prop_map(|(track, index)| Step::MoveTrack { track, index }),
-        2 => (any::<usize>(), any::<Option<bool>>(), any::<Option<bool>>(), any::<Option<bool>>(), any::<Option<bool>>(), prop::option::of(prop::option::of(0..450u32)))
-            .prop_map(|(track, muted, solo, locked, hidden, height)| Step::TrackProps { track, muted, solo, locked, hidden, height }),
+        2 => (any::<usize>(), any::<Option<bool>>(), any::<Option<bool>>(), any::<Option<bool>>(), any::<Option<bool>>(), prop::option::of(prop::option::of(0..450u32)), prop::option::of(-70..20i8))
+            .prop_map(|(track, muted, solo, locked, hidden, height, gain)| Step::TrackProps { track, muted, solo, locked, hidden, height, gain }),
         2 => (any::<usize>(), any::<bool>(), -8..8i8, any::<bool>(), any::<bool>()).prop_map(|(clip, out, delta, all, links)| Step::RippleTrim { clip, out, delta, all, links }),
         1 => (any::<usize>(), any::<bool>(), any::<bool>()).prop_map(|(clip, all, links)| Step::RippleDelete { clip, all, links }),
         1 => (0..4usize, 0..70u8, any::<bool>(), any::<bool>()).prop_map(|(track, at, all, links)| Step::CloseGap { track, at, all, links }),
@@ -730,6 +732,7 @@ fn resolve(s: &Step, p: &Project, ids: &mut SeqIds) -> Option<Op> {
                     height: None,
                     colour: None,
                     subtitle_style: None,
+                    gain_db: 0.0,
                     clips,
                 },
             }
@@ -750,6 +753,7 @@ fn resolve(s: &Step, p: &Project, ids: &mut SeqIds) -> Option<Op> {
             locked,
             hidden,
             height,
+            gain,
         } => Op::SetTrackProps {
             track: tracks[track % tracks.len()].id,
             name: None,
@@ -759,6 +763,7 @@ fn resolve(s: &Step, p: &Project, ids: &mut SeqIds) -> Option<Op> {
             hidden,
             height,
             colour: None,
+            gain_db: gain.map(f32::from),
         },
         Step::RippleTrim {
             clip,
@@ -1347,6 +1352,21 @@ fn patch_contract_matches_the_checked_in_file() {
                 height: None,
                 name: None,
                 colour: None,
+                gain_db: None,
+            }),
+        ),
+        (
+            "lower a track's mixer gain",
+            to(&Op::SetTrackProps {
+                track: tracks[2],
+                muted: None,
+                solo: None,
+                locked: None,
+                hidden: None,
+                height: None,
+                name: None,
+                colour: None,
+                gain_db: Some(-12.0),
             }),
         ),
         (
@@ -1364,6 +1384,7 @@ fn patch_contract_matches_the_checked_in_file() {
                     height: None,
                     colour: None,
                     subtitle_style: None,
+                    gain_db: 0.0,
                     clips: vec![],
                 },
                 index: 0,
@@ -3058,6 +3079,7 @@ fn new_track(ids: &mut SeqIds, kind: TrackKind, name: &str) -> Track {
         height: None,
         colour: None,
         subtitle_style: None,
+        gain_db: 0.0,
         clips: vec![],
     }
 }
@@ -3072,6 +3094,7 @@ struct P {
     hidden: Option<bool>,
     height: Option<Option<u32>>,
     colour: Option<Option<String>>,
+    gain_db: Option<f32>,
 }
 
 impl P {
@@ -3085,6 +3108,7 @@ impl P {
             hidden: self.hidden,
             height: self.height,
             colour: self.colour,
+            gain_db: self.gain_db,
         }
     }
 }
@@ -3780,6 +3804,7 @@ fn ripple_all_tracks_shifts_other_unlocked_tracks_and_skips_locked_ones() {
             hidden: None,
             height: None,
             colour: None,
+            gain_db: None,
         },
     )
     .unwrap();
@@ -4169,6 +4194,7 @@ fn compound_ops_refuse_a_locked_track_and_unknown_ids() {
             hidden: None,
             height: None,
             colour: None,
+            gain_db: None,
         },
     )
     .unwrap();
@@ -6297,6 +6323,7 @@ fn insert_moves_later_pictures_with_their_sound_and_leaves_unlinked_music() {
     );
 }
 
+mod mixer;
 mod speed;
 mod subtitles;
 mod text;

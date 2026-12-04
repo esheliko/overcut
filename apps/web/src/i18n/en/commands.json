@@ -74,6 +74,7 @@
   "cmd.clip.speedNormal": "Speed: back to normal 1× (selected clip)",
   "cmd.clip.keyframeAtPlayhead": "Opacity keyframe at the playhead (add or remove)",
   "cmd.app.export": "Export video",
+  "cmd.view.mixer": "Open the mixer",
   "cmd.edit.unlink": "Unlink picture and sound",
   "cmd.edit.link": "Link picture and sound",
   "cmd.clip.detachAudio": "Detach audio (the sound becomes its own clip)",

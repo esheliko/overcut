@@ -197,11 +197,12 @@ async function uploadSource(f: DecodedFrame, slot: number): Promise<LayerSource>
 const audio: AudioOut = {
   sampleRate: 48_000,
   clock: audioClock,
-  schedule(left, right, when) {
+  schedule(left, right, when, tracks) {
     // Chunks are views into the mixer's arrays: copy so the transfer does not detach anything the mixer still uses.
     const l = left.slice();
     const r = right.slice();
-    post({ type: "audio", left: l as Float32Array<ArrayBuffer>, right: r as Float32Array<ArrayBuffer>, when }, [l.buffer as ArrayBuffer, r.buffer as ArrayBuffer]);
+    // The per-track peaks are fresh per chunk and small (20 floats per track): cloned with the message.
+    post({ type: "audio", left: l as Float32Array<ArrayBuffer>, right: r as Float32Array<ArrayBuffer>, when, tracks }, [l.buffer as ArrayBuffer, r.buffer as ArrayBuffer]);
   },
   stop: () => post({ type: "audio-stop" }),
   cut: (from) => post({ type: "audio-cut", from }),

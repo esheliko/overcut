@@ -16,6 +16,7 @@ fn subtitle_track(ids: &mut SeqIds, style: TextContent) -> Track {
         height: None,
         colour: None,
         subtitle_style: Some(Box::new(style)),
+        gain_db: 0.0,
         clips: vec![],
     }
 }
