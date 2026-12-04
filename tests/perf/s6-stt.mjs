@@ -240,7 +240,7 @@ async function web(tier, dtype, word) {
   const dist = path.join(DEPS, "node_modules", "@huggingface", "transformers", "dist");
   const page = `<!doctype html><meta charset=utf-8><script type=module>
 import { pipeline, env } from "/tjs/transformers.js";
-env.allowRemoteModels = false; env.localModelPath = "/models/"; env.useBrowserCache = false;
+env.allowLocalModels = true; env.allowRemoteModels = false; env.localModelPath = "/models/"; env.useBrowserCache = false;
 env.backends.onnx.wasm.wasmPaths = "/tjs/"; env.backends.onnx.wasm.numThreads = navigator.hardwareConcurrency;
 try {
   const t0 = performance.now();
