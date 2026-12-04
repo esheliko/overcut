@@ -23,7 +23,9 @@ const shown = (el: Element | null): Rect | null => {
 export function noticeSlot(el: HTMLElement, tracks: number): { x: number; y: number } | null {
   const ws = document.querySelector<HTMLElement>(".workspace");
   if (!ws) return null;
-  if (ws.dataset.sheet === undefined && (ws.querySelector<HTMLElement>('.library[data-open="true"][data-detent]')?.offsetTop ?? 0) > 0) return null; // a phone sheet: App's --toast-bottom
+  // A phone sheet over the timeline (offsetTop: its place without the slide-in transform): it is an obstacle like the picture.
+  const sheetEl = ws.dataset.sheet === undefined ? ws.querySelector<HTMLElement>('.library[data-open="true"][data-detent]') : null;
+  const sheetTop = sheetEl && sheetEl.offsetTop > 0 ? sheetEl.offsetTop : null;
   const tl = shown(ws.querySelector(".timeline"));
   const cv = shown(ws.querySelector('[data-testid="timeline-canvas"]'));
   if (!tl || !cv) return null;
@@ -43,7 +45,14 @@ export function noticeSlot(el: HTMLElement, tracks: number): { x: number; y: num
     inView({ x: cv.x, y: lanesEnd + pad, w: cv.w, h: tl.y + tl.h - lanesEnd - 2 * pad }), // under the last lane (and the overview strip's row while it is hidden)
   ];
   if (bar && bar.y + bar.h < tl.y) regions.push(inView({ x: tl.x, y: bar.y + bar.h, w: tl.w, h: tl.y - bar.y - bar.h })); // between the player bar and the timeline
-  return findSlot(regions, obstacles, w, h, tl.x + tl.w / 2);
+  if (sheetTop === null) return findSlot(regions, obstacles, w, h, tl.x + tl.w / 2);
+  obstacles.push({ x: 0, y: sheetTop, w: vw, h: window.innerHeight - sheetTop });
+  const free = findSlot(regions, obstacles, w, h, tl.x + tl.w / 2);
+  if (free) return free;
+  // With a sheet up the timeline shows only its toolbar, ruler and a lane's top: never on that lane, the notice takes the toolbar and ruler rows,
+  // ending at the ruler's foot (it may cover toolbar buttons for its few seconds). No room even there: App's --toast-bottom, above the sheet.
+  const y = Math.min(lanesTop, sheetTop) - h - 2;
+  return y >= tl.y ? { x: Math.round(Math.max(pad, Math.min(tl.x + (tl.w - w) / 2, vw - pad - w))), y: Math.round(y) } : null;
 }
 
 export function NoticeHost({ place }: { place: boolean }) {
@@ -58,7 +67,8 @@ export function NoticeHost({ place }: { place: boolean }) {
     // No free slot yet (the layout is still settling under a first clip): the notice waits, unseen, up to WAIT_MS, then takes the default spot.
     if (place && n && !at && performance.now() - shownAt.current < WAIT_MS) { el.dataset.wait = ""; return; }
     delete el.dataset.wait;
-    if (!at) { el.style.removeProperty("--notice-x"); el.style.removeProperty("--notice-y"); return; }
+    if (!at) { delete el.dataset.placed; el.style.removeProperty("--notice-x"); el.style.removeProperty("--notice-y"); return; }
+    el.dataset.placed = "";
     el.style.setProperty("--notice-x", `${at.x + el.offsetWidth / 2}px`); // the toast is centred on its x (translate -50%)
     el.style.setProperty("--notice-y", `${at.y}px`);
   }, [place, n, tracks]);
@@ -73,7 +83,7 @@ export function NoticeHost({ place }: { place: boolean }) {
     const tick = () => { put(); raf = performance.now() < until || ref.current?.dataset.wait !== undefined ? requestAnimationFrame(tick) : 0; };
     raf = requestAnimationFrame(tick);
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(put);
-    for (const sel of [".workspace", ".workspace .timeline", ".workspace .tl-bar", ".workspace .stage"]) { const e = document.querySelector(sel); if (e) ro?.observe(e); }
+    for (const sel of [".workspace", ".workspace .timeline", ".workspace .tl-bar", ".workspace .stage", ".workspace .library"]) { const e = document.querySelector(sel); if (e) ro?.observe(e); }
     const bar = document.querySelector(".workspace .tl-bar");
     const mo = typeof MutationObserver === "undefined" || !bar ? null : new MutationObserver(put);
     mo?.observe(bar!, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden", "disabled", "style"] });
@@ -81,7 +91,7 @@ export function NoticeHost({ place }: { place: boolean }) {
     return () => { cancelAnimationFrame(raf); ro?.disconnect(); mo?.disconnect(); removeEventListener("resize", put); };
   }, [put, n, place]);
   return (
-    <div className="toast" role="status" data-testid={n?.testid ?? "toast"} data-placed={place ? "" : undefined} ref={ref}>
+    <div className="toast" role="status" data-testid={n?.testid ?? "toast"} data-host={place ? "" : undefined} ref={ref}>
       {n?.text}
       {n?.action && <button type="button" className="toast-act" onClick={() => notices.act()} data-testid={n.action.testid ?? "toast-action"}>{n.action.label}</button>}
     </div>

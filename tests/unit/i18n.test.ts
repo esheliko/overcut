@@ -119,7 +119,9 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     // UX r17 (M2.1-UX-15): the canvas toast.
     "export.canvasSet",
     // UX r17 L2 (M2.1-UX-20/24/25): the bin tile menu (Preview, Remove), the first-clip trim hint, the editor's hidden heading, the off-picture note.
-    "media.menu", "media.preview", "media.remove", "hint.", "editor.heading", "inspector.offCanvas", "details.gap.", "preview.undo."];
+    "media.menu", "media.preview", "media.remove", "hint.", "editor.heading", "inspector.offCanvas", "details.gap.", "preview.undo.",
+    // UX r17 L5c (M2.1-UX-34): History step names, the "Trim to the video" note, the gap menu, the export banner's fix.
+    "history.op.", "timeline.fit.done", "timeline.fit.undo", "timeline.gapMenu", "export.gap.fitMusic", "export.gap.fitted"];
   // Copy deliberately reworded after the split (M2.1 R-03): compared with its pre-split text, so any other change still fails.
   const REWORDED_AFTER_SPLIT: Record<string, string> = { "export.preset.x": "X", "export.awake": "Editing is paused until it finishes. Keep this screen open.",
     // T3-04: local-only crash reports (copy and save) replaced the diagnostics-report wording.
@@ -128,7 +130,9 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     // W5-2: the reason is a plain sentence now, so the prefix is short.
     "timeline.notPossible": "That edit was not possible: {message}",
     // UX r17 (M2.1-UX-16/17): Advanced is chips named "1080p · project" / "30 · project"; no sound warning in the format name before export.
-    "export.res.same": "Same as project ({size})", "export.fps.same": "Same as project ({fps} fps)", "export.format.mp4-h264.opus": "MP4 · the sound may not play in some apps" };
+    "export.res.same": "Same as project ({size})", "export.fps.same": "Same as project ({fps} fps)", "export.format.mp4-h264.opus": "MP4 · the sound may not play in some apps",
+    // UX r17 L5c (M2.1-UX-34 f): the image tab fits 320 px.
+    "export.kind.image": "GIF & stills" };
   const old = Object.entries(merged).filter(([k]) => !ADDED_AFTER_SPLIT.some((p) => k.startsWith(p))).map(([k, v]) => [k, REWORDED_AFTER_SPLIT[k] ?? v] as [string, string]);
   assert.equal(old.length, 1052);
   const digest = createHash("sha256").update(JSON.stringify(old.sort(([a], [b]) => (a < b ? -1 : 1)))).digest("hex");

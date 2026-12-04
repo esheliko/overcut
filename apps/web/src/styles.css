@@ -173,7 +173,8 @@ h2, p { margin: 0; }
 .toast:not(:empty), .editor.home-mode .toast:not(:empty) { display: flex; align-items: center; gap: 10px; opacity: 1; transform: translate(-50%, 0); }
 /* The toast sits on the timeline's toolbar and ruler rows (App measures the timeline into --toast-top / --toast-x / --toast-max): never on the picture, the transport or a lane (M2.1-UX-5).
    M2.1-UX-30: one notice at a time (layout/notices.ts), and NoticeHost finds it a free slot (--notice-x / --notice-y) where it covers no toolbar control either. */
-.toast[data-placed] { bottom: auto; transform: translate(-50%, 0); transition: opacity var(--dur-toast) var(--ease-out); } /* a placed notice fades in where it will stay (no slide: it never brushes what is next to its slot) */
+.toast[data-host] { transform: translate(-50%, 0); transition: opacity var(--dur-toast) var(--ease-out); } /* in the editor a notice fades in where it will stay (no slide: it never brushes what is next to its slot) */
+.toast[data-placed] { bottom: auto; } /* placed in a free slot; otherwise (a phone sheet open) App's --toast-bottom holds it above the sheet */
 .toast[data-wait] { visibility: hidden; } /* waiting for a free slot while the layout settles (at most 1.5 s) */
 .toast-act { pointer-events: auto; flex: none; min-height: 44px; margin-block: -10px; margin-inline: 4px -10px; padding: 0 12px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--accent); font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .toast-act:hover { background: var(--accent-soft); }

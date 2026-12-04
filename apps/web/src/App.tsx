@@ -385,8 +385,12 @@ function Editor({ store }: { store: ProjectStore }) {
     if (ws) ro.observe(ws);
     const tl = ws?.querySelector<HTMLElement>(".timeline");
     if (tl) ro.observe(tl);
+    // The open phone sheet settles after the toast appears (it opens, then moves to its peek: 391 to 486 px at 390x844), so its size and the end of
+    // its height transition re-place the notice; measured once it ended up over the ruler and the first lane (ux-r15-b, main red since #318).
+    const lib = ws?.querySelector<HTMLElement>(".library");
+    if (lib) { ro.observe(lib); lib.addEventListener("transitionend", place); }
     addEventListener("resize", place);
-    return () => { ro.disconnect(); removeEventListener("resize", place); clear(); };
+    return () => { ro.disconnect(); lib?.removeEventListener("transitionend", place); removeEventListener("resize", place); clear(); };
   }, [hasProject, toast, sheet]);
   // A refused file stays long enough to read (two short lines), then leaves by itself; it can be dismissed sooner.
   useEffect(() => {

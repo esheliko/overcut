@@ -2,7 +2,9 @@
 import { ExportError, type Engine } from "@app/engine-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { announce } from "../a11y/announcer";
-import { EXPORT_EVENT } from "../commands/palette";
+import { COMMAND_EVENT, EXPORT_EVENT } from "../commands/palette";
+import type { Command } from "../commands/registry";
+import { fitToVideoPlan } from "../timeline/fitMusic";
 import { withKey } from "../commands/keymap";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
@@ -54,7 +56,16 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
   const [, loaded] = useState(0);
   // What the dialog warns about (worked out only while it is open): black gaps in the picture, and clips whose file cannot be read (an encode would fail at the end).
   // UX r17 (M2.1-UX-17): a black tail under 0.25 s (sound a little longer than the picture) is not worth a warning.
-  const gaps = useMemo(() => { if (!open) return []; const scene = buildScene(project); return warnGaps(pictureGaps(scene), scene.endSec); }, [open, project]);
+  // M2.1-UX-34 (c): a warned gap at the very end that is sound running past the pictures is fixed right here by "Trim to the video".
+  const { gaps, music } = useMemo(() => {
+    if (!open) return { gaps: [], music: false };
+    const scene = buildScene(project), gaps = warnGaps(pictureGaps(scene), scene.endSec);
+    return { gaps, music: gaps.some((g) => g.end >= scene.endSec - 1e-6) && fitToVideoPlan(scene, null).ops.length > 0 };
+  }, [open, project]);
+  const fitMusic = useCallback(() => {
+    window.dispatchEvent(new CustomEvent<Command>(COMMAND_EVENT, { detail: { c: "fitToVideo", all: true } })); // the timeline's command: one edit, one undo step, its note
+    announce(t("export.gap.fitted"));
+  }, [t]);
   const needFile = useMemo(() => {
     if (!open || !offline || offline.ids.size === 0) return 0;
     let n = 0;
@@ -215,9 +226,10 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
       {open && src && project && loadedView && (
         <loadedView.Dialog
           src={src}
-          gaps={{ count: gaps.length, seconds: gaps.reduce((a, g) => a + (g.end - g.start), 0) }}
+          gaps={{ count: gaps.length, seconds: gaps.reduce((a, g) => a + (g.end - g.start), 0), music }}
           offline={{ clips: needFile, reconnect: offline?.reconnect ?? (() => undefined) }}
           onShowGap={showGap}
+          onFitMusic={fitMusic}
           state={ex.state}
           locale={locale}
           onStart={(s) => queued(ex.start(project.sequences[0]!.id, s, jobLabel(s, projectName || t("export.queue.unnamed"))))}
