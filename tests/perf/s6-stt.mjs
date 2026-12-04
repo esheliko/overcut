@@ -139,7 +139,8 @@ function run(bin, argv, opts = {}) {
     const s = treePeakSampler(p.pid);
     p.on("exit", (code, signal) => {
       const mem = s.stop();
-      code === 0 ? resolve(mem) : reject(new Error(`${bin} exited ${code ?? signal}`));
+      if (code === 0) resolve(mem);
+      else reject(new Error(`${bin} exited ${code ?? signal}`));
     });
   });
 }
@@ -304,8 +305,8 @@ try {
   const sampler = treePeakSampler(process.pid); // Chromium is our child; the WASM heap lives in its renderer, the largest process
   const pg = await browser.newPage();
   await pg.goto(`http://127.0.0.1:${port}/`);
-  await pg.waitForFunction(() => window.__result, null, { timeout: 0, polling: 1000 });
-  const r = await pg.evaluate(() => window.__result);
+  await pg.waitForFunction(() => globalThis.__result, null, { timeout: 0, polling: 1000 });
+  const r = await pg.evaluate(() => globalThis.__result);
   const mem = sampler.stop();
   await browser.close();
   server.close();

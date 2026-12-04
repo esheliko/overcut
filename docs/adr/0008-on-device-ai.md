@@ -13,11 +13,11 @@ Spike M3 T1-01. Method, raw numbers and the laptop reasoning: [docs/m3/s6-stt.md
 | ONNX Runtime native (MIT) | tiny (fp32) | 154 MB | 1.1 GB | 28 s | 0.047 | 6.3 % (7.5) | yes (`_timestamped` export + DTW) | ~1.4 min |
 | ONNX Runtime native | base (fp32) | 293 MB | 1.6 GB | 50 s | 0.083 | 5.8 % (5.0) | yes | **~2.5 min** |
 | ONNX Runtime native | small (fp32) | 971 MB | 3.5 GB | 123 s | 0.204 | 3.1 % (3.4) | yes | ~6 min |
-| ONNX Runtime Web, WASM, 4 threads (Chromium) | tiny (fp32) | 154 MB + 24 MB runtime | WEB_TINY_GB | 62 s | 0.103 | 6.3 % | yes | **~2.1 min** |
+| ONNX Runtime Web, WASM, 4 threads (Chromium) | tiny (fp32) | 154 MB + 24 MB runtime | 1.4 GB | 65 s | 0.108 | 6.3 % | yes | **~2.2 min** |
 | ONNX Runtime Web, WASM | base (fp32) | 293 MB | 2.0 GB | 118 s | 0.196 | 5.8 % | yes | ~3.9 min |
-| ONNX Runtime Web, WASM | small (fp32) | 971 MB | WEB_SMALL_GB | 317 s | 0.528 | 3.1 % | yes | ~10.5 min |
+| ONNX Runtime Web, WASM | small (fp32) | 971 MB | 4.3 GB | 340 s | 0.566 | 3.1 % | yes | ~11.3 min |
 | candle 0.11 native (MIT/Apache-2.0) | tiny / base / small (fp32) | 154 / 293 / 969 MB | 0.6 / 0.9 / 2.3 GB | 143 / 322 / 792 s | 0.24 / 0.54 / 1.32 | 7.9 / 4.3 / 7.1** % | no (needs a patched model + our DTW) | ~7 / ~16 / ~40 min |
-CANDLE_WASM_ADR_ROW
+| candle wasm32-wasip1 + SIMD128, 1 thread (Node WASI) | tiny (fp32) | 154 MB + 2.4 MB runtime | n/a | crashed (Node WASI SIGSEGV on clips >= 2 min) | ~0.57 on a 10 s clip only | n/a | no | not projected |
 
 \* Whisper model cards, short-form test-clean. \*\* Bench-decoder deletions, not the model (s6-stt.md). Projection: native x3 (AVX-512 here, AVX2 on a 10th-gen i5), WASM x2 (4-wide SIMD on both). int8 (`q8`) variants were measured and are **slower and less accurate on CPU** in every case (tiny q8 loops: 45 % WER); they only shrink download and memory. whisper.cpp (MIT) was not measured: building it was refused by the session's permission policy.
 
