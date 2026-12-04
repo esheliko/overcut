@@ -3,12 +3,13 @@
  * on the timeline's toolbar and ruler rows where no toolbar control is, else in the timeline's empty space under the last lane, else in the gap
  * between the player bar and the timeline. Never on the picture, the player bar (transport) or a lane, never on a control. With nothing free it
  * falls back to the old spot (the timeline's top, centred). A phone sheet over the timeline: it rides above the sheet (App's --toast-bottom).
+ * On a touch layout (phone, tablet) the notice row at the timeline's foot comes first (M2.1-UX-38, `rowSlot`).
  * Fails soft: no measurement, the CSS default place.
  */
 import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { RULER, LANE } from "../timeline/view";
 import { useProjectStore } from "../store/projectStore";
-import { findSlot, notices, type Rect } from "./notices";
+import { findSlot, meets, notices, type Rect } from "./notices";
 
 const WAIT_MS = 1500;
 const CONTROLS = "button, input, select, textarea, a[href], [role=slider], [role=tab], .tl-sel, .chip";
@@ -19,13 +20,58 @@ const shown = (el: Element | null): Rect | null => {
   return r.width > 0 && r.height > 0 ? rect(r) : null;
 };
 
+/** A phone sheet over the timeline (offsetTop: its place without the slide-in transform), or null. */
+const sheetTopOf = (ws: HTMLElement): number | null => {
+  const sheetEl = ws.dataset.sheet === undefined ? ws.querySelector<HTMLElement>('.library[data-open="true"][data-detent]') : null;
+  return sheetEl && sheetEl.offsetTop > 0 ? sheetEl.offsetTop : null;
+};
+
+/** Lanes in view and every control the notice `el` must not cover (its own buttons aside; the timeline canvas is a slider: its lanes count, not it). */
+function blockers(ws: HTMLElement, el: HTMLElement, tracks: number): { lanes: Rect; controls: Rect[] } | null {
+  const cv = shown(ws.querySelector('[data-testid="timeline-canvas"]'));
+  if (!cv) return null;
+  const lanesTop = cv.y + RULER, lanesEnd = Math.min(cv.y + cv.h, lanesTop + tracks * LANE);
+  const controls: Rect[] = [];
+  for (const c of ws.querySelectorAll(CONTROLS)) { if (el.contains(c) || c.tagName === "CANVAS") continue; const r = shown(c); if (r) controls.push(r); }
+  return { lanes: { x: cv.x, y: lanesTop, w: cv.w, h: Math.max(0, lanesEnd - lanesTop) }, controls };
+}
+
+/** Touch (phone, tablet) and no phone sheet over the timeline: notices go in the notice row (M2.1-UX-38). */
+export const touchRow = (): boolean => {
+  if (typeof matchMedia !== "function" || !matchMedia("(pointer: coarse)").matches) return false;
+  const ws = document.querySelector<HTMLElement>(".workspace");
+  return !!ws && sheetTopOf(ws) === null;
+};
+
+/**
+ * Touch layouts (phone and tablet, M2.1-UX-38): the notice row is the timeline's foot, just above the tool strip or the tab bar: the overview strip's
+ * row (on a tablet it is always there, empty while the strip has nothing to show: App's data-notice-row), else the foot's last 44 px. The `el`
+ * box goes there, centred on the timeline (inside the window), centred in the row (taller than the row, it ends at its foot), if it touches no
+ * lane in view and no control; else null (then the free-slot search). The overview strip is non-essential: a notice may cover it.
+ */
+export function rowSlot(el: HTMLElement, tracks: number): { x: number; y: number } | null {
+  if (!touchRow()) return null;
+  const ws = document.querySelector<HTMLElement>(".workspace")!;
+  const w = el.offsetWidth, h = el.offsetHeight;
+  const tl = shown(ws.querySelector(".timeline"));
+  if (!tl || !w || !h) return null;
+  const strip = shown(ws.querySelector(".timeline .tl-overview"));
+  const target = parseFloat(getComputedStyle(ws).getPropertyValue("--target")) || 44;
+  const row: Rect = strip ?? { x: tl.x, y: tl.y + tl.h - target, w: tl.w, h: target };
+  const pad = 4, vw = window.innerWidth;
+  const at = { x: Math.round(Math.max(pad, Math.min(tl.x + (tl.w - w) / 2, vw - pad - w))), y: Math.round(h <= row.h ? row.y + (row.h - h) / 2 : row.y + row.h - h) };
+  const box: Rect = { ...at, w, h };
+  const b = blockers(ws, el, tracks);
+  if (!b || meets(box, b.lanes) || b.controls.some((c) => meets(box, c))) return null;
+  return at;
+}
+
 /** Where the notice goes (its top-left), or null to leave it at the CSS default. Exported for the smoke tests' sake of reading the rule. */
 export function noticeSlot(el: HTMLElement, tracks: number): { x: number; y: number } | null {
   const ws = document.querySelector<HTMLElement>(".workspace");
   if (!ws) return null;
-  // A phone sheet over the timeline (offsetTop: its place without the slide-in transform): it is an obstacle like the picture.
-  const sheetEl = ws.dataset.sheet === undefined ? ws.querySelector<HTMLElement>('.library[data-open="true"][data-detent]') : null;
-  const sheetTop = sheetEl && sheetEl.offsetTop > 0 ? sheetEl.offsetTop : null;
+  // A phone sheet over the timeline: it is an obstacle like the picture.
+  const sheetTop = sheetTopOf(ws);
   const tl = shown(ws.querySelector(".timeline"));
   const cv = shown(ws.querySelector('[data-testid="timeline-canvas"]'));
   if (!tl || !cv) return null;
@@ -63,7 +109,10 @@ export function NoticeHost({ place }: { place: boolean }) {
   const put = useCallback(() => {
     const el = ref.current;
     if (!el) return;
-    const at = place && n ? noticeSlot(el, tracks) : null;
+    // Touch: the notice row, in its compact one-row form (set before measuring: it changes the notice's size); no room there, the free-slot search.
+    let at: { x: number; y: number } | null = null;
+    if (place && n && touchRow()) { el.dataset.slot = "row"; at = rowSlot(el, tracks); }
+    if (!at) { delete el.dataset.slot; at = place && n ? noticeSlot(el, tracks) : null; }
     // No free slot yet (the layout is still settling under a first clip): the notice waits, unseen, up to WAIT_MS, then takes the default spot.
     if (place && n && !at && performance.now() - shownAt.current < WAIT_MS) { el.dataset.wait = ""; return; }
     delete el.dataset.wait;
@@ -92,7 +141,7 @@ export function NoticeHost({ place }: { place: boolean }) {
   }, [put, n, place]);
   return (
     <div className="toast" role="status" data-testid={n?.testid ?? "toast"} data-host={place ? "" : undefined} ref={ref}>
-      {n?.text}
+      {n && <span className="toast-text">{n.text}</span>}
       {n?.action && <button type="button" className="toast-act" onClick={() => notices.act()} data-testid={n.action.testid ?? "toast-action"}>{n.action.label}</button>}
     </div>
   );

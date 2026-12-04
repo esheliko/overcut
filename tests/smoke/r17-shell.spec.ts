@@ -99,7 +99,10 @@ for (const [w, h] of [[1024, 768], [768, 1024]] as const) {
       const tracks = Number(/(\d+) tracks/.exec((await page.locator("#tl-summary").textContent()) ?? "")?.[1] ?? 0);
       const tl = await box(page, ".workspace .timeline"), cv = await box(page, "[data-testid=timeline-canvas]");
       const lanesEnd = cv.y + 30 + Math.min(tracks, Math.floor((cv.height - 30) / 60)) * 60; // ruler 30, lanes 60 (timeline/draw.ts)
-      return tl.y + tl.height - lanesEnd;
+      // M2.1-UX-38 (changed): a touch tablet reserves the overview strip's row at the timeline's foot as the notice row; the band is what is left
+      // between the last lane and that row.
+      const row = await page.locator(".workspace[data-notice-row] .tl-overview").boundingBox();
+      return (row ? row.y : tl.y + tl.height) - lanesEnd;
     };
     await expect.poll(band, { message: "empty band under the last lane", timeout: 5_000 }).toBeLessThanOrEqual(24);
     await page.context().close();

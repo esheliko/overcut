@@ -110,7 +110,7 @@ export const dropNotice = (key: string): void => notices.drop(key);
 
 // ---- where it goes (the free slot) ----
 export type Rect = { x: number; y: number; w: number; h: number };
-const meets = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+export const meets = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /**
  * The first place, region by region (in order of preference), where a `w` x `h` notice touches no obstacle; inside a region the one whose centre

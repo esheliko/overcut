@@ -97,10 +97,24 @@ export function usePersistence(engine: Engine | null, projectId: string | null) 
 }
 
 /** Copies of imported media that are still being saved on the device (ADR 0021, M2.1 R-01). */
-function useUnfinishedCopies(): Unfinished[] {
+export function useUnfinishedCopies(): Unfinished[] {
   const [list, setList] = useState<Unfinished[]>(unfinishedCopies);
   useEffect(() => onUnfinished(setList), []);
   return list;
+}
+
+/** A copy that runs at least this long gets its note (M2.1-UX-38, audit AF-1): a sub-second copy shows only on the save pill ("Saving…"), it never
+ *  takes the notice slot for a flash. */
+export const SLOW_COPY_MS = 1000;
+/** True once some copy has been running SLOW_COPY_MS (and while it still runs). */
+function useSlowCopy(running: boolean): boolean {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!running) { setSlow(false); return; }
+    const h = setTimeout(() => setSlow(true), SLOW_COPY_MS);
+    return () => clearTimeout(h);
+  }, [running]);
+  return running && slow;
 }
 
 /**
@@ -135,8 +149,9 @@ export function PersistenceNotes({ state, extra }: { state: ReturnType<typeof us
   const { problem, undoRecovery, dismiss } = state;
   const recovered = state.notify ? state.recovered : null; // a quiet recovery (everything was saved) restores the work without a note
   const copies = useUnfinishedCopies();
-  // A small copy is finished before anyone could leave: only one that takes a moment is worth a note.
-  const slow = copies.filter((c) => c.percent > 0);
+  // A small copy is finished before anyone could leave: only one that takes a moment (SLOW_COPY_MS) is worth a note; until then the save pill says it.
+  const long = useSlowCopy(copies.length > 0);
+  const slow = long ? copies.filter((c) => c.percent > 0) : [];
   useEffect(() => {
     if (!recovered) return;
     const h = setTimeout(dismiss, 6000); // the note is a courtesy: it leaves on its own so it never sits over the lowest tracks

@@ -176,6 +176,11 @@ h2, p { margin: 0; }
 .toast[data-host] { transform: translate(-50%, 0); transition: opacity var(--dur-toast) var(--ease-out); } /* in the editor a notice fades in where it will stay (no slide: it never brushes what is next to its slot) */
 .toast[data-placed] { bottom: auto; } /* placed in a free slot; otherwise (a phone sheet open) App's --toast-bottom holds it above the sheet */
 .toast[data-wait] { visibility: hidden; } /* waiting for a free slot while the layout settles (at most 1.5 s) */
+/* M2.1-UX-38: in the touch notice row a notice is one row as tall as the row (44 px): small text, two lines at most, the action as tall as the row.
+   The 1 px line is an inset outline, so the box stays inside the row. */
+.toast[data-slot="row"] { padding-block: 0; min-block-size: var(--target); border: 0; outline: 1px solid var(--line); outline-offset: -1px; font-size: var(--text-sm); line-height: var(--lh-ui); }
+.toast[data-slot="row"] > .toast-text { min-inline-size: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.toast[data-slot="row"] > .toast-act { margin-block: 0; }
 .toast-act { pointer-events: auto; flex: none; min-height: 44px; margin-block: -10px; margin-inline: 4px -10px; padding: 0 12px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--accent); font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .toast-act:hover { background: var(--accent-soft); }
 .toast-act:active { background: color-mix(in srgb, var(--accent) 26%, transparent); scale: 0.97; } /* every notice's action (was only the export toasts': all notices share one host now, M2.1-UX-30) */
@@ -508,7 +513,7 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
 .export-chip-bar { position: absolute; inset-block: 0; inset-inline-start: 0; background: var(--accent-soft); transition: inline-size var(--dur-base); }
 .export-chip-text { position: relative; font-variant-numeric: tabular-nums; }
 .export-dialog { inline-size: min(560px, 100vw); max-block-size: min(92dvh, 760px); margin: auto; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--fg); box-shadow: var(--elev-3); overflow: auto; }
-.export-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-4) var(--space-4) var(--space-2) var(--space-5); position: sticky; inset-block-start: 0; background: var(--surface); }
+.export-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-4) var(--space-4) var(--space-2) var(--space-5); position: sticky; inset-block-start: 0; background: var(--surface); z-index: var(--z-sticky); } /* M2.1-UX-40: above the format cards (positioned) it scrolls over */
 .export-head h2 { font-size: var(--text-lg); font-weight: 600; line-height: var(--lh-ui); outline: none; }
 @media (pointer: fine) { .export-head .icon-btn { width: 32px; height: 32px; min-width: 32px; } } /* V-26: a small ghost close button on a mouse */
 .export-body { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-2) var(--space-5) calc(var(--space-5) + env(safe-area-inset-bottom)); }
@@ -792,6 +797,10 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 .tl-overview canvas { display: block; width: 100%; height: 32px; touch-action: none; cursor: grab; }
 .tl-overview canvas:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: -2px; }
 @media (pointer: coarse) { .tl-overview, .tl-overview canvas { height: 44px; } } /* 44 px hit area around the 32 px bar the canvas draws */
+/* M2.1-UX-38: on a touch tablet the strip's row is always there, empty while the strip has nothing to show (App sets data-notice-row). It is the
+   notice row: notices and the first-run hint sit in it, never on the toolbar, a lane or a control (NoticeHost rowSlot). A reserved row: a notice
+   coming or the strip appearing never moves the lanes. A phone keeps every px for its lanes: there the row is the timeline's foot when it is free. */
+.workspace[data-notice-row] .tl-overview[hidden] { display: block; visibility: hidden; }
 
 /* Zoom slider (V-17): a 12 px thumb on a thin track, so the slider is not the most accent-heavy thing in the bar; 16 px with a coarse pointer. */
 .zoom input[type="range"] { -webkit-appearance: none; appearance: none; background: transparent; height: 24px; margin: 0 4px; }
@@ -1024,8 +1033,9 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 .pj-dialog .export-fields > .ex-chips-field { grid-column: 1 / -1; }
 /* M2.1-UX-24: the first-clip hint sits in the timeline's empty space under the last lane (TrimHint.tsx), never on the picture, the transport, the toolbar,
    the ruler or a clip; one line, small, a 44 px close; hidden while a toast, a saved-work note or a phone sheet is up (one notice at a time). */
-.toast-hint { position: fixed; z-index: var(--z-sticky); translate: -50% 0; display: flex; align-items: center; gap: var(--space-1); inline-size: max-content; padding: 0 0 0 var(--space-3); border-radius: var(--radius-md); border: 1px solid var(--line); background: var(--surface-3); color: var(--fg); box-shadow: var(--elev-1); font-size: var(--text-sm); } /* left / top / max size: TrimHint measures the empty space under the lanes */
+.toast-hint { position: fixed; z-index: var(--z-sticky); translate: -50% 0; display: flex; align-items: center; gap: var(--space-1); inline-size: max-content; padding: 0 0 0 var(--space-3); border-radius: var(--radius-md); outline: 1px solid var(--line); outline-offset: -1px; /* M2.1-UX-39: an inset line, so the box is the 44 px row of its close button */ background: var(--surface-3); color: var(--fg); box-shadow: var(--elev-1); font-size: var(--text-sm); } /* left / top / max size: TrimHint measures the empty space under the lanes */
 .toast-hint[hidden] { display: none; }
+.toast-hint[data-slot="none"] { visibility: hidden; } /* no free place yet: it waits (not marked seen) */
 .toast-hint > span { min-inline-size: 0; }
 .toast-hint .icon-btn { flex: none; min-inline-size: var(--target); min-block-size: var(--target); }
 .editor.home-mode .toast-hint, body:has(.library[data-open="true"][data-detent]) .toast-hint, body:has(.persist-notes:not(:empty), .refusal-note:not(:empty)) .toast-hint { display: none; } /* one notice at a time; a phone sheet keeps the spot clear */
