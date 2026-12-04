@@ -16,6 +16,7 @@ import { buildScene } from "../timeline/scene";
 import { jobLabel, warnGaps, type Source } from "./model";
 import { adoptedNotice } from "../canvas";
 import { ACTION_TOAST_MS } from "../projectConfirm";
+import { postNotice } from "../layout/notices";
 import { CANVAS_EVENT } from "../inspector/Inspector";
 import { setNotifyTexts } from "./notify";
 import type { QueueRow } from "./QueuePanel";
@@ -148,10 +149,8 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
   const percent = running?.progress ? Math.floor(running.progress.fraction * 100) : 0;
   // Editing stays open while exports run or wait (FD-3, docs/features/export.md "Editing while exporting"): each job exports the project snapshot taken when Export was pressed.
   // "Added to the export queue (2nd)": the dialog tucks away so the note and the progress chip are both in view.
-  const [note, setNote] = useState<string | null>(null);
   // UX r17 (M2.1-UX-15): the first picture sets the canvas; say so once, with a way to change it (the Canvas dialog). Not on later imports, not when
   // the shape did not change, not for an opened project, and once per project per session (an undo and redo of the import does not say it again).
-  const [canvasNote, setCanvasNote] = useState<string | null>(null);
   const before = useRef(project);
   useEffect(() => {
     const said = adoptedNotice(before.current, project);
@@ -160,15 +159,14 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
     canvasSaid.add(project.id);
     const m = t("export.canvasSet", said);
     announce(m);
-    setCanvasNote(m);
+    // One notice at a time (M2.1-UX-30): the app's queue shows it, its 5 s counted from when it shows.
+    postNotice({ key: "canvas", text: m, ms: ACTION_TOAST_MS, testid: "canvas-toast", action: { label: t("export.canvasSet.change"), testid: "canvas-toast-change", run: () => window.dispatchEvent(new Event(CANVAS_EVENT)) } });
   }, [project, t]);
-  useEffect(() => { if (!canvasNote) return; const h = window.setTimeout(() => setCanvasNote(null), ACTION_TOAST_MS); return () => window.clearTimeout(h); }, [canvasNote]);
-  useEffect(() => { if (!note) return; const h = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(h); }, [note]);
   const queued = (place: number) => {
     if (place <= 1) return;
     setOpen(false);
     const msg = t("export.queued", { place });
-    setNote(msg);
+    postNotice({ key: "export-queue", text: msg, ms: 4000, testid: "export-toast" });
     announce(msg);
   };
   const resumeFirst = ex.resumable[0] ?? null;
@@ -243,13 +241,6 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
           onClose={close}
           onTuck={() => setOpen(false)}
         />
-      )}
-      {note && <div className="toast export-toast" role="status" data-testid="export-toast">{note}</div>}
-      {canvasNote && !note && (
-        <div className="toast export-toast" role="status" data-testid="canvas-toast">
-          {canvasNote}
-          <button className="toast-act" onClick={() => { setCanvasNote(null); window.dispatchEvent(new Event(CANVAS_EVENT)); }} data-testid="canvas-toast-change">{t("export.canvasSet.change")}</button>
-        </div>
       )}
     </>
   );

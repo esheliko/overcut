@@ -67,9 +67,10 @@ test("music past the picture: ONE toast action 'Trim to the video' cuts it at th
   await expect(toast).toContainText("past the video");
   await expect(page.getByTestId("tl-fit-action")).toHaveText("Trim to the video");
   expect(ends(await tracks(page))).toBeGreaterThan(ends(await tracks(page), "video")); // nothing happened on its own
-  // Never over a lane: the toast ends above the timeline's lanes.
-  const tb = (await toast.boundingBox())!, lanes = (await cv(page).boundingBox())!;
-  expect(tb.y + tb.height).toBeLessThanOrEqual(lanes.y + 1);
+  // Never over a lane (60 px each under the 30 px ruler). Since M2.1-UX-30 a notice may sit in a free toolbar gap or the empty space under the last lane.
+  const tb = (await toast.boundingBox())!, c = (await cv(page).boundingBox())!;
+  const lanes = { x: c.x, y: c.y + 30, width: c.width, height: Math.min(c.height - 30, (await tracks(page)).length * 60) };
+  expect(tb.x < lanes.x + lanes.width && lanes.x < tb.x + tb.width && tb.y < lanes.y + lanes.height && lanes.y < tb.y + tb.height).toBe(false);
   const box = await page.getByTestId("tl-fit-action").boundingBox();
   expect(box!.height).toBeGreaterThanOrEqual(44);
   await page.getByTestId("tl-fit-action").click();

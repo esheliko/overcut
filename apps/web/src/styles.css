@@ -128,8 +128,8 @@ h2, p { margin: 0; }
 .play:active { transform: scale(0.92); }
 .player-extras { grid-area: ratio; justify-self: end; display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-inline-size: 0; max-inline-size: 100%; }
 /* M2.1-UX-1 / C-8: the status items (lighter-copy ring, quality chip and switch, scrub prep) give way first; loop, full screen and the shape chip keep their size and place. */
-.player-extras > .proxy-hint, .player-extras > .quality-chip, .player-extras > .quality-full { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; }
-.player-extras > :not(.proxy-hint, .quality-chip, .quality-full) { flex: none; }
+.player-extras > .proxy-hint, .player-extras > .quality-chip { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; }
+.player-extras > :not(.proxy-hint, .quality-chip) { flex: none; }
 .player-extras .icon-btn[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
 .ratio { padding: 0 12px; }
 @media (pointer: fine) { .ratio.chip-btn { min-height: 28px; padding: 0 10px; gap: 6px; border-color: transparent; background: none; font-weight: 500; } .ratio.chip-btn:hover:not(:disabled) { background: var(--surface-3); } } /* V-23: the aspect pill is a ghost control, 28 px on a mouse (44 px on touch) */
@@ -167,13 +167,18 @@ h2, p { margin: 0; }
 .tl-menu-note { padding: 4px 12px 8px; margin: 0; }
 .tl-stage:has(.tl-canvas:focus-visible:not([data-pointer]))::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 var(--focus-ring-width) var(--focus-ring); } /* keyboard focus only: the shared 2 px ring in the focus token as an inset frame (an inset shadow is not drawn on a canvas itself; a11y r12: was 1 px at 50%, below the 3:1 / 2 px bar) */
 
-.toast { position: fixed; z-index: var(--z-toast, 50); left: var(--toast-x, 50%); top: var(--toast-top, auto); bottom: var(--toast-bottom, calc(env(safe-area-inset-bottom) + 84px)); transform: translate(-50%, 8px); width: max-content; max-width: var(--toast-max, calc(100vw - 32px)); padding: 10px 16px 10px 12px; border-radius: var(--radius-md); border: 1px solid var(--line); background: var(--surface-3); color: var(--fg); box-shadow: var(--elev-2); font-weight: 500; opacity: 0; pointer-events: none; isolation: isolate; transition: opacity var(--dur-toast) var(--ease-out), transform var(--dur-toast) var(--ease-out); }
+.toast { position: fixed; z-index: var(--z-toast, 50); left: var(--notice-x, var(--toast-x, 50%)); top: var(--notice-y, var(--toast-top, auto)); bottom: var(--toast-bottom, calc(env(safe-area-inset-bottom) + 84px)); transform: translate(-50%, 8px); width: max-content; max-width: var(--toast-max, calc(100vw - 32px)); padding: 10px 16px 10px 12px; border-radius: var(--radius-md); border: 1px solid var(--line); background: var(--surface-3); color: var(--fg); box-shadow: var(--elev-2); font-weight: 500; opacity: 0; pointer-events: none; isolation: isolate; transition: opacity var(--dur-toast) var(--ease-out), transform var(--dur-toast) var(--ease-out); }
 /* On the Projects home there is no timeline: the notice goes back to the bottom so it never covers the header buttons. */
 .editor.home-mode .toast { top: auto; bottom: calc(env(safe-area-inset-bottom) + 84px); }
 .toast:not(:empty), .editor.home-mode .toast:not(:empty) { display: flex; align-items: center; gap: 10px; opacity: 1; transform: translate(-50%, 0); }
-/* The toast sits on the timeline's toolbar and ruler rows (App measures the timeline into --toast-top / --toast-x / --toast-max): never on the picture, the transport or a lane (M2.1-UX-5). */
+/* The toast sits on the timeline's toolbar and ruler rows (App measures the timeline into --toast-top / --toast-x / --toast-max): never on the picture, the transport or a lane (M2.1-UX-5).
+   M2.1-UX-30: one notice at a time (layout/notices.ts), and NoticeHost finds it a free slot (--notice-x / --notice-y) where it covers no toolbar control either. */
+.toast[data-host] { transform: translate(-50%, 0); transition: opacity var(--dur-toast) var(--ease-out); } /* in the editor a notice fades in where it will stay (no slide: it never brushes what is next to its slot) */
+.toast[data-placed] { bottom: auto; } /* placed in a free slot; otherwise (a phone sheet open) App's --toast-bottom holds it above the sheet */
+.toast[data-wait] { visibility: hidden; } /* waiting for a free slot while the layout settles (at most 1.5 s) */
 .toast-act { pointer-events: auto; flex: none; min-height: 44px; margin-block: -10px; margin-inline: 4px -10px; padding: 0 12px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--accent); font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .toast-act:hover { background: var(--accent-soft); }
+.toast-act:active { background: color-mix(in srgb, var(--accent) 26%, transparent); scale: 0.97; } /* every notice's action (was only the export toasts': all notices share one host now, M2.1-UX-30) */
 /* One notice style (V-28): toast, saved-work notes, refusals share a surface, an elevation and a 16 px status icon (info by default, warning on a danger note). The icon is a mask, so it takes the colour of its role. */
 :is(.toast, .persist-note, .refusal-note)::before { content: ""; flex: none; align-self: center; inline-size: 16px; block-size: 16px; background: var(--accent); -webkit-mask: var(--notice-icon, var(--icon-info)) center / contain no-repeat; mask: var(--notice-icon, var(--icon-info)) center / contain no-repeat; }
 :is(.persist-note.danger, .refusal-note)::before { background: var(--danger); --notice-icon: var(--icon-warn); }
@@ -347,7 +352,7 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
    even when the status slot is empty, so Play, Pause, an import and a finished copy never move the timeline under the thumb (nothing jumps wins over
    the shorter bar: design-system.md). The time and loop no longer sit on the picture, so they never cover it or an overlay's handles. */
 @container editor ((max-width: 719px) and (min-height: 501px)) or ((orientation: landscape) and (max-height: 500px) and (max-width: 1000px)) {
-  .player-bar { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr) auto; grid-template-rows: var(--target) var(--target); grid-template-areas: "ratio transport transport transport fs" "tc tc hint loop loop"; align-items: center; min-height: 0; padding: 0 8px 4px; gap: 0; }
+  .player-bar { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr) auto; grid-template-rows: var(--target) var(--target); grid-template-areas: "ratio transport transport transport fs" "tc tc hint loop loop"; align-items: center; min-height: 0; padding: 0 8px 4px; gap: 0; } /* the 4 px keep the loop button's centre clear of the grab bar, which reaches 22 px above the timeline */
   .player-extras { display: contents; }
   .ratio { grid-area: ratio; justify-self: start; padding: 0 10px; min-width: 44px; }
   .fs-btn { grid-area: fs; justify-self: end; }
@@ -379,8 +384,13 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
 /* Short phones (320 x 640): a smaller picture and a smaller timeline minimum so the transport row is never pushed under the timeline */
 @container editor (max-width: 719px) and (min-height: 501px) and (max-height: 700px) {
   .workspace { grid-template-rows: auto minmax(190px, 1fr) auto; }
-  .workspace { --pv-h: calc(32dvh - 46px); } /* M2.1-UX-1: the player bar's reserved status row (44 px) comes out of the picture on short phones, so two lanes still show at 320 x 568 */
-  .workspace[data-tracks="many"] { --pv-h: calc(30dvh - 46px); }
+  /* M2.1-UX-1 took the player bar's reserved status row (46 px) out of the picture on short phones, so two lanes still show at 320 x 568; at 390 x 664
+     that shrank the picture from 112 x 199 to 86 x 153 (B-9). M2.1-UX-31: the picture is back at its pre-r17 size (32 / 30 dvh) wherever the timeline
+     still keeps its toolbar, ruler and lanes (plus the stage's padding and borders, --space-5) (two lanes; three with 3+ tracks: 60 px each, timeline/view.ts LANE) under the two-row bar; only
+     where that room is missing does it give up height, down to the r17 floor. The bar keeps both rows, so Play / Pause still move nothing. */
+  .workspace { --pv-room: calc(var(--vvh, 100dvh) - var(--top) - env(safe-area-inset-top) - var(--strip-h) - env(safe-area-inset-bottom) - 2 * var(--target) - var(--space-1));
+    --pv-h: clamp(calc(32dvh - 46px), calc(var(--pv-room) - var(--target) - var(--ruler) - 120px - var(--space-5)), 32dvh); }
+  .workspace[data-tracks="many"] { --pv-h: clamp(calc(30dvh - 46px), calc(var(--pv-room) - var(--target) - var(--ruler) - 180px - var(--space-5)), 30dvh); }
 }
 /* r16 PHONE-3 / PHONE-13: with a sheet open the picture and the timeline shrink into the room above it (CapCut mobile), they are never covered. --sheet-h is set on the workspace by SheetHandle. */
 @container editor (max-width: 719px) and (min-height: 501px) {
@@ -1024,4 +1034,33 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
   .workspace[data-lanes-cut] .timeline { position: relative; }
   .workspace[data-lanes-cut] .timeline::after { content: ""; position: absolute; z-index: 2; inset-inline: 0; inset-block-end: 0; block-size: var(--space-5); background: linear-gradient(to bottom, transparent, var(--surface)); pointer-events: none; }
   .workspace[data-lanes-cut][data-sheet] .timeline::after { display: none; }
+}
+
+/* M2.1-UX-32 (BR-7): a preview column too narrow for the transport in one row (phone landscape with Edit open: 171 to 206 px) stacks the bar in
+   three rows of four 44 px cells instead of letting the buttons slide over each other: time | loop, the four step / jump buttons, shape | Play |
+   status | full screen. The picture gives up the height; every target stays 44 px and none overlaps another. */
+@container stage (max-width: 300px) {
+  .player-bar { grid-template-columns: repeat(4, var(--target)); grid-template-rows: repeat(3, var(--target)); grid-template-areas: "tc tc tc loop" "back stepb stepf end" "ratio play hint fs"; justify-content: space-evenly; align-items: center; column-gap: 0; row-gap: 0; padding: 0 4px; min-height: 0; }
+  .player-bar .transport, .player-bar .player-extras { display: contents; }
+  .transport > :nth-child(1) { grid-area: back; }
+  .transport > :nth-child(2) { grid-area: stepb; }
+  .transport > :nth-child(3) { grid-area: play; width: var(--target); height: var(--target); }
+  .transport > :nth-child(4) { grid-area: stepf; }
+  .transport > :nth-child(5) { grid-area: end; }
+  .player-bar .ratio { grid-area: ratio; justify-self: center; inline-size: var(--target); min-inline-size: var(--target); padding: 0; justify-content: center; }
+  .player-bar .ratio span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .player-bar .fs-btn { grid-area: fs; justify-self: center; }
+  .player-bar .loop-btn { grid-area: loop; justify-self: center; }
+  .player-bar .tc { grid-area: tc; justify-self: start; }
+  .player-bar :is(.proxy-hint, .prep-ring, .quality-chip, .quality-full) { grid-area: hint; justify-self: center; }
+  .player-bar .quality-full { inline-size: var(--target); padding-inline: 0; justify-content: center; font-size: 0; }
+  .player-bar .proxy-hint-text { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+/* M2.1-UX-32 (AR-2): "Playhead is off this clip / Go to clip" sits in the flow at the top of Details, never floating over a section header (it was
+   sticky at the bottom of the column and covered Keyframe graph / Speed at 1440). Same look, no shadow: it is part of the column now. */
+.insp.insp-sections > .insp-hint { position: static; order: -1; margin-block: 0; box-shadow: none; }
+/* M2.1-UX-32 (BR-6): the lanes never shrink when the first clip lands: on a phone the empty picture already takes the picture's full height, so the
+   first clip (any shape) can only give the timeline room, never take it. */
+@container editor ((max-width: 719px) and (min-height: 501px)) {
+  .workspace:not([data-sheet]) .canvas:not([data-loaded="true"]) { block-size: var(--pv-h); max-block-size: var(--pv-h); }
 }

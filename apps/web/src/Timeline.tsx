@@ -29,6 +29,7 @@ import { attachOps, detachOps } from "./timeline/detach";
 import { ToolbarMenu } from "./timeline/ToolbarMenu";
 import { ToolButton } from "./layout/ToolButton";
 import { requestDetails } from "./layout/toolStrip";
+import { dropNotice, postNotice } from "./layout/notices";
 import { snapStore } from "./timeline/snapStore";
 import { magneticStore } from "./timeline/magneticStore";
 import { multiSelectStore } from "./timeline/multiSelectStore";
@@ -193,13 +194,18 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
     const over = newOverrun(scene, s.ids);
     if (over.length > 0) setFitOffer(over.map((i) => scene.id[i]!));
   }, [project, scene]);
-  useEffect(() => { if (!fitOffer) return; const id = setTimeout(() => setFitOffer(null), ACTION_TOAST_MS); return () => clearTimeout(id); }, [fitOffer]);
-  // Fixed like the app's toast (so no panel's stacking covers it), just above the timeline: its top is measured when the toast shows (the user sizes the timeline).
-  const placeFitToast = useCallback((el: HTMLDivElement | null) => {
-    const top = el?.closest(".timeline")?.getBoundingClientRect().top;
-    if (el && top) el.style.setProperty("--tl-fit-bottom", `${Math.round(window.innerHeight - top + 8)}px`);
-  }, []);
   const fitNow = fitOffer ? fitToVideoPlan(scene, indicesOf(scene, new Set(fitOffer))) : null;
+  // The offer is a notice in the app's one queue (M2.1-UX-30): its 5 s start when it shows (after a canvas offer, say), it leaves after them or on its action.
+  const fitText = fitNow && fitNow.ops.length > 0 ? t("timeline.fit.offer", { seconds: Math.round(scene.endSec - pictureEndTicks(scene) / TICKS_PER_SECOND) }) : null;
+  const fitRun = useRef<() => void>(() => undefined);
+  fitRun.current = () => { if (fitNow) applyFit(fitNow); };
+  useEffect(() => {
+    if (!fitText) return;
+    postNotice({ key: "fit", text: fitText, ms: ACTION_TOAST_MS, testid: "tl-fit-toast", onEnd: () => setFitOffer(null),
+      action: { label: t("timeline.fit.action"), testid: "tl-fit-action", run: () => fitRun.current() } });
+  }, [fitText, t]);
+  useEffect(() => { if (!fitOffer) dropNotice("fit"); }, [fitOffer]);
+  useEffect(() => () => dropNotice("fit"), []);
   const [clipMenu, setClipMenu] = useState<DOMRect | null>(null);
   const [gapMenu, setGapMenu] = useState<DOMRect | null>(null); // M2.1-UX-34 (i): right-click or long-press on a gap
   const closeGapMenu = useCallback(() => setGapMenu(null), []);
@@ -268,7 +274,12 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
   /** "Trim to the video" from anywhere (the offer, the clip menu, the palette, Delete on the black tail, the Export dialog): one edit, then (M2.1-UX-34 e)
    *  a project that now fills less than half the view is zoomed to fit, and (g) one short note says where the sound ends, with Undo. */
   const [fitDone, setFitDone] = useState<string | null>(null);
-  useEffect(() => { if (!fitDone) return; const id = setTimeout(() => setFitDone(null), ACTION_TOAST_MS); return () => clearTimeout(id); }, [fitDone]);
+  // The "sound now ends at …, Undo" note is a notice in the one queue too (M2.1-UX-30).
+  useEffect(() => {
+    if (!fitDone) { dropNotice("fit-done"); return; }
+    postNotice({ key: "fit-done", text: t("timeline.fit.done", { time: fitDone }), ms: ACTION_TOAST_MS, testid: "tl-fit-done", onEnd: () => setFitDone(null),
+      action: { label: t("timeline.fit.undo"), testid: "tl-fit-undo", run: () => undoRedo("undo") } });
+  }, [fitDone, t]);
   const applyFit = useCallback((plan: FitPlan) => {
     const endSec = pictureEndTicks(live.current.scene) / TICKS_PER_SECOND;
     setFitOffer(null);
@@ -772,18 +783,6 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
       {markerList && scene.markers.length > 0 && <MarkerList markers={scene.markers} fps={fps} anchor={markerList} onAct={markerAction} onClose={closeMarkerList}
         onJump={(m) => { const f = Math.round(m.sec * fps); onFrame(f); speak(say("timeline.say.markerJumped", { name: m.name || t("marker.unnamed"), time: timecode(f, fps) })); if (coarsePointer()) closeMarkerList(); /* W5-5: on touch the list closes after a Jump (it covers the timeline); mouse and keyboard keep it to jump on */ }} />}
       {menu && <TrackMenu scene={scene} target={menu.target} anchor={menu.anchor} onAct={trackAction} onClose={closeMenu} />}
-      {fitDone && !(fitNow && fitNow.ops.length > 0) && (
-        <div className="toast tl-fit-toast" role="status" data-testid="tl-fit-done" ref={placeFitToast}>
-          {t("timeline.fit.done", { time: fitDone })}
-          <button type="button" className="toast-act" data-testid="tl-fit-undo" onClick={() => { setFitDone(null); undoRedo("undo"); }}>{t("timeline.fit.undo")}</button>
-        </div>
-      )}
-      {fitNow && fitNow.ops.length > 0 && (
-        <div className="toast tl-fit-toast" role="status" data-testid="tl-fit-toast" ref={placeFitToast}>
-          {t("timeline.fit.offer", { seconds: Math.round(scene.endSec - pictureEndTicks(scene) / TICKS_PER_SECOND) })}
-          <button type="button" className="toast-act" data-testid="tl-fit-action" onClick={() => applyFit(fitNow)}>{t("timeline.fit.action")}</button>
-        </div>
-      )}
       <div className="tl-stage">
         {scene.clipCount === 0 && <p className="tl-empty" data-testid="tl-empty">{t(coarsePointer() ? "timeline.empty.touch" : "timeline.empty")}</p>}
         <TimelineCanvas scene={scene} fps={fps} playhead={playhead} endFrame={endFrame} playing={playing} onFrame={onFrame} summary={summary}

@@ -129,7 +129,8 @@ test("(e, g) 'Trim to the video' fits the zoom when the project shrinks, and one
   const note = page.getByTestId("tl-fit-done");
   await expect(note).toHaveText(/Music trimmed to 0:03\s*Undo/);
   const nb = (await note.boundingBox())!;
-  expect(nb.y + nb.height).toBeLessThanOrEqual(b.y + 1);
+  const lanes = { y: b.y + 30, h: (await tracks(page)).length * 60 }; // no lane covered (M2.1-UX-30: a toolbar gap or the space under the last lane)
+  expect(nb.y < lanes.y + lanes.h && lanes.y < nb.y + nb.height && nb.x < b.x + b.width && b.x < nb.x + nb.width).toBe(false);
   const undo = (await page.getByTestId("tl-fit-undo").boundingBox())!;
   expect(undo.height).toBeGreaterThanOrEqual(isPhone() ? 43.5 : 35.5);
   await page.getByTestId("tl-fit-undo").click();
