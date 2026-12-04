@@ -37,17 +37,17 @@ Only the lead edits this file. Each ID is `M2.1-UX-<n>` and never changes. P = s
 | M2.1-UX-35 | A second video import goes to the bin only while the first went to the timeline (the landing rule from r16 lane A) | C-10 | P3 | - | moved -> M3 backlog (changing the r16 landing rule needs an owner call; lead decision 2026-12-04) |
 | M2.1-UX-36 | main `verify` red since #318: `ux-r15-b.spec.ts:17` (phone) fails because the toast is placed from the sheet top once and not re-placed after the Media sheet peeks | L5b trace (#320 comment) | P1 | L5a | done #321 |
 | M2.1-UX-37 | `appearance.spec.ts:4` flake: the accent swatch measures 43.99 px during the popover transition on a slow runner | #320 verify | P2 | L5b | done #320 |
-| M2.1-UX-38 | Phone and tablet: notices still sit on the timeline toolbar (Undo/Redo/More/Fit) for 3-6 s. Desktop is fine. A short "Saving a copy" note overlaps the canvas notice | BF-1, CR-1 (tablet), AF-1 (final audits) | P2 | L6 | open |
-| M2.1-UX-39 | The first-run trim hint sits on the lowest lane (over a clip or the drop zone) | BF-2 | P2 | L6 | open |
-| M2.1-UX-40 | When Export Advanced expands, the sticky "Export video" header and its close button paint under the format cards (no z-index) | CF-1 | P2 | L6 | open |
-| M2.1-UX-41 | Leftover P3s: hover gaps on bin buttons, "Clear copies" and the Keyframe graph header. The third lane shows only 16 px after a reload when zoomed. One step on the first clip. The 320 Edit sheet picture is 41x72. The phone picture at rest is 96x171 (was 112x199) | A-13, BF-3, BR-6, BR-9, BR-4 | P3 | L6 (if budget) | open |
+| M2.1-UX-38 | Phone and tablet: notices still sit on the timeline toolbar (Undo/Redo/More/Fit) for 3-6 s. Desktop is fine. A short "Saving a copy" note overlaps the canvas notice | BF-1, CR-1 (tablet), AF-1 (final audits) | P2 | L6 | done #323 |
+| M2.1-UX-39 | The first-run trim hint sits on the lowest lane (over a clip or the drop zone) | BF-2 | P2 | L6 | done #323 |
+| M2.1-UX-40 | When Export Advanced expands, the sticky "Export video" header and its close button paint under the format cards (no z-index) | CF-1 | P2 | L6 | done #323 |
+| M2.1-UX-41 | Leftover P3s: hover gaps on bin buttons, "Clear copies" and the Keyframe graph header. The third lane shows only 16 px after a reload when zoomed. One step on the first clip. The 320 Edit sheet picture is 41x72. The phone picture at rest is 96x171 (was 112x199) | A-13, BF-3, BR-6, BR-9, BR-4 | P3 | - | moved -> next UX round (P3, L6 out of budget; lead decision 2026-12-04) |
+| M2.1-UX-42 | `markers.spec.ts:4` flake: a menu row measures 43.9999 px mid-open on a slow runner | #323 verify | P2 | lead | done (closing PR: wait for animations to settle before measuring) |
 | M2.1-UX-26 | #250 centred phone playhead: re-checked, fine headless (60 fps, stays centred) | issue #250, B passes | - | - | done #293 (issue closed 2026-12-04) |
 | M2.1-UX-27 | r16 leftovers that are already fixed: export shows a picture, the ripple trim preview follows, the Canvas dialog uses chips | A report | - | - | done (before r17) |
 | M2.1-UX-28 | Kept copies stored per item, not per content hash (duplicated projects) | r16 leftover | P2 | media | moved -> M3 backlog (not UX chrome, needs storage work; lead decision 2026-12-04) |
 | M2.1-UX-29 | Real touch feel, the long-press cue strength, and phone frame timing | B (headless limit) | - | - | moved -> field validation #88 |
 
 ## Lead handoff
-- Done: waves 1-3 merged (#315 #316 #317 #318 #319 #320 #321), main green at 5f03739. The final audit shows no P0/P1, so the exit bar is met. Before/after is in the brief, under Result.
-- Running: wave 4 L6 session_01VHHsoc2jNDE41twYE6HLiX (branch ux-r17-l6-final, brief in `r17-briefs/L6.md`) for UX-38..41.
-- Next: when L6 merges, mark UX-38..41, take one phone and tablet shot of the first-import notices, and send them to the owner. Then this round is closed. If the lead is out of context, a fresh session can finish from this file.
-- Owner asks: none. Lead decisions (overrulable) are in the brief. The phone/tablet notice slot goes over the overview strip (L6, lead decision 2026-12-04).
+- **Round closed 2026-12-04.** Every row is done or moved with a reason. Code: #315 #316 #317 #318 #319 #320 #321 #323. Docs: #322 and the closing PR. The final audit shows no P0/P1.
+- Left for the next round: UX-41 (P3s) and UX-35 (the import landing rule, which needs an owner call). Moved to M3: UX-28. Field validation in #88: UX-29.
+- Process note for the owner: CI `verify` keeps hitting its 30-minute limit (issue #314). It cancelled 4 runs this round.
