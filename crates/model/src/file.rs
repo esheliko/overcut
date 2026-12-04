@@ -94,6 +94,7 @@ pub type Migration = fn(Value) -> Result<Value, FileError>;
 /// (keep every older fixture: the tests migrate each of them to current).
 pub const MIGRATIONS: &[Migration] = &[
     v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8, v8_to_v9, v9_to_v10,
+    v10_to_v11,
 ];
 
 /// 1 -> 2 (M2-002): tracks gained `hidden`, `solo`, `height` and `colour`, all optional with the M1 behaviour as default, so the
@@ -156,6 +157,13 @@ fn v8_to_v9(mut doc: Value) -> Result<Value, FileError> {
 /// apps must not open and flatten a file whose subtitle track they would turn into plain titles.
 fn v9_to_v10(mut doc: Value) -> Result<Value, FileError> {
     doc["schema_version"] = Value::from(10);
+    Ok(doc)
+}
+
+/// 10 -> 11 (M3 AU-02 mixer): a track may carry `gain_db` (absent = 0 dB), so only the version changes; older apps must not open a file
+/// whose mixed levels they would silently drop.
+fn v10_to_v11(mut doc: Value) -> Result<Value, FileError> {
+    doc["schema_version"] = Value::from(11);
     Ok(doc)
 }
 

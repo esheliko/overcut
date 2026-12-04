@@ -429,8 +429,7 @@ fn a_v9_file_opens_unchanged_and_the_v10_one_keeps_its_subtitle_track() {
         .all(|t| t.subtitle_style.is_none()));
     let json = open_json(&old.write().unwrap()).unwrap();
     assert!(!json.contains("subtitle_style"));
-    let new = ProjectFile::read(&container(&fixture(SCHEMA_VERSION), &[])).unwrap();
-    assert!(!new.migrated());
+    let new = ProjectFile::read(&container(&fixture(10), &[])).unwrap();
     let track = new.project().sequences[0].tracks.last().unwrap();
     let style = track.subtitle_style.as_deref().unwrap();
     assert_eq!(style.size, 0.055);
@@ -438,6 +437,29 @@ fn a_v9_file_opens_unchanged_and_the_v10_one_keeps_its_subtitle_track() {
         track.clips[0].text.as_deref().unwrap().text,
         "שלום, עולם\nمرحبا"
     );
+    let back = ProjectFile::read(&new.write().unwrap()).unwrap();
+    assert_eq!(back.project(), new.project());
+}
+
+#[test]
+fn a_v10_file_opens_at_0_db_and_the_v11_one_keeps_its_mixer_gain() {
+    let old = ProjectFile::read(&container(&fixture(10), &[])).unwrap();
+    assert_eq!(old.found_version(), 10);
+    assert!(old.migrated());
+    assert!(old.project().sequences[0]
+        .tracks
+        .iter()
+        .all(|t| t.gain_db == 0.0));
+    let json = open_json(&old.write().unwrap()).unwrap();
+    assert!(!json.contains("gain_db"));
+    let new = ProjectFile::read(&container(&fixture(SCHEMA_VERSION), &[])).unwrap();
+    assert!(!new.migrated());
+    let a1 = new.project().sequences[0]
+        .tracks
+        .iter()
+        .find(|t| t.name == "A1")
+        .unwrap();
+    assert_eq!(a1.gain_db, -12.5);
     let back = ProjectFile::read(&new.write().unwrap()).unwrap();
     assert_eq!(back.project(), new.project());
 }

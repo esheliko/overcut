@@ -62,7 +62,7 @@ export async function openProxyPlanner(): Promise<ProxyPlanner> {
   return (await import("./wasm")).openWasmProxyPlanner();
 }
 export { canEncodeProxy, createProxyHandle, createProxySegmentWriter, tauriProxyPlanner, type ProxySegmentWriter, wasmProxyPlanner, type ProxyEvent, type ProxyHandle, type ProxyInput, type ProxyJob, type ProxyJobState, type ProxyMode, type ProxyPlan, type ProxyPlanner, type ProxyReason, type ProxyResumed, type ProxySegments, type ProxyShape, type ProxyTier } from "./proxy";
-export { segmentGain, type GainSegment } from "./audio-gain";
+export { segmentGain, trackGainLinear, MIN_TRACK_GAIN_DB, MAX_TRACK_GAIN_DB, type GainSegment } from "./audio-gain";
 export * from "./model.generated";
 export { codecName } from "./decode/errors";
 export { FINGERPRINT_WINDOW, fingerprintFile, fingerprintSize, relinkMedia, type Candidate, type RelinkResult, type Sliceable } from "./media";

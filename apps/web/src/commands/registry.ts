@@ -54,6 +54,8 @@ export type Command =
   | { c: "keyframe" }
   /** Open the Export dialog (the top bar's button). */
   | { c: "export" }
+  /** Open the mixer (M3 AU-02): the Audio tool's panel or sheet. Handled by the shell (App), which listens for COMMAND_EVENT. */
+  | { c: "mixer" }
   | { c: "scroll"; how: "pageLeft" | "pageRight" | "up" | "down" }
   /** The preview (M2 UX): full-screen picture, loop playback on or off. Handled by the preview panel (it listens for COMMAND_EVENT and reads the keys itself). */
   | { c: "preview"; what: "fullscreen" | "loop" }
@@ -160,6 +162,7 @@ export const COMMANDS: readonly CommandDef[] = [
   D("clip.speedNormal", "global", [], { c: "speed", x: 1 }),
   D("clip.keyframeAtPlayhead", "global", ["Shift+D"], { c: "keyframe" }),
   D("app.export", "global", ["Mod+E"], { c: "export" }),
+  D("view.mixer", "global", [], { c: "mixer" }),
 
   D("media.addAtPlayhead", "global", [], { c: "addMedia", overlay: false }),
   D("media.addOverlay", "global", [], { c: "addMedia", overlay: true }),

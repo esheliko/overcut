@@ -413,6 +413,7 @@ export interface Placed { track: TrackId; clip: Clip }
  * `name` is 1-64 characters without surrounding spaces; `height` 24-400 (UI px); `colour` is `#rrggbb`.
  * `hidden` takes the track out of the output; `muted` silences / blanks it; `solo` limits output to the soloed tracks of the same kind
  * (video solos never silence audio and vice versa); hide and mute win over solo.
+ * `gain_db` is the mixer fader (M3 AU-02, `docs/features/mixer.md`): -60..+12 dB, -60 = silent ("-inf"), 0 = as recorded.
  */
 export interface TrackProps {
   name?: string;
@@ -422,6 +423,7 @@ export interface TrackProps {
   hidden?: boolean;
   height?: number | null;
   colour?: string | null;
+  gain_db?: number;
 }
 
 /** What the engine reports after every edit. Re-read `project()` when `revision` moved. */
@@ -581,7 +583,7 @@ export interface Recovery {
   validLog: string;
 }
 
-export const EXPECTED_ABI = 7;
+export const EXPECTED_ABI = 8;
 
 export function parseEngineInfo(json: string): EngineInfo {
   const v: unknown = JSON.parse(json);

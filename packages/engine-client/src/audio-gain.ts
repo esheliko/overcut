@@ -19,3 +19,15 @@ export function segmentGain(seg: GainSegment, i: number): number {
   if (left < fo) e = Math.min(e, left / fo);
   return seg.gain * Math.fround(e);
 }
+
+/** Bounds of a track's mixer gain (`Track.gain_db`, `docs/features/mixer.md`); the bottom is "-inf" (silent). Twins of `app_model`'s. */
+export const MIN_TRACK_GAIN_DB = -60;
+export const MAX_TRACK_GAIN_DB = 12;
+
+/**
+ * The linear factor of a mixer gain: `10^(db/20)`, 0 at or under `MIN_TRACK_GAIN_DB`. The twin of `app_model::track_gain_linear`; the engine
+ * already multiplies it into every `AudioSegment.gain`, so the mixers never apply it again (this is for meters and readouts).
+ */
+export function trackGainLinear(db: number): number {
+  return db <= MIN_TRACK_GAIN_DB ? 0 : Math.fround(Math.pow(10, db / 20));
+}
