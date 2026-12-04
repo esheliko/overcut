@@ -231,6 +231,7 @@ mod tests {
                         reverse: false,
                         transform: Default::default(),
                         audio: Default::default(),
+                        text: None,
                     })
                     .collect(),
             })

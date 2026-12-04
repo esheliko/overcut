@@ -3,6 +3,7 @@
 
 use crate::audio::ClipAudio;
 use crate::ids::{ClipId, GroupId, LinkId, MarkerId, MediaId, ProjectId, SequenceId, TrackId};
+use crate::text::TextContent;
 use crate::time::{Rational, Time};
 use crate::transform::ClipTransform;
 use schemars::JsonSchema;
@@ -11,7 +12,7 @@ use std::collections::HashSet;
 use std::fmt;
 
 /// Version of the document schema. Bump (and add a migration + fixture, M1-005) on any incompatible change.
-pub const SCHEMA_VERSION: u32 = 8;
+pub const SCHEMA_VERSION: u32 = 9;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Project {
@@ -194,6 +195,8 @@ fn is_false(b: &bool) -> bool {
 pub enum TrackKind {
     Video,
     Audio,
+    /// Titles (M3 T1-03, schema 9): every clip carries `text` and no media (`MediaId::NONE`); it draws like a picture in stack order.
+    Text,
 }
 
 /// Bounds of `Track::height` (UI pixels).
@@ -278,6 +281,10 @@ pub struct Clip {
     /// Volume and fades (round 16, schema 6). The plain clip is the default and is not written.
     #[serde(default, skip_serializing_if = "ClipAudio::is_default")]
     pub audio: ClipAudio,
+    /// What a text clip writes and how (M3 T1-03, schema 9, `docs/features/text.md`). `Some` exactly on text tracks, whose clips have
+    /// `media == MediaId::NONE` and speed 1 (`source_in` is kept by trims but read by nothing). Absent on every other clip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<Box<TextContent>>,
 }
 
 /// Boxed so a `Clip` (and every `Op` carrying one) stays small: a transform is a dozen animatable numbers.
@@ -294,6 +301,11 @@ impl Clip {
     /// First tick after the clip on the timeline (`None` on overflow).
     pub fn end(&self) -> Option<Time> {
         self.start.checked_add(self.duration)
+    }
+
+    /// A text clip (it has `text` and no media).
+    pub fn is_text(&self) -> bool {
+        self.text.is_some()
     }
 
     /// A freeze frame: speed 0, the picture at `source_in` held for the whole clip.
@@ -461,6 +473,9 @@ impl Project {
         };
         unique(self.id.0)?;
         for m in &self.media {
+            if m.id == MediaId::NONE {
+                return Err(ModelError::DuplicateId(m.id.to_string()));
+            }
             unique(m.id.0)?;
         }
         for s in &self.sequences {
@@ -555,6 +570,9 @@ impl Project {
     }
 
     fn validate_clip(&self, t: &Track, c: &Clip, prev_end: Time) -> Result<(), ModelError> {
+        if let Some(text) = &c.text {
+            return self.validate_text_clip(t, c, text, prev_end);
+        }
         let media =
             self.media
                 .iter()
@@ -595,12 +613,45 @@ impl Project {
         let ok = match t.kind {
             TrackKind::Video => matches!(media.kind, MediaKind::Video | MediaKind::Image),
             TrackKind::Audio => matches!(media.kind, MediaKind::Audio | MediaKind::Video),
+            TrackKind::Text => false,
         };
         if ok {
             Ok(())
         } else {
             Err(ModelError::KindMismatch { clip: c.id })
         }
+    }
+
+    fn validate_text_clip(
+        &self,
+        t: &Track,
+        c: &Clip,
+        text: &TextContent,
+        prev_end: Time,
+    ) -> Result<(), ModelError> {
+        let bad = |why| Err(ModelError::BadClip { clip: c.id, why });
+        if t.kind != TrackKind::Text || c.media != MediaId::NONE {
+            return Err(ModelError::KindMismatch { clip: c.id });
+        }
+        if c.duration <= Time::ZERO || c.start < Time::ZERO {
+            return bad("duration must be positive and start not negative");
+        }
+        if c.source_in < Time::ZERO || c.speed != unit_speed() || c.reverse {
+            return bad("a text clip has no source: speed 1, forward");
+        }
+        if let Err(why) = text.validate() {
+            return bad(why);
+        }
+        if c.transform.validate().is_err() {
+            return bad("transform has a value that is not finite or out of range");
+        }
+        if c.start < prev_end {
+            return Err(ModelError::Overlap {
+                track: t.id,
+                clip: c.id,
+            });
+        }
+        Ok(())
     }
 }
 
@@ -641,6 +692,7 @@ mod tests {
             reverse: false,
             transform: Default::default(),
             audio: Default::default(),
+            text: None,
         };
         let (c1, mut c2) = (clip(&mut ids, 0), clip(&mut ids, 3));
         // linked video + its own audio on the audio track

@@ -93,7 +93,7 @@ pub type Migration = fn(Value) -> Result<Value, FileError>;
 /// A format change = bump `SCHEMA_VERSION`, append one function here, and check in `fixtures/project.v<new>.json`
 /// (keep every older fixture: the tests migrate each of them to current).
 pub const MIGRATIONS: &[Migration] = &[
-    v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8,
+    v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8, v8_to_v9,
 ];
 
 /// 1 -> 2 (M2-002): tracks gained `hidden`, `solo`, `height` and `colour`, all optional with the M1 behaviour as default, so the
@@ -142,6 +142,13 @@ fn v6_to_v7(mut doc: Value) -> Result<Value, FileError> {
 /// version changes; older apps must not open and flatten a file whose background is a picture.
 fn v7_to_v8(mut doc: Value) -> Result<Value, FileError> {
     doc["schema_version"] = Value::from(8);
+    Ok(doc)
+}
+
+/// 8 -> 9 (M3 T1-03): tracks may be `text` and clips may carry `text` (absent otherwise), so only the version changes; older apps must
+/// not open a file with titles they cannot draw or keep.
+fn v8_to_v9(mut doc: Value) -> Result<Value, FileError> {
+    doc["schema_version"] = Value::from(9);
     Ok(doc)
 }
 

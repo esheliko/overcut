@@ -7,6 +7,7 @@ import { opfsStorage } from "./export/storage";
 import { createWebMedia, type WasmMediaClass } from "./decode/media";
 import type { GpuRenderer as GpuRendererClass } from "@app/wasm-pkg-gpu";
 import type { Stretcher } from "./audio-stretch";
+import type { TextModule } from "./text";
 import { wrapRenderer, type GpuRenderer } from "./render";
 import { wasmProxyPlanner, type ProxyPlanner } from "./proxy";
 import { parseCapabilities, parseEngineInfo, parseOpenedProject, toProjectFileError, type Engine, type FrameDescription, type MediaApi } from "./types";
@@ -125,6 +126,13 @@ export async function openWasmStretcher(): Promise<Stretcher> {
   const wasm = await import("@app/wasm-pkg-gpu");
   await wasm.default();
   return stretcherOf(wasm);
+}
+
+/** The text engine's module (M3 T1-03, `text.ts`): the GPU package the compositing Workers already load. */
+export async function openWasmTextModule(): Promise<TextModule> {
+  const wasm = await import("@app/wasm-pkg-gpu");
+  await wasm.default();
+  return wasm;
 }
 
 export interface Evaluator {

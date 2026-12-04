@@ -150,7 +150,7 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
     for (const c of clips) {
       scene.start[i] = c.start / TICKS_PER_SECOND;
       scene.end[i] = (c.start + c.duration) / TICKS_PER_SECOND;
-      scene.name[i] = media.get(c.media) ?? c.media;
+      scene.name[i] = c.text ? (c.text.text.split("\n")[0]!.trim() || "T") : media.get(c.media) ?? c.media; // a title shows its words (M3 T1-03)
       scene.id[i] = c.id;
       scene.clipTrack[i] = ti;
       scene.tStart[i] = c.start;
@@ -175,7 +175,8 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
   scene.trackFirst[tracks.length] = i;
   // Clip kinds: the main track is the lowest video track (CapCut's magnetic track); a picture on any other video track is an overlay.
   let main = -1;
-  for (let t = 0; t < tracks.length; t++) if (scene.trackKind[t] === 0 && (main < 0 || scene.trackModel[t]! < scene.trackModel[main]!)) main = t;
+  // A text track is never the main track: titles draw like overlays (M3 T1-03).
+  for (let t = 0; t < tracks.length; t++) if (scene.trackKind[t] === 0 && tracks[t]!.kind !== "text" && (main < 0 || scene.trackModel[t]! < scene.trackModel[main]!)) main = t;
   for (let t = 0; t < tracks.length; t++) {
     let music = 0, sound = 0;
     for (let k = scene.trackFirst[t]!; k < scene.trackFirst[t + 1]!; k++) {

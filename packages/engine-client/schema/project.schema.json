@@ -190,6 +190,17 @@
           "description": "Where the clip starts on the sequence timeline.",
           "$ref": "#/$defs/Time"
         },
+        "text": {
+          "description": "What a text clip writes and how (M3 T1-03, schema 9, `docs/features/text.md`). `Some` exactly on text tracks, whose clips have\n`media == MediaId::NONE` and speed 1 (`source_in` is kept by trims but read by nothing). Absent on every other clip.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextContent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "transform": {
           "description": "Position, scale, rotation, crop, flip, opacity and fit (M2-003). The identity is the default and is not written.",
           "$ref": "#/$defs/ClipTransform"
@@ -679,6 +690,226 @@
       "type": "string",
       "pattern": "^[0-9a-f]{32}$"
     },
+    "TextAlign": {
+      "type": "string",
+      "enum": [
+        "left",
+        "center",
+        "right"
+      ]
+    },
+    "TextBox": {
+      "description": "A filled box behind the whole text block.",
+      "type": "object",
+      "properties": {
+        "colour": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "opacity": {
+          "description": "`0..=1`.",
+          "type": "number",
+          "format": "double"
+        },
+        "padding": {
+          "description": "Space around the text as a fraction of the font size, `0..=2`.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "colour",
+        "opacity",
+        "padding"
+      ]
+    },
+    "TextContent": {
+      "description": "What a text clip writes and how it looks.",
+      "type": "object",
+      "properties": {
+        "align": {
+          "$ref": "#/$defs/TextAlign",
+          "default": "center"
+        },
+        "background": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextBox"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "colour": {
+          "description": "Fill colour (sRGB).",
+          "type": "array",
+          "default": [
+            255,
+            255,
+            255
+          ],
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "font": {
+          "$ref": "#/$defs/TextFont",
+          "default": "sans"
+        },
+        "letter_spacing": {
+          "description": "Extra space after every letter as a fraction of the font size, `-0.5..=2`. Not written when 0.",
+          "type": "number",
+          "format": "double"
+        },
+        "line_spacing": {
+          "description": "Distance between baselines as a multiple of the font size, `0.5..=4`.",
+          "type": "number",
+          "format": "double",
+          "default": 1.2
+        },
+        "shadow": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextShadow"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "size": {
+          "description": "Font size (the em) as a fraction of the canvas height, `MIN_TEXT_SIZE..=MAX_TEXT_SIZE`. Default 0.08 (86 px on 1080p).",
+          "type": "number",
+          "format": "double",
+          "default": 0.08
+        },
+        "stroke": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextStroke"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "description": "The text, as typed (any script; `\\n` starts a new line). May be empty (draws nothing).",
+          "type": "string"
+        },
+        "wrap": {
+          "description": "Lines wrap at this width, a fraction of the canvas width, `0.05..=4`.",
+          "type": "number",
+          "format": "double",
+          "default": 0.9
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "TextFont": {
+      "description": "The bundled typefaces (`apps/web/public/fonts`, all SIL OFL). Hebrew, Arabic and Chinese/Japanese fall back to Noto by script.",
+      "oneOf": [
+        {
+          "description": "Inter Bold.",
+          "type": "string",
+          "const": "sans"
+        },
+        {
+          "description": "Lora Bold.",
+          "type": "string",
+          "const": "serif"
+        },
+        {
+          "description": "Bebas Neue (capitals only by design).",
+          "type": "string",
+          "const": "display"
+        }
+      ]
+    },
+    "TextShadow": {
+      "description": "A soft copy of the letters behind them.",
+      "type": "object",
+      "properties": {
+        "blur": {
+          "description": "Blur radius as a fraction of the font size, `0..=1`.",
+          "type": "number",
+          "format": "double"
+        },
+        "colour": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "offset_x": {
+          "description": "Offset as a fraction of the font size, `-1..=1` each (+ right, + down).",
+          "type": "number",
+          "format": "double"
+        },
+        "offset_y": {
+          "type": "number",
+          "format": "double"
+        },
+        "opacity": {
+          "description": "`0..=1`.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "colour",
+        "opacity",
+        "offset_x",
+        "offset_y",
+        "blur"
+      ]
+    },
+    "TextStroke": {
+      "description": "An outline drawn around every letter, under the fill.",
+      "type": "object",
+      "properties": {
+        "colour": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "width": {
+          "description": "Outline width as a fraction of the font size, `0..=0.3`.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "colour",
+        "width"
+      ]
+    },
     "Time": {
       "description": "A point in time or a duration, in ticks. Serialized as a plain integer.",
       "type": "integer",
@@ -765,10 +996,19 @@
       "pattern": "^[0-9a-f]{32}$"
     },
     "TrackKind": {
-      "type": "string",
-      "enum": [
-        "video",
-        "audio"
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "video",
+            "audio"
+          ]
+        },
+        {
+          "description": "Titles (M3 T1-03, schema 9): every clip carries `text` and no media (`MediaId::NONE`); it draws like a picture in stack order.",
+          "type": "string",
+          "const": "text"
+        }
       ]
     }
   }

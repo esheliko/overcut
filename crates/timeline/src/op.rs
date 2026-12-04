@@ -3,8 +3,8 @@
 
 use app_model::{
     Background, Clip, ClipAudio, ClipId, ClipTransform, Easing, GroupId, Keyframe, LinkId, Marker,
-    MarkerId, MarkerKind, MediaId, MediaRef, Rational, Resolution, SequenceId, Time, TimeRange,
-    Track, TrackId, TransformProp,
+    MarkerId, MarkerKind, MediaId, MediaRef, Rational, Resolution, SequenceId, TextContent, Time,
+    TimeRange, Track, TrackId, TransformProp,
 };
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -75,6 +75,12 @@ pub enum Op {
     /// Replace a clip's volume and fades (round 16, `docs/features/clip-audio.md`): volume `0..=2`, fades `>= 0` (`BadAudio` otherwise; fades longer
     /// than the clip are shortened when played). One drag = many of these under one `History` key = one undo step; the inverse is the old value.
     SetClipAudio { clip: ClipId, audio: ClipAudio },
+    /// Replace what a text clip writes and its style (M3 T1-03, `docs/features/text.md`). `BadText` on a clip without text or a style out of
+    /// range. Typing or a drag sends many under one `History` key (one undo step); the inverse is the old content.
+    SetClipText {
+        clip: ClipId,
+        text: Box<TextContent>,
+    },
     /// Add a keyframe to one animatable property of a clip's transform, or replace the key at the same clip-relative time (M2-004,
     /// `docs/features/keyframes.md`). Key times are `>= 0`; values are range-checked like `SetClipTransform` (`BadTransform`).
     /// Inverse: `SetKeyframe` of the key it replaced, else `DeleteKeyframe`.

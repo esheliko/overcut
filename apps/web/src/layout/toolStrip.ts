@@ -2,7 +2,7 @@
 
 /** Asks the shell to show a Details tab for the selected clip: the toolbar's Speed and Crop, the phone strip's Edit tools. `focus: "crop"` also puts the cursor on the first crop field. */
 export const DETAILS_EVENT = "overcut:details";
-export interface DetailsRequest { tab: "video" | "audio" | "speed"; focus?: "crop" }
+export interface DetailsRequest { tab: "video" | "audio" | "speed" | "text"; focus?: "crop" }
 let pending: DetailsRequest | null = null;
 /** Ask for a Details tab. The panel may not be on screen yet (a phone sheet that is closed), so the request also waits for it: `takeDetailsRequest`. */
 export function requestDetails(d: DetailsRequest): void { pending = d; window.dispatchEvent(new CustomEvent(DETAILS_EVENT, { detail: d })); }
@@ -10,12 +10,13 @@ export function requestDetails(d: DetailsRequest): void { pending = d; window.di
 export function takeDetailsRequest(): DetailsRequest | null { const d = pending; pending = null; return d; }
 
 /** Names from `icons.tsx` (this file stays free of the React icon module so the unit tests can load it; the strip checks the names at compile time). */
-export type StripIcon = "media" | "overlay" | "split" | "canvas" | "edit" | "chevronLeft" | "speed" | "crop" | "duplicate" | "trash" | "unlink" | "link" | "keyframe" | "film" | "toolRoll";
-export type StripId = "media" | "overlay" | "split" | "canvas" | "edit" | "back" | "speed" | "crop" | "duplicate" | "delete" | "detach" | "attach" | "group" | "ungroup" | "keyframe" | "replace" | "extend";
+export type StripIcon = "media" | "text" | "overlay" | "split" | "canvas" | "edit" | "chevronLeft" | "speed" | "crop" | "duplicate" | "trash" | "unlink" | "link" | "keyframe" | "film" | "toolRoll";
+export type StripId = "media" | "text" | "overlay" | "split" | "canvas" | "edit" | "back" | "speed" | "crop" | "duplicate" | "delete" | "detach" | "attach" | "group" | "ungroup" | "keyframe" | "replace" | "extend";
 export interface StripTool { id: StripId; icon: StripIcon; /** i18n key of the visible label (and the accessible name). */ label: string; /** i18n key of a shorter visible text when the label is long (the accessible name stays the full label). */ short?: string; /** Icon only (a narrow slot): the label stays as the accessible name and the tooltip. */ iconOnly?: boolean; /** Registry id of the shortcut, when it has one (the tooltip shows it). */ key?: string }
 
 const T: Record<StripId, StripTool> = {
   media: { id: "media", icon: "media", label: "tool.media.label" },
+  text: { id: "text", icon: "text", label: "tool.text.label", short: "strip.text" },
   overlay: { id: "overlay", icon: "overlay", label: "timeline.addMedia.overlay", short: "timeline.addMedia.overlay.short" },
   split: { id: "split", icon: "split", label: "timeline.split", short: "strip.split", key: "edit.split" },
   canvas: { id: "canvas", icon: "canvas", label: "strip.canvas" },
@@ -40,7 +41,7 @@ const T: Record<StripId, StripTool> = {
 /** `detach`: the selection holds a video picture (T2-02; defaults to `linked`); `attach`: it is one picture and one sound of the same file that are not linked. */
 /** `group`: the selection can become one group; `grouped`: it holds a grouped clip (T2-01). */
 export function stripTools(sel: { count: number; linked: boolean; overlay: boolean; detach?: boolean; attach?: boolean; group?: boolean; grouped?: boolean }): StripTool[] {
-  if (sel.count === 0) return [T.media, ...(sel.overlay ? [T.overlay] : []), T.split, T.canvas, T.edit];
+  if (sel.count === 0) return [T.media, T.text, ...(sel.overlay ? [T.overlay] : []), T.split, T.canvas, T.edit];
   // Most-used first (UX r15 PHONE-6): Split and Delete are in the first visible slots; Back is a compact chevron, not a full slot.
   return [T.back, T.split, T.delete, T.speed, T.edit, T.crop, T.duplicate, T.replace, T.extend, ...((sel.detach ?? sel.linked) ? [T.detach] : []), ...(sel.attach ? [T.attach] : []), ...(sel.group ? [T.group] : []), ...(sel.grouped ? [T.ungroup] : []), T.keyframe];
 }

@@ -44,6 +44,10 @@ pub struct VideoLayer {
     /// it sharp. A host that cannot read the picture (missing media) skips it like any layer, and the compositor shows black. Not written when false.
     #[serde(skip_serializing_if = "is_false")]
     pub backdrop: bool,
+    /// A text clip (M3 T1-03): `media` is `MediaId::NONE` and the picture is the clip's `text`, which the host reads from its copy of the
+    /// project by `clip` (the description stays allocation-free) and draws with `app-text`. Not written when false.
+    #[serde(skip_serializing_if = "is_false")]
+    pub text: bool,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -197,22 +201,24 @@ pub fn evaluate_into(seq: &Sequence, t: Time, audio_samples: u32, out: &mut Fram
             reverse: false,
             freeze: false,
             backdrop: true,
+            text: false,
         });
     }
     let s0 = out.sample;
     let s1 = s0.saturating_add(i64::from(audio_samples));
+    // Pictures and titles share one solo: soloing a text track shows only the soloed visual tracks.
     let solo = [
-        seq.has_solo(TrackKind::Video),
+        seq.has_solo(TrackKind::Video) || seq.has_solo(TrackKind::Text),
         seq.has_solo(TrackKind::Audio),
     ];
     for track in seq.tracks.iter().filter(|tr| {
         tr.is_live(match tr.kind {
-            TrackKind::Video => solo[0],
+            TrackKind::Video | TrackKind::Text => solo[0],
             TrackKind::Audio => solo[1],
         })
     }) {
         match track.kind {
-            TrackKind::Video => {
+            TrackKind::Video | TrackKind::Text => {
                 // Clips are sorted and non-overlapping: the only candidate is the last one starting at or before `vt`.
                 let i = track.clips.partition_point(|c| c.start <= vt);
                 let Some(c) = i.checked_sub(1).map(|i| &track.clips[i]) else {
@@ -236,6 +242,7 @@ pub fn evaluate_into(seq: &Sequence, t: Time, audio_samples: u32, out: &mut Fram
                         reverse: c.reverse,
                         freeze: c.is_freeze(),
                         backdrop: false,
+                        text: c.text.is_some(),
                     });
                 }
             }
@@ -320,6 +327,7 @@ mod tests {
             reverse: false,
             transform: Default::default(),
             audio: Default::default(),
+            text: None,
         }
     }
 

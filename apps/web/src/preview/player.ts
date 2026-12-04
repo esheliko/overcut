@@ -42,6 +42,8 @@ export interface PlayerDeps {
   /** Pitch-keeping stretch for clips whose speed is not 1 (the wasm `stretch_audio`); without it they are resampled (pitch shifts). */
   stretch?: Stretcher;
   media(id: string): MediaHandle | undefined;
+  /** A title (M3 T1-03, `layer.text`) as a compositor layer, drawn in its place in the stack; undefined = nothing to draw yet. Synchronous (bitmaps are cached). */
+  text?(layer: FrameDescription["layers"][number]): RenderLayer | undefined;
   renderer: Renderer;
   /** Audio output; without it the player runs against `fallbackClock` and is silent. */
   audio?: AudioOut;
@@ -570,6 +572,7 @@ export class Player {
     this.drawnMedia.clear();
     try {
       for (const l of desc.layers) {
+        if (l.text) { const g = this.d.text?.(l); if (g) layers.push(g); continue; } // a title: no media to decode
         // T2-04: a reversed clip under forward play (or a forward clip under reverse play) reads backwards: chunked decode + reverse cache.
         // A freeze frame holds one decoded picture. Both read the proxy when the ladder picked it (ADR 0016: short GOP, cheap run-ups).
         const backward = reverse !== !!l.reverse;
@@ -682,8 +685,11 @@ export class Player {
     if (this.scrubTarget) return; // a newer target arrived while evaluating
     const pinned: DecodedFrame[] = [];
     const wants: { l: FrameDescription["layers"][number]; media: MediaHandle; idx: number; exact?: DecodedFrame; strip?: { bitmap: ImageBitmap; width: number; height: number; index: number } }[] = [];
+    // Titles (M3 T1-03) keep their place in the stack: `slots` is the drawing order, a title or a picture to decode.
+    const slots: ({ text: RenderLayer } | { want: (typeof wants)[number] })[] = [];
     try {
       for (const l of desc.layers) {
+        if (l.text) { const g = this.d.text?.(l); if (g) slots.push({ text: g }); continue; }
         const media = this.d.media(l.media);
         if (!media?.info.video) continue;
         const idx = media.frameIndexAt(l.source_time);
@@ -691,6 +697,7 @@ export class Player {
         if (exact) pinned.push(exact);
         this.d.onPicture?.(l.media, idx);
         wants.push({ l, media, idx, exact });
+        slots.push({ want: wants[wants.length - 1]! });
       }
       // The scrub strip's small picture of the exact frame index (a few ms) beats the nearest cached frame or thumbnail as the first picture.
       if (this.d.strip) {
@@ -699,7 +706,9 @@ export class Player {
       const draw = async (allowStandIns: boolean): Promise<boolean> => {
         const layers: RenderLayer[] = [];
         let shown = false;
-        for (const w of wants) {
+        for (const s of slots) {
+          if ("text" in s) { layers.push(s.text); continue; }
+          const w = s.want;
           let frame = w.exact;
           if (!frame && !allowStandIns) continue;
           if (frame) layers.push(await this.layer(w.l, frame, w.media, layers.length));

@@ -342,6 +342,31 @@
       }
     },
     {
+      "op": "set_clip_text",
+      "clip": "00000000000000000000000000000064",
+      "text": {
+        "text": "Hello שלום",
+        "font": "sans",
+        "size": 0.08,
+        "colour": [
+          255,
+          255,
+          255
+        ],
+        "align": "center",
+        "line_spacing": 1.2,
+        "wrap": 0.9,
+        "stroke": {
+          "colour": [
+            0,
+            0,
+            0
+          ],
+          "width": 0.06
+        }
+      }
+    },
+    {
       "op": "add_marker",
       "sequence": "00000000000000000000000000000002",
       "marker": {

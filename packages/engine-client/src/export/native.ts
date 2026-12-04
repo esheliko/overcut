@@ -1,6 +1,7 @@
 import type { Project } from "../model.generated";
 import type { GpuLayer, GpuRenderer } from "../render";
 import { layerOf } from "../render";
+import { createTextLayers } from "../text";
 import type { FrameDescription, MediaApi } from "../types";
 import { AudioMixer } from "./audio-mix";
 import type { Stretcher } from "../audio-stretch";
@@ -179,6 +180,7 @@ export async function createNativeEnv(
   const mixer = new AudioMixer(plan.sampleRate, audioOf, sped ? await host.openStretcher?.() : undefined);
   const seq = plan.sequence.resolution;
   let encoderName = session.encoder;
+  const texts = createTextLayers(project);
   const env: ExportEnv<RawFrame> = {
     plan,
     evaluate: (ticks, samples) => host.evaluate(settings.sequence, ticks, samples),
@@ -187,6 +189,7 @@ export async function createNativeEnv(
       try {
         const layers: GpuLayer[] = [];
         for (const layer of desc.layers) {
+          if (layer.text) { const g = await texts.layer(layer, seq, plan); if (g) layers.push(g); continue; } // a title (M3 T1-03): the preview's raster
           const v = videoOf(layer.media);
           if (!v) continue;
           const frame = await v.frame(layer.source_time);

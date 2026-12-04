@@ -368,7 +368,7 @@ fn a_v7_file_opens_with_its_background_and_the_v8_one_keeps_an_image_background(
     let json = open_json(&old.write().unwrap()).unwrap();
     assert!(!json.contains("\"image\":") && !json.contains("image_fit"));
     let new = ProjectFile::read(&container(&fixture(8), &[])).unwrap();
-    assert!(!new.migrated());
+    assert_eq!(new.found_version(), 8);
     let b = new.project().sequences[0].background;
     assert_eq!(b.mode, BackgroundMode::Image);
     assert_eq!(b.image_fit, ImageFit::Blur);
@@ -390,4 +390,30 @@ fn a_v7_file_opens_with_its_background_and_the_v8_one_keeps_an_image_background(
         let bytes = serde_json::to_vec(&doc).unwrap();
         assert!(ProjectFile::read(&container(&bytes, &[])).is_err(), "{bad}");
     }
+}
+
+#[test]
+fn a_v8_file_opens_unchanged_and_the_v9_one_keeps_its_text_track() {
+    use crate::{TextAlign, TextFont, TrackKind};
+    let old = ProjectFile::read(&container(&fixture(8), &[])).unwrap();
+    assert_eq!(old.found_version(), 8);
+    assert!(old.migrated());
+    assert!(old
+        .project()
+        .sequences
+        .iter()
+        .flat_map(|s| &s.tracks)
+        .all(|t| t.kind != TrackKind::Text && t.clips.iter().all(|c| c.text.is_none())));
+    let json = open_json(&old.write().unwrap()).unwrap();
+    assert!(!json.contains("\"text\":"));
+    let new = ProjectFile::read(&container(&fixture(9), &[])).unwrap();
+    assert!(!new.migrated());
+    let track = new.project().sequences[0].tracks.last().unwrap();
+    assert_eq!(track.kind, TrackKind::Text);
+    let text = track.clips[0].text.as_deref().unwrap();
+    assert_eq!(text.text, "Hello שלום\nمرحبا 你好");
+    assert_eq!((text.font, text.align), (TextFont::Serif, TextAlign::Right));
+    assert_eq!(text.stroke.unwrap().width, 0.08);
+    let back = ProjectFile::read(&new.write().unwrap()).unwrap();
+    assert_eq!(back.project(), new.project());
 }
