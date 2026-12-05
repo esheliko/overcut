@@ -61,7 +61,7 @@
   "media.err.notMedia": "{name} is not a video, audio or image file, so it was skipped.",
   "media.err.unsupported": "Can't read {name}. It may be damaged, or {ext} isn't supported yet.",
   "media.err.failed": "Can't read {name}. It may be damaged or not really a {ext} file.",
-  "media.err.damaged": "Can't open {name}: the file looks damaged or incomplete. Download it again, or export it again from the app that made it.",
+  "media.err.damaged": "Can't open {name}: it looks damaged. Download or export it again.",
   "media.addOverlayShort": "Add as overlay",
   "media.addOverlay": "Add as overlay: {name} (new track on top)",
   "media.view.list": "List view",

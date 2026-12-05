@@ -5,7 +5,7 @@ import { basename, resolve } from "node:path";
 /**
  * M3 carried items (docs/m3/LEDGER.md C-04, C-11 FF-2 and FF-6), desktop and phone:
  * - C-04: a sound a few frames longer than the picture is offered "Trim to the video" with a real figure, never "runs 0 s past".
- * - FF-2: a damaged file named .mp4 says it looks damaged or incomplete and what to do; it does not blame MP4.
+ * - FF-2: a damaged file named .mp4 says it looks damaged and what to do; it does not blame MP4.
  * - FF-6: refused cards do not push the clip that did import out of view: the newest card first, the refusals right after it.
  * Needs a build with the engine.
  */
@@ -49,8 +49,8 @@ test("FF-2 and FF-6: a broken .mp4 is called damaged with a next step; refused c
   await expect(page.getByTestId("bin-error")).toHaveCount(2, { timeout: 30_000 });
   await openBin(page);
   const broken = page.getByTestId("bin-item").filter({ hasText: "broken.mp4" });
-  await expect(broken).toContainText("looks damaged or incomplete");
-  await expect(broken).toContainText("Download it again");
+  await expect(broken).toContainText("looks damaged");
+  await expect(broken).toContainText("Download or export it again");
   await expect(broken).not.toContainText(/isn't supported yet|a MP4/);
   const names = await page.getByTestId("bin-item").evaluateAll((els) => els.map((e) => e.textContent ?? ""));
   expect(names[0], "the clip that imported is the first card").toContain("h264_aac.mp4");

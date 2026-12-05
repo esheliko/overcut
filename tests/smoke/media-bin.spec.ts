@@ -68,7 +68,7 @@ test("a file that cannot be imported says why, in plain words, and nothing is si
   const items = page.getByTestId("bin-item");
   await expect(items).toHaveCount(2);
   await expect(page.getByTestId("panel-tool").getByText("notes.txt is not a video, audio or image file")).toBeVisible();
-  await expect(page.locator(".bin-error").getByText(/Can't open broken\.mp4: the file looks damaged or incomplete/)).toBeVisible(); // M3 FF-2: damaged, with the next step, never "MP4 isn't supported" // two short lines (UX r15); the engine's sentence and the formats that always work sit behind Details
+  await expect(page.locator(".bin-error").getByText(/Can't open broken\.mp4: it looks damaged/)).toBeVisible(); // M3 FF-2: damaged, with the next step, never "MP4 isn't supported" // two short lines (UX r15); the engine's sentence and the formats that always work sit behind Details
   await expect(page.locator("[data-announcer=polite]")).toContainText("Can't open broken.mp4"); // the refusal is what a screen reader hears, not a count of files imported
   await page.locator(".bin-error summary").click(); // Details: the formats that always work
   await expect(page.getByText(/MP4 or MOV with H\.264/).first()).toBeVisible();

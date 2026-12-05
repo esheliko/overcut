@@ -15,8 +15,8 @@ test("FF-2: a file named like a container every platform opens is damaged, not u
   const { t } = createTranslator("en", en);
   const text = t("media.err.damaged", { name: "garbage.mp4" });
   assert.match(text, /garbage\.mp4/);
-  assert.match(text, /damaged or incomplete/);
-  assert.match(text, /Download it again/);
+  assert.match(text, /looks damaged/);
+  assert.match(text, /Download or export it again/);
   assert.doesNotMatch(text, /isn't supported|a MP4/);
 });
 
