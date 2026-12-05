@@ -156,6 +156,17 @@ pub struct BeginArgs {
     has_audio: bool,
     prefer_software: bool,
     creation_time: Option<i64>,
+    /// Chapter marks (M3 T2-06); absent from older clients = none.
+    #[serde(default)]
+    chapters: Vec<ChapterArg>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChapterArg {
+    start_us: i64,
+    end_us: i64,
+    title: String,
 }
 
 #[tauri::command]
@@ -179,6 +190,7 @@ pub async fn native_export_begin(args: BeginArgs, app: tauri::AppHandle, state: 
         has_audio: args.has_audio,
         prefer_software: args.prefer_software,
         creation_time: args.creation_time,
+        chapters: args.chapters.into_iter().map(|c| app_native_media::ChapterMark { start_us: c.start_us, end_us: c.end_us, title: c.title }).collect(),
     };
     let e = blocking(move || NativeExport::begin(p)).await?;
     let id = state.id();
@@ -303,6 +315,7 @@ pub async fn native_proxy_segment(args: ProxySegmentArgs, app: tauri::AppHandle,
             has_audio: false,
             prefer_software: false,
             creation_time: None,
+            chapters: Vec::new(),
         })?;
         for i in first..end {
             let frame = lock(&m)?.video_frame(i as i64).map_err(|e| e.to_string());

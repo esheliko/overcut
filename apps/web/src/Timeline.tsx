@@ -176,6 +176,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
   const closeMarkerMenu = useCallback(() => setMarkerMenu(null), []);
   const openMarkerMenu = useCallback((id: string, anchor: DOMRect) => setMarkerMenu({ id, anchor }), []);
   const [markerList, setMarkerList] = useState<DOMRect | null>(null);
+  const [listChapters, setListChapters] = useState(false); // M3 T2-06: More > Chapter list opens the list on its Chapters view
   // A gap picked (Show first gap, or a tap on the hatching): the clip selection goes, and it is said with its length (T2-06).
   useEffect(() => gapSelection.subscribe(() => {
     const g = gapSelection.get();
@@ -504,6 +505,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
       case "markerEdit": window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: cmd })); break; // the canvas knows where the marker's flag is
       case "markerList": { // UX r17 (A-11): the palette and Alt+M open the list under the More button
         if (sc.markers.length === 0) { const m = say("timeline.why.markers"); speak(m); onNotice(t(m.key)); break; }
+        setListChapters(false);
         setMarkerList(document.querySelector('[data-testid="tl-more"]')?.getBoundingClientRect() ?? new DOMRect(8, 80, 0, 0));
         break;
       }
@@ -746,7 +748,8 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
             { id: "rclear", label: t("timeline.range.clear"), disabled: off || !scene.range, reason: t("timeline.why.range"), hint: keyHint("range.clear"), testid: "tl-range-clear", onSelect: () => run({ c: "range", what: "clear" }) },
             { id: "mark", label: t("timeline.marker.add"), disabled: off, hint: keyHint("marker.add"), testid: "tl-marker-add", onSelect: () => run({ c: "marker" }) },
             { id: "medit", label: t("timeline.marker.edit"), disabled: off || !scene.markers.some((m) => m.ticks === Math.round((store.getState().playhead * TICKS_PER_SECOND) / FPS)), reason: t("timeline.why.marker"), testid: "tl-marker-edit", onSelect: () => run({ c: "markerEdit" }) },
-            { id: "mlist", label: t("timeline.marker.list"), disabled: off || scene.markers.length === 0, reason: t("timeline.why.markers"), testid: "tl-marker-list", onSelect: () => setMarkerList(bar ?? new DOMRect(8, 80, 0, 0)) },
+            { id: "mlist", label: t("timeline.marker.list"), disabled: off || scene.markers.length === 0, reason: t("timeline.why.markers"), testid: "tl-marker-list", onSelect: () => { setListChapters(false); setMarkerList(bar ?? new DOMRect(8, 80, 0, 0)); } },
+            { id: "clist", label: t("timeline.chapter.list"), disabled: off || scene.markers.length === 0, reason: t("timeline.why.markers"), testid: "tl-chapter-list", onSelect: () => { setListChapters(true); setMarkerList(bar ?? new DOMRect(8, 80, 0, 0)); } },
             { id: "zsel", section: t("timeline.more.view"), label: t("timeline.zoomSelection"), hint: keyHint("view.zoomSelection"), hidden: none, disabled: off || none, reason: t("timeline.why.select"), testid: "tl-zoom-selection", onSelect: () => window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: { c: "zoom", how: "selection" } })) },
             ...(narrowBar() ? [
               { id: "zin", label: t("timeline.zoomIn"), hint: "+", onSelect: () => zoomStore.set(clampPps(zoomStore.get() * 1.25), "user") },
@@ -784,7 +787,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
             onSelect: () => run({ c: "replace", media: m.id, clip: replaceMenu.clip }) }));
         })()} />}
       {markerMenu && scene.markers.find((m) => m.id === markerMenu.id) && <MarkerMenu marker={scene.markers.find((m) => m.id === markerMenu.id)!} anchor={markerMenu.anchor} onAct={markerAction} onClose={closeMarkerMenu} />}
-      {markerList && scene.markers.length > 0 && <MarkerList markers={scene.markers} fps={fps} anchor={markerList} onAct={markerAction} onClose={closeMarkerList}
+      {markerList && scene.markers.length > 0 && <MarkerList key={listChapters ? "chapters" : "all"} markers={scene.markers} fps={fps} anchor={markerList} chapters={listChapters} onAct={markerAction} onClose={closeMarkerList}
         onJump={(m) => { const f = Math.round(m.sec * fps); onFrame(f); speak(say("timeline.say.markerJumped", { name: m.name || t("marker.unnamed"), time: timecode(f, fps) })); if (coarsePointer()) closeMarkerList(); /* W5-5: on touch the list closes after a Jump (it covers the timeline); mouse and keyboard keep it to jump on */ }} />}
       {menu && <TrackMenu scene={scene} target={menu.target} anchor={menu.anchor} onAct={trackAction} onClose={closeMenu} />}
       <div className="tl-stage">

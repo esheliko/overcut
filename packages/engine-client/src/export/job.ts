@@ -1,9 +1,10 @@
 import type { Project } from "../model.generated";
+import { exportChapters, type ExportChapter } from "./chapters";
 import { planExport } from "./plan";
 import type { ExportStorage } from "./storage";
 import type { JobStore } from "./job-store";
 import type { Project as StoredProject } from "../model.generated";
-import { ExportError, type ExportFailureDetail, type ExportApi, type ExportJob, type ExportProgress, type ExportResult, type FromWorker, type ToWorker } from "./types";
+import { ExportError, type ExportFailureDetail, type ExportApi, type ExportJob, type ExportProgress, type ExportResult, type ExportSettings, type FromWorker, type ToWorker } from "./types";
 
 /** The slice of `Worker` the host uses; `spawn` returns a real one in the browser and a loopback in tests. */
 export interface WorkerLike {
@@ -26,6 +27,12 @@ export interface ExportHost {
   crashGraceMs?: number;
   /** Persisted jobs (ADR 0018): with a store, exports survive a reload and `resumable` / `resume` work. */
   jobs?: JobStore;
+}
+
+/** The chapters a video export writes (the same `exportChapters` the muxer uses); none for an image export or settings that do not plan. Never throws. */
+function chaptersOf(project: StoredProject, settings: ExportSettings): ExportChapter[] {
+  if (settings.image) return [];
+  try { return exportChapters(planExport(project, settings)); } catch { return []; }
 }
 
 /** Highest `ExportSettings.safeLevel` the host tries after failures (see `presets.ts`). */
@@ -62,7 +69,7 @@ export function createExportApi(host: ExportHost): ExportApi {
       if (!jobs || !rec || !json) throw new ExportError("invalid_settings", "This export can no longer be resumed.");
       if (rec.state === "done" && rec.output) {
         const o = rec.output;
-        const result: ExportResult = { mime: o.mime, fileName: o.fileName, fileBytes: o.fileBytes, stats: o.stats as ExportResult["stats"], warnings: o.warnings, file: () => host.storage.open(o.path), remove: async () => { await host.storage.remove(o.path); await jobs.remove(recordId); } };
+        const result: ExportResult = { mime: o.mime, fileName: o.fileName, fileBytes: o.fileBytes, stats: o.stats as ExportResult["stats"], warnings: o.warnings, chapters: chaptersOf(JSON.parse(json) as StoredProject, rec.settings), file: () => host.storage.open(o.path), remove: async () => { await host.storage.remove(o.path); await jobs.remove(recordId); } };
         return { id: recordId, result: Promise.resolve(result), onProgress: () => () => undefined, cancel: () => undefined };
       }
       const project = JSON.parse(json) as StoredProject;
@@ -175,6 +182,7 @@ export function createExportApi(host: ExportHost): ExportApi {
               fileName: data.fileName,
               fileBytes: data.fileBytes,
               stats: { ...data.stats, safeLevel: level, failedAttempts: attempts.length ? [...attempts] : undefined },
+              chapters: chaptersOf(project, settings),
               warnings: level > 0 ? [...data.warnings, "This device's video encoder rejected the best settings, so the file uses compatibility settings (a little larger or slower)."] : data.warnings,
               file: () => host.storage.open(data.path),
               remove: async () => {

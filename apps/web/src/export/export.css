@@ -135,3 +135,6 @@
 .ex-done-head .ex-done-facts dd { text-align: end; }
 .export-sidecar { display: flex; flex-direction: column; gap: var(--space-2); }
 .export-sidecar .export-note { margin: 0; }
+/* M3 T2-06: the done card's chapter buttons, one row of three (short labels, full names in aria-label / title) so they fit above the footer at 360 x 640. */
+.ex-chapter-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.ex-chapter-actions > button { min-width: 0; justify-content: center; }
