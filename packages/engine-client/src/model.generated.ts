@@ -76,7 +76,7 @@ source window (`app_audio::denoise`); 1 turns the noise floor down by `app_audio
   /** A named EQ / dynamics preset (M3 T2-03, schema 15, `docs/features/clip-audio.md`), applied to the clip's source after noise
 reduction (`app_audio::fx`). `None` = plain (not written). */
   fx?: AudioFx | null;
-  /** A voice effect (M3 T3-04, schema 16, `docs/features/clip-audio.md`): pitch, robot, radio, echo or reverb, applied after the sound
+  /** A voice effect (M3 T3-04, schema 17, `docs/features/clip-audio.md`): pitch, robot, radio, echo or reverb, applied after the sound
 presets and before the speed stretch (`app_audio::voice`). `None` = plain (not written). */
   voice?: VoiceFx | null;
   /** Linear gain, `0..=MAX_VOLUME` (shown as 0-200%). 1 = as recorded; 0 = muted. Not written when 1. */
@@ -154,7 +154,7 @@ export interface Marker {
 
 export type MarkerId = string;
 
-/** A plain marker (a flag on the ruler), a chapter (also exported as a chapter mark) or a beat (M3 T3-03, schema 16: put by "Detect beats"
+/** A plain marker (a flag on the ruler), a chapter (also exported as a chapter mark) or a beat (M3 T3-03, schema 17: put by "Detect beats"
 on a music clip's beats; a thin tick on the ruler, a snap target, what "Cut to beat" cuts on; never exported as a chapter). */
 export type MarkerKind = "marker" | "chapter" | "beat";
 
@@ -238,6 +238,31 @@ export interface Sequence {
 
 export type SequenceId = string;
 
+/** What a graphic draws. `fill` / `stroke` absent = none. */
+export interface Shape {
+  /** A rounded rectangle's corner radius as a fraction of its shorter side, `0..=0.5`. */
+  corner?: number;
+  fill?: number[] | null;
+  /** `0..=1`. */
+  fill_opacity?: number;
+  /** Box height in canvas heights (`0.002..=4`); not used by lines and arrows. */
+  height: number;
+  kind: ShapeKind;
+  stroke?: ShapeStroke | null;
+  /** The SVG document of an `svg` graphic: passed `check_svg` (no scripts, no external references, nothing that cannot be drawn safely). */
+  svg?: string | null;
+  /** Box width in canvas heights (`0.002..=4`); a line's length. */
+  width: number;
+}
+
+export type ShapeKind = "rect" | "rounded_rect" | "ellipse" | "line" | "arrow" | "svg";
+
+export interface ShapeStroke {
+  colour: number[];
+  /** Fraction of the canvas height, `0..=0.2`; centred on the edge. */
+  width: number;
+}
+
 export type TextAlign = "left" | "center" | "right";
 
 /** A filled box behind the whole text block. */
@@ -270,6 +295,9 @@ usable word times draws all its words in it. Absent: no highlight. */
 time, the same in the preview and in export. Absent: still. */
   motion?: TextMotion | null;
   shadow?: TextShadow | null;
+  /** A graphic instead of words (M3 T3-02, schema 16, `docs/features/shapes.md`): a shape, line, arrow or SVG picture drawn by `app-text`
+like a title. The clip then writes no words (`text` empty, no cue word times or highlight). Absent: a title. */
+  shape?: Shape | null;
   /** Font size (the em) as a fraction of the canvas height, `MIN_TEXT_SIZE..=MAX_TEXT_SIZE`. Default 0.08 (86 px on 1080p). */
   size?: number;
   stroke?: TextStroke | null;

@@ -12,7 +12,7 @@ use std::collections::HashSet;
 use std::fmt;
 
 /// Version of the document schema. Bump (and add a migration + fixture, M1-005) on any incompatible change.
-pub const SCHEMA_VERSION: u32 = 16;
+pub const SCHEMA_VERSION: u32 = 17;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Project {
@@ -142,7 +142,7 @@ impl Background {
 pub const MAX_MARKERS: usize = 10_000;
 pub const MAX_MARKER_NAME: usize = 120;
 
-/// A plain marker (a flag on the ruler), a chapter (also exported as a chapter mark) or a beat (M3 T3-03, schema 16: put by "Detect beats"
+/// A plain marker (a flag on the ruler), a chapter (also exported as a chapter mark) or a beat (M3 T3-03, schema 17: put by "Detect beats"
 /// on a music clip's beats; a thin tick on the ruler, a snap target, what "Cut to beat" cuts on; never exported as a chapter).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]

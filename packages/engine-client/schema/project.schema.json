@@ -295,7 +295,7 @@
           ]
         },
         "voice": {
-          "description": "A voice effect (M3 T3-04, schema 16, `docs/features/clip-audio.md`): pitch, robot, radio, echo or reverb, applied after the sound\npresets and before the speed stretch (`app_audio::voice`). `None` = plain (not written).",
+          "description": "A voice effect (M3 T3-04, schema 17, `docs/features/clip-audio.md`): pitch, robot, radio, echo or reverb, applied after the sound\npresets and before the speed stretch (`app_audio::voice`). `None` = plain (not written).",
           "anyOf": [
             {
               "$ref": "#/$defs/VoiceFx"
@@ -582,7 +582,7 @@
       "pattern": "^[0-9a-f]{32}$"
     },
     "MarkerKind": {
-      "description": "A plain marker (a flag on the ruler), a chapter (also exported as a chapter mark) or a beat (M3 T3-03, schema 16: put by \"Detect beats\"\non a music clip's beats; a thin tick on the ruler, a snap target, what \"Cut to beat\" cuts on; never exported as a chapter).",
+      "description": "A plain marker (a flag on the ruler), a chapter (also exported as a chapter mark) or a beat (M3 T3-03, schema 17: put by \"Detect beats\"\non a music clip's beats; a thin tick on the ruler, a snap target, what \"Cut to beat\" cuts on; never exported as a chapter).",
       "type": "string",
       "enum": [
         "marker",
@@ -829,6 +829,123 @@
       "type": "string",
       "pattern": "^[0-9a-f]{32}$"
     },
+    "Shape": {
+      "description": "What a graphic draws. `fill` / `stroke` absent = none.",
+      "type": "object",
+      "properties": {
+        "corner": {
+          "description": "A rounded rectangle's corner radius as a fraction of its shorter side, `0..=0.5`.",
+          "type": "number",
+          "format": "double"
+        },
+        "fill": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "fill_opacity": {
+          "description": "`0..=1`.",
+          "type": "number",
+          "format": "double"
+        },
+        "height": {
+          "description": "Box height in canvas heights (`0.002..=4`); not used by lines and arrows.",
+          "type": "number",
+          "format": "double"
+        },
+        "kind": {
+          "$ref": "#/$defs/ShapeKind"
+        },
+        "stroke": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShapeStroke"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "svg": {
+          "description": "The SVG document of an `svg` graphic: passed `check_svg` (no scripts, no external references, nothing that cannot be drawn safely).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "width": {
+          "description": "Box width in canvas heights (`0.002..=4`); a line's length.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "kind",
+        "width",
+        "height"
+      ]
+    },
+    "ShapeKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "rect",
+            "rounded_rect",
+            "ellipse"
+          ]
+        },
+        {
+          "description": "A straight line `width` long, left to right (rotate it with the transform); drawn with the stroke.",
+          "type": "string",
+          "const": "line"
+        },
+        {
+          "description": "A line with a head at its right end.",
+          "type": "string",
+          "const": "arrow"
+        },
+        {
+          "description": "A static SVG picture (`Shape::svg`), fitted inside `width` x `height`.",
+          "type": "string",
+          "const": "svg"
+        }
+      ]
+    },
+    "ShapeStroke": {
+      "type": "object",
+      "properties": {
+        "colour": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "width": {
+          "description": "Fraction of the canvas height, `0..=0.2`; centred on the edge.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "colour",
+        "width"
+      ]
+    },
     "TextAlign": {
       "type": "string",
       "enum": [
@@ -953,6 +1070,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/TextShadow"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shape": {
+          "description": "A graphic instead of words (M3 T3-02, schema 16, `docs/features/shapes.md`): a shape, line, arrow or SVG picture drawn by `app-text`\nlike a title. The clip then writes no words (`text` empty, no cue word times or highlight). Absent: a title.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Shape"
             },
             {
               "type": "null"

@@ -99,10 +99,6 @@
                 "fx": {
                   "preset": "voice_clarity",
                   "amount": 0.8
-                },
-                "voice": {
-                  "effect": "robot",
-                  "amount": 0.6
                 }
               }
             }
@@ -316,6 +312,104 @@
               }
             }
           ]
+        },
+        {
+          "id": "7e57000000000000000000000000a016",
+          "kind": "text",
+          "name": "G1",
+          "muted": false,
+          "locked": false,
+          "clips": [
+            {
+              "id": "7e57000000000000000000000000c161",
+              "media": "00000000000000000000000000000000",
+              "start": 0,
+              "source_in": 0,
+              "duration": 705600000,
+              "speed": {
+                "num": 1,
+                "den": 1
+              },
+              "transform": {
+                "position_x": {
+                  "value": -0.2
+                },
+                "opacity": {
+                  "value": 0.8
+                }
+              },
+              "text": {
+                "text": "",
+                "shape": {
+                  "kind": "rounded_rect",
+                  "width": 0.5,
+                  "height": 0.25,
+                  "fill": [
+                    255,
+                    0,
+                    0
+                  ],
+                  "fill_opacity": 0.5,
+                  "stroke": {
+                    "colour": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "width": 0.01
+                  },
+                  "corner": 0.2
+                }
+              }
+            },
+            {
+              "id": "7e57000000000000000000000000c162",
+              "media": "00000000000000000000000000000000",
+              "start": 705600000,
+              "source_in": 0,
+              "duration": 705600000,
+              "speed": {
+                "num": 1,
+                "den": 1
+              },
+              "text": {
+                "text": "",
+                "shape": {
+                  "kind": "arrow",
+                  "width": 0.6,
+                  "height": 0.1,
+                  "stroke": {
+                    "colour": [
+                      255,
+                      212,
+                      0
+                    ],
+                    "width": 0.02
+                  }
+                }
+              }
+            },
+            {
+              "id": "7e57000000000000000000000000c163",
+              "media": "00000000000000000000000000000000",
+              "start": 1411200000,
+              "source_in": 0,
+              "duration": 705600000,
+              "speed": {
+                "num": 1,
+                "den": 1
+              },
+              "text": {
+                "text": "",
+                "shape": {
+                  "kind": "svg",
+                  "width": 0.4,
+                  "height": 0.2,
+                  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 20 10\"><rect width=\"20\" height=\"10\" fill=\"#0a84ff\"/></svg>"
+                }
+              }
+            }
+          ]
         }
       ],
       "markers": [
@@ -324,11 +418,6 @@
           "time": 0,
           "kind": "chapter",
           "name": "Intro"
-        },
-        {
-          "id": "00000000000000000000000000000033",
-          "time": 352800000,
-          "kind": "beat"
         },
         {
           "id": "00000000000000000000000000000031",

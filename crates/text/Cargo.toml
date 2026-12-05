@@ -17,3 +17,4 @@ unicode-bidi = "0.3"
 unicode-linebreak = "0.1"
 unicode-script = "0.5"
 ab_glyph_rasterizer = "0.1"
+resvg = { version = "0.45", default-features = false }

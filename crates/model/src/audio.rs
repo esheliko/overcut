@@ -28,7 +28,7 @@ pub struct ClipAudio {
     /// reduction (`app_audio::fx`). `None` = plain (not written).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fx: Option<AudioFx>,
-    /// A voice effect (M3 T3-04, schema 16, `docs/features/clip-audio.md`): pitch, robot, radio, echo or reverb, applied after the sound
+    /// A voice effect (M3 T3-04, schema 17, `docs/features/clip-audio.md`): pitch, robot, radio, echo or reverb, applied after the sound
     /// presets and before the speed stretch (`app_audio::voice`). `None` = plain (not written).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<VoiceFx>,

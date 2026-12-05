@@ -134,6 +134,10 @@ pub struct TextContent {
     /// time, the same in the preview and in export. Absent: still.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub motion: Option<TextMotion>,
+    /// A graphic instead of words (M3 T3-02, schema 16, `docs/features/shapes.md`): a shape, line, arrow or SVG picture drawn by `app-text`
+    /// like a title. The clip then writes no words (`text` empty, no cue word times or highlight). Absent: a title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape: Option<Box<crate::Shape>>,
 }
 
 /// A text animation preset (M3 T2-01).
@@ -227,6 +231,7 @@ impl TextContent {
             highlight: None,
             balance: false,
             motion: None,
+            shape: None,
         }
     }
 
@@ -282,6 +287,12 @@ impl TextContent {
             if !within(b.opacity, 0.0, 1.0) || !within(b.padding, 0.0, 2.0) {
                 return Err("text box is out of range");
             }
+        }
+        if let Some(s) = &self.shape {
+            if !self.text.is_empty() || self.words.is_some() || self.highlight.is_some() {
+                return Err("a graphic writes no words");
+            }
+            s.validate()?;
         }
         Ok(())
     }

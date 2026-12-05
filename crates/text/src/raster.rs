@@ -274,6 +274,27 @@ pub fn render_frame(
     scale: f32,
     f: &TextFrame,
 ) -> Bitmap {
+    // A graphic (M3 T3-02): drawn by `shape.rs` into the same kind of bitmap; whole-layer looks still apply in the compositor.
+    if let Some(shape) = &content.shape {
+        let (width, height, rgba) = crate::shape::render_shape(shape, canvas_h, scale);
+        let layout = Layout {
+            width,
+            height,
+            margin: 0.0,
+            px: 0.0,
+            block_width: width as f32,
+            block_height: height as f32,
+            lines: Vec::new(),
+            glyphs: Vec::new(),
+            missing: Vec::new(),
+        };
+        return Bitmap {
+            width,
+            height,
+            rgba,
+            layout,
+        };
+    }
     let l = layout(fonts, content, canvas_w, canvas_h, scale);
     let (w, h) = (l.width as usize, l.height as usize);
     if w == 0 || h == 0 {

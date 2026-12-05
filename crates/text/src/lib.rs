@@ -14,6 +14,7 @@
 mod layout;
 pub mod motion;
 mod raster;
+pub mod shape;
 
 pub use layout::{caption_chars, layout, Glyph, Layout, Line};
 pub use motion::{frame, TextFrame};

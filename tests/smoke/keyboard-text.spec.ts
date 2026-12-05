@@ -35,6 +35,30 @@ test("text: add a title, type its words, pick a colour", async ({ page }) => {
   await expect.poll(async () => (await texts(page)).find((x) => x.text === "Keys only")?.colour?.slice(0, 3)).toEqual([255, 0, 0]);
 });
 
+test("text templates and saved styles: add a quote, save its look, apply it to a new title (M3 T3-01)", async ({ page }) => {
+  await openBare(page);
+  await page.evaluate(() => localStorage.removeItem("overcut.textStyles"));
+  await pickFiles(page, CLIP, "ControlOrMeta+I");
+  await expect(page.locator("#tl-summary")).toContainText("1 clip", { timeout: 30_000 });
+  const textTool = page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Text" });
+  await tabTo(page, textTool);
+  await page.keyboard.press("Enter");
+  await tabTo(page, page.getByTestId("text-template-quote"), 20);
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await texts(page)).length).toBe(1);
+  const name = page.getByTestId("text-section").getByTestId("text-style-name");
+  await tabTo(page, name, 60);
+  await typeInto(page, "Quote look");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("text-section").getByTestId("text-style")).toHaveCount(1);
+  await tabTo(page, page.getByTestId("text-add"), 80, "Shift+Tab");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await texts(page)).length).toBe(2);
+  await tabTo(page, page.getByTestId("text-section").getByTestId("text-style-apply"), 80);
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await texts(page)).map((x) => (x as { font?: string }).font)).toEqual(["serif", "serif"]);
+});
+
 test("subtitles: import an .srt with Ctrl+I, edit a cue's words and start", async ({ page }) => {
   await openBare(page);
   await pickFiles(page, CLIP, "ControlOrMeta+I");

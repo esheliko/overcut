@@ -8,6 +8,8 @@ import { subtitleTrackOf, trackStyleOf } from "../subtitles/subtitleModel";
 import { CueTimes } from "../subtitles/CueTimes";
 import { ColourField } from "./ColourField";
 import { MotionFields } from "./MotionFields";
+import { SavedStyles } from "./SavedStyles";
+import { ShapeSection } from "../shapes/ShapeSection";
 import { CaptionStyles } from "../subtitles/CaptionStyles";
 import { applyCaptionStyle, type CaptionStyle } from "../subtitles/captionStyles";
 import { takeWordsFocus, WORDS_FOCUS_EVENT } from "./focusWords";
@@ -46,6 +48,7 @@ export function TextSection(): ReactNode {
     return () => window.removeEventListener(WORDS_FOCUS_EVENT, take);
   }, [clipId]);
   if (!clip?.text) return <p className="insp-empty">{t("inspector.none")}</p>;
+  if (clip.text.shape) return <ShapeSection clip={clip} shape={clip.text.shape} readOnly={readOnly} />; // a graphic (M3 T3-02)
   const content: TextContent = clip.text;
   const f = fieldsOf(content);
   const gesture = () => key.current ?? (key.current = newGestureKey());
@@ -119,6 +122,7 @@ export function TextSection(): ReactNode {
         </label>
       </>}
       <MotionFields content={content} readOnly={readOnly} apply={apply} onEnd={end} />
+      <SavedStyles />
       {failed && <p className="insp-empty" role="status">{t("text.failed")}</p>}
     </div>
   );

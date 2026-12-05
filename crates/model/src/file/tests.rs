@@ -571,9 +571,46 @@ fn a_v14_file_opens_without_presets_and_the_v15_one_keeps_them() {
 }
 
 #[test]
-fn a_v15_file_opens_without_beats_or_voice_effects_and_the_v16_one_keeps_them() {
+fn a_v15_file_opens_without_graphics_and_the_v16_one_keeps_them() {
+    let texts = |f: &ProjectFile| -> Vec<crate::TextContent> {
+        f.project().sequences[0]
+            .tracks
+            .iter()
+            .flat_map(|t| t.clips.iter().filter_map(|c| c.text.as_deref().cloned()))
+            .collect()
+    };
     let old = ProjectFile::read(&container(&fixture(15), &[])).unwrap();
     assert_eq!(old.found_version(), 15);
+    assert!(old.migrated());
+    assert_eq!(old.project().schema_version, SCHEMA_VERSION);
+    assert!(texts(&old).iter().all(|t| t.shape.is_none()));
+    assert!(!open_json(&old.write().unwrap())
+        .unwrap()
+        .contains("\"shape\""));
+    let new = ProjectFile::read(&container(&fixture(16), &[])).unwrap();
+    let shapes: Vec<_> = texts(&new)
+        .into_iter()
+        .filter_map(|t| t.shape.clone())
+        .collect();
+    let kinds: Vec<_> = shapes.iter().map(|s| s.kind).collect();
+    assert_eq!(
+        kinds,
+        [
+            crate::ShapeKind::RoundedRect,
+            crate::ShapeKind::Arrow,
+            crate::ShapeKind::Svg
+        ]
+    );
+    assert_eq!(shapes[0].fill_opacity, 0.5);
+    assert!(shapes[2].svg.as_deref().unwrap().contains("viewBox"));
+    let back = ProjectFile::read(&new.write().unwrap()).unwrap();
+    assert_eq!(back.project(), new.project());
+}
+
+#[test]
+fn a_v16_file_opens_without_beats_or_voice_effects_and_the_v17_one_keeps_them() {
+    let old = ProjectFile::read(&container(&fixture(16), &[])).unwrap();
+    assert_eq!(old.found_version(), 16);
     assert!(old.migrated());
     let seq = &old.project().sequences[0];
     assert!(seq

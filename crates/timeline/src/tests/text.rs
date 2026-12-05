@@ -258,3 +258,96 @@ fn a_title_written_to_json_reads_back_the_same() {
     assert_eq!(back, p);
     assert!(clip_by(&back, cid).is_text());
 }
+
+/// M3 T3-02 (`docs/features/shapes.md`): a graphic is a text clip whose content carries a shape; it edits like a title and an unsafe SVG
+/// is refused.
+#[test]
+fn a_graphic_is_a_title_with_a_shape_and_unsafe_svg_is_refused() {
+    use app_model::{Shape, ShapeKind, ShapeStroke};
+    let (mut p, mut ids, _, cid) = with_title();
+    let before = p.clone();
+    let graphic = |shape: Shape| TextContent {
+        text: String::new(),
+        shape: Some(Box::new(shape)),
+        ..TextContent::new("")
+    };
+    let rect = Shape {
+        kind: ShapeKind::RoundedRect,
+        width: 0.5,
+        height: 0.25,
+        fill: Some([255, 0, 0]),
+        fill_opacity: 1.0,
+        stroke: Some(ShapeStroke {
+            colour: [0; 3],
+            width: 0.01,
+        }),
+        corner: 0.2,
+        svg: None,
+    };
+    let set = |p: &mut Project, text: TextContent| {
+        apply(
+            p,
+            Op::SetClipText {
+                clip: cid,
+                text: Box::new(text),
+            },
+        )
+    };
+    let inv = set(&mut p, graphic(rect.clone())).unwrap();
+    p.validate().unwrap();
+    assert_eq!(
+        clip_by(&p, cid).text.as_ref().unwrap().shape.as_deref(),
+        Some(&rect)
+    );
+    // Evaluate flags it like a title (the host draws it from the content).
+    let d = eval_at(&p, 10);
+    assert!(d.layers.iter().any(|l| l.clip == cid && l.text));
+    // Splits like a title: both halves keep the shape.
+    let new_id = ClipId::new(&mut ids);
+    let undo_split = apply(
+        &mut p,
+        Op::Split {
+            clip: cid,
+            at: t(15),
+            new_id,
+            new_link: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(clip_by(&p, new_id).text, clip_by(&p, cid).text);
+    apply_all(&mut p, &undo_split.0).unwrap();
+    // Refused: words on a graphic, a line without a stroke, an SVG with a script or an external reference.
+    let mut worded = graphic(rect.clone());
+    worded.text = "Hi".into();
+    let line = Shape {
+        kind: ShapeKind::Line,
+        stroke: None,
+        ..rect.clone()
+    };
+    let svg = |src: &str| Shape {
+        kind: ShapeKind::Svg,
+        svg: Some(src.into()),
+        stroke: None,
+        ..rect.clone()
+    };
+    let script = svg(r#"<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>"#);
+    let external = svg(
+        r#"<svg xmlns="http://www.w3.org/2000/svg"><use href="https://example.com/x.svg#a"/></svg>"#,
+    );
+    let shown = p.clone();
+    for bad in [worded, graphic(line), graphic(script), graphic(external)] {
+        assert_eq!(set(&mut p, bad), Err(OpError::BadText));
+    }
+    assert_eq!(p, shown);
+    set(&mut p, graphic(svg(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 1"><rect width="2" height="1"/></svg>"#))).unwrap();
+    // Undo all the way back to the title.
+    let mut p2 = p.clone();
+    apply_all(&mut p2, &inv.0).unwrap();
+    assert_eq!(
+        p2.sequences[0].tracks.len(),
+        before.sequences[0].tracks.len()
+    );
+    let json = serde_json::to_string(&p).unwrap();
+    assert!(json.contains(r#""kind":"svg""#));
+    assert_eq!(serde_json::from_str::<Project>(&json).unwrap(), p);
+}

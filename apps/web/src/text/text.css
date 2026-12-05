@@ -50,3 +50,30 @@
 .text-sec .text-motion legend { padding: 0 4px; color: var(--fg); font-size: var(--text-sm); font-weight: 600; }
 .text-sec .text-select select { min-height: 44px; min-width: 0; width: 100%; padding: 0 8px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font: inherit; }
 .text-sec .text-select select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* M3 T3-01: templates (two columns on a phone, four when there is room) and saved styles; every target 44 px or more. */
+.text-templates-label, .text-styles-label { color: var(--muted); font-size: var(--text-sm); }
+.text-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.text-template { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 64px; padding: 6px 4px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font-size: var(--text-sm); min-width: 0; }
+.text-template:disabled { opacity: var(--disabled-opacity); }
+.text-template:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.text-template-sample { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 6px; border-radius: 4px; color: #fff; background: #3a3f47; font-weight: 700; }
+.text-template-lower_third .text-template-sample { background: rgba(17, 17, 17, 0.9); align-self: flex-start; }
+.text-template-big_title .text-template-sample, .text-template-countdown .text-template-sample { font-size: 1.3rem; letter-spacing: 0.04em; -webkit-text-stroke: 1px #000; paint-order: stroke fill; }
+.text-template-caption .text-template-sample { -webkit-text-stroke: 1.2px #000; paint-order: stroke fill; background: #6b7280; }
+.text-template-quote .text-template-sample, .text-template-end_card .text-template-sample { font-family: Georgia, "Times New Roman", serif; color: #fff6dc; }
+.text-template-call_to_action .text-template-sample { background: #ffd400; color: #000; }
+.text-template-label .text-template-sample { background: #0a84ff; font-size: 0.75rem; letter-spacing: 0.08em; align-self: flex-start; }
+.text-styles { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; }
+.text-style-save { display: flex; gap: 8px; min-width: 0; }
+.text-style-name { flex: 1 1 auto; min-width: 0; display: flex; }
+.text-style-name input { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 10px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font: inherit; }
+.text-styles button { min-height: 44px; min-width: 44px; padding: 0 12px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font: inherit; }
+.text-styles button:disabled, .text-styles input:disabled { opacity: var(--disabled-opacity); }
+.text-styles button:focus-visible, .text-styles input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.text-style-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.text-style { display: flex; gap: 6px; min-width: 0; }
+.text-style > form { flex: 1 1 auto; }
+.text-styles .text-style-apply { flex: 1 1 auto; display: flex; align-items: center; gap: 8px; min-width: 0; text-align: start; }
+.text-style-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.text-style-sample { flex: 0 0 auto; padding: 2px 6px; border-radius: 4px; font-weight: 700; background: #3a3f47; }

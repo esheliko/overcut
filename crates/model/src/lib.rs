@@ -17,6 +17,7 @@ pub mod file;
 pub mod ids;
 pub mod project;
 pub mod schema;
+pub mod shape;
 pub mod text;
 pub mod time;
 pub mod transform;
@@ -41,6 +42,7 @@ pub use project::{
     MAX_TRACK_GAIN_DB, MAX_TRACK_HEIGHT, MAX_TRACK_NAME, MIN_TRACK_GAIN_DB, MIN_TRACK_HEIGHT,
     SCHEMA_VERSION,
 };
+pub use shape::{check_svg, svg_aspect, Shape, ShapeKind, ShapeStroke, MAX_SVG_BYTES};
 pub use text::{
     Motion, MotionPreset, MotionUnit, TextAlign, TextBox, TextContent, TextFont, TextMotion,
     TextShadow, TextStroke, WordTime, MAX_CUE_WORDS, MAX_MOTION_TICKS, MAX_TEXT_CHARS,

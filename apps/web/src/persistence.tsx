@@ -1,8 +1,9 @@
 import { acquireProjectLock, newProject, openProjectSession, openProjectStorage, type Engine, type ProjectSession, type RecoveryNote, type SaveStatus } from "@app/engine-client";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { reportSaveStatus } from "./errorScreen/crash";
 import { useI18n } from "./i18n";
 import { Icon } from "./icons";
+import { usePlacedNotes } from "./layout/NoticeHost";
 import { onUnfinished, setKeptOwner, unfinishedCopies } from "./media/kept";
 import type { Unfinished } from "./media/keep-plan";
 import { longSampleProject, sampleProject } from "./timeline/fixture";
@@ -157,9 +158,12 @@ export function PersistenceNotes({ state, extra }: { state: ReturnType<typeof us
     const h = setTimeout(dismiss, 6000); // the note is a courtesy: it leaves on its own so it never sits over the lowest tracks
     return () => clearTimeout(h);
   }, [recovered, dismiss]);
-  if (!recovered && !problem && !extra && slow.length === 0) return null;
+  const box = useRef<HTMLDivElement>(null);
+  const any = !!(recovered || problem || extra || slow.length > 0);
+  usePlacedNotes(box, any); // one note at a time, in the notice's place, never on a lane (UX r17 UX-43)
+  if (!any) return null;
   return (
-    <div className="persist-notes">
+    <div className="persist-notes" ref={box}>
       {extra}
       <UnfinishedNote list={slow} />
       {problem && <div className="persist-note danger" role="alert" data-testid="save-problem">{problem}</div>}
