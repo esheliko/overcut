@@ -1,13 +1,16 @@
 /* The Text tool (M3 T1-03): the add panel and the Details Text tab. Every target is at least 44 px. */
+/* FD-2: a sample's black outline is drawn with shadows, not -webkit-text-stroke: axe reads a stroke as the text colour (black on the dark tile,
+   1.98:1), while the outline reads as the white letters' backdrop. Same look. */
+:root { --sample-outline: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 0 2px #000; }
 .text-tool { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 12px; }
-.text-add { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; border: 0; border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-fg, #fff); font-weight: 600; font-size: var(--text-md, 1rem); }
+.text-add { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; border: 0; border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-ink); font-weight: 600; font-size: var(--text-md, 1rem); }
 .text-add:disabled { opacity: var(--disabled-opacity); }
 .text-hint { margin: 0; color: var(--muted); font-size: var(--text-sm); }
 .text-presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .text-preset { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 72px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); }
 .text-preset:disabled { opacity: var(--disabled-opacity); }
 .text-preset-sample { font-size: 1.4rem; font-weight: 700; line-height: 1; padding: 2px 6px; border-radius: 4px; }
-.text-preset-outline .text-preset-sample { color: #fff; -webkit-text-stroke: 1.5px #000; paint-order: stroke fill; }
+.text-preset-outline .text-preset-sample { color: #fff; text-shadow: var(--sample-outline); }
 .text-preset-box .text-preset-sample { color: #fff; background: rgba(0, 0, 0, 0.6); }
 
 .text-sec .text-words { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: var(--text-sm); }
@@ -41,7 +44,7 @@
 .text-sec .caption-style-sample { font-size: 1.15rem; font-weight: 700; line-height: 1.1; padding: 2px 4px; white-space: nowrap; border-radius: 4px; color: #fff; background: #3a3f47; }
 .text-sec .caption-style-clean .caption-style-sample { text-shadow: 0 1px 3px #000; }
 .text-sec .caption-style-bold_box .caption-style-sample { background: #000; }
-.text-sec .caption-style-outline .caption-style-sample, .text-sec .caption-style-karaoke .caption-style-sample { -webkit-text-stroke: 1.5px #000; paint-order: stroke fill; background: #6b7280; }
+.text-sec .caption-style-outline .caption-style-sample, .text-sec .caption-style-karaoke .caption-style-sample { text-shadow: var(--sample-outline); background: #6b7280; }
 .text-sec .caption-style-karaoke .caption-style-sample b { color: #ffd400; }
 
 /* M3 T2-01: In / Out / Loop, each an effect, what moves and a length. */
@@ -59,15 +62,17 @@
 .text-template:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .text-template-sample { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 6px; border-radius: 4px; color: #fff; background: #3a3f47; font-weight: 700; }
 .text-template-lower_third .text-template-sample { background: rgba(17, 17, 17, 0.9); align-self: flex-start; }
-.text-template-big_title .text-template-sample, .text-template-countdown .text-template-sample { font-size: 1.3rem; letter-spacing: 0.04em; -webkit-text-stroke: 1px #000; paint-order: stroke fill; }
-.text-template-caption .text-template-sample { -webkit-text-stroke: 1.2px #000; paint-order: stroke fill; background: #6b7280; }
+.text-template-big_title .text-template-sample, .text-template-countdown .text-template-sample { font-size: 1.3rem; letter-spacing: 0.04em; text-shadow: var(--sample-outline); }
+.text-template-caption .text-template-sample { text-shadow: var(--sample-outline); background: #6b7280; }
 .text-template-quote .text-template-sample, .text-template-end_card .text-template-sample { font-family: Georgia, "Times New Roman", serif; color: #fff6dc; }
 .text-template-call_to_action .text-template-sample { background: #ffd400; color: #000; }
 .text-template-label .text-template-sample { background: #0a84ff; font-size: 0.75rem; letter-spacing: 0.08em; align-self: flex-start; }
-.text-styles { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; }
+/* FD-1: the name field's own size (about 20 characters) made the save row's min-content ~10 px wider than the 300 px Details column, and the
+   whole Text tab with it; the field now starts at 0 and grows into the row. */
+.text-styles { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .text-style-save { display: flex; gap: 8px; min-width: 0; }
 .text-style-name { flex: 1 1 auto; min-width: 0; display: flex; }
-.text-style-name input { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 10px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font: inherit; }
+.text-style-name input { flex: 1 1 auto; inline-size: 0; min-width: 0; min-height: 44px; padding: 0 10px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font: inherit; }
 .text-styles button { min-height: 44px; min-width: 44px; padding: 0 12px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font: inherit; }
 .text-styles button:disabled, .text-styles input:disabled { opacity: var(--disabled-opacity); }
 .text-styles button:focus-visible, .text-styles input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }

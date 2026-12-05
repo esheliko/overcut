@@ -18,8 +18,7 @@ test("captions: model missing opens AI models at its entry, then captions with E
   await openBare(page);
   await pickFiles(page, CLIP, "ControlOrMeta+I");
   await expect(page.locator("#tl-summary")).toContainText("1 clip", { timeout: 30_000 });
-  await tabTo(page, page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Captions" }));
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("Alt+4"); // FD-7: the Captions panel, focus inside it
   const run = page.getByTestId("captions-run");
   await tabTo(page, run);
 

@@ -2,8 +2,8 @@
 .rec-tool { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 12px; }
 .rec-hint { margin: 0; color: var(--muted); font-size: var(--text-sm); }
 .rec-row { display: flex; flex-wrap: wrap; gap: 8px; }
-.rec-main { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 0 16px; border: 0; border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-fg, #fff); font-weight: 600; font-size: var(--text-md, 1rem); }
-.rec-main[data-on] { background: var(--danger, #d33); }
+.rec-main { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 0 16px; border: 0; border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-ink); font-weight: 600; font-size: var(--text-md, 1rem); }
+.rec-main[data-on] { background: var(--danger); color: var(--bg); } /* FD-2: the ink that reads on --danger in every theme (as .export-go.confirm-danger) */
 .rec-main[aria-disabled="true"] { opacity: var(--disabled-opacity); }
 .rec-quiet { min-height: 44px; padding: 0 16px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); }
 .rec-explain { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: var(--radius-sm); background: var(--surface-2); }

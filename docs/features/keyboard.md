@@ -15,7 +15,8 @@ Key bindings themselves live in [shortcuts.md](shortcuts.md) (registry, presets,
 | Flow | Path | Spec |
 |---|---|---|
 | Reach the timeline | Tab (skip link), Enter | keyboard-edit |
-| Import media | Tab to "Import media", Enter, pick files (focus lands on the new card); or `Ctrl/Cmd+I` anywhere outside a field | keyboard-edit, all |
+| Import media | Tab to "Import media" (8 Tabs from load, FD-7) or `Alt+1`, Enter, pick files (focus lands on the new card); or `Ctrl/Cmd+I` anywhere outside a field | keyboard-edit, all |
+| Open a panel | `Alt+1` Media, `Alt+2` Audio, `Alt+3` Text, `Alt+4` Captions, `Alt+5` Voice-over, `Alt+6` Details: focus lands in the panel. The rail is one Tab stop; arrows move along it (FD-7) | keyboard-edit |
 | Add to timeline | On a media card: Enter (Shift+Enter as overlay) | keyboard-edit |
 | Select a clip | `Alt+T`, Enter picks the clip under the playhead; arrows move the selection | keyboard-edit |
 | Trim | `[` / `]` to the playhead; `Alt+,` / `Alt+.` end by a frame; `Alt+Shift+,` / `Alt+Shift+.` start | keyboard-edit |
@@ -25,9 +26,9 @@ Key bindings themselves live in [shortcuts.md](shortcuts.md) (registry, presets,
 | Details: transform | Shift+Tab from the timeline into Details; type in the number fields; sliders take arrows | keyboard-inspector |
 | Keyframes | The field's diamond (Enter), or `Shift+D` (opacity) at the playhead | keyboard-inspector |
 | Speed / volume / fades | Details tabs are one Tab stop: arrows to Speed or Audio, Tab to the preset / field | keyboard-inspector |
-| Text title | Tools "Text", Enter; "Add text", Enter; Tab to the words and the colour hex (Enter) or swatches | keyboard-text |
+| Text title | `Alt+3` (focus on "Add text"), Enter; Tab to the words and the colour hex (Enter) or swatches | keyboard-text |
 | Subtitles | `Ctrl/Cmd+I` an `.srt`: the first cue is selected with focus in its words; Tab to start / end (Enter) | keyboard-text |
-| Mixer | Tools "Audio", Enter; Tab to Mute / Solo (Space or Enter), the fader (arrows), Duck (Space) | keyboard-audio |
+| Mixer | The rail (one Tab stop), Down to "Audio", Enter (or `Alt+2`); Tab to Mute / Solo (Space or Enter), the fader (arrows), Duck (Space) | keyboard-audio |
 | Noise reduction | Details > Audio, Tab to "Reduce noise", Space | keyboard-audio |
 | Export | Shift+Tab to Export (or `Ctrl/Cmd+E` outside a field), Enter; Advanced (Enter) and arrow keys in each chip row; Space on Burn in; Tab to Export, Enter; Save and the sidecar buttons, Enter; Esc closes | keyboard-export |
 | Onboarding | The guide takes focus; Tab to Next; Esc skips it for good | keyboard-project |
