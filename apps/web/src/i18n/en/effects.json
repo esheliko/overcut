@@ -35,8 +35,12 @@
   "effects.preset.full": "Too many presets. Delete one first.",
   "effects.preset.notSaved": "This browser would not keep the preset.",
   "effects.transition": "Transition in",
-  "effects.transition.kind": "Transition",
-  "effects.transition.none": "None (a cut)",
-  "effects.transition.seconds": "Length",
-  "effects.transition.hint": "Plays over the clip underneath, so put this clip on a track above and overlap the one it replaces."
+  "effects.transition.current": "{name}, {seconds} s",
+  "effects.transition.choose": "Choose a transition",
+  "effects.transition.change": "Change transition",
+  "effects.transition.done": "Close the list",
+  "effects.transition.remove": "Remove transition",
+  "effects.transition.hint": "Plays over the clip underneath: put this clip on a track above and overlap the one it replaces.",
+  "effects.transition.hintCut": "Plays across the cut, using the footage the clip before this one has left after its end.",
+  "effects.transition.handle": "The clip before has {seconds} s of footage left after its end, so the transition cannot be longer."
 }

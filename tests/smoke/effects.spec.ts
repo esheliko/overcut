@@ -91,11 +91,37 @@ test("effects: add from the catalogue, edit a value, key it, reorder, switch off
   expect(fx[0]!.enabled).toBe(false);
   expect(new Set(fx.map((e) => e.id)).size).toBe(2);
 
-  // A transition in: chosen from the catalogue, its length is one op per change; None clears it.
-  await page.getByTestId("fx-transition-kind").selectOption("overcut.wipe");
-  await expect.poll(async () => page.evaluate(() => (window as unknown as Win).__overcutStore.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!.transition?.effect)).toBe("overcut.wipe");
-  await page.getByTestId("fx-transition-kind").selectOption("");
-  await expect.poll(async () => page.evaluate(() => (window as unknown as Win).__overcutStore.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!.transition ?? null)).toBeNull();
+  // A transition in, from the picker: chosen, then removed.
+  const tr = () => page.evaluate(() => (window as unknown as Win).__overcutStore.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!.transition ?? null);
+  await page.getByTestId("fx-transition-choose").click();
+  await page.getByTestId("transition-wipe").click();
+  await expect.poll(async () => (await tr())?.effect).toBe("overcut.wipe");
+  await page.getByTestId("fx-transition-remove").click();
+  await expect.poll(tr).toBeNull();
 
   expect(errors.filter((e) => !/favicon|Failed to load resource/.test(e))).toEqual([]);
+});
+
+test("a transition across a cut on one track is capped by the outgoing clip's handle", async ({ page }, info) => {
+  const phone = info.project.name === "phone";
+  await openClip(page, phone);
+  // Cut the one-second clip in half: two touching clips of one source; the first has half a second of footage left after its end.
+  const ids = await page.evaluate(async () => {
+    const s = (window as unknown as Win & { __overcutStore: { apply(o: unknown): Promise<unknown> } }).__overcutStore;
+    const c = s.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!;
+    await s.apply({ op: "split", clip: c.id, at: 352_800_000, new_id: "0000000000000000000000000000aa01" });
+    s.setSelection(new Set(["0000000000000000000000000000aa01"]));
+    return c.id;
+  });
+  expect(ids).toBeTruthy();
+  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  // The phone sheet is still settling after the split: click through the DOM instead of waiting for it to hold still.
+  await page.getByTestId("insp-effects").evaluate((el) => (el as HTMLElement).click());
+  await expect(page.getByTestId("fx-transition-handle")).toBeAttached();
+  await page.getByTestId("fx-transition-choose").evaluate((el) => (el as HTMLElement).click());
+  await page.getByTestId("transition-wipe").evaluate((el) => (el as HTMLElement).click()); // the picker's default length is longer than the handle
+  const got = await page.evaluate(() => (window as unknown as Win).__overcutStore.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[1]!.transition);
+  expect(got?.effect).toBe("overcut.wipe");
+  expect(got!.duration).toBeLessThanOrEqual(352_800_000);
+  expect(got!.duration).toBeGreaterThan(0);
 });

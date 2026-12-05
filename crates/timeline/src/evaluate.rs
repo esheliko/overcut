@@ -294,6 +294,75 @@ fn fade_samples(a: &app_model::ClipAudio, rate: u32, clip_len: u32) -> (u32, u32
     (fi2 as u32, (total - fi2).min(fo) as u32)
 }
 
+/// Pushes the layer of `c` at `vt` (and its `fx` entry when it has enabled effects or, as the incoming clip, a running transition).
+/// `vt` may lie past `c`'s end: that is the outgoing clip of a transition across a cut, read into its handle.
+fn push_clip_layer(
+    out: &mut FrameDescription,
+    track: TrackId,
+    c: &app_model::Clip,
+    vt: Time,
+    transform: Transform,
+    incoming: bool,
+) {
+    let Some(source_time) = c.source_at(vt.ticks() - c.start.ticks()) else {
+        return;
+    };
+    let rel = Time::from_ticks(vt.ticks() - c.start.ticks());
+    let props = c.transform.at(rel);
+    let progress = if incoming {
+        c.transition.as_ref().and_then(|tr| tr.progress_at(rel))
+    } else {
+        None
+    };
+    if progress.is_some() || c.effects.iter().any(|e| e.enabled) {
+        out.fx.push(LayerFx {
+            layer: out.layers.len() as u32,
+            time: rel.ticks() as f64 / TICKS_PER_SECOND as f64,
+            effects: c
+                .effects
+                .iter()
+                .filter(|e| e.enabled)
+                .map(|e| {
+                    let mut values = Vec::new();
+                    e.eval_into(rel, &mut values);
+                    FxUse {
+                        effect: e.effect.clone(),
+                        values,
+                    }
+                })
+                .collect(),
+            transition: c.transition.as_ref().zip(progress).map(|(tr, progress)| {
+                let mut values = Vec::new();
+                values.extend(tr.values.iter().map(|v| v.eval(rel)));
+                TransitionUse {
+                    effect: tr.effect.clone(),
+                    progress,
+                    values,
+                }
+            }),
+        });
+    }
+    out.layers.push(VideoLayer {
+        track,
+        clip: c.id,
+        media: c.media,
+        source_time,
+        transform,
+        props,
+        opacity: props.opacity,
+        reverse: c.reverse,
+        freeze: c.is_freeze(),
+        backdrop: false,
+        text: c.text.is_some(),
+        local: if c.text.is_some() { rel } else { Time::ZERO },
+        length: if c.text.is_some() {
+            Time::from_ticks(end_ticks(c) - c.start.ticks())
+        } else {
+            Time::ZERO
+        },
+    });
+}
+
 /// Evaluates `seq` at `t` and, when `audio_samples > 0`, the audio window `[t, t + audio_samples)` (in sequence samples).
 /// Clears and refills `out`; allocates only if `out` has to grow. Tracks that are muted, hidden, or silenced by another track's solo (same kind) are skipped. Never fails: odd input gives an empty description.
 pub fn evaluate_into(seq: &Sequence, t: Time, audio_samples: u32, out: &mut FrameDescription) {
@@ -371,66 +440,23 @@ pub fn evaluate_into(seq: &Sequence, t: Time, audio_samples: u32, out: &mut Fram
                 if vt.ticks() >= end_ticks(c) {
                     continue;
                 }
-                if let Some(source_time) = c.source_at(vt.ticks() - c.start.ticks()) {
-                    let props = c
-                        .transform
-                        .at(Time::from_ticks(vt.ticks() - c.start.ticks()));
-                    let rel = Time::from_ticks(vt.ticks() - c.start.ticks());
-                    let progress = c.transition.as_ref().and_then(|tr| tr.progress_at(rel));
-                    if progress.is_some() || c.effects.iter().any(|e| e.enabled) {
-                        out.fx.push(LayerFx {
-                            layer: out.layers.len() as u32,
-                            time: rel.ticks() as f64 / TICKS_PER_SECOND as f64,
-                            effects: c
-                                .effects
-                                .iter()
-                                .filter(|e| e.enabled)
-                                .map(|e| {
-                                    let mut values = Vec::new();
-                                    e.eval_into(rel, &mut values);
-                                    FxUse {
-                                        effect: e.effect.clone(),
-                                        values,
-                                    }
-                                })
-                                .collect(),
-                            transition: c.transition.as_ref().zip(progress).map(
-                                |(tr, progress)| {
-                                    let mut values = Vec::new();
-                                    values.extend(tr.values.iter().map(|v| v.eval(rel)));
-                                    TransitionUse {
-                                        effect: tr.effect.clone(),
-                                        progress,
-                                        values,
-                                    }
-                                },
-                            ),
-                        });
+                // A transition across a cut (M4): the clip before this one on the same track, touching it, is drawn under it past its own end
+                // (into its handle) while the transition runs, so the renderer has an outgoing picture.
+                let rel = Time::from_ticks(vt.ticks() - c.start.ticks());
+                if let Some(prev) = i.checked_sub(2).map(|j| &track.clips[j]) {
+                    let running = c
+                        .transition
+                        .as_ref()
+                        .is_some_and(|tr| tr.progress_at(rel).is_some());
+                    if running
+                        && prev.text.is_none()
+                        && c.text.is_none()
+                        && prev.end() == Some(c.start)
+                    {
+                        push_clip_layer(out, track.id, prev, vt, transform, false);
                     }
-                    out.layers.push(VideoLayer {
-                        track: track.id,
-                        clip: c.id,
-                        media: c.media,
-                        source_time,
-                        transform,
-                        props,
-                        opacity: props.opacity,
-                        reverse: c.reverse,
-                        freeze: c.is_freeze(),
-                        backdrop: false,
-                        text: c.text.is_some(),
-                        local: if c.text.is_some() {
-                            Time::from_ticks(vt.ticks() - c.start.ticks())
-                        } else {
-                            Time::ZERO
-                        },
-                        length: if c.text.is_some() {
-                            Time::from_ticks(end_ticks(c) - c.start.ticks())
-                        } else {
-                            Time::ZERO
-                        },
-                    });
                 }
+                push_clip_layer(out, track.id, c, vt, transform, true);
             }
             TrackKind::Audio if audio_samples > 0 => {
                 let rate = seq.sample_rate;

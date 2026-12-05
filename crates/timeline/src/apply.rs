@@ -248,6 +248,30 @@ fn check_overlap(track: &Track, c: &Clip, skip: Option<ClipId>) -> Result<(), Op
     Ok(())
 }
 
+/// For the clip at `loc` that touches a picture clip before it on its track: how many timeline ticks that clip can still be read past its end
+/// (its handle), `None` when there is no such clip or it can be read for ever (a still image, a freeze frame, a title).
+pub(crate) fn cut_handle(p: &Project, loc: Loc) -> Option<i64> {
+    let t = &p.sequences[loc.seq].tracks[loc.track];
+    let prev = t.clips.get(loc.clip.checked_sub(1)?)?;
+    if prev.end() != Some(t.clips[loc.clip].start) || prev.text.is_some() || prev.is_freeze() {
+        return None;
+    }
+    let media = p.media.iter().find(|m| m.id == prev.media)?;
+    let total = media.duration?.ticks();
+    // Source ticks this clip reads, and where its window ends in the direction it plays.
+    let read = i128::from(prev.duration.ticks()) * i128::from(prev.speed.num)
+        / i128::from(prev.speed.den.max(1));
+    let first = i128::from(prev.source_in.ticks());
+    let left = if prev.reverse {
+        -(first + read)
+    } else {
+        i128::from(total) - (first + read)
+    };
+    let speed = i128::from(prev.speed.num).max(1);
+    let ticks = left.max(0) * i128::from(prev.speed.den.max(1)) / speed;
+    i64::try_from(ticks).ok()
+}
+
 fn effect_index(c: &Clip, id: app_model::EffectId) -> Result<usize, OpError> {
     c.effects
         .iter()
@@ -930,6 +954,12 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
             unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
             if let Some(t) = &transition {
                 t.validate().map_err(|_| OpError::BadEffect)?;
+                // Across a cut the outgoing clip is read past its end: it needs that much picture left in its source.
+                if let Some(room) = cut_handle(p, loc) {
+                    if t.duration.ticks() > room {
+                        return Err(OpError::BadEffect);
+                    }
+                }
             }
             let t = track_mut(p, loc.seq, loc.track);
             let old = std::mem::replace(&mut t.clips[loc.clip].transition, transition);
