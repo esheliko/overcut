@@ -221,5 +221,20 @@
   "export.queue.open.tip": "Open: save or share the file",
   "export.burn": "Burn in subtitles",
   "export.burn.on": "The subtitles are drawn into the picture.",
-  "export.burn.off": "A clean video; save the subtitles as .srt or .vtt when it is done."
+  "export.burn.off": "A clean video; save the subtitles as .srt or .vtt when it is done.",
+  "export.kind.audio": "Sound only",
+  "export.audio.title": "Export sound",
+  "export.audio.estimate": "{size}",
+  "export.audio.estimateAbout": "About {size}",
+  "export.audio.format.aac": "M4A with AAC: plays on almost every phone, computer and app",
+  "export.audio.format.opus": "Opus: small files, plays in browsers, Android and recent Apple devices",
+  "export.audio.format.wav": "WAV: uncompressed 16-bit, opens in every audio app",
+  "export.audio.format.flac": "FLAC: lossless and about half the size of WAV",
+  "export.audio.length": "Length {length}",
+  "export.audio.spec": "{ext} · 48 kHz stereo · the same mix you hear",
+  "export.audio.losslessOnly": "This device has no compressed audio encoder, so only WAV and FLAC are offered.",
+  "export.audio.go": "Export sound",
+  "export.audio.doneTitle": "Your sound file is ready",
+  "preview.soundOnly": "Sound only",
+  "preview.soundOnly.hint": "This project has no picture; it exports as an audio file."
 }

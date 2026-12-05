@@ -2,6 +2,7 @@
  *  Unit-tested in tests/unit/export-dialog.test.ts. Rules: docs/features/export-dialog.md. */
 import { ExportError, LOUDNESS_TARGETS, type LoudnessTargetId, type DesktopCodecs, type ExportErrorCode, type ExportFormatId, type ExportFormatOption, type ExportFailureDetail, type ExportFormats, type ExportSettings } from "@app/engine-client";
 import { estimateImageBytes, imageWarnings, type ImageFormatId, type ImageFormatOption, type ImageSample } from "@app/engine-client";
+import type { AudioExportFormat } from "@app/engine-client";
 
 export type PresetId = "original" | "youtube" | "vertical" | "x" | "facebook" | "whatsapp" | "discord" | "small";
 export type QualityId = "high" | "medium" | "low";
@@ -550,7 +551,8 @@ export function saveImageChoice(c: ImageChoice): void {
  * The queue row's name for a job (W3-2): the project and what it makes, e.g. "Holiday · MP4 1080p", "Holiday · GIF 270p", "Holiday · PNG still
  * 1080p", so two similar jobs can be told apart. Stored with the job, so it survives a reload.
  */
-export function jobLabel(settings: Pick<ExportSettings, "container" | "width" | "height" | "image">, name: string): string {
+export function jobLabel(settings: Pick<ExportSettings, "container" | "width" | "height" | "image" | "audioOnly">, name: string): string {
+  if (settings.audioOnly) return `${name} · ${AUDIO_CHIP[settings.audioOnly.format]}`;
   const p = settings.width && settings.height ? ` ${Math.min(settings.width, settings.height)}p` : "";
   const im = settings.image;
   const what = im
@@ -570,3 +572,63 @@ export function warnGaps<G extends { start: number; end: number }>(gaps: readonl
 }
 /** The time left is shown from this share of the job on: before it the first figures were several times too high (audit A-15: "4 minutes" for a 74 s job). */
 export const ETA_MIN_FRACTION = 0.05;
+
+// ---- Audio only (M3 T2-07, AU-12) ----
+/** Short names on the format chips and in the queue. */
+export const AUDIO_CHIP: Record<AudioExportFormat, string> = { aac: "M4A", opus: "Opus", wav: "WAV", flac: "FLAC" };
+/** Bitrate per quality for the compressed formats (stereo). Lossless formats have no quality choice. */
+export const AUDIO_BITRATE: Record<"aac" | "opus", Record<QualityId, number>> = {
+  aac: { high: 256_000, medium: 192_000, low: 128_000 },
+  opus: { high: 160_000, medium: 128_000, low: 96_000 },
+};
+/** FLAC of typical speech and music is about 55% of the WAV (16-bit); a guide, the estimate says "about". */
+export const FLAC_RATIO = 0.55;
+
+export interface AudioChoice {
+  format: AudioExportFormat;
+  quality: QualityId;
+  /** The whole project, or the in/out range when one is set. */
+  span: "all" | "range";
+}
+const AUDIO_KEY = "overcut.export.audio";
+
+/** The remembered choice when this device still offers its format, else the first offered (the most compatible). */
+export function audioDefaults(offered: readonly AudioExportFormat[], src: Pick<Source, "range">, prev?: AudioChoice | null): AudioChoice | null {
+  const format = prev && offered.includes(prev.format) ? prev.format : offered[0];
+  if (!format) return null;
+  return { format, quality: prev?.quality ?? "medium", span: src.range && prev?.span !== "all" ? "range" : "all" };
+}
+
+/** Seconds the export covers. */
+export function audioSeconds(c: AudioChoice, src: Pick<Source, "seconds" | "range">): number {
+  return c.span === "range" && src.range ? Math.max(0, src.range.end - src.range.start) : src.seconds;
+}
+
+/** Expected file size: bitrate x length for AAC / Opus (plus a little container), 4 bytes a sample frame for WAV, `FLAC_RATIO` of that for FLAC. */
+export function audioEstimateBytes(c: AudioChoice, src: Pick<Source, "seconds" | "range">, sampleRate = 48_000): number {
+  const s = audioSeconds(c, src);
+  if (c.format === "wav") return 44 + Math.round(s * sampleRate * 4);
+  if (c.format === "flac") return Math.round(s * sampleRate * 4 * FLAC_RATIO);
+  return Math.round((s * AUDIO_BITRATE[c.format][c.quality]) / 8 * 1.01);
+}
+
+export function buildAudioSettings(c: AudioChoice, src: Pick<Source, "fps" | "seconds" | "range">): Omit<ExportSettings, "sequence" | "sources"> {
+  const range = c.span === "range" && src.range
+    ? { range: { startFrame: Math.max(0, Math.round(src.range.start * src.fps)), endFrame: Math.max(Math.round(src.range.start * src.fps) + 1, Math.round(src.range.end * src.fps)) } }
+    : null;
+  return { audioOnly: { format: c.format }, ...(c.format === "aac" || c.format === "opus" ? { audioBitrate: AUDIO_BITRATE[c.format][c.quality] } : null), ...range };
+}
+
+export function loadAudioChoice(): AudioChoice | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(AUDIO_KEY) ?? "null") as Partial<AudioChoice> | null;
+    if (!v || !(v.format && v.format in AUDIO_CHIP)) return null;
+    return { format: v.format, quality: v.quality && QUALITIES.includes(v.quality) ? v.quality : "medium", span: v.span === "all" ? "all" : "range" };
+  } catch {
+    return null;
+  }
+}
+
+export function saveAudioChoice(c: AudioChoice): void {
+  try { localStorage.setItem(AUDIO_KEY, JSON.stringify(c)); } catch { /* private mode: not remembered */ }
+}

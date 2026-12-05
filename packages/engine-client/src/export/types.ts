@@ -59,6 +59,19 @@ export interface ExportSettings {
    * ignored. Image jobs are not stored (no pause, no resume after a reload).
    */
   image?: ImageExportSettings;
+  /**
+   * Export only the sound (T2-07, `docs/features/export.md` "Audio only"): the same mix, presets, noise reduction, limiter and loudness
+   * normalization as a video export, written as an audio file. `container`, the video settings, `safeLevel` and `image` are ignored;
+   * `audioBitrate` applies to Opus and AAC. Audio-only jobs are not stored (no pause, no resume after a reload).
+   */
+  audioOnly?: AudioOnlySettings;
+}
+
+/** The audio file formats (`audio-export.ts`). WAV and FLAC are written by our own code (16-bit), Opus and AAC by the platform's encoder. No MP3: ADR 0004. */
+export type AudioExportFormat = "wav" | "flac" | "opus" | "aac";
+
+export interface AudioOnlySettings {
+  format: AudioExportFormat;
 }
 
 /** What `ExportSettings.image` makes. */
