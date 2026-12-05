@@ -72,6 +72,7 @@ import { GapSection, usePickedGap } from "./inspector/GapSection";
 import { useLanesCut } from "./layout/useLanesCut";
 import { useMediaBin, type BinItem } from "./media/useMediaBin";
 import { TextTool } from "./text/TextTool";
+import { AutoCaptions } from "./captions/AutoCaptions";
 import { Mixer, MIXER_EVENT } from "./mixer/Mixer";
 import { TextSection } from "./text/TextSection";
 import { splitSubtitles } from "./subtitles/subtitleModel";
@@ -89,7 +90,7 @@ const TOOLS: Tool[] = [
   { id: "media", icon: "media" },
   { id: "audio", icon: "audio" },
   { id: "text", icon: "text" },
-  { id: "captions", icon: "captions", soon: "M3" },
+  { id: "captions", icon: "captions" },
   { id: "effects", icon: "effects", soon: "M4" },
   { id: "transitions", icon: "transitions", soon: "M4" },
   { id: "filters", icon: "filters", soon: "M4" },
@@ -140,7 +141,7 @@ function Library({ tool, bin, onCollapse }: { tool: Tool; bin: BinProps; onColla
         {tool.soon && <span className="pill">{t("panel.coming", { milestone: tool.soon })}</span>}
         <CollapseButton panel={label} onClick={onCollapse} />
       </header>
-      {tool.id !== "text" && tool.id !== "audio" && <label className="search">
+      {tool.id !== "text" && tool.id !== "audio" && tool.id !== "captions" && <label className="search">
         <Icon name="search" size={18} />
         <input type="search" placeholder={search} aria-label={search} disabled={!!tool.soon} value={tool.id === "media" ? query : ""} onChange={(e) => setQuery(e.target.value)} />
       </label>}
@@ -149,6 +150,8 @@ function Library({ tool, bin, onCollapse }: { tool: Tool; bin: BinProps; onColla
           <MediaBin {...bin} query={query} />
         ) : tool.id === "text" ? (
           <TextTool />
+        ) : tool.id === "captions" ? (
+          <AutoCaptions fileOf={bin.onPreview} />
         ) : tool.id === "audio" ? (
           <Mixer />
         ) : (
@@ -1002,7 +1005,7 @@ function Editor({ store }: { store: ProjectStore }) {
         <h1 className="sr-only" data-testid="editor-h1">{t("editor.heading", { name: name ?? t("app.untitled") })}</h1>
         {hasProject && <TrimHint toastUp={!!toast} />}
         {hasProject && <Guide ready={!!core && persistence.ready} onImport={importFiles} />}
-        {!roomy && !showHome && <ToolStrip mediaOpen={sheet && active.id === "media"} textOpen={sheet && active.id === "text"} onText={() => pick("text")} audioOpen={sheet && active.id === "audio"} onAudio={() => pick("audio")} editOpen={sheet && active.id === "edit"} editTab={editTab} canOverlay={openId !== null} onMedia={() => pick("media")} onEdit={() => pick("edit")} onCanvas={() => setDialog("canvas")} />}
+        {!roomy && !showHome && <ToolStrip mediaOpen={sheet && active.id === "media"} textOpen={sheet && active.id === "text"} onText={() => pick("text")} captionsOpen={sheet && active.id === "captions"} onCaptions={() => pick("captions")} audioOpen={sheet && active.id === "audio"} onAudio={() => pick("audio")} editOpen={sheet && active.id === "edit"} editTab={editTab} canOverlay={openId !== null} onMedia={() => pick("media")} onEdit={() => pick("edit")} onCanvas={() => setDialog("canvas")} />}
         {roomy && !railHidden && <nav className="tools" aria-label={t("tools.nav")}>
           {rail.map((x) => (
             <button key={x.id} className="tool" aria-pressed={activeId === x.id && (roomy || sheet)} onClick={() => pick(x.id)}>

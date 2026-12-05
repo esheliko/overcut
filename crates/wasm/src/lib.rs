@@ -6,6 +6,7 @@ mod image_export;
 mod media;
 #[cfg(all(target_arch = "wasm32", feature = "render"))]
 mod render;
+mod speech;
 #[cfg(all(target_arch = "wasm32", feature = "render"))]
 mod text;
 

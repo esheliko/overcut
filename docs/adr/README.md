@@ -11,7 +11,7 @@ Format: Context, Decision, Consequences, Status (`proposed` -> `accepted` -> may
 | [0005](0005-local-first.md) | Local-first, no backend | proposed (accept at M0 exit) |
 | [0006](0006-edit-operations.md) | Edits are serializable operations with inverses | accepted (S7 passed) |
 | [0007](0007-ui-and-extensibility.md) | React UI, canvas timeline, effects as data | proposed |
-| [0008](0008-on-device-ai.md) | AI runs on-device, models on demand | proposed (validate with S6) |
+| [0008](0008-on-device-ai.md) | AI runs on-device, models on demand | accepted (S6) |
 | [0009](0009-license.md) | Licence | **accepted** (GPL-3.0-or-later apps, MIT OR Apache-2.0 engine, DCO) |
 | [0010](0010-time.md) | Time as integer ticks | proposed |
 | [0011](0011-distribution-costs.md) | Distribution, signing and the real costs of "free" | **accepted** (as recommended, 2026-11-22) |

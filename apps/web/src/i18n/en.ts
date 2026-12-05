@@ -1,6 +1,7 @@
 // English catalogue, split per area. Add keys to the file of your area (en/<area>.json); shell.json is shared.
 // A key that appears in two files fails the import, so a merge or a copy-paste cannot silently shadow one.
 import audio from "./en/audio.json";
+import captions from "./en/captions.json";
 import commands from "./en/commands.json";
 import diag from "./en/diag.json";
 import exportJson from "./en/export.json";
@@ -13,7 +14,7 @@ import subtitles from "./en/subtitles.json";
 import text from "./en/text.json";
 import timeline from "./en/timeline.json";
 
-export const EN_PARTS: Record<string, Record<string, string>> = { timeline, export: exportJson, media, commands, inspector, diag, shell, formats, audio, text, subtitles, onboarding };
+export const EN_PARTS: Record<string, Record<string, string>> = { timeline, export: exportJson, media, commands, inspector, diag, shell, formats, audio, text, subtitles, onboarding, captions };
 
 export function mergeParts(parts: Record<string, Record<string, string>>): Record<string, string> {
   const out: Record<string, string> = {};

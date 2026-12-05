@@ -1,0 +1,18 @@
+{
+  "captions.title": "Auto captions",
+  "captions.run": "Make captions from speech",
+  "captions.hint": "Listens to your project's sound on this device and writes timed subtitles you can edit. Nothing is uploaded.",
+  "captions.track": "Captions {n}",
+  "captions.undo": "Auto captions",
+  "captions.cancel": "Cancel",
+  "captions.phase.audio": "Reading the sound… {pct}%",
+  "captions.phase.model": "Loading the speech model…",
+  "captions.phase.speech": "Listening… {pct}%",
+  "captions.done": "{count, plural, one {# caption added} other {# captions added}} on a new subtitle track.",
+  "captions.none": "No speech was found in the project's sound.",
+  "captions.missing": "The speech model, {name} ({size}), is not installed yet, so captions cannot be made on this device for now.",
+  "captions.noProject": "Open a project with sound to make captions.",
+  "captions.offline": "A clip's file is not available right now. Reconnect your media, then try again.",
+  "captions.cancelled": "Captions were cancelled.",
+  "captions.failed": "Captions could not be made: {why}"
+}

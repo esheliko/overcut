@@ -28,7 +28,12 @@ const stampWorker: Plugin = {
 
 export default defineConfig({
   plugins: [react(), csp, stampWorker],
-  resolve: { alias: { "@app/wasm-pkg-gpu": wasmPkgGpu, "@app/wasm-pkg": wasmPkg } }, // the longer name first: Vite matches aliases by prefix
+  resolve: {
+    alias: { "@app/wasm-pkg-gpu": wasmPkgGpu, "@app/wasm-pkg": wasmPkg }, // the longer name first: Vite matches aliases by prefix
+    // onnxruntime-web (the captions Worker) without its runtime inlined: the bundled build spawns its threads with `new Worker(new URL(...))`,
+    // which Vite would try to rebuild; the captions Worker points ORT at the copied runtime files instead (`speech-worker-entry.ts`).
+    conditions: ["onnxruntime-web-use-extern-wasm", "module", "browser", "development|production"],
+  },
   server: { port: 5173, strictPort: true, headers: isolation },
   preview: { port: 4173, strictPort: true, headers: isolation },
   build: { target: "es2022", sourcemap: true },

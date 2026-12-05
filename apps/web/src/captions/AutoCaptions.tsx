@@ -1,0 +1,111 @@
+/**
+ * The Captions tool's panel (M3 T1-02, `docs/features/captions.md`): one button turns the speech in the project into a subtitle track with
+ * word timings, on this device (Whisper on ONNX Runtime; `Engine.speech`). Without an installed model it says so (the model manager adds
+ * the download). Progress and Cancel while it runs; the new track is one undo step and its first cue opens in Details.
+ */
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { modelBytes, modelStore, newId, openSpeech, setModelStore, SpeechError, urlModelStore, type SpeechPhase, type SpeechResult } from "@app/engine-client";
+import { useI18n } from "../i18n";
+import { Icon } from "../icons";
+import { useProjectStore, useStore } from "../store/projectStore";
+import { announce } from "../a11y/announcer";
+import { requestDetails } from "../layout/toolStrip";
+import { captionTrackOps, speechMedia } from "./captionOps";
+import "./captions.css";
+
+type State =
+  | { kind: "idle" }
+  | { kind: "running"; phase: SpeechPhase; value: number }
+  | { kind: "note"; message: string; tone: "info" | "error" };
+
+/** Test hook (`?e2e`): point the app at a model folder served over HTTP and read the last result (smoke `captions.spec.ts`). */
+interface CaptionsHook {
+  useModelsAt(base: string): void;
+  last: SpeechResult | null;
+}
+const hook: CaptionsHook | null =
+  typeof window !== "undefined" && new URLSearchParams(location.search).has("e2e")
+    ? { useModelsAt: (base) => setModelStore(urlModelStore(base)), last: null }
+    : null;
+if (hook) (window as unknown as { __overcutCaptions: CaptionsHook }).__overcutCaptions = hook;
+
+export function AutoCaptions({ fileOf }: { fileOf(id: string): Promise<File | null> }): ReactNode {
+  const { t } = useI18n();
+  const store = useStore();
+  const project = useProjectStore((s) => s.project);
+  const readOnly = useProjectStore((s) => s.readOnly);
+  const [state, setState] = useState<State>({ kind: "idle" });
+  const ctl = useRef<AbortController | null>(null);
+  useEffect(() => () => ctl.current?.abort(), []);
+
+  const run = async () => {
+    const p = store.getState().project;
+    const seq = p?.sequences[0];
+    if (!p || !seq) return setState({ kind: "note", message: t("captions.noProject"), tone: "info" });
+    const abort = new AbortController();
+    ctl.current = abort;
+    setState({ kind: "running", phase: "audio", value: 0 });
+    try {
+      const speech = await openSpeech();
+      const model = speech.defaultModel();
+      const models = modelStore();
+      if ((await models.status(model.id)) !== "ready") {
+        return setState({ kind: "note", message: t("captions.missing", { name: model.name, size: `${Math.round(modelBytes(model) / 1e6)} MB` }), tone: "info" });
+      }
+      const sources: Record<string, Blob> = {};
+      for (const id of speechMedia(p)) {
+        const f = await fileOf(id);
+        if (!f) return setState({ kind: "note", message: t("captions.offline"), tone: "error" });
+        sources[id] = f;
+      }
+      const result = await speech.transcribe({ projectJson: JSON.stringify(p), sequence: seq.id, sources }, model, models, {
+        signal: abort.signal,
+        onProgress: (phase, value) => setState({ kind: "running", phase, value }),
+      });
+      if (hook) hook.last = result;
+      const now = store.getState().project;
+      if (!now || result.cues.length === 0) return setState({ kind: "note", message: t("captions.none"), tone: "info" });
+      const { ops, first, count } = captionTrackOps(now, result.cues, newId, (n) => t("captions.track", { n: String(n) }));
+      await store.apply(ops, undefined, t("captions.undo"));
+      const message = t("captions.done", { count });
+      setState({ kind: "note", message, tone: "info" });
+      announce(message);
+      if (first) {
+        store.setSelection(new Set([first]));
+        requestDetails({ tab: "text" });
+      }
+    } catch (e) {
+      const cancelled = e instanceof SpeechError && e.code === "cancelled";
+      const missing = e instanceof SpeechError && e.code === "no_audio";
+      setState({ kind: "note", message: cancelled ? t("captions.cancelled") : missing ? t("captions.none") : t("captions.failed", { why: e instanceof Error ? e.message : String(e) }), tone: cancelled || missing ? "info" : "error" });
+    } finally {
+      if (ctl.current === abort) ctl.current = null;
+    }
+  };
+
+  const running = state.kind === "running";
+  const pct = running ? String(Math.round(state.value * 100)) : "0";
+  return (
+    <div className="captions-tool" data-testid="captions-tool">
+      <button type="button" className="captions-run" disabled={!project || readOnly || running} data-testid="captions-run" onClick={() => void run()}>
+        <Icon name="captions" size={22} />
+        <span>{t("captions.run")}</span>
+      </button>
+      <p className="captions-hint">{t("captions.hint")}</p>
+      {running && (
+        <div className="captions-progress" data-testid="captions-progress">
+          <progress max={1} value={state.phase === "model" ? undefined : state.value} aria-label={t("captions.title")} />
+          <span role="status">{t(`captions.phase.${state.phase}`, { pct })}</span>
+          <button type="button" className="captions-cancel" data-testid="captions-cancel" onClick={() => ctl.current?.abort()}>
+            {t("captions.cancel")}
+          </button>
+        </div>
+      )}
+      {state.kind === "note" && (
+        <p className={`captions-note captions-note-${state.tone}`} role={state.tone === "error" ? "alert" : "status"} data-testid="captions-note">
+          {state.message}
+        </p>
+      )}
+    </div>
+  );
+}

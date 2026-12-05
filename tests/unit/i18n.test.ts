@@ -128,6 +128,8 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "history.op.", "timeline.fit.done", "timeline.fit.undo", "timeline.gapMenu", "export.gap.fitMusic", "export.gap.fitted",
     // M3 T1-05 / T2-06: subtitles.
     "subtitles.",
+    // M3 T1-02: auto captions.
+    "captions.",
     // M3 B-01 / B-03: the phone strip's Volume, the track header's Mute / Solo buttons.
     "strip.volume", "track.switch.",
     // M3 AU-02: the mixer.

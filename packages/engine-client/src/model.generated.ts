@@ -236,6 +236,10 @@ export interface TextContent {
   stroke?: TextStroke | null;
   /** The text, as typed (any script; `\n` starts a new line). May be empty (draws nothing). */
   text: string;
+  /** When each word of a subtitle cue is spoken (M3 T1-02 auto captions, schema 13, `docs/features/captions.md`), for the karaoke
+highlight (T1-06). Times are from the clip's start, in order, at most `MAX_CUE_WORDS`. Only on cue clips; absent everywhere else
+(a track style never carries it). Read only while the words still spell the cue's text (an edited cue falls back to plain text). */
+  words?: WordTime[] | null;
   /** Lines wrap at this width, a fraction of the canvas width, `0.05..=4`. */
   wrap?: number;
 }
@@ -315,3 +319,10 @@ export interface TrackDuck {
 export type TrackId = string;
 
 export type TrackKind = "video" | "audio" | "text";
+
+/** One spoken word of a cue: its text (with the leading space the recogniser gave it, if any) and when it is said, from the clip's start. */
+export interface WordTime {
+  end: Time;
+  start: Time;
+  text: string;
+}

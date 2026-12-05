@@ -842,6 +842,7 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
             let slot = t.subtitle_style.as_mut().ok_or(OpError::BadText)?;
             let mut style = style;
             style.text.clear();
+            style.words = None;
             let old = std::mem::replace(slot, style.clone());
             let mut undo = vec![Op::SetSubtitleStyle {
                 track,
@@ -853,9 +854,11 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
                 };
                 let mut next = style.clone();
                 next.text.clone_from(&content.text);
+                next.words.clone_from(&content.words);
                 let prev = std::mem::replace(content, next);
                 let mut restyled = old.clone();
                 restyled.text.clone_from(&prev.text);
+                restyled.words.clone_from(&prev.words);
                 if restyled != prev {
                     undo.push(Op::SetClipText {
                         clip: c.id,

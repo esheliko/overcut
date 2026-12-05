@@ -10,10 +10,12 @@ import type { Denoiser, Stretcher } from "./audio-stretch";
 import type { TextModule } from "./text";
 import { wrapRenderer, type GpuRenderer } from "./render";
 import { wasmProxyPlanner, type ProxyPlanner } from "./proxy";
+import { createSpeechApi, type SpeechWorkerLike } from "./speech-api";
+import type { SpeechSteps } from "./speech";
 import { parseCapabilities, parseEngineInfo, parseOpenedProject, toProjectFileError, toSubtitleError, type Cue, type Engine, type FrameDescription, type MediaApi } from "./types";
 
 /** Browser backend: loads the UI-thread WebAssembly build once (no GPU code: the compositing Workers load `@app/wasm-pkg-gpu` below). Run the engine inside a Web Worker when it starts doing real work (see docs). */
-export async function createWasmEngine(opts: { spawnExportWorker: () => WorkerLike }): Promise<Engine> {
+export async function createWasmEngine(opts: { spawnExportWorker: () => WorkerLike; spawnSpeechWorker: () => SpeechWorkerLike }): Promise<Engine> {
   const wasm = await import("@app/wasm-pkg");
   await wasm.default();
   let editor: InstanceType<typeof wasm.Editor> | undefined;
@@ -69,6 +71,7 @@ export async function createWasmEngine(opts: { spawnExportWorker: () => WorkerLi
         throw toProjectFileError(e);
       }
     },
+    speech: createSpeechApi("web", opts.spawnSpeechWorker),
     subtitles: {
       parse: async (text, fileName) => {
         try {
@@ -225,6 +228,13 @@ export async function openWasmRenderer(canvas: OffscreenCanvas, prefer: "auto" |
 }
 
 /** The production decoder (`Engine.media`) on its own, for a Worker that decodes but does not own a project. */
+/** Auto captions' step machine (`app_ai::stt`) for the captions Worker (M3 T1-02). */
+export async function openWasmSpeechJob(audio: Float32Array, generationConfig: string, vocab: string, options: string): Promise<SpeechSteps> {
+  const wasm = await import("@app/wasm-pkg-gpu");
+  await wasm.default();
+  return new wasm.SpeechJob(audio, generationConfig, vocab, options);
+}
+
 export async function openWasmMedia(): Promise<MediaApi> {
   const wasm = await import("@app/wasm-pkg-gpu");
   await wasm.default();
