@@ -56,6 +56,7 @@ impl Img {
             flip: [false; 2],
             effects: &[],
             transition: None,
+            blend: 0,
         }
     }
 }
@@ -380,6 +381,7 @@ fn yuv_bars_decode_to_the_original_colours_for_range_and_matrix() {
                 flip: [false; 2],
                 effects: &[],
                 transition: None,
+                blend: 0,
             };
             let f = c.render_to_rgba8(w, h, &[l]);
             for (i, b) in BARS.iter().enumerate() {
@@ -422,6 +424,7 @@ fn yuv_range_flag_matters() {
             flip: [false; 2],
             effects: &[],
             transition: None,
+            blend: 0,
         };
         c.render_to_rgba8(4, 4, &[l])[0]
     };
@@ -466,6 +469,7 @@ fn steady_state_frames_create_no_gpu_objects() {
             flip: [false; 2],
             effects: &[],
             transition: None,
+            blend: 0,
         };
         let layers = [
             a.layer([960.0, 540.0], [1.0, 1.0], 0.0, 1.0),
@@ -612,6 +616,7 @@ fn resident_layers_and_rendering_into_a_view_match_the_uploaded_readback_exactly
                 flip: [false; 2],
                 effects: &[],
                 transition: None,
+                blend: 0,
             };
             [
                 base(g, [48.0, 27.0], [1.5, 1.5], 0.0, 1.0),

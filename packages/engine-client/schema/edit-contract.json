@@ -550,6 +550,20 @@
       "effect": "00000000000000000000000000000f01"
     },
     {
+      "op": "set_effect_lut",
+      "clip": "00000000000000000000000000000064",
+      "effect": "00000000000000000000000000000f01",
+      "lut": {
+        "key": "b3-0123456789abcdef",
+        "name": "warm-film.cube"
+      }
+    },
+    {
+      "op": "set_clip_blend",
+      "clip": "00000000000000000000000000000064",
+      "blend": "multiply"
+    },
+    {
       "op": "set_clip_transition",
       "clip": "00000000000000000000000000000064",
       "transition": {

@@ -32,12 +32,12 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
-/// Per-layer transform in sequence units; `params` order: centre x, centre y, scale x, scale y, rotation (radians clockwise), opacity, display rotation (degrees), crop left/top/right/bottom (fractions of the upright picture), flip x, flip y (0/1).
+/// Per-layer transform in sequence units; `params` order: centre x, centre y, scale x, scale y, rotation (radians clockwise), opacity, display rotation (degrees), crop left/top/right/bottom (fractions of the upright picture), flip x, flip y (0/1), blend mode code (`BlendMode::code`).
 #[derive(Clone, Copy)]
 struct Entry {
     w: u32,
     h: u32,
-    p: [f32; 13],
+    p: [f32; 14],
     /// This layer's effects: `uses[fx.0..fx.0 + fx.1]` (added right after the layer, so contiguous).
     fx: (usize, usize),
     transition: Option<FxUse>,
@@ -609,6 +609,7 @@ fn build<'a>(
             display_rotation: e.p[6].rem_euclid(360.0) as u16,
             crop: [e.p[7], e.p[8], e.p[9], e.p[10]],
             flip: [e.p[11] > 0.5, e.p[12] > 0.5],
+            blend: e.p[13] as u32,
             effects: &uses[e.fx.0..e.fx.0 + e.fx.1],
             transition: e.transition,
         });
@@ -635,10 +636,10 @@ fn entry(w: u32, h: u32, p: &[f64]) -> Result<Entry, String> {
     if w == 0 || h == 0 {
         return Err("layer has no pixels".into());
     }
-    if p.len() != 13 {
-        return Err("layer params must be 13 numbers".into());
+    if p.len() != 14 {
+        return Err("layer params must be 14 numbers".into());
     }
-    let mut a = [0f32; 13];
+    let mut a = [0f32; 14];
     for (d, s) in a.iter_mut().zip(p) {
         *d = *s as f32;
     }

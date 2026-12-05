@@ -410,3 +410,52 @@ fn a_title_clip_carries_its_effects_into_the_frame() {
         "overcut.vignette"
     );
 }
+
+#[test]
+fn a_blend_mode_is_set_undone_split_with_the_clip_and_reaches_the_layer() {
+    let (mut p, tr, a, _b) = two_clips();
+    let before = p.clone();
+    let inv = apply(
+        &mut p,
+        Op::SetClipBlend {
+            clip: a,
+            blend: app_model::BlendMode::Screen,
+        },
+    )
+    .unwrap();
+    assert_eq!(clip_of(&p, a).blend, app_model::BlendMode::Screen);
+    let l = evaluate(&p.sequences[0], clip_of(&p, a).start, 0);
+    assert!(l
+        .layers
+        .iter()
+        .any(|l| l.blend == app_model::BlendMode::Screen));
+    let json = serde_json::to_string(&l).unwrap();
+    assert!(json.contains("\"blend\":\"screen\""));
+    let _ = tr;
+    let new_id = ClipId(app_model::Id::from_u128(0xb1e0));
+    let at = Time::from_ticks(clip_of(&p, a).start.ticks() + clip_of(&p, a).duration.ticks() / 2);
+    apply(
+        &mut p,
+        Op::Split {
+            clip: a,
+            at,
+            new_id,
+            new_link: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(clip_of(&p, new_id).blend, app_model::BlendMode::Screen);
+    let mut p2 = before.clone();
+    apply(
+        &mut p2,
+        Op::SetClipBlend {
+            clip: a,
+            blend: app_model::BlendMode::Screen,
+        },
+    )
+    .unwrap();
+    for op in inv.0 {
+        apply(&mut p2, op).unwrap();
+    }
+    assert_eq!(p2, before);
+}
