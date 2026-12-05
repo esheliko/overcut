@@ -45,7 +45,7 @@ Written 2026-12-05 (IST) against `m3` at `3e213a5` (after the final fix PRs #371
 Also closed in M3: the baseline findings B-01..B-11, the wave audit findings W1A-*/W2A-*, the carried M2.1 items C-01..C-11 (triage #364; C-08 is an owner call, C-09 moved -> M4), the phone layout P2s (#354), and the final audit findings (#372, #371). Project schema ends at 17 and ABI at 14, at most one bump per wave, every step with a migration test and a fixture.
 
 ## 3. Moved (with who decided)
-Lead decisions of 2026-12-05, open for the owner to overrule: C-09 content-hash copy store, W1-04 bundled Indic font, W1-01 meter/limiter DSP into the engine, C3-6 desktop sound-only Opus/AAC, C3-8 external display, C3-9 a CC music beat fixture, S6-4 fp16 model download, S6-6 non-English WER, and the P3 polish of the audits (B-09, W1A-6, W2A-6, C-10/C-11 rest, 9 desktop + 5 phone final-audit P3s) -> M4.
+Lead decisions of 2026-12-05, open for the owner to overrule: C-09 content-hash copy store, W1-04 bundled Indic font, W1-01 meter/limiter DSP into the engine, C3-6 desktop sound-only Opus/AAC, C3-8 external display, C3-9 a CC music beat fixture, S6-4 fp16 model download, S6-6 non-English WER, FD-5 at 1280x800 (5th lane shows its top 24 px), and the P3 polish of the audits (B-09, W1A-6, W2A-6, C-10/C-11 rest, 9 desktop + 5 phone final-audit P3s) -> M4.
 
 ## 4. Field validation (owner's devices; device run 1)
 - CAP on the Windows laptop: `/diagnostics` > Captions check (steps in the #356 PR body), once a web model host is decided (S6-1), or on the desktop app.
