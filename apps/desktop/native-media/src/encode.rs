@@ -135,6 +135,16 @@ pub struct EncoderConfig {
     pub video_encoders: Option<Vec<String>>,
     /// Unix seconds written as the MP4 creation time (`None`: libav's default).
     pub creation_time: Option<i64>,
+    /// Chapter marks (M3 T2-06): libav writes them as MP4 chapters (a chapter text track and `chpl`) or Matroska / WebM `Chapters`.
+    pub chapters: Vec<ChapterMark>,
+}
+
+/// One chapter of an export, times in microseconds from the start of the file (`exportChapters` in the web client).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChapterMark {
+    pub start_us: i64,
+    pub end_us: i64,
+    pub title: String,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -329,6 +339,17 @@ impl MediaEncoder {
             let mut md = Dictionary::new();
             md.set("creation_time", &format_iso(t));
             out.set_metadata(md);
+        }
+        for (i, c) in cfg.chapters.iter().enumerate() {
+            let end = c.end_us.max(c.start_us);
+            out.add_chapter(
+                i as i64 + 1,
+                Rational::new(1, 1_000_000),
+                c.start_us.max(0),
+                end,
+                &c.title,
+            )
+            .map_err(e)?;
         }
         let mut opts = Dictionary::new();
         if cfg.container == Container::Mp4 {

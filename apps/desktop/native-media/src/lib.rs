@@ -16,9 +16,9 @@ mod session;
 
 pub use decode::{block_on, open_file, LibavHost};
 pub use encode::{
-    encoder_available, encoder_opens, video_encoder_names, webm_available, AudioConfig, Container,
-    EncoderConfig, ExportStats, MediaEncoder, Mp4Encoder, H264_PREFERENCE, OPUS_ENCODER,
-    VP9_ENCODER,
+    encoder_available, encoder_opens, video_encoder_names, webm_available, AudioConfig,
+    ChapterMark, Container, EncoderConfig, ExportStats, MediaEncoder, Mp4Encoder, H264_PREFERENCE,
+    OPUS_ENCODER, VP9_ENCODER,
 };
 pub use session::{ExportParams, NativeExport, NativeMedia};
 

@@ -4,6 +4,7 @@ import { layerOf } from "../render";
 import { createTextLayers } from "../text";
 import type { FrameDescription, MediaApi } from "../types";
 import { AudioMixer } from "./audio-mix";
+import { exportChapters } from "./chapters";
 import type { Denoiser, FxProcessor, Stretcher } from "../audio-stretch";
 import { runExport, type AudioPort, type ExportEnv, type VideoPort } from "./pipeline";
 import { planExport, type ExportPlan } from "./plan";
@@ -44,6 +45,8 @@ export interface NativeBeginArgs {
   hasAudio: boolean;
   preferSoftware: boolean;
   creationTime: number | null;
+  /** Chapter marks for the file (M3 T2-06): libav writes MP4 chapters (a chapter text track and `chpl`) and Matroska / WebM `Chapters`. Microseconds. */
+  chapters: { startUs: number; endUs: number; title: string }[];
 }
 
 export interface NativeExportHost {
@@ -128,6 +131,7 @@ export async function createNativeEnv(
       hasAudio: true,
       preferSoftware: settings.hardware === "prefer-software",
       creationTime: settings.creationTime === undefined ? null : Math.floor(settings.creationTime / 1000),
+      chapters: exportChapters(plan).map(({ startUs, endUs, title }) => ({ startUs, endUs, title })),
     });
   } catch (e) {
     dispose();
@@ -267,6 +271,7 @@ export function createNativeExportApi(host: NativeExportHost): ExportApi {
             fileName,
             fileBytes: r.fileBytes,
             warnings: [],
+            chapters: exportChapters(web.plan),
             stats: {
               frames: r.frames,
               durationSeconds: seconds,

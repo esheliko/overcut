@@ -1,4 +1,5 @@
 import type { Project } from "../model.generated";
+import type { ExportChapter } from "./chapters";
 import type { LoudnessReport, LoudnessSettings } from "./loudness";
 
 /** Container choices. `auto` picks the best the browser can encode (docs/features/export.md, presets). */
@@ -192,6 +193,8 @@ export interface ExportResult {
   stats: ExportStats;
   /** Anything the user should know, e.g. "MP4 with Opus audio has limited player support". */
   warnings: string[];
+  /** The chapter marks written into a video (M3 T2-06, `exportChapters`), for the done card's "Save chapters". Absent or empty: none. */
+  chapters?: ExportChapter[];
   /** The finished file, read lazily from storage (an OPFS file): hand it to a download link, `navigator.share`, or `File.stream()`. */
   file(): Promise<File>;
   /** Frees the storage. Call after the file has been saved or shared. */
