@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "overcut.blur-directional",
+  "version": "1.0.0",
+  "kind": "effect",
+  "name": "Directional blur",
+  "category": "blur",
+  "description": "Smears the picture along a line, like a fast pan.",
+  "params": [
+    { "id": "length", "name": "Length", "type": "float", "default": 0.04, "min": 0, "max": 0.3, "step": 0.001, "ui": { "display_scale": 100, "unit": "%" } },
+    { "id": "angle", "name": "Direction", "type": "angle", "default": 0, "ui": { "widget": "knob", "unit": "°" } }
+  ]
+}

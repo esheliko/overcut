@@ -4,7 +4,7 @@
  * `strength` value; "my looks" are presets tagged `look` in the same device-local store as the effect presets (`../effects/presets`).
  */
 import type { Clip, EffectInstance, EffectManifest, Op } from "@app/engine-client";
-import { MAX_EFFECTS, addEffectOp, newEffect, removeEffectOp, setValueOp, type Preset } from "../effects/effectsModel";
+import { MAX_EFFECTS, addEffectOp, defaultOf, newEffect, removeEffectOp, replaceWithPresetOps, setValueOp, slotsOf, type Preset } from "../effects/effectsModel";
 
 export const COLOUR_CATEGORY = "colour";
 export const LOOK_CATEGORY = "look";
@@ -63,3 +63,35 @@ export function colourOnClip(clip: Pick<Clip, "effects">, tools: readonly Effect
   }
   return out;
 }
+
+/**
+ * A saved look at `strength` (W2-5): 1 = the effects as saved, 0 = a clip with no change. An effect with a `strength` value (the starter looks)
+ * scales that value; every other number (and each keyframe) moves from its manifest default toward the saved value, so a neutral set of values
+ * is a no-op for colour tools. Switches and choices are kept as saved. A saved effect whose manifest is not in the catalogue is kept as it is.
+ */
+export function scaledPreset(preset: Preset, strength: number, catalog: readonly EffectManifest[]): Preset {
+  const s = Math.min(1, Math.max(0, strength));
+  const effects = preset.effects.map((e) => {
+    const m = catalog.find((x) => x.id === e.effect);
+    if (!m || s === 1) return e;
+    const slots = slotsOf(m);
+    const values = (e.values ?? []).map((a) => ({ ...a }));
+    m.params.forEach((p, i) => {
+      const at = slots[i]!;
+      const base = defaultOf(p);
+      const scale = (n: number, d: number) => (p.id === "strength" ? n * s : d + s * (n - d));
+      if (p.type === "bool" || p.type === "choice" || p.type === "lut") return;
+      base.forEach((d, k) => {
+        const a = values[at + k];
+        if (!a) return;
+        values[at + k] = { ...a, value: scale(a.value, d), ...(a.keys ? { keys: a.keys.map((key) => ({ ...key, v: scale(key.v, d) })) } : {}) };
+      });
+    });
+    return { ...e, values };
+  });
+  return { ...preset, effects };
+}
+
+/** Ops that replace the clip's stack with saved look `preset` at `strength`. */
+export const savedLookOps = (clip: Pick<Clip, "id" | "effects">, preset: Preset, strength: number, catalog: readonly EffectManifest[], newId: () => string): Op[] =>
+  replaceWithPresetOps(clip, scaledPreset(preset, strength, catalog), newId);

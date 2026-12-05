@@ -1,0 +1,6 @@
+{
+  "scenes": [
+    {"name": "fx_blur_directional", "layers": [{"input": "photo", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1, "effects": [{"id": "overcut.blur-directional", "params": [0.12, 25]}]}]},
+    {"name": "fx_blur_directional_tiles", "layers": [{"input": "tiles", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1, "effects": [{"id": "overcut.blur-directional", "params": [0.2, 90]}]}]}
+  ]
+}
