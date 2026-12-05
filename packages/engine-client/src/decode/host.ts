@@ -183,6 +183,8 @@ export class WebCodecsHost {
     if (!track) throw new MediaDecodeError("invalid", "no audio track");
     const req = JSON.parse(requestJson) as { start: number; count: number; rate: number; fromStart: boolean; packets: PacketJson[] };
     const blocks: AudioBlock[] = [];
+    // The rate the decoder actually produced: Opus always decodes at 48 kHz, even when the container names the encoder's input rate (C3-1).
+    let outRate = 0;
     if (isPcm(track.codec)) {
       // WAV: the packets are raw samples, no codec involved (nothing to prime, so no pre-skip shift).
       const bytes = await readPackets(this.src, req.packets, () => false);
@@ -197,6 +199,7 @@ export class WebCodecsHost {
           d.copyTo(p, { planeIndex: c, format: "f32-planar" });
           planes.push(p);
         }
+        outRate ||= d.sampleRate;
         blocks.push({ ts: d.timestamp, planes });
       } finally {
         d.close();
@@ -218,8 +221,9 @@ export class WebCodecsHost {
     }
     // Opus: the decoder drops the stream's pre-skip from the first output after every configure(). Decoding from mid-stream that
     // shifts all output earlier by the pre-skip, so put it back (at the start of the stream the drop is the correct one).
-    const shift = !req.fromStart && track.codec === "opus" ? opusPreSkip(track.description) : 0;
-    return assemble(blocks, track.sampleRate, track.channels, req.start, req.count, req.rate, shift);
+    const srcRate = outRate || track.sampleRate;
+    const shift = !req.fromStart && track.codec === "opus" ? Math.round((opusPreSkip(track.description) * srcRate) / 48_000) : 0;
+    return assemble(blocks, srcRate, track.channels, req.start, req.count, req.rate, shift);
   }
 
   // --- internals -------------------------------------------------------------------------------------------------------

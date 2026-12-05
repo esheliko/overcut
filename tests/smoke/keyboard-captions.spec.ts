@@ -4,7 +4,7 @@ import { serveModel } from "./serve-model";
 
 /**
  * M3 T1-11, keyboard only (desktop 1280x800): auto captions and AI models (docs/features/captions.md, models.md). The Captions tool with no model
- * installed opens AI models at the captions model's entry; Tab reaches its Download; Esc goes back to "Make captions". With the pinned model
+ * installed opens AI models with focus on the captions model's Download; Esc goes back to "Make captions". With the pinned model
  * (test hook) Enter makes the captions track, focus on Cancel while it runs and back on the button after. App menu > AI models opens and closes from the keyboard.
  */
 const CLIP = resolve("tests/fixtures/speech/jfk.wav");
@@ -23,13 +23,12 @@ test("captions: model missing opens AI models at its entry, then captions with E
   const run = page.getByTestId("captions-run");
   await tabTo(page, run);
 
-  // No model: AI models opens on its own, at the captions model; its Download is a few Tabs away; Esc returns to the button.
+  // No model: AI models opens on its own with focus on the captions model's Download (C3-2: Modal used to take it to its heading); Esc returns to the button.
   await page.keyboard.press("Enter");
   const dialog = page.getByTestId("models-dialog");
   await expect(dialog).toBeVisible({ timeout: 30_000 });
-  expect(await dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true);
   const download = dialog.getByTestId(`model-${MODEL}`).getByTestId("model-download");
-  expect(await tabTo(page, download, 6)).toBeLessThanOrEqual(6);
+  await expect(download).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(run).toBeFocused();
