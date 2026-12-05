@@ -72,6 +72,7 @@ const PATHS = {
   sparkle: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z",
   fullscreen: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
   fullscreenExit: "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5",
+  safeArea: "M3 5h18v14H3zM7 8.5h10v7H7z", // M3 T3-05: the preview's Safe areas switch (a frame inside the frame)
   overlay: "M3 5h18v14H3zM12 11.5h6.5v5H12z",
   speed: "M4 18a8 8 0 1 1 16 0M12 18l4-6M7 18h.01M12 10v.01M17 18h.01",
   crop: "M7 3v14h14M3 7h14v14",

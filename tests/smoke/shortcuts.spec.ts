@@ -15,7 +15,11 @@ test("remap split to Q: Q splits, S no longer does, the choice survives a reload
 
   const open = async () => {
     await page.getByRole("button", { name: "Menu" }).click();
-    await page.getByRole("menuitem", { name: "Keyboard shortcuts…" }).click();
+    if (phone) { // a touch phone's menu has no "Keyboard shortcuts…" row: Help > Keyboard > Change keys… (M3 T3-07)
+      await page.getByTestId("menu-help").click();
+      await page.getByTestId("help-tab-keys").click();
+      await page.getByTestId("help-change-keys").click();
+    } else await page.getByRole("menuitem", { name: "Keyboard shortcuts…" }).click();
     await expect(page.getByTestId("shortcuts-dialog")).toBeVisible();
   };
   await open();
