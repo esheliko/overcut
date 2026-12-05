@@ -3,7 +3,7 @@
 
 use app_model::{
     Background, BlendMode, Clip, ClipAudio, ClipId, ClipTransform, ClipTransition, Easing,
-    EffectId, EffectInstance, GroupId, Keyframe, LinkId, Marker, MarkerId, MarkerKind, MediaId,
+    EffectId, EffectInstance, GroupId, Keyframe, LinkId, LutRef, Marker, MarkerId, MarkerKind, MediaId,
     MediaRef, Rational, Resolution, SequenceId, TextContent, Time, TimeRange, Track, TrackId,
     TransformProp,
 };
@@ -149,6 +149,12 @@ pub enum Op {
         clip: ClipId,
         effect: EffectId,
         enabled: bool,
+    },
+    /// Set or clear (`None`) the LUT an effect reads (M4 T1-08). Inverse: the old one.
+    SetEffectLut {
+        clip: ClipId,
+        effect: EffectId,
+        lut: Option<LutRef>,
     },
     /// Set or clear (`None`) how a clip comes in over the layer below it. Inverse: the old transition.
     SetClipTransition {

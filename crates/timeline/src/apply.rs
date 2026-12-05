@@ -949,6 +949,21 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
                 enabled: old,
             }]))
         }
+        Op::SetEffectLut { clip, effect, lut } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            let at = effect_index(clip_at(p, loc), effect)?;
+            if let Some(l) = &lut {
+                l.validate().map_err(|_| OpError::BadEffect)?;
+            }
+            let t = track_mut(p, loc.seq, loc.track);
+            let old = std::mem::replace(&mut t.clips[loc.clip].effects[at].lut, lut);
+            Ok(Inverse(vec![Op::SetEffectLut {
+                clip,
+                effect,
+                lut: old,
+            }]))
+        }
         Op::SetClipTransition { clip, transition } => {
             let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
             unlocked(&p.sequences[loc.seq].tracks[loc.track])?;

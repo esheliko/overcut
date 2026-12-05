@@ -685,6 +685,14 @@ fn a_v18_file_opens_with_normal_blend_and_the_v19_one_keeps_its_mode() {
         .filter(|c| c.blend == crate::BlendMode::Multiply)
         .count();
     assert_eq!(multiplied, 1);
+    let lut = new.project().sequences[0]
+        .tracks
+        .iter()
+        .flat_map(|t| &t.clips)
+        .flat_map(|c| &c.effects)
+        .find_map(|e| e.lut.as_ref())
+        .unwrap();
+    assert_eq!(lut.name, "warm-film.cube");
     let back = ProjectFile::read(&new.write().unwrap()).unwrap();
     assert_eq!(back.project(), new.project());
 }

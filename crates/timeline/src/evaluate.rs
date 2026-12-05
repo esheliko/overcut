@@ -214,6 +214,9 @@ impl AudioSegment {
 pub struct FxUse {
     pub effect: String,
     pub values: Vec<f64>,
+    /// The LUT's library key (M4 T1-08), when the effect has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lut: Option<String>,
 }
 
 /// The transition into a layer at this frame: as [`FxUse`] plus the eased `progress` 0..1.
@@ -331,6 +334,7 @@ fn push_clip_layer(
                     FxUse {
                         effect: e.effect.clone(),
                         values,
+                        lut: e.lut.as_ref().map(|l| l.key.clone()),
                     }
                 })
                 .collect(),

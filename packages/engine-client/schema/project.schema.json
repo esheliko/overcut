@@ -571,6 +571,17 @@
         "id": {
           "$ref": "#/$defs/EffectId"
         },
+        "lut": {
+          "description": "The LUT a `lut`-typed parameter reads (M4 T1-08, schema 19): not part of `values`. None = identity (or the effect has no LUT).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LutRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "values": {
           "description": "The flat value list in UI units (see the module docs). May be shorter than the manifest's.",
           "type": "array",
@@ -661,6 +672,24 @@
     "LinkId": {
       "type": "string",
       "pattern": "^[0-9a-f]{32}$"
+    },
+    "LutRef": {
+      "description": "A colour lookup table the project refers to (M4 T1-08). The data is not in the project: like media, it is found by `key` (a hash of the\nimported file's bytes) in the device's LUT library, so a project on a device without it shows the effect as missing its LUT and draws identity.",
+      "type": "object",
+      "properties": {
+        "key": {
+          "description": "Content hash of the imported file; the library's key.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The file's name, shown when the data is missing.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "name"
+      ]
     },
     "Marker": {
       "description": "A point on the sequence's timeline (ticks, `>= 0`) with a name and an optional colour.",

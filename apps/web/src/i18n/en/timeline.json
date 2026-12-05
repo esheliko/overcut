@@ -211,6 +211,7 @@
   "history.op.set_effect_enabled": "effect on or off",
   "history.op.set_clip_transition": "transition change",
   "history.op.set_clip_blend": "blend mode change",
+  "history.op.set_effect_lut": "LUT change",
   "history.op.keyframe": "keyframe change",
   "history.op.delete": "delete",
   "history.op.marker": "marker change",

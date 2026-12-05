@@ -59,6 +59,28 @@ pub struct EffectInstance {
     /// The flat value list in UI units (see the module docs). May be shorter than the manifest's.
     #[serde(default)]
     pub values: Vec<Animated>,
+    /// The LUT a `lut`-typed parameter reads (M4 T1-08, schema 19): not part of `values`. None = identity (or the effect has no LUT).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lut: Option<LutRef>,
+}
+
+/// A colour lookup table the project refers to (M4 T1-08). The data is not in the project: like media, it is found by `key` (a hash of the
+/// imported file's bytes) in the device's LUT library, so a project on a device without it shows the effect as missing its LUT and draws identity.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LutRef {
+    /// Content hash of the imported file; the library's key.
+    pub key: String,
+    /// The file's name, shown when the data is missing.
+    pub name: String,
+}
+
+impl LutRef {
+    pub fn validate(&self) -> Result<(), AnimError> {
+        if !name_ok(&self.key) || self.name.len() > 256 {
+            return Err(AnimError::NotFinite);
+        }
+        Ok(())
+    }
 }
 
 impl EffectInstance {
@@ -70,6 +92,7 @@ impl EffectInstance {
             version: version.to_owned(),
             enabled: true,
             values: values.iter().map(|v| Animated::constant(*v)).collect(),
+            lut: None,
         }
     }
 
@@ -77,6 +100,9 @@ impl EffectInstance {
     pub fn validate(&self) -> Result<(), AnimError> {
         if !name_ok(&self.effect) || !name_ok(&self.version) {
             return Err(AnimError::NotFinite);
+        }
+        if let Some(l) = &self.lut {
+            l.validate()?;
         }
         values_ok(&self.values)
     }

@@ -300,7 +300,7 @@ export function layerOf(
 /** The evaluated effects and transition of a layer (`FrameDescription.fx`, evaluated in Rust) -> the renderer's `effects` and `transition`. */
 export function withFx(out: GpuLayer, fx: LayerFxData | undefined): GpuLayer {
   if (!fx) return out;
-  if (fx.effects?.length) out.effects = fx.effects.map((e) => ({ id: e.effect, params: e.values, time: fx.time }));
+  if (fx.effects?.length) out.effects = fx.effects.map((e) => (e.lut ? { id: e.effect, params: e.values, time: fx.time, lut: e.lut } : { id: e.effect, params: e.values, time: fx.time }));
   if (fx.transition) out.transition = { id: fx.transition.effect, progress: fx.transition.progress, params: fx.transition.values, time: fx.time };
   return out;
 }

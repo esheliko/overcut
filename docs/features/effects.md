@@ -95,3 +95,6 @@ Additive: format 1 manifests stay valid and render the same. Use format 2 only f
 
 ## Blend modes (M4 T1-07, schema 19)
 - `Clip.blend` (absent = normal): normal, multiply, screen, overlay, darken, lighten, add, soft_light, difference. Set by `set_clip_blend` (undo = the old mode); a split keeps it on both halves; evaluation puts it on `VideoLayer.blend`; the renderer takes the code from `BlendMode::code` (ABI 16: layer params are 14 numbers, the last is the code). Modes work in linear light on premultiplied colour (W3C Compositing 1). The bottom layer and a layer drawn by a transition ignore it.
+
+## LUT reference (M4 T1-08, schema 19)
+- `EffectInstance.lut` = `{key, name}`: which LUT a `lut`-typed parameter reads. The data is not in the project: `key` is a hash of the imported file, looked up in the device's LUT library (like media by path); a missing LUT draws as identity and the panel shows `name` with a note. `set_effect_lut` sets or clears it (undo = the old one); evaluation puts `lut` on the effect's `FxUse`, and `withFx` copies it to `LayerEffect.lut`.

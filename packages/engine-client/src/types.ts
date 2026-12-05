@@ -1,6 +1,6 @@
 import type { SpeechApi } from "./speech";
 import type { ExportApi } from "./export/types";
-import type { Animated, AudioFx, VoiceFx, Background, BlendMode, Clip, ClipAudio, ClipId, ClipTransition, ClipTransform, Easing, EffectId, EffectInstance, Fit, GroupId, Keyframe, LinkId, Marker, MarkerId, MarkerKind, MediaId, MediaRef, Project, Rational, Resolution, SequenceId, TextContent, Time, TimeRange, Track, TrackDuck, TrackId } from "./model.generated";
+import type { Animated, AudioFx, VoiceFx, Background, BlendMode, Clip, ClipAudio, ClipId, ClipTransition, ClipTransform, Easing, EffectId, EffectInstance, Fit, GroupId, Keyframe, LinkId, LutRef, Marker, MarkerId, MarkerKind, MediaId, MediaRef, Project, Rational, Resolution, SequenceId, TextContent, Time, TimeRange, Track, TrackDuck, TrackId } from "./model.generated";
 import type { Capabilities } from "./capabilities";
 import type { EditPatch } from "./patch";
 import type { ProxyPlanner } from "./proxy";
@@ -358,6 +358,7 @@ export type Op =
   | { op: "move_effect"; clip: ClipId; effect: EffectId; to: number }
   | { op: "set_effect_value"; clip: ClipId; effect: EffectId; value: number; to: Animated }
   | { op: "set_effect_enabled"; clip: ClipId; effect: EffectId; enabled: boolean }
+  | { op: "set_effect_lut"; clip: ClipId; effect: EffectId; lut: LutRef | null }
   | { op: "set_clip_blend"; clip: ClipId; blend: BlendMode }
   | { op: "set_clip_transition"; clip: ClipId; transition: ClipTransition | null }
   | { op: "set_clip_text"; clip: ClipId; text: TextContent }
@@ -570,7 +571,7 @@ export interface VideoLayer {
 export interface LayerFxData {
   /** Clip-local seconds (`oc_frame.time`). */
   time: number;
-  effects?: { effect: string; values: number[] }[];
+  effects?: { effect: string; values: number[]; /** The LUT library key (T1-08). */ lut?: string }[];
   transition?: { effect: string; progress: number; values: number[] };
 }
 
