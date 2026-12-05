@@ -13,6 +13,7 @@ import {
 } from "./effectsModel";
 import { TransitionPicker } from "../transitions/TransitionPicker";
 import type { TransitionChoice } from "../transitions/model";
+import { EffectPicker } from "./EffectPicker";
 import { loadPresets, savePresets, withPreset, withoutPreset } from "./presets";
 import "./effects.css";
 
@@ -132,18 +133,7 @@ export function EffectsSection({ clip }: { clip: Clip }): ReactNode {
           <span>{t("effects.add")}</span>
         </button>
       </div>
-      {picking && (
-        <ul className="fx-picker" aria-label={t("effects.pickerLabel")} data-testid="fx-picker">
-          {catalog.filter((m) => m.kind === "effect").map((m) => (
-            <li key={m.id}>
-              <button type="button" className="fx-pick" data-testid={`fx-pick-${m.id}`} onClick={() => add(m)}>
-                <span className="fx-pick-name">{m.name}</span>
-                {m.description && <span className="fx-pick-desc">{m.description}</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {picking && <EffectPicker catalog={catalog} onPick={add} />}
       <div className="fx-sub" data-testid="fx-presets">
         <h4>{t("effects.presets")}</h4>
         {naming === null ? (

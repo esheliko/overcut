@@ -215,3 +215,29 @@ export function transitionOfChoice(c: TransitionChoice, clipDuration: number, ha
 export function choiceOfTransition(t: ClipTransition): TransitionChoice {
   return { id: t.effect, version: t.version, values: (t.values ?? []).map((v) => v.value), duration: t.duration / TICKS, easing: pickerEasingOf(t.easing) };
 }
+
+/** The effect manifests (not transitions) grouped by their `category`, groups and members in catalogue order of first appearance, "look" last. */
+export function groupByCategory<T extends { kind: string; category: string }>(catalog: readonly T[]): { category: string; items: T[] }[] {
+  const groups = new Map<string, T[]>();
+  for (const m of catalog) {
+    if (m.kind !== "effect") continue;
+    const list = groups.get(m.category);
+    if (list) list.push(m); else groups.set(m.category, [m]);
+  }
+  return [...groups].map(([category, items]) => ({ category, items })).sort((a, b) => Number(a.category === "look") - Number(b.category === "look"));
+}
+
+/** One batch (one undo step) that adds the effect to every clip that still has room; each clip gets its own instance id. */
+export function addToClipsOps(clips: readonly Pick<Clip, "id" | "effects">[], m: EffectManifest, newId: () => string): Op[] {
+  return clips.filter((c) => (c.effects?.length ?? 0) < MAX_EFFECTS).map((c) => addEffectOp(c.id, newEffect(m, newId())));
+}
+
+/** One batch that puts the preset on every clip (after each clip's own stack). */
+export function presetToClipsOps(clips: readonly Pick<Clip, "id" | "effects">[], preset: Preset, newId: () => string): Op[] {
+  return clips.flatMap((c) => applyPresetOps(c, preset, newId));
+}
+
+/** One batch that takes every effect off every clip. */
+export function clearClipsOps(clips: readonly Pick<Clip, "id" | "effects">[]): Op[] {
+  return clips.flatMap((c) => (c.effects ?? []).map((e) => removeEffectOp(c.id, e.id)));
+}

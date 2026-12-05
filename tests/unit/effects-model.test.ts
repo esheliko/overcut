@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Animated, Project } from "../../packages/engine-client/src/model.generated";
 import type { EffectManifest } from "../../packages/engine-client/src/types";
-import { applyPresetOps, choiceOfTransition, cutHandleTicks, defaultValues, easingOfPicker, pickerEasingOf, touchingBefore, transitionOfChoice, editedValue, keyAt, newEffect, presetOf, replaceWithPresetOps, slotsOf, toggledKey, valueAt, withKey, withoutKey } from "../../apps/web/src/effects/effectsModel";
+import { addToClipsOps, clearClipsOps, groupByCategory, presetToClipsOps, MAX_EFFECTS, applyPresetOps, choiceOfTransition, cutHandleTicks, defaultValues, easingOfPicker, pickerEasingOf, touchingBefore, transitionOfChoice, editedValue, keyAt, newEffect, presetOf, replaceWithPresetOps, slotsOf, toggledKey, valueAt, withKey, withoutKey } from "../../apps/web/src/effects/effectsModel";
 import { MAX_PRESETS, PRESETS_KEY, loadPresets, savePresets, withPreset, withoutPreset } from "../../apps/web/src/effects/presets";
 
 const manifest: EffectManifest = {
@@ -128,4 +128,25 @@ test("the picker's choice becomes a stored transition within the clip and the ha
   assert.deepEqual(t.values, [{ value: 45 }]);
   assert.deepEqual(choiceOfTransition(t), { id: "overcut.wipe", version: "1.0.0", values: [45], duration: 1, easing: "ease-in-out" });
   for (const e of ["linear", "ease-in", "ease-out", "ease-in-out"] as const) assert.equal(pickerEasingOf(easingOfPicker(e)), e);
+});
+
+test("the picker groups effects by category (looks last, transitions left out)", () => {
+  const m = (id: string, category: string, kind = "effect") => ({ id, category, kind }) as { id: string; category: string; kind: string };
+  const g = groupByCategory([m("a", "look"), m("b", "colour"), m("c", "light"), m("d", "colour"), m("t", "basic", "transition")]);
+  assert.deepEqual(g.map((x) => x.category), ["colour", "light", "look"]);
+  assert.deepEqual(g[0]!.items.map((x) => x.id), ["b", "d"]);
+});
+
+test("a multi-clip batch gives every clip its own instance, skips a full stack, and clears them all", () => {
+  let n = 0;
+  const next = () => `id${n++}`;
+  const man = { id: "x.y", version: "1.0.0", kind: "effect", name: "Y", category: "light", description: "", params: [], bleed: 0 } as unknown as EffectManifest;
+  const full = Array.from({ length: MAX_EFFECTS }, (_, i) => ({ id: `f${i}`, effect: "x.y", version: "1.0.0", values: [] }));
+  const clips = [{ id: "c1", effects: [] }, { id: "c2" }, { id: "c3", effects: full }] as never[];
+  const ops = addToClipsOps(clips, man, next);
+  assert.equal(ops.length, 2);
+  assert.notEqual((ops[0] as { effect: { id: string } }).effect.id, (ops[1] as { effect: { id: string } }).effect.id);
+  const preset = { id: "p", name: "P", effects: [{ effect: "x.y", version: "1.0.0", values: [] }] };
+  assert.equal(presetToClipsOps(clips, preset, next).length, 2);
+  assert.equal(clearClipsOps(clips).length, MAX_EFFECTS);
 });
