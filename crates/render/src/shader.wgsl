@@ -4,12 +4,12 @@
 struct Layer {
     rect: vec4<f32>,     // centre.xy (output px), half size.xy (output px, after scale)
     rot: vec4<f32>,      // cos, sin, opacity, mode (0 = RGBA, 1 = YUV)
-    out_size: vec4<f32>, // output w, h
+    out_size: vec4<f32>, // output w, h, blend mode code (fs_blend)
     yuv_a: vec4<f32>,    // y_offset, y_scale, c_offset, c_scale
     yuv_b: vec4<f32>,    // r_cr, g_cb, g_cr, b_cb
     uv: vec4<f32>,       // row-major 2x2: displayed unit square (centred, y down) -> coded image (display rotation)
     crop: vec4<f32>,     // visible part of the displayed picture: left, top, right, bottom fractions removed
-    flip: vec4<f32>,     // x, y: 1 = mirrored
+    flip: vec4<f32>,     // x, y: 1 = mirrored; z: edge anti-aliasing margin in output px (0 = none: the quad is exact)
 };
 @group(0) @binding(0) var<uniform> layer: Layer;
 @group(0) @binding(1) var tex: texture_2d<f32>;
@@ -17,7 +17,7 @@ struct Layer {
 @group(0) @binding(3) var tex_u: texture_2d<f32>;
 @group(0) @binding(4) var tex_v: texture_2d<f32>;
 
-struct VOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
+struct VOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32>, @location(1) local: vec2<f32> };
 
 @vertex
 fn vs_layer(@builtin(vertex_index) i: u32) -> VOut {
@@ -25,13 +25,20 @@ fn vs_layer(@builtin(vertex_index) i: u32) -> VOut {
         vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(0.0, 1.0),
         vec2(0.0, 1.0), vec2(1.0, 0.0), vec2(1.0, 1.0));
     let q = c[i];
-    let local = (q * 2.0 - 1.0) * layer.rect.zw;
+    // The quad is widened by the anti-aliasing margin on every side; `fs_*` fade the extra ring by exact coverage (see `coverage`).
+    let hs = layer.rect.zw;
+    let ext = hs + sign(hs) * layer.flip.z;
+    let k = select(vec2(1.0), ext / hs, abs(hs) > vec2(0.000001));
+    let e = q * 2.0 - 1.0;
+    let local = e * ext;
+    let qe = vec2(0.5) + 0.5 * e * k;
     let r = vec2(local.x * layer.rot.x - local.y * layer.rot.y, local.x * layer.rot.y + local.y * layer.rot.x);
     let p = r + layer.rect.xy;
     var o: VOut;
+    o.local = local;
     o.pos = vec4(p.x / layer.out_size.x * 2.0 - 1.0, 1.0 - p.y / layer.out_size.y * 2.0, 0.0, 1.0);
     // quad corner -> position in the displayed picture (crop), mirrored (flip), centred
-    var d = vec2(mix(layer.crop.x, 1.0 - layer.crop.z, q.x), mix(layer.crop.y, 1.0 - layer.crop.w, q.y));
+    var d = vec2(mix(layer.crop.x, 1.0 - layer.crop.z, qe.x), mix(layer.crop.y, 1.0 - layer.crop.w, qe.y));
     d = select(d, vec2(1.0) - d, layer.flip.xy > vec2(0.5));
     let qc = d - vec2(0.5);
     o.uv = vec2(layer.uv.x * qc.x + layer.uv.y * qc.y, layer.uv.z * qc.x + layer.uv.w * qc.y) + vec2(0.5);
@@ -63,9 +70,20 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     return vec4(rgb * o, o); // premultiplied, linear
 }
 
+// Exact coverage of one pixel by the layer's rectangle, from the pixel centre's distance to each edge in the layer's own (unrotated) axes: 1 well
+// inside, 0 half a pixel outside, linear between. Computed from the geometry, not by the rasterizer, so a rotated or fractionally placed layer
+// has the same soft edge on every backend. Layers whose edges sit on whole pixels (unrotated, snapped) stay exactly as before.
+fn coverage(local: vec2<f32>) -> f32 {
+    if (layer.flip.z <= 0.0) {
+        return 1.0;
+    }
+    let c = clamp(abs(layer.rect.zw) - abs(local) + vec2(0.5), vec2(0.0), vec2(1.0));
+    return c.x * c.y;
+}
+
 @fragment
 fn fs_layer(v: VOut) -> @location(0) vec4<f32> {
-    return shade(v.uv);
+    return shade(v.uv) * coverage(v.local);
 }
 
 // RGBA layers only (no YUV planes): `shade` in mode 0 with one texture sample instead of three. Identical output; a software rasterizer (the
@@ -73,7 +91,7 @@ fn fs_layer(v: VOut) -> @location(0) vec4<f32> {
 @fragment
 fn fs_layer_rgba(v: VOut) -> @location(0) vec4<f32> {
     let c = textureSample(tex, samp, v.uv);
-    let o = c.a * layer.rot.z;
+    let o = c.a * layer.rot.z * coverage(v.local);
     return vec4(c.rgb * o, o); // premultiplied, linear
 }
 
@@ -185,5 +203,51 @@ fn fs_copy(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
 // A layer whose picture is an effect chain's result (EF-20): already premultiplied linear light, upright and cropped; only opacity is left to apply.
 @fragment
 fn fs_layer_premul(v: VOut) -> @location(0) vec4<f32> {
-    return textureSample(tex, samp, v.uv) * layer.rot.z;
+    return textureSample(tex, samp, v.uv) * (layer.rot.z * coverage(v.local));
+}
+
+// Blend pass (T1-07): `dst_tex` is the accumulation so far (a copy), `src_tex` the layer drawn alone, premultiplied linear with its opacity and edge
+// coverage applied; the result replaces the accumulation. Mode code in `layer.out_size.z`: 1 multiply, 2 screen, 3 overlay, 4 darken, 5 lighten,
+// 6 add, 7 soft light, 8 difference (anything else: normal). W3C Compositing 1 on colours in linear light:
+//   Co * ao = (1 - ab) * as * Cs + (1 - as) * ab * Cb + ab * as * B(Cb, Cs),   ao = as + ab - as * ab.
+@group(0) @binding(1) var dst_tex: texture_2d<f32>;
+@group(0) @binding(2) var src_tex: texture_2d<f32>;
+
+fn hard_light(cb: vec3<f32>, cs: vec3<f32>) -> vec3<f32> {
+    let m = cb * (2.0 * cs);
+    let sc = 2.0 * cs - vec3(1.0);
+    let s = cb + sc - cb * sc;
+    return select(s, m, cs <= vec3(0.5));
+}
+
+fn soft_light(cb: vec3<f32>, cs: vec3<f32>) -> vec3<f32> {
+    let d = select(sqrt(cb), ((16.0 * cb - vec3(12.0)) * cb + vec3(4.0)) * cb, cb <= vec3(0.25));
+    let lo = cb - (vec3(1.0) - 2.0 * cs) * cb * (vec3(1.0) - cb);
+    let hi = cb + (2.0 * cs - vec3(1.0)) * (d - cb);
+    return select(hi, lo, cs <= vec3(0.5));
+}
+
+fn blend_fn(cb: vec3<f32>, cs: vec3<f32>, mode: i32) -> vec3<f32> {
+    switch (mode) {
+        case 1: { return cb * cs; }
+        case 2: { return cb + cs - cb * cs; }
+        case 3: { return hard_light(cs, cb); }
+        case 4: { return min(cb, cs); }
+        case 5: { return max(cb, cs); }
+        case 6: { return min(cb + cs, vec3(1.0)); }
+        case 7: { return soft_light(cb, cs); }
+        case 8: { return abs(cb - cs); }
+        default: { return cs; }
+    }
+}
+
+@fragment
+fn fs_blend(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
+    let b = textureLoad(dst_tex, vec2<i32>(p.xy), 0);
+    let s = textureLoad(src_tex, vec2<i32>(p.xy), 0);
+    let cb = select(vec3(0.0), clamp(b.rgb / b.a, vec3(0.0), vec3(1.0)), b.a > 0.0);
+    let cs = select(vec3(0.0), clamp(s.rgb / s.a, vec3(0.0), vec3(1.0)), s.a > 0.0);
+    let bl = blend_fn(cb, cs, i32(layer.out_size.z + 0.5));
+    let rgb = (1.0 - b.a) * s.rgb + (1.0 - s.a) * b.rgb + b.a * s.a * bl;
+    return vec4(rgb, s.a + b.a - s.a * b.a);
 }

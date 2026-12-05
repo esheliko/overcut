@@ -121,8 +121,7 @@ pub struct Layer<'a> {
     /// Ignored on the bottom layer.
     pub transition: Option<FxUse>,
     /// How the layer combines with what is drawn below it: a blend code (`app_model::BlendMode::code`: 0 normal, 1 multiply, 2 screen,
-    /// 3 overlay, 4 darken, 5 lighten, 6 add, 7 soft light, 8 difference; others draw as normal). Ignored on the bottom layer and on a
-    /// layer that a transition draws.
+    /// 3 overlay, 4 darken, 5 lighten, 6 add, 7 soft light, 8 difference; others draw as normal). Ignored on a layer that a transition draws.
     pub blend: u32,
 }
 
@@ -209,6 +208,9 @@ fn blur_step(strength: u8) -> f32 {
     0.3 + f32::from(strength.min(100)) / 100.0 * 1.9
 }
 
+/// Pixels the layer quad grows on every side so its edge can fade by exact coverage (`coverage` in the shader).
+const AA_MARGIN: f32 = 1.0;
+
 /// The shader's uniform block for `l` drawn into an output of `width` x `height`.
 fn layer_uniform(l: &Layer, width: u32, height: u32) -> LayerUniform {
     let (s, c) = l.rotation.sin_cos();
@@ -229,12 +231,17 @@ fn layer_uniform(l: &Layer, width: u32, height: u32) -> LayerUniform {
     LayerUniform {
         rect: [centre[0], centre[1], half[0], half[1]],
         rot: [c, s, l.opacity.clamp(0.0, 1.0), mode],
-        out_size: [width as f32, height as f32, 0.0, 0.0],
+        out_size: [width as f32, height as f32, l.blend as f32, 0.0],
         yuv_a: a,
         yuv_b: b,
         uv: texture_matrix(l.display_rotation),
         crop,
-        flip: [l.flip[0] as u8 as f32, l.flip[1] as u8 as f32, 0.0, 0.0],
+        flip: [
+            l.flip[0] as u8 as f32,
+            l.flip[1] as u8 as f32,
+            AA_MARGIN,
+            0.0,
+        ],
     }
 }
 
@@ -314,6 +321,16 @@ struct Target {
     out: wgpu::Texture,
     out_view: wgpu::TextureView,
     present_group: wgpu::BindGroup,
+    /// Blend modes: a copy of the accumulation, the layer alone, and the group that reads both (+ the layer's uniform, dynamic offset).
+    blend: Option<BlendTargets>,
+}
+
+struct BlendTargets {
+    copy: wgpu::Texture,
+    layer: wgpu::Texture,
+    layer_view: wgpu::TextureView,
+    group: wgpu::BindGroup,
+    ubuf_gen: u64,
 }
 
 #[derive(PartialEq, Eq, Clone, Copy)]
@@ -345,6 +362,9 @@ pub struct Compositor {
     /// RGBA layers only: one texture sample per pixel instead of three (M3 W1-05; same maths as `fs_layer` in RGBA mode).
     rgba_pipe: wgpu::RenderPipeline,
     prefilter_pipe: wgpu::RenderPipeline,
+    /// Blend modes other than normal (T1-07): reads a copy of the accumulation and the layer drawn alone.
+    blend_bgl: wgpu::BindGroupLayout,
+    blend_pipe: wgpu::RenderPipeline,
     present_bgl: wgpu::BindGroupLayout,
     present_pipe: wgpu::RenderPipeline,
     sampler: wgpu::Sampler,
@@ -423,6 +443,16 @@ impl Compositor {
                 tex_entry(4),
             ],
         });
+        let unfilterable_tex = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        };
         let present_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("present"),
             entries: &[wgpu::BindGroupLayoutEntry {
@@ -498,6 +528,31 @@ impl Compositor {
             &layer_bgl,
             "vs_layer",
             "fs_layer_prefilter",
+            accum.texture_format(),
+            None,
+        );
+        let blend_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("blend"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: true,
+                        min_binding_size: NonZeroU64::new(UNIFORM_SIZE),
+                    },
+                    count: None,
+                },
+                unfilterable_tex(1),
+                unfilterable_tex(2),
+            ],
+        });
+        let blend_pipe = mk(
+            "blend",
+            &blend_bgl,
+            "vs_full",
+            "fs_blend",
             accum.texture_format(),
             None,
         );
@@ -589,6 +644,8 @@ impl Compositor {
             layer_pipe,
             rgba_pipe,
             prefilter_pipe,
+            blend_bgl,
+            blend_pipe,
             present_bgl,
             present_pipe,
             sampler,
@@ -760,7 +817,9 @@ impl Compositor {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: self.accum.texture_format(),
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
         let out = self.device.create_texture(&wgpu::TextureDescriptor {
@@ -795,6 +854,85 @@ impl Compositor {
             out,
             out_view,
             present_group,
+            blend: None,
+        });
+    }
+
+    /// The blend-mode targets (a copy of the accumulation and the layer alone) and their bind group, made on first use at this output size.
+    fn ensure_blend(&mut self) {
+        let t = self.target.as_mut().expect("target");
+        if t.blend
+            .as_ref()
+            .is_some_and(|b| b.ubuf_gen == self.ubuf_gen)
+        {
+            return;
+        }
+        let size = wgpu::Extent3d {
+            width: t.w,
+            height: t.h,
+            depth_or_array_layers: 1,
+        };
+        let format = self.accum.texture_format();
+        let (copy, layer) = match t.blend.take() {
+            Some(b) => (b.copy, b.layer),
+            None => {
+                let mk = |label, usage| {
+                    self.device.create_texture(&wgpu::TextureDescriptor {
+                        label: Some(label),
+                        size,
+                        mip_level_count: 1,
+                        sample_count: 1,
+                        dimension: wgpu::TextureDimension::D2,
+                        format,
+                        usage,
+                        view_formats: &[],
+                    })
+                };
+                self.stats.textures += 2;
+                (
+                    mk(
+                        "blend backdrop copy",
+                        wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                    ),
+                    mk(
+                        "blend layer",
+                        wgpu::TextureUsages::TEXTURE_BINDING
+                            | wgpu::TextureUsages::RENDER_ATTACHMENT,
+                    ),
+                )
+            }
+        };
+        let layer_view = layer.create_view(&Default::default());
+        let copy_view = copy.create_view(&Default::default());
+        let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("blend"),
+            layout: &self.blend_bgl,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                        buffer: &self.ubuf,
+                        offset: 0,
+                        size: NonZeroU64::new(UNIFORM_SIZE),
+                    }),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&copy_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(&layer_view),
+                },
+            ],
+        });
+        self.stats.bind_groups += 1;
+        t.blend = Some(BlendTargets {
+            copy,
+            layer,
+            layer_view,
+            group,
+            ubuf_gen: self.ubuf_gen,
         });
     }
 
@@ -1115,6 +1253,9 @@ impl Compositor {
         if blur {
             self.ensure_backdrop(width, height);
         }
+        if layers.iter().any(|l| (1..=8).contains(&l.blend)) {
+            self.ensure_blend();
+        }
         let trans_at = |i: usize| -> Option<FxUse> {
             if i >= 1 && i > usize::from(image_blur) {
                 layers[i].transition
@@ -1170,6 +1311,7 @@ impl Compositor {
                     fh as f32 / 2.0,
                 ];
                 up.rot = [1.0, 0.0, 1.0, up.rot[3]];
+                up.flip[2] = 0.0; // exact quad: it fills the intermediate
                 let at = (n + i) * self.stride;
                 self.scratch[at..at + UNIFORM_SIZE as usize]
                     .copy_from_slice(bytemuck::bytes_of(&up));
@@ -1182,7 +1324,7 @@ impl Compositor {
                 u.rect[3] += m as f32 * ky * u.rect[3].signum();
                 u.uv = [1.0, 0.0, 0.0, 1.0];
                 u.crop = [0.0; 4];
-                u.flip = [0.0; 4];
+                u.flip = [0.0, 0.0, AA_MARGIN, 0.0];
                 u.rot[3] = 0.0;
                 self.ensure_fx_slot(i, tw, th);
                 for (k, e) in l.effects.iter().enumerate() {
@@ -1397,24 +1539,34 @@ impl Compositor {
                 }
                 _ => wgpu::Color::TRANSPARENT,
             };
-            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("layers"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &t.acc_view,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(clear),
-                        store: wgpu::StoreOp::Store,
-                    },
-                    depth_slice: None,
-                })],
-                ..Default::default()
-            });
+            // The layers pass; a layer with a blend mode ends it, is drawn alone and blended over a copy of what is accumulated, and the
+            // pass resumes (`Load`) after it. The pass is a 'static handle so `enc` can be used in between.
+            let begin = |enc: &mut wgpu::CommandEncoder,
+                         view: &wgpu::TextureView,
+                         load: wgpu::LoadOp<wgpu::Color>|
+             -> wgpu::RenderPass<'static> {
+                enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("layers"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load,
+                            store: wgpu::StoreOp::Store,
+                        },
+                        depth_slice: None,
+                    })],
+                    ..Default::default()
+                })
+                .forget_lifetime()
+            };
+            let mut pass = Some(begin(&mut enc, &t.acc_view, wgpu::LoadOp::Clear(clear)));
             if blur {
                 let bd = self.backdrop.as_ref().expect("backdrop");
-                pass.set_pipeline(&self.copy_pipe);
-                pass.set_bind_group(0, &bd.group_up, &[]);
-                pass.draw(0..3, 0..1);
+                let p = pass.as_mut().expect("pass");
+                p.set_pipeline(&self.copy_pipe);
+                p.set_bind_group(0, &bd.group_up, &[]);
+                p.draw(0..3, 0..1);
             }
             // A software rasterizer pays for every texture sample: RGBA layers (titles, and every imported video frame on the web) take the
             // one-sample pipeline, YUV planes the full one.
@@ -1427,15 +1579,47 @@ impl Compositor {
                     .sum::<usize>();
                 if let Some(tr) = trans_at(i) {
                     let tt = self.trans[k].as_ref().expect("transition targets");
-                    pass.set_pipeline(&self.fx_pipes[tr.fx.0 as usize].pipes[0]);
-                    pass.set_bind_group(0, &tt.read, &fx_offsets(j));
-                    pass.draw(0..3, 0..1);
+                    let p = pass.as_mut().expect("pass");
+                    p.set_pipeline(&self.fx_pipes[tr.fx.0 as usize].pipes[0]);
+                    p.set_bind_group(0, &tt.read, &fx_offsets(j));
+                    p.draw(0..3, 0..1);
                     j += 1;
                     k += 1;
                 } else if i + 1 < n && trans_at(i + 1).is_some() {
                     // the outgoing picture of the transition above: drawn by it
+                } else if let (true, Some(bt)) = ((1..=8).contains(&l.blend), t.blend.as_ref()) {
+                    drop(pass.take()); // ends the pass: the copy and the next passes need the encoder
+                    enc.copy_texture_to_texture(
+                        t._acc.as_image_copy(),
+                        bt.copy.as_image_copy(),
+                        wgpu::Extent3d {
+                            width: t.w,
+                            height: t.h,
+                            depth_or_array_layers: 1,
+                        },
+                    );
+                    {
+                        let mut p = begin(
+                            &mut enc,
+                            &bt.layer_view,
+                            wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        );
+                        draw_layer(&mut p, i);
+                    }
+                    {
+                        // every pixel is written, so nothing needs loading
+                        let mut p = begin(
+                            &mut enc,
+                            &t.acc_view,
+                            wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        );
+                        p.set_pipeline(&self.blend_pipe);
+                        p.set_bind_group(0, &bt.group, &[(i * self.stride) as u32]);
+                        p.draw(0..3, 0..1);
+                    }
+                    pass = Some(begin(&mut enc, &t.acc_view, wgpu::LoadOp::Load));
                 } else {
-                    draw_layer(&mut pass, i);
+                    draw_layer(pass.as_mut().expect("pass"), i);
                 }
             }
         }
