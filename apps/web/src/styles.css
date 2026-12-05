@@ -237,6 +237,9 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
   .refusal-note::before { margin-block-start: 0; align-self: center; }
 }
 @media (min-width: 720px) { .persist-notes { bottom: var(--toast-bottom, 72px); } }
+/* UX r17 UX-43: one saved-work note at a time, placed like the notice (usePlacedNotes): the others wait their turn. */
+.persist-note[data-held] { display: none; }
+.persist-notes[data-placed] { inset: var(--notes-y) auto auto var(--notes-x); margin: 0; }
 
 /* Small phones: the status chip shrinks to a dot (text stays for screen readers). */
 @media (max-width: 719px) {
