@@ -1,7 +1,7 @@
 import { LEGACY_PROJECT_ID, createEngine, newProject, summarize, summarizeExtra, type ProjectEntry, type SnapshotKind, type Engine, type EngineBackend, type EngineInfo, type Op, type Project } from "@app/engine-client";
 import { installKeepFocus } from "./a11y/keepFocus";
 import { errorText, openFailureKind } from "./openError";
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { announce } from "./a11y/announcer";
 import { useRovingTabindex } from "./a11y/roving";
 import { reportAppInfo } from "./errorScreen/crash";
@@ -20,6 +20,8 @@ import { createProject, deleteProject, duplicateProject, getRegistry, loadProjec
 import { isArchived, startScreen, autoProjectName } from "./projectsView";
 import { CanvasDialog, ConfirmDialog, PrivacyDialog } from "./ProjectDialogs";
 import { CollectDialog } from "./media/CollectDialog";
+import { ModelsHost } from "./models/ModelsHost";
+import { openModels } from "./models/manager";
 import { ACTION_TOAST_MS, confirmBodyKey, toastDuration } from "./projectConfirm";
 import { canvasSummary, hasPicture } from "./canvas";
 import { nameOfFile, pickProjectFile, projectFileName, saveProjectBytes } from "./projectFile";
@@ -40,10 +42,12 @@ import { THEME_PREFS, applyTheme, loadPref, savePref, watchSystem, type ThemePre
 import { ThemeMenu, themeIcon } from "./ThemeMenu";
 import { ExportControl } from "./export/ExportDialog";
 const ShortcutsDialog = lazy(() => import("./commands/ShortcutsDialog").then((m) => ({ default: m.ShortcutsDialog })));
+const HelpPanel = lazy(() => import("./help/HelpPanel").then((m) => ({ default: m.HelpPanel }))); // M3 T3-07
 import { Palette } from "./commands/Palette";
-import { PALETTE_EVENT } from "./commands/palette";
+import { COMMAND_EVENT, PALETTE_EVENT } from "./commands/palette";
 import { currentKeymap } from "./commands/keymap";
-import { chordLabel } from "./commands/registry";
+import { isTyping } from "./commands/typing";
+import { chordLabel, PANELS, resolveKey, type Command, type PanelId } from "./commands/registry";
 /** The palette's first key as the user sees it (Ctrl+K, or whatever it was remapped to). */
 const paletteKey = (): string => chordLabel(currentKeymap().get("app.palette")?.[0] ?? "Mod+K");
 import { VersionsDialog, useAutoSnapshots } from "./Versions";
@@ -63,13 +67,23 @@ import { PhoneSplitter } from "./layout/PhoneSplitter";
 import { MANY_TRACKS } from "./layout/split";
 import { SheetHandle } from "./layout/SheetHandle";
 import { ToolStrip } from "./layout/ToolStrip";
-import { DETAILS_EVENT, takeDetailsRequest, type DetailsRequest } from "./layout/toolStrip";
+import { DETAILS_EVENT, requestDetails, takeDetailsRequest, type DetailsRequest } from "./layout/toolStrip";
 import { useCollapsed } from "./layout/useCollapsed";
 import type { Detent } from "./layout/sheet";
 import { TrimHint } from "./layout/TrimHint";
+import { Guide } from "./onboarding/Guide";
 import { GapSection, usePickedGap } from "./inspector/GapSection";
 import { useLanesCut } from "./layout/useLanesCut";
 import { useMediaBin, type BinItem } from "./media/useMediaBin";
+import { TextTool } from "./text/TextTool";
+import { AutoCaptions } from "./captions/AutoCaptions";
+import { Mixer, MIXER_EVENT } from "./mixer/Mixer";
+import { VoiceOverHost, VoiceOverPanel } from "./record/VoiceOver";
+import { RECORD_EVENT } from "./record/events";
+import { pressRecord, setRecordHost } from "./record/controller";
+import { TextSection } from "./text/TextSection";
+import { splitSubtitles } from "./subtitles/subtitleModel";
+import { importSubtitleFiles } from "./subtitles/importSubtitles";
 
 type EngineState = { status: "loading" } | { status: "ready"; info: EngineInfo; backend: EngineBackend; engine: Engine } | { status: "error"; message: string };
 
@@ -81,9 +95,10 @@ export const shown = (x: Tool): boolean => (x.soon ? false : x.id === "edit" ? D
 /** CapCut-style tool strip: the left rail on desktop and tablet, the bottom bar on a phone. */
 const TOOLS: Tool[] = [
   { id: "media", icon: "media" },
-  { id: "audio", icon: "audio", soon: "M3" },
-  { id: "text", icon: "text", soon: "M3" },
-  { id: "captions", icon: "captions", soon: "M3" },
+  { id: "audio", icon: "audio" },
+  { id: "text", icon: "text" },
+  { id: "captions", icon: "captions" },
+  { id: "record", icon: "mic" }, // M3 T2-05 voice-over
   { id: "effects", icon: "effects", soon: "M4" },
   { id: "transitions", icon: "transitions", soon: "M4" },
   { id: "filters", icon: "filters", soon: "M4" },
@@ -132,19 +147,28 @@ function Library({ tool, bin, onCollapse }: { tool: Tool; bin: BinProps; onColla
       <header className="panel-head">
         <h2>{label}</h2>
         {tool.soon && <span className="pill">{t("panel.coming", { milestone: tool.soon })}</span>}
-        <CollapseButton panel={label} onClick={onCollapse} />
       </header>
-      <label className="search">
+      {tool.id !== "text" && tool.id !== "audio" && tool.id !== "captions" && tool.id !== "record" && <label className="search">
         <Icon name="search" size={18} />
-        <input type="search" placeholder={search} aria-label={search} disabled={!!tool.soon} value={tool.id === "media" ? query : ""} onChange={(e) => setQuery(e.target.value)} />
-      </label>
+        <input type="search" placeholder={search} aria-label={search} disabled={!!tool.soon || (tool.id === "media" && bin.items.length === 0)} value={tool.id === "media" ? query : ""} onChange={(e) => setQuery(e.target.value)} />
+      </label>}
       <div className="panel-body">
         {tool.id === "media" ? (
           <MediaBin {...bin} query={query} />
+        ) : tool.id === "text" ? (
+          <TextTool />
+        ) : tool.id === "captions" ? (
+          <AutoCaptions fileOf={bin.onPreview} />
+        ) : tool.id === "audio" ? (
+          <Mixer />
+        ) : tool.id === "record" ? (
+          <VoiceOverPanel />
         ) : (
           <EmptyState icon={tool.icon} title={label} text={t(`tool.${tool.id}.blurb`)} />
         )}
       </div>
+      {/* FD-7: drawn in the header's corner (CSS) but after the panel's controls in the Tab order, so Import is the panel's first stop. */}
+      <CollapseButton panel={label} onClick={onCollapse} />
     </>
   );
 }
@@ -195,7 +219,7 @@ function Details({ onCollapse }: { onCollapse?: () => void }) {
         </div>
       )}
       <div className="panel-body insp-body" ref={body}>
-        {picked.length === 0 && gap ? <GapSection gap={gap} /> : tab === "speed" ? <SpeedSection /> : tab === "duration" ? <DurationSection /> : tab === "audio" && withSound ? <AudioSection /> : <Inspector />}
+        {picked.length === 0 && gap ? <GapSection gap={gap} /> : tab === "text" ? <TextSection /> : tab === "speed" ? <SpeedSection /> : tab === "duration" ? <DurationSection /> : tab === "audio" && withSound ? <AudioSection /> : <Inspector />}
       </div>
       <div className="insp-fade" aria-hidden="true" />
     </>
@@ -204,7 +228,7 @@ function Details({ onCollapse }: { onCollapse?: () => void }) {
 
 /** The "..." menu: small, out of the way. Holds About / Diagnostics, and on small phones (`compact`) the theme toggle and engine status that
  *  no longer fit the top bar next to the project name and Export. */
-function AppMenu({ compact, theme, save, project }: { compact: boolean; theme: { name: string; pref: ThemePref; onPick(p: ThemePref): void }; save: { state: string; text: string }; project: { onSaveNow(): void; onProjects(): void; onNew(): void; onOpen(): void; onSave(): void; onPrivacy(): void; onCollect(): void; onVersions(): void; onShortcuts(): void; onPalette(): void } }) {
+function AppMenu({ compact, theme, save, project }: { compact: boolean; theme: { name: string; pref: ThemePref; onPick(p: ThemePref): void }; save: { state: string; text: string }; project: { onSaveNow(): void; onProjects(): void; onNew(): void; onOpen(): void; onSave(): void; onPrivacy(): void; onCollect(): void; onVersions(): void; onShortcuts(): void; onPalette(): void; onHelp(): void } }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false); // phone: the theme choices (and the accent swatches) show only while the one "Theme: Dark" row is open
@@ -278,8 +302,11 @@ function AppMenu({ compact, theme, save, project }: { compact: boolean; theme: {
               phone theme rows above), so View keeps one switch with a one-line hint. */}
           {!compact && <><div className="menu-group" role="presentation">{t("menu.group.view")}</div><ScrubPrepItem /></>}
           {!compact && <div className="menu-group" role="presentation">{t("menu.group.help")}</div>}
-          <button className="menu-row" role="menuitem" data-testid="menu-shortcuts" onClick={opening(project.onShortcuts)}><Icon name="keyboard" size={16} className="menu-ic" /><span>{t("menu.shortcuts")}</span></button>
+          <button className="menu-row" role="menuitem" data-testid="menu-help" onClick={opening(project.onHelp)}><Icon name="info" size={16} className="menu-ic" /><span>{t("menu.help")}</span>{!compact && <kbd className="menu-hint">?</kbd>}</button>
+          {!(compact && matchMedia("(pointer: coarse)").matches) && <button className="menu-row" role="menuitem" data-testid="menu-shortcuts" onClick={opening(project.onShortcuts)}><Icon name="keyboard" size={16} className="menu-ic" /><span>{t("menu.shortcuts")}</span></button>} {/* a touch phone: Help > Keyboard > Change keys… (T3-07; the menu fits 60% of a 640 px screen) */}
           <button className="menu-row" role="menuitem" data-testid="menu-privacy" onClick={opening(project.onPrivacy)}><Icon name="shield" size={16} className="menu-ic" /><span>{t("menu.privacy")}</span></button>
+          {/* The phone menu must fit 60% of a 640 px screen (ux-r15-d): there, AI models is reached from Privacy (and from the feature that needs one). */}
+          {!compact && <button className="menu-row" role="menuitem" data-testid="menu-models" onClick={opening(() => openModels())}><Icon name="sparkle" size={16} className="menu-ic" /><span>{t("menu.models")}</span></button>}
           <InstallItem desktopApp={!!getDesktop()} onDone={() => setOpen(false)} />
           <a role="menuitem" href="/diagnostics"><Icon name="activity" size={16} className="menu-ic" /><span>{t("menu.diagnostics")}</span></a>
         </div>
@@ -317,7 +344,7 @@ function Editor({ store }: { store: ProjectStore }) {
   const [inspCollapsed, setInspCollapsed] = useCollapsed("inspector");
   const workspaceRef = useRef<HTMLElement>(null);
   const [name, setName] = useState<string | null>(null); // null = the localized default name
-  const [dialog, setDialog] = useState<null | "canvas" | "privacy" | "collect" | "versions" | "shortcuts" | { title: string; body: string; confirm: string; danger: boolean; run(): Promise<void> }>(null);
+  const [dialog, setDialog] = useState<null | "canvas" | "privacy" | "collect" | "versions" | "shortcuts" | "help" | { title: string; body: string; confirm: string; danger: boolean; run(): Promise<void> }>(null);
   useEffect(() => { const open = (): void => setDialog("canvas"); window.addEventListener(CANVAS_EVENT, open); return () => window.removeEventListener(CANVAS_EVENT, open); }, []); // the Details panel's Canvas / Background rows (r15)
   const [offlineHidden, setOfflineHidden] = useState(false); // the "files are missing" note was dismissed for this project (it is shown whenever media is not on this device)
   const [playing, setPlaying] = useState(false);
@@ -343,6 +370,8 @@ function Editor({ store }: { store: ProjectStore }) {
   const roomy = profile === "tablet" || wide; // tablet and up: the tool panel is always docked open (phones: a sheet)
   const roomyRef = useRef(roomy);
   roomyRef.current = roomy;
+  const toolRef = useRef(tool);
+  toolRef.current = tool;
 
   useEffect(() => {
     let alive = true;
@@ -407,17 +436,19 @@ function Editor({ store }: { store: ProjectStore }) {
   // A recovered session already has undo history (the replayed edits); "undo recovery" (epoch > 0) starts a fresh one.
   const replayed = useRef(0);
   replayed.current = persistence.recovered?.replayed ?? 0;
-  // "?" opens the keyboard shortcuts anywhere in the editor except while typing in a field.
+  // Help (M3 T3-07): its key (`app.help`, "?" by default, remappable) anywhere in the editor except while typing in a field, and the palette's row.
+  // The timeline's global key handler also resolves the key (and marks it handled), so `defaultPrevented` is not checked here.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "?" || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
-      const el = e.target as HTMLElement | null;
-      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      if (resolveKey(e, "global", currentKeymap())?.command.c !== "help" || e.repeat) return;
+      if (isTyping(e.target)) return;
       e.preventDefault();
-      setDialog((d) => d ?? "shortcuts");
+      setDialog((d) => d ?? "help");
     };
+    const onCommand = (e: Event) => { if ((e as CustomEvent<Command>).detail?.c === "help") setDialog((d) => d ?? "help"); };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener(COMMAND_EVENT, onCommand);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener(COMMAND_EVENT, onCommand); };
   }, []);
   useEffect(() => { void store.attach(editing, { canUndo: persistence.epoch === 0 && replayed.current > 0 }); }, [store, editing, persistence.epoch]); // epoch: undo recovery replaced the project
   const project = useProjectStore((s) => s.project);
@@ -427,6 +458,7 @@ function Editor({ store }: { store: ProjectStore }) {
     notMedia: (n) => t("media.err.notMedia", { name: n }),
     unsupported: (n, ext, detail) => t("media.err.unsupported", { name: n, ext: ext || "?", detail }),
     failed: (n, ext) => t("media.err.failed", { name: n, ext: ext || "?" }),
+    damaged: (n) => t("media.err.damaged", { name: n }),
     refusal: (e) => refusalText(e.refusal, t), // M2.1 R-06: the codec in plain words and the next step (media/formats.ts)
     note: (n) => { const m = t(n.key, n.values); announce(m); setToast(m); },
     imported: (count) => t("media.imported", { count }),
@@ -435,14 +467,50 @@ function Editor({ store }: { store: ProjectStore }) {
     refused: (m) => setRefusals((all) => (all.includes(m) ? all : [...all, m])),
     // One import rule: the file is in the bin; on an empty timeline (or a drop onto it) it is on the timeline too, else the person is told and can add it in one tap.
     result: ({ placed, binOnly }) => {
-      if (binOnly.length === 0) { if (placed && !roomyRef.current) setSheet(false); return; }
+      // On a phone the Media sheet makes way for the timeline once the clip is on it; a sheet opened meanwhile (Captions tapped during the import) stays (C3-3).
+      if (binOnly.length === 0) { if (placed && !roomyRef.current && toolRef.current === "media") setSheet(false); return; }
       // Sound-only files went on the timeline (UX r16); the videos that did not are only in the bin: say so, one tap adds them (in order, each after the last picture).
       showToast(t("media.addedToBin", { count: binOnly.length }), { label: t("media.addShort"), run: () => { void (async () => { for (const id of binOnly) await mediaRef.current?.addToTimeline(id); })(); setToast(null); } });
     },
   });
   const mediaRef = useRef(media);
   mediaRef.current = media;
-  const importFiles = media.importSources;
+  // `.srt` / `.vtt` files become a subtitle track (M3 T1-05); everything else goes to the media bin.
+  const importSources = media.importSources;
+  const importFiles = useCallback(async (sources: Source[], opts?: Parameters<typeof importSources>[1]): Promise<void> => {
+    const { subs, rest } = splitSubtitles(sources);
+    if (subs.length > 0 && core) {
+      await importSubtitleFiles(core, store, subs.map((x) => x.file), {
+        trackName: (n) => t("subtitles.track", { n: String(n) }),
+        label: (name) => t("subtitles.importLabel", { name }),
+        imported: (count, name) => t("subtitles.imported", { count, name }),
+        adjusted: (count) => t("subtitles.adjusted", { count }),
+        failed: (name, why) => t("subtitles.err.read", { name, why }),
+        // Phone: the refusals list (kept until read); wider screens have no such list, so a toast says it.
+        // W2A-2: the wide-screen toast stays 15 s (long enough to compare "expected" with "found") and has a Dismiss button.
+        refused: (m) => { if (roomyRef.current) postNotice({ key: "subtitles-refused", text: m, ms: 15_000, testid: "subtitles-refused", action: { label: t("subtitles.err.dismiss"), run: () => undefined, testid: "subtitles-refused-dismiss" } }); else setRefusals((all) => (all.includes(m) ? all : [...all, m])); },
+        done: (m, first) => { announce(m); setToast(m); if (first) { store.setSelection(new Set([first])); requestDetails({ tab: "text" }); } },
+      });
+    }
+    if (rest.length > 0) await importSources(rest, opts);
+  }, [core, store, t, importSources, setToast]);
+  // Voice-over (M3 T2-05): the recorder lands a take through the same import (kept like any imported file), at the playhead where recording began.
+  const playingRef = useRef(false);
+  playingRef.current = playing;
+  useEffect(() => {
+    setRecordHost({
+      playheadTicks: () => {
+        const st = store.getState();
+        const r = st.project?.sequences[0]?.frame_rate ?? { num: 30, den: 1 };
+        return Math.round((st.playhead * TICKS * r.den) / r.num);
+      },
+      isPlaying: () => playingRef.current,
+      togglePlay: () => window.dispatchEvent(new CustomEvent<Command>(COMMAND_EVENT, { detail: { c: "play" } })),
+      mediaNames: () => store.getState().project?.media.map((m) => m.name) ?? [],
+      land: (file, at) => importSources([{ file }], { at }),
+    });
+    return () => setRecordHost(null);
+  }, [store, importSources]);
   // Phone: the Media sheet covers the timeline, so it closes when an import landed on the timeline (the person sees the result); an import that only reached the bin keeps the sheet and says so (toast).
   const readyCount = media.items.filter((i) => i.status === "ready").length;
   /** "Add media at playhead" / "Add as overlay on a new track": the selected clip's media, else the newest card in the bin (T-01). */
@@ -856,6 +924,7 @@ function Editor({ store }: { store: ProjectStore }) {
     if (opening) setDetent("peek"); // Edit starts small so the picture and one lane stay in view; Media at a peek that ends under the ruler (transport and playhead visible, M2.1-UX-20)
   };
   const closeSheet = useCallback(() => setSheet(false), []);
+  const [railFocus, setRailFocus] = useState<string | null>(null); // FD-7: the rail tool that holds its one Tab stop (null: the open tool)
   const [editTab, setEditTab] = useState<"video" | "speed" | "crop">("video"); // which Details tab the phone strip's button opened (it highlights that button)
   /** Edit, Speed and Crop change the picture: when the playhead is not on the selected clip the preview shows something else, so the playhead moves onto the clip (UX r15 PHONE-5). */
   const seekIntoSelection = useCallback(() => {
@@ -880,6 +949,55 @@ function Editor({ store }: { store: ProjectStore }) {
     window.addEventListener(DETAILS_EVENT, open);
     return () => window.removeEventListener(DETAILS_EVENT, open);
   }, [wide, roomy, setInspCollapsed, setLibCollapsed, seekIntoSelection]);
+  // The mixer (M3 AU-02): the palette's "Open the mixer" and the timeline's More menu open the Audio tool's panel (docked) or sheet (phone).
+  useEffect(() => {
+    const open = (e: Event) => {
+      if (e.type === COMMAND_EVENT && (e as CustomEvent<Command>).detail?.c !== "mixer") return;
+      setTool("audio");
+      if (roomy) setLibCollapsed(false); else { setSheet(true); setDetent("peek"); }
+      setTimeout(() => document.querySelector<HTMLElement>('[data-testid="mixer"] input, [data-testid="mixer"] button')?.focus({ preventScroll: true }), 60);
+    };
+    window.addEventListener(MIXER_EVENT, open);
+    window.addEventListener(COMMAND_EVENT, open);
+    return () => { window.removeEventListener(MIXER_EVENT, open); window.removeEventListener(COMMAND_EVENT, open); };
+  }, [roomy, setLibCollapsed]);
+  // Panel keys (M3 FD-7): Alt+1..Alt+6 (`view.panel.*`, remappable) and the palette open Media, Audio, Text, Captions, Voice-over or Details and put
+  // focus on the panel's first control (its header's collapse button aside), so a keyboard user does not Tab through the top bar and the rail.
+  useEffect(() => {
+    const focusIn = (sel: string) => setTimeout(() => {
+      const root = document.querySelector<HTMLElement>(sel);
+      const all = root ? [...root.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], [tabindex="0"]')] : [];
+      all.find((el) => !(el as HTMLButtonElement).disabled && el.getClientRects().length > 0 && !el.matches(".panel-collapse, .sheet-close, .panel-expand"))?.focus({ preventScroll: false });
+    }, 60);
+    const open = (panel: PanelId) => {
+      if (panel === "details" && wide) { setInspCollapsed(false); focusIn('[data-testid="panel-inspector"]'); return; }
+      setTool(panel === "details" ? "edit" : panel);
+      if (panel === "details") setEditTab("video");
+      if (roomy) setLibCollapsed(false); else { setSheet(true); setDetent("peek"); }
+      focusIn('[data-testid="panel-tool"]');
+    };
+    const onKey = (e: KeyboardEvent) => {
+      const cmd = resolveKey(e, "global", currentKeymap())?.command;
+      if (cmd?.c !== "panel" || e.repeat) return;
+      if (isTyping(e.target)) return;
+      e.preventDefault();
+      open(cmd.panel);
+    };
+    const onCommand = (e: Event) => { const d = (e as CustomEvent<Command>).detail; if (d?.c === "panel" && (PANELS as readonly string[]).includes(d.panel)) open(d.panel); };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener(COMMAND_EVENT, onCommand);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener(COMMAND_EVENT, onCommand); };
+  }, [wide, roomy, setInspCollapsed, setLibCollapsed]);
+  // Voice-over (M3 T2-05): the shortcut and the palette open the Voice-over panel (docked) or sheet (phone) and press Record (or stop the take).
+  useEffect(() => {
+    const go = () => {
+      setTool("record");
+      if (roomy) setLibCollapsed(false); else { setSheet(true); setDetent("peek"); }
+      void pressRecord();
+    };
+    window.addEventListener(RECORD_EVENT, go);
+    return () => window.removeEventListener(RECORD_EVENT, go);
+  }, [roomy, setLibCollapsed]);
   // WCAG 2.4.11 Focus Not Obscured: on a phone the open tool sheet is drawn over the timeline. When keyboard focus moves from the sheet to a control it
   // would cover, the sheet steps aside (closes) instead of leaving focus on something nobody can see.
   useEffect(() => {
@@ -917,6 +1035,16 @@ function Editor({ store }: { store: ProjectStore }) {
   const active = TOOLS.find((x) => x.id === activeId && shown(x)) ?? TOOLS[0]!;
   const activeLabel = t(`tool.${active.id}.label`);
   const rail = TOOLS.filter((x) => shown(x) && !(wide && x.id === "edit"));
+  const railStop = rail.some((x) => x.id === railFocus) ? railFocus! : activeId;
+  const railKeys = (e: ReactKeyboardEvent<HTMLElement>) => {
+    const btns = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("button.tool")];
+    const i = btns.indexOf(document.activeElement as HTMLButtonElement);
+    if (i < 0) return;
+    const next = e.key === "ArrowDown" || e.key === "ArrowRight" ? (i + 1) % btns.length : e.key === "ArrowUp" || e.key === "ArrowLeft" ? (i - 1 + btns.length) % btns.length : e.key === "Home" ? 0 : e.key === "End" ? btns.length - 1 : -1;
+    if (next < 0) return;
+    e.preventDefault(); // the arrows are the timeline's keys elsewhere on the page
+    btns[next]!.focus();
+  };
   /** Tablet and up dock the tool panel open, so a rail with a single tool (Media, in M1) switches nothing: it is left out and its column goes to the panels. */
   const railHidden = roomy && rail.length === 1;
   const themeName = t(`theme.${themePref}`);
@@ -927,6 +1055,8 @@ function Editor({ store }: { store: ProjectStore }) {
 
   return (
     <div className={showHome ? "editor home-mode" : "editor"} ref={editorRef} data-profile={profile} data-testid="editor">
+      {/* M3 B-04 (BD-2): the first Tab stop skips the top bar and the panels straight to the timeline canvas; visible only while focused. */}
+      {!showHome && <a className="skip-link" href="#timeline" data-testid="skip-timeline" onClick={(e) => { e.preventDefault(); document.querySelector<HTMLElement>("[data-testid=timeline-canvas]")?.focus(); }}>{t("a11y.skipTimeline")}</a>}
       <NoticeHost place={hasProject} />{/* first in the DOM (fixed on screen): its action is reached early in tab and reading order */}
       {showHome ? <Home entries={list} current={lastId} busy={homeBusy} onOpen={(e) => openEntry(e)} onNew={homeNew} onOpenFile={homeOpenFile} onRename={homeRename} onDuplicate={homeDuplicate} onArchive={homeArchive} onExport={homeExport} onDelete={homeDelete} /> : <>
       <header className="topbar">
@@ -951,26 +1081,29 @@ function Editor({ store }: { store: ProjectStore }) {
           <button className="icon-btn palette-btn" aria-label={t("palette.open")} title={`${t("palette.open")} (${paletteKey()})`} data-testid="palette-open" onClick={() => setPalette(true)}><Icon name="search" size={20} /></button>
           <ExportControl engine={core} fileOf={media.fileOf} projectName={name} offline={{ ids: missingMedia, reconnect: waiting > 0 ? allow : () => void locate() }} />
           {!compact && <ThemeMenu pref={themePref} onPick={pickTheme} />}
-          <AppMenu compact={compact} save={{ state: saveState, text: t(`save.state.${saveState}`) }} project={{ onSaveNow: () => void saveNow(), onProjects: () => void goHome(), onNew, onOpen: () => void onOpen(), onSave: () => void onSave(), onPrivacy: () => setDialog("privacy"), onCollect: () => setDialog("collect"), onVersions: () => setDialog("versions"), onShortcuts: () => setDialog("shortcuts"), onPalette: () => setPalette(true) }} theme={{ name: themeName, pref: themePref, onPick: pickTheme }} />
+          <AppMenu compact={compact} save={{ state: saveState, text: t(`save.state.${saveState}`) }} project={{ onSaveNow: () => void saveNow(), onProjects: () => void goHome(), onNew, onOpen: () => void onOpen(), onSave: () => void onSave(), onPrivacy: () => setDialog("privacy"), onCollect: () => setDialog("collect"), onVersions: () => setDialog("versions"), onShortcuts: () => setDialog("shortcuts"), onPalette: () => setPalette(true), onHelp: () => setDialog("help") }} theme={{ name: themeName, pref: themePref, onPick: pickTheme }} />
         </div>
       </header>
 
-      <main className="workspace" ref={workspaceRef} data-sheet={!roomy && sheet && active.id === "edit" ? detent : undefined} data-tracks={(project?.sequences[0]?.tracks.length ?? 0) >= MANY_TRACKS ? "many" : undefined} data-lanes-cut={lanesCut ? "" : undefined} data-notice-row={profile === "tablet" && coarse ? "" : undefined} data-inspector={wide && DETAILS_READY} data-rail={railHidden ? "none" : undefined} data-lib={roomy && libCollapsed ? "collapsed" : undefined} data-insp={inspCollapsed ? "collapsed" : undefined}>
+      <main className="workspace" ref={workspaceRef} data-sheet={!roomy && sheet && active.id !== "media" ? detent : undefined} data-tracks={(project?.sequences[0]?.tracks.length ?? 0) >= MANY_TRACKS ? "many" : undefined} data-lanes-cut={lanesCut ? "" : undefined} data-notice-row={profile === "tablet" && coarse ? "" : undefined} data-inspector={wide && DETAILS_READY} data-rail={railHidden ? "none" : undefined} data-lib={roomy && libCollapsed ? "collapsed" : undefined} data-insp={inspCollapsed ? "collapsed" : undefined}>
         {/* Inside the main landmark (M2.1-UX-32, axe "region"): the hidden heading and the first-clip hint (both are out of the grid's flow). */}
         <h1 className="sr-only" data-testid="editor-h1">{t("editor.heading", { name: name ?? t("app.untitled") })}</h1>
         {hasProject && <TrimHint toastUp={!!toast} />}
-        {!roomy && !showHome && <ToolStrip mediaOpen={sheet && active.id === "media"} editOpen={sheet && active.id === "edit"} editTab={editTab} canOverlay={openId !== null} onMedia={() => pick("media")} onEdit={() => pick("edit")} onCanvas={() => setDialog("canvas")} />}
-        {roomy && !railHidden && <nav className="tools" aria-label={t("tools.nav")}>
+        {hasProject && <Guide ready={!!core && persistence.ready} onImport={importFiles} />}
+        {!roomy && !showHome && <ToolStrip mediaOpen={sheet && active.id === "media"} textOpen={sheet && active.id === "text"} onText={() => pick("text")} captionsOpen={sheet && active.id === "captions"} onCaptions={() => pick("captions")} audioOpen={sheet && active.id === "audio"} onAudio={() => pick("audio")} recordOpen={sheet && active.id === "record"} onRecord={() => pick("record")} editOpen={sheet && active.id === "edit"} editTab={editTab} canOverlay={openId !== null} onMedia={() => pick("media")} onEdit={() => pick("edit")} onCanvas={() => setDialog("canvas")} />}
+        {hasProject && <VoiceOverHost pill={!(active.id === "record" && (roomy ? !libCollapsed : sheet))} />}
+        {/* FD-7: one Tab stop (the open tool, or the last one focused); arrows, Home and End move between the tools; Alt+1..6 open them from anywhere. */}
+        {roomy && !railHidden && <nav className="tools" aria-label={t("tools.nav")} onKeyDown={railKeys}>
           {rail.map((x) => (
-            <button key={x.id} className="tool" aria-pressed={activeId === x.id && (roomy || sheet)} onClick={() => pick(x.id)}>
+            <button key={x.id} className="tool" aria-pressed={activeId === x.id && (roomy || sheet)} tabIndex={x.id === railStop ? 0 : -1} onFocus={() => setRailFocus(x.id)} aria-keyshortcuts={currentKeymap().get(`view.panel.${x.id === "edit" ? "details" : x.id}`)?.[0]} onClick={() => pick(x.id)}>
               <Icon name={x.icon} size={24} />
               <span>{t(`tool.${x.id}.label`)}</span>
             </button>
           ))}
         </nav>}
 
-        {!roomy && sheet && active.id !== "edit" && <div className="sheet-scrim" data-testid="sheet-scrim" aria-hidden="true" onClick={closeSheet} />}
-        <section className="library" data-open={sheet} data-detent={!roomy && sheet ? detent : undefined} data-collapsed={roomy && libCollapsed ? "true" : undefined} aria-label={activeLabel} data-testid="panel-tool">
+        {!roomy && sheet && active.id === "media" && <div className="sheet-scrim" data-testid="sheet-scrim" aria-hidden="true" onClick={closeSheet} />}
+        <section className="library" data-open={sheet} data-tool={active.id} data-detent={!roomy && sheet ? detent : undefined} data-collapsed={roomy && libCollapsed ? "true" : undefined} aria-label={activeLabel} data-testid="panel-tool">
           {!roomy && sheet && <SheetHandle detent={detent} onDetent={setDetent} onClose={closeSheet} media={active.id === "media"} />}
           <button className="sheet-close icon-btn" aria-label={t("panel.close")} onClick={() => setSheet(false)}><Icon name="close" size={18} /></button>
           {roomy && libCollapsed && <button className="icon-btn panel-expand" aria-label={t("panel.expand", { panel: activeLabel })} title={t("panel.expand", { panel: activeLabel })} onClick={() => setLibCollapsed(false)} data-testid="panel-expand"><Icon name="chevronRight" size={18} /></button>}
@@ -985,10 +1118,10 @@ function Editor({ store }: { store: ProjectStore }) {
             <Details onCollapse={() => setInspCollapsed(true)} />
           </section>
         )}
-        {roomy && <Splitter workspace={workspaceRef} fitLanes={profile === "tablet"} />}
+        {roomy && <Splitter workspace={workspaceRef} fitLanes={profile === "tablet"} desk={wide} />}
         {profile === "phone-portrait" && !showHome && openId !== null && <PhoneSplitter workspace={workspaceRef} />}
 
-        <div className="tl-drop" data-over={tlOver} onDropCapture={() => setTlOver(false)} onDragOver={(e) => { if (e.dataTransfer.types.includes(BIN_DRAG_TYPE)) { e.preventDefault(); setTlOver(true); } }} onDragLeave={() => setTlOver(false)} onDrop={(e) => {
+        <div className="tl-drop" id="timeline" data-over={tlOver} onDropCapture={() => setTlOver(false)} onDragOver={(e) => { if (e.dataTransfer.types.includes(BIN_DRAG_TYPE)) { e.preventDefault(); setTlOver(true); } }} onDragLeave={() => setTlOver(false)} onDrop={(e) => {
           const id = e.dataTransfer.getData(BIN_DRAG_TYPE);
           setTlOver(false);
           if (!id) return;
@@ -1028,9 +1161,11 @@ function Editor({ store }: { store: ProjectStore }) {
       )}</>) : null} />
       {dialog === "versions" && persistence.session && <VersionsDialog session={persistence.session} onRestore={restoreVersion} onClose={() => setDialog(null)} />}
       {dialog === "privacy" && <PrivacyDialog onClose={() => setDialog(null)} />}
+      <ModelsHost />
       {dialog === "collect" && project && <CollectDialog project={project} fileOf={media.fileOf} onApply={async (ops, label) => { if (ops.length) await store.apply(ops, undefined, label); }} onClose={() => setDialog(null)} />}
       {dialog === "canvas" && project?.sequences[0] && <CanvasDialog sequence={project.sequences[0]} media={project.media} hasPicture={hasPicture(project)} onApply={applyCanvas} onClose={() => setDialog(null)} />}
       {dialog === "shortcuts" && <Suspense fallback={null}><ShortcutsDialog onClose={() => setDialog(null)} /></Suspense>}
+      {dialog === "help" && <Suspense fallback={null}><HelpPanel onClose={() => setDialog(null)} onShortcuts={() => setDialog("shortcuts")} /></Suspense>}
       {palette && <Palette onClose={() => setPalette(false)} />}
       {overlayAt !== null && <OverlayPicker items={media.items} onClose={() => setOverlayAt(null)} onPick={(id) => { const at = overlayAt; setOverlayAt(null); addMediaItem(id, true, at); }} />}
       {dialog && typeof dialog === "object" && <ConfirmDialog title={dialog.title} body={dialog.body} confirm={dialog.confirm} danger={dialog.danger} onClose={() => setDialog(null)} onConfirm={() => { const run = dialog.run; setDialog(null); void run(); }} />}

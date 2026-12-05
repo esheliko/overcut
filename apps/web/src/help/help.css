@@ -1,0 +1,45 @@
+/* Help (M3 T3-07): a side panel on the right on desktop, a full-height sheet on a phone. Lazy-loaded with the panel. */
+.help-panel {
+  position: fixed; inset: 0 0 0 auto; margin: 0; padding: 0;
+  inline-size: min(440px, 100vw); block-size: 100dvh; max-block-size: 100dvh; max-inline-size: 100vw;
+  display: flex; flex-direction: column;
+  border: 0; border-inline-start: 1px solid var(--line); background: var(--surface); color: var(--fg); box-shadow: var(--elev-3);
+  padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom); padding-inline-end: env(safe-area-inset-right);
+}
+.help-panel:not([open]) { display: none; }
+.help-panel::backdrop { background: var(--scrim); }
+.help-panel[open] { animation: help-in var(--dur-dialog, 180ms) var(--ease-out, ease-out); }
+@keyframes help-in { from { transform: translateX(24px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .help-panel[open] { animation: none; } }
+/* A phone: the whole screen, from the bottom. */
+@media (max-width: 600px) {
+  .help-panel { inset: 0; inline-size: 100vw; border-inline-start: 0; padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+  @keyframes help-in { from { transform: translateY(24px); opacity: 0; } }
+}
+.help-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 4px 16px; }
+.help-head h2 { font-size: var(--text-lg); font-weight: 600; }
+.help-search { display: flex; align-items: center; gap: 8px; margin: 4px 16px 8px; padding: 0 12px; min-height: 46px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--muted); }
+.help-search:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.help-search input { flex: 1; min-width: 0; min-height: 44px; /* a 44 px target inside the 1 px border (M3 FP-12) */ border: 0; background: none; color: var(--fg); font: inherit; outline: none; }
+.help-tabs { display: flex; gap: 4px; padding: 0 16px; border-bottom: 1px solid var(--line); }
+.help-tabs [role="tab"] { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-weight: 600; }
+.help-tabs [role="tab"][aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); }
+.help-body { flex: 1; min-height: 0; overflow: auto; padding: 12px 16px; overscroll-behavior: contain; }
+.help-list { list-style: none; display: grid; gap: 6px; padding: 0; margin: 0; }
+.help-item { display: grid; gap: 2px; inline-size: 100%; min-height: 44px; padding: 10px 12px; text-align: start; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font: inherit; }
+.help-item span { color: var(--muted); font-size: var(--text-sm); }
+.help-item:hover { background: var(--surface-3); }
+.help-article h3 { margin: 12px 0 6px; font-size: var(--text-lg); outline: none; }
+.help-article h4 { margin: 12px 0 4px; font-size: var(--text-sm); }
+.help-article p, .help-article li { line-height: 1.5; }
+.help-article ol, .help-article ul { padding-inline-start: 22px; display: grid; gap: 6px; }
+.help-keys-top { display: grid; gap: 8px; margin-bottom: 8px; }
+.help-keys-top p { color: var(--muted); font-size: var(--text-sm); }
+.help-keys-top .chip-btn { justify-self: start; }
+.help-keys h3 { margin: 14px 0 4px; font-size: var(--text-sm); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.help-keys ul { list-style: none; padding: 0; margin: 0; }
+.help-key-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; border-bottom: 1px solid var(--line); }
+.help-kbds { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.help-kbds kbd { padding: 2px 6px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--surface-2); font: inherit; font-size: var(--text-sm); white-space: nowrap; }
+.help-empty { color: var(--muted); }
+.help-foot { padding: 8px 16px 12px; color: var(--muted); font-size: var(--text-sm); border-top: 1px solid var(--line); }

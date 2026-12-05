@@ -23,11 +23,13 @@ mod recovery;
 mod ripple;
 mod snap;
 mod sound;
+pub mod subtitles;
 
 pub use apply::{apply, apply_all, OpError};
 pub use editor::{EditOutcome, Editor};
 pub use evaluate::{
-    evaluate, evaluate_into, AudioSegment, FrameDescription, Transform, VideoLayer,
+    duck_depth, evaluate, evaluate_into, AudioSegment, DuckSpan, FrameDescription, Transform,
+    VideoLayer,
 };
 pub use history::{journal_from_jsonl, journal_to_jsonl, replay, CoalesceKey, History};
 pub use op::{Edge, Inverse, Op, Placed};

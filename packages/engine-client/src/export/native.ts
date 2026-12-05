@@ -1,14 +1,18 @@
 import type { Project } from "../model.generated";
 import type { GpuLayer, GpuRenderer } from "../render";
 import { layerOf } from "../render";
+import { createTextLayers } from "../text";
 import type { FrameDescription, MediaApi } from "../types";
 import { AudioMixer } from "./audio-mix";
-import type { Stretcher } from "../audio-stretch";
+import { exportChapters } from "./chapters";
+import type { Denoiser, FxProcessor, Stretcher } from "../audio-stretch";
 import { runExport, type AudioPort, type ExportEnv, type VideoPort } from "./pipeline";
 import { planExport, type ExportPlan } from "./plan";
 import { defaultVideoBitrate } from "./presets";
 import { ExportError, type ExportApi, type ExportJob, type ExportProgress, type ExportResult, type ExportSettings } from "./types";
 import { openUsedMedia } from "./web-env";
+import { audioOnlyEnv, createLosslessWriter, planAudioOnly } from "./audio-export";
+import { AUDIO_FORMATS } from "./audio-formats";
 import type { DrawableFrame } from "./media";
 
 /** What the desktop shell offers for encoding (the `native_export_*` commands; `packages/engine-client/src/tauri.ts` binds them to `invoke`). */
@@ -22,6 +26,8 @@ export interface NativeExportBackend {
   /** Stops the encoders and deletes the partial file. Safe to call twice. */
   cancel(id: number): Promise<void>;
   read(fileName: string, offset: number, len: number): Promise<Uint8Array>;
+  /** Writes `data` at `offset` of a file in the exports folder, creating it (audio-only WAV / FLAC, T2-07). Absent in older shells. */
+  write?(fileName: string, offset: number, data: Uint8Array): Promise<void>;
   remove(fileName: string): Promise<void>;
 }
 
@@ -39,6 +45,8 @@ export interface NativeBeginArgs {
   hasAudio: boolean;
   preferSoftware: boolean;
   creationTime: number | null;
+  /** Chapter marks for the file (M3 T2-06): libav writes MP4 chapters (a chapter text track and `chpl`) and Matroska / WebM `Chapters`. Microseconds. */
+  chapters: { startUs: number; endUs: number; title: string }[];
 }
 
 export interface NativeExportHost {
@@ -53,6 +61,10 @@ export interface NativeExportHost {
   openRenderer(canvas: OffscreenCanvas): Promise<GpuRenderer>;
   /** The pitch-keeping audio stretcher (the wasm module in the webview); only asked for when a clip's speed is not 1. */
   openStretcher?(): Promise<Stretcher>;
+  /** Noise reduction (the wasm module in the webview); only asked for when a clip has some. */
+  openDenoiser?(): Promise<Denoiser>;
+  /** Sound presets (M3 T2-03): the same wasm module in the webview. */
+  openFx?(): Promise<FxProcessor>;
 }
 
 /** A composited frame as raw pixels: what the native encoder takes. */
@@ -119,6 +131,7 @@ export async function createNativeEnv(
       hasAudio: true,
       preferSoftware: settings.hardware === "prefer-software",
       creationTime: settings.creationTime === undefined ? null : Math.floor(settings.creationTime / 1000),
+      chapters: exportChapters(plan).map(({ startUs, endUs, title }) => ({ startUs, endUs, title })),
     });
   } catch (e) {
     dispose();
@@ -176,9 +189,18 @@ export async function createNativeEnv(
   };
 
   const sped = project.sequences.some((s) => s.tracks.some((t) => t.clips.some((c) => !!c.speed && c.speed.num !== c.speed.den)));
-  const mixer = new AudioMixer(plan.sampleRate, audioOf, sped ? await host.openStretcher?.() : undefined);
+  const cleaned = project.sequences.some((s) => s.tracks.some((t) => t.clips.some((c) => (c.audio?.denoise ?? 0) > 0)));
+  const preset = project.sequences.some((s) => s.tracks.some((t) => !!t.fx || t.clips.some((c) => !!c.audio?.fx)));
+  const mixer = new AudioMixer(
+    plan.sampleRate,
+    audioOf,
+    sped ? await host.openStretcher?.() : undefined,
+    cleaned ? await host.openDenoiser?.() : undefined,
+    preset ? await host.openFx?.() : undefined,
+  );
   const seq = plan.sequence.resolution;
   let encoderName = session.encoder;
+  const texts = createTextLayers(project);
   const env: ExportEnv<RawFrame> = {
     plan,
     evaluate: (ticks, samples) => host.evaluate(settings.sequence, ticks, samples),
@@ -187,6 +209,7 @@ export async function createNativeEnv(
       try {
         const layers: GpuLayer[] = [];
         for (const layer of desc.layers) {
+          if (layer.text) { const g = await texts.layer(layer, seq, plan); if (g) layers.push(g); continue; } // a title (M3 T1-03): the preview's raster
           const v = videoOf(layer.media);
           if (!v) continue;
           const frame = await v.frame(layer.source_time);
@@ -200,6 +223,7 @@ export async function createNativeEnv(
       }
     },
     mix: (desc, frames, out) => mixer.mix(desc, frames, out),
+    master: { limiter: settings.limiter, loudness: settings.loudness },
     video: videoPort,
     audio: audioPort,
     finish: async () => {
@@ -224,6 +248,7 @@ export function createNativeExportApi(host: NativeExportHost): ExportApi {
     resume: () => Promise.reject(new ExportError("not_yet", "Resuming an export is not available in the desktop app yet. Start the export again.")),
     discard: async () => undefined,
     async start(settings, opts) {
+      if (settings.audioOnly && !settings.image) return startNativeAudioOnly(host, settings, opts?.project ?? await host.project());
       nativeContainer(settings);
       const project = opts?.project ?? await host.project();
       planExport(project, settings); // fail fast, before anything opens
@@ -246,6 +271,7 @@ export function createNativeExportApi(host: NativeExportHost): ExportApi {
             fileName,
             fileBytes: r.fileBytes,
             warnings: [],
+            chapters: exportChapters(web.plan),
             stats: {
               frames: r.frames,
               durationSeconds: seconds,
@@ -254,6 +280,7 @@ export function createNativeExportApi(host: NativeExportHost): ExportApi {
               speedVsRealtime: seconds / (r.encodeMs / 1000),
               peakEncodeQueue: r.peakEncodeQueue,
               codecs: `${web.encoder()} + ${webm ? "opus" : "aac"}`,
+              ...(r.loudness ? { loudness: r.loudness } : null),
             },
             file: async () => {
               const parts: Uint8Array[] = [];
@@ -281,5 +308,67 @@ export function createNativeExportApi(host: NativeExportHost): ExportApi {
       };
       return job;
     },
+  };
+}
+
+/** Sound only on the desktop (T2-07): WAV or FLAC written by our own code through `backend.write`; Opus and AAC need the native encoder (not yet). */
+async function startNativeAudioOnly(host: NativeExportHost, settings: ExportSettings, project: Project): Promise<ExportJob> {
+  const format = settings.audioOnly!.format;
+  if (format !== "wav" && format !== "flac") throw new ExportError("unsupported", `The desktop app saves sound as WAV or FLAC for now; ${AUDIO_FORMATS[format]?.label ?? format} is not available yet.`);
+  const write = host.backend.write?.bind(host.backend);
+  if (!write) throw new ExportError("not_yet", "This build of the desktop app cannot export sound only yet. Use the web app.");
+  const plan = planAudioOnly(project, settings); // fail fast, before anything opens
+  const info = AUDIO_FORMATS[format];
+  const id = newId();
+  const fileName = `${id}.${info.ext}`;
+  const ctl = new AbortController();
+  const listeners = new Set<(p: ExportProgress) => void>();
+  const result = (async (): Promise<ExportResult> => {
+    const { audioOf, dispose } = await openUsedMedia(plan, project, settings, host.media);
+    try {
+      const writer = await createLosslessWriter(format, plan, { write: (data, at) => write(fileName, at, data) });
+      const usesTrack = (f: (c: Project["sequences"][number]["tracks"][number]["clips"][number], t: Project["sequences"][number]["tracks"][number]) => boolean): boolean => plan.sequence.tracks.some((t) => t.clips.some((c) => f(c, t)));
+      const mixer = new AudioMixer(
+        plan.sampleRate,
+        audioOf,
+        usesTrack((c) => !!c.speed && c.speed.num !== c.speed.den) ? await host.openStretcher?.() : undefined,
+        usesTrack((c) => (c.audio?.denoise ?? 0) > 0) ? await host.openDenoiser?.() : undefined,
+        usesTrack((c, t) => !!t.fx || !!c.audio?.fx) ? await host.openFx?.() : undefined,
+      );
+      const env = audioOnlyEnv(plan, writer, (ticks, samples) => host.evaluate(settings.sequence, ticks, samples), mixer, settings, () => host.backend.remove(fileName).catch(() => undefined));
+      const r = await runExport(env, ctl.signal, (p) => {
+        for (const l of listeners) l(p);
+      });
+      const seconds = plan.totalSamples / plan.sampleRate;
+      return {
+        mime: info.mime,
+        fileName,
+        fileBytes: r.fileBytes,
+        warnings: [],
+        stats: { frames: r.frames, durationSeconds: seconds, fileBytes: r.fileBytes, encodeMs: r.encodeMs, speedVsRealtime: seconds / (r.encodeMs / 1000), peakEncodeQueue: 0, codecs: writer.codecs, ...(r.loudness ? { loudness: r.loudness } : null) },
+        file: async () => {
+          const parts: Uint8Array[] = [];
+          for (let off = 0; off < r.fileBytes; off += FILE_CHUNK) parts.push(await host.backend.read(fileName, off, Math.min(FILE_CHUNK, r.fileBytes - off)));
+          return new File(parts as BlobPart[], fileName, { type: info.mime });
+        },
+        remove: () => host.backend.remove(fileName),
+      };
+    } catch (e) {
+      await host.backend.remove(fileName).catch(() => undefined);
+      throw e instanceof ExportError ? e : new ExportError("encode_failed", e instanceof Error ? e.message : String(e));
+    } finally {
+      dispose();
+      listeners.clear();
+    }
+  })();
+  void result.catch(() => undefined);
+  return {
+    id,
+    result,
+    onProgress(l) {
+      listeners.add(l);
+      return () => void listeners.delete(l);
+    },
+    cancel: () => ctl.abort(),
   };
 }

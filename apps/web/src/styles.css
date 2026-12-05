@@ -12,6 +12,9 @@ button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
 h2, p { margin: 0; }
+/* M3 B-04: skip link, off screen until it takes keyboard focus (then a pill at the top left, above everything). */
+.skip-link { position: fixed; top: 8px; inset-inline-start: 8px; z-index: 1000; min-height: 44px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 8px; background: var(--surface-3); color: var(--fg); border: 1px solid var(--line-strong); font-weight: 600; text-decoration: none; transform: translateY(-200%); }
+.skip-link:focus, .skip-link:focus-visible { transform: none; }
 .sr-only, .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .icon-btn { display: inline-grid; place-items: center; width: var(--target); height: var(--target); min-width: var(--target); padding: 0; background: none; border: 0; border-radius: var(--radius-sm); color: var(--fg); transition: background var(--dur-fast); }
@@ -62,6 +65,7 @@ h2, p { margin: 0; }
 .tool:active { transform: scale(0.94); }
 .tool[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
 .tool[aria-pressed="true"] span { color: var(--fg); }
+.tool[aria-pressed="true"]:hover { background: var(--surface-3); } /* the open tool still answers the pointer (button-chrome) */
 /* Phone portrait with one tool (Media, in M1): the bottom bar is one full-width button, icon and label side by side, not a lone tab in the corner */
 @container editor (max-width: 719px) and (min-height: 501px) { .tools > .tool:only-child { flex: 1 1 auto; flex-direction: row; gap: var(--space-2); color: var(--fg); font-size: var(--text-base); font-weight: 600; } }
 
@@ -85,7 +89,7 @@ h2, p { margin: 0; }
 @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
 
 .panel-head { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 var(--panel-pad); }
-@media (pointer: fine) { .panel-head { min-height: 38px; } } /* r14: compact panel headers with a mouse (44 px on touch) */ /* Media and Details share one header height and one inset (V-08) */
+@media (pointer: fine) { .panel-head { min-height: 38px; } .library { --head-min: 38px; } } /* r14: compact panel headers with a mouse (44 px on touch) */ /* Media and Details share one header height and one inset (V-08) */
 .panel-head h2 { font-size: var(--text-sm); font-weight: 600; color: var(--muted); }
 .pill { padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: var(--text-xs); font-weight: 600; }
 .search { display: flex; align-items: center; gap: 8px; margin: 4px var(--panel-pad) 8px; padding: 0 12px; height: max(40px, var(--target)); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--muted); }
@@ -119,6 +123,10 @@ h2, p { margin: 0; }
 .media-missing { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px; background: var(--stage); color: var(--stage-fg); font-size: var(--text-sm); text-align: center; border-radius: inherit; }
 .media-missing-name { max-width: 90%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.85; }
 .canvas-hint { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--stage-fg); font-size: var(--text-sm); text-align: center; padding: 8px; }
+/* T2-07: a project with only sound shows a waveform and a note over the (empty) picture. */
+.canvas-sound { position: absolute; inset: 0; justify-content: center; max-inline-size: 100%; }
+.canvas-sound strong { font-size: var(--text-md, 1rem); }
+.canvas-sound .preview-wave { inline-size: min(60%, 240px); block-size: auto; aspect-ratio: 96 / 40; fill: var(--accent); opacity: 0.85; }
 .player-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 4px; padding: 0 10px 6px; min-height: 52px; }
 .tc { grid-area: tc; direction: ltr; unicode-bidi: isolate; font: 500 var(--text-sm)/1 var(--font-sans); font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; color: var(--fg); white-space: nowrap; } /* V-07/V-23: the timecode is text, not an accent; the total is muted */
 .tc-total { color: var(--muted); font-weight: 400; display: none; }
@@ -183,6 +191,8 @@ h2, p { margin: 0; }
 .toast[data-slot="row"] > .toast-act { margin-block: 0; }
 .toast-act { pointer-events: auto; flex: none; min-height: 44px; margin-block: -10px; margin-inline: 4px -10px; padding: 0 12px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--accent); font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .toast-act:hover { background: var(--accent-soft); }
+/* W2A-2: Inter draws "-->" and "->" as arrows (contextual alternates); in a message that quotes what was expected and what was found they must read as typed. */
+.toast, .refusal-note { font-variant-ligatures: none; }
 .toast-act:active { background: color-mix(in srgb, var(--accent) 26%, transparent); scale: 0.97; } /* every notice's action (was only the export toasts': all notices share one host now, M2.1-UX-30) */
 /* One notice style (V-28): toast, saved-work notes, refusals share a surface, an elevation and a 16 px status icon (info by default, warning on a danger note). The icon is a mask, so it takes the colour of its role. */
 :is(.toast, .persist-note, .refusal-note)::before { content: ""; flex: none; align-self: center; inline-size: 16px; block-size: 16px; background: var(--accent); -webkit-mask: var(--notice-icon, var(--icon-info)) center / contain no-repeat; mask: var(--notice-icon, var(--icon-info)) center / contain no-repeat; }
@@ -261,6 +271,9 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
 .ratio { grid-area: ratio; justify-self: end; }
 .transport .play { width: max(var(--target), 44px); height: max(var(--target), 44px); }
 @container stage (max-width: 640px) { .player-bar { grid-template-columns: 1fr auto; grid-template-areas: "tc ratio" "transport transport"; row-gap: 2px; } .transport { justify-content: center; } }
+/* B-08 / BP-8: between 641 and 1060 px of stage (tablet portrait) the right-hand items (status, Full quality, loop, full screen, shape) can be wider than
+   their third of the bar; the column now grows to fit them and the transport moves aside, instead of the items sliding under "Jump to end". */
+@container stage (min-width: 641px) and (max-width: 1060px) { .player-bar { grid-template-columns: minmax(0, 1fr) auto minmax(min-content, 1fr); } }
 .stage { position: relative; }
 
 /* Form-factor profiles. The shell is a size container, so the layout follows the space the app really has (split view, foldable, embedded), not the window.
@@ -286,6 +299,10 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
   .splitter:active > span, .splitter:focus-visible > span { background: var(--accent); }
   .splitter:focus-visible { outline: none; }
   .panel-collapse { display: inline-grid; margin-inline-start: auto; }
+  /* FD-7: the tool panel's collapse button comes after its controls in the DOM (Tab reaches Import first) and is drawn in the header's corner. */
+  .library, .library[data-open="true"] { position: relative; inset: auto; } /* the phone sheet's insets must not offset it */
+  .library > .panel-head { min-block-size: max(var(--head-min, 44px), var(--target)); padding-inline-end: calc(var(--panel-pad) + var(--target) + 10px); }
+  .library > .panel-collapse { position: absolute; inset-block-start: calc((max(var(--head-min, 44px), var(--target)) - var(--target)) / 2); inset-inline-end: var(--panel-pad); }
   .library[data-collapsed="true"] > :not(.panel-expand), .inspector[data-collapsed="true"] > :not(.panel-expand) { display: none; }
   .library[data-collapsed="true"], .inspector[data-collapsed="true"] { align-items: center; padding-block-start: 8px; }
   .panel-expand { display: none; }
@@ -402,15 +419,33 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
 }
 /* r16 PHONE-3 / PHONE-13: with a sheet open the picture and the timeline shrink into the room above it (CapCut mobile), they are never covered. --sheet-h is set on the workspace by SheetHandle. */
 @container editor (max-width: 719px) and (min-height: 501px) {
-  .workspace[data-sheet] { --above: calc(var(--vvh, 100dvh) - var(--top, 52px) - env(safe-area-inset-top) - var(--strip-h) - env(safe-area-inset-bottom) - var(--sheet-h, 0px)); --pv-h: max(72px, calc(var(--above) - 250px)); grid-template-rows: auto minmax(0, 1fr) auto; } /* 250 px: the player bar (two rows), the timeline toolbar, the ruler and ONE whole lane (M2.1-UX-19, sheet.ts LANE_ROOM) */
+  /* M3 W5 (W1A-5, W2A-5, B-07): every phone tool sheet but Media reflows the shell (Text, Audio, Captions and Edit alike). The picture with a sheet is
+     --pv-sheet, never below --pv-floor: 64 % of its sheet-closed height (about 40 % of its area), at most 160 px. 250 px: the player bar (two rows), the
+     timeline toolbar, the ruler and ONE whole lane (M2.1-UX-19, sheet.ts LANE_ROOM). --pv-h stays the sheet-closed height (the grab bar's, when dragged). */
+  .workspace[data-sheet] { --above: calc(var(--vvh, 100dvh) - var(--top, 52px) - env(safe-area-inset-top) - var(--strip-h) - env(safe-area-inset-bottom) - var(--sheet-h, 0px)); --pv-floor: min(160px, calc(var(--pv-h) * 0.64)); --pv-sheet: clamp(var(--pv-floor), calc(var(--above) - 250px), var(--pv-h)); grid-template-rows: auto minmax(0, 1fr) auto; }
+  .workspace[data-sheet] .canvas { width: min(100cqw, calc(var(--pv-sheet) * var(--ar, 1.78))); max-height: var(--pv-sheet); }
+  /* Half and full: the sheet ends above the ruler (sheet.ts keepAbove), so the playhead and the top of a lane stay in view; the picture gives way down
+     to 56 px and the timeline toolbar and the player bar's second row step aside while the sheet is that tall. */
+  .workspace:is([data-sheet="half"], [data-sheet="full"]) { --pv-sheet: max(var(--pv-floor), min(var(--pv-h), calc(var(--above) - 154px))); } /* M3 FP-3: the peek's floor (160 px or 40 % of the area), not a 56 px stamp; sheet.ts keeps the sheet under it */
+  .workspace:is([data-sheet="half"], [data-sheet="full"]) :is(.tl-bar, .pv-split) { display: none; } /* the grab bar would lie on the ruler */
+  .workspace:is([data-sheet="half"], [data-sheet="full"]) .player-bar { grid-template-rows: var(--target); padding-block-end: var(--space-1); }
+  .workspace:is([data-sheet="half"], [data-sheet="full"]) .player-bar :is(.tc, .loop-btn, .proxy-hint, .prep-ring, .quality-chip, .quality-full) { display: none; }
   .workspace[data-sheet] .timeline { margin-block-end: var(--sheet-h, 0px); min-block-size: 0; }
   .workspace[data-sheet] .library[data-open="true"] { z-index: 20; }
   /* M2.1-UX-19: the Edit sheet's tabs sit right under the handle, beside the close button, so the first three values (or Volume and both fades) show at the peek. */
-  .workspace[data-sheet] .library[data-open="true"] { padding-block-start: 10px; }
-  .workspace[data-sheet] .sheet-handle { padding-block-start: var(--space-1); }
-  .workspace[data-sheet] .sheet-close { top: 10px; }
-  .workspace[data-sheet] .library .segmented { position: relative; z-index: 3; margin: 0 calc(var(--target) + var(--space-2)) 0 var(--space-3); padding: 0; } /* above the handle's lower half: a tap picks a tab, the strip above the tabs still drags */
-  .workspace[data-sheet] .library .panel-body { padding-block-start: 0; }
+  .workspace[data-sheet] .library[data-tool="edit"][data-open="true"] { padding-block-start: 10px; }
+  .workspace[data-sheet] [data-tool="edit"] > .sheet-handle { padding-block-start: var(--space-1); }
+  .workspace[data-sheet] [data-tool="edit"] > .sheet-close { top: 10px; }
+  .workspace[data-sheet] .library > .segmented { position: relative; z-index: 3; margin: 0 calc(var(--target) + var(--space-2)) 0 var(--space-3); padding: 0; } /* above the handle's lower half: a tap picks a tab, the strip above the tabs still drags */
+  .workspace[data-sheet] .library > .insp-body { padding-block-start: 0; }
+}
+/* Short phones (<= 700 px): with a sheet open the player bar is one row (shape | transport | full screen); the time, loop and status slot come back when
+   it closes. It depends on the sheet, never on Play, so nothing moves under the thumb while playing. The 44 px go to the picture and the lane. */
+@container editor (max-width: 719px) and (min-height: 501px) and (max-height: 700px) {
+  .workspace[data-sheet] { --pv-sheet: clamp(var(--pv-floor), calc(var(--above) - 206px), var(--pv-h)); }
+  .workspace[data-sheet] .player-bar { grid-template-rows: var(--target); padding-block-end: var(--space-1); }
+  .workspace[data-sheet] .player-bar :is(.tc, .loop-btn, .proxy-hint, .prep-ring, .quality-chip, .quality-full) { display: none; }
+  .workspace:is([data-sheet="half"], [data-sheet="full"]) { --pv-sheet: max(var(--pv-floor), min(var(--pv-h), calc(var(--above) - 154px))); } /* M3 FP-3: the peek's floor (160 px or 40 % of the area), not a 56 px stamp; sheet.ts keeps the sheet under it */
 }
 @container editor (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) { .splitter { display: none; } .ratio span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); } .ratio { padding: 0; justify-content: center; } }
 @keyframes slide-in { from { transform: translateX(-24px); opacity: 0; } }
@@ -926,11 +961,20 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 @media (max-width: 720px) { .tl-bar .tl-op, .tl-bar .tb:has(> .tl-op), .tl-bar .sep.tl-op { display: none; } .tl-bar .tl-toggle { display: none; } }
 
 /* The phone's bottom tool strip (icon above label, scrolls sideways; its mode switches with the selection) */
-.tool-strip { scroll-snap-type: x proximity; scroll-padding-inline: 8px; mask-image: linear-gradient(to right, transparent 0, currentColor 10px, currentColor calc(100% - 14px), transparent 100%); }
+.tool-strip { scroll-snap-type: x proximity; scroll-padding-inline: 8px; }
+/* B-07 / BP-7: a strip wider than the screen says so (ToolStrip.tsx sets data-more): the side with more tools fades, and the end shows a chevron that rides
+   on the strip's edge (sticky, takes no taps). Nothing is drawn when every tool fits. */
+@container editor (max-width: 719px) and (min-height: 501px) {
+  .tool-strip[data-more~="start"] { mask-image: linear-gradient(to right, transparent 0, currentColor 28px); }
+  .tool-strip[data-more~="start"]:dir(rtl) { mask-image: linear-gradient(to left, transparent 0, currentColor 28px); }
+  .tool-strip::after { content: "\203A" / ""; position: sticky; inset-inline-end: 0; flex: 0 0 32px; margin-inline-start: -32px; display: grid; place-items: center end; padding-inline-end: 2px; pointer-events: none; opacity: 0; color: var(--fg); font-size: 28px; line-height: 1; background: linear-gradient(to right, transparent, var(--surface) 55%); transition: opacity var(--dur-fast); }
+  .tool-strip:dir(rtl)::after { content: "\2039" / ""; background: linear-gradient(to left, transparent, var(--surface) 55%); }
+  .tool-strip[data-more~="end"]::after { opacity: 1; }
+}
 .tool-strip .tool { scroll-snap-align: start; min-width: 64px; }
 @container editor (max-width: 719px) and (min-height: 501px) { .tool-strip { gap: 2px; padding-inline: 8px; } .tool-strip .tool { flex: 0 0 auto; max-inline-size: none; margin-inline: 0; min-width: 68px; } }
 .tool-strip .tool:disabled { opacity: var(--disabled-opacity); }
-.tool-strip .tool.tool-back { min-width: 44px; flex: 0 0 44px; padding-inline: 0; }
+.tool-strip .tool.tool-back { min-width: 52px; flex: 0 0 52px; padding-inline: 0; } /* W1A-4: "‹ Tools", still a narrow slot */
 .tool-strip[data-mode="clip"] .tool:first-child { color: var(--fg); border-inline-end: 1px solid var(--line); border-radius: 0; margin-inline-end: 4px; }
 .tool-strip .tool:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: -2px; }
 
@@ -1024,6 +1068,14 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 .marker-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .marker-time { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 0.85em; }
 .marker-dot { flex: none; width: 10px; height: 10px; border-radius: 2px; transform: rotate(45deg); background: var(--accent); }
+/* M3 T2-06: chapters. A chapter's dot is a diamond (as on the ruler), a plain marker's a circle; the All / Chapters switch sits under the title. */
+.marker-dot:not([data-chapter]) { border-radius: 50%; transform: none; }
+.marker-list-head { display: grid; gap: 2px; margin-block-end: 4px; }
+.marker-list-head .menu-group { block-size: 30px; box-sizing: border-box; overflow: hidden; } /* a whole-pixel header, so the rows under it stay exactly 44 px tall */
+.marker-filter { display: flex; gap: 4px; }
+.marker-filter .menu-row { flex: 1; width: auto; justify-content: center; border: 1px solid var(--line); }
+.marker-filter .menu-row[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 20%, transparent); border-color: var(--accent); font-weight: 600; }
+.marker-empty { margin: 4px 8px 8px; color: var(--muted); font-size: var(--text-sm); }
 .marker-act[data-danger] { color: var(--danger); }
 .marker-edit { display: flex; flex: 1; gap: 6px; align-items: center; min-width: 0; }
 .marker-edit input { flex: 1; min-width: 0; min-height: 44px; }

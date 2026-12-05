@@ -2,8 +2,8 @@
 import type { Project } from "@app/engine-client";
 
 /** What the selection is, as far as Details cares. `audios`: several sounds and nothing else. */
-export type DetailsKind = "none" | "video" | "photo" | "audio" | "audios" | "multi";
-export type DetailTab = "video" | "speed" | "audio" | "duration";
+export type DetailsKind = "none" | "video" | "photo" | "audio" | "audios" | "multi" | "text";
+export type DetailTab = "video" | "speed" | "audio" | "duration" | "text";
 
 export interface Picked { id: string; link: string | null; trackKind: string; image: boolean }
 
@@ -17,6 +17,7 @@ export function pickedClips(project: Project | null, selection: ReadonlySet<stri
 
 export function detailsKind(picked: readonly Picked[]): DetailsKind {
   if (picked.length === 0) return "none";
+  if (picked.length === 1 && picked[0]!.trackKind === "text") return "text"; // a title (M3 T1-03)
   const pictures = picked.filter((p) => p.trackKind === "video");
   if (pictures.length === 1) return pictures[0]!.image ? "photo" : "video"; // a picture with its linked sound is still that one clip
   if (picked.length === 1) return "audio";
@@ -31,6 +32,7 @@ export function tabsOf(kind: DetailsKind): readonly DetailTab[] {
     case "photo": return ["video", "duration"]; // a photo has no speed; its length is the thing to change
     case "audio": case "audios": return ["audio", "speed"]; // no picture to move or crop: no Video tab
     case "multi": return ["video", "speed"];
+    case "text": return ["text", "video"]; // the words and their style, then where the title sits (the clip transform)
   }
 }
 
@@ -39,7 +41,8 @@ export const tabFor = (kind: DetailsKind, wanted: DetailTab | null): DetailTab =
 
 /** The text of a tab ("Video" is "Photo" on a photo, "Selection" on several clips). */
 export function tabLabelKey(kind: DetailsKind, tab: DetailTab): string {
-  if (tab === "video") return kind === "photo" ? "details.tab.photo" : kind === "multi" ? "details.tab.multi" : "details.tab.video";
+  if (tab === "text") return "details.tab.text";
+  if (tab === "video") return kind === "photo" ? "details.tab.photo" : kind === "multi" ? "details.tab.multi" : kind === "text" ? "details.tab.place" : "details.tab.video";
   return tab === "speed" ? "details.tab.speed" : tab === "audio" ? "details.tab.audio" : "details.tab.duration";
 }
 

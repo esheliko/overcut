@@ -17,11 +17,16 @@ pub mod file;
 pub mod ids;
 pub mod project;
 pub mod schema;
+pub mod shape;
+pub mod text;
 pub mod time;
 pub mod transform;
 
 pub use anim::{AnimError, Animated, Easing, Keyframe};
-pub use audio::{ClipAudio, MAX_VOLUME};
+pub use audio::{
+    AudioFx, AudioPreset, ClipAudio, TrackDuck, VoiceEffect, VoiceFx, DEFAULT_DUCK_ATTACK,
+    DEFAULT_DUCK_DB, DEFAULT_DUCK_RELEASE, MAX_DUCK_RAMP, MAX_VOLUME, MIN_DUCK_DB,
+};
 pub use file::{
     fingerprint, fingerprint_size, open_json, save_bytes, FileError, ProjectFile,
     FINGERPRINT_WINDOW,
@@ -31,10 +36,17 @@ pub use ids::{
     TrackId,
 };
 pub use project::{
-    is_track_colour, marker_props_ok, Background, BackgroundMode, Clip, ImageFit, Marker,
-    MarkerKind, MediaKind, MediaRef, ModelError, Project, Resolution, Sequence, TimeRange, Track,
-    TrackKind, MAX_BLUR, MAX_MARKERS, MAX_MARKER_NAME, MAX_TRACK_HEIGHT, MAX_TRACK_NAME,
-    MIN_TRACK_HEIGHT, SCHEMA_VERSION,
+    is_track_colour, marker_props_ok, track_gain_linear, track_gain_ok, Background, BackgroundMode,
+    Clip, ImageFit, Marker, MarkerKind, MediaKind, MediaRef, ModelError, Project, Resolution,
+    Sequence, TimeRange, Track, TrackKind, MAX_BLUR, MAX_MARKERS, MAX_MARKER_NAME,
+    MAX_TRACK_GAIN_DB, MAX_TRACK_HEIGHT, MAX_TRACK_NAME, MIN_TRACK_GAIN_DB, MIN_TRACK_HEIGHT,
+    SCHEMA_VERSION,
+};
+pub use shape::{check_svg, svg_aspect, Shape, ShapeKind, ShapeStroke, MAX_SVG_BYTES};
+pub use text::{
+    Motion, MotionPreset, MotionUnit, TextAlign, TextBox, TextContent, TextFont, TextMotion,
+    TextShadow, TextStroke, WordTime, MAX_CUE_WORDS, MAX_MOTION_TICKS, MAX_TEXT_CHARS,
+    MAX_TEXT_SIZE, MIN_TEXT_SIZE,
 };
 pub use time::{Rational, Time, TICKS_PER_SECOND};
 pub use transform::{ClipTransform, Fit, TransformError, TransformProp, TransformValues};

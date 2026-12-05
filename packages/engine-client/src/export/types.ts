@@ -1,4 +1,6 @@
 import type { Project } from "../model.generated";
+import type { ExportChapter } from "./chapters";
+import type { LoudnessReport, LoudnessSettings } from "./loudness";
 
 /** Container choices. `auto` picks the best the browser can encode (docs/features/export.md, presets). */
 export type ExportContainer = "auto" | "mp4" | "webm";
@@ -40,6 +42,13 @@ export interface ExportSettings {
   /** Sequence frames to export, `[startFrame, endFrame)`. Default: the whole sequence (to the end of its last clip). */
   range?: { startFrame: number; endFrame: number };
   /**
+   * Loudness normalization (T1-09, `docs/features/loudness.md`): measure the mix first (EBU R128) and bring it to `target` LUFS integrated; the
+   * master limiter keeps the true peak at or under -1 dBTP. Absent = the mix as made. Stored with the export settings, never in the project.
+   */
+  loudness?: LoudnessSettings;
+  /** The master limiter on the exported mix (T1-07): on unless `false` (then the mix is hard-clipped at full scale, as before M3). */
+  limiter?: boolean;
+  /**
    * Compatibility level (0 = the normal preset). The host raises it by itself when a worker crashes or an encoder fails, then starts over with
    * more conservative encoder settings: 1 = Main profile H.264, constant bitrate, realtime latency; 2 = Baseline H.264, software encoder;
    * 3 = no H.264 (VP9 + Opus in WebM). See `presets.ts`. Normally left unset.
@@ -51,6 +60,19 @@ export interface ExportSettings {
    * ignored. Image jobs are not stored (no pause, no resume after a reload).
    */
   image?: ImageExportSettings;
+  /**
+   * Export only the sound (T2-07, `docs/features/export.md` "Audio only"): the same mix, presets, noise reduction, limiter and loudness
+   * normalization as a video export, written as an audio file. `container`, the video settings, `safeLevel` and `image` are ignored;
+   * `audioBitrate` applies to Opus and AAC. Audio-only jobs are not stored (no pause, no resume after a reload).
+   */
+  audioOnly?: AudioOnlySettings;
+}
+
+/** The audio file formats (`audio-export.ts`). WAV and FLAC are written by our own code (16-bit), Opus and AAC by the platform's encoder. No MP3: ADR 0004. */
+export type AudioExportFormat = "wav" | "flac" | "opus" | "aac";
+
+export interface AudioOnlySettings {
+  format: AudioExportFormat;
 }
 
 /** What `ExportSettings.image` makes. */
@@ -82,7 +104,9 @@ export interface ExportProgress {
   /** Encode speed in output frames per second (recent). */
   fps: number;
   /** `finalizing` once the last frame is in: flushing the encoders and writing the index. */
-  phase: "encoding" | "finalizing";
+  /** `measuring` first when loudness normalization is on (T1-09): the mix is measured before any frame is encoded (`measured` = 0..1). */
+  phase: "measuring" | "encoding" | "finalizing";
+  measured?: number;
   /** A resumed export (ADR 0018): the frames kept from before the reload; the first progress already says `framesDone` = this. */
   resumedFrom?: number;
 }
@@ -147,6 +171,8 @@ export interface ExportStats {
   codecs: string;
   /** Where the time went, ms summed over the run: `evaluate`, `render`, `decode` and `composite` (parts of `render`), `encode`, `audio`, `wait` (waiting for the encoder). Whatever dominates is what to speed up. */
   timingMs?: Record<string, number>;
+  /** Loudness normalization's measure and gain, when it was on. */
+  loudness?: LoudnessReport;
   /** How frames reached the encoder: `canvas` (VideoFrame of the compositor's canvas, no readback) or `readback`. */
   capture?: string;
   /** Compatibility level that finally worked (0 = the normal preset; see `ExportSettings.safeLevel`). */
@@ -167,6 +193,8 @@ export interface ExportResult {
   stats: ExportStats;
   /** Anything the user should know, e.g. "MP4 with Opus audio has limited player support". */
   warnings: string[];
+  /** The chapter marks written into a video (M3 T2-06, `exportChapters`), for the done card's "Save chapters". Absent or empty: none. */
+  chapters?: ExportChapter[];
   /** The finished file, read lazily from storage (an OPFS file): hand it to a download link, `navigator.share`, or `File.stream()`. */
   file(): Promise<File>;
   /** Frees the storage. Call after the file has been saved or shared. */

@@ -6,6 +6,9 @@ mod image_export;
 mod media;
 #[cfg(all(target_arch = "wasm32", feature = "render"))]
 mod render;
+mod speech;
+#[cfg(all(target_arch = "wasm32", feature = "render"))]
+mod text;
 
 use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -104,6 +107,18 @@ pub fn media_fingerprint(size: f64, first: &[u8], last: &[u8]) -> Result<String,
     app_model::fingerprint(size as u64, first, last).map_err(|e| e.to_json())
 }
 
+/// Reads an `.srt` / `.vtt` file (M3 T1-05): the cues as JSON, or throws the `{line, message}` JSON of the first problem.
+#[wasm_bindgen]
+pub fn subtitles_parse(src: &str, name: &str) -> Result<String, String> {
+    app_timeline::subtitles::parse_json(src, name)
+}
+
+/// Writes cues (JSON) as an `"srt"` or `"vtt"` file (M3 T2-06).
+#[wasm_bindgen]
+pub fn subtitles_write(cues_json: &str, format: &str) -> Result<String, String> {
+    app_timeline::subtitles::write_json(cues_json, format)
+}
+
 /// Normalises the browser's raw probe JSON into `app_core::Capabilities` JSON (host `web`).
 #[wasm_bindgen]
 pub fn capabilities(probe_json: &str) -> Result<String, String> {
@@ -118,6 +133,52 @@ pub fn stretch_audio(planar: &[f32], channels: u32, rate: u32, num: u32, den: u3
     let len = planar.len() / n;
     let chans: Vec<&[f32]> = (0..n).map(|c| &planar[c * len..(c + 1) * len]).collect();
     app_audio::stretch::stretch(&chans, rate, num, den).concat()
+}
+
+/// Noise reduction (`app_audio::denoise`, M3 T1-08) of a clip's whole source window. `planar`: `channels` equal-length channels one after
+/// the other; the result has the same layout and length. `strength` `0..=1` (0 = unchanged).
+#[wasm_bindgen]
+pub fn denoise_audio(planar: &[f32], channels: u32, rate: u32, strength: f32) -> Vec<f32> {
+    let n = channels.max(1) as usize;
+    let len = planar.len() / n;
+    let chans: Vec<&[f32]> = (0..n).map(|c| &planar[c * len..(c + 1) * len]).collect();
+    app_audio::denoise::denoise(&chans, rate, strength).concat()
+}
+
+/// Sound presets (`app_audio::fx`, M3 T2-03) and a voice effect (`app_audio::voice`, M3 T3-04) over a clip's whole source window.
+/// `planar`: `channels` equal-length channels one after the other; the result has the same layout and length. `fx_json`: the steps in
+/// order, a preset (`{"preset":"podcast","amount":1}`) or a voice effect (`{"effect":"robot","amount":0.5}`).
+#[wasm_bindgen]
+pub fn audio_fx(
+    planar: &[f32],
+    channels: u32,
+    rate: u32,
+    fx_json: &str,
+) -> Result<Vec<f32>, String> {
+    let steps: Vec<serde_json::Value> = serde_json::from_str(fx_json).map_err(|e| e.to_string())?;
+    let n = channels.max(1) as usize;
+    let len = planar.len() / n;
+    let mut cur: Vec<Vec<f32>> = (0..n)
+        .map(|c| planar[c * len..(c + 1) * len].to_vec())
+        .collect();
+    for step in steps {
+        let refs: Vec<&[f32]> = cur.iter().map(|c| c.as_slice()).collect();
+        cur = if step.get("effect").is_some() {
+            let v: app_model::VoiceFx = serde_json::from_value(step).map_err(|e| e.to_string())?;
+            app_audio::voice::process(&refs, rate, v)
+        } else {
+            let f: app_model::AudioFx = serde_json::from_value(step).map_err(|e| e.to_string())?;
+            app_audio::fx::process(&refs, rate, &[f])
+        };
+    }
+    Ok(cur.concat())
+}
+
+/// Beat detection (`app_audio::beats`, M3 T3-03) of a mono clip mix at `rate`: `{"bpm": .., "beats": [seconds, ..]}`.
+#[wasm_bindgen]
+pub fn detect_beats(mono: &[f32], rate: u32) -> String {
+    let g = app_audio::beats::detect(mono, rate);
+    serde_json::json!({ "bpm": g.bpm, "beats": g.beats }).to_string()
 }
 
 /// A waveform extraction in progress (`app_audio::peaks::PeaksBuilder`). PCM goes in as interleaved i16 chunks.

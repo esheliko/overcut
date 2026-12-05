@@ -95,10 +95,10 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
   const { default: merged, EN_PARTS, mergeParts } = await import("../../apps/web/src/i18n/en");
   const keys = Object.keys(merged);
   // Keys added after the split (by prefix) are left out of the comparison with the pre-split file; everything else must be unchanged.
-  const ADDED_AFTER_SPLIT = ["media.proxy.", "media.quality.", "diag.e3.", "keep.unfinished.", "export.resume.", "export.queued", "export.another", "export.warn.compat", "export.warn.restarted", "export.chip.queue", "export.resumed", "export.queue.", "export.notify.", "export.kind.", "export.image.",
+  const ADDED_AFTER_SPLIT = ["a11y.", "guide.", "text.", "details.tab.text", "details.tab.place", "strip.text", "history.op.set_clip_text", "timeline.err.BadText", "media.proxy.", "media.quality.", "diag.e3.", "keep.unfinished.", "export.resume.", "export.queued", "export.another", "export.warn.compat", "export.warn.restarted", "export.chip.queue", "export.resumed", "export.queue.", "export.notify.", "export.kind.", "export.image.",
     "timeline.detachAudio", "timeline.attachAudio", "timeline.say.detached", "timeline.label.detached", "timeline.say.attached", "timeline.label.attached", "timeline.why.picture", "timeline.why.detached", "timeline.why.pair", "timeline.why.media", "timeline.why.sync", "strip.attach", "cmd.clip.detachAudio", "cmd.clip.attachAudio", "formats.",
     "marker.list", "marker.jumpTo", "marker.renameNamed", "marker.deleteNamed", "timeline.marker.list", "timeline.why.markers", "timeline.say.markerJumped", "timeline.say.gapSelected",
-    "strip.group", "strip.ungroup", "clip.menu.", "timeline.why.few", "timeline.why.grouped", "timeline.why.ungrouped", "timeline.say.grouped", "timeline.say.ungrouped", "cmd.clip.group", "cmd.clip.ungroup",
+    "strip.group", "cmd.view.panel.", "strip.ungroup", "clip.menu.", "timeline.why.few", "timeline.why.grouped", "timeline.why.ungrouped", "timeline.say.grouped", "timeline.say.ungrouped", "cmd.clip.group", "cmd.clip.ungroup",
     // T2-03 editor side: classic edits (replace, extend, insert, overwrite).
     "timeline.replace", "timeline.insertAtPlayhead", "timeline.overwriteAtPlayhead", "timeline.extendEdit", "timeline.binMenu.", "timeline.drop.", "strip.replace", "strip.extend",
     "timeline.why.noMedia", "timeline.why.noTrack", "timeline.why.kind", "timeline.why.short", "timeline.why.same", "timeline.why.atEdge", "timeline.why.noOther",
@@ -108,6 +108,8 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "freeze.", "reverse.", "loop.", "speed.cannot", "speed.noRoomOther", "speed.beyond",
     // M2.1 W5: plain words for every engine edit error (W5-2), Select several (W5-3).
     "timeline.err.", "timeline.multi.",
+    // M3 T1-09 / T2-04: Normalize loudness, measuring, the audio meters.
+    "export.field.loudness", "export.loudness.", "export.measuring", "audio.meters", "audio.lufs", "audio.shortTerm", "audio.integrated",
     // M2-048 rest: the keyframe graph.
     "inspector.graph",
     // T3-02: the image background.
@@ -116,6 +118,8 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "collect.",
     // UX r17 L3: Trim to the video, the marker list command.
     "timeline.fit.", "timeline.say.fit", "timeline.label.fitted", "timeline.why.noPicture", "timeline.why.fits", "cmd.marker.list", "cmd.clip.fitToVideo",
+    // M3 T2-07: sound-only export and the sound-only preview.
+    "export.kind.audio", "export.audio.", "preview.soundOnly",
     // UX r17 (M2.1-UX-15): the canvas toast.
     "export.canvasSet",
     // UX r17 L2 (M2.1-UX-20/24/25): the bin tile menu (Preview, Remove), the first-clip trim hint, the editor's hidden heading, the off-picture note.
@@ -123,7 +127,41 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     // UX r17 L5b (M2.1-UX-33): the phone Media sheet's search icon and the short Import label.
     "media.search", "media.importShort",
     // UX r17 L5c (M2.1-UX-34): History step names, the "Trim to the video" note, the gap menu, the export banner's fix.
-    "history.op.", "timeline.fit.done", "timeline.fit.undo", "timeline.gapMenu", "export.gap.fitMusic", "export.gap.fitted"];
+    "history.op.", "timeline.fit.done", "timeline.fit.undo", "timeline.gapMenu", "export.gap.fitMusic", "export.gap.fitted",
+    // M3 T1-05 / T2-06: subtitles.
+    "subtitles.",
+    // M3 T1-02: auto captions.
+    "captions.",
+    // M3 B-01 / B-03: the phone strip's Volume, the track header's Mute / Solo buttons.
+    "strip.volume", "track.switch.",
+    // M3 AU-02: the mixer.
+    "mixer.", "cmd.view.mixer",
+    // M3 T1-08: Reduce noise in the clip's Audio tab.
+    "audio.denoise",
+    // M3 T2-03: sound presets (clip Audio tab; the mixer's are under "mixer.").
+    "audio.fx",
+    // M3 T3-03 / T3-04: beat markers, Cut to beat, voice effects.
+    "audio.voice", "timeline.beats.", "timeline.say.beats.", "timeline.why.sound", "timeline.why.beats", "timeline.label.beat", "cmd.marker.detectBeats", "cmd.marker.cutToBeat", "cmd.marker.clearBeats",
+    // M3 W2A-3: the export's Burn in subtitles switch.
+    "export.burn",
+    // M3 T1-02: the AI models section (app menu).
+    "models.", "menu.models",
+    // M3 W5 (W1A-4): the phone clip strip's "Tools" label on Back.
+    "strip.back.short",
+    // M3 T1-11: the Captions check (CAP) on /diagnostics.
+    "diag.cap.",
+    // M3 T2-06: chapters (the marker list's Chapters view, the done card's Save chapters).
+    "export.chapters", "marker.chapters", "marker.filter", "timeline.chapter.",
+    // M3 T2-05: voice-over recording.
+    "record.", "tool.record.", "cmd.record.",
+    // M3 C-11 (FF-2): a damaged file named like a container every platform opens.
+    "media.err.damaged",
+    // M3 T3-07 / T3-05: in-app help, the preview's safe areas.
+    "help.", "menu.help", "cmd.app.help", "preview.safe",
+    // M3 T3-06 (EX-08): Copy and the per-platform Save notes on the export's done card.
+    "export.copy", "export.copied", "export.saveSheet.", "export.downloaded.",
+    // M3 T3-02: shapes, lines, arrows and SVG graphics.
+    "shapes."];
   // Copy deliberately reworded after the split (M2.1 R-03): compared with its pre-split text, so any other change still fails.
   const REWORDED_AFTER_SPLIT: Record<string, string> = { "export.preset.x": "X", "export.awake": "Editing is paused until it finishes. Keep this screen open.",
     // T3-04: local-only crash reports (copy and save) replaced the diagnostics-report wording.
@@ -134,7 +172,9 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     // UX r17 (M2.1-UX-16/17): Advanced is chips named "1080p · project" / "30 · project"; no sound warning in the format name before export.
     "export.res.same": "Same as project ({size})", "export.fps.same": "Same as project ({fps} fps)", "export.format.mp4-h264.opus": "MP4 · the sound may not play in some apps",
     // UX r17 L5c (M2.1-UX-34 f): the image tab fits 320 px.
-    "export.kind.image": "GIF & stills" };
+    "export.kind.image": "GIF & stills",
+    // M3 W5 (W1A-4): the clip strip's Back says where it goes ("‹ Tools").
+    "strip.back": "Back" };
   const old = Object.entries(merged).filter(([k]) => !ADDED_AFTER_SPLIT.some((p) => k.startsWith(p))).map(([k, v]) => [k, REWORDED_AFTER_SPLIT[k] ?? v] as [string, string]);
   assert.equal(old.length, 1052);
   const digest = createHash("sha256").update(JSON.stringify(old.sort(([a], [b]) => (a < b ? -1 : 1)))).digest("hex");

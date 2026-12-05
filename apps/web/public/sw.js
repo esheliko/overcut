@@ -43,6 +43,9 @@ self.addEventListener("fetch", (e) => {
     return;
   }
   if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
+  // A ranged request (model downloads, apps/web/src/models: always ranged) goes straight to the network: the cache cannot hold a 206, and a
+  // model of hundreds of MB must not be copied into it (it lives in OPFS).
+  if (req.headers.has("range")) return;
   if (req.mode === "navigate") {
     e.respondWith(navigate(req));
     return;

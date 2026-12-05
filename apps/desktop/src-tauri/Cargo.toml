@@ -29,11 +29,21 @@ app-timeline = { path = "../../../crates/timeline" }
 app-store = { path = "../../../crates/store" }
 # libav decode + H.264/AAC encode (needs the libav development files: `apps/desktop/native-media`). Off by default so `verify` and the plain shell build without them.
 app-native-media = { path = "../native-media", optional = true }
+# Downloaded AI models (M3 T1-02, src/model_store.rs): SHA-256 checks and the user-started HTTPS download.
+sha2 = "0.10"
+ureq = { version = "2", default-features = false, features = ["tls"] }
+# Auto captions on the native ONNX Runtime (M3 T1-02b, src/speech.rs, ADR 0008): the shared Whisper pipeline, and `ort` (MIT OR
+# Apache-2.0) with `load-dynamic`, so the shell builds without the runtime and loads ONNX Runtime (MIT) at run time when it is there.
+# No `api-*` feature: the oldest C API ort supports (1.17), so any newer runtime loads. Pinned: ort 2.0 is still a release candidate.
+app-ai = { path = "../../../crates/ai" }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic"] }
 serde = { version = "1", features = ["derive"], optional = true }
-serde_json = { version = "1", optional = true }
+serde_json = "1"
+# Reads the loaded ONNX Runtime's version (already in the tree through ort).
+libloading = "0.9"
 
 [features]
-native-media = ["dep:app-native-media", "dep:serde", "dep:serde_json"]
+native-media = ["dep:app-native-media", "dep:serde"]
 
 [profile.release]
 opt-level = 3

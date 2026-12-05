@@ -1,5 +1,6 @@
+import type { SpeechApi } from "./speech";
 import type { ExportApi } from "./export/types";
-import type { Background, Clip, ClipAudio, ClipId, ClipTransform, Easing, Fit, GroupId, Keyframe, LinkId, Marker, MarkerId, MarkerKind, MediaId, MediaRef, Project, Rational, Resolution, SequenceId, Time, TimeRange, Track, TrackId } from "./model.generated";
+import type { AudioFx, VoiceFx, Background, Clip, ClipAudio, ClipId, ClipTransform, Easing, Fit, GroupId, Keyframe, LinkId, Marker, MarkerId, MarkerKind, MediaId, MediaRef, Project, Rational, Resolution, SequenceId, TextContent, Time, TimeRange, Track, TrackDuck, TrackId } from "./model.generated";
 import type { Capabilities } from "./capabilities";
 import type { EditPatch } from "./patch";
 import type { ProxyPlanner } from "./proxy";
@@ -50,6 +51,47 @@ export interface Engine {
   readonly media: MediaApi;
   /** Waveform peaks (M1-013): extract from PCM, then read min/max columns for drawing. */
   readonly peaks: PeaksApi;
+  /** Subtitle files (M3 T1-05, T2-06, `docs/features/subtitles.md`): `.srt` / `.vtt` to cues and back, the same Rust code on every backend. */
+  readonly subtitles: SubtitlesApi;
+  /** Auto captions (M3 T1-02, `docs/features/captions.md`): speech in a sequence to subtitle cues with word timings, on this device. */
+  readonly speech: SpeechApi;
+}
+
+/** One subtitle: shown from `start` until just before `end` (ticks). */
+export interface Cue {
+  start: number;
+  end: number;
+  /** The words; `\n` between lines. */
+  text: string;
+}
+
+export type SubtitleFormat = "srt" | "vtt";
+
+/** A subtitle file that could not be read: `line` is 1-based (0 = the file as a whole). */
+export class SubtitleError extends Error {
+  constructor(readonly line: number, message: string) {
+    super(line > 0 ? `line ${line}: ${message}` : message);
+    this.name = "SubtitleError";
+  }
+}
+
+/** Turns what the engine threw (`{line, message}` JSON) into a `SubtitleError`. */
+export function toSubtitleError(e: unknown): SubtitleError {
+  const raw = e instanceof Error ? e.message : String(e);
+  try {
+    const o = JSON.parse(raw) as { line?: unknown; message?: unknown };
+    if (typeof o.line === "number" && typeof o.message === "string") return new SubtitleError(o.line, o.message);
+  } catch {
+    // not JSON: fall through
+  }
+  return new SubtitleError(0, raw);
+}
+
+export interface SubtitlesApi {
+  /** Reads a subtitle file; `fileName` picks the dialect by extension (a file starting `WEBVTT` is always WebVTT). Rejects with `SubtitleError`. */
+  parse(text: string, fileName: string): Promise<Cue[]>;
+  /** Writes cues as a file (times rounded to the nearest millisecond). */
+  write(cues: readonly Cue[], format: SubtitleFormat): Promise<string>;
 }
 
 import type { DesktopApi } from "./desktop";
@@ -268,6 +310,8 @@ export type Op =
   | { op: "set_clip_transform"; clip: ClipId; transform: ClipTransform }
   /** Replace the clip's volume and fades (round 16). One slider drag = many of these = one undo step. */
   | { op: "set_clip_audio"; clip: ClipId; audio: ClipAudio }
+  | { op: "set_clip_text"; clip: ClipId; text: TextContent }
+  | { op: "set_subtitle_style"; track: TrackId; style: TextContent }
   /** Add a keyframe to one animatable property, or replace the key at the same clip-relative time (M2-004, `docs/features/keyframes.md`). */
   | { op: "set_keyframe"; clip: ClipId; prop: TransformProp; key: Keyframe }
   /** Move the key at `from` to `to` (refused when another key is there) and optionally give it `value`. A drag = many of these = one undo step. */
@@ -372,6 +416,7 @@ export interface Placed { track: TrackId; clip: Clip }
  * `name` is 1-64 characters without surrounding spaces; `height` 24-400 (UI px); `colour` is `#rrggbb`.
  * `hidden` takes the track out of the output; `muted` silences / blanks it; `solo` limits output to the soloed tracks of the same kind
  * (video solos never silence audio and vice versa); hide and mute win over solo.
+ * `gain_db` is the mixer fader (M3 AU-02, `docs/features/mixer.md`): -60..+12 dB, -60 = silent ("-inf"), 0 = as recorded.
  */
 export interface TrackProps {
   name?: string;
@@ -381,6 +426,11 @@ export interface TrackProps {
   hidden?: boolean;
   height?: number | null;
   colour?: string | null;
+  gain_db?: number;
+  /** Music ducking (M3 T2-02): a value marks the track as music, `null` makes it plain again. */
+  duck?: TrackDuck | null;
+  /** The track's sound preset (M3 T2-03): a value sets it, `null` clears it. */
+  fx?: AudioFx | null;
 }
 
 /** What the engine reports after every edit. Re-read `project()` when `revision` moved. */
@@ -455,6 +505,11 @@ export interface VideoLayer {
   freeze?: boolean;
   /** T3-02: the sequence's image background, not a clip (always the bottom layer; `clip`/`track` carry the media id). Absent = false. */
   backdrop?: boolean;
+  /** A text clip (M3 T1-03): `media` is the nil id and the picture is the clip's `text`, read from the project by `clip` and drawn by `app-text`. */
+  text?: boolean;
+  /** A text clip's own clock (M3 T1-06 karaoke, T2-01 animations): ticks since its start and its length. Absent (0) on other layers. */
+  local?: number;
+  length?: number;
 }
 
 export interface TransformValues {
@@ -490,6 +545,24 @@ export interface AudioSegment {
   clip_source_len: number;
   /** Samples from the clip's first sample to this segment's first sample (an index into the stretched clip). */
   clip_offset: number;
+  /** Noise reduction `0..=1` (M3 T1-08): the mixers play the clip's whole source window cleaned (`ClipStretchCache`). Absent = 0 (off). */
+  denoise?: number;
+  /** A music track's duck (M3 T2-02): linear gain at full depth; absent = 1 (no ducking). The depth per sample comes from `FrameDescription.duck`. */
+  duck?: number;
+  /** The duck's attack and release in samples; absent = 0. */
+  duck_attack?: number;
+  duck_release?: number;
+  /** The clip's own sound preset and its track's (M3 T2-03): the mixers play the clip's source window run through both (`ClipStretchCache`). */
+  fx?: AudioFx;
+  track_fx?: AudioFx;
+  /** The clip's voice effect (M3 T3-04): after the presets, before the stretch (`ClipStretchCache`). */
+  voice?: VoiceFx;
+}
+
+/** Where the voice plays in the window (window-relative samples `[start, end)`, sorted, never overlapping): what music tracks duck under. */
+export interface DuckSpan {
+  start: number;
+  end: number;
 }
 
 export interface FrameDescription {
@@ -502,6 +575,8 @@ export interface FrameDescription {
   layers: VideoLayer[];
   /** Samples not covered are silence. */
   audio: AudioSegment[];
+  /** Voice spans for the music tracks' ducking (M3 T2-02); absent when the window holds no ducking segment. */
+  duck?: DuckSpan[];
   /** What is drawn behind `layers` (TL-19). Absent = black. */
   background?: Background;
 }
@@ -523,7 +598,7 @@ export interface SnapQuery {
 export interface SnapResult {
   time: number;
   delta: number;
-  hit: { time: number; kind: "playhead" | "marker" | "clip_edge" } | null;
+  hit: { time: number; kind: "playhead" | "marker" | "beat" | "clip_edge" } | null;
 }
 
 /** What `Editing.recover` did. Mirrors `app_timeline::Recovery`. */
@@ -538,7 +613,7 @@ export interface Recovery {
   validLog: string;
 }
 
-export const EXPECTED_ABI = 5;
+export const EXPECTED_ABI = 14;
 
 export function parseEngineInfo(json: string): EngineInfo {
   const v: unknown = JSON.parse(json);

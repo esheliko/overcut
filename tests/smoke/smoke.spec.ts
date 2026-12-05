@@ -41,11 +41,11 @@ test("the editor shell adapts: tool bar and sheet on a phone, tool panel always 
   } else {
     await expect(page.getByTestId("panel-tool")).toBeVisible();
     await expect(page.getByTestId("panel-tool").getByRole("heading", { name: "Media" })).toBeVisible();
-    await expect(tools).toHaveCount(0); // one tool and its panel always open: no rail to switch anything
+    await expect(tools.getByRole("button")).toHaveText(["Media", "Audio", "Text", "Captions", "Voice-over"]); // Details is docked; the rail switches the tool panel (Audio, Text and Captions are live since M3)
   }
   expect(info.project.name).toMatch(/desktop|phone/);
   // Only tools that work: Media and Edit (the clip transform, M2); no Audio, Text, Captions, Effects... promises.
-  await expect(tools.getByRole("button")).toHaveCount(phone ? 5 : 0); // nothing selected: Media, Overlay, Split, Canvas, Edit; wide screens dock Details and Media, so there is no rail at all
+  await expect(tools.getByRole("button")).toHaveCount(phone ? 9 : 5); // nothing selected: Media, Audio, Text, Captions, Voice-over, Overlay, Split, Canvas, Edit; wide screens dock Details, the rail holds Media, Audio, Text, Captions and Voice-over
 });
 
 test("transport and timeline: play advances the playhead, the canvas timeline paints", async ({ page }) => {
@@ -339,7 +339,7 @@ for (const p of PROFILES) {
     const preview = await box("panel-preview");
     const timeline = await box("panel-timeline");
     // docked layouts with one tool have no rail (its panel is always open); phones keep the bar or the side rail
-    if (p.inspector) await expect(page.getByRole("navigation", { name: "Tools" })).toHaveCount(0); // Media and Details both docked: nothing to switch. A tablet keeps its rail for the Edit sheet
+    if (p.inspector) await expect(page.getByRole("navigation", { name: "Tools" }).getByRole("button")).toHaveText(["Media", "Audio", "Text", "Captions", "Voice-over"]); // Details docked: the rail switches Media, Audio, Text and Captions (M3). A tablet keeps Edit in its rail too
     const tools = p.inspector ? await box("panel-tool") : (await page.getByRole("navigation", { name: "Tools" }).boundingBox())!;
     for (const b of [preview, timeline, tools]) {
       expect(b.width).toBeGreaterThan(40);

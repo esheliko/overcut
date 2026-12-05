@@ -1,10 +1,13 @@
 //! Native shell. Commands here mirror `packages/engine-client/src/tauri.ts`; keep them thin and forward to `app-core` / `app-timeline`.
 
 mod desktop;
+mod model_store;
+mod models;
 #[cfg(feature = "native-media")]
 mod native;
 #[cfg(any(test, feature = "native-media"))]
 mod proxy_store;
+pub mod speech;
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -106,6 +109,18 @@ fn editor_recover(
         .lock()
         .map_err(|_| "editor state poisoned".to_string())? = Some(editor);
     Ok(report)
+}
+
+/// Reads an `.srt` / `.vtt` file (M3 T1-05); same answer as the wasm `subtitles_parse`.
+#[tauri::command]
+fn subtitles_parse(src: String, name: String) -> Result<String, String> {
+    app_timeline::subtitles::parse_json(&src, &name)
+}
+
+/// Writes cues as an `srt` / `vtt` file (M3 T2-06); same answer as the wasm `subtitles_write`.
+#[tauri::command]
+fn subtitles_write(cues_json: String, format: String) -> Result<String, String> {
+    app_timeline::subtitles::write_json(&cues_json, &format)
 }
 
 #[tauri::command]
@@ -364,6 +379,8 @@ macro_rules! handlers {
             editor_checkpoint,
             editor_recover,
             media_fingerprint,
+            subtitles_parse,
+            subtitles_write,
             store_read,
             store_write_atomic,
             store_append,
@@ -398,7 +415,14 @@ macro_rules! handlers {
             proxy_resume,
             proxy_step,
             desktop::desktop_enable_h264,
-            desktop::desktop_cancel_h264 $(, $extra)*]
+            desktop::desktop_cancel_h264,
+            models::models_state,
+            models::models_download,
+            models::models_cancel,
+            models::models_remove,
+            speech::commands::speech_native_info,
+            speech::commands::speech_transcribe,
+            speech::commands::speech_cancel $(, $extra)*]
     };
 }
 
@@ -410,6 +434,8 @@ pub fn run() {
         .manage(EditorState::default())
         .manage(desktop::H264Download::default())
         .manage(desktop::LaunchFiles::default())
+        .manage(models::ModelDownloads::default())
+        .manage(speech::commands::SpeechJobs::default())
         .manage(Mutex::new(PeaksState::default()))
         .setup(|app| {
             // An OpenH264 library the person downloaded earlier is loaded before libav is first used. No network call, nothing when absent.
@@ -439,6 +465,7 @@ pub fn run() {
         native::native_export_cancel,
         native::native_export_read,
         native::native_export_remove,
+        native::native_export_write,
         native::native_proxy_segment,
         native::native_proxy_files,
         native::native_proxy_clear,

@@ -93,7 +93,8 @@ pub type Migration = fn(Value) -> Result<Value, FileError>;
 /// A format change = bump `SCHEMA_VERSION`, append one function here, and check in `fixtures/project.v<new>.json`
 /// (keep every older fixture: the tests migrate each of them to current).
 pub const MIGRATIONS: &[Migration] = &[
-    v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8,
+    v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8, v8_to_v9, v9_to_v10,
+    v10_to_v11, v11_to_v12, v12_to_v13, v13_to_v14, v14_to_v15, v15_to_v16, v16_to_v17,
 ];
 
 /// 1 -> 2 (M2-002): tracks gained `hidden`, `solo`, `height` and `colour`, all optional with the M1 behaviour as default, so the
@@ -142,6 +143,69 @@ fn v6_to_v7(mut doc: Value) -> Result<Value, FileError> {
 /// version changes; older apps must not open and flatten a file whose background is a picture.
 fn v7_to_v8(mut doc: Value) -> Result<Value, FileError> {
     doc["schema_version"] = Value::from(8);
+    Ok(doc)
+}
+
+/// 8 -> 9 (M3 T1-03): tracks may be `text` and clips may carry `text` (absent otherwise), so only the version changes; older apps must
+/// not open a file with titles they cannot draw or keep.
+fn v8_to_v9(mut doc: Value) -> Result<Value, FileError> {
+    doc["schema_version"] = Value::from(9);
+    Ok(doc)
+}
+
+/// 9 -> 10 (M3 T1-05): a text track may carry `subtitle_style` (a subtitle track; absent otherwise), so only the version changes; older
+/// apps must not open and flatten a file whose subtitle track they would turn into plain titles.
+fn v9_to_v10(mut doc: Value) -> Result<Value, FileError> {
+    doc["schema_version"] = Value::from(10);
+    Ok(doc)
+}
+
+/// 10 -> 11 (M3 AU-02 mixer): a track may carry `gain_db` (absent = 0 dB), so only the version changes; older apps must not open a file
+/// whose mixed levels they would silently drop.
+fn v10_to_v11(mut doc: Value) -> Result<Value, FileError> {
+    doc["schema_version"] = Value::from(11);
+    Ok(doc)
+}
+
+/// 11 -> 12 (M3 T1-08 / T2-02): a clip's `audio` may carry `denoise` and an audio track may carry `duck` (both absent while off), so only
+/// the version changes; older apps must not open a file whose cleaned voice and ducked music they would silently play raw.
+fn v11_to_v12(mut doc: Value) -> Result<Value, FileError> {
+    doc["schema_version"] = Value::from(12);
+    Ok(doc)
+}
+
+/// 12 -> 13 (M3 T1-02): a subtitle cue's text may carry `words` (when each word is spoken, from auto captions), absent otherwise, so
+/// only the version changes; older apps must not open a file and save it back without the word timings.
+fn v12_to_v13(mut doc: Value) -> Result<Value, FileError> {
+    doc["schema_version"] = Value::from(13);
+    Ok(doc)
+}
+
+/// 13 -> 14 (M3 T1-06, T2-01): text may carry `highlight` (karaoke), `balance` (caption line breaks) and `motion` (in/out/loop animations),
+/// all absent before, so only the version changes; older apps must not open a file and save it back without them.
+fn v13_to_v14(mut doc: Value) -> Result<Value, FileError> {
+    doc["schema_version"] = Value::from(14);
+    Ok(doc)
+}
+
+/// 14 -> 15 (M3 T2-03): a clip's `audio` and an audio track may carry `fx` (a sound preset), absent before, so only the version changes;
+/// older apps must not open a file and play or save it without its presets.
+fn v14_to_v15(mut doc: Value) -> Result<Value, FileError> {
+    doc["schema_version"] = Value::from(15);
+    Ok(doc)
+}
+
+/// 15 -> 16 (M3 T3-02): a text clip's content may carry a `shape` (a shape, line, arrow or SVG graphic), absent before, so only the
+/// version changes; older apps must not open a file and drop its graphics.
+fn v15_to_v16(mut doc: Value) -> Result<Value, FileError> {
+    doc["schema_version"] = Value::from(16);
+    Ok(doc)
+}
+
+/// 16 -> 17 (M3 T3-03, T3-04): a marker may be a `beat` and a clip's `audio` may carry `voice` (a voice effect), neither possible before,
+/// so only the version changes; older apps must not open a file and drop its beats or voice effects.
+fn v16_to_v17(mut doc: Value) -> Result<Value, FileError> {
+    doc["schema_version"] = Value::from(17);
     Ok(doc)
 }
 

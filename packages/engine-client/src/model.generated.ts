@@ -7,6 +7,16 @@ export interface Animated {
   value: number;
 }
 
+/** A preset and how much of it (`amount` `0..=1`; 1 = as designed, the default). Amount scales the EQ gains, the compression ratio and
+makeup, the notch depth and the gate's range, so 0 is the plain sound. */
+export interface AudioFx {
+  amount?: number;
+  preset: AudioPreset;
+}
+
+/** The named sound presets (M3 T2-03, `docs/features/clip-audio.md`): classic EQ and dynamics chains defined in `app_audio::fx`. */
+export type AudioPreset = "voice_clarity" | "warm_voice" | "podcast" | "music_bed" | "remove_hum" | "gate";
+
 /** The project background (TL-19): shown behind every layer, so only where the layers leave the canvas uncovered. */
 export interface Background {
   /** Blur strength 0..=100 (50 = the default look); used by `Blur`. */
@@ -47,16 +57,28 @@ rule as a forward clip. Its sound is silent. Not written when false. */
   speed?: Rational;
   /** Where the clip starts on the sequence timeline. */
   start: Time;
+  /** What a text clip writes and how (M3 T1-03, schema 9, `docs/features/text.md`). `Some` exactly on text tracks, whose clips have
+`media == MediaId::NONE` and speed 1 (`source_in` is kept by trims but read by nothing). Absent on every other clip. */
+  text?: TextContent | null;
   /** Position, scale, rotation, crop, flip, opacity and fit (M2-003). The identity is the default and is not written. */
   transform?: ClipTransform;
 }
 
 /** Linear gain, fade in and fade out of one clip. `Default` is the plain clip (full level, no fades) and is not written. */
 export interface ClipAudio {
+  /** Noise reduction strength (M3 T1-08, schema 12): `0..=1`, 0 = off (the default, not written). Spectral gating over the clip's whole
+source window (`app_audio::denoise`); 1 turns the noise floor down by `app_audio::denoise::MAX_REDUCTION_DB`. */
+  denoise?: number;
   /** Length of the rise from silence at the clip's start, in ticks (`>= 0`). Not written when 0. */
   fade_in?: Time;
   /** Length of the fall to silence at the clip's end, in ticks (`>= 0`). Not written when 0. */
   fade_out?: Time;
+  /** A named EQ / dynamics preset (M3 T2-03, schema 15, `docs/features/clip-audio.md`), applied to the clip's source after noise
+reduction (`app_audio::fx`). `None` = plain (not written). */
+  fx?: AudioFx | null;
+  /** A voice effect (M3 T3-04, schema 17, `docs/features/clip-audio.md`): pitch, robot, radio, echo or reverb, applied after the sound
+presets and before the speed stretch (`app_audio::voice`). `None` = plain (not written). */
+  voice?: VoiceFx | null;
   /** Linear gain, `0..=MAX_VOLUME` (shown as 0-200%). 1 = as recorded; 0 = muted. Not written when 1. */
   volume?: number;
 }
@@ -132,8 +154,9 @@ export interface Marker {
 
 export type MarkerId = string;
 
-/** A plain marker (a flag on the ruler) or a chapter (also exported as a chapter mark). */
-export type MarkerKind = "marker" | "chapter";
+/** A plain marker (a flag on the ruler), a chapter (also exported as a chapter mark) or a beat (M3 T3-03, schema 17: put by "Detect beats"
+on a music clip's beats; a thin tick on the ruler, a snap target, what "Cut to beat" cuts on; never exported as a chapter). */
+export type MarkerKind = "marker" | "chapter" | "beat";
 
 export type MediaId = string;
 
@@ -153,6 +176,19 @@ export interface MediaRef {
   /** Host-resolved locator: a path relative to the project, a file handle key (web) or similar. Opaque to the model. */
   uri: string;
 }
+
+/** One animation: a preset, what it moves, and how long it takes (ticks, ADR 0010; a loop's period). */
+export interface Motion {
+  by?: MotionUnit;
+  duration: Time;
+  preset: MotionPreset;
+}
+
+/** A text animation preset (M3 T2-01). */
+export type MotionPreset = "fade" | "slide_up" | "pop" | "typewriter" | "word_reveal";
+
+/** What moves as one: the whole text, each word (UAX #14 segments, so Chinese and Japanese go per character) or each character. */
+export type MotionUnit = "whole" | "word" | "character";
 
 export interface Project {
   id: ProjectId;
@@ -202,6 +238,109 @@ export interface Sequence {
 
 export type SequenceId = string;
 
+/** What a graphic draws. `fill` / `stroke` absent = none. */
+export interface Shape {
+  /** A rounded rectangle's corner radius as a fraction of its shorter side, `0..=0.5`. */
+  corner?: number;
+  fill?: number[] | null;
+  /** `0..=1`. */
+  fill_opacity?: number;
+  /** Box height in canvas heights (`0.002..=4`); not used by lines and arrows. */
+  height: number;
+  kind: ShapeKind;
+  stroke?: ShapeStroke | null;
+  /** The SVG document of an `svg` graphic: passed `check_svg` (no scripts, no external references, nothing that cannot be drawn safely). */
+  svg?: string | null;
+  /** Box width in canvas heights (`0.002..=4`); a line's length. */
+  width: number;
+}
+
+export type ShapeKind = "rect" | "rounded_rect" | "ellipse" | "line" | "arrow" | "svg";
+
+export interface ShapeStroke {
+  colour: number[];
+  /** Fraction of the canvas height, `0..=0.2`; centred on the edge. */
+  width: number;
+}
+
+export type TextAlign = "left" | "center" | "right";
+
+/** A filled box behind the whole text block. */
+export interface TextBox {
+  colour: number[];
+  /** `0..=1`. */
+  opacity: number;
+  /** Space around the text as a fraction of the font size, `0..=2`. */
+  padding: number;
+}
+
+/** What a text clip writes and how it looks. */
+export interface TextContent {
+  align?: TextAlign;
+  background?: TextBox | null;
+  /** Caption line breaks (M3 T1-06): at most `caption_chars` characters per line for this canvas, two lines balanced in width, and a word
+is never cut (a word wider than the box overflows it instead). Not written when false. */
+  balance?: boolean;
+  /** Fill colour (sRGB). */
+  colour?: number[];
+  font?: TextFont;
+  /** Karaoke (M3 T1-06, schema 14, `docs/features/subtitles.md`): the word being spoken draws in this colour (from `words`); a cue without
+usable word times draws all its words in it. Absent: no highlight. */
+  highlight?: number[] | null;
+  /** Extra space after every letter as a fraction of the font size, `-0.5..=2`. Not written when 0. */
+  letter_spacing?: number;
+  /** Distance between baselines as a multiple of the font size, `0.5..=4`. */
+  line_spacing?: number;
+  /** How the text comes in, goes out and loops (M3 T2-01, schema 14, `docs/features/text.md`), evaluated by `app-text` at the clip's local
+time, the same in the preview and in export. Absent: still. */
+  motion?: TextMotion | null;
+  shadow?: TextShadow | null;
+  /** A graphic instead of words (M3 T3-02, schema 16, `docs/features/shapes.md`): a shape, line, arrow or SVG picture drawn by `app-text`
+like a title. The clip then writes no words (`text` empty, no cue word times or highlight). Absent: a title. */
+  shape?: Shape | null;
+  /** Font size (the em) as a fraction of the canvas height, `MIN_TEXT_SIZE..=MAX_TEXT_SIZE`. Default 0.08 (86 px on 1080p). */
+  size?: number;
+  stroke?: TextStroke | null;
+  /** The text, as typed (any script; `\n` starts a new line). May be empty (draws nothing). */
+  text: string;
+  /** When each word of a subtitle cue is spoken (M3 T1-02 auto captions, schema 13, `docs/features/captions.md`), for the karaoke
+highlight (T1-06). Times are from the clip's start, in order, at most `MAX_CUE_WORDS`. Only on cue clips; absent everywhere else
+(a track style never carries it). Read only while the words still spell the cue's text (an edited cue falls back to plain text). */
+  words?: WordTime[] | null;
+  /** Lines wrap at this width, a fraction of the canvas width, `0.05..=4`. */
+  wrap?: number;
+}
+
+/** The bundled typefaces (`apps/web/public/fonts`, all SIL OFL). Hebrew, Arabic and Chinese/Japanese fall back to Noto by script. */
+export type TextFont = "sans" | "serif" | "display";
+
+/** The animations of a text clip. `in` plays from the clip's start, `out` ends at its end (both shortened in proportion when the clip is
+shorter than the two together), `loop` repeats in between. */
+export interface TextMotion {
+  in?: Motion | null;
+  loop?: Motion | null;
+  out?: Motion | null;
+}
+
+/** A soft copy of the letters behind them. */
+export interface TextShadow {
+  /** Blur radius as a fraction of the font size, `0..=1`. */
+  blur: number;
+  colour: number[];
+  /** Offset as a fraction of the font size, `-1..=1` each (+ right, + down). */
+  offset_x: number;
+  offset_y: number;
+  /** `0..=1`. */
+  opacity: number;
+}
+
+/** An outline drawn around every letter, under the fill. */
+export interface TextStroke {
+  colour: number[];
+  /** Outline width as a fraction of the font size, `0..=0.3`. */
+  width: number;
+}
+
 /** A point in time or a duration, in ticks. Serialized as a plain integer. */
 export type Time = number;
 
@@ -216,6 +355,15 @@ export interface Track {
   clips: Clip[];
   /** Label colour as `#rrggbb`; `None` = the theme's default for the kind. Schema 2. */
   colour?: string | null;
+  /** Marks an audio track as **music** that ducks under the voice (M3 T2-02, schema 12, `docs/features/mixer.md`); `None` = a plain track
+(its clips count as voice for the music tracks). Only on `TrackKind::Audio`. */
+  duck?: TrackDuck | null;
+  /** A sound preset on the whole track (M3 T2-03, schema 15, `docs/features/mixer.md`): applied to each of its clips after the clip's
+own preset. Only on `TrackKind::Audio`; `None` = plain (not written). */
+  fx?: AudioFx | null;
+  /** Mixer gain in dB (M3 AU-02, schema 11, `docs/features/mixer.md`): `MIN_TRACK_GAIN_DB..=MAX_TRACK_GAIN_DB`, 0 = as recorded (not
+written). At `MIN_TRACK_GAIN_DB` the track is silent (the fader's "-inf"). Only audio tracks are heard; on others it is kept but unused. */
+  gain_db?: number;
   /** Row height in UI pixels (`MIN_TRACK_HEIGHT..=MAX_TRACK_HEIGHT`); `None` = the view's default for the kind. Schema 2. */
   height?: number | null;
   /** Out of the output entirely (eye off): neither drawn nor heard. Added in schema 2; absent = false. */
@@ -228,8 +376,40 @@ export interface Track {
   name: string;
   /** While any track of a kind is soloed, only the soloed tracks of that kind are drawn / heard. Schema 2; absent = false. */
   solo?: boolean;
+  /** Marks a text track as a subtitle track (M3 T1-05, schema 10, `docs/features/subtitles.md`) and holds its one track-wide style
+(`text` is unused and kept empty). Every cue clip on the track carries this style with its own words; `Op::SetSubtitleStyle`
+changes them all at once. Only on `TrackKind::Text`; absent on every other track. */
+  subtitle_style?: TextContent | null;
+}
+
+/** Automatic ducking of a **music** track (M3 T2-02, schema 12, `docs/features/mixer.md`): while any clip on an audible audio track that is
+not itself music plays (the voice), this track is turned down by `amount_db`. It starts falling `attack` before the voice starts and is
+fully down when it does; it rises back over `release` after the voice stops. The ramp is linear in dB. */
+export interface TrackDuck {
+  /** How far the music goes down, in dB: `MIN_DUCK_DB..0` (negative). */
+  amount_db?: number;
+  /** Ticks, `0..=MAX_DUCK_RAMP`. */
+  attack?: Time;
+  /** Ticks, `0..=MAX_DUCK_RAMP`. */
+  release?: Time;
 }
 
 export type TrackId = string;
 
-export type TrackKind = "video" | "audio";
+export type TrackKind = "video" | "audio" | "text";
+
+/** The voice effects (M3 T3-04, `docs/features/clip-audio.md`), defined in `app_audio::voice`. */
+export type VoiceEffect = "pitch_up" | "pitch_down" | "robot" | "radio" | "echo" | "room" | "hall";
+
+/** A voice effect and how much of it (`amount` `0..=1`, 1 = full, the default; 0 = the plain voice). */
+export interface VoiceFx {
+  amount?: number;
+  effect: VoiceEffect;
+}
+
+/** One spoken word of a cue: its text (with the leading space the recogniser gave it, if any) and when it is said, from the clip's start. */
+export interface WordTime {
+  end: Time;
+  start: Time;
+  text: string;
+}

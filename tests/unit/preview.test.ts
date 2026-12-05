@@ -103,10 +103,10 @@ test("audio mixing: gain, offsets, mono to stereo, speed, trimming and limiting"
   assert.deepEqual([...l3], [0, 2]);
   assert.equal(sourceSamplesFor({ len: 100, speed: { num: 3, den: 2 } }), 150);
   assert.equal(sampleAtTicks(TICKS_PER_SECOND, 48_000), 48_000);
+  // The per-chunk soft clip is gone: the master limiter where the sound is played (audio.ts PreviewMaster, tests/unit/audio-preview.test.ts) does it.
   const b = Float32Array.from([0.5, 3, -3]);
   limit(b);
-  assert.equal(b[0], 0.5);
-  assert.ok(b[1]! < 1 && b[1]! > 0.9 && b[2]! > -1);
+  assert.deepEqual([...b], [0.5, 3, -3]);
 });
 
 test("mixStretched adds the pre-stretched clip from clip_offset, scaled by gain, with skip and mono", () => {

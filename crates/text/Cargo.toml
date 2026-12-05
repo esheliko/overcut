@@ -1,0 +1,20 @@
+[package]
+name = "app-text"
+description = "OverCut engine: text layout (font fallback, rustybuzz shaping, Unicode bidi, line breaking) and the text bitmap the compositor draws."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+app-model = { path = "../model" }
+rustybuzz = "0.20"
+unicode-bidi = "0.3"
+unicode-linebreak = "0.1"
+unicode-script = "0.5"
+ab_glyph_rasterizer = "0.1"
+resvg = { version = "0.45", default-features = false }

@@ -1,0 +1,120 @@
+{
+  "articles": [
+    {
+      "id": "import",
+      "title": "Import videos, photos and sound",
+      "keywords": ["add", "open", "files", "media", "drop", "drag", "photo", "music", "library", "bin"],
+      "intro": "Everything you import stays on this device. Nothing is uploaded.",
+      "steps": [
+        "Open the Media tool and choose Import media, or press {key:media.import}.",
+        "Or drag files from your computer onto the window or straight onto the timeline.",
+        "Drag a card from the library to the timeline, or tap it on a phone, to add it where you want it.",
+        "Import an .srt or .vtt file the same way to get a subtitle track."
+      ],
+      "tips": ["A file that cannot be read is skipped with a note that says why and what to try."]
+    },
+    {
+      "id": "trim",
+      "title": "Trim and split clips",
+      "keywords": ["cut", "shorten", "split", "trim", "edges", "delete", "remove", "ripple", "gap"],
+      "intro": "Trim a clip by dragging its edges, or cut it in two at the playhead.",
+      "steps": [
+        "Select a clip on the timeline.",
+        "Drag its left or right edge to trim it. With a keyboard, {key:clip.trimStartToPlayhead} trims the start and {key:clip.trimEndToPlayhead} trims the end to the playhead.",
+        "Move the playhead where you want the cut and choose Split, or press {key:edit.split}.",
+        "Delete a piece with {key:edit.delete}. Ripple edits are on, so the rest of the track closes the gap."
+      ],
+      "tips": ["Undo with {key:edit.undo} takes back any edit, one step at a time."]
+    },
+    {
+      "id": "titles",
+      "title": "Add titles and text",
+      "keywords": ["text", "title", "font", "words", "caption", "lower third", "style", "animation"],
+      "intro": "Titles sit on a text track above your video.",
+      "steps": [
+        "Move the playhead where the title should start.",
+        "Open the Text tool and pick a style: plain, outline or box.",
+        "Type your words. Details opens on the Text tab with the words ready to replace.",
+        "Drag the title on the preview to place it, and drag its edges on the timeline to change how long it shows."
+      ]
+    },
+    {
+      "id": "captions",
+      "title": "Subtitles and auto captions",
+      "keywords": ["caption", "captions", "subtitle", "subtitles", "srt", "vtt", "speech", "transcribe", "whisper", "karaoke", "burn"],
+      "intro": "Make captions from the speech in your video, on your device, or bring your own subtitle file.",
+      "steps": [
+        "Open the Captions tool and choose Make captions from speech. The first time, OverCut offers to download the speech model once.",
+        "A new subtitle track appears on top of your video. Select a cue to fix its words on the Text tab.",
+        "Change the style of one cue to restyle the whole track.",
+        "To use a subtitle file, import an .srt or .vtt like any media.",
+        "When you export, choose Burn in subtitles to draw them into the picture, or keep a clean video and save the subtitles as .srt or .vtt."
+      ]
+    },
+    {
+      "id": "sound",
+      "title": "Sound: volume, mixer, noise, ducking and presets",
+      "keywords": ["audio", "sound", "volume", "mixer", "fade", "noise", "denoise", "duck", "ducking", "music", "preset", "loudness", "mute", "solo"],
+      "intro": "Set each clip's level, balance whole tracks in the mixer, clean up voices and let music dip under speech.",
+      "steps": [
+        "Select a clip and open the Audio tab in Details to change its volume and fades, or to mute it.",
+        "In the same tab, switch on Reduce noise to clean up a voice recorded in a noisy room.",
+        "Pick a Sound preset there for a quick voice or music treatment.",
+        "Open the mixer from the Audio tool (or the command palette) to set every track's level, mute and solo.",
+        "In the mixer, switch on Duck under voice for a music track: it gets quieter whenever someone speaks."
+      ],
+      "tips": ["Normalize loudness in Export makes the whole video as loud as the platform expects."]
+    },
+    {
+      "id": "voiceover",
+      "title": "Record a voice-over",
+      "keywords": ["voice", "voice-over", "voiceover", "record", "microphone", "mic", "narration", "narrate"],
+      "intro": "Record your voice while the video plays. The recording stays on this device.",
+      "steps": [
+        "Move the playhead where your voice should start.",
+        "Open the Voice-over tool and choose Record voice-over, or press {key:record.voiceOver}.",
+        "Allow the microphone when asked. A 3-2-1 count-in starts the take.",
+        "Press Space or Escape to stop. The take lands on an audio track at the playhead; Undo removes it."
+      ],
+      "tips": ["With headphones, choose Quieter so you can hear the video while you speak."]
+    },
+    {
+      "id": "export",
+      "title": "Export a video, sound only, or chapters",
+      "keywords": ["export", "save", "render", "download", "share", "mp4", "webm", "youtube", "tiktok", "sound only", "audio", "wav", "mp3", "flac", "chapters", "markers", "gif"],
+      "intro": "Export makes a file on your device. There is no watermark and no account.",
+      "steps": [
+        "Choose Export in the top bar, or press {key:app.export}.",
+        "Keep the default or pick a preset such as YouTube 1080p or TikTok / Reels / Shorts, then choose Export.",
+        "For sound only, choose Sound only under What to export and pick WAV, FLAC, Opus or M4A.",
+        "For chapters, add a marker at the start of each part ({key:marker.add}), give it a name and mark it as a chapter in its menu. Formats that support chapters include them."
+      ],
+      "tips": ["Keep the window open while it exports. You can keep editing once it finishes."]
+    },
+    {
+      "id": "preview",
+      "title": "Watch full screen with safe areas",
+      "keywords": ["full screen", "fullscreen", "preview", "play", "safe area", "guides", "title safe", "action safe", "vertical", "social", "loop"],
+      "intro": "Watch your edit as your viewers will, and check that nothing important sits under a platform's buttons.",
+      "steps": [
+        "Choose Full screen under the preview, or press {key:view.fullscreen}. Press Escape to leave.",
+        "The controls hide after two seconds; move the mouse, tap or press a key to show them.",
+        "Switch on Safe areas to see the title-safe and action-safe frames. A vertical canvas also shows where apps put their buttons and captions.",
+        "Guides are only on the preview: they never appear in an export."
+      ]
+    },
+    {
+      "id": "keyboard",
+      "title": "Use the keyboard",
+      "keywords": ["keyboard", "shortcuts", "keys", "hotkeys", "remap", "change keys", "palette", "commands", "accessibility", "tab"],
+      "intro": "Everything in OverCut works without a mouse.",
+      "steps": [
+        "Press {key:transport.play} to play or pause, and J, K, L to shuttle.",
+        "Press {key:app.palette} to search every command by name.",
+        "Press Tab to move between areas; arrows move inside the timeline and menus. Escape closes what is open.",
+        "See every key on the Keyboard tab of this panel. To change one, choose Change keys there.",
+        "Press {key:app.help} to open this help again."
+      ]
+    }
+  ]
+}

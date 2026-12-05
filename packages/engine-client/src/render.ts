@@ -7,8 +7,12 @@
 import type { Background, Fit } from "./model.generated";
 import type { TransformValues } from "./types";
 
-/** Pixels of one layer: a decoded WebCodecs frame (imported on the GPU, no CPU copy), a bitmap, or RGBA bytes (sRGB, straight alpha; read a canvas with `getImageData`). */
-export type LayerSource = VideoFrame | ImageBitmap | { rgba: Uint8Array };
+/**
+ * Pixels of one layer: a decoded WebCodecs frame (imported on the GPU, no CPU copy), a bitmap, or RGBA bytes (sRGB, straight alpha; read a canvas
+ * with `getImageData`). `key` (a positive whole number) names exactly these bytes, e.g. a cached title bitmap (M3 W1-05): while the compositor
+ * slot still holds them they are not sent or uploaded again. Never reuse a key for other pixels.
+ */
+export type LayerSource = VideoFrame | ImageBitmap | { rgba: Uint8Array; key?: number };
 
 export interface GpuLayer {
   source: LayerSource;
@@ -49,6 +53,8 @@ export interface GpuRenderer {
   readback(layers: readonly GpuLayer[], seq: { width: number; height: number }, out: { width: number; height: number }, background?: Background): Promise<Uint8Array>;
   /** GPU objects created so far; unchanged between steady-state frames. */
   allocStats(): { textures: number; buffers: number; bind_groups: number; /** Uncaptured GPU errors so far (a rejected copy or draw): 0 in a healthy run. */ errors: number };
+  /** RGBA / YUV layer pictures uploaded from CPU memory so far (a keyed layer that is still resident adds none). */
+  uploads(): number;
   dispose(): void;
 }
 
@@ -59,7 +65,9 @@ export interface RawGpuRenderer {
   resize(w: number, h: number): void;
   begin(): void;
   set_background(mode: number, r: number, g: number, b: number, blur: number): void;
-  add_rgba(rgba: Uint8Array, w: number, h: number, params: Float64Array): void;
+  add_rgba(rgba: Uint8Array, w: number, h: number, params: Float64Array, key: number): void;
+  add_resident(w: number, h: number, params: Float64Array, key: number): boolean;
+  uploads(): number;
   add_external(source: unknown, w: number, h: number, params: Float64Array): void;
   render(seqW: number, seqH: number, outW: number, outH: number, present: boolean): void;
   read_rgba8(seqW: number, seqH: number, outW: number, outH: number, dest: Uint8Array): Promise<void>;
@@ -101,8 +109,10 @@ export function wrapRenderer(raw: RawGpuRenderer, canvas: { width: number; heigh
       params[10] = crop ? crop[3] : 0;
       params[11] = l.flip?.[0] ? 1 : 0;
       params[12] = l.flip?.[1] ? 1 : 0;
-      if ("rgba" in l.source) raw.add_rgba(l.source.rgba, l.width, l.height, params);
-      else raw.add_external(l.source, l.width, l.height, params);
+      if ("rgba" in l.source) {
+        const key = l.source.key ?? 0;
+        if (!(key > 0 && raw.add_resident(l.width, l.height, params, key))) raw.add_rgba(l.source.rgba, l.width, l.height, params, key);
+      } else raw.add_external(l.source, l.width, l.height, params);
     }
   };
   return {
@@ -124,6 +134,7 @@ export function wrapRenderer(raw: RawGpuRenderer, canvas: { width: number; heigh
       return buf;
     },
     allocStats: () => JSON.parse(raw.alloc_stats()) as { textures: number; buffers: number; bind_groups: number; errors: number },
+    uploads: () => raw.uploads(),
     dispose: () => raw.free(),
   };
 }
@@ -159,8 +170,10 @@ export function placeLayer(
   props: Pick<TransformValues, "position" | "scale" | "rotation" | "anchor" | "crop" | "flip" | "fit">,
   display: { width: number; height: number },
   canvas: { width: number; height: number },
+  /** Scale 1 is the picture's own size, `fit` is ignored (a title, M3 T1-03: its size comes from the font size). */
+  natural = false,
 ): { center: [number, number]; scale: [number, number]; angle: number; crop: [number, number, number, number]; flip: [boolean, boolean] } {
-  const [fx, fy] = fitScale(props.fit, display, canvas);
+  const [fx, fy] = natural ? [1, 1] : fitScale(props.fit, display, canvas);
   const sx = fx * props.scale[0];
   const sy = fy * props.scale[1];
   const w = display.width * sx;

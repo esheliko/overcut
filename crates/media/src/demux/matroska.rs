@@ -153,6 +153,12 @@ fn parse_tracks(d: &[u8]) -> Result<Vec<Entry>, MediaError> {
             channels = get(&ak, 0x9F).map_or(1, uint).try_into().unwrap_or(1);
         }
         let (codec, description) = codec_for(&cid, &private);
+        // Opus always decodes at 48 kHz and its timestamps, pre-skip and packet durations count 48 kHz samples (RFC 7845 5.1). Muxers such as
+        // ffmpeg write the encoder's *input* rate here (16 kHz speech stays "16000"), and a decoder fed that rate reads 48 kHz output as 16 kHz:
+        // the sound plays three times slower (auto captions heard noise and wrote repeated tokens, C3-1).
+        if codec == "opus" {
+            rate = 48_000;
+        }
         out.push(Entry {
             number,
             default_duration_ns: get(&k, 0x23E383).map_or(0, uint),

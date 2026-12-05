@@ -1,0 +1,11 @@
+/* The Captions tool (M3 T1-02). Every target is at least 44 px. */
+.captions-tool { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 12px; }
+.captions-run { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 0 12px; border: 0; border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-ink); font-weight: 600; font-size: var(--text-md, 1rem); }
+.captions-run:disabled { opacity: var(--disabled-opacity); }
+.captions-hint { margin: 0; color: var(--muted); font-size: var(--text-sm); }
+.captions-progress { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; }
+.captions-progress progress { grid-column: 1 / -1; width: 100%; height: 8px; accent-color: var(--accent); }
+.captions-progress span { color: var(--fg); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.captions-cancel { min-height: 44px; padding: 0 16px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); }
+.captions-note { margin: 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.captions-note-error { box-shadow: inset 3px 0 0 var(--danger, #d33); }

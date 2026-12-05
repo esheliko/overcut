@@ -1,23 +1,37 @@
 import type { Engine, MediaApi } from "./types";
+import type { SpeechApi } from "./speech";
+import { BeatError, type BeatResult, type BeatsApi } from "./beats";
+import type { BeatsWorkerIn, BeatsWorkerOut } from "./beats-worker";
+import { createSpeechApi, type SpeechWorkerLike } from "./speech-api";
 
 export * from "./types";
 export { NETWORK_CHANNEL, reportWorkerNetwork, type NetReport } from "./net-report";
 export * from "./export/types";
 export { H264Error, PathFile, baseName, h264Percent, mimeOfPath, parseH264Failure, type DesktopApi, type DesktopCodecs, type H264FailureCode, type H264Progress } from "./desktop";
+export { ModelFailure, parseModelFailure, type ModelFailureCode, type NativeModelFile, type NativeModelState, type NativeModelStore } from "./model-native";
 export { createExportApi, exportNotYet, type ExportHost, type WorkerLike } from "./export/job";
 import type { WorkerLike } from "./export/job";
 import type { GpuRenderer } from "./render";
 import type { Evaluator } from "./wasm";
-import type { Stretcher } from "./audio-stretch";
+import type { Denoiser, FxProcessor, Stretcher } from "./audio-stretch";
 import type { ProxyPlanner } from "./proxy";
 export { probeExportFormats, type ExportFormatId, type ExportFormatOption, type ExportFormats } from "./export/options";
+export { AUDIO_FORMATS, probeAudioFormats, sequenceHasPicture, audioOnlyBitrate, type AudioFormatInfo } from "./export/audio-formats";
 export { probeImageFormats, estimateImageBytes, imageWarnings, IMAGE_LIMITS, type ImageFormatId, type ImageFormatOption } from "./export/image-formats";
 export { defaultVideoBitrate } from "./export/presets";
+export { chaptersText, chaptersVtt, chapterClock, chaptersFitVideoSites, firstChapterStretch, exportChapters, type ExportChapter } from "./export/chapters";
 export { cleanupStaleExports, opfsStorage, type ExportStorage } from "./export/storage";
 export { createExportQueue, type ExportQueue, type QueueItem, type QueueItemState } from "./export/queue";
+// Loudness meter, master limiter and export normalization (T1-09 / T1-07, docs/features/loudness.md).
+export { LoudnessMeter, measure as measureLoudness, toDb, fromDb } from "./audio-loudness";
+export { Limiter, DEFAULT_CEILING_DB, type LimiterState } from "./audio-limiter";
+export { LOUDNESS_TARGETS, DEFAULT_LOUDNESS_TARGET, type LoudnessTargetId, type LoudnessSettings, type LoudnessReport } from "./export/loudness";
 export { registerMediaResolver, type MediaResolver, type OpenedMedia, type MediaVideo, type MediaAudio, type DrawableFrame } from "./export/media";
 export { containScale, fitScale, layerOf, placeLayer, renderExportFrame, type GpuLayer, type GpuRenderer, type LayerSource, type RendererInfo } from "./render";
+export { createTextLayers, fetchFonts, openTextPainter, textLayerOf, textScale, textsOf, TextPainter, type FontLoader, type RawTextEngine, type TextAt, type TextLook, type TextModule, type TextRaster } from "./text";
 export type { Evaluator };
+export { BEAT_RATE, BeatError, type BeatErrorCode, type BeatInput, type BeatResult, type BeatsApi } from "./beats";
+export { soloClip, type BeatsWorkerIn, type BeatsWorkerOut } from "./beats-worker";
 export { addMarkerOp, addTrackOp, createEditing, deleteMarkerOp, moveMarkerOp, moveTrackOp, newMarker, newTrack, parseEditOutcome, removeTrackOp, setMarkerPropsOp, setRangeOp, setTrackPropsOp, type RawEditing } from "./editing";
 export { probeHost } from "./probe";
 export { applyEditPatch, type ClipSplice, type EditPatch, type SequencePatch, type TrackPatch } from "./patch";
@@ -25,12 +39,64 @@ export { applyEditPatch, type ClipSplice, type EditPatch, type SequencePatch, ty
 /** True inside a Tauri shell (desktop or mobile app), false in a plain browser. */
 export const isTauri = (): boolean => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
+/** A fresh captions Worker per job (M3 T1-02): mixes the sequence's sound, then runs Whisper (web) or hands the audio to the shell (desktop). */
+const spawnSpeechWorker = (): SpeechWorkerLike => new Worker(new URL("./speech-worker-entry.ts", import.meta.url), { type: "module" }) as unknown as SpeechWorkerLike;
+
+/** Auto captions without opening an engine (the captions panel): the same `Engine.speech` the engine carries. */
+export async function openSpeech(): Promise<SpeechApi> {
+  if (isTauri()) return (await import("./tauri")).openTauriSpeech(spawnSpeechWorker);
+  return createSpeechApi("web", spawnSpeechWorker);
+}
+
+export interface BeatsWorkerLike {
+  postMessage(msg: BeatsWorkerIn): void;
+  onmessage: ((e: { data: BeatsWorkerOut }) => void) | null;
+  onerror: ((e: unknown) => void) | null;
+  terminate(): void;
+}
+
+/** Runs one detection in `spawn()`'s Worker; cancel through `signal`. Exported for tests (a fake Worker). */
+export function createBeatsApi(spawn: () => BeatsWorkerLike): BeatsApi {
+  return {
+    detect: (input, opts = {}) =>
+      new Promise<BeatResult>((resolve, reject) => {
+        const w = spawn();
+        const end = () => {
+          opts.signal?.removeEventListener("abort", abort);
+          w.terminate();
+        };
+        const abort = () => {
+          w.postMessage({ type: "cancel" });
+          end();
+          reject(new BeatError("cancelled", "Beat detection was cancelled."));
+        };
+        if (opts.signal?.aborted) return abort();
+        opts.signal?.addEventListener("abort", abort);
+        w.onerror = (e) => {
+          end();
+          reject(new BeatError("failed", `The beat worker stopped: ${e instanceof ErrorEvent ? e.message : String(e)}`));
+        };
+        w.onmessage = ({ data }) => {
+          end();
+          if (data.type === "error") return reject(new BeatError(data.code, data.message));
+          resolve({ bpm: data.bpm, beats: data.beats, seconds: data.seconds, mixMs: data.mixMs, detectMs: data.detectMs });
+        };
+        w.postMessage({ type: "start", ...input });
+      }),
+  };
+}
+
+/** Beat detection (M3 T3-03) on every platform: a Worker running the wasm detector (the desktop webview runs the same one). */
+export function openBeats(): BeatsApi {
+  return createBeatsApi(() => new Worker(new URL("./beats-worker-entry.ts", import.meta.url), { type: "module" }) as unknown as BeatsWorkerLike);
+}
+
 /** One entry point for every platform: the native engine in an app shell, the WebAssembly engine everywhere else. */
 export async function createEngine(): Promise<Engine> {
-  if (isTauri()) return (await import("./tauri")).createTauriEngine();
+  if (isTauri()) return (await import("./tauri")).createTauriEngine(spawnSpeechWorker);
   // A fresh module Worker per export job: it loads its own copy of the engine, opens the project snapshot and streams the file to OPFS.
   const spawnExportWorker = (): WorkerLike => new Worker(new URL("./export/worker-entry.ts", import.meta.url), { type: "module" }) as unknown as WorkerLike;
-  return (await import("./wasm")).createWasmEngine({ spawnExportWorker });
+  return (await import("./wasm")).createWasmEngine({ spawnExportWorker, spawnSpeechWorker });
 }
 
 /** The GPU compositor for a canvas (a Worker's `OffscreenCanvas`): the same Rust compositor serves preview and export. Browser only. */
@@ -51,13 +117,21 @@ export async function openEvaluator(projectJson: string): Promise<Evaluator> {
 export async function openStretcher(): Promise<Stretcher> {
   return (await import("./wasm")).openWasmStretcher();
 }
-export { ClipStretchCache, MAX_STRETCH_SECONDS, type ReadPlanar, type Stretcher } from "./audio-stretch";
+/** Noise reduction for clips (`docs/features/clip-audio.md`). Browser and desktop webview (same wasm module). */
+export async function openDenoiser(): Promise<Denoiser> {
+  return (await import("./wasm")).openWasmDenoiser();
+}
+/** Sound presets for clips and tracks (`docs/features/clip-audio.md`, M3 T2-03). Browser and desktop webview (same wasm module). */
+export async function openFx(): Promise<FxProcessor> {
+  return (await import("./wasm")).openWasmFx();
+}
+export { ClipStretchCache, MAX_STRETCH_SECONDS, needsClipProcessing, segmentFx, type Denoiser, type FxProcessor, type FxStep, type ReadPlanar, type Stretcher } from "./audio-stretch";
 /** The proxy job logic (ADR 0016) for a Worker or the desktop webview (same wasm module). */
 export async function openProxyPlanner(): Promise<ProxyPlanner> {
   return (await import("./wasm")).openWasmProxyPlanner();
 }
 export { canEncodeProxy, createProxyHandle, createProxySegmentWriter, tauriProxyPlanner, type ProxySegmentWriter, wasmProxyPlanner, type ProxyEvent, type ProxyHandle, type ProxyInput, type ProxyJob, type ProxyJobState, type ProxyMode, type ProxyPlan, type ProxyPlanner, type ProxyReason, type ProxyResumed, type ProxySegments, type ProxyShape, type ProxyTier } from "./proxy";
-export { segmentGain, type GainSegment } from "./audio-gain";
+export { duckDepth, segmentGain, trackGainLinear, MIN_TRACK_GAIN_DB, MAX_TRACK_GAIN_DB, type GainSegment } from "./audio-gain";
 export * from "./model.generated";
 export { codecName } from "./decode/errors";
 export { FINGERPRINT_WINDOW, fingerprintFile, fingerprintSize, relinkMedia, type Candidate, type RelinkResult, type Sliceable } from "./media";
@@ -74,3 +148,8 @@ export { E3_CLIP, makeTestClip, type TestClipOptions } from "./decode/testclip";
 export { ReverseReader, reverseChunk, type ReverseStats } from "./decode/reverse";
 export { createProxyFrameWriter, encoderScalesFrames, type ProxyFrameWriter } from "./proxy";
 export { imageBytesPerPixel, type ImageSample } from "./export/image-formats";
+// Auto captions (M3 T1-02, `docs/features/captions.md`) and the on-device model registry (ADR 0008).
+export { SpeechError, runSpeech, type CaptionCue, type SpeechApi, type SpeechInput, type SpeechOptions, type SpeechPhase, type SpeechResult, type SpeechStats, type SpeechWord } from "./speech";
+export { MODEL_REGISTRY, defaultSpeechModel, modelById, modelBytes, modelStore, modelUrl, setModelStore, type ModelEntry, type ModelFile, type ModelStatus, type ModelStore, type ModelTier } from "./models/store";
+export { urlModelStore } from "./models/url-store";
+export { scoreTranscript, wordErrorRate, type TranscriptScore } from "./speech-score";

@@ -1,0 +1,38 @@
+/* M3 AU-02 mixer (`docs/features/mixer.md`): one strip per audio track, then the master. Strips are rows (the panel is a column on desktop, a sheet on
+   a phone): the name, Mute, Solo and the dB field on top, the fader with its meter under it. Every control is a 44 px target. */
+.mx { display: grid; gap: 8px; padding-block-end: 8px; }
+.mx-strip { display: grid; gap: 2px; padding: 4px 4px 6px 10px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.mx-strip[data-live="true"] .mx-name, .mx-strip:not([data-live]) .mx-name { color: var(--fg); }
+.mx-strip:not([data-live]):not(.mx-master) { opacity: 0.72; } /* muted, or silenced by another track's solo */
+.mx-head { display: flex; align-items: center; gap: 4px; min-block-size: 44px; }
+.mx-name { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.mx-sw { inline-size: 44px; min-inline-size: 44px; block-size: 44px; padding: 0; border: 0; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--muted); font: inherit; font-weight: 700; }
+.mx-sw[aria-pressed="true"][data-part="mute"] { background: var(--danger, #e5484d); color: #fff; }
+.mx-sw[aria-pressed="true"][data-part="solo"] { background: #d9a400; color: #111; }
+.mx-sw:focus-visible, .mx-db:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.mx-sw:disabled { opacity: 0.4; }
+.mx-db { inline-size: 9ch; min-block-size: 44px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--fg); font: inherit; font-variant-numeric: tabular-nums; text-align: end; padding-inline: 6px; }
+.mx-db:focus { background: var(--surface-3); }
+.mx-fader { position: relative; display: grid; align-items: center; min-block-size: 44px; padding-inline-end: 6px; }
+.mx-fader input.insp-slider { inline-size: 100%; margin: 0; padding: 0; block-size: 44px; min-block-size: 44px; /* the fader's whole 44 px height is the target (M3 FP-9); the track stays 4 px */ background: none; appearance: none; -webkit-appearance: none; cursor: pointer; touch-action: pan-y; }
+.mx-fader .mx-meter { position: absolute; inset-inline: 0 6px; inset-block-end: 6px; }
+.mx-meter { position: relative; display: block; block-size: 3px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, currentColor 18%, transparent); container-type: inline-size; pointer-events: none; }
+.mx-meter .au-fill[data-over="true"] { filter: saturate(1.4); }
+.mx-bars { display: grid; gap: 3px; padding: 6px 6px 8px 0; }
+.mx-limiter { color: var(--muted); font-size: var(--text-sm); white-space: nowrap; padding-inline-end: 6px; }
+.mx-gr { font-variant-numeric: tabular-nums; color: var(--fg); }
+.mx-gr:not([data-gr=""]) { color: #d9a400; }
+.mx-note:empty { display: none; }
+/* Phone sheet: its close button sits at the top end corner; the first strip's dB field keeps clear of it. */
+.library[data-detent] .mx > .mx-strip:first-child .mx-head { padding-inline-end: 44px; }
+/* ...and the strips start under the sheet's 44 px drag handle (the peek hides the panel header, so nothing else pushes them down). */
+.library[data-detent] .mx { padding-block-start: 30px; }
+/* M3 T2-02 ducking: "Duck under voice" (a 44 px switch) and, while on, the depth. Wraps under the fader; never wider than the strip. */
+.mx-duck { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-block-size: 44px; }
+.mx-duck-sw { min-block-size: 44px; padding-inline: 12px; border: 0; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--muted); font: inherit; }
+.mx-duck-sw[aria-pressed="true"] { color: var(--fg); box-shadow: inset 0 0 0 2px var(--accent); }
+.mx-duck-db { min-block-size: 44px; min-inline-size: 44px; border: 0; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--fg); font: inherit; font-variant-numeric: tabular-nums; padding-inline: 8px; }
+.mx-duck-sw:focus-visible, .mx-duck-db:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.mx-duck-sw:disabled, .mx-duck-db:disabled { opacity: 0.4; }
+.mx-fx-pick { flex: 1 1 auto; min-inline-size: 0; max-inline-size: 100%; text-overflow: ellipsis; } /* M3 T2-03: the track's sound preset */
+.mx-fx[data-on] .mx-fx-pick { box-shadow: inset 0 0 0 2px var(--accent); }

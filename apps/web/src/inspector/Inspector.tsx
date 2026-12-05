@@ -28,7 +28,7 @@ export function selectedVideoClip(project: Project | null, selection: ReadonlySe
   if (!seq) return null;
   let found: Clip | null = null;
   for (const tr of seq.tracks) {
-    if (tr.kind !== "video") continue;
+    if (tr.kind !== "video" && tr.kind !== "text") continue; // a title moves, scales and fades like a picture (M3 T1-03)
     for (const c of tr.clips) {
       if (!selection.has(c.id)) continue;
       if (found) return null;

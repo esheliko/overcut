@@ -1,6 +1,7 @@
 import type { VideoPort } from "./pipeline";
 import { outputSampleMicros } from "./pipeline";
 import type { ExportPlan } from "./plan";
+import { exportChapters } from "./chapters";
 import { maxAudioPackets, createMuxer, type Muxer } from "./mux";
 import { describeAudioConfig, describeVideoConfig, type ResolvedPreset } from "./presets";
 import type { ExportFile } from "./storage";
@@ -186,6 +187,7 @@ export async function createSegmentedOutput(plan: ExportPlan, preset: ResolvedPr
         maxAudioPackets: maxAudioPackets(plan.totalSamples),
         endSeconds: plan.totalSamples / plan.sampleRate,
         creationTime: journal.record.settings.creationTime === undefined ? undefined : new Date(journal.record.settings.creationTime),
+        chapters: exportChapters(plan),
         target: file.writable,
       });
       try {

@@ -210,5 +210,10 @@
   "keep.unfinished.stay": "Keep this page open until it is done.",
   "hint.trim": "Drag an edge to trim · ✂ splits at the playhead",
   "hint.close": "Close hint",
-  "editor.heading": "Editing {name}"
+  "editor.heading": "Editing {name}",
+  "a11y.skipTimeline": "Skip to timeline",
+  "strip.volume": "Volume",
+  "strip.volume.label": "Volume and fades",
+  "track.switch.mute": "Mute {name}",
+  "track.switch.solo": "Solo {name}"
 }

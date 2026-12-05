@@ -7,6 +7,8 @@
 /** What a command does. Timeline commands carry the payload the timeline already understood before the registry existed. */
 export type Command =
   | { c: "palette" }
+  /** Open the Help panel (M3 T3-07): articles and the keyboard cheat sheet. Handled by the shell (App), which listens for COMMAND_EVENT. */
+  | { c: "help" }
   | { c: "undo" } | { c: "redo" } | { c: "split" } | { c: "delete" } | { c: "selectAll" } | { c: "clear" } | { c: "pick" } | { c: "copy" } | { c: "cut" } | { c: "paste" } | { c: "duplicate" } | { c: "unlink" } | { c: "link" }
   /** Detach a picture's sound into a clip of its own, or attach a picture and its sound back (T2-02). */
   | { c: "detachAudio" } | { c: "attachAudio" }
@@ -36,6 +38,8 @@ export type Command =
   | { c: "step"; frames?: number; seconds?: number; to?: "start" | "end" }
   /** Markers (M2-046): add one at the playhead, open the menu of the one at the playhead. */
   | { c: "marker" } | { c: "markerEdit" }
+  /** Beats (M3 T3-03): detect them in the selected music (beat markers), cut the selected clips to every 1st/2nd/4th beat, clear them. */
+  | { c: "beats"; act: "detect" | "clear" } | { c: "beats"; act: "cut"; every: 1 | 2 | 4 }
   /** Open the marker list (UX r17); end sound that runs past the last picture at the picture's end (UX r17 "Trim to the video"). */
   | { c: "markerList" } | { c: "fitToVideo"; all?: boolean }
   /** Jump the playhead to the previous or next edit point (a clip start or end on any track) or marker (UX r16). */
@@ -54,6 +58,12 @@ export type Command =
   | { c: "keyframe" }
   /** Open the Export dialog (the top bar's button). */
   | { c: "export" }
+  /** Open the mixer (M3 AU-02): the Audio tool's panel or sheet. Handled by the shell (App), which listens for COMMAND_EVENT. */
+  | { c: "mixer" }
+  /** Open a tool panel (or Details) and put focus on its first control (M3 FD-7). Handled by the shell (App), which listens for COMMAND_EVENT and the key. */
+  | { c: "panel"; panel: PanelId }
+  /** Record a voice-over (M3 T2-05): open the Voice-over panel and start, or stop the take. Sent on by the timeline's runner to the shell (`record/events.ts`). */
+  | { c: "record" }
   | { c: "scroll"; how: "pageLeft" | "pageRight" | "up" | "down" }
   /** The preview (M2 UX): full-screen picture, loop playback on or off. Handled by the preview panel (it listens for COMMAND_EVENT and reads the keys itself). */
   | { c: "preview"; what: "fullscreen" | "loop" }
@@ -61,6 +71,10 @@ export type Command =
   | { c: "pictureNudge"; dx: -1 | 0 | 1; dy: -1 | 0 | 1; px: number }
   /** Transport keys, handled by the preview panel. */
   | { c: "play" } | { c: "shuttle"; key: "J" | "K" | "L" } | { c: "seek"; frames: number } | { c: "seek"; to: "start" | "end" };
+
+/** The panels a key can open (M3 FD-7): the rail's tools in rail order, then Details. */
+export const PANELS = ["media", "audio", "text", "captions", "record", "details"] as const;
+export type PanelId = (typeof PANELS)[number];
 
 /** Where a command is live. `global` works anywhere except typing in a field; `canvas` only with the timeline canvas focused; `transport` is the player's window-level keys; `preview` only with the selected picture's frame focused on the preview. */
 export type Context = "global" | "canvas" | "transport" | "preview";
@@ -86,6 +100,8 @@ const D = (id: string, context: Context, keys: readonly string[], command: Comma
 export const COMMANDS: readonly CommandDef[] = [
   /** Opens the command palette (Ctrl/Cmd+K; also a button in the top bar and a menu row). */
   D("app.palette", "global", ["Mod+K"], { c: "palette" }),
+  /** `?` (Shift+/ on most layouts): Help. A symbol key, so Shift is not part of the binding. */
+  D("app.help", "global", ["?"], { c: "help" }),
   D("edit.undo", "global", ["Mod+Z"], { c: "undo" }),
   D("edit.redo", "global", ["Mod+Shift+Z", "Mod+Y"], { c: "redo" }),
   D("edit.copy", "global", ["Mod+C"], { c: "copy" }),
@@ -121,7 +137,7 @@ export const COMMANDS: readonly CommandDef[] = [
   D("tool.slide", "global", ["U"], { c: "tool", tool: "slide" }),
 
   D("track.mute", "global", ["Shift+M"], { c: "trackToggle", part: "mute" }),
-  D("track.solo", "global", [], { c: "trackToggle", part: "solo" }),
+  D("track.solo", "global", ["Shift+O"], { c: "trackToggle", part: "solo" }), // M3 B-03: "O" of sOlo; Shift+S splits, Shift+L is playback
   D("track.lock", "global", [], { c: "trackToggle", part: "lock" }),
   D("track.hide", "global", ["Shift+H"], { c: "trackToggle", part: "hide" }),
 
@@ -160,6 +176,11 @@ export const COMMANDS: readonly CommandDef[] = [
   D("clip.speedNormal", "global", [], { c: "speed", x: 1 }),
   D("clip.keyframeAtPlayhead", "global", ["Shift+D"], { c: "keyframe" }),
   D("app.export", "global", ["Mod+E"], { c: "export" }),
+  D("view.mixer", "global", [], { c: "mixer" }),
+  D("record.voiceOver", "global", ["Shift+R"], { c: "record" }),
+  // M3 FD-7: Alt+1..Alt+6 open the panels in rail order (no preset or default binds Alt+digit; matched on the physical key too, since Option+digit
+  // types another character on a Mac).
+  ...PANELS.map((panel, i) => D(`view.panel.${panel}`, "global", [`Alt+${i + 1}`], { c: "panel", panel })),
 
   D("media.addAtPlayhead", "global", [], { c: "addMedia", overlay: false }),
   D("media.addOverlay", "global", [], { c: "addMedia", overlay: true }),
@@ -173,6 +194,12 @@ export const COMMANDS: readonly CommandDef[] = [
   D("marker.add", "global", ["M"], { c: "marker" }),
   D("marker.edit", "global", [], { c: "markerEdit" }),
   D("marker.list", "global", ["Alt+M"], { c: "markerList" }), // UX r17 (A-11): Alt+M is free in every preset (M adds, Shift+M mutes)
+  // M3 T3-03: Alt+B is free in every preset (B is the ripple tool, Mod+B splits in some).
+  D("marker.detectBeats", "global", ["Alt+B"], { c: "beats", act: "detect" }),
+  D("marker.cutToBeat1", "global", [], { c: "beats", act: "cut", every: 1 }),
+  D("marker.cutToBeat2", "global", [], { c: "beats", act: "cut", every: 2 }),
+  D("marker.cutToBeat4", "global", [], { c: "beats", act: "cut", every: 4 }),
+  D("marker.clearBeats", "global", [], { c: "beats", act: "clear" }),
   D("clip.fitToVideo", "global", [], { c: "fitToVideo" }),
   D("range.in", "global", ["I"], { c: "range", what: "in" }),
   D("range.out", "global", ["O"], { c: "range", what: "out" }),
@@ -255,7 +282,7 @@ function matches(c: Chord, e: KeyLike): boolean {
   if (c.alt !== e.altKey) return false;
   const symbol = c.main.length === 1 && !isLetter(c.main); // Shift is how "+" is typed on many layouts: not part of the binding
   if (!symbol && c.shift !== e.shiftKey) return false;
-  if (c.main.length === 1) return e.key.toLowerCase() === c.main.toLowerCase() || (c.alt && /^[a-z]$/i.test(c.main) && e.code === `Key${c.main.toUpperCase()}`); // Option+letter types another character on a Mac
+  if (c.main.length === 1) return e.key.toLowerCase() === c.main.toLowerCase() || (c.alt && /^[a-z]$/i.test(c.main) && e.code === `Key${c.main.toUpperCase()}`) || (c.alt && /^[0-9]$/.test(c.main) && e.code === `Digit${c.main}`); // Option+letter or digit types another character on a Mac
   return e.key === c.main || e.code === c.main;
 }
 

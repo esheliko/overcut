@@ -56,6 +56,58 @@
         "value"
       ]
     },
+    "AudioFx": {
+      "description": "A preset and how much of it (`amount` `0..=1`; 1 = as designed, the default). Amount scales the EQ gains, the compression ratio and\nmakeup, the notch depth and the gate's range, so 0 is the plain sound.",
+      "type": "object",
+      "properties": {
+        "amount": {
+          "type": "number",
+          "format": "float",
+          "default": 1.0
+        },
+        "preset": {
+          "$ref": "#/$defs/AudioPreset"
+        }
+      },
+      "required": [
+        "preset"
+      ]
+    },
+    "AudioPreset": {
+      "description": "The named sound presets (M3 T2-03, `docs/features/clip-audio.md`): classic EQ and dynamics chains defined in `app_audio::fx`.",
+      "oneOf": [
+        {
+          "description": "Rumble cut, less boxiness, more presence and air: speech that cuts through.",
+          "type": "string",
+          "const": "voice_clarity"
+        },
+        {
+          "description": "Fuller lows, softer highs and gentle compression: a close, warm voice.",
+          "type": "string",
+          "const": "warm_voice"
+        },
+        {
+          "description": "Rumble cut, presence and firm compression with makeup gain: an even, loud podcast voice.",
+          "type": "string",
+          "const": "podcast"
+        },
+        {
+          "description": "Music that leaves room for a voice: a dip in the speech range and gentle compression.",
+          "type": "string",
+          "const": "music_bed"
+        },
+        {
+          "description": "Narrow notches at 50 and 60 Hz and their first two harmonics: mains hum out, the rest untouched.",
+          "type": "string",
+          "const": "remove_hum"
+        },
+        {
+          "description": "A noise gate: silence between phrases is turned down (with hysteresis, so it does not chatter).",
+          "type": "string",
+          "const": "gate"
+        }
+      ]
+    },
     "Background": {
       "description": "The project background (TL-19): shown behind every layer, so only where the layers leave the canvas uncovered.",
       "type": "object",
@@ -190,6 +242,17 @@
           "description": "Where the clip starts on the sequence timeline.",
           "$ref": "#/$defs/Time"
         },
+        "text": {
+          "description": "What a text clip writes and how (M3 T1-03, schema 9, `docs/features/text.md`). `Some` exactly on text tracks, whose clips have\n`media == MediaId::NONE` and speed 1 (`source_in` is kept by trims but read by nothing). Absent on every other clip.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextContent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "transform": {
           "description": "Position, scale, rotation, crop, flip, opacity and fit (M2-003). The identity is the default and is not written.",
           "$ref": "#/$defs/ClipTransform"
@@ -207,6 +270,11 @@
       "description": "Linear gain, fade in and fade out of one clip. `Default` is the plain clip (full level, no fades) and is not written.",
       "type": "object",
       "properties": {
+        "denoise": {
+          "description": "Noise reduction strength (M3 T1-08, schema 12): `0..=1`, 0 = off (the default, not written). Spectral gating over the clip's whole\nsource window (`app_audio::denoise`); 1 turns the noise floor down by `app_audio::denoise::MAX_REDUCTION_DB`.",
+          "type": "number",
+          "format": "float"
+        },
         "fade_in": {
           "description": "Length of the rise from silence at the clip's start, in ticks (`>= 0`). Not written when 0.",
           "$ref": "#/$defs/Time"
@@ -214,6 +282,28 @@
         "fade_out": {
           "description": "Length of the fall to silence at the clip's end, in ticks (`>= 0`). Not written when 0.",
           "$ref": "#/$defs/Time"
+        },
+        "fx": {
+          "description": "A named EQ / dynamics preset (M3 T2-03, schema 15, `docs/features/clip-audio.md`), applied to the clip's source after noise\nreduction (`app_audio::fx`). `None` = plain (not written).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AudioFx"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "voice": {
+          "description": "A voice effect (M3 T3-04, schema 17, `docs/features/clip-audio.md`): pitch, robot, radio, echo or reverb, applied after the sound\npresets and before the speed stretch (`app_audio::voice`). `None` = plain (not written).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VoiceFx"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "volume": {
           "description": "Linear gain, `0..=MAX_VOLUME` (shown as 0-200%). 1 = as recorded; 0 = muted. Not written when 1.",
@@ -492,11 +582,12 @@
       "pattern": "^[0-9a-f]{32}$"
     },
     "MarkerKind": {
-      "description": "A plain marker (a flag on the ruler) or a chapter (also exported as a chapter mark).",
+      "description": "A plain marker (a flag on the ruler), a chapter (also exported as a chapter mark) or a beat (M3 T3-03, schema 17: put by \"Detect beats\"\non a music clip's beats; a thin tick on the ruler, a snap target, what \"Cut to beat\" cuts on; never exported as a chapter).",
       "type": "string",
       "enum": [
         "marker",
-        "chapter"
+        "chapter",
+        "beat"
       ]
     },
     "MediaId": {
@@ -561,6 +652,65 @@
         "kind",
         "name",
         "uri"
+      ]
+    },
+    "Motion": {
+      "description": "One animation: a preset, what it moves, and how long it takes (ticks, ADR 0010; a loop's period).",
+      "type": "object",
+      "properties": {
+        "by": {
+          "$ref": "#/$defs/MotionUnit",
+          "default": "whole"
+        },
+        "duration": {
+          "$ref": "#/$defs/Time"
+        },
+        "preset": {
+          "$ref": "#/$defs/MotionPreset"
+        }
+      },
+      "required": [
+        "preset",
+        "duration"
+      ]
+    },
+    "MotionPreset": {
+      "description": "A text animation preset (M3 T2-01).",
+      "oneOf": [
+        {
+          "description": "Opacity 0 -> 1 (in), 1 -> 0 (out); a loop pulses it.",
+          "type": "string",
+          "const": "fade"
+        },
+        {
+          "description": "Rises from below while fading in; a loop bobs it.",
+          "type": "string",
+          "const": "slide_up"
+        },
+        {
+          "description": "Grows from small with a little overshoot; a loop breathes the size.",
+          "type": "string",
+          "const": "pop"
+        },
+        {
+          "description": "One character after another (always per character).",
+          "type": "string",
+          "const": "typewriter"
+        },
+        {
+          "description": "One word after another (always per word).",
+          "type": "string",
+          "const": "word_reveal"
+        }
+      ]
+    },
+    "MotionUnit": {
+      "description": "What moves as one: the whole text, each word (UAX #14 segments, so Chinese and Japanese go per character) or each character.",
+      "type": "string",
+      "enum": [
+        "whole",
+        "word",
+        "character"
       ]
     },
     "ProjectId": {
@@ -679,6 +829,430 @@
       "type": "string",
       "pattern": "^[0-9a-f]{32}$"
     },
+    "Shape": {
+      "description": "What a graphic draws. `fill` / `stroke` absent = none.",
+      "type": "object",
+      "properties": {
+        "corner": {
+          "description": "A rounded rectangle's corner radius as a fraction of its shorter side, `0..=0.5`.",
+          "type": "number",
+          "format": "double"
+        },
+        "fill": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "fill_opacity": {
+          "description": "`0..=1`.",
+          "type": "number",
+          "format": "double"
+        },
+        "height": {
+          "description": "Box height in canvas heights (`0.002..=4`); not used by lines and arrows.",
+          "type": "number",
+          "format": "double"
+        },
+        "kind": {
+          "$ref": "#/$defs/ShapeKind"
+        },
+        "stroke": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShapeStroke"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "svg": {
+          "description": "The SVG document of an `svg` graphic: passed `check_svg` (no scripts, no external references, nothing that cannot be drawn safely).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "width": {
+          "description": "Box width in canvas heights (`0.002..=4`); a line's length.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "kind",
+        "width",
+        "height"
+      ]
+    },
+    "ShapeKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "rect",
+            "rounded_rect",
+            "ellipse"
+          ]
+        },
+        {
+          "description": "A straight line `width` long, left to right (rotate it with the transform); drawn with the stroke.",
+          "type": "string",
+          "const": "line"
+        },
+        {
+          "description": "A line with a head at its right end.",
+          "type": "string",
+          "const": "arrow"
+        },
+        {
+          "description": "A static SVG picture (`Shape::svg`), fitted inside `width` x `height`.",
+          "type": "string",
+          "const": "svg"
+        }
+      ]
+    },
+    "ShapeStroke": {
+      "type": "object",
+      "properties": {
+        "colour": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "width": {
+          "description": "Fraction of the canvas height, `0..=0.2`; centred on the edge.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "colour",
+        "width"
+      ]
+    },
+    "TextAlign": {
+      "type": "string",
+      "enum": [
+        "left",
+        "center",
+        "right"
+      ]
+    },
+    "TextBox": {
+      "description": "A filled box behind the whole text block.",
+      "type": "object",
+      "properties": {
+        "colour": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "opacity": {
+          "description": "`0..=1`.",
+          "type": "number",
+          "format": "double"
+        },
+        "padding": {
+          "description": "Space around the text as a fraction of the font size, `0..=2`.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "colour",
+        "opacity",
+        "padding"
+      ]
+    },
+    "TextContent": {
+      "description": "What a text clip writes and how it looks.",
+      "type": "object",
+      "properties": {
+        "align": {
+          "$ref": "#/$defs/TextAlign",
+          "default": "center"
+        },
+        "background": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextBox"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "balance": {
+          "description": "Caption line breaks (M3 T1-06): at most `caption_chars` characters per line for this canvas, two lines balanced in width, and a word\nis never cut (a word wider than the box overflows it instead). Not written when false.",
+          "type": "boolean"
+        },
+        "colour": {
+          "description": "Fill colour (sRGB).",
+          "type": "array",
+          "default": [
+            255,
+            255,
+            255
+          ],
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "font": {
+          "$ref": "#/$defs/TextFont",
+          "default": "sans"
+        },
+        "highlight": {
+          "description": "Karaoke (M3 T1-06, schema 14, `docs/features/subtitles.md`): the word being spoken draws in this colour (from `words`); a cue without\nusable word times draws all its words in it. Absent: no highlight.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "letter_spacing": {
+          "description": "Extra space after every letter as a fraction of the font size, `-0.5..=2`. Not written when 0.",
+          "type": "number",
+          "format": "double"
+        },
+        "line_spacing": {
+          "description": "Distance between baselines as a multiple of the font size, `0.5..=4`.",
+          "type": "number",
+          "format": "double",
+          "default": 1.2
+        },
+        "motion": {
+          "description": "How the text comes in, goes out and loops (M3 T2-01, schema 14, `docs/features/text.md`), evaluated by `app-text` at the clip's local\ntime, the same in the preview and in export. Absent: still.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextMotion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shadow": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextShadow"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shape": {
+          "description": "A graphic instead of words (M3 T3-02, schema 16, `docs/features/shapes.md`): a shape, line, arrow or SVG picture drawn by `app-text`\nlike a title. The clip then writes no words (`text` empty, no cue word times or highlight). Absent: a title.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Shape"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "size": {
+          "description": "Font size (the em) as a fraction of the canvas height, `MIN_TEXT_SIZE..=MAX_TEXT_SIZE`. Default 0.08 (86 px on 1080p).",
+          "type": "number",
+          "format": "double",
+          "default": 0.08
+        },
+        "stroke": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextStroke"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "description": "The text, as typed (any script; `\\n` starts a new line). May be empty (draws nothing).",
+          "type": "string"
+        },
+        "words": {
+          "description": "When each word of a subtitle cue is spoken (M3 T1-02 auto captions, schema 13, `docs/features/captions.md`), for the karaoke\nhighlight (T1-06). Times are from the clip's start, in order, at most `MAX_CUE_WORDS`. Only on cue clips; absent everywhere else\n(a track style never carries it). Read only while the words still spell the cue's text (an edited cue falls back to plain text).",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/WordTime"
+          }
+        },
+        "wrap": {
+          "description": "Lines wrap at this width, a fraction of the canvas width, `0.05..=4`.",
+          "type": "number",
+          "format": "double",
+          "default": 0.9
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "TextFont": {
+      "description": "The bundled typefaces (`apps/web/public/fonts`, all SIL OFL). Hebrew, Arabic and Chinese/Japanese fall back to Noto by script.",
+      "oneOf": [
+        {
+          "description": "Inter Bold.",
+          "type": "string",
+          "const": "sans"
+        },
+        {
+          "description": "Lora Bold.",
+          "type": "string",
+          "const": "serif"
+        },
+        {
+          "description": "Bebas Neue (capitals only by design).",
+          "type": "string",
+          "const": "display"
+        }
+      ]
+    },
+    "TextMotion": {
+      "description": "The animations of a text clip. `in` plays from the clip's start, `out` ends at its end (both shortened in proportion when the clip is\nshorter than the two together), `loop` repeats in between.",
+      "type": "object",
+      "properties": {
+        "in": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Motion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "loop": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Motion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "out": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Motion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "TextShadow": {
+      "description": "A soft copy of the letters behind them.",
+      "type": "object",
+      "properties": {
+        "blur": {
+          "description": "Blur radius as a fraction of the font size, `0..=1`.",
+          "type": "number",
+          "format": "double"
+        },
+        "colour": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "offset_x": {
+          "description": "Offset as a fraction of the font size, `-1..=1` each (+ right, + down).",
+          "type": "number",
+          "format": "double"
+        },
+        "offset_y": {
+          "type": "number",
+          "format": "double"
+        },
+        "opacity": {
+          "description": "`0..=1`.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "colour",
+        "opacity",
+        "offset_x",
+        "offset_y",
+        "blur"
+      ]
+    },
+    "TextStroke": {
+      "description": "An outline drawn around every letter, under the fill.",
+      "type": "object",
+      "properties": {
+        "colour": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "width": {
+          "description": "Outline width as a fraction of the font size, `0..=0.3`.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "colour",
+        "width"
+      ]
+    },
     "Time": {
       "description": "A point in time or a duration, in ticks. Serialized as a plain integer.",
       "type": "integer",
@@ -717,6 +1291,33 @@
             "null"
           ]
         },
+        "duck": {
+          "description": "Marks an audio track as **music** that ducks under the voice (M3 T2-02, schema 12, `docs/features/mixer.md`); `None` = a plain track\n(its clips count as voice for the music tracks). Only on `TrackKind::Audio`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TrackDuck"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fx": {
+          "description": "A sound preset on the whole track (M3 T2-03, schema 15, `docs/features/mixer.md`): applied to each of its clips after the clip's\nown preset. Only on `TrackKind::Audio`; `None` = plain (not written).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AudioFx"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "gain_db": {
+          "description": "Mixer gain in dB (M3 AU-02, schema 11, `docs/features/mixer.md`): `MIN_TRACK_GAIN_DB..=MAX_TRACK_GAIN_DB`, 0 = as recorded (not\nwritten). At `MIN_TRACK_GAIN_DB` the track is silent (the fader's \"-inf\"). Only audio tracks are heard; on others it is kept but unused.",
+          "type": "number",
+          "format": "float"
+        },
         "height": {
           "description": "Row height in UI pixels (`MIN_TRACK_HEIGHT..=MAX_TRACK_HEIGHT`); `None` = the view's default for the kind. Schema 2.",
           "type": [
@@ -749,6 +1350,17 @@
         "solo": {
           "description": "While any track of a kind is soloed, only the soloed tracks of that kind are drawn / heard. Schema 2; absent = false.",
           "type": "boolean"
+        },
+        "subtitle_style": {
+          "description": "Marks a text track as a subtitle track (M3 T1-05, schema 10, `docs/features/subtitles.md`) and holds its one track-wide style\n(`text` is unused and kept empty). Every cue clip on the track carries this style with its own words; `Op::SetSubtitleStyle`\nchanges them all at once. Only on `TrackKind::Text`; absent on every other track.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextContent"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -760,15 +1372,123 @@
         "clips"
       ]
     },
+    "TrackDuck": {
+      "description": "Automatic ducking of a **music** track (M3 T2-02, schema 12, `docs/features/mixer.md`): while any clip on an audible audio track that is\nnot itself music plays (the voice), this track is turned down by `amount_db`. It starts falling `attack` before the voice starts and is\nfully down when it does; it rises back over `release` after the voice stops. The ramp is linear in dB.",
+      "type": "object",
+      "properties": {
+        "amount_db": {
+          "description": "How far the music goes down, in dB: `MIN_DUCK_DB..0` (negative).",
+          "type": "number",
+          "format": "float",
+          "default": -12.0
+        },
+        "attack": {
+          "description": "Ticks, `0..=MAX_DUCK_RAMP`.",
+          "$ref": "#/$defs/Time",
+          "default": 105840000
+        },
+        "release": {
+          "description": "Ticks, `0..=MAX_DUCK_RAMP`.",
+          "$ref": "#/$defs/Time",
+          "default": 282240000
+        }
+      }
+    },
     "TrackId": {
       "type": "string",
       "pattern": "^[0-9a-f]{32}$"
     },
     "TrackKind": {
-      "type": "string",
-      "enum": [
-        "video",
-        "audio"
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "video",
+            "audio"
+          ]
+        },
+        {
+          "description": "Titles (M3 T1-03, schema 9): every clip carries `text` and no media (`MediaId::NONE`); it draws like a picture in stack order.",
+          "type": "string",
+          "const": "text"
+        }
+      ]
+    },
+    "VoiceEffect": {
+      "description": "The voice effects (M3 T3-04, `docs/features/clip-audio.md`), defined in `app_audio::voice`.",
+      "oneOf": [
+        {
+          "description": "Higher voice, same tempo (up to an octave at amount 1).",
+          "type": "string",
+          "const": "pitch_up"
+        },
+        {
+          "description": "Lower voice, same tempo (down to an octave at amount 1).",
+          "type": "string",
+          "const": "pitch_down"
+        },
+        {
+          "description": "A metallic robot: ring modulation plus a coarse vocoder-like comb.",
+          "type": "string",
+          "const": "robot"
+        },
+        {
+          "description": "A small speaker: band-pass (300-3400 Hz at full amount) and light distortion.",
+          "type": "string",
+          "const": "radio"
+        },
+        {
+          "description": "Repeats of the voice that die away.",
+          "type": "string",
+          "const": "echo"
+        },
+        {
+          "description": "A small room (Freeverb-style).",
+          "type": "string",
+          "const": "room"
+        },
+        {
+          "description": "A large hall (Freeverb-style, long tail).",
+          "type": "string",
+          "const": "hall"
+        }
+      ]
+    },
+    "VoiceFx": {
+      "description": "A voice effect and how much of it (`amount` `0..=1`, 1 = full, the default; 0 = the plain voice).",
+      "type": "object",
+      "properties": {
+        "amount": {
+          "type": "number",
+          "format": "float",
+          "default": 1.0
+        },
+        "effect": {
+          "$ref": "#/$defs/VoiceEffect"
+        }
+      },
+      "required": [
+        "effect"
+      ]
+    },
+    "WordTime": {
+      "description": "One spoken word of a cue: its text (with the leading space the recogniser gave it, if any) and when it is said, from the clip's start.",
+      "type": "object",
+      "properties": {
+        "end": {
+          "$ref": "#/$defs/Time"
+        },
+        "start": {
+          "$ref": "#/$defs/Time"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "start",
+        "end"
       ]
     }
   }

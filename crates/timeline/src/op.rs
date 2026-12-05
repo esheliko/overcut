@@ -3,8 +3,8 @@
 
 use app_model::{
     Background, Clip, ClipAudio, ClipId, ClipTransform, Easing, GroupId, Keyframe, LinkId, Marker,
-    MarkerId, MarkerKind, MediaId, MediaRef, Rational, Resolution, SequenceId, Time, TimeRange,
-    Track, TrackId, TransformProp,
+    MarkerId, MarkerKind, MediaId, MediaRef, Rational, Resolution, SequenceId, TextContent, Time,
+    TimeRange, Track, TrackId, TransformProp,
 };
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -75,6 +75,19 @@ pub enum Op {
     /// Replace a clip's volume and fades (round 16, `docs/features/clip-audio.md`): volume `0..=2`, fades `>= 0` (`BadAudio` otherwise; fades longer
     /// than the clip are shortened when played). One drag = many of these under one `History` key = one undo step; the inverse is the old value.
     SetClipAudio { clip: ClipId, audio: ClipAudio },
+    /// Replace what a text clip writes and its style (M3 T1-03, `docs/features/text.md`). `BadText` on a clip without text or a style out of
+    /// range. Typing or a drag sends many under one `History` key (one undo step); the inverse is the old content.
+    SetClipText {
+        clip: ClipId,
+        text: Box<TextContent>,
+    },
+    /// Set the one style of a subtitle track (M3 T1-05, `docs/features/subtitles.md`): the track's `subtitle_style` and the style of every cue
+    /// on it (each cue keeps its words). `BadText` on a track that is not a subtitle track or a style out of range. A drag sends many under
+    /// one `History` key. Inverse: the old style, then the old content of every cue whose style differed from the old track style.
+    SetSubtitleStyle {
+        track: TrackId,
+        style: Box<TextContent>,
+    },
     /// Add a keyframe to one animatable property of a clip's transform, or replace the key at the same clip-relative time (M2-004,
     /// `docs/features/keyframes.md`). Key times are `>= 0`; values are range-checked like `SetClipTransform` (`BadTransform`).
     /// Inverse: `SetKeyframe` of the key it replaced, else `DeleteKeyframe`.
@@ -172,6 +185,26 @@ pub enum Op {
             deserialize_with = "set_or_clear"
         )]
         colour: Option<Option<String>>,
+        /// Mixer gain in dB (M3 AU-02, `docs/features/mixer.md`), `MIN_TRACK_GAIN_DB..=MAX_TRACK_GAIN_DB`; `BadTrack` otherwise. A fader
+        /// drag sends many under one `History` key = one undo step. Inverse: the old gain.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        gain_db: Option<f32>,
+        /// Music ducking (M3 T2-02, `docs/features/mixer.md`): a value marks the track as music with that depth and ramps (`BadTrack` when out
+        /// of range or not an audio track), `null` makes it a plain track again. Inverse: the old setting.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "set_or_clear"
+        )]
+        duck: Option<Option<app_model::TrackDuck>>,
+        /// The track's sound preset (M3 T2-03, `docs/features/mixer.md`): a value sets it (`BadTrack` when the amount is out of `0..=1` or
+        /// not an audio track), `null` clears it. A slider drag sends many under one `History` key. Inverse: the old setting.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "set_or_clear"
+        )]
+        fx: Option<Option<app_model::AudioFx>>,
     },
     /// Add a marker or chapter to a sequence (TL-07, M2-007, `docs/features/markers.md`). The marker's id must be new; time `>= 0`; name and
     /// colour as `marker_props_ok`; at most `MAX_MARKERS`. Inverse: `DeleteMarker`.

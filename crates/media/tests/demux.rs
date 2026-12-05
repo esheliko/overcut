@@ -671,3 +671,57 @@ fn real_mp3_and_wav_files_from_ffmpeg() {
     );
     assert_eq!(w.media_info().audio.unwrap().sample_count, 4_000);
 }
+
+/// Captions C3-1: ffmpeg writes an Opus track's *input* rate as Matroska's SamplingFrequency (16 kHz speech says 16000), but Opus always
+/// decodes at 48 kHz and counts its samples at 48 kHz. A decoder told 16 kHz read the sound three times too slow (Whisper heard noise).
+#[test]
+fn webm_opus_is_48_khz_whatever_the_container_says() {
+    let mut head = b"OpusHead".to_vec();
+    head.extend_from_slice(&[1, 1, 0x38, 0x01, 0x80, 0x3e, 0, 0, 0, 0, 0]); // version, 1 channel, pre-skip 312, input 16 kHz
+    let audio = [
+        ebml_uint(&[0xD7], 1),
+        ebml_uint(&[0x83], 2),
+        ebml(&[0x86], b"A_OPUS"),
+        ebml(&[0x63, 0xA2], &head),
+        ebml(
+            &[0xE1],
+            &[
+                ebml(&[0xB5], &16_000f64.to_be_bytes()),
+                ebml_uint(&[0x9F], 1),
+            ]
+            .concat(),
+        ),
+    ]
+    .concat();
+    let block = [&[0x81u8, 0, 0, 0x80][..], &[0u8; 4][..]].concat();
+    let cluster = [
+        ebml_uint(&[0xE7], 0),
+        ebml(
+            &[0xA0],
+            &[ebml(&[0xA1], &block), ebml_uint(&[0x9B], 20)].concat(),
+        ),
+    ]
+    .concat();
+    let segment = [
+        ebml(
+            &[0x15, 0x49, 0xA9, 0x66],
+            &ebml_uint(&[0x2A, 0xD7, 0xB1], 1_000_000),
+        ),
+        ebml(&[0x16, 0x54, 0xAE, 0x6B], &ebml(&[0xAE], &audio)),
+        ebml(&[0x1F, 0x43, 0xB6, 0x75], &cluster),
+    ]
+    .concat();
+    let d = [
+        ebml(&[0x1A, 0x45, 0xDF, 0xA3], &ebml(&[0x42, 0x82], b"webm")),
+        ebml(&[0x18, 0x53, 0x80, 0x67], &segment),
+    ]
+    .concat();
+    let p = probe_bytes(&d).unwrap();
+    let a = p.audio().expect("audio track");
+    assert_eq!(
+        (a.codec.as_str(), a.sample_rate, a.channels),
+        ("opus", 48_000, 1)
+    );
+    // The 20 ms block holds 960 samples at 48 kHz, not 320.
+    assert_eq!(p.media_info().audio.unwrap().sample_count, 960);
+}

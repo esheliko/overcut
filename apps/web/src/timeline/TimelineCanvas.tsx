@@ -7,7 +7,9 @@ import { DARK, PICKUP_MS, drawBubble, drawPlayheadStrip, drawTimeline, HEAD_W, n
 import { describeClip, flagsOf, indicesOf, nearestClip, neighbour, type Say } from "./edit";
 import { handleAt, hitTest, trackAtY } from "./hit";
 import { audioHit } from "./audioEdit";
-import { headerPart } from "./header";
+import { headerPart, IND, SW, switchX, type Toggle } from "./header";
+import { TrackSwitches } from "./TrackSwitches";
+import { toggleTrack } from "./tracks";
 import { BIN_DRAG_TYPE } from "../media/sources";
 import { snapDrop } from "./arrange";
 import { snapPx } from "./snapStore";
@@ -105,6 +107,8 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   const pcv = useRef<HTMLCanvasElement>(null); // the time bubble's layer: a transparent canvas over the timeline, shown only while a bubble is
   const hcv = useRef<HTMLCanvasElement>(null); // the playhead: a thin strip painted once and moved with a CSS transform (it never repaints while panning, zooming or playing)
   const hclip = useRef<HTMLDivElement>(null); // clips the strip at the track-header column
+  const sw = useRef<HTMLDivElement>(null); // B-03: the focusable Mute / Solo buttons over the painted switches (TrackSwitches.tsx)
+  const swLast = useRef({ y: NaN, g: NaN, h: NaN, c: false, n: -1, f: null as Element | null, s: null as Scene | null });
   const dropHint = useRef<HTMLDivElement>(null); // drag-to-replace hint (T2-03): text set directly during the drag, no re-render per dragover
   const chip = useRef<HTMLButtonElement>(null); // "back to the playhead": shown at the edge the playhead is beyond (r16 PHONE-5)
   const chipSide = useRef<"" | "left" | "right">("");
@@ -241,6 +245,24 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     canvas.current!.dataset.blits = String(++drawCount.current.blit); // test hook (W5-7): frames that only copied the layer
     return true;
   };
+  /** Keep the Mute / Solo buttons on the painted switches: header width, scroll, which lanes show. Only writes when one of those changed (draw runs every frame). */
+  const syncSwitches = () => {
+    const el = sw.current;
+    if (!el) return;
+    const v = view.current, g = gut(v), c = !!v.compact, f = el.contains(document.activeElement) ? document.activeElement : null, last = swLast.current, sc = live.current.scene;
+    if (last.y === v.scrollY && last.g === g && last.h === v.height && last.c === c && last.n === el.childElementCount && last.f === f && last.s === sc) return;
+    Object.assign(last, { y: v.scrollY, g, h: v.height, c, n: el.childElementCount, f, s: sc });
+    el.style.setProperty("--sw-g", `${g}px`);
+    el.style.setProperty("--sw-ruler", `${RULER}px`);
+    el.style.setProperty("--sw-y", `${-v.scrollY}px`);
+    el.style.setProperty("--sw-top", `${c ? 6 : SW.y}px`);
+    el.style.setProperty("--sw-mx", `${c ? IND.x0 : switchX(0, g)}px`);
+    el.style.setProperty("--sw-sx", `${c ? IND.x0 + 26 : switchX(1, g)}px`);
+    for (const b of el.querySelectorAll<HTMLElement>("button[data-row]")) {
+      const y = Number(b.dataset.row) * LANE - v.scrollY;
+      b.style.opacity = y >= 0 && y + LANE <= v.height - RULER && (!c || b === f) ? "1" : "0";
+    }
+  };
   const draw = useCallback(() => {
     raf.current = 0;
     flushPan();
@@ -250,6 +272,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     const l = live.current;
     if (view.current.centre) followCentre();
     clampScroll(view.current, lengthSec(), l.scene.trackCount);
+    syncSwitches();
     c.dataset.pps = view.current.pps.toFixed(view.current.pps < 10 ? 3 : 1); // test hook: the current zoom
     c.dataset.gutter = String(gut(view.current)); // test hook: width of the track-header column
     c.dataset.scrollx = String(Math.round(view.current.scrollX)); // test hook: horizontal scroll (edge auto-scroll)
@@ -511,6 +534,18 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     ui.current.selected = flags.current;
     l.onSelect?.(next);
   };
+  /** B-03: a Mute / Solo button (keyboard, screen reader) flips the switch like a click on the painted one. */
+  const toggleSwitch = useCallback((t: number, part: Toggle) => {
+    const l = live.current, r = toggleTrack(l.scene, t, part);
+    if (r.ops.length === 0) l.onNotice?.(r.say); else l.onEdit?.(r.ops, r.say);
+  }, []);
+  /** A focused Mute / Solo button brings its lane into view (the lanes scroll inside the canvas, not the page). */
+  const focusRow = useCallback((t: number) => {
+    const v = view.current, y = t * LANE - v.scrollY, room = v.height - RULER;
+    if (y < 0) v.scrollY += y;
+    else if (y + LANE > room) v.scrollY += y + LANE - room;
+    invalidate();
+  }, [invalidate]);
   /** The header of row `t` in viewport pixels (menu anchor). */
   const headerRect = (t: number) => {
     const r = canvas.current!.getBoundingClientRect(), v = view.current;
@@ -889,6 +924,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
         ref={canvas}
         className="tl-canvas"
         data-testid="timeline-canvas"
+        data-guide="timeline"
         role="slider"
         tabIndex={0}
         aria-label={t("timeline.playhead")}
@@ -937,6 +973,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
       <button ref={chip} type="button" className="tl-ph-chip" hidden data-side="" data-testid="tl-to-playhead" aria-label={t("timeline.toPlayhead")} title={t("timeline.toPlayhead")} onClick={toPlayhead} style={{ left: "var(--gutter-w, 60px)" }}>
         <Icon name="chevronLeft" size={16} className="ph-l" /><span>{t("timeline.toPlayheadShort")}</span><Icon name="chevronRight" size={16} className="ph-r" />
       </button>
+      <TrackSwitches ref={sw} scene={scene} onToggle={toggleSwitch} onFocusRow={focusRow} onBlur={() => requestAnimationFrame(syncSwitches)} />
       <div ref={hclip} className="tl-playhead-clip" aria-hidden="true"><canvas ref={hcv} className="tl-playhead-head" /></div>
       <canvas ref={pcv} className="tl-playhead-layer" aria-hidden="true" style={{ display: "none" }} />
       <div ref={dropHint} className="tl-drop-hint" role="status" data-testid="tl-drop-hint" hidden

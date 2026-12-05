@@ -1,6 +1,7 @@
 /* Project library: the card with its "…" menu, the Active / Archived filter and the undo bar (docs/features/project-library.md). */
 /* Projects home: title row, responsive grid of poster cards, "New project" tile (docs/features/projects.md). */
 .home-title { display: flex; align-items: baseline; gap: var(--space-3); max-inline-size: 1400px; margin: 0 auto var(--space-4); }
+.home-sample { margin-inline-start: auto; align-self: center; display: inline-flex; align-items: center; gap: 6px; min-block-size: 44px; }
 .home-title h1 { margin: 0; font-size: var(--text-xl, 1.375rem); font-weight: 600; letter-spacing: -0.01em; }
 .home-count { padding: 2px 8px; border-radius: 999px; background: var(--surface-3); color: var(--muted); font-size: var(--text-xs, 0.75rem); font-variant-numeric: tabular-nums; }
 .home-body > .lib-filter, .home-body > .empty, .home-body > .export-note { max-inline-size: 1400px; margin-inline: auto; }

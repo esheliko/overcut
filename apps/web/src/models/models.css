@@ -1,0 +1,14 @@
+/* App menu > AI models (T1-02). One card per model; every button is at least 44 px (the shared .export-go / .export-secondary are 52 px). */
+.model-list { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.model-row { display: grid; gap: var(--space-2); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-2); min-inline-size: 0; }
+.model-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); }
+.model-name { margin: 0; font-size: var(--text-md); overflow-wrap: anywhere; }
+.model-task { color: var(--muted); font-size: var(--text-sm); }
+.model-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2) var(--space-3); margin: 0; }
+.model-facts dt { color: var(--muted); font-size: var(--text-xs); }
+.model-facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+@media (max-width: 420px) { .model-facts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .model-facts > :last-child { grid-column: 1 / -1; } }
+.model-state { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.model-row[data-status="ready"] .model-state { color: var(--ok); }
+.model-row[data-status="failed"] .model-state { color: var(--danger); }
+.model-actions > * { min-block-size: 44px; }

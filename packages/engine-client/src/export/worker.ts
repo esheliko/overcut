@@ -1,11 +1,12 @@
 import type { FrameDescription, MediaApi } from "../types";
 import type { GpuRenderer } from "../render";
-import type { Stretcher } from "../audio-stretch";
-import { runExport } from "./pipeline";
+import type { Denoiser, FxProcessor, Stretcher } from "../audio-stretch";
+import { runExport, type ExportEnv } from "./pipeline";
 import { opfsStorage, type ExportStorage } from "./storage";
-import { EXPORT_PICTURE_WIDTH, ExportError, type ExportFailureDetail, type FromWorker, type ToWorker } from "./types";
+import { EXPORT_PICTURE_WIDTH, ExportError, type ExportFailureDetail, type ExportProgress, type FromWorker, type ToWorker } from "./types";
 import { createWebEnv, type WebEnv } from "./web-env";
 import { createImageEnv, type ImageCodec, type ImageEnv } from "./image-env";
+import { createAudioEnv, type AudioEnv } from "./audio-export";
 import type { JobStore } from "./job-store";
 
 /** The slice of a worker global this file uses (so tests can pass a fake). */
@@ -21,7 +22,7 @@ const detailOf = (e: unknown): Pick<ExportFailureDetail, "name" | "message" | "s
   e instanceof Error ? { name: e.name, message: e.message, stack: e.stack?.slice(0, 1500) } : { message: String(e).slice(0, 300) };
 
 /** Loads the engine inside the worker and opens the snapshotted project (the wasm backend's `openWasmEvaluator`; tests pass a fake). */
-export type OpenEvaluator = (projectJson: string) => Promise<{ evaluate(sequence: string, ticks: number, samples: number): FrameDescription; stretch?: Stretcher; media: MediaApi; free(): void }>;
+export type OpenEvaluator = (projectJson: string) => Promise<{ evaluate(sequence: string, ticks: number, samples: number): FrameDescription; stretch?: Stretcher; denoise?: Denoiser; fx?: FxProcessor; media: MediaApi; free(): void }>;
 
 /** Creates the GPU compositor on the export's own `OffscreenCanvas` (the wasm backend's `openWasmRenderer`). */
 export type OpenRenderer = (canvas: OffscreenCanvas) => Promise<GpuRenderer>;
@@ -79,7 +80,7 @@ export function serveExportWorker(scope: WorkerScope, openEvaluator: OpenEvaluat
     const ctl = new AbortController();
     jobs.set(jobId, ctl);
     let engine: Awaited<ReturnType<OpenEvaluator>> | undefined;
-    let web: WebEnv | ImageEnv | undefined;
+    let web: WebEnv | ImageEnv | AudioEnv | undefined;
     const cur = (current = { jobId, stage: "loading-engine" } as NonNullable<typeof current>);
     const stage = (name: string, info?: { video?: string; audio?: string }): void => {
       Object.assign(cur, { stage: name }, info);
@@ -90,16 +91,20 @@ export function serveExportWorker(scope: WorkerScope, openEvaluator: OpenEvaluat
       engine = await openEvaluator(JSON.stringify(msg.project));
       const image = msg.settings.image;
       // Pictures (GIF, WebP, APNG, stills, sequences: M2-032) take their own env; they are short and not stored, so no job store.
-      web = image
+      // Sound only (T2-07): no picture, not stored (short, like pictures); the same mix, presets and loudness as a video export.
+      web = msg.settings.audioOnly && !image
+        ? await createAudioEnv({ jobId, project: msg.project, settings: msg.settings, signal: ctl.signal, storage, evaluate: engine.evaluate, stretch: engine.stretch, denoise: engine.denoise, fx: engine.fx, media: engine.media, onStage: stage })
+        : image
         ? await createImageEnv({ jobId, project: msg.project, settings: { ...msg.settings, image }, storage, evaluate: engine.evaluate, media: engine.media, openRenderer, codec: openImageCodec ? await openImageCodec() : noImageCodec(), onStage: stage })
-        : await createWebEnv({ jobId, project: msg.project, settings: msg.settings, signal: ctl.signal, storage, evaluate: engine.evaluate, stretch: engine.stretch, media: engine.media, openRenderer, onStage: stage, jobs: jobStore, resume: msg.resume, label: msg.label });
+        : await createWebEnv({ jobId, project: msg.project, settings: msg.settings, signal: ctl.signal, storage, evaluate: engine.evaluate, stretch: engine.stretch, denoise: engine.denoise, fx: engine.fx, media: engine.media, openRenderer, onStage: stage, jobs: jobStore, resume: msg.resume, label: msg.label });
       stage("encoding");
       const env = web.env as { pace?: () => Promise<void>; pauseRequested?: () => boolean };
       if (web.journal) env.pauseRequested = () => pausing.has(jobId);
       // While the person uses the app, a gap after each frame leaves the cores and the GPU to the UI (R-04); full speed again once they stop.
       env.pace = () => (performance.now() < interactiveUntil ? new Promise((r) => setTimeout(r, YIELD_GAP_MS)) : Promise.resolve());
-      if (typeof createImageBitmap === "function" && msg.settings.picture !== false) (web.env as { snapshot?: (f: unknown) => Promise<void> }).snapshot = (f) => picture(jobId, f, web!.plan);
-      const r = "preset" in web ? await runExport(web.env, ctl.signal, (progress) => scope.postMessage({ type: "progress", jobId, progress })) : await runExport(web.env, ctl.signal, (progress) => scope.postMessage({ type: "progress", jobId, progress }));
+      if (typeof createImageBitmap === "function" && msg.settings.picture !== false && !(msg.settings.audioOnly && !image)) (web.env as { snapshot?: (f: unknown) => Promise<void> }).snapshot = (f) => picture(jobId, f, web!.plan);
+      const onProgress = (progress: ExportProgress): void => scope.postMessage({ type: "progress", jobId, progress });
+      const r = await runExport(web.env as ExportEnv<{ close(): void }>, ctl.signal, onProgress);
       const info = "preset" in web ? { warnings: web.preset.warnings, codecs: `${web.preset.video.codec} + ${web.preset.audio.codec}` } : { warnings: web.warnings, codecs: web.codecs };
       const seconds = (web.plan.totalFrames * web.plan.fpsDen) / web.plan.fpsNum;
       const done = {
@@ -119,6 +124,7 @@ export function serveExportWorker(scope: WorkerScope, openEvaluator: OpenEvaluat
           codecs: info.codecs,
           safeLevel: msg.settings.safeLevel ?? 0,
           timingMs: r.timingMs,
+          ...(r.loudness ? { loudness: r.loudness } : null),
           capture: web.capture(),
           resumedFrom: "preset" in web && web.journal && !web.restarted && web.env.segments?.from ? web.env.segments.from : undefined,
         },

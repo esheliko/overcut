@@ -99,8 +99,14 @@ for (const view of VIEWS) {
       await closeTop();
 
       // 7. shortcuts
-      await menu(); await page.getByTestId("menu-shortcuts").click();
-      await expect(page.getByRole("dialog")).toBeVisible();
+      // 7. help (M3 T3-07), both tabs, then the shortcuts dialog from its Change keys… (a touch phone's menu has no shortcuts row)
+      await menu(); await page.getByTestId("menu-help").click();
+      await expect(page.getByTestId("help-panel")).toBeVisible();
+      await scan(page, "help", found);
+      await page.getByTestId("help-tab-keys").click();
+      await scan(page, "help keyboard", found);
+      await page.getByTestId("help-change-keys").click();
+      await expect(page.getByTestId("shortcuts-dialog")).toBeVisible();
       await scan(page, "shortcuts dialog", found);
       await closeTop();
 

@@ -1,0 +1,84 @@
+/* The Text tool (M3 T1-03): the add panel and the Details Text tab. Every target is at least 44 px. */
+/* FD-2: a sample's black outline is drawn with shadows, not -webkit-text-stroke: axe reads a stroke as the text colour (black on the dark tile,
+   1.98:1), while the outline reads as the white letters' backdrop. Same look. */
+:root { --sample-outline: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 0 2px #000; }
+.text-tool { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 12px; }
+.text-add { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; border: 0; border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-ink); font-weight: 600; font-size: var(--text-md, 1rem); }
+.text-add:disabled { opacity: var(--disabled-opacity); }
+.text-hint { margin: 0; color: var(--muted); font-size: var(--text-sm); }
+.text-presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.text-preset { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 72px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); }
+.text-preset:disabled { opacity: var(--disabled-opacity); }
+.text-preset-sample { font-size: 1.4rem; font-weight: 700; line-height: 1; padding: 2px 6px; border-radius: 4px; }
+.text-preset-outline .text-preset-sample { color: #fff; text-shadow: var(--sample-outline); }
+.text-preset-box .text-preset-sample { color: #fff; background: rgba(0, 0, 0, 0.6); }
+
+.text-sec .text-words { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: var(--text-sm); }
+.text-sec textarea { min-height: 88px; padding: 10px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font: inherit; font-size: var(--text-md, 1rem); resize: vertical; }
+.text-sec textarea:focus { outline: none; box-shadow: 0 0 0 2px var(--focus-ring); }
+.text-sec .text-colour input[type="color"] { width: 44px; height: 32px; padding: 0; border: 0; background: none; }
+.text-sec .text-font-serif { font-family: Georgia, "Times New Roman", serif; }
+.text-sec .text-font-display { letter-spacing: 0.06em; text-transform: uppercase; }
+
+/* W1A-3: a colour is the native well, a hex field and five swatches; one row of the grid, the swatches under the field. */
+.text-sec .text-colour-field { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; }
+.text-sec .text-colour-field .text-colour { flex-wrap: nowrap; }
+.text-sec .text-colour .text-hex { width: 8ch; min-width: 0; text-align: start; font-variant-numeric: tabular-nums; text-transform: lowercase; }
+.text-sec .text-colour .text-hex[aria-invalid="true"] { color: var(--danger); }
+.text-sec .text-hex-err { margin: 0; color: var(--danger); font-size: var(--text-sm); }
+.text-sec .text-swatches { display: flex; gap: 8px; flex-wrap: wrap; }
+.text-sec .text-swatch { flex: 0 0 44px; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 50%; box-shadow: inset 0 0 0 2px var(--surface); }
+.text-sec .text-swatch[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.text-sec .text-swatch:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.text-sec .text-swatch:disabled { opacity: var(--disabled-opacity); }
+
+/* M3 T1-06: caption style presets, one row of four (two by two on a narrow phone), each a 44 px+ target with a sample of the look. */
+.text-sec .caption-styles { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; }
+.text-sec .caption-styles-label, .text-sec .text-motions-label { color: var(--muted); font-size: var(--text-sm); }
+.text-sec .caption-style-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 400px) { .text-sec .caption-style-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.text-sec .caption-style { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 64px; padding: 6px 4px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font-size: var(--text-sm); }
+.text-sec .caption-style[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: -2px; }
+.text-sec .caption-style:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.text-sec .caption-style:disabled { opacity: var(--disabled-opacity); }
+.text-sec .caption-style-sample { font-size: 1.15rem; font-weight: 700; line-height: 1.1; padding: 2px 4px; white-space: nowrap; border-radius: 4px; color: #fff; background: #3a3f47; }
+.text-sec .caption-style-clean .caption-style-sample { text-shadow: 0 1px 3px #000; }
+.text-sec .caption-style-bold_box .caption-style-sample { background: #000; }
+.text-sec .caption-style-outline .caption-style-sample, .text-sec .caption-style-karaoke .caption-style-sample { text-shadow: var(--sample-outline); background: #6b7280; }
+.text-sec .caption-style-karaoke .caption-style-sample b { color: #ffd400; }
+
+/* M3 T2-01: In / Out / Loop, each an effect, what moves and a length. */
+.text-sec .text-motions { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; }
+.text-sec .text-motion { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 0; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); min-width: 0; }
+.text-sec .text-motion legend { padding: 0 4px; color: var(--fg); font-size: var(--text-sm); font-weight: 600; }
+.text-sec .text-select select { min-height: 44px; min-width: 0; width: 100%; padding: 0 8px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font: inherit; }
+.text-sec .text-select select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* M3 T3-01: templates (two columns on a phone, four when there is room) and saved styles; every target 44 px or more. */
+.text-templates-label, .text-styles-label { color: var(--muted); font-size: var(--text-sm); }
+.text-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.text-template { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 64px; padding: 6px 4px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font-size: var(--text-sm); min-width: 0; }
+.text-template:disabled { opacity: var(--disabled-opacity); }
+.text-template:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.text-template-sample { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 6px; border-radius: 4px; color: #fff; background: #3a3f47; font-weight: 700; }
+.text-template-lower_third .text-template-sample { background: rgba(17, 17, 17, 0.9); align-self: flex-start; }
+.text-template-big_title .text-template-sample, .text-template-countdown .text-template-sample { font-size: 1.3rem; letter-spacing: 0.04em; text-shadow: var(--sample-outline); }
+.text-template-caption .text-template-sample { text-shadow: var(--sample-outline); background: #6b7280; }
+.text-template-quote .text-template-sample, .text-template-end_card .text-template-sample { font-family: Georgia, "Times New Roman", serif; color: #fff6dc; }
+.text-template-call_to_action .text-template-sample { background: #ffd400; color: #000; }
+.text-template-label .text-template-sample { background: #0a84ff; font-size: 0.75rem; letter-spacing: 0.08em; align-self: flex-start; }
+/* FD-1: the name field's own size (about 20 characters) made the save row's min-content ~10 px wider than the 300 px Details column, and the
+   whole Text tab with it; the field now starts at 0 and grows into the row. */
+.text-styles { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.text-style-save { display: flex; gap: 8px; min-width: 0; }
+.text-style-name { flex: 1 1 auto; min-width: 0; display: flex; }
+.text-style-name input { flex: 1 1 auto; inline-size: 0; min-width: 0; min-height: 44px; padding: 0 10px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font: inherit; }
+.text-styles button { min-height: 44px; min-width: 44px; padding: 0 12px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font: inherit; }
+.text-styles button:disabled, .text-styles input:disabled { opacity: var(--disabled-opacity); }
+.text-styles button:focus-visible, .text-styles input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.text-style-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.text-style { display: flex; gap: 6px; min-width: 0; }
+.text-style > form { flex: 1 1 auto; }
+.text-styles .text-style-apply { flex: 1 1 auto; display: flex; align-items: center; gap: 8px; min-width: 0; text-align: start; }
+.text-style-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.text-style-sample { flex: 0 0 auto; padding: 2px 6px; border-radius: 4px; font-weight: 700; background: #3a3f47; }

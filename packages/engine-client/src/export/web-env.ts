@@ -2,8 +2,9 @@ import type { MediaRef, Project } from "../model.generated";
 import type { FrameDescription, MediaApi } from "../types";
 import { openBlobMedia } from "./blob-media";
 import { AudioMixer } from "./audio-mix";
-import type { Stretcher } from "../audio-stretch";
+import type { Denoiser, FxProcessor, Stretcher } from "../audio-stretch";
 import { layerOf, renderExportFrame, type GpuLayer, type GpuRenderer } from "../render";
+import { createTextLayers } from "../text";
 import { openMedia, type DrawableFrame, type MediaAudio, type MediaVideo, type OpenedMedia } from "./media";
 import { outputFrameTimes, type ExportEnv } from "./pipeline";
 import { planExport, type ExportPlan } from "./plan";
@@ -32,6 +33,9 @@ export interface WebEnvInput {
   evaluate(sequence: string, ticks: number, audioSamples: number): FrameDescription;
   /** Pitch-keeping audio stretch for clips whose speed is not 1 (the wasm module in the worker). */
   stretch?: Stretcher;
+  /** Noise reduction for clips that have some (the wasm module in the worker). */
+  denoise?: Denoiser;
+  fx?: FxProcessor;
   /** The production decoder, used for media whose file is in `settings.sources`. */
   media?: MediaApi;
   /** Creates the GPU compositor (the same Rust one the preview uses) on the export's own canvas. */
@@ -87,7 +91,7 @@ export async function openUsedMedia(plan: ExportPlan, project: Project, settings
     }
   };
   const used = new Set<string>();
-  for (const t of plan.sequence.tracks) for (const c of t.clips) used.add(c.media);
+  for (const t of plan.sequence.tracks) for (const c of t.clips) if (!c.text) used.add(c.media); // a title has no media (M3 T1-03)
   // The image background (T3-02) is media like a clip's: it must be readable too, or the export would quietly differ from the preview.
   const bg = plan.sequence.background;
   if (bg?.mode === "image" && bg.image) used.add(bg.image);
@@ -181,8 +185,9 @@ export async function createWebEnv(input: WebEnvInput): Promise<WebEnv> {
   }
   stage("encoding");
 
-  const mixer = new AudioMixer(plan.sampleRate, audioOf, input.stretch);
+  const mixer = new AudioMixer(plan.sampleRate, audioOf, input.stretch, input.denoise, input.fx);
   let mime = "";
+  const texts = createTextLayers(project);
   const env: ExportEnv<VideoFrame> = {
     plan,
     evaluate: (ticks, samples) => input.evaluate(settings.sequence, ticks, samples),
@@ -191,6 +196,7 @@ export async function createWebEnv(input: WebEnvInput): Promise<WebEnv> {
       try {
         const layers: GpuLayer[] = [];
         for (const layer of desc.layers) {
+          if (layer.text) { const g = await texts.layer(layer, seq, plan); if (g) layers.push(g); continue; } // a title (M3 T1-03): the preview's raster
           const v = videoOf(layer.media);
           if (!v) continue;
           const t = performance.now();
@@ -215,6 +221,7 @@ export async function createWebEnv(input: WebEnvInput): Promise<WebEnv> {
       }
     },
     mix: (desc, frames, out) => mixer.mix(desc, frames, out),
+    master: { limiter: settings.limiter, loudness: settings.loudness },
     video: output.video,
     audio: output.audio,
     finish: async () => {

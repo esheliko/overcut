@@ -1,7 +1,7 @@
 import { MediaDecodeError, fingerprintFile, fingerprintSize, newProject, type Editing, type Engine, type MediaKind, type Op, type Project } from "@app/engine-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { probeFile } from "./probe";
-import { FormatRefusal, type FormatNote } from "./formats";
+import { FormatRefusal, looksDamaged, type FormatNote } from "./formats";
 import { TICKS, classify, landingStart, pictureEnd, sentence, clipCount, extOf, importOps, insertOps, mediaRef, newId, type Probed } from "./plan";
 import { allowAll, handleState, loadHandle, pathOf, saveHandle, type Source } from "./sources";
 import { askPersistent, canKeep, keepCopy, keptSupported } from "./kept";
@@ -44,6 +44,8 @@ export interface BinText {
   notMedia: (name: string) => string;
   /** Codec or container the device cannot decode. `detail` is the engine's own sentence. */
   unsupported: (name: string, ext: string, detail: string) => string;
+  /** A file in a container every platform opens that still failed (FF-2): damaged or incomplete, with the next step. Falls back to `unsupported` / `failed`. */
+  damaged?: (name: string) => string;
   failed: (name: string, ext: string) => string;
   /** A file the support matrix refuses (formats.ts): the codec or format named in plain words, and the next step. Falls back to `unsupported`. */
   refusal?: (r: FormatRefusal) => string;
@@ -60,7 +62,7 @@ export interface BinText {
 }
 
 /** Where an import goes. `place`: onto the timeline as well (a drop on the timeline); otherwise it lands there only when the timeline is empty. */
-export interface ImportOptions { place?: boolean }
+export interface ImportOptions { place?: boolean; /** Where sound-only files start (ticks) instead of the playhead: a voice-over take lands where recording began (M3 T2-05). */ at?: number }
 
 interface Live { file: File; probed: Probed }
 
@@ -210,7 +212,7 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
     const place = !!opts?.place || emptyTimeline;
     // Pictures of a batch go one after another at the end of V1 (sound never moves that point); sound-only files start with the batch, under its pictures,
     // or at the playhead when the batch has no picture that goes on the timeline (UX r16).
-    const batchStart = place && rows.some((r) => r.kind && r.kind !== "audio") ? pictureEnd(startProject) : playheadTicks(startProject);
+    const batchStart = place && rows.some((r) => r.kind && r.kind !== "audio") ? pictureEnd(startProject) : opts?.at ?? playheadTicks(startProject);
     const ids: string[] = [];
     const names: string[] = [];
     let placed = false;
@@ -262,7 +264,8 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
           const ext = extOf(s.file.name).toUpperCase();
           const unsupported = e instanceof MediaDecodeError && e.kind === "unsupported";
           const refusal = e instanceof FormatRefusal && t.refusal ? t.refusal(e) : undefined; // names the codec and the next step; the engine's words stay in Details
-          const message = refusal ?? (unsupported ? t.unsupported(s.file.name, ext, sentence(e.message)) : t.failed(s.file.name, ext));
+          // FF-2: an MP4/MOV/WebM... that does not open is damaged or cut short, not an unsupported format: say so and what to do.
+          const message = refusal ?? (t.damaged && looksDamaged(ext) ? t.damaged(s.file.name) : unsupported ? t.unsupported(s.file.name, ext, sentence(e.message)) : t.failed(s.file.name, ext));
           patch(id, { status: "unsupported", message, details: e instanceof Error ? sentence(e instanceof FormatRefusal ? e.technical : e.message) : undefined });
           refused++;
           t.announce(message);

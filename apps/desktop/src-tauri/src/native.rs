@@ -156,6 +156,17 @@ pub struct BeginArgs {
     has_audio: bool,
     prefer_software: bool,
     creation_time: Option<i64>,
+    /// Chapter marks (M3 T2-06); absent from older clients = none.
+    #[serde(default)]
+    chapters: Vec<ChapterArg>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChapterArg {
+    start_us: i64,
+    end_us: i64,
+    title: String,
 }
 
 #[tauri::command]
@@ -179,6 +190,7 @@ pub async fn native_export_begin(args: BeginArgs, app: tauri::AppHandle, state: 
         has_audio: args.has_audio,
         prefer_software: args.prefer_software,
         creation_time: args.creation_time,
+        chapters: args.chapters.into_iter().map(|c| app_native_media::ChapterMark { start_us: c.start_us, end_us: c.end_us, title: c.title }).collect(),
     };
     let e = blocking(move || NativeExport::begin(p)).await?;
     let id = state.id();
@@ -242,6 +254,46 @@ pub fn native_export_read(file_name: String, offset: u64, len: u32, app: tauri::
     Ok(Response::new(buf))
 }
 
+/// Writes the request body at `x-offset` of `x-file` in the exports folder, creating the file (T2-07: audio-only WAV / FLAC are written by the
+/// shared TypeScript encoders, positioned so the header can be patched at the end). Only plain file names in the exports folder.
+#[tauri::command]
+pub async fn native_export_write(request: Request<'_>, app: tauri::AppHandle) -> Result<(), String> {
+    use std::io::{Seek, SeekFrom, Write};
+    let name = request.headers().get("x-file").and_then(|v| v.to_str().ok()).ok_or("missing x-file")?;
+    let name = urlencoding_decode(name)?;
+    if name.is_empty() || name.contains(['/', '\\']) || name.starts_with('.') {
+        return Err("invalid export file name".into());
+    }
+    let offset: u64 = request.headers().get("x-offset").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).ok_or("missing x-offset")?;
+    let body = raw(&request)?;
+    let dir = crate::desktop::exports_dir(&app);
+    blocking(move || {
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let mut f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join(name)).map_err(|e| e.to_string())?;
+        f.seek(SeekFrom::Start(offset)).map_err(|e| e.to_string())?;
+        f.write_all(&body).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// `%XX` decoding of a header value (the file name is ASCII from the export ids, but stay strict).
+fn urlencoding_decode(s: &str) -> Result<String, String> {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' {
+            let hex = s.get(i + 1..i + 3).ok_or("bad file name")?;
+            out.push(u8::from_str_radix(hex, 16).map_err(|_| "bad file name")?);
+            i += 3;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).map_err(|_| "bad file name".into())
+}
+
 #[tauri::command]
 pub fn native_export_remove(file_name: String, app: tauri::AppHandle) -> Result<(), String> {
     if file_name.contains(['/', '\\']) {
@@ -303,6 +355,7 @@ pub async fn native_proxy_segment(args: ProxySegmentArgs, app: tauri::AppHandle,
             has_audio: false,
             prefer_software: false,
             creation_time: None,
+            chapters: Vec::new(),
         })?;
         for i in first..end {
             let frame = lock(&m)?.video_frame(i as i64).map_err(|e| e.to_string());

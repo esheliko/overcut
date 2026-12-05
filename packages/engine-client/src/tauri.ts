@@ -7,10 +7,14 @@ import { createNativeExportApi } from "./export/native";
 import { toStorageError, type ProjectStorage } from "./persist/storage";
 import { createTauriExportBackend, createTauriMedia } from "./native-media";
 import { tauriProxyPlanner } from "./proxy";
-import { parseCapabilities, parseEngineInfo, parseOpenedProject, toProjectFileError, type Engine } from "./types";
+import { createSpeechApi, type SpeechWorkerLike } from "./speech-api";
+import { createNativeSpeech, pickDesktopModel } from "./speech-native";
+import { modelStore } from "./models/store";
+import type { SpeechApi } from "./speech";
+import { parseCapabilities, parseEngineInfo, parseOpenedProject, toProjectFileError, toSubtitleError, type Cue, type Engine } from "./types";
 
 /** Native backend: the Rust engine runs in the Tauri shell process; commands are defined in apps/desktop/src-tauri/src/lib.rs. */
-export function createTauriEngine(): Engine {
+export function createTauriEngine(spawnSpeechWorker: () => SpeechWorkerLike): Engine {
   const media = createTauriMedia(invoke);
   const editing = createEditing({
     open: (projectJson) => invoke<void>("editor_open", { projectJson }),
@@ -62,7 +66,20 @@ export function createTauriEngine(): Engine {
       media,
       openRenderer: async (canvas) => (await import("./wasm")).openWasmRenderer(canvas),
       openStretcher: async () => (await import("./wasm")).openWasmStretcher(),
+      openDenoiser: async () => (await import("./wasm")).openWasmDenoiser(),
+      openFx: async () => (await import("./wasm")).openWasmFx(),
     }),
+    speech: tauriSpeech(spawnSpeechWorker),
+    subtitles: {
+      parse: async (text, fileName) => {
+        try {
+          return JSON.parse(await invoke<string>("subtitles_parse", { src: text, name: fileName })) as Cue[];
+        } catch (e) {
+          throw toSubtitleError(e);
+        }
+      },
+      write: async (cues, format) => await invoke<string>("subtitles_write", { cuesJson: JSON.stringify(cues), format }),
+    },
     peaks: {
       // PCM crosses IPC as JSON number arrays for now; native hosts will decode and extract in Rust without crossing (follow-up).
       begin: async (sampleRate, channels, resume) => {
@@ -108,5 +125,29 @@ export function createTauriStorage(project: string): ProjectStorage {
     append: (name, bytes) => run("store_append", { name, bytes: Array.from(bytes) }),
     truncate: (name, size) => run("store_truncate", { name, size }),
     remove: (name) => run("store_remove", { name }),
+  };
+}
+
+/**
+ * Auto captions on desktop: the shell's native ONNX Runtime (`speech-native.ts`) on base, or tiny when only tiny is installed; without
+ * a runtime in the shell the webview runs the browser's captions Worker (onnxruntime-web, tiny).
+ */
+export async function openTauriSpeech(spawn: () => SpeechWorkerLike): Promise<SpeechApi> {
+  const native = await createNativeSpeech(invoke, (event, handler) => listen(event, handler));
+  if (!native) return createSpeechApi("desktop", spawn);
+  return createSpeechApi("desktop", spawn, native, await pickDesktopModel(modelStore()));
+}
+
+/**
+ * `Engine.speech`: `openTauriSpeech`, resolved on the first `transcribe` (the engine opens synchronously, and the runtime is not loaded
+ * at start-up). Until then `defaultModel` is the one both paths run (tiny); the captions panel uses `openSpeech`, which resolves first.
+ */
+export function tauriSpeech(spawn: () => SpeechWorkerLike): SpeechApi {
+  let api: Promise<SpeechApi> | undefined;
+  let ready: SpeechApi | undefined;
+  const open = () => (api ??= openTauriSpeech(spawn).then((a) => (ready = a)));
+  return {
+    defaultModel: () => (ready ?? createSpeechApi("desktop", spawn)).defaultModel(),
+    transcribe: async (input, model, store, opts) => (await open()).transcribe(input, model, store, opts),
   };
 }

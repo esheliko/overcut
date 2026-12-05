@@ -400,7 +400,12 @@ function StorageLine({ refresh }: { refresh: string }) {
 /** Media tool panel body: the big empty-state target, then the list of imported media with "+" to add each to the timeline. */
 export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOverlay, onRemove, onRelink, onAllow, onRelinkAll, onPreview, onDelete }: Props) {
   const { t } = useI18n();
-  const { open, field } = useImportPicker(onImport);
+  // M3 B-04 (BD-2): after an import from this panel, focus goes to the first new card once it is ready (the empty-state button that had focus is gone,
+  // so focus fell to the next control, "Collapse Media"). Only when focus was lost or is still in this panel: a user who moved on keeps their place.
+  const importedFrom = useRef<Set<string> | null>(null);
+  const picker = useImportPicker(onImport);
+  const field = picker.field;
+  const open = () => { importedFrom.current = new Set(items.map((i) => i.id)); picker.open(); }; // set when this panel's Import opens the picker (a drop elsewhere does not move focus)
   const [binRoot, setBinRoot] = useState<HTMLDivElement | null>(null);
   useSheetClearance(binRoot); // W3-6: the phone sheet's scroll area clears the bottom tab bar
   const project = useProjectStore((s) => s.project);
@@ -440,6 +445,18 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
   const editItem = editing ? items.find((i) => i.id === editing) : undefined;
   // Roving tabindex: the bin's cards are ONE tab stop (the card last focused, else the first ready one); arrows move between them.
   const [rove, setRove] = useState<string | null>(null);
+  useEffect(() => {
+    const before = importedFrom.current;
+    if (!before) return;
+    const fresh = items.find((i) => !before.has(i.id) && i.status === "ready");
+    if (!fresh) return;
+    importedFrom.current = null;
+    const a = document.activeElement;
+    const panel = binRoot?.closest("section") ?? binRoot;
+    if (a && a !== document.body && !panel?.contains(a)) return;
+    setRove(fresh.id);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-bin-id="${CSS.escape(fresh.id)}"]`)?.focus());
+  }, [items, binRoot]);
   // T2-03: the timeline's Insert / Overwrite / Replace read which card is picked and whether a video has sound (the project does not know that).
   useEffect(() => { setBinState(items.map((i) => ({ id: i.id, ready: i.status === "ready", hasAudio: i.kind === "audio" || !!i.hasAudio })), selected); }, [items, selected]);
   const [menu, setMenu] = useState<{ id: string; anchor: DOMRect } | null>(null);
@@ -482,7 +499,7 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
       {field}
       {/* Import and Filter and sort share one row, so the media starts higher in the panel */}
       <div className="bin-bar">
-      <button className="primary bin-import" onClick={open} title={t("media.import")} data-testid="import-more"><Icon name="plus" size={18} /><span className="bin-import-long">{t("media.import")}</span><span className="bin-import-short" aria-hidden="true">{t("media.importShort")}</span></button>
+      <button className="primary bin-import" onClick={open} title={t("media.import")} data-testid="import-more" data-guide="media-import"><Icon name="plus" size={18} /><span className="bin-import-long">{t("media.import")}</span><span className="bin-import-short" aria-hidden="true">{t("media.importShort")}</span></button>
       {onAllow && items.some((i) => i.needsPermission) && (
         <button className="bin-filter-toggle bin-relink-all" onClick={onAllow} data-testid="allow-all"><Icon name="check" size={18} /><span>{t("media.permission.allow")}</span></button>
       )}
@@ -530,10 +547,10 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
       <p className="bin-count" role="status" data-testid="bin-count" data-quiet={!query && !filtersOn}>{t("media.count", { shown: settled.length, total: meta.size })}</p>
       {shown.length === 0 ? <p className="bin-none">{query ? t("media.noMatch", { query }) : t("media.noFilterMatch")}</p> : (
         <>
-          {pending.length > 0 && <ul className="bin-list" data-view={view} aria-label={t("media.list")}>{pending.map(card)}</ul>}
+          {/* A short bin is one list in `viewBin` order (FF-6: refused cards after the newest card); a long one keeps the cards being read or refused on top of the window. */}
           {long
-            ? <Windowed items={settled} render={card} />
-            : settled.length > 0 && <ul className="bin-list" data-view={view} aria-label={t("media.list")}>{settled.map(card)}</ul>}
+            ? <>{pending.length > 0 && <ul className="bin-list" data-view={view} aria-label={t("media.list")}>{pending.map(card)}</ul>}<Windowed items={settled} render={card} /></>
+            : <ul className="bin-list" data-view={view} aria-label={t("media.list")}>{shown.map(card)}</ul>}
         </>
       )}
       <ProxyStorageLine />

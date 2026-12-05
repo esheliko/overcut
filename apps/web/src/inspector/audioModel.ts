@@ -1,6 +1,6 @@
-/** Pure logic of clip volume and fades (`docs/features/clip-audio.md`): which clip a volume edit lands on, the ops, and the limits the UI keeps.
+/** Pure logic of clip volume, fades and noise reduction (`docs/features/clip-audio.md`): which clip a volume edit lands on, the ops, and the limits the UI keeps.
  *  Shared by the Details Audio tab, the timeline's volume line and fade handles, and the clip menu's Mute. */
-import type { Clip, ClipAudio, Op, Project } from "@app/engine-client";
+import type { AudioFx, AudioPreset, Clip, ClipAudio, Op, Project, VoiceEffect, VoiceFx } from "@app/engine-client";
 
 export const TICKS = 705_600_000;
 /** Loudest a clip can be set to: 200%. */
@@ -12,27 +12,57 @@ export const FADE_STEP_TICKS = TICKS / 100;
 /** Snap radius of the volume line around 100% (volume units): the line "clicks" onto the original level. */
 export const SNAP_VOLUME = 0.03;
 
-export interface AudioValues { volume: number; fadeIn: number; fadeOut: number }
+/** `denoise` (M3 T1-08): noise reduction `0..=1`, 0 = off; absent counts as 0. Every edit carries it so a volume or fade change keeps it. */
+/** `fx` (M3 T2-03): the clip's sound preset; `null` = none; absent (`undefined`) = keep what the clip has. */
+/** `voice` (M3 T3-04): the clip's voice effect; `null` = none; absent (`undefined`) = keep what the clip has. */
+export interface AudioValues { volume: number; fadeIn: number; fadeOut: number; denoise?: number; fx?: AudioFx | null; voice?: VoiceFx | null }
 
-export const audioOf = (c: Pick<Clip, "audio">): AudioValues => ({ volume: c.audio?.volume ?? 1, fadeIn: c.audio?.fade_in ?? 0, fadeOut: c.audio?.fade_out ?? 0 });
+/** The voice effects in the order the picker lists them (`docs/features/clip-audio.md` "Voice effects"). */
+export const VOICE_EFFECTS: readonly VoiceEffect[] = ["pitch_up", "pitch_down", "robot", "radio", "echo", "room", "hall"];
+/** Amount a voice effect starts at when picked: pitch half way (6 semitones), the others full. */
+export const defaultVoiceAmount = (e: VoiceEffect): number => (e === "pitch_up" || e === "pitch_down" ? 0.5 : 1);
+
+/** The presets in the order the picker lists them (`docs/features/clip-audio.md`). */
+export const AUDIO_PRESETS: readonly AudioPreset[] = ["voice_clarity", "warm_voice", "podcast", "music_bed", "remove_hum", "gate"];
+/** Amount a preset starts at when picked: as designed. */
+export const DEFAULT_FX_AMOUNT = 1;
+
+/** Strength "Reduce noise" starts at when it is switched on (`docs/features/clip-audio.md`). */
+export const DEFAULT_DENOISE = 0.5;
+
+export const audioOf = (c: Pick<Clip, "audio">): AudioValues => ({ volume: c.audio?.volume ?? 1, fadeIn: c.audio?.fade_in ?? 0, fadeOut: c.audio?.fade_out ?? 0, denoise: c.audio?.denoise ?? 0, fx: c.audio?.fx ?? null, voice: c.audio?.voice ?? null });
 
 /** The most a fade may be: half the clip, in ticks, on the 10 ms grid. Both fades at the maximum meet in the middle and never overlap. */
 export const maxFadeTicks = (duration: number): number => Math.floor(duration / 2 / FADE_STEP_TICKS) * FADE_STEP_TICKS;
 
-/** Clamp and round to what the engine takes: volume 0..2 to whole percent, fades 0..half the clip on the 10 ms grid. */
+/** Clamp and round to what the engine takes: volume 0..2 to whole percent, fades 0..half the clip on the 10 ms grid, noise reduction 0..1 to whole percent. */
 export function clampAudio(v: AudioValues, duration: number): AudioValues {
   const max = maxFadeTicks(duration);
   const fade = (x: number) => Math.min(max, Math.max(0, Math.round(x / FADE_STEP_TICKS) * FADE_STEP_TICKS));
-  return { volume: Math.min(MAX_VOLUME, Math.max(0, Math.round(v.volume * 100) / 100)), fadeIn: fade(v.fadeIn), fadeOut: fade(v.fadeOut) };
+  const out: AudioValues = { volume: Math.min(MAX_VOLUME, Math.max(0, Math.round(v.volume * 100) / 100)), fadeIn: fade(v.fadeIn), fadeOut: fade(v.fadeOut) };
+  const dn = Number.isFinite(v.denoise) ? Math.min(1, Math.max(0, Math.round(v.denoise! * 100) / 100)) : 0;
+  if (dn > 0) out.denoise = dn;
+  if (v.fx !== undefined) out.fx = v.fx ? { preset: v.fx.preset, amount: clampAmount(v.fx.amount) } : null;
+  if (v.voice !== undefined) out.voice = v.voice ? { effect: v.voice.effect, amount: clampAmount(v.voice.amount) } : null;
+  return out;
 }
 
+/** A preset amount `0..=1` to whole percent (NaN = as designed). */
+export const clampAmount = (a: number | undefined): number => (Number.isFinite(a) ? Math.min(1, Math.max(0, Math.round(a! * 100) / 100)) : DEFAULT_FX_AMOUNT);
+
 /** The wire form of a value set (the engine does not write defaults, so a plain clip stays plain in the file). */
-export const toAudio = (v: AudioValues): ClipAudio => ({ volume: v.volume, fade_in: v.fadeIn, fade_out: v.fadeOut });
+export const toAudio = (v: AudioValues): ClipAudio => ({ volume: v.volume, fade_in: v.fadeIn, fade_out: v.fadeOut, ...(v.denoise ? { denoise: v.denoise } : {}), ...(v.fx ? { fx: v.fx } : {}), ...(v.voice ? { voice: v.voice } : {}) });
 
 /** One `set_clip_audio`. Edits that share a coalescing key are one undo step (a slider drag, a field session). */
-export const audioOp = (clip: Clip, next: AudioValues): Op => ({ op: "set_clip_audio", clip: clip.id, audio: toAudio(clampAudio(next, clip.duration)) });
+export const audioOp = (clip: Clip, next: AudioValues): Op => ({
+  op: "set_clip_audio",
+  clip: clip.id,
+  audio: toAudio(clampAudio({ ...next, fx: next.fx === undefined ? (clip.audio?.fx ?? null) : next.fx, voice: next.voice === undefined ? (clip.audio?.voice ?? null) : next.voice }, clip.duration)),
+});
 
-export const isSame = (a: AudioValues, b: AudioValues): boolean => a.volume === b.volume && a.fadeIn === b.fadeIn && a.fadeOut === b.fadeOut;
+export const isSame = (a: AudioValues, b: AudioValues): boolean => a.volume === b.volume && a.fadeIn === b.fadeIn && a.fadeOut === b.fadeOut && (a.denoise ?? 0) === (b.denoise ?? 0) && sameFx(a.fx, b.fx) && sameVoice(a.voice, b.voice);
+const sameVoice = (a: VoiceFx | null | undefined, b: VoiceFx | null | undefined): boolean => (a?.effect ?? null) === (b?.effect ?? null) && (a?.amount ?? 1) === (b?.amount ?? 1);
+const sameFx = (a: AudioFx | null | undefined, b: AudioFx | null | undefined): boolean => (a?.preset ?? null) === (b?.preset ?? null) && (a?.amount ?? 1) === (b?.amount ?? 1);
 
 /** The clip that carries the sound of the selection: the selected audio clip, or the audio clip linked to the selected picture. Null when the
  *  selection is not exactly one such clip (or one picture-and-sound pair), or a picture has no sound. */

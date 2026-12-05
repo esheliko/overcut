@@ -7,6 +7,8 @@ declare module "@app/wasm-pkg" {
   export function project_open(bytes: Uint8Array): string;
   export function project_save(project_json: string, previous: Uint8Array): Uint8Array;
   export function media_fingerprint(size: number, first: Uint8Array, last: Uint8Array): string;
+  export function subtitles_parse(src: string, name: string): string;
+  export function subtitles_write(cuesJson: string, format: string): string;
   /** An open project plus its undo history. Mirrors `Editor` in crates/wasm/src/lib.rs; all data is JSON strings. */
   /** Decoded frame held by the engine; `free()` releases the host frame. Mirrors `FrameRef` in crates/wasm/src/media.rs. */
   export class FrameRef {
@@ -51,10 +53,28 @@ declare module "@app/wasm-pkg" {
   export function capabilities(probe_json: string): string;
   /** Pitch-keeping time stretch by `num/den`; `planar` and the result hold `channels` equal-length channels one after the other. */
   export function stretch_audio(planar: Float32Array, channels: number, rate: number, num: number, den: number): Float32Array;
+  /** Noise reduction (`app_audio::denoise`) at `strength` 0..=1; `planar` and the result hold `channels` equal-length channels one after the other. */
+  export function denoise_audio(planar: Float32Array, channels: number, rate: number, strength: number): Float32Array;
+  /** Sound presets (`app_audio::fx`) in order (`fx_json`: `[{"preset":"podcast","amount":1}]`); `planar` and the result hold `channels` equal-length channels one after the other. */
+  /** Sound presets and voice effects in order (`[{"preset":..,"amount":..} | {"effect":..,"amount":..}]`). */
+  /** Beat detection (`app_audio::beats`): `{"bpm": number, "beats": number[]}` (seconds from the first sample; bpm 0 and no beats when there is no pulse). */
+  export function detect_beats(mono: Float32Array, rate: number): string;
+  export function audio_fx(planar: Float32Array, channels: number, rate: number, fx_json: string): Float32Array;
   /** Proxy job logic (ADR 0016). Mirrors `proxy_plan` / `proxy_resume` / `proxy_step` in crates/wasm/src/media.rs; JSON in and out. */
   export function proxy_plan(input_json: string): string;
   export function proxy_resume(shape_json: string, manifest_json: string, files: Uint32Array): string;
   export function proxy_step(job_json: string, event_json: string): string;
+  /** Auto captions' step machine (M3 T1-02). Mirrors `SpeechJob` in crates/wasm/src/speech.rs. */
+  export class SpeechJob {
+    constructor(audio: Float32Array, generationConfig: string, vocab: string, options: string);
+    free(): void;
+    request(): string;
+    mel(): Float32Array;
+    encoded(): void;
+    decoded(logits: Float32Array, attention: Float32Array): void;
+    progress(): number;
+    result(): string;
+  }
   /** A waveform extraction. Mirrors `PeaksJob` in crates/wasm/src/lib.rs. */
   export class PeaksJob {
     constructor(sampleRate: number, channels: number, resume: Uint8Array);
@@ -87,7 +107,9 @@ declare module "@app/wasm-pkg-gpu" {
     resize(w: number, h: number): void;
     begin(): void;
     set_background(mode: number, r: number, g: number, b: number, blur: number): void;
-    add_rgba(rgba: Uint8Array, w: number, h: number, params: Float64Array): void;
+    add_rgba(rgba: Uint8Array, w: number, h: number, params: Float64Array, key: number): void;
+    add_resident(w: number, h: number, params: Float64Array, key: number): boolean;
+    uploads(): number;
     add_external(source: unknown, w: number, h: number, params: Float64Array): void;
     render(seqW: number, seqH: number, outW: number, outH: number, present: boolean): void;
     read_rgba8(seqW: number, seqH: number, outW: number, outH: number, dest: Uint8Array): Promise<void>;
@@ -105,4 +127,20 @@ declare module "@app/wasm-pkg-gpu" {
     free(): void;
   }
   export function encodePng(rgba: Uint8Array, width: number, height: number): Uint8Array;
+  /** Text clips to pixels (M3 T1-03): fonts, shaping, bidi, wrap, raster. Mirrors `TextEngine` in crates/wasm/src/text.rs. */
+  export class TextEngine {
+    constructor();
+    static font_file(name: string): string | undefined;
+    static fonts_needed(contentJson: string): string;
+    /** M3 T1-06/T2-01: `{alpha, dy, scale, key, cache}` of the clip `local` ticks after its start in a clip `length` ticks long. */
+    static frame(contentJson: string, local: number, length: number): string;
+    add_font(name: string, bytes: Uint8Array): void;
+    has_font(name: string): boolean;
+    render(contentJson: string, canvasW: number, canvasH: number, scale: number): Uint8Array;
+    render_at(contentJson: string, canvasW: number, canvasH: number, scale: number, local: number, length: number): Uint8Array;
+    last_width(): number;
+    last_height(): number;
+    last_missing(): string;
+    free(): void;
+  }
 }

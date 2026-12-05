@@ -121,6 +121,8 @@ test("matrix rows this browser refuses name the format in plain words and say wh
   const prores = card(page, "prores_hq.mov");
   await prores.locator("summary").click();
   await expect(prores.locator("details")).toContainText("(apch)"); // the fourcc is for Details, never the headline
+  await expect(prores.locator("details")).toContainText("ProRes 422 HQ video (apch)"); // FF-5: Details name it too; the bare code only in brackets
+  await expect(prores.locator("details")).not.toContainText(/decode apch|supports apch/);
   await expect(page.locator("[data-announcer=polite]")).toContainText(/can't (play|open)|can't open/);
   if (phone(page)) {
     // The phone's refusal note keeps the whole sentence: what the file is and what to do (R-06), never cut off.

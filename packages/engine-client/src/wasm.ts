@@ -6,13 +6,16 @@ import { opfsJobStore } from "./export/job-store";
 import { opfsStorage } from "./export/storage";
 import { createWebMedia, type WasmMediaClass } from "./decode/media";
 import type { GpuRenderer as GpuRendererClass } from "@app/wasm-pkg-gpu";
-import type { Stretcher } from "./audio-stretch";
+import type { Denoiser, FxProcessor, Stretcher } from "./audio-stretch";
+import type { TextModule } from "./text";
 import { wrapRenderer, type GpuRenderer } from "./render";
 import { wasmProxyPlanner, type ProxyPlanner } from "./proxy";
-import { parseCapabilities, parseEngineInfo, parseOpenedProject, toProjectFileError, type Engine, type FrameDescription, type MediaApi } from "./types";
+import { createSpeechApi, type SpeechWorkerLike } from "./speech-api";
+import type { SpeechSteps } from "./speech";
+import { parseCapabilities, parseEngineInfo, parseOpenedProject, toProjectFileError, toSubtitleError, type Cue, type Engine, type FrameDescription, type MediaApi } from "./types";
 
 /** Browser backend: loads the UI-thread WebAssembly build once (no GPU code: the compositing Workers load `@app/wasm-pkg-gpu` below). Run the engine inside a Web Worker when it starts doing real work (see docs). */
-export async function createWasmEngine(opts: { spawnExportWorker: () => WorkerLike }): Promise<Engine> {
+export async function createWasmEngine(opts: { spawnExportWorker: () => WorkerLike; spawnSpeechWorker: () => SpeechWorkerLike }): Promise<Engine> {
   const wasm = await import("@app/wasm-pkg");
   await wasm.default();
   let editor: InstanceType<typeof wasm.Editor> | undefined;
@@ -68,6 +71,17 @@ export async function createWasmEngine(opts: { spawnExportWorker: () => WorkerLi
         throw toProjectFileError(e);
       }
     },
+    speech: createSpeechApi("web", opts.spawnSpeechWorker),
+    subtitles: {
+      parse: async (text, fileName) => {
+        try {
+          return JSON.parse(wasm.subtitles_parse(text, fileName)) as Cue[];
+        } catch (e) {
+          throw toSubtitleError(e);
+        }
+      },
+      write: async (cues, format) => wasm.subtitles_write(JSON.stringify(cues), format),
+    },
     peaks: {
       begin: async (sampleRate, channels, resume) => {
         const job = new wasm.PeaksJob(sampleRate, channels, resume ?? new Uint8Array());
@@ -120,6 +134,38 @@ const stretcherOf = (wasm: { stretch_audio(p: Float32Array, c: number, r: number
   return planar.map((_, i) => out.slice(i * n, (i + 1) * n));
 };
 
+/** Wraps the wasm `denoise_audio` (planar in, planar out, same length). */
+const denoiserOf = (wasm: { denoise_audio(p: Float32Array, c: number, r: number, s: number): Float32Array }): Denoiser => (planar, rate, strength) => {
+  const len = planar[0]?.length ?? 0;
+  const flat = new Float32Array(len * planar.length);
+  planar.forEach((c, i) => flat.set(c, i * len));
+  const out = wasm.denoise_audio(flat, planar.length, rate, strength);
+  return planar.map((_, i) => out.slice(i * len, (i + 1) * len));
+};
+
+/** Wraps the wasm `audio_fx` (planar in, planar out, same length; the presets as JSON). */
+const fxOf = (wasm: { audio_fx(p: Float32Array, c: number, r: number, fx: string): Float32Array }): FxProcessor => (planar, rate, fx) => {
+  const len = planar[0]?.length ?? 0;
+  const flat = new Float32Array(len * planar.length);
+  planar.forEach((c, i) => flat.set(c, i * len));
+  const out = wasm.audio_fx(flat, planar.length, rate, JSON.stringify(fx));
+  return planar.map((_, i) => out.slice(i * len, (i + 1) * len));
+};
+
+/** Sound presets (Rust EQ / dynamics in the wasm module; the desktop webview runs the same module, so PCM never crosses IPC). */
+export async function openWasmFx(): Promise<FxProcessor> {
+  const wasm = await import("@app/wasm-pkg-gpu");
+  await wasm.default();
+  return fxOf(wasm);
+}
+
+/** Noise reduction (Rust spectral gating in the wasm module; like the stretcher, the desktop webview runs the same module: PCM never crosses IPC). */
+export async function openWasmDenoiser(): Promise<Denoiser> {
+  const wasm = await import("@app/wasm-pkg-gpu");
+  await wasm.default();
+  return denoiserOf(wasm);
+}
+
 /** The pitch-keeping stretcher (Rust WSOLA in the wasm module; the desktop webview runs the same module, so PCM never crosses IPC). */
 export async function openWasmStretcher(): Promise<Stretcher> {
   const wasm = await import("@app/wasm-pkg-gpu");
@@ -127,9 +173,18 @@ export async function openWasmStretcher(): Promise<Stretcher> {
   return stretcherOf(wasm);
 }
 
+/** The text engine's module (M3 T1-03, `text.ts`): the GPU package the compositing Workers already load. */
+export async function openWasmTextModule(): Promise<TextModule> {
+  const wasm = await import("@app/wasm-pkg-gpu");
+  await wasm.default();
+  return wasm;
+}
+
 export interface Evaluator {
   evaluate(sequence: string, ticks: number, samples: number): FrameDescription;
   stretch: Stretcher;
+  denoise: Denoiser;
+  fx: FxProcessor;
   media: MediaApi;
   free(): void;
 }
@@ -141,6 +196,8 @@ export async function openWasmEvaluator(projectJson: string): Promise<Evaluator>
   return {
     evaluate: (sequence, ticks, samples) => JSON.parse(editor.evaluate(sequence, BigInt(ticks), samples)) as FrameDescription,
     stretch: stretcherOf(wasm),
+    denoise: denoiserOf(wasm),
+    fx: fxOf(wasm),
     media: createWebMedia(wasm.MediaFile as unknown as WasmMediaClass),
     free: () => editor.free(),
   };
@@ -189,6 +246,20 @@ export async function openWasmRenderer(canvas: OffscreenCanvas, prefer: "auto" |
 }
 
 /** The production decoder (`Engine.media`) on its own, for a Worker that decodes but does not own a project. */
+/** Auto captions' step machine (`app_ai::stt`) for the captions Worker (M3 T1-02). */
+/** Beat detection (`app_audio::beats`, M3 T3-03): mono samples at `rate` in, the tempo and the beats (seconds from the first sample) out. */
+export async function openWasmBeatDetector(): Promise<(mono: Float32Array, rate: number) => { bpm: number; beats: number[] }> {
+  const wasm = await import("@app/wasm-pkg-gpu");
+  await wasm.default();
+  return (mono, rate) => JSON.parse(wasm.detect_beats(mono, rate)) as { bpm: number; beats: number[] };
+}
+
+export async function openWasmSpeechJob(audio: Float32Array, generationConfig: string, vocab: string, options: string): Promise<SpeechSteps> {
+  const wasm = await import("@app/wasm-pkg-gpu");
+  await wasm.default();
+  return new wasm.SpeechJob(audio, generationConfig, vocab, options);
+}
+
 export async function openWasmMedia(): Promise<MediaApi> {
   const wasm = await import("@app/wasm-pkg-gpu");
   await wasm.default();

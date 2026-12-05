@@ -11,13 +11,13 @@ Format: Context, Decision, Consequences, Status (`proposed` -> `accepted` -> may
 | [0005](0005-local-first.md) | Local-first, no backend | proposed (accept at M0 exit) |
 | [0006](0006-edit-operations.md) | Edits are serializable operations with inverses | accepted (S7 passed) |
 | [0007](0007-ui-and-extensibility.md) | React UI, canvas timeline, effects as data | proposed |
-| [0008](0008-on-device-ai.md) | AI runs on-device, models on demand | proposed (validate with S6) |
+| [0008](0008-on-device-ai.md) | AI runs on-device, models on demand | accepted (S6) |
 | [0009](0009-license.md) | Licence | **accepted** (GPL-3.0-or-later apps, MIT OR Apache-2.0 engine, DCO) |
 | [0010](0010-time.md) | Time as integer ticks | proposed |
 | [0011](0011-distribution-costs.md) | Distribution, signing and the real costs of "free" | **accepted** (as recommended, 2026-11-22) |
-| [0012](0012-name.md) | Name and trademark check | **open: deferred by owner, revisit before M3 public beta** |
+| [0012](0012-name.md) | Name and trademark check | decided for now 2026-12-04 (owner: keep OverCut while the app is web-only on Vercel; revisit before store listings or a domain launch; findings in `docs/m3/name-check.md`) |
 | [0013](0013-reference-devices.md) | Reference devices for budgets | **accepted** (owner's devices; low-end Android via proxy) |
-| [0014](0014-governance-funding.md) | Governance and funding | **open: by M3** |
+| [0014](0014-governance-funding.md) | Governance and funding | accepted 2026-12-04 (owner, M3 kickoff) |
 | [0015](0015-keyframes.md) | Keyframes and animatable properties (spike S9, M2-001) | **accepted** (bars met: wasm = native over 1M samples, ~100 ns per bezier eval) |
 | [0016](0016-proxies.md) | Proxies: codec, resolution, storage, resume (S10, M2-020) | accepted 2026-11-30 (M2.1 T1-01, measured in the app; device bars are calibrated estimates until a device run) |
 | [0017](0017-drift-vfr.md) | A/V drift measurement and VFR policy (S11, M2-021) | **accepted** 2026-12-01 (M2.1 T1-03; bars met in tests and the container; the 2 h device playback run is pending) |
@@ -27,4 +27,4 @@ Format: Context, Decision, Consequences, Status (`proposed` -> `accepted` -> may
 | [0021](0021-media-copies.md) | Keeping copies of imported media on the device (UX r16 F) | **accepted** (owner approved: within a 2 GB / half-quota budget, with a way to free space) |
 
 ## Open decisions (do not silently pick one)
-Open: **0012** (deferred to before M3 public beta) and **0014** (by M3). 0009, 0011 and 0013 accepted 2026-11-22 (0013: Mac and Windows specs assumed; low-end Android is an emulator-based calibrated proxy). Proposed 2026-11-24 for M2 (files are written by the spike named in each row, [IMPLEMENTATION_PLAN.md](../IMPLEMENTATION_PLAN.md) section 4b.3): 0015 accepted by S9; 0020 accepted 2026-11-27; 0016-0018 are engineering decisions with a recommendation; **0019 needs the owner** (before M2-053 ships a remote endpoint; local-only crash reports need no decision). Each file ends with options and a recommendation.
+0012: kept for now (owner 2026-12-04), revisit before store listings. 0014 accepted 2026-12-04 at the M3 kickoff. 0009, 0011 and 0013 accepted 2026-11-22 (0013: Mac and Windows specs assumed; low-end Android is an emulator-based calibrated proxy). Proposed 2026-11-24 for M2 (files are written by the spike named in each row, [IMPLEMENTATION_PLAN.md](../IMPLEMENTATION_PLAN.md) section 4b.3): 0015 accepted by S9; 0020 accepted 2026-11-27; 0016-0018 are engineering decisions with a recommendation; **0019 needs the owner** (before M2-053 ships a remote endpoint; local-only crash reports need no decision). Each file ends with options and a recommendation.

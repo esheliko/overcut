@@ -28,6 +28,8 @@ pub enum OpError {
     NoKeyframe,
     /// `SetClipAudio` with a volume outside `0..=2`, or a negative or non-finite value.
     BadAudio,
+    /// `SetClipText` on a clip that is not a text clip, or a style out of range (`TextContent::validate`).
+    BadText,
     /// `MoveKeyframe` onto a time that already holds another key.
     KeyframeOccupied,
     /// The id of a new clip is already used by something in the document.
@@ -154,6 +156,9 @@ pub(crate) fn sub(a: Time, b: Time) -> Result<Time, OpError> {
 
 /// Checks the clip as it would stand on `track` (everything but its position among the neighbours is checked here).
 fn check_clip(p: &Project, track: &Track, c: &Clip) -> Result<(), OpError> {
+    if let Some(text) = &c.text {
+        return check_text_clip(track, c, text);
+    }
     let media = p
         .media
         .iter()
@@ -176,6 +181,7 @@ fn check_clip(p: &Project, track: &Track, c: &Clip) -> Result<(), OpError> {
     let kind_ok = match track.kind {
         TrackKind::Video => matches!(media.kind, MediaKind::Video | MediaKind::Image),
         TrackKind::Audio => matches!(media.kind, MediaKind::Audio | MediaKind::Video),
+        TrackKind::Text => false,
     };
     if !kind_ok {
         return Err(OpError::KindMismatch);
@@ -191,6 +197,27 @@ fn check_clip(p: &Project, track: &Track, c: &Clip) -> Result<(), OpError> {
             return Err(OpError::BeyondMedia);
         }
     }
+    Ok(())
+}
+
+/// A text clip (M3 T1-03): on a text track, no media, speed 1, forward, a valid style and transform.
+fn check_text_clip(track: &Track, c: &Clip, text: &app_model::TextContent) -> Result<(), OpError> {
+    if track.kind != TrackKind::Text || c.media != MediaId::NONE {
+        return Err(OpError::KindMismatch);
+    }
+    if c.duration <= Time::ZERO {
+        return Err(OpError::EmptyClip);
+    }
+    if c.start < Time::ZERO || c.source_in < Time::ZERO {
+        return Err(OpError::OutOfRange);
+    }
+    if c.speed != (Rational { num: 1, den: 1 }) || c.reverse {
+        return Err(OpError::BadSpeed);
+    }
+    c.end().ok_or(OpError::OutOfRange)?;
+    c.source_window().ok_or(OpError::OutOfRange)?;
+    c.transform.validate().map_err(|_| OpError::BadTransform)?;
+    text.validate().map_err(|_| OpError::BadText)?;
     Ok(())
 }
 
@@ -316,11 +343,19 @@ fn valid_track_height(h: u32) -> bool {
     (app_model::MIN_TRACK_HEIGHT..=app_model::MAX_TRACK_HEIGHT).contains(&h)
 }
 
-/// Everything about a track that is not its clips: name, height and colour in range.
+/// Everything about a track that is not its clips: name, height, colour, mixer gain, ducking and sound preset in range.
 fn check_track_props(t: &Track) -> Result<(), OpError> {
     let ok = valid_track_name(&t.name)
         && t.height.is_none_or(valid_track_height)
-        && t.colour.as_deref().is_none_or(app_model::is_track_colour);
+        && t.colour.as_deref().is_none_or(app_model::is_track_colour)
+        && app_model::track_gain_ok(t.gain_db)
+        && t.duck
+            .is_none_or(|d| t.kind == TrackKind::Audio && d.is_in_range())
+        && t.fx
+            .is_none_or(|f| t.kind == TrackKind::Audio && f.is_in_range())
+        && t.subtitle_style
+            .as_deref()
+            .is_none_or(|s| t.kind == TrackKind::Text && s.validate().is_ok());
     ok.then_some(()).ok_or(OpError::BadTrack)
 }
 
@@ -540,6 +575,9 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
             hidden,
             height,
             colour,
+            gain_db,
+            duck,
+            fx,
         } => {
             let (si, ti) = find_track(p, track).ok_or(OpError::UnknownTrack(track))?;
             let t = &mut p.sequences[si].tracks[ti];
@@ -554,6 +592,9 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
                 hidden: None,
                 height: None,
                 colour: None,
+                gain_db: None,
+                duck: None,
+                fx: None,
             };
             let Op::SetTrackProps {
                 name: u_name,
@@ -563,6 +604,9 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
                 hidden: u_hidden,
                 height: u_height,
                 colour: u_colour,
+                gain_db: u_gain,
+                duck: u_duck,
+                fx: u_fx,
                 ..
             } = &mut undo
             else {
@@ -588,6 +632,15 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
             }
             if let Some(v) = colour {
                 *u_colour = Some(std::mem::replace(&mut next.colour, v));
+            }
+            if let Some(v) = gain_db {
+                *u_gain = Some(std::mem::replace(&mut next.gain_db, v));
+            }
+            if let Some(v) = duck {
+                *u_duck = Some(std::mem::replace(&mut next.duck, v));
+            }
+            if let Some(v) = fx {
+                *u_fx = Some(std::mem::replace(&mut next.fx, v));
             }
             check_track_props(&next)?;
             *t = next;
@@ -780,6 +833,59 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
             let old = std::mem::replace(&mut t.clips[loc.clip].audio, audio);
             Ok(Inverse(vec![Op::SetClipAudio { clip, audio: old }]))
         }
+        Op::SetClipText { clip, text } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            text.validate().map_err(|_| OpError::BadText)?;
+            if text.shape.is_some()
+                && p.sequences[loc.seq].tracks[loc.track]
+                    .subtitle_style
+                    .is_some()
+            {
+                return Err(OpError::BadText); // a cue cannot become a graphic (M3 T3-02)
+            }
+            let t = track_mut(p, loc.seq, loc.track);
+            let slot = t.clips[loc.clip].text.as_mut().ok_or(OpError::BadText)?;
+            let old = std::mem::replace(slot, text);
+            Ok(Inverse(vec![Op::SetClipText { clip, text: old }]))
+        }
+        Op::SetSubtitleStyle { track, style } => {
+            let (si, ti) = find_track(p, track).ok_or(OpError::UnknownTrack(track))?;
+            unlocked(&p.sequences[si].tracks[ti])?;
+            style.validate().map_err(|_| OpError::BadText)?;
+            if style.shape.is_some() {
+                return Err(OpError::BadText); // cues write words, never graphics (M3 T3-02)
+            }
+            let t = track_mut(p, si, ti);
+            let slot = t.subtitle_style.as_mut().ok_or(OpError::BadText)?;
+            let mut style = style;
+            style.text.clear();
+            style.words = None;
+            let old = std::mem::replace(slot, style.clone());
+            let mut undo = vec![Op::SetSubtitleStyle {
+                track,
+                style: old.clone(),
+            }];
+            for c in &mut t.clips {
+                let Some(content) = c.text.as_mut() else {
+                    continue;
+                };
+                let mut next = style.clone();
+                next.text.clone_from(&content.text);
+                next.words.clone_from(&content.words);
+                let prev = std::mem::replace(content, next);
+                let mut restyled = old.clone();
+                restyled.text.clone_from(&prev.text);
+                restyled.words.clone_from(&prev.words);
+                if restyled != prev {
+                    undo.push(Op::SetClipText {
+                        clip: c.id,
+                        text: prev,
+                    });
+                }
+            }
+            Ok(Inverse(undo))
+        }
         Op::SetKeyframe { clip, prop, key } => {
             let (loc, mut x) = key_target(p, clip, key.t)?;
             let old = x
@@ -905,6 +1011,7 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
                     fade_in: Time::ZERO,
                     ..c.audio
                 },
+                text: c.text.clone(),
             };
             let undo = restore_geometry(c);
             let old_audio = c.audio;

@@ -14,6 +14,7 @@ crate-type = ["cdylib", "rlib"]
 workspace = true
 
 [dependencies]
+app-ai = { path = "../ai" }
 app-audio = { path = "../audio" }
 app-core = { path = "../core" }
 app-media = { path = "../media" }
@@ -30,9 +31,10 @@ app-export = { path = "../export", optional = true }
 [features]
 # `render`: the GPU compositor binding (src/render.rs; surfaces on an OffscreenCanvas, WebCodecs frame import). It adds ~2.5 MB of wgpu code, so
 # `scripts/build-wasm.mjs` builds the package twice: without it for the UI thread, with it for the Workers that composite (ADR 0003).
-render = ["dep:app-render", "dep:wgpu", "dep:web-sys", "dep:app-export"]
+render = ["dep:app-render", "dep:wgpu", "dep:web-sys", "dep:app-export", "dep:app-text"]
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 app-render = { path = "../render", optional = true }
+app-text = { path = "../text", optional = true }
 wgpu = { version = "26.0.1", default-features = false, features = ["wgsl", "webgpu", "webgl"], optional = true }
 web-sys = { version = "=0.3.107", features = ["OffscreenCanvas", "ImageBitmap", "VideoFrame", "console"], optional = true }

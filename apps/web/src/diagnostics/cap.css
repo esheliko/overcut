@@ -1,0 +1,5 @@
+/* Captions check (CaptionsCheck.tsx): the second action is an outlined button under the first; the clip link is tap-sized. */
+.diag-actions .diag-run { margin: 8px 0; }
+.diag-run.diag-secondary { background: transparent; color: var(--accent-text); border: 1px solid var(--line-strong); font-size: 16px; font-weight: 600; min-height: 48px; }
+.diag-progress .diag-run.diag-secondary { margin: 4px 0 0; }
+.cap-link a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent-text); font-weight: 600; }

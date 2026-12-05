@@ -17,8 +17,27 @@ const project = (clips: Clip[], link?: Clip): Project => ({
 });
 
 test("values read from a clip: a plain clip is full volume with no fades", () => {
-  assert.deepEqual(audioOf(clip("a")), { volume: 1, fadeIn: 0, fadeOut: 0 });
-  assert.deepEqual(audioOf(clip("a", { audio: { volume: 0.5, fade_out: 2 * TICKS } })), { volume: 0.5, fadeIn: 0, fadeOut: 2 * TICKS });
+  assert.deepEqual(audioOf(clip("a")), { volume: 1, fadeIn: 0, fadeOut: 0, denoise: 0, fx: null, voice: null });
+  assert.deepEqual(audioOf(clip("a", { audio: { volume: 0.5, fade_out: 2 * TICKS } })), { volume: 0.5, fadeIn: 0, fadeOut: 2 * TICKS, denoise: 0, fx: null, voice: null });
+});
+
+test("noise reduction (M3 T1-08) rides along every volume and fade edit, clamped to 0..1 in whole percent, and is not written when off", () => {
+  const c = clip("a", { audio: { volume: 0.5, denoise: 0.6 } });
+  const cur = audioOf(c);
+  assert.equal(cur.denoise, 0.6);
+  // a volume change keeps it (the Details field, the mute toggle and the timeline line all build on audioOf)
+  const op = audioOp(c, { ...cur, volume: 0.8 }) as unknown as { audio: Record<string, number> };
+  assert.equal(op.audio["denoise"], 0.6);
+  assert.equal(op.audio["volume"], 0.8);
+  const muted = muteOps([c]).ops[0] as unknown as { audio: Record<string, number> };
+  assert.equal(muted.audio["denoise"], 0.6);
+  // clamped and rounded; off is not on the wire
+  const d = 10 * TICKS;
+  assert.equal(clampAudio({ volume: 1, fadeIn: 0, fadeOut: 0, denoise: 1.7 }, d).denoise, 1);
+  assert.equal(clampAudio({ volume: 1, fadeIn: 0, fadeOut: 0, denoise: 0.333 }, d).denoise, 0.33);
+  assert.equal(clampAudio({ volume: 1, fadeIn: 0, fadeOut: 0, denoise: Number.NaN }, d).denoise, undefined);
+  const off = audioOp(c, { ...cur, denoise: 0 }) as unknown as { audio: Record<string, number> };
+  assert.equal("denoise" in off.audio, false);
 });
 
 test("clamping: volume 0 to 200 percent in whole percent, fades 0 to half the clip on a 10 ms grid", () => {

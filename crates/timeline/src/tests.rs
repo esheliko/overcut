@@ -58,6 +58,10 @@ fn base() -> (Project, SeqIds) {
             solo: false,
             height: None,
             colour: None,
+            subtitle_style: None,
+            gain_db: 0.0,
+            fx: None,
+            duck: None,
             clips: vec![],
         },
     );
@@ -78,6 +82,7 @@ fn clip(ids: &mut SeqIds, media: MediaId, start: i64, source_in: i64, dur: i64) 
         reverse: false,
         transform: Default::default(),
         audio: Default::default(),
+        text: None,
     }
 }
 
@@ -193,6 +198,7 @@ enum Step {
         locked: Option<bool>,
         hidden: Option<bool>,
         height: Option<Option<u32>>,
+        gain: Option<i8>,
     },
     RippleTrim {
         clip: usize,
@@ -397,8 +403,8 @@ fn step() -> impl Strategy<Value = Step> {
         1 => (any::<bool>(), any::<usize>(), any::<bool>()).prop_map(|(video, index, with_clip)| Step::AddTrack { video, index, with_clip }),
         1 => any::<usize>().prop_map(|track| Step::RemoveTrack { track }),
         1 => (any::<usize>(), any::<usize>()).prop_map(|(track, index)| Step::MoveTrack { track, index }),
-        2 => (any::<usize>(), any::<Option<bool>>(), any::<Option<bool>>(), any::<Option<bool>>(), any::<Option<bool>>(), prop::option::of(prop::option::of(0..450u32)))
-            .prop_map(|(track, muted, solo, locked, hidden, height)| Step::TrackProps { track, muted, solo, locked, hidden, height }),
+        2 => (any::<usize>(), any::<Option<bool>>(), any::<Option<bool>>(), any::<Option<bool>>(), any::<Option<bool>>(), prop::option::of(prop::option::of(0..450u32)), prop::option::of(-70..20i8))
+            .prop_map(|(track, muted, solo, locked, hidden, height, gain)| Step::TrackProps { track, muted, solo, locked, hidden, height, gain }),
         2 => (any::<usize>(), any::<bool>(), -8..8i8, any::<bool>(), any::<bool>()).prop_map(|(clip, out, delta, all, links)| Step::RippleTrim { clip, out, delta, all, links }),
         1 => (any::<usize>(), any::<bool>(), any::<bool>()).prop_map(|(clip, all, links)| Step::RippleDelete { clip, all, links }),
         1 => (0..4usize, 0..70u8, any::<bool>(), any::<bool>()).prop_map(|(track, at, all, links)| Step::CloseGap { track, at, all, links }),
@@ -727,6 +733,10 @@ fn resolve(s: &Step, p: &Project, ids: &mut SeqIds) -> Option<Op> {
                     solo: false,
                     height: None,
                     colour: None,
+                    subtitle_style: None,
+                    gain_db: 0.0,
+                    fx: None,
+                    duck: None,
                     clips,
                 },
             }
@@ -747,6 +757,7 @@ fn resolve(s: &Step, p: &Project, ids: &mut SeqIds) -> Option<Op> {
             locked,
             hidden,
             height,
+            gain,
         } => Op::SetTrackProps {
             track: tracks[track % tracks.len()].id,
             name: None,
@@ -756,6 +767,21 @@ fn resolve(s: &Step, p: &Project, ids: &mut SeqIds) -> Option<Op> {
             hidden,
             height,
             colour: None,
+            gain_db: gain.map(f32::from),
+            // some gains also set or clear a sound preset (some amounts out of range, some on a video track: refused)
+            fx: gain.filter(|g| g % 3 == 0).map(|g| {
+                (g > 0).then(|| app_model::AudioFx {
+                    preset: app_model::AudioPreset::ALL[g.unsigned_abs() as usize % 6],
+                    amount: f32::from(g) / 10.0,
+                })
+            }),
+            // some gains also mark or unmark music (an amount of 0 dB, or a video track, is refused)
+            duck: gain.filter(|g| g % 4 == 0).map(|g| {
+                (g <= 0).then(|| app_model::TrackDuck {
+                    amount_db: f32::from(g),
+                    ..Default::default()
+                })
+            }),
         },
         Step::RippleTrim {
             clip,
@@ -905,6 +931,19 @@ fn resolve(s: &Step, p: &Project, ids: &mut SeqIds) -> Option<Op> {
                 volume: f32::from(volume) / 10.0,
                 fade_in: t(i64::from(fade_in)),
                 fade_out: t(i64::from(fade_out)),
+                // 0..=1.1: some out of range
+                denoise: f32::from(volume % 12) / 10.0,
+                // some set a preset, a few with an amount out of range
+                fx: (volume % 3 == 0).then(|| app_model::AudioFx {
+                    preset: app_model::AudioPreset::ALL[volume.unsigned_abs() as usize % 6],
+                    amount: f32::from(volume % 11) / 10.0
+                        + if volume % 7 == 0 { 0.05 } else { 0.0 },
+                }),
+                // some set a voice effect, a few with an amount out of range
+                voice: (volume % 4 == 1).then(|| app_model::VoiceFx {
+                    effect: app_model::VoiceEffect::ALL[volume.unsigned_abs() as usize % 7],
+                    amount: f32::from(volume % 13) / 10.0,
+                }),
             },
         },
         Step::SetKey {
@@ -1294,6 +1333,12 @@ fn editor_outcomes_carry_a_patch_that_keeps_a_ui_copy_equal_to_the_project() {
 fn patch_contract_matches_the_checked_in_file() {
     let (p, mut ids) = base();
     let tracks: Vec<TrackId> = p.sequences[0].tracks.iter().map(|t| t.id).collect();
+    let audio_track = p.sequences[0]
+        .tracks
+        .iter()
+        .find(|t| t.kind == TrackKind::Audio)
+        .unwrap()
+        .id;
     let m = p.media[0].id;
     let (a, b) = (clip(&mut ids, m, 0, 0, 10), clip(&mut ids, m, 20, 10, 10));
     let (aid, bid) = (a.id, b.id);
@@ -1344,6 +1389,60 @@ fn patch_contract_matches_the_checked_in_file() {
                 height: None,
                 name: None,
                 colour: None,
+                gain_db: None,
+                fx: None,
+                duck: None,
+            }),
+        ),
+        (
+            "lower a track's mixer gain",
+            to(&Op::SetTrackProps {
+                track: tracks[2],
+                muted: None,
+                solo: None,
+                locked: None,
+                hidden: None,
+                height: None,
+                name: None,
+                colour: None,
+                gain_db: Some(-12.0),
+                fx: None,
+                duck: None,
+            }),
+        ),
+        (
+            "mark an audio track as music that ducks under the voice",
+            to(&Op::SetTrackProps {
+                track: audio_track,
+                muted: None,
+                solo: None,
+                locked: None,
+                hidden: None,
+                height: None,
+                name: None,
+                colour: None,
+                gain_db: None,
+                fx: None,
+                duck: Some(Some(app_model::TrackDuck::default())),
+            }),
+        ),
+        (
+            "put a sound preset on an audio track",
+            to(&Op::SetTrackProps {
+                track: audio_track,
+                muted: None,
+                solo: None,
+                locked: None,
+                hidden: None,
+                height: None,
+                name: None,
+                colour: None,
+                gain_db: None,
+                fx: Some(Some(app_model::AudioFx {
+                    preset: app_model::AudioPreset::Podcast,
+                    amount: 0.75,
+                })),
+                duck: None,
             }),
         ),
         (
@@ -1360,6 +1459,10 @@ fn patch_contract_matches_the_checked_in_file() {
                     solo: false,
                     height: None,
                     colour: None,
+                    subtitle_style: None,
+                    gain_db: 0.0,
+                    fx: None,
+                    duck: None,
                     clips: vec![],
                 },
                 index: 0,
@@ -2055,7 +2158,7 @@ fn wire_format_matches_the_checked_in_contract() {
     let fixture: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let ops = fixture["ops"].as_array().unwrap();
-    assert_eq!(ops.len(), 49, "one example per Op variant");
+    assert_eq!(ops.len(), 50, "one example per Op variant");
     for raw in ops {
         let op: Op = serde_json::from_value(raw.clone()).unwrap_or_else(|e| panic!("{raw}: {e}"));
         assert_eq!(
@@ -2369,6 +2472,7 @@ fn import_ops_add_media_and_set_the_sequence_format_and_undo() {
             reverse: false,
             transform: Default::default(),
             audio: Default::default(),
+            text: None,
         };
         h.apply(&mut p, Op::InsertClip { track: tr, clip: c }, None)
             .unwrap();
@@ -3052,6 +3156,10 @@ fn new_track(ids: &mut SeqIds, kind: TrackKind, name: &str) -> Track {
         solo: false,
         height: None,
         colour: None,
+        subtitle_style: None,
+        gain_db: 0.0,
+        fx: None,
+        duck: None,
         clips: vec![],
     }
 }
@@ -3066,6 +3174,9 @@ struct P {
     hidden: Option<bool>,
     height: Option<Option<u32>>,
     colour: Option<Option<String>>,
+    gain_db: Option<f32>,
+    duck: Option<Option<app_model::TrackDuck>>,
+    fx: Option<Option<app_model::AudioFx>>,
 }
 
 impl P {
@@ -3079,6 +3190,9 @@ impl P {
             hidden: self.hidden,
             height: self.height,
             colour: self.colour,
+            gain_db: self.gain_db,
+            fx: self.fx,
+            duck: self.duck,
         }
     }
 }
@@ -3774,6 +3888,9 @@ fn ripple_all_tracks_shifts_other_unlocked_tracks_and_skips_locked_ones() {
             hidden: None,
             height: None,
             colour: None,
+            gain_db: None,
+            fx: None,
+            duck: None,
         },
     )
     .unwrap();
@@ -4163,6 +4280,9 @@ fn compound_ops_refuse_a_locked_track_and_unknown_ids() {
             hidden: None,
             height: None,
             colour: None,
+            gain_db: None,
+            fx: None,
+            duck: None,
         },
     )
     .unwrap();
@@ -5093,6 +5213,7 @@ fn set_clip_audio_sets_volume_and_fades_and_undoes_in_one_step() {
         volume: 0.5,
         fade_in: t(2),
         fade_out: t(3),
+        ..Default::default()
     };
     let after = do_undo(
         &mut p,
@@ -5164,6 +5285,7 @@ fn split_gives_the_fade_in_to_the_left_and_the_fade_out_to_the_right_and_undo_re
         volume: 0.7,
         fade_in: t(2),
         fade_out: t(3),
+        ..Default::default()
     };
     let id = c.id;
     p.sequences[0].tracks[0].clips = vec![c];
@@ -5193,6 +5315,7 @@ fn a_clip_with_audio_survives_the_file_round_trip_and_a_plain_one_writes_nothing
                 volume: 1.5,
                 fade_in: t(1),
                 fade_out: Time::ZERO,
+                ..Default::default()
             },
         },
     )
@@ -6291,7 +6414,10 @@ fn insert_moves_later_pictures_with_their_sound_and_leaves_unlinked_music() {
     );
 }
 
+mod mixer;
 mod speed;
+mod subtitles;
+mod text;
 
 /// M2-048 rest (keyframe graph copy / paste): keys copied from clip A are pasted onto clip B as one `Batch` of `SetKeyframe`s. It is one undo
 /// step, B then evaluates like A (shifted by the paste offset), undo restores B exactly, and a batch with one bad key changes nothing.
@@ -6355,4 +6481,52 @@ fn pasting_keys_is_one_batch_one_undo_step_and_all_or_nothing() {
     }
     assert!(h.apply(&mut p, bad, None).is_err());
     assert_eq!(p, before);
+}
+
+// ---- M3 T3-03 Cut to beat: the editor's park-then-place batch of `SetClip` ----
+
+#[test]
+fn cut_to_beat_batch_parks_then_places_as_one_undo_step() {
+    let (p0, _, _, [a, b, c], other) = row();
+    let mut p = p0.clone();
+    let mut h = History::new();
+    let set = |clip, start, source_in, duration| Op::SetClip {
+        clip,
+        start: t(start),
+        source_in: t(source_in),
+        duration: t(duration),
+        speed: None,
+    };
+    // Beats at 12, 24, 30, 36: a grows into b's place, b and c shrink. Placing a first without parking would hit b (Overlap).
+    let direct = Op::Batch {
+        ops: vec![set(a, 12, 0, 12), set(b, 24, 10, 6), set(c, 30, 20, 6)],
+    };
+    assert!(matches!(
+        apply(&mut p.clone(), direct),
+        Err(OpError::Overlap { .. })
+    ));
+    let parked = Op::Batch {
+        ops: vec![
+            set(a, 100, 0, 10),
+            set(b, 120, 10, 10),
+            set(c, 140, 20, 10),
+            set(a, 12, 0, 12),
+            set(b, 24, 10, 6),
+            set(c, 30, 20, 6),
+        ],
+    };
+    h.apply(&mut p, parked, None).unwrap();
+    p.validate().unwrap();
+    assert_eq!(
+        [geom(&p, a), geom(&p, b), geom(&p, c)],
+        [(12, 0, 12), (24, 10, 6), (30, 20, 6)]
+    );
+    assert_eq!(
+        geom(&p, other),
+        geom(&p0, other),
+        "an unselected clip stays"
+    );
+    h.undo(&mut p).unwrap();
+    assert_eq!(p, p0, "one undo takes the whole cut back");
+    assert!(!h.can_undo());
 }

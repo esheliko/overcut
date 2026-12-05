@@ -26,6 +26,7 @@ fn config(path: &std::path::Path, encoders: Option<Vec<String>>, w: u32, h: u32)
         }),
         video_encoders: encoders,
         creation_time: None,
+        chapters: Vec::new(),
     }
 }
 

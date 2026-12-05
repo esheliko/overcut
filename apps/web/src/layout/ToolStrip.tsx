@@ -1,9 +1,10 @@
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { COMMAND_EVENT } from "../commands/palette";
 import type { Command } from "../commands/registry";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
 import { speedTarget } from "../inspector/speedModel";
+import { soundTarget } from "../inspector/audioModel";
 import { useProjectStore, useStore } from "../store/projectStore";
 import { requestDetails, stripTools, type StripId } from "./toolStrip";
 import { attachOps, detachOps } from "../timeline/detach";
@@ -18,6 +19,20 @@ type Props = {
   /** Which Details tab the open sheet shows, so the button that opened it is the one highlighted (Edit, Speed or Crop). */
   editTab?: "video" | "speed" | "crop";
   onMedia(): void;
+  /** The Text tool's sheet (M3 T1-03). */
+  onText?(): void;
+  /** The Text tool's sheet is open. */
+  textOpen?: boolean;
+  /** The Captions tool's sheet (M3 T1-02) and whether it is open. */
+  onCaptions?(): void;
+  captionsOpen?: boolean;
+  /** The mixer's sheet (M3 AU-02). */
+  onAudio?(): void;
+  /** The mixer's sheet is open. */
+  audioOpen?: boolean;
+  /** M3 T2-05: the Voice-over sheet. */
+  onRecord?(): void;
+  recordOpen?: boolean;
   onEdit(): void;
   onCanvas(): void;
   /** Whether "add as overlay" can run (a project is open). */
@@ -28,13 +43,14 @@ const send = (c: Command) => window.dispatchEvent(new CustomEvent(COMMAND_EVENT,
 
 /** The phone's bottom tool strip, CapCut style: icon above label, scrolls sideways, every target 44 px or more. With nothing selected it holds the global tools;
  *  with a clip selected it switches to that clip's tools and the first one steps back out (clears the selection). */
-export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onEdit, onCanvas, canOverlay }: Props) {
+export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onText, textOpen = false, onCaptions, captionsOpen = false, onAudio, audioOpen = false, onRecord, recordOpen = false, onEdit, onCanvas, canOverlay }: Props) {
   const { t } = useI18n();
   const nav = useRef<HTMLElement>(null);
   useStripHeight(nav);
   const store = useStore();
   const project = useProjectStore((s) => s.project);
   const selection = useProjectStore((s) => s.selection);
+  useScrollCue(nav, selection.size > 0);
   const linked = useMemo(() => {
     const seq = project?.sequences[0];
     return !!seq && seq.tracks.some((tr) => tr.clips.some((c) => selection.has(c.id) && c.link));
@@ -47,18 +63,29 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onE
     return { detach: detachOps(scene, project, sel, () => "x").ops.length > 0, attach: attachOps(scene, sel, "x").why === null,
       group: groupOps(scene, sel, "x").why === null, grouped: ungroupOps(scene, sel).length > 0 };
   }, [project, selection]);
-  const tools = stripTools({ count: selection.size, linked, overlay: canOverlay, detach, attach, group, grouped });
+  // B-01: Volume for one clip with sound (a sound, or a picture whose linked sound takes the edit). `audioAsk`: the open sheet was opened by Volume
+  // (the shell only knows Video / Speed / Crop), so Volume is the highlighted button and Edit switches to the Video tab instead of closing the sheet.
+  const sound = useMemo(() => selection.size > 0 && soundTarget(project, selection) != null, [project, selection]);
+  const [audioAsk, setAudioAsk] = useState(false);
+  if (audioAsk && !editOpen) setAudioAsk(false);
+  const tools = stripTools({ count: selection.size, linked, overlay: canOverlay, detach, attach, group, grouped, sound });
   const still = selection.size > 0 && (speedTarget(project, selection)?.still ?? false);
   const act: Record<StripId, () => void> = {
     media: onMedia,
+    text: () => onText?.(),
+    captions: () => onCaptions?.(),
+    audio: () => onAudio?.(),
+    record: () => onRecord?.(),
     // Edit always opens the Video tab (never whatever Speed or Crop left behind); tapping it again closes the sheet.
-    edit: () => { if (editOpen && editTab === "video") onEdit(); else requestDetails({ tab: "video" }); },
+    edit: () => { setAudioAsk(false); if (editOpen && editTab === "video" && !audioAsk) onEdit(); else requestDetails({ tab: "video" }); },
+    // Tapping Volume again closes the sheet, like Edit.
+    volume: () => { if (editOpen && audioAsk) { setAudioAsk(false); onEdit(); } else { setAudioAsk(true); requestDetails({ tab: "audio" }); } },
     canvas: onCanvas,
     overlay: () => send({ c: "addMedia", overlay: true }),
     split: () => send({ c: "split" }),
     back: () => store.setSelection(new Set()),
-    speed: () => requestDetails({ tab: "speed" }),
-    crop: () => requestDetails({ tab: "video", focus: "crop" }),
+    speed: () => { setAudioAsk(false); requestDetails({ tab: "speed" }); },
+    crop: () => { setAudioAsk(false); requestDetails({ tab: "video", focus: "crop" }); },
     duplicate: () => send({ c: "duplicate" }),
     delete: () => send({ c: "delete" }),
     detach: () => send({ c: "detachAudio" }),
@@ -72,11 +99,11 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onE
   return (
     <nav ref={nav} className="tools tool-strip" aria-label={t("tools.nav")} data-mode={selection.size > 0 ? "clip" : "global"} data-testid="tool-strip">
       {tools.map((x) => (
-        <button key={x.id} className={x.iconOnly ? "tool tool-back" : "tool"} data-testid={`strip-${x.id}`}
-          aria-pressed={x.id === "media" ? mediaOpen : x.id === "edit" ? editOpen && editTab === "video" : x.id === "speed" ? editOpen && editTab === "speed" : x.id === "crop" ? editOpen && editTab === "crop" : undefined}
-          disabled={x.id === "speed" && still} aria-label={x.short || x.iconOnly ? t(x.label) : undefined} title={x.iconOnly ? t(x.label) : undefined} onClick={act[x.id]}>
+        <button key={x.id} className={x.compact ? "tool tool-back" : "tool"} data-testid={`strip-${x.id}`}
+          aria-pressed={x.id === "media" ? mediaOpen : x.id === "text" ? textOpen : x.id === "captions" ? captionsOpen : x.id === "audio" ? audioOpen : x.id === "record" ? recordOpen : x.id === "edit" ? editOpen && editTab === "video" && !audioAsk : x.id === "volume" ? editOpen && audioAsk : x.id === "speed" ? editOpen && editTab === "speed" : x.id === "crop" ? editOpen && editTab === "crop" : undefined}
+          disabled={x.id === "speed" && still} aria-label={x.short ? t(x.label) : undefined} title={x.compact ? t(x.label) : undefined} onClick={act[x.id]}>
           <Icon name={x.icon} size={24} />
-          {!x.iconOnly && <span>{t(x.short ?? x.label)}</span>}
+          <span>{t(x.short ?? x.label)}</span>
         </button>
       ))}
     </nav>
@@ -103,4 +130,31 @@ function useStripHeight(ref: { current: HTMLElement | null }) {
     ro.observe(el);
     return () => { ro.disconnect(); root.style.removeProperty("--strip-h"); };
   }, [ref]);
+}
+
+/**
+ * B-07 / BP-7: when the strip is wider than the screen it says so. `data-more` on the strip holds "start" and / or "end" for the sides that have more
+ * tools; the CSS fades that side and draws a chevron on the end (styles.css `.tool-strip[data-more]`). Re-measured on scroll, resize and a mode change.
+ */
+function useScrollCue(ref: { current: HTMLElement | null }, mode: boolean) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let raf = 0;
+    const set = () => {
+      raf = 0;
+      const max = el.scrollWidth - el.clientWidth;
+      const at = Math.abs(el.scrollLeft); // negative in right-to-left
+      const more = [max > 1 && at > 1 ? "start" : "", max > 1 && at < max - 1 ? "end" : ""].filter(Boolean).join(" ");
+      if (more) el.dataset.more = more; else delete el.dataset.more;
+    };
+    const queue = () => { if (!raf) raf = requestAnimationFrame(set); };
+    set();
+    el.addEventListener("scroll", queue, { passive: true });
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(queue) : undefined;
+    ro?.observe(el);
+    const mo = typeof MutationObserver === "function" ? new MutationObserver(queue) : undefined;
+    mo?.observe(el, { childList: true }); // a tool that comes or goes (Detach, Group) changes the width, not the strip's box
+    return () => { if (raf) cancelAnimationFrame(raf); el.removeEventListener("scroll", queue); ro?.disconnect(); mo?.disconnect(); };
+  }, [ref, mode]);
 }

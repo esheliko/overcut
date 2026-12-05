@@ -3,6 +3,7 @@
 
 use crate::audio::ClipAudio;
 use crate::ids::{ClipId, GroupId, LinkId, MarkerId, MediaId, ProjectId, SequenceId, TrackId};
+use crate::text::TextContent;
 use crate::time::{Rational, Time};
 use crate::transform::ClipTransform;
 use schemars::JsonSchema;
@@ -11,7 +12,7 @@ use std::collections::HashSet;
 use std::fmt;
 
 /// Version of the document schema. Bump (and add a migration + fixture, M1-005) on any incompatible change.
-pub const SCHEMA_VERSION: u32 = 8;
+pub const SCHEMA_VERSION: u32 = 17;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Project {
@@ -141,13 +142,15 @@ impl Background {
 pub const MAX_MARKERS: usize = 10_000;
 pub const MAX_MARKER_NAME: usize = 120;
 
-/// A plain marker (a flag on the ruler) or a chapter (also exported as a chapter mark).
+/// A plain marker (a flag on the ruler), a chapter (also exported as a chapter mark) or a beat (M3 T3-03, schema 17: put by "Detect beats"
+/// on a music clip's beats; a thin tick on the ruler, a snap target, what "Cut to beat" cuts on; never exported as a chapter).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum MarkerKind {
     #[default]
     Marker,
     Chapter,
+    Beat,
 }
 
 impl MarkerKind {
@@ -189,11 +192,36 @@ fn is_false(b: &bool) -> bool {
     !*b
 }
 
+fn is_zero_db(db: &f32) -> bool {
+    *db == 0.0
+}
+
+/// Bounds of `Track::gain_db` (the mixer fader). The bottom is "-inf": a track there is silent.
+pub const MIN_TRACK_GAIN_DB: f32 = -60.0;
+pub const MAX_TRACK_GAIN_DB: f32 = 12.0;
+
+/// True for a gain the mixer can hold: finite and within `MIN_TRACK_GAIN_DB..=MAX_TRACK_GAIN_DB`.
+pub fn track_gain_ok(db: f32) -> bool {
+    db.is_finite() && (MIN_TRACK_GAIN_DB..=MAX_TRACK_GAIN_DB).contains(&db)
+}
+
+/// The linear factor of a mixer gain: `10^(db/20)`, 0 at (or under) `MIN_TRACK_GAIN_DB`. The TypeScript twin is `trackGainLinear`
+/// (`packages/engine-client/src/audio-gain.ts`).
+pub fn track_gain_linear(db: f32) -> f32 {
+    if db <= MIN_TRACK_GAIN_DB {
+        0.0
+    } else {
+        10f32.powf(db / 20.0)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TrackKind {
     Video,
     Audio,
+    /// Titles (M3 T1-03, schema 9): every clip carries `text` and no media (`MediaId::NONE`); it draws like a picture in stack order.
+    Text,
 }
 
 /// Bounds of `Track::height` (UI pixels).
@@ -241,6 +269,23 @@ pub struct Track {
     /// Label colour as `#rrggbb`; `None` = the theme's default for the kind. Schema 2.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colour: Option<String>,
+    /// Marks a text track as a subtitle track (M3 T1-05, schema 10, `docs/features/subtitles.md`) and holds its one track-wide style
+    /// (`text` is unused and kept empty). Every cue clip on the track carries this style with its own words; `Op::SetSubtitleStyle`
+    /// changes them all at once. Only on `TrackKind::Text`; absent on every other track.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle_style: Option<Box<TextContent>>,
+    /// Mixer gain in dB (M3 AU-02, schema 11, `docs/features/mixer.md`): `MIN_TRACK_GAIN_DB..=MAX_TRACK_GAIN_DB`, 0 = as recorded (not
+    /// written). At `MIN_TRACK_GAIN_DB` the track is silent (the fader's "-inf"). Only audio tracks are heard; on others it is kept but unused.
+    #[serde(default, skip_serializing_if = "is_zero_db")]
+    pub gain_db: f32,
+    /// Marks an audio track as **music** that ducks under the voice (M3 T2-02, schema 12, `docs/features/mixer.md`); `None` = a plain track
+    /// (its clips count as voice for the music tracks). Only on `TrackKind::Audio`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duck: Option<crate::audio::TrackDuck>,
+    /// A sound preset on the whole track (M3 T2-03, schema 15, `docs/features/mixer.md`): applied to each of its clips after the clip's
+    /// own preset. Only on `TrackKind::Audio`; `None` = plain (not written).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fx: Option<crate::audio::AudioFx>,
     /// Sorted by `start`, never overlapping (see [`Project::validate`]).
     pub clips: Vec<Clip>,
 }
@@ -278,6 +323,10 @@ pub struct Clip {
     /// Volume and fades (round 16, schema 6). The plain clip is the default and is not written.
     #[serde(default, skip_serializing_if = "ClipAudio::is_default")]
     pub audio: ClipAudio,
+    /// What a text clip writes and how (M3 T1-03, schema 9, `docs/features/text.md`). `Some` exactly on text tracks, whose clips have
+    /// `media == MediaId::NONE` and speed 1 (`source_in` is kept by trims but read by nothing). Absent on every other clip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<Box<TextContent>>,
 }
 
 /// Boxed so a `Clip` (and every `Op` carrying one) stays small: a transform is a dozen animatable numbers.
@@ -294,6 +343,11 @@ impl Clip {
     /// First tick after the clip on the timeline (`None` on overflow).
     pub fn end(&self) -> Option<Time> {
         self.start.checked_add(self.duration)
+    }
+
+    /// A text clip (it has `text` and no media).
+    pub fn is_text(&self) -> bool {
+        self.text.is_some()
     }
 
     /// A freeze frame: speed 0, the picture at `source_in` held for the whole clip.
@@ -420,6 +474,10 @@ impl Project {
             solo: false,
             height: None,
             colour: None,
+            subtitle_style: None,
+            gain_db: 0.0,
+            duck: None,
+            fx: None,
             clips: Vec::new(),
         };
         let id = ProjectId::new(src);
@@ -461,6 +519,9 @@ impl Project {
         };
         unique(self.id.0)?;
         for m in &self.media {
+            if m.id == MediaId::NONE {
+                return Err(ModelError::DuplicateId(m.id.to_string()));
+            }
             unique(m.id.0)?;
         }
         for s in &self.sequences {
@@ -491,6 +552,37 @@ impl Project {
                         track: t.id,
                         why: "colour must be #rrggbb",
                     });
+                }
+                if !track_gain_ok(t.gain_db) {
+                    return Err(ModelError::BadTrack {
+                        track: t.id,
+                        why: "gain must be -60..=12 dB",
+                    });
+                }
+                if t.duck
+                    .is_some_and(|d| t.kind != TrackKind::Audio || !d.is_in_range())
+                {
+                    return Err(ModelError::BadTrack {
+                        track: t.id,
+                        why: "ducking belongs on an audio track and must be in range",
+                    });
+                }
+                if t.fx
+                    .is_some_and(|f| t.kind != TrackKind::Audio || !f.is_in_range())
+                {
+                    return Err(ModelError::BadTrack {
+                        track: t.id,
+                        why:
+                            "a sound preset belongs on an audio track and its amount must be 0..=1",
+                    });
+                }
+                if let Some(style) = &t.subtitle_style {
+                    if t.kind != TrackKind::Text || style.validate().is_err() {
+                        return Err(ModelError::BadTrack {
+                            track: t.id,
+                            why: "a subtitle style belongs on a text track and must be in range",
+                        });
+                    }
                 }
                 let mut prev_end = Time::ZERO;
                 for c in &t.clips {
@@ -555,6 +647,9 @@ impl Project {
     }
 
     fn validate_clip(&self, t: &Track, c: &Clip, prev_end: Time) -> Result<(), ModelError> {
+        if let Some(text) = &c.text {
+            return self.validate_text_clip(t, c, text, prev_end);
+        }
         let media =
             self.media
                 .iter()
@@ -595,12 +690,45 @@ impl Project {
         let ok = match t.kind {
             TrackKind::Video => matches!(media.kind, MediaKind::Video | MediaKind::Image),
             TrackKind::Audio => matches!(media.kind, MediaKind::Audio | MediaKind::Video),
+            TrackKind::Text => false,
         };
         if ok {
             Ok(())
         } else {
             Err(ModelError::KindMismatch { clip: c.id })
         }
+    }
+
+    fn validate_text_clip(
+        &self,
+        t: &Track,
+        c: &Clip,
+        text: &TextContent,
+        prev_end: Time,
+    ) -> Result<(), ModelError> {
+        let bad = |why| Err(ModelError::BadClip { clip: c.id, why });
+        if t.kind != TrackKind::Text || c.media != MediaId::NONE {
+            return Err(ModelError::KindMismatch { clip: c.id });
+        }
+        if c.duration <= Time::ZERO || c.start < Time::ZERO {
+            return bad("duration must be positive and start not negative");
+        }
+        if c.source_in < Time::ZERO || c.speed != unit_speed() || c.reverse {
+            return bad("a text clip has no source: speed 1, forward");
+        }
+        if let Err(why) = text.validate() {
+            return bad(why);
+        }
+        if c.transform.validate().is_err() {
+            return bad("transform has a value that is not finite or out of range");
+        }
+        if c.start < prev_end {
+            return Err(ModelError::Overlap {
+                track: t.id,
+                clip: c.id,
+            });
+        }
+        Ok(())
     }
 }
 
@@ -641,6 +769,7 @@ mod tests {
             reverse: false,
             transform: Default::default(),
             audio: Default::default(),
+            text: None,
         };
         let (c1, mut c2) = (clip(&mut ids, 0), clip(&mut ids, 3));
         // linked video + its own audio on the audio track

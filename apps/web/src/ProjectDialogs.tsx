@@ -7,6 +7,7 @@ import { Icon } from "./icons";
 import { useReturnFocus } from "./a11y/returnFocus";
 import { useBackClose } from "./layout/backStack";
 import { NetworkLog } from "./privacy/NetworkLog";
+import { openModels } from "./models/manager";
 import { Chips } from "./export/Chips";
 
 /** A modal `<dialog>` that closes on Esc and starts focused on its title. Shared by the canvas settings and the confirmations. */
@@ -146,6 +147,7 @@ export function PrivacyDialog({ onClose }: { onClose(): void }) {
   return (
     <Modal title={t("net.title")} titleId="privacy-title" testId="privacy-dialog" onClose={onClose}>
       <p className="export-note">{t("net.intro")}</p>
+      <button className="export-secondary" data-testid="privacy-models" onClick={() => { onClose(); openModels(); }}>{t("menu.models")}</button>
       <NetworkLog />
     </Modal>
   );

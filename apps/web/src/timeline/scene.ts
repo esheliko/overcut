@@ -1,5 +1,6 @@
 /** Flat, typed-array view of a Project's timeline for the canvas (ADR 0007, S8). Built once per project change, read every frame without allocating.
  *  Times here are SECONDS as floats, for drawing and hit-testing only; the model keeps integer ticks (ADR 0010). */
+import { shapeLabel } from "../shapes/shapeModel";
 import type { MediaRef, Project } from "@app/engine-client";
 import { clipKeyTimes } from "../inspector/keyframeModel";
 
@@ -34,6 +35,8 @@ export interface Scene {
   volume: Float64Array;
   tFadeIn: Float64Array;
   tFadeOut: Float64Array;
+  /** Per clip: noise reduction `0..=1` (M3 T1-08): not drawn, carried so a volume or fade drag keeps it. */
+  denoise: Float32Array;
   /** Per track: locked (1) or not (0), and the track id. */
   trackLocked: Uint8Array;
   trackId: string[];
@@ -70,7 +73,7 @@ export interface Scene {
   loop: boolean;
 }
 
-export interface SceneMarker { id: string; ticks: number; sec: number; name: string; colour: string | null; chapter: boolean }
+export interface SceneMarker { id: string; ticks: number; sec: number; name: string; colour: string | null; chapter: boolean; /** A beat (M3 T3-03): drawn as a ruler tick, left out of the marker list. */ beat?: boolean }
 
 export const EMPTY_SCENE: Scene = buildScene(null);
 
@@ -112,6 +115,7 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
     volume: new Float64Array(total),
     tFadeIn: new Float64Array(total),
     tFadeOut: new Float64Array(total),
+    denoise: new Float32Array(total),
     trackLocked: new Uint8Array(tracks.length),
     trackId: [],
     trackMuted: new Uint8Array(tracks.length),
@@ -131,7 +135,7 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
     linkGroups: new Map(),
     group: new Array<string>(total),
     keys: new Map(),
-    markers: (project?.sequences[sequence]?.markers ?? []).map((m) => ({ id: m.id, ticks: m.time, sec: m.time / TICKS_PER_SECOND, name: m.name ?? "", colour: m.colour ?? null, chapter: m.kind === "chapter" })),
+    markers: (project?.sequences[sequence]?.markers ?? []).map((m) => ({ id: m.id, ticks: m.time, sec: m.time / TICKS_PER_SECOND, name: m.name ?? "", colour: m.colour ?? null, chapter: m.kind === "chapter", beat: m.kind === "beat" })),
     range: project?.sequences[sequence]?.range ?? null,
     loop: project?.sequences[sequence]?.loop_range === true,
   };
@@ -150,7 +154,8 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
     for (const c of clips) {
       scene.start[i] = c.start / TICKS_PER_SECOND;
       scene.end[i] = (c.start + c.duration) / TICKS_PER_SECOND;
-      scene.name[i] = media.get(c.media) ?? c.media;
+      // A title shows its words (M3 T1-03), a graphic its kind (T3-02).
+      scene.name[i] = c.text ? (c.text.shape ? shapeLabel(c.text.shape) : c.text.text.split("\n")[0]!.trim() || "T") : media.get(c.media) ?? c.media;
       scene.id[i] = c.id;
       scene.clipTrack[i] = ti;
       scene.tStart[i] = c.start;
@@ -162,6 +167,7 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
       scene.volume[i] = c.audio?.volume ?? 1;
       scene.tFadeIn[i] = c.audio?.fade_in ?? 0;
       scene.tFadeOut[i] = c.audio?.fade_out ?? 0;
+      scene.denoise[i] = c.audio?.denoise ?? 0;
       scene.media[i] = c.media;
       scene.link[i] = c.link ?? "";
       scene.group[i] = c.group ?? "";
@@ -175,7 +181,8 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
   scene.trackFirst[tracks.length] = i;
   // Clip kinds: the main track is the lowest video track (CapCut's magnetic track); a picture on any other video track is an overlay.
   let main = -1;
-  for (let t = 0; t < tracks.length; t++) if (scene.trackKind[t] === 0 && (main < 0 || scene.trackModel[t]! < scene.trackModel[main]!)) main = t;
+  // A text track is never the main track: titles draw like overlays (M3 T1-03).
+  for (let t = 0; t < tracks.length; t++) if (scene.trackKind[t] === 0 && tracks[t]!.kind !== "text" && (main < 0 || scene.trackModel[t]! < scene.trackModel[main]!)) main = t;
   for (let t = 0; t < tracks.length; t++) {
     let music = 0, sound = 0;
     for (let k = scene.trackFirst[t]!; k < scene.trackFirst[t + 1]!; k++) {

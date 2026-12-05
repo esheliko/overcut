@@ -9,6 +9,8 @@ import { TRACK_SAY_KEYS } from "./tracks";
 
 /** The timeline's spoken result of a command -> the name of its history step. */
 export const SAY_LABELS: Readonly<Record<string, string>> = {
+  "timeline.say.beats.found": "timeline.label.beats", "timeline.say.beats.cut": "timeline.label.beatCut", "timeline.say.beats.cutShort": "timeline.label.beatCut",
+  "timeline.say.beats.cleared": "timeline.label.beatsCleared",
   "timeline.say.split": "timeline.label.split", "timeline.say.deleted": "timeline.label.deleted", "timeline.say.moved": "timeline.label.moved",
   "timeline.say.nudged": "timeline.label.nudged", "timeline.say.trimmed": "timeline.label.trimmed", "timeline.say.duplicated": "timeline.label.duplicated",
   "timeline.say.cut": "timeline.label.cut", "timeline.say.unlinked": "timeline.label.unlinked", "timeline.say.detached": "timeline.label.detached",
@@ -27,7 +29,7 @@ export const SAY_LABELS: Readonly<Record<string, string>> = {
 /** Every operation kind -> the name of a step made of it. A `Record` over the union: a new kind fails the type check until it is named here. */
 export const OP_LABELS: Readonly<Record<Exclude<Op["op"], "batch">, string>> = {
   insert_clip: "history.op.insert_clip", split: "history.op.split", trim_in: "history.op.trim", trim_out: "history.op.trim", move: "history.op.move",
-  set_link: "history.op.set_link", set_clip_transform: "history.op.set_clip_transform", set_clip_audio: "history.op.set_clip_audio",
+  set_link: "history.op.set_link", set_clip_transform: "history.op.set_clip_transform", set_clip_audio: "history.op.set_clip_audio", set_clip_text: "history.op.set_clip_text", set_subtitle_style: "history.op.set_subtitle_style",
   set_keyframe: "history.op.keyframe", move_keyframe: "history.op.keyframe", delete_keyframe: "history.op.keyframe", set_easing: "history.op.keyframe",
   delete: "history.op.delete", add_marker: "history.op.marker", move_marker: "history.op.marker", set_marker_props: "history.op.marker", delete_marker: "history.op.marker",
   set_range: "history.op.set_range", set_clip: "history.op.set_clip", set_clip_speed: "history.op.set_clip_speed", set_clip_reverse: "history.op.set_clip_speed",

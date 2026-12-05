@@ -186,6 +186,14 @@ M2 stops after the zoom/overview item (M2-043, with pinch from M2-049). Items M2
 ### 4b.5 Not in M2 (goes to an issue or a later milestone, not to this backlog)
 Transitions, effects, masks, keying, nested clips, adjustment layers, compound clips, multicam (after 1.0); text and effect tracks (M3/M4: `TrackKind` only reserves them); mixer, ducking, loudness, beat detection (M3: snapping has a beat hook, no beats); voice-over recording and captions (M3); speed ramps and keyframed time remap beyond constant, reverse, freeze, loop (TL-22 here means VFR handling); HDR; hardware controllers and multi-window (UX-10/11); mobile layout polish and phone share sheet (M5); collaboration (M8); server-backed anything (XT-06b endpoint waits on ADR 0019); proxy for audio; cloud or sync storage; plugin API.
 
+## 4c. M3 backlog "Sound and words" (kickoff 2026-12-04)
+The owner accepted the lead's kickoff as recommended; the items, tiers, lanes and states live in [m3/LEDGER.md](m3/LEDGER.md) (the one list, edited by the lead only).
+- **Exit (testable):** CAP (10 min English clip captioned in < 3 min on the Windows laptop, WER within 10% of the model's published figure in CI), FTU (automated "import, add captions, export" < 3 min at desktop and phone sizes), A11Y (keyboard-only smoke on every M1-M3 flow), Loudness (normalized export at -14 LUFS ±1), UX bar (`docs/m3/journeys.md` no P0/P1, baseline and final).
+- **Branch:** `m3`; worker PRs target it; one `m3` -> `main` PR at the exit.
+- **Spike first:** S6 (on-device speech-to-text) was planned for M1 and never ran; it opens wave 1 and records its numbers in ADR 0008. Models download from this repo's GitHub release assets on a user click, with a pinned SHA-256.
+- **Tiers:** 1 = AI-01/TX-05, TX-01, TX-10, TX-04, TX-06, AU-02, AU-05, AU-07, UX-08; 2 = TX-02, AU-04, AU-06, PV-05, PM-10 (mic only), EX-07, AU-12; 3 = TX-03, TX-07, AU-08, AU-09, PV-03, EX-08, UX-13 (move to M4 if time runs out).
+- **Not in M3:** cloud speech-to-text, screen and system-audio capture, the remote crash endpoint (ADR 0019).
+
 ## 5. Risks and mitigations
 | Risk | Impact | Mitigation |
 |---|---|---|
