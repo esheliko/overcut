@@ -12,15 +12,15 @@ The ONE list of open M4 items. Only the lead edits it. States: `open`, `proposed
 ## Items
 | ID | What | Source | Lane | State |
 |---|---|---|---|---|
-| S-EF | Spike: effect format EF-20 (manifest + WGSL, WebGL2 fallback) and the golden-frame harness; ADR 0022 | ADR 0007, FEATURES EF-20 | fx | in PR (ADR 0022 proposed: format 1, 3 built-ins, goldens on Vulkan/GL/WebGL2/WebGPU at 2/255) |
-| T1-01 | EF-20 effect/transition format + built-in pack loader | EF-20 | fx | open |
-| T1-02 | Keyframed effect params, stacking, reorder, presets | EF-21 | fx | open |
-| T1-03 | Colour tools (linear-light pipeline) | EF-03 | fx | open |
-| T1-04 | Looks (starter pack 20), save own | EF-01 | fx | open |
-| T1-05 | Transitions (starter pack 20) | TL-18 | fx | open |
-| T1-06 | Blur, sharpen, vignette, grain, glow, mosaic | EF-04 | fx | open |
-| T1-07 | Blend modes | TL-15 | render | open |
-| T1-08 | LUT import (.cube/.3dl) | EF-02 | fx | open |
+| S-EF | Spike: effect format EF-20 (manifest + WGSL, WebGL2 fallback) and the golden-frame harness; ADR 0022 | ADR 0007, FEATURES EF-20 | fx | done #378 (ADR 0022 accepted by the lead; format 1, goldens within 2/255 on Vulkan, GL, WebGL2, WebGPU) |
+| T1-01 | EF-20 effect/transition format + built-in pack loader | EF-20 | fx | open (wave 1, lane A) |
+| T1-02 | Keyframed effect params, stacking, reorder, presets | EF-21 | fx | open (wave 1, lane A) |
+| T1-03 | Colour tools (linear-light pipeline) | EF-03 | fx | open (wave 1, lane C) |
+| T1-04 | Looks (starter pack 20), save own | EF-01 | fx | open (wave 1, lane C) |
+| T1-05 | Transitions (starter pack 20) | TL-18 | fx | open (wave 1, lane B) |
+| T1-06 | Blur, sharpen, vignette, grain, glow, mosaic | EF-04 | fx | open (wave 2; needs format 1.1 passes) |
+| T1-07 | Blend modes | TL-15 | render | open (wave 2; includes anti-aliased layer edges, ADR 0022 follow-up 4) |
+| T1-08 | LUT import (.cube/.3dl) | EF-02 | fx | open (wave 2; needs format 1.1 data texture) |
 | T2-01 | Chroma key with spill suppression | EF-05 | fx | open |
 | T2-02 | Masks (no track-with-object) | TL-16 | render | open |
 | T2-03 | Nested clips, adjustment layers | TL-17 | model | open |
@@ -36,4 +36,4 @@ The ONE list of open M4 items. Only the lead edits it. States: `open`, `proposed
 | P-1 | Process requests #344, #359, #314 | process | - | not an M4 worker's job |
 
 ## Lead handoff
-**Updated 2026-12-05 IST** (lead 3). `m4` branched from main at 29e8f51 (includes #376). Next: S-EF spike alone (Opus 5.5 high, it is open-ended design), then wave 1 with Sonnet 5.5 medium workers on disjoint files. Owner asks open: none. The tag `v0.3.0` and device run 1 are the owner's.
+**Updated 2026-12-05 IST** (lead 3). S-EF done (#378), ADR 0022 accepted. Wave 1 (Sonnet 5.5 medium): lane A T1-01 then T1-02 (owns the project schema and ABI bump this wave), lane B T1-05 transitions pack, lane C T1-03 colour tools then T1-04 looks. B and C start with pack content (effect folders, goldens) that needs no model change, and rebase onto A's data model for UI. Wave 2 needs format 1.1 first (passes for T1-06, data texture for T1-08/curves). Owner asks open: none. Owner's: the `v0.3.0` tag, device run 1 (and one device run after wave 1).

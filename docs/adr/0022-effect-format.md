@@ -1,5 +1,5 @@
 # 0022 Effect and transition format (EF-20) and the golden-frame harness
-**Status**: proposed (spike S-EF, M4, 2026-12-05; the lead accepts it, as with ADR 0008). Recommendation: accept.
+**Status**: accepted (lead, 2026-12-05, after spike S-EF; the owner may overrule).
 
 **Context.** ADR 0007 makes effects, transitions and looks *data + WGSL*, with the built-in pack in the same format as future plugins (EF-20, XT-01). ADR 0003 makes WGSL the one shader language, with a GLSL ES variant for WebGL2. The format becomes public API, so it needs a version, a sandbox and a conformance gate. The M4 exit (GOLD) needs every built-in effect, look and transition compared on WebGPU, WebGL2 and native wgpu at max 2/255 per channel. The spike was asked to settle the format, prove it with 2 effects and 1 transition end to end through the engine, and build the golden harness.
 
