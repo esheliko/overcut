@@ -15,3 +15,6 @@ D1 talking head + music balance + loudness, D2 title + captions + subtitles, D3 
 
 ## Findings -> ledger
 Every P1 and real P2 is a row in [LEDGER.md](LEDGER.md); "missing" items map to the existing T-rows.
+
+## Final audit (2026-12-05)
+Run at `429fa9a` (all M3 rows built), same journeys and method as the baseline: [journeys-final-desktop.md](journeys-final-desktop.md) (P0 0, P1 0, P2 7, P3 9) and [journeys-final-phone.md](journeys-final-phone.md) (P0 0, P1 2, P2 5, P3 5; FP-2 is the Opus-in-MP4 field item). Every baseline "missing" item now exists and works; F1 finishes in 9 clicks / 31.9 s (baseline: impossible); exports land at -14.0 LUFS. Findings and their fixes are ledger rows FD-*, FP-*.
