@@ -65,3 +65,6 @@ A real recording with a published tempo is not in the repo yet (the container ca
 
 ### Cost (measured 2026-12-05 in the container)
 Detection of a 3 min song at 11 025 Hz: 261 ms (release, native, 4-core Xeon). In the browser, Detect beats on a 20 s clip took 620 ms (desktop) and 1.3 s (phone emulation) end to end: Worker start, wasm load, mix and detection, all off the UI thread. Markers: one per beat (~360 for 3 min at 120 BPM), drawn as ticks; nothing per frame beyond the existing marker loop.
+
+## M3 final phone audit (FP-5)
+The marker popover puts **Chapter** right under the name (then Colour, Move to playhead, Delete), so it shows without a scroll on a 360x640 phone. The popover also places itself in viewport coordinates when an ancestor is its containing block (a phone's timeline is a size container: `position: fixed` was measured from it, so the popover opened a timeline's height too low, mostly below the screen), and keeps at least 200 px of itself on screen when its anchor is at the bottom edge. `tests/smoke/markers.spec.ts` "Chapter is on screen without a scroll at 360x640".

@@ -7,10 +7,14 @@ export const LANE_ROOM = 56;
 export const MIN_PEEK = 160;
 
 /**
- * px the half and full detents leave between the top bar and the sheet (M3 W5, B-07): a 56 px picture, the stage's padding, the one-row player bar, the
+ * px the half and full detents leave between the top bar and the sheet besides the picture (M3 W5, B-07): the stage's padding, the one-row player bar, the
  * ruler and the top 40 px of a lane, so the playhead and the clip under it stay in view at every detent (styles.css `.workspace[data-sheet="half"|"full"]`).
  */
-export const KEEP_ABOVE = 200;
+export const KEEP_BESIDE_PICTURE = 144;
+/** The picture's floor with a sheet open (M3 FP-3, styles.css `--pv-floor`): 160 px, or 64 % of its sheet-closed height (38dvh), i.e. 40 % of its area. */
+export const pictureFloor = (vh: number): number => Math.min(160, 0.64 * 0.38 * vh);
+/** What half and full leave above the sheet: the picture's floor plus the rest (was a fixed 200 px, a 56 px picture). */
+export const keepAbove = (vh: number): number => KEEP_BESIDE_PICTURE + pictureFloor(vh);
 
 /**
  * Sheet heights in px for a viewport of `vh` px. The sheet never takes the whole screen: the picture and the timeline stay visible above it (the shell reflows to what is left; UX r16 PHONE-3).
@@ -18,14 +22,13 @@ export const KEEP_ABOVE = 200;
  * the playhead stay in view above it, M2.1-UX-19 / M3 W5), half (about 55 %, at most between peek and full) and full (everything except the top bar,
  * the tool bar and `keep` px for the picture, the player bar, the ruler and a lane).
  */
-export function detentHeights(vh: number, chrome = 56 + 68 + 12, keep = KEEP_ABOVE): Record<Detent, number> {
-  const full = Math.max(260, vh - chrome - keep);
+export function detentHeights(vh: number, chrome = 56 + 68 + 12, keep = keepAbove(vh)): Record<Detent, number> {
   // r16 opened at 34 % (min 200, max 300). The r17 player bar's second row (44 px) and the lane's own 60 px then no longer fit above it, so the peek gives
   // LANE_ROOM back: the picture stays as tall as before (styles.css `--pv-h` with a sheet) and the selected clip's lane shows whole.
   const peek = Math.max(MIN_PEEK, Math.min(Math.max(260, vh - chrome - 130) - 120, Math.max(200, Math.min(0.34 * vh, 300))) - LANE_ROOM);
-  // Half stays at least 40 px under full: on a short phone full is close to the peek.
-  const top = Math.max(full, peek + 80);
-  const half = Math.min(Math.max(peek + 50, 0.55 * vh), top - 40);
+  // Full never takes the picture's floor (M3 FP-3); on a short phone it is close to the peek (or the peek itself), half halfway, and the sheet scrolls.
+  const top = Math.max(peek, vh - chrome - keep);
+  const half = top - peek >= 90 ? Math.min(Math.max(peek + 50, 0.55 * vh), top - 40) : peek + (top - peek) / 2;
   const r = Math.round; // whole pixels: a fractional sheet height made the controls inside it 43.99 px tall
   return { peek: r(peek), half: r(half), full: r(top) };
 }

@@ -174,3 +174,34 @@ test("chapters: keyboard path to the chapter list and Save chapters", async ({ p
   const [download] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("Enter")]);
   expect(download.suggestedFilename()).toMatch(/\.chapters\.txt$/);
 });
+
+/**
+ * M3 FP-6: a 9:16 project with subtitles and chapters (the journey's done card holds the most: the sound note, Save .srt / .vtt, then the chapter
+ * buttons): every button of both groups sits fully above the sticky footer, without a scroll, on 360x640, 390x844, iPhone 13 (390x664) and 320x568.
+ */
+for (const size of [{ width: 360, height: 640 }, { width: 390, height: 844 }, { width: 390, height: 664 }, { width: 320, height: 568 }] as const) {
+  test(`done card ${size.width}x${size.height}: subtitles and chapters both above the footer on a 9:16 project`, async ({ page }, info) => {
+    test.skip(info.project.name !== "phone", "phone sizes");
+    test.setTimeout(120_000);
+    await page.setViewportSize(size);
+    await openWithChapters(page);
+    await page.evaluate(async () => {
+      const w = window as unknown as { __overcutStore: { apply(o: unknown[]): Promise<unknown>; getState(): { project: { sequences: { id: string }[] } } } };
+      const seq = w.__overcutStore.getState().project.sequences[0]!.id;
+      await w.__overcutStore.apply([{ op: "set_canvas", sequence: seq, frame_rate: { num: 30, den: 1 }, resolution: { width: 360, height: 640 }, size_fixed: true, rate_fixed: false }]);
+    });
+    const SRT = "1\n00:00:00,000 --> 00:00:00,800\nHello\n";
+    await page.getByTestId("media-input").setInputFiles({ name: "words.srt", mimeType: "application/x-subrip", buffer: Buffer.from(SRT, "utf8") });
+    await expect(page.locator("#tl-summary")).toContainText("2 clips", { timeout: 10_000 });
+    await page.keyboard.press("Escape");
+    await page.getByTestId("export-open").click();
+    await page.getByTestId("export-go").click();
+    await expect(page.getByTestId("export-done")).toBeVisible({ timeout: 90_000 });
+    await expect(page.getByTestId("export-chapters")).toBeVisible();
+    const ids = ["export-sidecar-srt", "export-sidecar-vtt", "export-chapters-vtt", "export-chapters-txt", "export-chapters-copy", "export-save"];
+    if (process.env.CH_SHOTS) await page.screenshot({ path: `${process.env.CH_SHOTS}/export-done-subs-chapters-${size.width}x${size.height}.png` });
+    expect(await aboveFooter(page, ids.slice(0, -1))).toEqual([]);
+    for (const id of ids) expect((await page.getByTestId(id).boundingBox())!.height, id).toBeGreaterThanOrEqual(43.5);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  });
+}

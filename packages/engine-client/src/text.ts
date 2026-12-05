@@ -35,6 +35,8 @@ export interface TextRaster {
   key?: number;
   /** The whole-layer animation at this moment (M3 T2-01, from `app-text`): opacity factor, offset (fraction of the canvas height, + down), size factor. */
   look?: TextLook;
+  /** A caption (`balance`, M3 FP-1): kept inside the frame wherever its transform puts it, so no line is ever cut at an edge. */
+  inside?: boolean;
 }
 
 export interface TextLook {
@@ -170,7 +172,7 @@ export class TextPainter {
         : this.engine.render(json, seq.width, seq.height, scale);
       const width = this.engine.last_width();
       const height = this.engine.last_height();
-      out = width > 0 && height > 0 ? { rgba, width, height, scale, key: nextKey++ } : null;
+      out = width > 0 && height > 0 ? { rgba, width, height, scale, key: nextKey++, ...(content.balance ? { inside: true } : {}) } : null;
     } catch {
       out = null; // content the engine refuses draws nothing; the file is still valid
     }
@@ -199,12 +201,19 @@ export function textLayerOf(l: { props: TransformValues; opacity: number }, rast
   // A whole-text animation (fade, slide up, pop) moves the cached bitmap as a layer: no new raster per frame.
   const look = raster.look ?? { alpha: 1, dy: 0, scale: 1 };
   const dy = look.dy * canvas.height * Math.abs(p.scale[1]);
+  let center: [number, number] = [p.center[0] - Math.sin(p.angle) * dy, p.center[1] + Math.cos(p.angle) * dy];
+  // A caption never leaves the frame (M3 FP-1): an upright one is moved in by what reaches past an edge (centred when it is larger).
+  if (raster.inside && p.angle === 0) {
+    const half = [(display.width * Math.abs(p.scale[0]) * look.scale) / 2, (display.height * Math.abs(p.scale[1]) * look.scale) / 2] as const;
+    const keep = (c: number, h: number, size: number) => (2 * h >= size ? size / 2 : Math.min(Math.max(c, h), size - h));
+    center = [keep(center[0], half[0], canvas.width), keep(center[1], half[1], canvas.height)];
+  }
   return {
     source: raster.key ? { rgba: raster.rgba, key: raster.key } : { rgba: raster.rgba },
     width: raster.width,
     height: raster.height,
     rotation: 0,
-    center: [p.center[0] - Math.sin(p.angle) * dy, p.center[1] + Math.cos(p.angle) * dy],
+    center,
     scale: [(p.scale[0] * look.scale) / raster.scale, (p.scale[1] * look.scale) / raster.scale],
     angle: p.angle,
     opacity: l.opacity * look.alpha,
