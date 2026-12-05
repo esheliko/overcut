@@ -8,7 +8,8 @@ import { useI18n } from "../i18n";
 import { useBackClose } from "../layout/backStack";
 import { Icon, type IconName } from "../icons";
 import { useReturnFocus } from "../a11y/returnFocus";
-import { canShareFile, saveFile, shareFile } from "./deliver";
+import { saveFile, shareFile } from "./deliver";
+import { copyFile, detectDone } from "./share";
 import { getDesktop } from "../media/sources";
 import { OPENH264_HOST_URL, recordNetworkEvent } from "../privacy/networkLog";
 import { buildCrashReport } from "../errorScreen/crash";
@@ -573,24 +574,34 @@ function Done({ state, src, shot, locale, onClose, onAgain, sidecar }: { state: 
   const file = useMemo(() => new File([state.file], saveName(result.fileName, src.name), { type: state.file.type }), [state.file, result.fileName, src.name]);
   const [note, setNote] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
-  const share = useMemo(() => !getDesktop() && canShareFile(file), [file]);
   const kind = kindName(result.mime);
   const desktop = getDesktop();
   const [savedAt, setSavedAt] = useState<string | null>(null);
+  // T3-06 (EX-08): which of Save / Show in folder / Share / Copy this device can do (share.ts); one it cannot do is not shown.
+  const caps = useMemo(() => detectDone(file, Boolean(desktop), Boolean(savedAt)), [file, desktop, savedAt]);
+  const has = (a: "reveal" | "share" | "copy") => caps.actions.includes(a);
   const picture = useImageUrl(result.mime, state.file);
   const sound = result.mime.startsWith("audio/");
   const frameShot = useOutputFrame(state.file, picture ?? shot, Boolean(picture) || result.mime === "application/zip" || sound);
   const still = picture ?? frameShot;
-  const run = async (what: "save" | "share") => {
+  const run = async (what: "save" | "share" | "copy") => {
     setFailed(false);
     try {
-      if (what === "save" && desktop) {
+      if (what === "copy") {
+        try { await copyFile(file, { ClipboardItem: (window as unknown as { ClipboardItem?: never }).ClipboardItem, clipboard: navigator.clipboard as never }); setNote(t("export.copied")); }
+        catch { setNote(t("export.copyFailed")); }
+      } else if (what === "save" && caps.save === "sheet") {
+        // iOS: Photos is only reachable through the share sheet ("Save Video" / "Save Image", next to "Save to Files"), so Save opens it and says which to pick.
+        const pick = result.mime.startsWith("video/") ? "video" : result.mime.startsWith("image/") ? "image" : "other";
+        setNote(t(`export.saveSheet.${pick}`));
+        await shareFile(file, file.name);
+      } else if (what === "save" && desktop) {
         // Native Save dialog; the finished file is copied straight to the chosen place (never through the webview).
         const path = await desktop.saveExport(result.fileName, file.name);
         if (path) { setSavedAt(path); setNote(t("export.savedTo", { path })); }
       } else if (what === "save") {
         const r = await saveFile(file);
-        if (r !== "dismissed") setNote(t(r === "saved" ? "export.saved" : "export.downloaded", { name: file.name }));
+        if (r !== "dismissed") setNote(t(r === "saved" ? "export.saved" : caps.platform === "android" ? "export.downloaded.android" : caps.platform === "ios" ? "export.downloaded.ios" : "export.downloaded", { name: file.name }));
       } else if ((await shareFile(file, file.name)) === "shared") setNote(t("export.shared"));
     } catch {
       setFailed(true);
@@ -623,8 +634,9 @@ function Done({ state, src, shot, locale, onClose, onAgain, sidecar }: { state: 
       <div className="export-footer export-done-footer">
       <div className="export-actions">
         <button className="primary export-go" onClick={() => void run("save")} data-testid="export-save"><Icon name="download" size={20} /><span>{t("export.save")}</span></button>
-        {desktop && savedAt && <button className="export-secondary" onClick={() => void desktop.reveal(savedAt).catch(() => setFailed(true))} data-testid="export-reveal"><Icon name="media" size={20} /><span>{t("export.showFolder")}</span></button>}
-        {share && <button className="export-secondary" onClick={() => void run("share")} data-testid="export-share"><Icon name="share" size={20} /><span>{t("export.share")}</span></button>}
+        {desktop && savedAt && has("reveal") && <button className="export-secondary" onClick={() => void desktop.reveal(savedAt).catch(() => setFailed(true))} data-testid="export-reveal"><Icon name="media" size={20} /><span>{t("export.showFolder")}</span></button>}
+        {has("share") && <button className="export-secondary" onClick={() => void run("share")} data-testid="export-share"><Icon name="share" size={20} /><span>{t("export.share")}</span></button>}
+        {has("copy") && <button className="export-secondary" onClick={() => void run("copy")} data-testid="export-copy" aria-label={t("export.copy.label")} title={t("export.copy.label")}><Icon name="copy" size={20} /><span>{t("export.copy")}</span></button>}
       </div>
       <div className="export-actions">
         <button className="export-secondary" onClick={onAgain} data-testid="export-again">{t("export.again")}</button>

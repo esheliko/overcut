@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { expect, focused, openBare, pickFiles, tabTo, test } from "./keyboard-only";
+import { copied, shared, stubShare } from "./share-stubs";
 
 /**
  * M3 T1-11 / B-04 (BD-7), keyboard only (desktop 1280x800): open Export with the keyboard, the dialog starts on its first control (not the heading),
@@ -100,4 +101,35 @@ test("export: Sound only with the keyboard, format by arrows, save the audio fil
   expect(file.suggestedFilename()).toMatch(/\.(wav|flac|opus|m4a)$/);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
+});
+
+/** M3 T3-06 (EX-08), keyboard only: a still frame as PNG, then Copy and Share on the done card with Tab and Enter (share sheet and clipboard stubbed). */
+test("export: a PNG still, then Copy and Share from the done card with the keyboard", async ({ page }) => {
+  test.setTimeout(120_000);
+  await stubShare(page);
+  await openBare(page);
+  await pickFiles(page, CLIP, "ControlOrMeta+I");
+  await expect(page.locator("#tl-summary")).toContainText("1 clip", { timeout: 30_000 });
+  await tabTo(page, page.getByTestId("export-open"), 60, "Shift+Tab");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("export-dialog")).toBeVisible();
+  await tabTo(page, page.getByTestId("export-kind-image"), 4);
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("export-image")).toBeVisible({ timeout: 20_000 });
+  const types = page.getByTestId("export-image-type");
+  await tabTo(page, types.getByRole("radio", { checked: true }), 10);
+  await page.keyboard.press("ArrowRight"); // Animated -> Still frame
+  await expect(page.getByTestId("export-image-type-still")).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("export-image-format")).toHaveAttribute("data-value", "still-png");
+  await tabTo(page, page.getByTestId("export-go"), 20);
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("export-done")).toBeVisible({ timeout: 60_000 });
+  await tabTo(page, page.getByTestId("export-copy"), 10);
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("export-note")).toHaveText("Copied. Paste it into a chat or a document.");
+  expect((await copied(page))[0]).toMatchObject({ types: ["image/png"], type: "image/png" });
+  await tabTo(page, page.getByTestId("export-share"), 10, "Shift+Tab");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("export-note")).toHaveText("Shared.");
+  expect((await shared(page))[0]).toMatchObject({ type: "image/png", name: expect.stringMatching(/\.png$/) });
 });
