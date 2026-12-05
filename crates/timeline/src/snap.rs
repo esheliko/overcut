@@ -243,6 +243,7 @@ mod tests {
                         text: None,
                         effects: Vec::new(),
                         transition: None,
+                        blend: Default::default(),
                     })
                     .collect(),
             })

@@ -2,7 +2,7 @@
 //! Plain data. It is changed only by ops (ADR 0006, `app-timeline`), never directly by the UI.
 
 use crate::audio::ClipAudio;
-use crate::effects::{ClipTransition, EffectInstance};
+use crate::effects::{BlendMode, ClipTransition, EffectInstance};
 use crate::ids::{ClipId, GroupId, LinkId, MarkerId, MediaId, ProjectId, SequenceId, TrackId};
 use crate::text::TextContent;
 use crate::time::{Rational, Time};
@@ -13,7 +13,7 @@ use std::collections::HashSet;
 use std::fmt;
 
 /// Version of the document schema. Bump (and add a migration + fixture, M1-005) on any incompatible change.
-pub const SCHEMA_VERSION: u32 = 18;
+pub const SCHEMA_VERSION: u32 = 19;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Project {
@@ -334,6 +334,9 @@ pub struct Clip {
     /// How the clip comes in over the layer below it (M4 T1-01, schema 18). Absent = a cut.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transition: Option<Box<ClipTransition>>,
+    /// How the clip's picture combines with the layers below it (M4 T1-07, schema 19). Absent = normal.
+    #[serde(default, skip_serializing_if = "BlendMode::is_normal")]
+    pub blend: BlendMode,
 }
 
 /// Boxed so a `Clip` (and every `Op` carrying one) stays small: a transform is a dozen animatable numbers.
@@ -779,6 +782,7 @@ mod tests {
             text: None,
             effects: Vec::new(),
             transition: None,
+            blend: Default::default(),
         };
         let (c1, mut c2) = (clip(&mut ids, 0), clip(&mut ids, 3));
         // linked video + its own audio on the audio track

@@ -282,6 +282,7 @@ fn render_scene(
                 flip: [false; 2],
                 effects: &effects[i],
                 transition: transitions[i],
+                blend: l["blend"].as_u64().unwrap_or(0) as u32,
             }
         })
         .collect();
@@ -344,6 +345,7 @@ fn plain(
         flip,
         effects,
         transition: None,
+        blend: 0,
     };
     c.render_to_rgba8(160, 90, &[l])
 }
@@ -391,6 +393,7 @@ fn full(img: &Pic) -> Layer<'_> {
         flip: [false; 2],
         effects: &[],
         transition: None,
+        blend: 0,
     }
 }
 
@@ -511,6 +514,7 @@ fn effect_pass_cost_at_1080p() {
                 flip: [false; 2],
                 effects: fx,
                 transition: None,
+                blend: 0,
             };
             c.set_layer_rgba(0, photo.0, photo.1, &photo.2);
             c.render_to_rgba8(1920, 1080, &[l]);

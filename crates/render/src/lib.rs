@@ -120,6 +120,10 @@ pub struct Layer<'a> {
     /// A transition into this layer from the layer directly below it (the outgoing picture). Both are drawn by the transition, not on their own.
     /// Ignored on the bottom layer.
     pub transition: Option<FxUse>,
+    /// How the layer combines with what is drawn below it: a blend code (`app_model::BlendMode::code`: 0 normal, 1 multiply, 2 screen,
+    /// 3 overlay, 4 darken, 5 lighten, 6 add, 7 soft light, 8 difference; others draw as normal). Ignored on the bottom layer and on a
+    /// layer that a transition draws.
+    pub blend: u32,
 }
 
 /// Where the visible part of a layer lands: its centre and half size in output pixels (before `rotation` about the centre), from the whole
@@ -1049,6 +1053,7 @@ impl Compositor {
             flip: [false; 2],
             effects: &[],
             transition: None,
+            blend: 0,
         };
         self.prepare_slot(i, &l);
     }
@@ -1660,6 +1665,7 @@ mod tests {
             flip: [false; 2],
             effects: &[],
             transition: None,
+            blend: 0,
         };
         assert!(layer_covers_output(
             &layer([80.0, 45.0], [1.0, 1.0], 0.0, 1.0),

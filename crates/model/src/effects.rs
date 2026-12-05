@@ -88,6 +88,45 @@ impl EffectInstance {
     }
 }
 
+/// How a clip's picture combines with what is already drawn below it (M4 T1-07, schema 19). All modes work in linear light on the
+/// premultiplied result, with the standard compositing formula (W3C Compositing 1): `Normal` is plain "over".
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BlendMode {
+    #[default]
+    Normal,
+    Multiply,
+    Screen,
+    Overlay,
+    Darken,
+    Lighten,
+    /// Linear dodge: adds the colours.
+    Add,
+    SoftLight,
+    Difference,
+}
+
+impl BlendMode {
+    pub fn is_normal(&self) -> bool {
+        *self == BlendMode::Normal
+    }
+
+    /// The number the renderer's shader switches on (0 = normal). Part of the ABI: append, never reorder.
+    pub fn code(self) -> u32 {
+        match self {
+            BlendMode::Normal => 0,
+            BlendMode::Multiply => 1,
+            BlendMode::Screen => 2,
+            BlendMode::Overlay => 3,
+            BlendMode::Darken => 4,
+            BlendMode::Lighten => 5,
+            BlendMode::Add => 6,
+            BlendMode::SoftLight => 7,
+            BlendMode::Difference => 8,
+        }
+    }
+}
+
 /// A transition into a clip: it plays over the first `duration` of the clip, blending the layer directly below (the outgoing picture) into
 /// this clip's (the incoming one). `easing` shapes the 0..1 progress. A transition needs a layer below it at that time (an overlapping
 /// clip on a track under this one); without one it draws nothing.

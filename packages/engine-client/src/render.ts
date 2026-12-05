@@ -4,7 +4,7 @@
  * Layer geometry is in sequence pixels and scales to the output size; the same call serves the preview (`present`) and export (`readback`).
  */
 
-import type { Background, Fit } from "./model.generated";
+import type { Background, BlendMode, Fit } from "./model.generated";
 import type { LayerFxData, TransformValues } from "./types";
 
 /**
@@ -13,6 +13,10 @@ import type { LayerFxData, TransformValues } from "./types";
  * slot still holds them they are not sent or uploaded again. Never reuse a key for other pixels.
  */
 export type LayerSource = VideoFrame | ImageBitmap | { rgba: Uint8Array; key?: number };
+
+/** The compositor's number for a blend mode: `BlendMode::code` in `crates/model` (append, never reorder). */
+const BLEND_CODES: Record<BlendMode, number> = { normal: 0, multiply: 1, screen: 2, overlay: 3, darken: 4, lighten: 5, add: 6, soft_light: 7, difference: 8 };
+export const blendCode = (b: BlendMode | undefined): number => (b ? BLEND_CODES[b] : 0);
 
 export interface GpuLayer {
   source: LayerSource;
@@ -28,6 +32,8 @@ export interface GpuLayer {
   /** Transform rotation, radians clockwise. */
   angle: number;
   opacity: number;
+  /** How the layer combines with those below it (T1-07). Default normal. */
+  blend?: BlendMode;
   /** Crop of the upright picture: fractions removed from the left, top, right, bottom (on screen, after `flip`). Default none. `center`/`scale`/`angle` describe the whole uncropped picture. */
   crop?: [number, number, number, number];
   /** Mirror horizontally / vertically about the picture's centre. Default none. */
@@ -130,7 +136,7 @@ export function backgroundModeCode(background: Background | undefined, layers: r
 /** Wraps the generated class: packs layer parameters into one reused array and keeps the readback buffer. Pure glue, unit tested with a fake. */
 export function wrapRenderer(raw: RawGpuRenderer, canvas: { width: number; height: number }): GpuRenderer {
   const info = JSON.parse(raw.info()) as RendererInfo;
-  const params = new Float64Array(13);
+  const params = new Float64Array(14);
   /** Effect values, reused for every effect (the renderer reads the first `n`); 64 covers the largest manifest (16 colour parameters). */
   const values = new Float64Array(64);
   const fill = (v: readonly number[] | undefined): number => {
@@ -158,6 +164,7 @@ export function wrapRenderer(raw: RawGpuRenderer, canvas: { width: number; heigh
       params[10] = crop ? crop[3] : 0;
       params[11] = l.flip?.[0] ? 1 : 0;
       params[12] = l.flip?.[1] ? 1 : 0;
+      params[13] = blendCode(l.blend);
       if ("rgba" in l.source) {
         const key = l.source.key ?? 0;
         if (!(key > 0 && raw.add_resident(l.width, l.height, params, key))) raw.add_rgba(l.source.rgba, l.width, l.height, params, key);
@@ -265,7 +272,7 @@ export function placeLayer(
  * upright size when `pic` itself is a smaller stand-in (a thumbnail). Without `canvas` the layer keeps the placement the engine gave.
  */
 export function layerOf(
-  l: { transform: { center: [number, number]; scale: [number, number]; rotation: number }; props?: TransformValues; opacity: number; backdrop?: boolean; fx?: LayerFxData },
+  l: { transform: { center: [number, number]; scale: [number, number]; rotation: number }; props?: TransformValues; opacity: number; blend?: BlendMode; backdrop?: boolean; fx?: LayerFxData },
   pic: { source: LayerSource; width: number; height: number; rotation?: number; display?: { width: number; height: number } },
   canvas?: { width: number; height: number },
 ): GpuLayer {
@@ -278,12 +285,14 @@ export function layerOf(
     // `scale` multiplies the pixel size of the pixels we hand over, so a smaller stand-in grows to the real display size.
     const scale: [number, number] = [(p.scale[0] * display.width) / upright.width, (p.scale[1] * display.height) / upright.height];
     const out: GpuLayer = { source: pic.source, width: pic.width, height: pic.height, rotation, center: p.center, scale, angle: p.angle, opacity: l.opacity, crop: p.crop, flip: p.flip };
+    if (l.blend && l.blend !== "normal") out.blend = l.blend;
     if (l.backdrop) out.backdrop = true;
     return withFx(out, l.fx);
   }
   const k = canvas ? containScale(pic, canvas) : 1;
   const scale: [number, number] = k === 1 ? l.transform.scale : [l.transform.scale[0] * k, l.transform.scale[1] * k];
   const out: GpuLayer = { source: pic.source, width: pic.width, height: pic.height, rotation, center: l.transform.center, scale, angle: l.transform.rotation, opacity: l.opacity };
+  if (l.blend && l.blend !== "normal") out.blend = l.blend;
   if (l.backdrop) out.backdrop = true;
   return withFx(out, l.fx);
 }

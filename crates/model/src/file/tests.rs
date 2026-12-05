@@ -663,3 +663,28 @@ fn a_v17_file_opens_without_effects_and_the_v18_one_keeps_them() {
     let back = ProjectFile::read(&new.write().unwrap()).unwrap();
     assert_eq!(back.project(), new.project());
 }
+
+#[test]
+fn a_v18_file_opens_with_normal_blend_and_the_v19_one_keeps_its_mode() {
+    let old = ProjectFile::read(&container(&fixture(18), &[])).unwrap();
+    assert_eq!(old.found_version(), 18);
+    assert!(old.migrated());
+    assert!(old.project().sequences[0]
+        .tracks
+        .iter()
+        .all(|t| t.clips.iter().all(|c| c.blend.is_normal())));
+    assert!(!open_json(&old.write().unwrap())
+        .unwrap()
+        .contains("\"blend\""));
+    let new = ProjectFile::read(&container(&fixture(19), &[])).unwrap();
+    assert!(!new.migrated());
+    let multiplied = new.project().sequences[0]
+        .tracks
+        .iter()
+        .flat_map(|t| &t.clips)
+        .filter(|c| c.blend == crate::BlendMode::Multiply)
+        .count();
+    assert_eq!(multiplied, 1);
+    let back = ProjectFile::read(&new.write().unwrap()).unwrap();
+    assert_eq!(back.project(), new.project());
+}

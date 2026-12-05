@@ -968,6 +968,13 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
                 transition: old,
             }]))
         }
+        Op::SetClipBlend { clip, blend } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            let t = track_mut(p, loc.seq, loc.track);
+            let old = std::mem::replace(&mut t.clips[loc.clip].blend, blend);
+            Ok(Inverse(vec![Op::SetClipBlend { clip, blend: old }]))
+        }
         Op::SetClipText { clip, text } => {
             let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
             unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
@@ -1157,6 +1164,7 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
                     })
                     .collect(),
                 transition: None,
+                blend: c.blend,
             };
             let undo = restore_geometry(c);
             let old_audio = c.audio;

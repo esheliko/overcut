@@ -6,8 +6,8 @@
 //! selection from a source time is the decoder's (`Time::frame_index(media_fps)` = floor).
 
 use app_model::{
-    Background, BackgroundMode, ClipId, Fit, ImageFit, MediaId, Rational, Sequence, Time, TrackId,
-    TrackKind, TransformValues, TICKS_PER_SECOND,
+    Background, BackgroundMode, BlendMode, ClipId, Fit, ImageFit, MediaId, Rational, Sequence,
+    Time, TrackId, TrackKind, TransformValues, TICKS_PER_SECOND,
 };
 use serde::Serialize;
 
@@ -33,6 +33,9 @@ pub struct VideoLayer {
     pub props: TransformValues,
     /// 0..=1 (the clip's opacity at this frame).
     pub opacity: f32,
+    /// How the layer combines with the ones below it (M4 T1-07). Not written when normal.
+    #[serde(skip_serializing_if = "BlendMode::is_normal")]
+    pub blend: BlendMode,
     /// The clip plays backwards / holds one picture (T2-04): a hint for the decode scheduler (read backwards in chunks, hold one frame).
     /// `source_time` is already the right picture. Not written when false.
     #[serde(skip_serializing_if = "is_false")]
@@ -350,6 +353,7 @@ fn push_clip_layer(
         transform,
         props,
         opacity: props.opacity,
+        blend: c.blend,
         reverse: c.reverse,
         freeze: c.is_freeze(),
         backdrop: false,
@@ -409,6 +413,7 @@ pub fn evaluate_into(seq: &Sequence, t: Time, audio_samples: u32, out: &mut Fram
             transform,
             props,
             opacity: 1.0,
+            blend: BlendMode::Normal,
             reverse: false,
             freeze: false,
             backdrop: true,
@@ -622,6 +627,7 @@ mod tests {
             text: None,
             effects: Vec::new(),
             transition: None,
+            blend: Default::default(),
         }
     }
 

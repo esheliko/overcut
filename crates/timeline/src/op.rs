@@ -2,9 +2,10 @@
 //! id they create (the host supplies fresh ids), so applying the same op list to the same project is deterministic.
 
 use app_model::{
-    Background, Clip, ClipAudio, ClipId, ClipTransform, ClipTransition, Easing, EffectId,
-    EffectInstance, GroupId, Keyframe, LinkId, Marker, MarkerId, MarkerKind, MediaId, MediaRef,
-    Rational, Resolution, SequenceId, TextContent, Time, TimeRange, Track, TrackId, TransformProp,
+    Background, BlendMode, Clip, ClipAudio, ClipId, ClipTransform, ClipTransition, Easing,
+    EffectId, EffectInstance, GroupId, Keyframe, LinkId, Marker, MarkerId, MarkerKind, MediaId,
+    MediaRef, Rational, Resolution, SequenceId, TextContent, Time, TimeRange, Track, TrackId,
+    TransformProp,
 };
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -154,6 +155,8 @@ pub enum Op {
         clip: ClipId,
         transition: Option<Box<ClipTransition>>,
     },
+    /// Set how a clip's picture combines with the layers below it (M4 T1-07). Inverse: the old mode.
+    SetClipBlend { clip: ClipId, blend: BlendMode },
     /// Remove the clip.
     Delete { clip: ClipId },
     /// Set a clip's geometry exactly. Used by inverses (restore what a trim or split changed); also a valid edit.

@@ -33,9 +33,15 @@ export interface Background {
 /** How the empty part of the canvas is filled. */
 export type BackgroundMode = "black" | "colour" | "blur" | "image";
 
+/** How a clip's picture combines with what is already drawn below it (M4 T1-07, schema 19). All modes work in linear light on the
+premultiplied result, with the standard compositing formula (W3C Compositing 1): `Normal` is plain "over". */
+export type BlendMode = "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "soft_light" | "difference" | "add";
+
 export interface Clip {
   /** Volume and fades (round 16, schema 6). The plain clip is the default and is not written. */
   audio?: ClipAudio;
+  /** How the clip's picture combines with the layers below it (M4 T1-07, schema 19). Absent = normal. */
+  blend?: BlendMode;
   /** Length on the timeline (source length is `duration * speed`). */
   duration: Time;
   /** Effects on the clip's picture, in drawing order (M4 T1-01, schema 18, `docs/features/effects.md`). Not written while empty. */
