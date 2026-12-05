@@ -29,7 +29,12 @@ export interface TextRaster {
   width: number;
   height: number;
   scale: number;
+  /** Unique per drawn bitmap (M3 W1-05): the compositor keeps it in its GPU slot and uploads it again only when the key changes. */
+  key?: number;
 }
+
+/** Keys of drawn bitmaps: unique in this realm, so one renderer never mistakes one bitmap for another. */
+let nextKey = 1;
 
 /** Fetches one bundled font file by name (`Inter-Bold.ttf`, ...). */
 export type FontLoader = (file: string) => Promise<Uint8Array>;
@@ -117,7 +122,7 @@ export class TextPainter {
       const rgba = this.engine.render(JSON.stringify(content), seq.width, seq.height, scale);
       const width = this.engine.last_width();
       const height = this.engine.last_height();
-      out = width > 0 && height > 0 ? { rgba, width, height, scale } : null;
+      out = width > 0 && height > 0 ? { rgba, width, height, scale, key: nextKey++ } : null;
     } catch {
       out = null; // content the engine refuses draws nothing; the file is still valid
     }
@@ -143,7 +148,7 @@ export function textLayerOf(l: { props: TransformValues; opacity: number }, rast
   const display = { width: raster.width / raster.scale, height: raster.height / raster.scale };
   const p = placeLayer(l.props, display, canvas, true);
   return {
-    source: { rgba: raster.rgba },
+    source: raster.key ? { rgba: raster.rgba, key: raster.key } : { rgba: raster.rgba },
     width: raster.width,
     height: raster.height,
     rotation: 0,

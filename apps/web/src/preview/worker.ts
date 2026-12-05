@@ -545,21 +545,30 @@ async function textBench(desc: FrameDescription, size: { width: number; height: 
   const rasterMs = performance.now() - t;
   const c = new OffscreenCanvas(size.width, size.height);
   const r = await openRenderer(c, gpu!.info.backend);
-  const N = 20;
+  const N = 60;
+  let uploads = 0;
   const run = async (ls: GpuLayer[]): Promise<number> => {
-    await r.readback(ls, size, size); // warm: textures and targets exist before timing
+    await r.readback(ls, size, size); // warm: textures and targets exist (and the titles are uploaded) before timing
+    const u0 = r.uploads();
     const t0 = performance.now();
     for (let i = 0; i < N; i++) await r.readback(ls, size, size);
-    return (performance.now() - t0) / N;
+    const ms = (performance.now() - t0) / N;
+    uploads = r.uploads() - u0;
+    return ms;
   };
   try {
     r.resize(size.width, size.height);
     const none = await run([]);
     const withText = await run(layers);
+    const titleUploads = uploads;
+    // The same with a full-frame picture under the titles (the usual case: a 1080p frame resident in its slot, like an imported video frame).
+    const pic: GpuLayer = { source: { rgba: new Uint8Array(size.width * size.height * 4).fill(128), key: 2 ** 52 }, width: size.width, height: size.height, rotation: 0, center: [size.width / 2, size.height / 2], scale: [1, 1], angle: 0, opacity: 1 };
+    const picture = await run([pic]);
+    const pictureWithText = await run([pic, ...layers]);
     t = performance.now();
     for (let i = 0; i < N; i++) for (const l of list) { const c2 = texts.get(l.clip); if (c2) fresh.draw(c2, size, 1); }
     const cachedMs = (performance.now() - t) / N;
-    return { size: `${size.width}x${size.height}`, titles: layers.length, bitmaps: layers.map((l) => `${l.width}x${l.height}`), rasterMs, cachedLookupMs: cachedMs, frameMsNoText: none, frameMsWithText: withText };
+    return { size: `${size.width}x${size.height}`, titles: layers.length, bitmaps: layers.map((l) => `${l.width}x${l.height}`), rasterMs, cachedLookupMs: cachedMs, frameMsNoText: none, frameMsWithText: withText, frameMsPicture: picture, frameMsPictureWithText: pictureWithText, uploadsWhileTimed: titleUploads + uploads, frames: N };
   } finally {
     r.dispose();
     fresh.dispose();

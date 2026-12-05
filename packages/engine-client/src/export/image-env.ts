@@ -2,6 +2,7 @@ import type { StreamTargetChunk } from "mediabunny";
 import type { Project } from "../model.generated";
 import type { FrameDescription, MediaApi } from "../types";
 import { layerOf, type GpuLayer, type GpuRenderer } from "../render";
+import { createTextLayers } from "../text";
 import type { DrawableFrame } from "./media";
 import type { ExportEnv } from "./pipeline";
 import { planExport, type ExportPlan } from "./plan";
@@ -161,11 +162,14 @@ export async function createImageEnv(input: ImageEnvInput): Promise<ImageEnv> {
     if (out.frameType === "png") return codec.encodePng(rgba, plan.width, plan.height);
     return codec.encodeStill(rgba, plan.width, plan.height, MIME[out.frameType] as "image/jpeg" | "image/webp", quality);
   };
+  // Titles (M3 W1-03): the same rasters and placement as the video exporters and the preview, every font loaded before the first frame.
+  const texts = createTextLayers(project);
   let closed = false;
   const closeAll = (): void => {
     if (closed) return;
     closed = true;
     enc?.free();
+    texts.dispose();
     renderer.dispose();
     dispose();
   };
@@ -178,6 +182,13 @@ export async function createImageEnv(input: ImageEnvInput): Promise<ImageEnv> {
       try {
         const layers: GpuLayer[] = [];
         for (const layer of desc.layers) {
+          if (layer.text) {
+            const t = performance.now();
+            const g = await texts.layer(layer, seq, plan);
+            spent.composite += performance.now() - t;
+            if (g) layers.push(g);
+            continue;
+          }
           const v = videoOf(layer.media);
           if (!v) continue;
           const t = performance.now();

@@ -148,6 +148,79 @@ test.describe("image formats, engine level", () => {
   });
 });
 
+/**
+ * M3 W1-03: every picture format draws titles like the video exporters do. A title on a solid magenta box (a colour the test pattern never has)
+ * over the pattern, a 2 s range exported as each format; one decoded frame of each (the ZIP's first picture for a sequence) must show the box.
+ * Desktop: a 16:9 sequence; phone: a 9:16 one (the title wraps and sits on a portrait canvas).
+ */
+test.describe("image formats draw titles", () => {
+  const TITLE = { text: "OverCut שלום", size: 0.1, colour: [255, 255, 255], align: "center", wrap: 0.9, background: { colour: [255, 0, 255], opacity: 1, padding: 0.4 } };
+  type Run = { ok: boolean; message?: string; mime?: string; slices?: string[] };
+  const exportWith = (page: Page, portrait: boolean, image: Record<string, unknown>, title: boolean) =>
+    page.evaluate(([portrait, image, title, TITLE]) => {
+      const [w, h] = portrait ? [720, 1280] : [1280, 720];
+      const out = portrait ? { width: 270, height: 480 } : { width: 480, height: 270 };
+      const settings = { frameRate: { num: 15, den: 1 }, range: { startFrame: 15, endFrame: 45 }, ...out, image };
+      return (window as unknown as { __exportHarness: { run(r: unknown, keep: boolean): Promise<Run> } }).__exportHarness.run({ seconds: 4, width: w, height: h, settings, ...(title ? { title: TITLE } : {}) }, true);
+    }, [portrait, image, title, TITLE] as const);
+  /** Share of the frame's pixels that are the title box's magenta (lossy formats and GIF's palette leave it close, not exact). */
+  const magenta = (page: Page, slices: string[], type: string, frameIndex: number) =>
+    page.evaluate(async ([slices, type, frameIndex]) => {
+      const bytes = new Blob(slices.map((s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))));
+      const d = new (window as unknown as { ImageDecoder: new (o: { data: ReadableStream; type: string }) => { tracks: { ready: Promise<void> }; decode(o: { frameIndex: number }): Promise<{ image: VideoFrame }>; close(): void } }).ImageDecoder({ data: bytes.stream(), type });
+      await d.tracks.ready;
+      const { image } = await d.decode({ frameIndex });
+      const c = new OffscreenCanvas(image.displayWidth, image.displayHeight);
+      const g = c.getContext("2d")!;
+      g.drawImage(image, 0, 0);
+      image.close();
+      d.close();
+      const px = g.getImageData(0, 0, c.width, c.height).data;
+      let n = 0;
+      for (let i = 0; i < px.length; i += 4) if (px[i]! > 180 && px[i + 1]! < 80 && px[i + 2]! > 180) n++;
+      return n / (c.width * c.height);
+    }, [slices, type, frameIndex] as const);
+  /** The first file of a stored (uncompressed) ZIP, as one base64 slice. */
+  const firstInZip = (slices: string[]): string => {
+    const zip = Buffer.concat(slices.map((s) => Buffer.from(s, "base64")));
+    expect(zip.readUInt32LE(0)).toBe(0x04034b50);
+    const size = zip.readUInt32LE(18);
+    const n = zip.readUInt16LE(26);
+    return zip.subarray(30 + n, 30 + n + size).toString("base64");
+  };
+
+  test("GIF, WebP, APNG, stills and image sequences show the title", async ({ page }, info) => {
+    test.setTimeout(240_000);
+    const portrait = info.project.name === "phone";
+    await harness(page);
+    // Control: without the title no pixel is the box's magenta, so the check below sees the title and nothing else.
+    const plain = await exportWith(page, portrait, { kind: "gif" }, false);
+    expect(plain.ok, plain.message).toBe(true);
+    expect(await magenta(page, plain.slices!, "image/gif", 3)).toBe(0);
+    const formats: [Record<string, unknown>, string][] = [
+      [{ kind: "gif" }, "image/gif"],
+      [{ kind: "webp" }, "image/webp"],
+      [{ kind: "apng" }, "image/png"],
+      [{ kind: "still", format: "png" }, "image/png"],
+      [{ kind: "still", format: "jpeg" }, "image/jpeg"],
+      [{ kind: "still", format: "webp" }, "image/webp"],
+      [{ kind: "sequence", format: "png" }, "image/png"],
+      [{ kind: "sequence", format: "jpeg" }, "image/jpeg"],
+    ];
+    const seen: Record<string, number> = {};
+    for (const [image, type] of formats) {
+      const r = await exportWith(page, portrait, image, true);
+      const name = `${image.kind}${image.format ? `-${image.format}` : ""}`;
+      expect(r.ok, `${name}: ${r.message}`).toBe(true);
+      const animated = image.kind === "gif" || image.kind === "webp" || image.kind === "apng";
+      const share = image.kind === "sequence" ? await magenta(page, [firstInZip(r.slices!)], type, 0) : await magenta(page, r.slices!, type, animated ? 3 : 0);
+      seen[name] = Math.round(share * 1000) / 1000;
+      expect(share, `${name}: the title's box is in the picture`).toBeGreaterThan(0.02);
+    }
+    console.log(`[formats] title share of the frame (${info.project.name}):`, JSON.stringify(seen));
+  });
+});
+
 const TICKS = 705_600_000;
 const SHOTS = process.env.FORMAT_SHOTS; // a folder: screenshots of the format picker and the size warning (1440x900 and 390x844)
 type Hooks = { __overcut: { engine: { editing: { project(): Promise<unknown> } } }; __overcutStore: { apply(o: unknown[]): Promise<unknown> } };

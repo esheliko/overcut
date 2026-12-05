@@ -148,7 +148,7 @@ test("text tool: add a title, type Hebrew, recolour and resize it; preview and e
   void TICKS;
 });
 
-/** `TEXT_BENCH=1`: the measured cost of titles in the render path (3 titles on a 1920 x 1080 sequence; logged for the PR, not asserted). */
+/** `TEXT_BENCH=1`: the measured cost of titles in the render path (3 titles on a 1920 x 1080 sequence; frame times logged for the PR, not asserted; no per-frame upload, asserted). */
 test("text cost: three titles at 1080p (measurement)", async ({ page }, info) => {
   test.skip(!process.env.TEXT_BENCH || info.project.name !== "desktop", "a measurement, run on demand");
   test.setTimeout(180_000);
@@ -177,6 +177,8 @@ test("text cost: three titles at 1080p (measurement)", async ({ page }, info) =>
     return h.parity(5);
   });
   console.log("text cost (1080p, 3 titles):", JSON.stringify(r));
+  // W1-05: the cached bitmaps stay in their compositor slots; the timed frames upload nothing.
+  expect((r as { bench: { uploadsWhileTimed: number } }).bench.uploadsWhileTimed, "title bitmaps are not uploaded per frame").toBe(0);
 });
 
 /** The first title's colour in the saved project. */

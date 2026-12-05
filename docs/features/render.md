@@ -19,6 +19,8 @@ Crate `app-render`. ADR 0003. Milestone M1 (M1-020/021; export path M1-022; the 
 
 ## Rules
 - Steady state allocates no GPU objects (`alloc_stats()` unchanged). New per-frame resources need the same proof.
+- **Resident keyed pictures (M3 W1-05).** A slot remembers the tag of the RGBA picture written with `set_layer_rgba_tagged`; `layer_holds(i, w, h, tag)` says it is still there, so the caller draws it `Resident` without sending or uploading the bytes. Any other write to the slot (untagged RGBA, YUV, an external copy via `layer_texture`, a new size) forgets the tag. `upload_count()` counts CPU uploads (one per RGBA/YUV layer written). On the web `add_rgba(..., key)` / `add_resident(w, h, params, key)` / `uploads()`; in TS a `{ rgba, key }` layer source (cached title bitmaps carry a key) and `GpuRenderer.uploads()`.
+- **RGBA layers take a one-sample pipeline** (`fs_layer_rgba`: the RGBA arm of `shade`, without the two chroma samples); YUV layers keep `fs_layer`. Same output (goldens unchanged); a software rasterizer pays per sample. The pipeline switches only when the layer kind changes.
 - Accumulation format is chosen from adapter capabilities (`AccumFormat::for_adapter`): `Float16`, else `Srgb8` (documented quality loss in ADR 0003). Same shader for both.
 - WGSL only; no storage buffers/compute in the base path (WebGL2).
 
