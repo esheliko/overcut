@@ -237,6 +237,113 @@ fn three_layers_match_golden_on_every_available_backend() {
     check_golden("three_layers", 256, 144, &scene);
 }
 
+/// T1-07: a hard-edged opaque rectangle turned by 0.6 rad and placed between pixels. Its edge pixels are covered by the shader's own
+/// geometry, so every rasterizer (Vulkan, GL, WebGL2, WebGPU) draws the same soft edge instead of its own stair-step.
+#[test]
+fn rotated_hard_edge_matches_golden_on_every_available_backend() {
+    let _gpu = gpu();
+    let (bg, white) = (
+        Img::from_fn(8, 8, |x, y| [30 + x as u8 * 8, 40 + y as u8 * 8, 70, 255]),
+        Img::from_fn(8, 8, |_, _| [255, 255, 255, 255]),
+    );
+    let scene = [
+        bg.layer([48.0, 32.0], [8.0, 8.0], 0.0, 1.0),
+        white.layer([47.3, 31.6], [5.2, 3.1], 0.6, 1.0),
+    ];
+    check_golden("rotated_hard_edge", 96, 64, &scene);
+}
+
+fn lin(c: u8) -> f64 {
+    let c = f64::from(c) / 255.0;
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn enc(l: f64) -> f64 {
+    let l = l.clamp(0.0, 1.0);
+    255.0
+        * if l <= 0.0031308 {
+            l * 12.92
+        } else {
+            1.055 * l.powf(1.0 / 2.4) - 0.055
+        }
+}
+
+/// T1-07: every blend mode against its W3C formula (linear light, opaque layers) at the centre of two full-canvas solid layers.
+#[test]
+fn blend_modes_match_their_formulas() {
+    let _gpu = gpu();
+    let Some((mut c, _)) = headless_compositor_with(wgpu::Backends::all(), None) else {
+        eprintln!("SKIPPED: no wgpu adapter");
+        return;
+    };
+    let (bc, sc) = ([200u8, 100, 50], [80u8, 160, 240]);
+    let base = Img::from_fn(8, 8, |_, _| [bc[0], bc[1], bc[2], 255]);
+    let top = Img::from_fn(8, 8, |_, _| [sc[0], sc[1], sc[2], 255]);
+    let f = |mode: u32, cb: f64, cs: f64| -> f64 {
+        match mode {
+            1 => cb * cs,
+            2 => cb + cs - cb * cs,
+            3 => {
+                // hard light with the layers swapped
+                if cb <= 0.5 {
+                    2.0 * cb * cs
+                } else {
+                    cs + (2.0 * cb - 1.0) - cs * (2.0 * cb - 1.0)
+                }
+            }
+            4 => cb.min(cs),
+            5 => cb.max(cs),
+            6 => (cb + cs).min(1.0),
+            7 => {
+                if cs <= 0.5 {
+                    cb - (1.0 - 2.0 * cs) * cb * (1.0 - cb)
+                } else {
+                    let d = if cb <= 0.25 {
+                        ((16.0 * cb - 12.0) * cb + 4.0) * cb
+                    } else {
+                        cb.sqrt()
+                    };
+                    cb + (2.0 * cs - 1.0) * (d - cb)
+                }
+            }
+            8 => (cb - cs).abs(),
+            _ => cs,
+        }
+    };
+    for mode in 1..=8u32 {
+        let mut t = top.layer([4.0, 4.0], [1.0, 1.0], 0.0, 1.0);
+        t.blend = mode;
+        let out = c.render_to_rgba8(8, 8, &[base.layer([4.0, 4.0], [1.0, 1.0], 0.0, 1.0), t]);
+        let got = px(&out, 8, 4, 4);
+        for ch in 0..3 {
+            let want = enc(f(mode, lin(bc[ch]), lin(sc[ch])));
+            assert!(
+                (f64::from(got[ch]) - want).abs() <= 2.0,
+                "mode {mode} channel {ch}: got {}, want {want:.1}",
+                got[ch]
+            );
+        }
+    }
+    // half-opaque multiply over an opaque backdrop sits halfway (linear) between the backdrop and the product
+    let mut t = top.layer([4.0, 4.0], [1.0, 1.0], 0.0, 0.5);
+    t.blend = 1;
+    let out = c.render_to_rgba8(8, 8, &[base.layer([4.0, 4.0], [1.0, 1.0], 0.0, 1.0), t]);
+    let got = px(&out, 8, 4, 4);
+    for ch in 0..3 {
+        let (b, s) = (lin(bc[ch]), lin(sc[ch]));
+        let want = enc(0.5 * b + 0.5 * b * s);
+        assert!(
+            (f64::from(got[ch]) - want).abs() <= 2.0,
+            "half multiply channel {ch}: {}, want {want:.1}",
+            got[ch]
+        );
+    }
+}
+
 #[test]
 fn colour_chart_matches_golden() {
     let _gpu = gpu();

@@ -1,6 +1,219 @@
 {
-  "scenes": [
-    {"name": "fx_lut_warm_film", "layers": [{"input": "photo", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1, "effects": [{"id": "overcut.lut", "params": [1], "lut": "warm-film-17.cube"}]}]},
-    {"name": "fx_lut_half_pip", "layers": [{"input": "photo", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1}, {"input": "badge", "center": [98, 42], "scale": [0.9, 0.9], "rotation": 0, "opacity": 0.9, "effects": [{"id": "overcut.lut", "params": [0.6], "lut": "warm-film-17.cube"}]}]}
-  ]
+ "scenes": [
+  {
+   "name": "fx_lut_warm_film",
+   "layers": [
+    {
+     "input": "photo",
+     "center": [
+      80,
+      45
+     ],
+     "scale": [
+      1.25,
+      1.25
+     ],
+     "rotation": 0,
+     "opacity": 1,
+     "effects": [
+      {
+       "id": "overcut.lut",
+       "params": [
+        1
+       ],
+       "lut": "warm-film-17.cube"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fx_lut_half_pip",
+   "layers": [
+    {
+     "input": "photo",
+     "center": [
+      80,
+      45
+     ],
+     "scale": [
+      1.25,
+      1.25
+     ],
+     "rotation": 0,
+     "opacity": 1
+    },
+    {
+     "input": "badge",
+     "center": [
+      98,
+      42
+     ],
+     "scale": [
+      0.9,
+      0.9
+     ],
+     "rotation": 0,
+     "opacity": 0.9,
+     "effects": [
+      {
+       "id": "overcut.lut",
+       "params": [
+        0.6
+       ],
+       "lut": "warm-film-17.cube"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fx_blend_modes_a",
+   "layers": [
+    {
+     "input": "photo",
+     "center": [
+      80,
+      45
+     ],
+     "scale": [
+      1.25,
+      1.25
+     ],
+     "rotation": 0,
+     "opacity": 1
+    },
+    {
+     "input": "badge",
+     "center": [
+      48,
+      28
+     ],
+     "scale": [
+      0.9,
+      0.9
+     ],
+     "rotation": 0,
+     "opacity": 0.95,
+     "blend": "multiply"
+    },
+    {
+     "input": "badge",
+     "center": [
+      112,
+      28
+     ],
+     "scale": [
+      0.9,
+      0.9
+     ],
+     "rotation": 0,
+     "opacity": 0.95,
+     "blend": "screen"
+    },
+    {
+     "input": "badge",
+     "center": [
+      48,
+      64
+     ],
+     "scale": [
+      0.9,
+      0.9
+     ],
+     "rotation": 0,
+     "opacity": 0.95,
+     "blend": "overlay"
+    },
+    {
+     "input": "badge",
+     "center": [
+      112,
+      64
+     ],
+     "scale": [
+      0.9,
+      0.9
+     ],
+     "rotation": 0,
+     "opacity": 0.95,
+     "blend": "darken"
+    }
+   ]
+  },
+  {
+   "name": "fx_blend_modes_b",
+   "layers": [
+    {
+     "input": "photo",
+     "center": [
+      80,
+      45
+     ],
+     "scale": [
+      1.25,
+      1.25
+     ],
+     "rotation": 0,
+     "opacity": 1
+    },
+    {
+     "input": "badge",
+     "center": [
+      48,
+      28
+     ],
+     "scale": [
+      0.9,
+      0.9
+     ],
+     "rotation": 0,
+     "opacity": 0.95,
+     "blend": "lighten"
+    },
+    {
+     "input": "badge",
+     "center": [
+      112,
+      28
+     ],
+     "scale": [
+      0.9,
+      0.9
+     ],
+     "rotation": 0,
+     "opacity": 0.95,
+     "blend": "add"
+    },
+    {
+     "input": "badge",
+     "center": [
+      48,
+      64
+     ],
+     "scale": [
+      0.9,
+      0.9
+     ],
+     "rotation": 0,
+     "opacity": 0.95,
+     "blend": "soft_light"
+    },
+    {
+     "input": "badge",
+     "center": [
+      112,
+      64
+     ],
+     "scale": [
+      0.9,
+      0.9
+     ],
+     "rotation": 0,
+     "opacity": 0.95,
+     "blend": "difference"
+    }
+   ]
+  }
+ ]
 }

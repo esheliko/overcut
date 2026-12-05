@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { LayerFxData, TransformValues } from "../../packages/engine-client/src/types";
-import { attachFx, layerOf, placeLayer, wrapRenderer, type GpuLayer, type RawGpuRenderer } from "../../packages/engine-client/src/render";
+import { attachFx, layerOf, placeLayer, setLutLoader, wrapRenderer, type GpuLayer, type RawGpuRenderer } from "../../packages/engine-client/src/render";
 
 /** Records what the wrapper sends to the generated class. */
 function fakeRaw() {
@@ -86,6 +86,38 @@ test("LUTs (format 2): uploaded once by key, named by the effect that reads them
     ["effect", "overcut.vignette", [], 0],
     ["lut-remove", "warm"],
   ]);
+});
+
+test("a LUT the compositor lacks is fetched from the library: drawn without it at first, with it after, and awaited by an export frame (T1-08)", async () => {
+  const { raw, calls } = fakeRaw();
+  const r = wrapRenderer(raw, { width: 8, height: 8 });
+  let ready = 0;
+  const asked: string[] = [];
+  setLutLoader((key) => { asked.push(key); return key === "have" ? "LUT_3D_SIZE 2\n" : null; }, () => { ready++; });
+  try {
+    const fx = (lut: string) => [layer({ effects: [{ id: "overcut.lut", params: [1], lut }] })];
+    r.present(fx("have"), { width: 8, height: 8 });
+    assert.equal(calls.some((c) => c[0] === "effect-lut"), false, "not there yet: no LUT on the first frame");
+    await new Promise((res) => setTimeout(res, 5));
+    assert.equal(ready, 1);
+    r.present(fx("have"), { width: 8, height: 8 });
+    assert.equal(calls.filter((c) => c[0] === "effect-lut").length, 1, "the next frame reads it");
+    assert.deepEqual(asked, ["have"]);
+    // an unknown key is asked once per 2 s, and never makes a frame fail
+    r.present(fx("gone"), { width: 8, height: 8 });
+    r.present(fx("gone"), { width: 8, height: 8 });
+    await r.readback(fx("gone"), { width: 8, height: 8 }, { width: 2, height: 2 });
+    assert.deepEqual(asked, ["have", "gone"]);
+    // a readback waits for a slow library
+    let release = (): void => undefined;
+    setLutLoader(() => new Promise((res) => { release = () => res("LUT_3D_SIZE 2\n"); }));
+    const done = r.readback(fx("slow"), { width: 8, height: 8 }, { width: 2, height: 2 });
+    release();
+    await done;
+    assert.equal(calls.filter((c) => c[0] === "effect-lut").some((c) => c[1] === "slow"), true);
+  } finally {
+    setLutLoader(undefined);
+  }
 });
 
 test("a keyed layer (a cached title bitmap) is uploaded once over 60 frames, and again when it changes or moves to another slot (W1-05)", async () => {

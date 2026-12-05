@@ -16,6 +16,7 @@ import { CURVES_EFFECT } from "./curvesModel";
 import { TransitionPicker } from "../transitions/TransitionPicker";
 import type { TransitionChoice } from "../transitions/model";
 import { EffectPicker } from "./EffectPicker";
+import { LutPicker } from "../luts/LutPicker";
 import { loadPresets, savePresets, withPreset, withoutPreset } from "./presets";
 import "./effects.css";
 
@@ -306,6 +307,9 @@ export function Controls({ clipId, effect, manifest, rel, tol, onClip, readOnly,
                 {number(slot + 1, `${p.name} ${t("effects.y")}`, 0, 1, 0.01, 100, "%")}
               </div>
             );
+          case "lut":
+            // a .cube colour cube (dims 3) is imported from a file; curves (dims 1) belong to their own effect's editor
+            return p.dims === 3 ? <LutPicker key={`lut-${slot}-${i}`} clipId={clipId} effect={effect} manifest={manifest} readOnly={readOnly} send={send} label={t("effects.lut.undo")} /> : null;
           default:
             return null;
         }

@@ -252,6 +252,84 @@ pub fn parse_cube(text: &str) -> Result<Lut, FxError> {
     Ok(lut)
 }
 
+/// Parses a Lustre / Flame `.3dl` file: an optional first line of the input mesh (`size` whole numbers rising to the input maximum, e.g.
+/// `0 64 128 ... 1023`), then `size`^3 lines of three whole numbers, blue changing fastest (then green, red slowest). The output depth (10, 12
+/// or 16 bit) is read from the largest value: up to 1023, 4095 or 65535. Without the mesh line the size is the cube root of the line count.
+pub fn parse_3dl(text: &str) -> Result<Lut, FxError> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut mesh: Option<usize> = None;
+    let mut rows: Vec<[f32; 3]> = Vec::new();
+    for (n, raw) in text.lines().enumerate() {
+        let at = || format!("line {}", n + 1);
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let v: Vec<f32> = line
+            .split_whitespace()
+            .map(|t| t.parse::<f32>().ok().filter(|x| x.is_finite() && *x >= 0.0))
+            .collect::<Option<_>>()
+            .ok_or_else(|| bad(at(), "not a list of whole numbers"))?;
+        if rows.is_empty() && mesh.is_none() && v.len() != 3 {
+            if v.len() < 2 {
+                return Err(bad(at(), "the mesh line needs at least 2 numbers"));
+            }
+            mesh = Some(v.len());
+            continue;
+        }
+        let row = <[f32; 3]>::try_from(v)
+            .map_err(|v| bad(at(), format!("{} numbers, expected 3", v.len())))?;
+        rows.push(row);
+    }
+    let size = match mesh {
+        Some(m) => m,
+        None => (1..=MAX_LUT_3D as usize)
+            .find(|s| s.pow(3) >= rows.len())
+            .unwrap_or(0),
+    };
+    if !(2..=MAX_LUT_3D as usize).contains(&size) || rows.len() != size.pow(3) {
+        return Err(bad(
+            "",
+            format!(
+                "{} entries, not a cube of 2..={MAX_LUT_3D} per side{}",
+                rows.len(),
+                mesh.map(|m| format!(" (the mesh line says {m})"))
+                    .unwrap_or_default()
+            ),
+        ));
+    }
+    let peak = rows.iter().flatten().fold(0.0f32, |a, b| a.max(*b));
+    let scale = if peak <= 1023.0 {
+        1023.0
+    } else if peak <= 4095.0 {
+        4095.0
+    } else {
+        65535.0
+    };
+    let mut data = vec![0.0f32; rows.len() * 4];
+    for (i, row) in rows.iter().enumerate() {
+        // file order: blue fastest; ours: red fastest
+        let (b, g, r) = (i % size, i / size % size, i / (size * size));
+        let at = (b * size * size + g * size + r) * 4;
+        data[at..at + 3].copy_from_slice(&row.map(|x| x / scale));
+        data[at + 3] = 1.0;
+    }
+    Lut::new(3, size as u32, data)
+}
+
+/// Reads a LUT file by content: `.cube` has keyword lines (`LUT_3D_SIZE`, `LUT_1D_SIZE`, `TITLE`), `.3dl` is numbers only.
+pub fn parse_lut(text: &str) -> Result<Lut, FxError> {
+    let is_cube = text.lines().any(|l| {
+        let w = l.split_whitespace().next().unwrap_or_default();
+        w.starts_with(|c: char| c.is_ascii_alphabetic())
+    });
+    if is_cube {
+        parse_cube(text)
+    } else {
+        parse_3dl(text)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -277,6 +355,33 @@ mod tests {
         assert_eq!((l.dims, l.size), (3, 17));
         assert_eq!(l.data.len(), 17 * 17 * 17 * 4);
         assert!(!l.title.is_empty());
+    }
+
+    #[test]
+    fn a_3dl_file_parses_with_and_without_the_mesh_line_and_flips_the_order() {
+        // 2-cube, 10-bit, blue fastest: the file lists (r,g,b) = 000, 001, 010, 011, 100, ...
+        let rows = "0 0 0\n0 0 1023\n0 1023 0\n0 1023 1023\n1023 0 0\n1023 0 1023\n1023 1023 0\n1023 1023 1023\n";
+        for text in [
+            format!("0 1023\n{rows}"),
+            rows.to_string(),
+            format!("# x\r\n{}", rows.replace('\n', "\r\n")),
+        ] {
+            let l = parse_3dl(&text).unwrap();
+            assert_eq!((l.dims, l.size), (3, 2));
+            assert_eq!(l.data, Lut::identity(3, 2).unwrap().data);
+            assert_eq!(parse_lut(&text).unwrap(), l);
+        }
+        // 12-bit output, written with a mesh line
+        let l = parse_3dl(&format!("0 4095\n{}", rows.replace("1023", "4095"))).unwrap();
+        assert_eq!(l.data, Lut::identity(3, 2).unwrap().data);
+        assert!(parse_3dl("0 1023\n0 0 0\n")
+            .unwrap_err()
+            .to_string()
+            .contains("1 entries"));
+        assert!(parse_3dl("0 1 x\n")
+            .unwrap_err()
+            .to_string()
+            .starts_with("line 1"));
     }
 
     #[test]

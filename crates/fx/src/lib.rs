@@ -14,7 +14,7 @@ pub mod lut;
 pub mod manifest;
 pub mod shader;
 
-pub use lut::{parse_cube, Lut};
+pub use lut::{parse_3dl, parse_cube, parse_lut, Lut};
 pub use manifest::{
     parse_manifest, FxError, Kind, Manifest, Param, ParamType, Pass, FORMAT_VERSION, MAX_PARAMS,
     MAX_PASSES, PARAM_FLOATS,

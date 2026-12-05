@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
-import type { Clip, ClipTransform, Fit, Op, Project } from "@app/engine-client";
+import type { BlendMode, Clip, ClipTransform, Fit, Op, Project } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
 import { useProjectStore, useStore } from "../store/projectStore";
@@ -22,6 +22,9 @@ import { MultiEffects } from "../effects/MultiEffects";
 import "./inspector.css";
 
 /** The one selected video clip, or null (nothing, several, or an audio clip). */
+/** Blend modes in the order the picker lists them (T1-07). */
+const BLEND_MODES: BlendMode[] = ["normal", "multiply", "screen", "overlay", "darken", "lighten", "add", "soft_light", "difference"];
+
 /** The diamond's tooltip; opacity's also names the keyboard command (`clip.keyframeAtPlayhead`). */
 const diamondTitle = (field: string, text: string): string => (field === "opacity" ? withKey(text, "clip.keyframeAtPlayhead") : text);
 
@@ -393,6 +396,12 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
         }
       >
         {TRANSFORM_KEYS.map((k) => field(byKey(k)))}
+        <label className="insp-blend">
+          <span>{t("inspector.blend")}</span>
+          <select data-testid="insp-blend" disabled={readOnly} value={clip.blend ?? "normal"} onChange={(ev) => void store.apply({ op: "set_clip_blend", clip: clip.id, blend: ev.currentTarget.value as BlendMode }, undefined, t("inspector.blend.undo"))}>
+            {BLEND_MODES.map((m) => <option key={m} value={m}>{t(`inspector.blend.${m}`)}</option>)}
+          </select>
+        </label>
       </Section>
       <Section id="crop" title={t("inspector.more")} testId="insp-more" startClosed onReset={() => resetKeys(cropKeys, { fit: "contain", flip_h: false, flip_v: false })} resetOff={readOnly || (atDef(cropKeys) && !tr?.flip_h && !tr?.flip_v && (tr?.fit ?? "contain") === "contain")}>
         {CROPS.map(field)}
