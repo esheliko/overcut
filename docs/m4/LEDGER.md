@@ -15,8 +15,8 @@ The ONE list of open M4 items. Only the lead edits it. States: `open`, `proposed
 | S-EF | Spike: effect format EF-20 (manifest + WGSL, WebGL2 fallback) and the golden-frame harness; ADR 0022 | ADR 0007, FEATURES EF-20 | fx | done #378 (ADR 0022 accepted by the lead; format 1, goldens within 2/255 on Vulkan, GL, WebGL2, WebGPU) |
 | T1-01 | EF-20 effect/transition format + built-in pack loader | EF-20 | fx | done #382, #383 (schema 18, ABI 15; effects on clips and titles) |
 | T1-02 | Keyframed effect params, stacking, reorder, presets | EF-21 | fx | done #382 (keyframes, presets) |
-| T1-03 | Colour tools (linear-light pipeline) | EF-03 | fx | open (wave 1, lane C) |
-| T1-04 | Looks (starter pack 20), save own | EF-01 | fx | open (wave 1, lane C) |
+| T1-03 | Colour tools (linear-light pipeline) | EF-03 | fx | done #380, #386 (Colour panel; no per-family luminance in the mixer because of the 16-parameter limit); curves -> wave 2 (T1-03b, needs format 1.1) |
+| T1-04 | Looks (starter pack 20), save own | EF-01 | fx | done #386 (20 looks, My looks; a saved look has no strength slider: W2-5) |
 | T1-05 | Transitions (starter pack 20) | TL-18 | fx | done #381 (20 transitions, grouped picker), #383 (on the timeline: overlap and across a cut) |
 | T1-06 | Blur, sharpen, vignette, grain, glow, mosaic | EF-04 | fx | open (wave 2; needs format 1.1 passes) |
 | T1-07 | Blend modes | TL-15 | render | open (wave 2; includes anti-aliased layer edges, ADR 0022 follow-up 4) |
@@ -30,13 +30,17 @@ The ONE list of open M4 items. Only the lead edits it. States: `open`, `proposed
 | T3-01 | Stabilization | EF-06 | fx | open (moves to a later milestone if time runs out) |
 | T3-02 | Motion tracking, mask track-with-object | EF-07 | fx | open (same) |
 | T3-03 | Speed ramps with bezier curves | TL-11 | timeline | open (same) |
-| W1-1 | Multi-clip selection for effects; category-grouped effect picker | lane A report | ui | open |
+| W1-1 | Multi-clip selection for effects; category-grouped effect picker | lane A report | ui | done #385 |
 | W1-2 | Eye check: wipe across a cut on real footage (tests only so far), at 360x640 and 1280x800 | lane A report | ui | open (wave 1 audit) |
 | W1-3 | Stray remote branch claude/cut-transitions (could not be deleted from a session) | lane A report | - | open (owner or process session deletes it) |
+| T1-03b | Curves (RGB + luma) on the data texture | lane C report | fx | open (wave 2, lane D) |
+| W2-5 | Saved looks get a strength slider | lane C report | ui | open (wave 2, lane D) |
+| W2-6 | Goldens for saturation-raising effects use gentler values (3-8/255 in dark channels across backends); look into the cause | lane C report | fx | open (wave 2, lane F) |
+| W1-4 | Second stray remote branch claude/colour-panel (and claude/cut-transitions) cannot be deleted from a session | lane C report | - | open (owner deletes on GitHub) |
 | G-01 | Plan text: M4 ships a starter pack; the 40/60/50 counts are reached by 1.0 | kickoff | docs | open |
 | CF-1 | FD-5 five lanes at 1280x800 (earlier attempt broke ux-r15-c and export-parity) | M3 | ui | open |
 | CF-2 | C-09, W1-04, S6-4, S6-6, C3-6, C3-8, C3-9, M3 P3 polish set | M3-STATUS section 3 | various | open (carried in from M3) |
 | P-1 | Process requests #344, #359, #314 | process | - | not an M4 worker's job |
 
 ## Lead handoff
-**Updated 2026-12-05 IST** (lead 3). S-EF done (#378), ADR 0022 accepted. Wave 1 (Sonnet 5.5 medium): lane A T1-01 then T1-02 (owns the project schema and ABI bump this wave), lane B T1-05 transitions pack, lane C T1-03 colour tools then T1-04 looks. B and C start with pack content (effect folders, goldens) that needs no model change, and rebase onto A's data model for UI. Wave 2 needs format 1.1 first (passes for T1-06, data texture for T1-08/curves). Owner asks open: none. Owner's: the `v0.3.0` tag, device run 1 (and one device run after wave 1).
+**Updated 2026-12-05 IST** (lead 3). Wave 1 done: #380-#386 (effects, presets, 20 transitions, colour tools, 20 looks, schema 18, ABI 15). Format 1.1 (passes + data texture) is PR #387 from its own thread; wave 2 briefs follow its merge: lane D T1-06 + T1-03b curves + W2-5, lane E T1-07 blend modes + AA edges (owns the schema bump) + T1-08 LUT, lane F T2-01 chroma key + T2-04 effects pack + W2-6. Then a wave 1+2 journey audit and the device run (Windows laptop + Galaxy S24, "Effects check"). Owner asks open: none. The owner's: `v0.3.0` tag, device run 1, delete stray branches (W1-3, W1-4).
