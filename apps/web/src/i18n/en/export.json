@@ -248,5 +248,14 @@
   "export.audio.go": "Export sound",
   "export.audio.doneTitle": "Your sound file is ready",
   "preview.soundOnly": "Sound only",
-  "preview.soundOnly.hint": "This project has no picture; it exports as an audio file."
+  "preview.soundOnly.hint": "This project has no picture; it exports as an audio file.",
+  "export.copy": "Copy",
+  "export.copy.label": "Copy the picture to the clipboard",
+  "export.copied": "Copied. Paste it into a chat or a document.",
+  "export.copyFailed": "Could not copy. Save it instead.",
+  "export.saveSheet.video": "Pick “Save Video” to put it in Photos, or “Save to Files”.",
+  "export.saveSheet.image": "Pick “Save Image” to put it in Photos, or “Save to Files”.",
+  "export.saveSheet.other": "Pick “Save to Files” to keep it.",
+  "export.downloaded.android": "Downloaded {name}. It is in Downloads; your gallery shows it in the Download album.",
+  "export.downloaded.ios": "Downloaded {name}. It is in the Files app, in Downloads."
 }
