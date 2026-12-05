@@ -1,8 +1,13 @@
 {
-  "_comment": "OverCut makes no network request beyond its own assets (docs/PRODUCT.md, ADR 0005, XT-06). tests/smoke/network.spec.ts fails on any request whose host is not listed here. Adding a host needs a reason in docs/ (an ADR or docs/features/privacy-network.md) in the same PR, and the user must be able to decline the feature that uses it. Entries are exact hostnames; 'sameOrigin' allows the page's own host. 'desktopOnlyHosts' are contacted only by the desktop app, only after a click, and never by the web build (docs/features/privacy-network.md): the web smoke test still allows only 'hosts'.",
+  "_comment": "OverCut makes no network request beyond its own assets (docs/PRODUCT.md, ADR 0005, XT-06). tests/smoke/network.spec.ts fails on any request whose host is not listed here. Adding a host needs a reason in docs/ (an ADR or docs/features/privacy-network.md) in the same PR, and the user must be able to decline the feature that uses it. Entries are exact hostnames; 'sameOrigin' allows the page's own host. 'desktopOnlyHosts' are contacted only by the desktop app, only after a click, and never by the web build (docs/features/privacy-network.md): the web smoke test still allows only 'hosts'. 'onClickHosts' are contacted by the web and desktop apps only after the person clicks Download in AI models (Hugging Face model files, pinned revision, SHA-256 checked; owner decision 2026-12-05): wildcard patterns as in the CSP, not counted by the smoke test, which never downloads a model.",
   "sameOrigin": true,
   "hosts": [],
   "desktopOnlyHosts": [
     "ciscobinary.openh264.org"
+  ],
+  "onClickHosts": [
+    "huggingface.co",
+    "*.huggingface.co",
+    "*.hf.co"
   ]
 }
