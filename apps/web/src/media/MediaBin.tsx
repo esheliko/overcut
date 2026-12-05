@@ -547,10 +547,10 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
       <p className="bin-count" role="status" data-testid="bin-count" data-quiet={!query && !filtersOn}>{t("media.count", { shown: settled.length, total: meta.size })}</p>
       {shown.length === 0 ? <p className="bin-none">{query ? t("media.noMatch", { query }) : t("media.noFilterMatch")}</p> : (
         <>
-          {pending.length > 0 && <ul className="bin-list" data-view={view} aria-label={t("media.list")}>{pending.map(card)}</ul>}
+          {/* A short bin is one list in `viewBin` order (FF-6: refused cards after the newest card); a long one keeps the cards being read or refused on top of the window. */}
           {long
-            ? <Windowed items={settled} render={card} />
-            : settled.length > 0 && <ul className="bin-list" data-view={view} aria-label={t("media.list")}>{settled.map(card)}</ul>}
+            ? <>{pending.length > 0 && <ul className="bin-list" data-view={view} aria-label={t("media.list")}>{pending.map(card)}</ul>}<Windowed items={settled} render={card} /></>
+            : <ul className="bin-list" data-view={view} aria-label={t("media.list")}>{shown.map(card)}</ul>}
         </>
       )}
       <ProxyStorageLine />

@@ -223,6 +223,11 @@ export function refusalText(r: Refusal, t: Translate): string {
   return `${head} ${next}`;
 }
 
+/** FF-2: containers OverCut demuxes on every platform. A file named like one of these that still will not open is damaged or cut short, so the
+ *  message says that and what to do, instead of blaming the format ("MP4 isn't supported yet"). */
+const DEMUXED_EVERYWHERE = new Set(["MP4", "M4V", "MOV", "WEBM", "MKV", "M4A", "MP3", "WAV"]);
+export const looksDamaged = (ext: string): boolean => DEMUXED_EVERYWHERE.has(ext.trim().toUpperCase());
+
 /** A file the engine refused, explained: the matrix row and the sentence, with the engine's own words kept for Details. */
 export class FormatRefusal extends MediaDecodeError {
   constructor(readonly refusal: Refusal, readonly technical: string) {

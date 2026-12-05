@@ -26,9 +26,16 @@ export function toMediaError(thrown: unknown): MediaDecodeError {
   return new MediaDecodeError("io", text);
 }
 
+/** FF-5: ProRes travels as a QuickTime fourcc; Details said "cannot decode apch video (apch)". */
+const FOURCC: Record<string, string> = {
+  apco: "ProRes 422 Proxy", apcs: "ProRes 422 LT", apcn: "ProRes 422", apch: "ProRes 422 HQ", ap4h: "ProRes 4444", ap4x: "ProRes 4444 XQ",
+  avdn: "DNxHD", avdh: "DNxHR", "ac-3": "AC-3", "ec-3": "E-AC-3", alac: "ALAC", mp4v: "MPEG-4 Part 2",
+};
+
 /** Human name of a WebCodecs codec string, for messages ("H.265 (HEVC)", not "hvc1.1.6.L93.B0"). */
 export function codecName(codec: string): string {
   const c = codec.toLowerCase();
+  if (FOURCC[c]) return FOURCC[c];
   if (c.startsWith("avc1") || c.startsWith("avc3")) return "H.264";
   if (c.startsWith("hvc1") || c.startsWith("hev1")) return "H.265 (HEVC)";
   if (c.startsWith("vp09")) return "VP9";

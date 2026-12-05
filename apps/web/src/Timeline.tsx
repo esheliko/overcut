@@ -19,7 +19,7 @@ import { COMMAND_EVENT, EXPORT_EVENT, PALETTE_EVENT, PLAY_RANGE_EVENT } from "./
 import { requestRecord } from "./record/events";
 import { selectionText } from "./inspector/detailsModel"; // the same words and number as the Details header
 import { closeSelectedGapOps, gapSelection } from "./timeline/gaps";
-import { fitToVideoPlan, newOverrun, pictureEndTicks, type FitPlan } from "./timeline/fitMusic";
+import { fitToVideoPlan, newOverrun, overrunLabel, pictureEndTicks, type FitPlan } from "./timeline/fitMusic";
 import { opsLabelKey, SAY_LABELS } from "./timeline/historyLabels";
 import { ACTION_TOAST_MS } from "./projectConfirm";
 import "./timeline/r17.css";
@@ -198,7 +198,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
   }, [project, scene]);
   const fitNow = fitOffer ? fitToVideoPlan(scene, indicesOf(scene, new Set(fitOffer))) : null;
   // The offer is a notice in the app's one queue (M2.1-UX-30): its 5 s start when it shows (after a canvas offer, say), it leaves after them or on its action.
-  const fitText = fitNow && fitNow.ops.length > 0 ? t("timeline.fit.offer", { seconds: Math.round(scene.endSec - pictureEndTicks(scene) / TICKS_PER_SECOND) }) : null;
+  const fitText = fitNow && fitNow.ops.length > 0 ? t("timeline.fit.offer", { seconds: overrunLabel(scene.endSec - pictureEndTicks(scene) / TICKS_PER_SECOND) }) : null;
   const fitRun = useRef<() => void>(() => undefined);
   fitRun.current = () => { if (fitNow) applyFit(fitNow); };
   useEffect(() => {

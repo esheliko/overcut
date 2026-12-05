@@ -1,6 +1,6 @@
 import type { MediaKind, Project } from "@app/engine-client";
 /** What the view needs of a card (`BinItem` in `useMediaBin.ts` has more). */
-export interface BinViewItem { id: string; name: string; kind: MediaKind; durationTicks?: number | null }
+export interface BinViewItem { id: string; name: string; kind: MediaKind; durationTicks?: number | null; status?: string }
 
 /** What the bin shows (PM-03): a type filter, a tag filter, a sort and the search box. Pure, so it is unit tested and cheap at 10k items. */
 export type BinSort = "added" | "name" | "duration";
@@ -42,7 +42,7 @@ const byName = (a: BinViewItem, b: BinViewItem) => a.name.localeCompare(b.name, 
 
 /**
  * The cards to show. Items that are not in the project yet (still being read, or refused) stay on top, always visible: they carry the
- * progress and the errors. The rest are filtered by type, tag and search (name or tag) and sorted: `added` newest first, `name` A to Z
+ * progress and the errors (refused ones after the newest card in the default order, FF-6). The rest are filtered by type, tag and search (name or tag) and sorted: `added` newest first, `name` A to Z
  * (numbers in order), `duration` longest first with stills and unknown lengths last.
  */
 export function viewBin<T extends BinViewItem>(items: readonly T[], meta: BinMeta, f: BinFilter): T[] {
@@ -62,7 +62,11 @@ export function viewBin<T extends BinViewItem>(items: readonly T[], meta: BinMet
   if (f.sort === "name") rest.sort((a, b) => byName(a, b) || order(b) - order(a));
   else if (f.sort === "duration") rest.sort((a, b) => (b.durationTicks ?? -1) - (a.durationTicks ?? -1) || byName(a, b));
   else rest.sort((a, b) => order(b) - order(a));
-  return [...pending, ...rest];
+  // FF-6: refused cards no longer push the clip that did import out of view (two cards fit at 1280x800): in the default order the newest
+  // card comes first, the refusals right after it, still near the top.
+  const reading = pending.filter((i) => i.status !== "unsupported"), refused = pending.filter((i) => i.status === "unsupported");
+  if (f.sort === "added" && refused.length > 0 && rest.length > 0) return [...reading, rest[0]!, ...refused, ...rest.slice(1)];
+  return [...reading, ...refused, ...rest];
 }
 
 /** Row window of a long list: which rows to render for a scroll position. `top` is where the list starts inside the scroller. */
