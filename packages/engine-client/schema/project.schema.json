@@ -294,6 +294,17 @@
             }
           ]
         },
+        "voice": {
+          "description": "A voice effect (M3 T3-04, schema 17, `docs/features/clip-audio.md`): pitch, robot, radio, echo or reverb, applied after the sound\npresets and before the speed stretch (`app_audio::voice`). `None` = plain (not written).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VoiceFx"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "volume": {
           "description": "Linear gain, `0..=MAX_VOLUME` (shown as 0-200%). 1 = as recorded; 0 = muted. Not written when 1.",
           "type": "number",
@@ -571,11 +582,12 @@
       "pattern": "^[0-9a-f]{32}$"
     },
     "MarkerKind": {
-      "description": "A plain marker (a flag on the ruler) or a chapter (also exported as a chapter mark).",
+      "description": "A plain marker (a flag on the ruler), a chapter (also exported as a chapter mark) or a beat (M3 T3-03, schema 17: put by \"Detect beats\"\non a music clip's beats; a thin tick on the ruler, a snap target, what \"Cut to beat\" cuts on; never exported as a chapter).",
       "type": "string",
       "enum": [
         "marker",
-        "chapter"
+        "chapter",
+        "beat"
       ]
     },
     "MediaId": {
@@ -1400,6 +1412,63 @@
           "type": "string",
           "const": "text"
         }
+      ]
+    },
+    "VoiceEffect": {
+      "description": "The voice effects (M3 T3-04, `docs/features/clip-audio.md`), defined in `app_audio::voice`.",
+      "oneOf": [
+        {
+          "description": "Higher voice, same tempo (up to an octave at amount 1).",
+          "type": "string",
+          "const": "pitch_up"
+        },
+        {
+          "description": "Lower voice, same tempo (down to an octave at amount 1).",
+          "type": "string",
+          "const": "pitch_down"
+        },
+        {
+          "description": "A metallic robot: ring modulation plus a coarse vocoder-like comb.",
+          "type": "string",
+          "const": "robot"
+        },
+        {
+          "description": "A small speaker: band-pass (300-3400 Hz at full amount) and light distortion.",
+          "type": "string",
+          "const": "radio"
+        },
+        {
+          "description": "Repeats of the voice that die away.",
+          "type": "string",
+          "const": "echo"
+        },
+        {
+          "description": "A small room (Freeverb-style).",
+          "type": "string",
+          "const": "room"
+        },
+        {
+          "description": "A large hall (Freeverb-style, long tail).",
+          "type": "string",
+          "const": "hall"
+        }
+      ]
+    },
+    "VoiceFx": {
+      "description": "A voice effect and how much of it (`amount` `0..=1`, 1 = full, the default; 0 = the plain voice).",
+      "type": "object",
+      "properties": {
+        "amount": {
+          "type": "number",
+          "format": "float",
+          "default": 1.0
+        },
+        "effect": {
+          "$ref": "#/$defs/VoiceEffect"
+        }
+      },
+      "required": [
+        "effect"
       ]
     },
     "WordTime": {

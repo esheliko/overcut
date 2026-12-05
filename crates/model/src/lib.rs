@@ -24,8 +24,8 @@ pub mod transform;
 
 pub use anim::{AnimError, Animated, Easing, Keyframe};
 pub use audio::{
-    AudioFx, AudioPreset, ClipAudio, TrackDuck, DEFAULT_DUCK_ATTACK, DEFAULT_DUCK_DB,
-    DEFAULT_DUCK_RELEASE, MAX_DUCK_RAMP, MAX_VOLUME, MIN_DUCK_DB,
+    AudioFx, AudioPreset, ClipAudio, TrackDuck, VoiceEffect, VoiceFx, DEFAULT_DUCK_ATTACK,
+    DEFAULT_DUCK_DB, DEFAULT_DUCK_RELEASE, MAX_DUCK_RAMP, MAX_VOLUME, MIN_DUCK_DB,
 };
 pub use file::{
     fingerprint, fingerprint_size, open_json, save_bytes, FileError, ProjectFile,

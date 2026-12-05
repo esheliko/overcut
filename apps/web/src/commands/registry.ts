@@ -38,6 +38,8 @@ export type Command =
   | { c: "step"; frames?: number; seconds?: number; to?: "start" | "end" }
   /** Markers (M2-046): add one at the playhead, open the menu of the one at the playhead. */
   | { c: "marker" } | { c: "markerEdit" }
+  /** Beats (M3 T3-03): detect them in the selected music (beat markers), cut the selected clips to every 1st/2nd/4th beat, clear them. */
+  | { c: "beats"; act: "detect" | "clear" } | { c: "beats"; act: "cut"; every: 1 | 2 | 4 }
   /** Open the marker list (UX r17); end sound that runs past the last picture at the picture's end (UX r17 "Trim to the video"). */
   | { c: "markerList" } | { c: "fitToVideo"; all?: boolean }
   /** Jump the playhead to the previous or next edit point (a clip start or end on any track) or marker (UX r16). */
@@ -183,6 +185,12 @@ export const COMMANDS: readonly CommandDef[] = [
   D("marker.add", "global", ["M"], { c: "marker" }),
   D("marker.edit", "global", [], { c: "markerEdit" }),
   D("marker.list", "global", ["Alt+M"], { c: "markerList" }), // UX r17 (A-11): Alt+M is free in every preset (M adds, Shift+M mutes)
+  // M3 T3-03: Alt+B is free in every preset (B is the ripple tool, Mod+B splits in some).
+  D("marker.detectBeats", "global", ["Alt+B"], { c: "beats", act: "detect" }),
+  D("marker.cutToBeat1", "global", [], { c: "beats", act: "cut", every: 1 }),
+  D("marker.cutToBeat2", "global", [], { c: "beats", act: "cut", every: 2 }),
+  D("marker.cutToBeat4", "global", [], { c: "beats", act: "cut", every: 4 }),
+  D("marker.clearBeats", "global", [], { c: "beats", act: "clear" }),
   D("clip.fitToVideo", "global", [], { c: "fitToVideo" }),
   D("range.in", "global", ["I"], { c: "range", what: "in" }),
   D("range.out", "global", ["O"], { c: "range", what: "out" }),

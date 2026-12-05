@@ -57,5 +57,20 @@
   "mixer.fx.title": "A sound preset for every clip on this track",
   "mixer.fx.label": "{name} sound preset",
   "mixer.fx.amount": "{name} preset amount",
-  "mixer.fx.undo": "{name} sound preset"
+  "mixer.fx.undo": "{name} sound preset",
+  "audio.voice": "Voice effect",
+  "audio.voice.none": "None",
+  "audio.voice.effect.pitch_up": "Higher voice",
+  "audio.voice.effect.pitch_down": "Deeper voice",
+  "audio.voice.effect.robot": "Robot",
+  "audio.voice.effect.radio": "Radio / phone",
+  "audio.voice.effect.echo": "Echo",
+  "audio.voice.effect.room": "Small room",
+  "audio.voice.effect.hall": "Big hall",
+  "audio.voice.amount": "Amount",
+  "audio.voice.hint": "A fun or useful twist on a voice: pitch (the speed stays), robot, radio, echo or reverb. Amount sets how strong.",
+  "audio.voice.undo": "Voice effect",
+  "audio.voice.amountUndo": "Voice effect amount",
+  "audio.voice.saidOn": "{effect} on",
+  "audio.voice.saidOff": "Voice effect off"
 }

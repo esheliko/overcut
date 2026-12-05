@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ClipStretchCache, needsClipProcessing, segmentFx, type AudioFx, type AudioSegment, type FrameDescription, type Project } from "../../packages/engine-client/src/index";
+import { ClipStretchCache, needsClipProcessing, segmentFx, type AudioFx, type AudioSegment, type FxStep, type FrameDescription, type Project } from "../../packages/engine-client/src/index";
 import { AudioMixer } from "../../packages/engine-client/src/export/audio-mix";
 import { mixStretched } from "../../apps/web/src/preview/audioMix";
 import { AUDIO_PRESETS, audioOf, audioOp, clampAudio, isSame } from "../../apps/web/src/inspector/audioModel";
@@ -43,8 +43,8 @@ test("preview and export play the same preset-processed samples; denoise first, 
   const src = sine(frames, 0.4);
   const calls: string[] = [];
   const denoise = (planar: Float32Array[]) => { calls.push("denoise"); return planar.map((c) => c.map((v) => v * 0.5)); };
-  const fx = (planar: Float32Array[], rate: number, chain: AudioFx[]) => {
-    calls.push(`fx ${rate} ${chain.map((f) => `${f.preset}@${f.amount}`).join(",")}`);
+  const fx = (planar: Float32Array[], rate: number, chain: FxStep[]) => {
+    calls.push(`fx ${rate} ${chain.map((f) => `${"preset" in f ? f.preset : f.effect}@${f.amount}`).join(",")}`);
     return planar.map((c) => c.map((v) => v * 0.25));
   };
   const stretch = (planar: Float32Array[], _r: number, num: number, den: number) => { calls.push(`stretch ${num}/${den}`); return planar.map((c) => c.slice(0, Math.ceil((c.length * den) / num))); };
@@ -96,4 +96,15 @@ test("a mixer strip shows its track's preset; the strip sends set and clear", ()
   assert.deepEqual(fxOp("a2", "podcast"), { op: "set_track_props", track: "a2", fx: { preset: "podcast", amount: 1 } });
   assert.deepEqual(fxOp("a2", "podcast", 0.333), { op: "set_track_props", track: "a2", fx: { preset: "podcast", amount: 0.33 } });
   assert.deepEqual(fxOp("a1", null), { op: "set_track_props", track: "a1", fx: null });
+});
+
+test("voice effect (M3 T3-04): picked, clamped, kept across a volume edit, cleared with null", () => {
+  const c = { id: "c", media: "m", start: 0, source_in: 0, duration: 10 * 705_600_000, audio: { voice: { effect: "hall", amount: 0.4 } } } as unknown as Parameters<typeof audioOp>[0];
+  assert.deepEqual(audioOf(c).voice, { effect: "hall", amount: 0.4 });
+  const keep = audioOp(c, { ...audioOf(c), voice: undefined, volume: 0.5 }) as { audio: { volume: number; voice?: unknown } };
+  assert.deepEqual(keep.audio.voice, { effect: "hall", amount: 0.4 });
+  assert.equal(keep.audio.volume, 0.5);
+  assert.deepEqual(clampAudio({ volume: 1, fadeIn: 0, fadeOut: 0, voice: { effect: "robot", amount: 1.7 } }, 705_600_000).voice, { effect: "robot", amount: 1 });
+  assert.equal((audioOp(c, { ...audioOf(c), voice: null }) as { audio: { voice?: unknown } }).audio.voice, undefined);
+  assert.ok(!isSame(audioOf(c), { ...audioOf(c), voice: { effect: "hall", amount: 0.5 } }));
 });

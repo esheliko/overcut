@@ -939,6 +939,11 @@ fn resolve(s: &Step, p: &Project, ids: &mut SeqIds) -> Option<Op> {
                     amount: f32::from(volume % 11) / 10.0
                         + if volume % 7 == 0 { 0.05 } else { 0.0 },
                 }),
+                // some set a voice effect, a few with an amount out of range
+                voice: (volume % 4 == 1).then(|| app_model::VoiceFx {
+                    effect: app_model::VoiceEffect::ALL[volume.unsigned_abs() as usize % 7],
+                    amount: f32::from(volume % 13) / 10.0,
+                }),
             },
         },
         Step::SetKey {
@@ -6476,4 +6481,52 @@ fn pasting_keys_is_one_batch_one_undo_step_and_all_or_nothing() {
     }
     assert!(h.apply(&mut p, bad, None).is_err());
     assert_eq!(p, before);
+}
+
+// ---- M3 T3-03 Cut to beat: the editor's park-then-place batch of `SetClip` ----
+
+#[test]
+fn cut_to_beat_batch_parks_then_places_as_one_undo_step() {
+    let (p0, _, _, [a, b, c], other) = row();
+    let mut p = p0.clone();
+    let mut h = History::new();
+    let set = |clip, start, source_in, duration| Op::SetClip {
+        clip,
+        start: t(start),
+        source_in: t(source_in),
+        duration: t(duration),
+        speed: None,
+    };
+    // Beats at 12, 24, 30, 36: a grows into b's place, b and c shrink. Placing a first without parking would hit b (Overlap).
+    let direct = Op::Batch {
+        ops: vec![set(a, 12, 0, 12), set(b, 24, 10, 6), set(c, 30, 20, 6)],
+    };
+    assert!(matches!(
+        apply(&mut p.clone(), direct),
+        Err(OpError::Overlap { .. })
+    ));
+    let parked = Op::Batch {
+        ops: vec![
+            set(a, 100, 0, 10),
+            set(b, 120, 10, 10),
+            set(c, 140, 20, 10),
+            set(a, 12, 0, 12),
+            set(b, 24, 10, 6),
+            set(c, 30, 20, 6),
+        ],
+    };
+    h.apply(&mut p, parked, None).unwrap();
+    p.validate().unwrap();
+    assert_eq!(
+        [geom(&p, a), geom(&p, b), geom(&p, c)],
+        [(12, 0, 12), (24, 10, 6), (30, 20, 6)]
+    );
+    assert_eq!(
+        geom(&p, other),
+        geom(&p0, other),
+        "an unselected clip stays"
+    );
+    h.undo(&mut p).unwrap();
+    assert_eq!(p, p0, "one undo takes the whole cut back");
+    assert!(!h.can_undo());
 }

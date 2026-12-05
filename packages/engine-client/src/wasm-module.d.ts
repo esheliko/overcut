@@ -56,6 +56,9 @@ declare module "@app/wasm-pkg" {
   /** Noise reduction (`app_audio::denoise`) at `strength` 0..=1; `planar` and the result hold `channels` equal-length channels one after the other. */
   export function denoise_audio(planar: Float32Array, channels: number, rate: number, strength: number): Float32Array;
   /** Sound presets (`app_audio::fx`) in order (`fx_json`: `[{"preset":"podcast","amount":1}]`); `planar` and the result hold `channels` equal-length channels one after the other. */
+  /** Sound presets and voice effects in order (`[{"preset":..,"amount":..} | {"effect":..,"amount":..}]`). */
+  /** Beat detection (`app_audio::beats`): `{"bpm": number, "beats": number[]}` (seconds from the first sample; bpm 0 and no beats when there is no pulse). */
+  export function detect_beats(mono: Float32Array, rate: number): string;
   export function audio_fx(planar: Float32Array, channels: number, rate: number, fx_json: string): Float32Array;
   /** Proxy job logic (ADR 0016). Mirrors `proxy_plan` / `proxy_resume` / `proxy_step` in crates/wasm/src/media.rs; JSON in and out. */
   export function proxy_plan(input_json: string): string;

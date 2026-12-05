@@ -140,6 +140,8 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "audio.denoise",
     // M3 T2-03: sound presets (clip Audio tab; the mixer's are under "mixer.").
     "audio.fx",
+    // M3 T3-03 / T3-04: beat markers, Cut to beat, voice effects.
+    "audio.voice", "timeline.beats.", "timeline.say.beats.", "timeline.why.sound", "timeline.why.beats", "timeline.label.beat", "cmd.marker.detectBeats", "cmd.marker.cutToBeat", "cmd.marker.clearBeats",
     // M3 W2A-3: the export's Burn in subtitles switch.
     "export.burn",
     // M3 T1-02: the AI models section (app menu).

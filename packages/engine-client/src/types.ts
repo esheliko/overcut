@@ -1,6 +1,6 @@
 import type { SpeechApi } from "./speech";
 import type { ExportApi } from "./export/types";
-import type { AudioFx, Background, Clip, ClipAudio, ClipId, ClipTransform, Easing, Fit, GroupId, Keyframe, LinkId, Marker, MarkerId, MarkerKind, MediaId, MediaRef, Project, Rational, Resolution, SequenceId, TextContent, Time, TimeRange, Track, TrackDuck, TrackId } from "./model.generated";
+import type { AudioFx, VoiceFx, Background, Clip, ClipAudio, ClipId, ClipTransform, Easing, Fit, GroupId, Keyframe, LinkId, Marker, MarkerId, MarkerKind, MediaId, MediaRef, Project, Rational, Resolution, SequenceId, TextContent, Time, TimeRange, Track, TrackDuck, TrackId } from "./model.generated";
 import type { Capabilities } from "./capabilities";
 import type { EditPatch } from "./patch";
 import type { ProxyPlanner } from "./proxy";
@@ -555,6 +555,8 @@ export interface AudioSegment {
   /** The clip's own sound preset and its track's (M3 T2-03): the mixers play the clip's source window run through both (`ClipStretchCache`). */
   fx?: AudioFx;
   track_fx?: AudioFx;
+  /** The clip's voice effect (M3 T3-04): after the presets, before the stretch (`ClipStretchCache`). */
+  voice?: VoiceFx;
 }
 
 /** Where the voice plays in the window (window-relative samples `[start, end)`, sorted, never overlapping): what music tracks duck under. */
@@ -596,7 +598,7 @@ export interface SnapQuery {
 export interface SnapResult {
   time: number;
   delta: number;
-  hit: { time: number; kind: "playhead" | "marker" | "clip_edge" } | null;
+  hit: { time: number; kind: "playhead" | "marker" | "beat" | "clip_edge" } | null;
 }
 
 /** What `Editing.recover` did. Mirrors `app_timeline::Recovery`. */
@@ -611,7 +613,7 @@ export interface Recovery {
   validLog: string;
 }
 
-export const EXPECTED_ABI = 13;
+export const EXPECTED_ABI = 14;
 
 export function parseEngineInfo(json: string): EngineInfo {
   const v: unknown = JSON.parse(json);

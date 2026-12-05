@@ -145,8 +145,9 @@ pub fn denoise_audio(planar: &[f32], channels: u32, rate: u32, strength: f32) ->
     app_audio::denoise::denoise(&chans, rate, strength).concat()
 }
 
-/// Sound presets (`app_audio::fx`, M3 T2-03) over a clip's whole source window. `planar`: `channels` equal-length channels one after the
-/// other; the result has the same layout and length. `fx_json`: the presets in order, e.g. `[{"preset":"podcast","amount":1}]`.
+/// Sound presets (`app_audio::fx`, M3 T2-03) and a voice effect (`app_audio::voice`, M3 T3-04) over a clip's whole source window.
+/// `planar`: `channels` equal-length channels one after the other; the result has the same layout and length. `fx_json`: the steps in
+/// order, a preset (`{"preset":"podcast","amount":1}`) or a voice effect (`{"effect":"robot","amount":0.5}`).
 #[wasm_bindgen]
 pub fn audio_fx(
     planar: &[f32],
@@ -154,11 +155,30 @@ pub fn audio_fx(
     rate: u32,
     fx_json: &str,
 ) -> Result<Vec<f32>, String> {
-    let fx: Vec<app_model::AudioFx> = serde_json::from_str(fx_json).map_err(|e| e.to_string())?;
+    let steps: Vec<serde_json::Value> = serde_json::from_str(fx_json).map_err(|e| e.to_string())?;
     let n = channels.max(1) as usize;
     let len = planar.len() / n;
-    let chans: Vec<&[f32]> = (0..n).map(|c| &planar[c * len..(c + 1) * len]).collect();
-    Ok(app_audio::fx::process(&chans, rate, &fx).concat())
+    let mut cur: Vec<Vec<f32>> = (0..n)
+        .map(|c| planar[c * len..(c + 1) * len].to_vec())
+        .collect();
+    for step in steps {
+        let refs: Vec<&[f32]> = cur.iter().map(|c| c.as_slice()).collect();
+        cur = if step.get("effect").is_some() {
+            let v: app_model::VoiceFx = serde_json::from_value(step).map_err(|e| e.to_string())?;
+            app_audio::voice::process(&refs, rate, v)
+        } else {
+            let f: app_model::AudioFx = serde_json::from_value(step).map_err(|e| e.to_string())?;
+            app_audio::fx::process(&refs, rate, &[f])
+        };
+    }
+    Ok(cur.concat())
+}
+
+/// Beat detection (`app_audio::beats`, M3 T3-03) of a mono clip mix at `rate`: `{"bpm": .., "beats": [seconds, ..]}`.
+#[wasm_bindgen]
+pub fn detect_beats(mono: &[f32], rate: u32) -> String {
+    let g = app_audio::beats::detect(mono, rate);
+    serde_json::json!({ "bpm": g.bpm, "beats": g.beats }).to_string()
 }
 
 /// A waveform extraction in progress (`app_audio::peaks::PeaksBuilder`). PCM goes in as interleaved i16 chunks.

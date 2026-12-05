@@ -4,7 +4,7 @@ import { readColors, readToken } from "../theme/tokens";
 import { CK_MUSIC, CK_OVERLAY, CK_PHOTO, CK_SOUND, CK_VIDEO, firstEndingAfter, TICKS_PER_SECOND, type Scene } from "./scene";
 import { centreX, clipDetail, formatDur, formatTick, gut, LANE, MARKER_NAME_PPS, minorDivisions, RULER, tickStep, timeToX, type View } from "./view";
 import { addTrackRect } from "./hit";
-import { rulerLabelUnderMarker } from "./markers";
+import { BEAT_COLOUR, rulerLabelUnderMarker } from "./markers";
 import { IND, SW, switchX, TOGGLES, togglesFor, type Toggle } from "./header";
 import { formatSpeed } from "../inspector/speedModel";
 import { CUE_MS } from "./commitCue";
@@ -656,6 +656,12 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
     if (x < gut(v) - 12 || x > W + 12) continue;
     if (!dragged && x - lastMarkerX < 4) continue; // zoomed far out: markers closer than 4 px collapse into the first one
     lastMarkerX = x;
+    if (m.beat) { // M3 T3-03: a beat is a short tick on the ruler's foot and a faint line through the lanes; no flag, no name.
+      ctx.strokeStyle = m.colour ?? BEAT_COLOUR; ctx.lineWidth = 2;
+      ctx.globalAlpha = 0.18; ctx.beginPath(); ctx.moveTo(x, RULER); ctx.lineTo(x, H); ctx.stroke();
+      ctx.globalAlpha = 1; ctx.beginPath(); ctx.moveTo(x, RULER - 10); ctx.lineTo(x, RULER); ctx.stroke(); ctx.lineWidth = 1;
+      continue;
+    }
     const col = m.colour ?? p.accent;
     ctx.fillStyle = col; ctx.strokeStyle = col;
     ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.moveTo(x, RULER); ctx.lineTo(x, H); ctx.stroke(); ctx.globalAlpha = 1;

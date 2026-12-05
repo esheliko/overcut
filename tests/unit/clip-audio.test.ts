@@ -17,8 +17,8 @@ const project = (clips: Clip[], link?: Clip): Project => ({
 });
 
 test("values read from a clip: a plain clip is full volume with no fades", () => {
-  assert.deepEqual(audioOf(clip("a")), { volume: 1, fadeIn: 0, fadeOut: 0, denoise: 0, fx: null });
-  assert.deepEqual(audioOf(clip("a", { audio: { volume: 0.5, fade_out: 2 * TICKS } })), { volume: 0.5, fadeIn: 0, fadeOut: 2 * TICKS, denoise: 0, fx: null });
+  assert.deepEqual(audioOf(clip("a")), { volume: 1, fadeIn: 0, fadeOut: 0, denoise: 0, fx: null, voice: null });
+  assert.deepEqual(audioOf(clip("a", { audio: { volume: 0.5, fade_out: 2 * TICKS } })), { volume: 0.5, fadeIn: 0, fadeOut: 2 * TICKS, denoise: 0, fx: null, voice: null });
 });
 
 test("noise reduction (M3 T1-08) rides along every volume and fade edit, clamped to 0..1 in whole percent, and is not written when off", () => {

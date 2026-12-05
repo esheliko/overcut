@@ -5,10 +5,10 @@ import { announce } from "../a11y/announcer";
 import { useProjectStore, useStore } from "../store/projectStore";
 import { newGestureKey } from "./transformModel";
 import { touchSlide } from "./touchSlide";
-import { audioOf, audioOp, maxFadeTicks, muteOps, mutableSounds, percent, seconds, soundTarget, TICKS, MAX_VOLUME, DEFAULT_DENOISE, AUDIO_PRESETS, DEFAULT_FX_AMOUNT, type AudioValues } from "./audioModel";
-import type { AudioPreset } from "@app/engine-client";
+import { audioOf, audioOp, maxFadeTicks, muteOps, mutableSounds, percent, seconds, soundTarget, TICKS, MAX_VOLUME, DEFAULT_DENOISE, AUDIO_PRESETS, DEFAULT_FX_AMOUNT, VOICE_EFFECTS, defaultVoiceAmount, type AudioValues } from "./audioModel";
+import type { AudioPreset, VoiceEffect } from "@app/engine-client";
 
-type Field = "volume" | "fadeIn" | "fadeOut" | "denoise" | "fxAmount";
+type Field = "volume" | "fadeIn" | "fadeOut" | "denoise" | "fxAmount" | "voiceAmount";
 
 /** Lowest strength the Strength slider goes to while Reduce noise is on (0 is the switch's "off"). */
 const MIN_DENOISE_PERCENT = 5;
@@ -17,7 +17,7 @@ const denoiseBefore = new Map<string, number>();
 
 /** The Audio tab of Details (`docs/features/clip-audio.md`): Volume (0-200%), Fade in and Fade out (seconds, up to half the clip), Mute clip and
  *  Reduce noise (M3 T1-08: a switch, off by default, and its Strength 5-100% while on) and Sound preset (M3 T2-03: a picker, None by default,
- *  and its Amount 0-100% while one is set).
+ *  and its Amount 0-100% while one is set), Voice effect (M3 T3-04: a picker, None by default, and its Amount while one is set).
  *  Each field is a slider plus a number; one slider drag or one typing session is one undo step; double-click on a field puts it back. For a picture
  *  with sound, the edit lands on its linked sound. */
 export function AudioSection(): ReactNode {
@@ -43,6 +43,7 @@ export function AudioSection(): ReactNode {
     if (f === "volume") send({ volume: v / 100 }, t("audio.undoLabel"));
     else if (f === "denoise") send({ denoise: v / 100 }, t("audio.denoise.undoLabel"));
     else if (f === "fxAmount") { if (cur.fx) send({ fx: { preset: cur.fx.preset, amount: v / 100 } }, t("audio.fx.amountUndo")); }
+    else if (f === "voiceAmount") { if (cur.voice) send({ voice: { effect: cur.voice.effect, amount: v / 100 } }, t("audio.voice.amountUndo")); }
     else send({ [f]: Math.min(maxFade, Math.max(0, v * TICKS)) }, t("audio.fadeUndoLabel"));
     setNote("");
   };
@@ -68,6 +69,12 @@ export function AudioSection(): ReactNode {
     send({ fx: preset ? { preset, amount: cur.fx?.amount ?? DEFAULT_FX_AMOUNT } : null }, t("audio.fx.undo"));
     announce(preset ? t("audio.fx.saidOn", { preset: t(`audio.fx.preset.${preset}`) }) : t("audio.fx.saidOff"), "polite");
   };
+  const pickVoice = (value: string) => {
+    key.current = undefined;
+    const effect = (VOICE_EFFECTS as readonly string[]).includes(value) ? (value as VoiceEffect) : null;
+    send({ voice: effect ? { effect, amount: defaultVoiceAmount(effect) } : null }, t("audio.voice.undo"));
+    announce(effect ? t("audio.voice.saidOn", { effect: t(`audio.voice.effect.${effect}`) }) : t("audio.voice.saidOff"), "polite");
+  };
   type Row = { f: Field; label: string; unit: string; value: number; min: number; max: number; step: number; reset: number };
   const rows: Row[] = [
     { f: "volume", label: t("audio.volume"), unit: "%", value: percent(cur.volume), min: 0, max: MAX_VOLUME * 100, step: 1, reset: 100 },
@@ -76,6 +83,7 @@ export function AudioSection(): ReactNode {
   ];
   const strength: Row = { f: "denoise", label: t("audio.denoise.strength"), unit: "%", value: percent(denoise), min: MIN_DENOISE_PERCENT, max: 100, step: 1, reset: percent(DEFAULT_DENOISE) };
   const fxAmount: Row = { f: "fxAmount", label: t("audio.fx.amount"), unit: "%", value: percent(cur.fx?.amount ?? DEFAULT_FX_AMOUNT), min: 0, max: 100, step: 1, reset: percent(DEFAULT_FX_AMOUNT) };
+  const voiceAmount: Row = { f: "voiceAmount", label: t("audio.voice.amount"), unit: "%", value: percent(cur.voice?.amount ?? 1), min: 0, max: 100, step: 1, reset: percent(cur.voice ? defaultVoiceAmount(cur.voice.effect) : 1) };
   return (
     <div className="insp" data-testid="audio-section" data-muted={muted || undefined}>
       <div className="insp-row">
@@ -104,6 +112,17 @@ export function AudioSection(): ReactNode {
         </label>
         {cur.fx ? renderRow(fxAmount) : null}
         <p className="insp-help" data-testid="audio-fx-hint">{t("audio.fx.hint")}</p>
+      </div>
+      <div className="insp-fx" data-testid="audio-voice-group">
+        <label className="insp-fx-pick">
+          <span>{t("audio.voice")}</span>
+          <select disabled={readOnly} data-testid="audio-voice-effect" value={cur.voice?.effect ?? ""} onChange={(e) => pickVoice(e.currentTarget.value)}>
+            <option value="">{t("audio.voice.none")}</option>
+            {VOICE_EFFECTS.map((v) => <option key={v} value={v}>{t(`audio.voice.effect.${v}`)}</option>)}
+          </select>
+        </label>
+        {cur.voice ? renderRow(voiceAmount) : null}
+        <p className="insp-help" data-testid="audio-voice-hint">{t("audio.voice.hint")}</p>
       </div>
     </div>
   );
