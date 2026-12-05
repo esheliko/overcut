@@ -29,6 +29,9 @@ app-timeline = { path = "../../../crates/timeline" }
 app-store = { path = "../../../crates/store" }
 # libav decode + H.264/AAC encode (needs the libav development files: `apps/desktop/native-media`). Off by default so `verify` and the plain shell build without them.
 app-native-media = { path = "../native-media", optional = true }
+# Downloaded AI models (M3 T1-02, src/model_store.rs): SHA-256 checks and the user-started HTTPS download.
+sha2 = "0.10"
+ureq = { version = "2", default-features = false, features = ["tls"] }
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
 

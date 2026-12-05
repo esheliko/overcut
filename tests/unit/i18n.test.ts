@@ -135,7 +135,9 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     // M3 T1-08: Reduce noise in the clip's Audio tab.
     "audio.denoise",
     // M3 W2A-3: the export's Burn in subtitles switch.
-    "export.burn"];
+    "export.burn",
+    // M3 T1-02: the AI models section (app menu).
+    "models.", "menu.models"];
   // Copy deliberately reworded after the split (M2.1 R-03): compared with its pre-split text, so any other change still fails.
   const REWORDED_AFTER_SPLIT: Record<string, string> = { "export.preset.x": "X", "export.awake": "Editing is paused until it finishes. Keep this screen open.",
     // T3-04: local-only crash reports (copy and save) replaced the diagnostics-report wording.

@@ -1,6 +1,8 @@
 //! Native shell. Commands here mirror `packages/engine-client/src/tauri.ts`; keep them thin and forward to `app-core` / `app-timeline`.
 
 mod desktop;
+mod model_store;
+mod models;
 #[cfg(feature = "native-media")]
 mod native;
 #[cfg(any(test, feature = "native-media"))]
@@ -412,7 +414,11 @@ macro_rules! handlers {
             proxy_resume,
             proxy_step,
             desktop::desktop_enable_h264,
-            desktop::desktop_cancel_h264 $(, $extra)*]
+            desktop::desktop_cancel_h264,
+            models::models_state,
+            models::models_download,
+            models::models_cancel,
+            models::models_remove $(, $extra)*]
     };
 }
 
@@ -424,6 +430,7 @@ pub fn run() {
         .manage(EditorState::default())
         .manage(desktop::H264Download::default())
         .manage(desktop::LaunchFiles::default())
+        .manage(models::ModelDownloads::default())
         .manage(Mutex::new(PeaksState::default()))
         .setup(|app| {
             // An OpenH264 library the person downloaded earlier is loaded before libav is first used. No network call, nothing when absent.
