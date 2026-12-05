@@ -135,3 +135,7 @@
 .ex-done-head .ex-done-facts dd { text-align: end; }
 .export-sidecar { display: flex; flex-direction: column; gap: var(--space-2); }
 .export-sidecar .export-note { margin: 0; }
+
+/* Sound only (T2-07): a waveform stands in for the picture. */
+.ex-audio-frame { aspect-ratio: 2 / 1; padding: var(--space-3); }
+.ex-wave { inline-size: 100%; block-size: 100%; fill: var(--accent); opacity: 0.85; }

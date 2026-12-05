@@ -118,6 +118,8 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "collect.",
     // UX r17 L3: Trim to the video, the marker list command.
     "timeline.fit.", "timeline.say.fit", "timeline.label.fitted", "timeline.why.noPicture", "timeline.why.fits", "cmd.marker.list", "cmd.clip.fitToVideo",
+    // M3 T2-07: sound-only export and the sound-only preview.
+    "export.kind.audio", "export.audio.", "preview.soundOnly",
     // UX r17 (M2.1-UX-15): the canvas toast.
     "export.canvasSet",
     // UX r17 L2 (M2.1-UX-20/24/25): the bin tile menu (Preview, Remove), the first-clip trim hint, the editor's hidden heading, the off-picture note.

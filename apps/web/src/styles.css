@@ -123,6 +123,10 @@ h2, p { margin: 0; }
 .media-missing { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px; background: var(--stage); color: var(--stage-fg); font-size: var(--text-sm); text-align: center; border-radius: inherit; }
 .media-missing-name { max-width: 90%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.85; }
 .canvas-hint { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--stage-fg); font-size: var(--text-sm); text-align: center; padding: 8px; }
+/* T2-07: a project with only sound shows a waveform and a note over the (empty) picture. */
+.canvas-sound { position: absolute; inset: 0; justify-content: center; max-inline-size: 100%; }
+.canvas-sound strong { font-size: var(--text-md, 1rem); }
+.canvas-sound .preview-wave { inline-size: min(60%, 240px); block-size: auto; aspect-ratio: 96 / 40; fill: var(--accent); opacity: 0.85; }
 .player-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 4px; padding: 0 10px 6px; min-height: 52px; }
 .tc { grid-area: tc; direction: ltr; unicode-bidi: isolate; font: 500 var(--text-sm)/1 var(--font-sans); font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; color: var(--fg); white-space: nowrap; } /* V-07/V-23: the timecode is text, not an accent; the total is muted */
 .tc-total { color: var(--muted); font-weight: 400; display: none; }

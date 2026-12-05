@@ -17,6 +17,8 @@ import { QUALITIES, PRESET_IDS, mergePresets, buildSettings, canOfferH264Downloa
 import type { ExportState } from "./useExport";
 import { QueuePanel, type QueueRow } from "./QueuePanel";
 import { ImageSetup, KindTabs, type DialogKind } from "./ImageSetup";
+import { AudioSetup } from "./AudioSetup";
+import { WaveGlyph } from "./WaveGlyph";
 import { Chips } from "./Chips";
 import { SidecarActions } from "../subtitles/Sidecar";
 import type { Sidecar } from "../subtitles/subtitleModel";
@@ -74,7 +76,9 @@ function snapshotPreview(): string | null {
 }
 
 /** The output frame at its real shape (a 9:16 preset is tall), with the project's picture placed inside it as the export will place it (bars where the shape differs). */
-function PreviewFrame({ shot, width, height, badge, children }: { shot: string | null; width: number; height: number; badge?: ReactNode; children?: ReactNode }) {
+function PreviewFrame({ shot, width, height, badge, children, audio }: { shot: string | null; width: number; height: number; badge?: ReactNode; children?: ReactNode; audio?: boolean }) {
+  // A sound-only export (T2-07) has no picture: a waveform stands in for it.
+  if (audio) return <div className="ex-frame ex-audio-frame" data-testid="export-frame"><WaveGlyph />{badge}</div>;
   return (
     <div className="ex-frame" data-testid="export-frame" style={{ aspectRatio: `${width} / ${height}` }}>
       {shot ? <img src={shot} alt="" draggable={false} /> : <Icon name="film" size={28} />}
@@ -124,6 +128,8 @@ export interface DialogProps {
   onTuck(): void;
   /** An export a reload or a closed tab interrupted (ADR 0018): offered above the settings. */
   resume?: ResumeOffer | null;
+  /** The project has no picture (a podcast, a voice memo, a music edit: T2-07): only the sound options are shown. */
+  soundOnly?: boolean;
   /** The export queue (T1-06), when it has more to show than the main view. */
   queue?: QueueRow[] | null;
   /** The project's subtitles, offered as a `.srt` / `.vtt` next to a finished video (M3 T2-06); absent without subtitles. */
@@ -139,7 +145,7 @@ function revealAdvanced(el: HTMLElement): void {
 /** `seconds`: video already encoded and kept (W1-2). */
 export interface ResumeOffer { done: boolean; percent: number; seconds: number; label?: string; onResume(): void; onDiscard(): void }
 
-export function Dialog({ src, gaps, offline, onShowGap, onFitMusic, state, locale, onStart, playhead = 0, onCancel, onBack, onClose, onTuck, resume, queue, sidecar }: DialogProps) {
+export function Dialog({ src, gaps, offline, onShowGap, onFitMusic, state, locale, onStart, playhead = 0, onCancel, onBack, onClose, onTuck, resume, queue, sidecar, soundOnly = false }: DialogProps) {
   const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
   const head = useRef<HTMLHeadingElement>(null);
@@ -150,7 +156,9 @@ export function Dialog({ src, gaps, offline, onShowGap, onFitMusic, state, local
   const [another, setAnother] = useState(false);
   useEffect(() => { if (!running) setAnother(false); }, [running]);
   // Video or pictures (M2-032); remembered like the preset.
-  const [kind, setKindState] = useState<DialogKind>(() => { try { return localStorage.getItem(KIND_KEY) === "image" ? "image" : "video"; } catch { return "video"; } });
+  // Sound only (T2-07): a project with no picture exports sound only, so the video and picture choices are not shown at all.
+  const [chosenKind, setKindState] = useState<DialogKind>(() => { try { const k = localStorage.getItem(KIND_KEY); return k === "image" || k === "audio" ? k : "video"; } catch { return "video"; } });
+  const kind: DialogKind = soundOnly ? "audio" : chosenKind;
   const setKind = (k: DialogKind) => { setKindState(k); try { localStorage.setItem(KIND_KEY, k); } catch { /* not remembered */ } };
   useReturnFocus();
 
@@ -177,13 +185,20 @@ export function Dialog({ src, gaps, offline, onShowGap, onFitMusic, state, local
   useBackClose(true, dismiss); // Back / swipe-back is the phone's close: a running export goes to the background, as with the X
   const start = (s: StartSettings) => { lastSettings.current = s; setAnother(false); onStart(s); };
 
+  const setup = <>
+    {soundOnly ? null : <KindTabs kind={kind} onKind={setKind} />}
+    {kind === "image" ? <ImageSetup src={src} playhead={playhead} locale={locale} blocked={offline.clips > 0} shot={shot} onStart={start} />
+      : kind === "audio" ? <AudioSetup src={src} locale={locale} blocked={offline.clips > 0} onStart={start} />
+      : <Setup src={src} shot={shot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onFitMusic={onFitMusic} subtitles={Boolean(sidecar)} onStart={start} />}
+  </>;
+  const audioJob = Boolean(lastSettings.current?.audioOnly) || (soundOnly && !lastSettings.current);
   let body: ReactNode;
-  let title = t(kind === "image" ? "export.image.title" : "export.title");
-  if (state.phase === "running" && another) body = <><KindTabs kind={kind} onKind={setKind} />{kind === "image" ? <ImageSetup src={src} playhead={playhead} locale={locale} blocked={offline.clips > 0} shot={shot} onStart={start} /> : <Setup src={src} shot={shot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onFitMusic={onFitMusic} subtitles={Boolean(sidecar)} onStart={start} />}</>;
-  else if (state.phase === "running") { title = t("export.running.title"); body = <Progress state={state} src={src} shot={shot} onCancel={onCancel} onTuck={onTuck} onAnother={() => setAnother(true)} />; }
-  else if (state.phase === "done") { title = t("export.done.title"); body = <Done state={state} src={src} shot={shot} locale={locale} onClose={onClose} onAgain={onBack} sidecar={sidecar} />; }
+  let title = t(kind === "image" ? "export.image.title" : kind === "audio" ? "export.audio.title" : "export.title");
+  if (state.phase === "running" && another) body = <>{setup}</>;
+  else if (state.phase === "running") { title = t("export.running.title"); body = <Progress state={state} src={src} shot={shot} audio={audioJob} onCancel={onCancel} onTuck={onTuck} onAnother={() => setAnother(true)} />; }
+  else if (state.phase === "done") { title = t(state.result.mime.startsWith("audio/") ? "export.audio.doneTitle" : "export.done.title"); body = <Done state={state} src={src} shot={shot} locale={locale} onClose={onClose} onAgain={onBack} sidecar={sidecar} />; }
   else if (state.phase === "failed") { title = t("export.failed.title"); body = <Failed error={state.error} onRetry={() => lastSettings.current && start(lastSettings.current)} onBack={onBack} />; }
-  else body = <>{resume && <ResumeCard offer={resume} />}<KindTabs kind={kind} onKind={setKind} />{kind === "image" ? <ImageSetup src={src} playhead={playhead} locale={locale} blocked={offline.clips > 0} shot={shot} onStart={start} /> : <Setup src={src} shot={shot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onFitMusic={onFitMusic} subtitles={Boolean(sidecar)} onStart={start} />}</>;
+  else body = <>{resume && <ResumeCard offer={resume} />}{setup}</>;
 
   return (
     <dialog ref={ref} className="export-dialog" aria-labelledby="export-title" data-testid="export-dialog" data-phase={state.phase} onCancel={(e) => { e.preventDefault(); dismiss(); }} onKeyDown={trapTab}>
@@ -400,7 +415,7 @@ function useKeepAwake(): boolean {
 }
 
 // ---- 2. progress ----
-function Progress({ state, src, shot, onCancel, onTuck, onAnother }: { state: Extract<ExportState, { phase: "running" }>; src: Source; shot: string | null; onCancel(): void; onTuck(): void; onAnother(): void }) {
+function Progress({ state, src, shot, audio, onCancel, onTuck, onAnother }: { state: Extract<ExportState, { phase: "running" }>; src: Source; shot: string | null; audio?: boolean; onCancel(): void; onTuck(): void; onAnother(): void }) {
   const { t, locale } = useI18n();
   const p = state.progress;
   const fraction = p?.fraction ?? 0;
@@ -415,7 +430,7 @@ function Progress({ state, src, shot, onCancel, onTuck, onAnother }: { state: Ex
   const away = useKeepAwake();
   return (
     <>
-      <div className="ex-stage"><PreviewFrame shot={shot} width={src.width} height={src.height}><LivePicture className="ex-live" /><span className="ex-frame-dim ex-live-dim" aria-hidden="true" /></PreviewFrame></div>
+      <div className="ex-stage"><PreviewFrame shot={shot} width={src.width} height={src.height} audio={audio}><LivePicture className="ex-live" /><span className="ex-frame-dim ex-live-dim" aria-hidden="true" /></PreviewFrame></div>
       <div className="export-percent" data-testid="export-percent" aria-hidden="true">{finishing ? t("export.finishing") : new Intl.NumberFormat(locale, { style: "percent" }).format(Math.min(0.99, fraction) || 0)}</div>
       <div className="export-bar" role="progressbar" aria-label={t("export.running.title")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-valuetext={finishing ? t("export.finishing") : t("export.valuetext", { percent })} data-testid="export-progress">
         <span style={{ inlineSize: `${percent}%` }} />
@@ -509,6 +524,7 @@ function useImageUrl(mime: string, file: Blob): string | null {
 /** The format's short name in the result facts. */
 function kindName(mime: string): string {
   if (mime.startsWith("video/")) return mime.startsWith("video/webm") ? "WebM" : "MP4";
+  if (mime.startsWith("audio/")) return mime.startsWith("audio/mp4") ? "M4A (AAC)" : mime.startsWith("audio/ogg") ? "Opus" : mime === "audio/flac" ? "FLAC" : mime === "audio/wav" ? "WAV" : mime;
   return ({ "image/gif": "GIF", "image/webp": "WebP", "image/apng": "APNG", "image/png": "PNG", "image/jpeg": "JPEG", "application/zip": "ZIP" } as Record<string, string>)[mime] ?? mime;
 }
 
@@ -561,7 +577,8 @@ function Done({ state, src, shot, locale, onClose, onAgain, sidecar }: { state: 
   const desktop = getDesktop();
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const picture = useImageUrl(result.mime, state.file);
-  const frameShot = useOutputFrame(state.file, picture ?? shot, Boolean(picture) || result.mime === "application/zip");
+  const sound = result.mime.startsWith("audio/");
+  const frameShot = useOutputFrame(state.file, picture ?? shot, Boolean(picture) || result.mime === "application/zip" || sound);
   const still = picture ?? frameShot;
   const run = async (what: "save" | "share") => {
     setFailed(false);
@@ -584,7 +601,7 @@ function Done({ state, src, shot, locale, onClose, onAgain, sidecar }: { state: 
       {/* W2A-1 / B-11: the picture and the short facts side by side, the file name on its own line under them, so the notes and the subtitle
           buttons below fit above the sticky footer on a 360 x 640 phone without a scroll. */}
       <div className="ex-done-head" data-testid="export-done">
-        <div className="ex-stage"><PreviewFrame shot={still} width={src.width} height={src.height} badge={<span className="export-ok" aria-hidden="true"><Icon name="check" size={22} /></span>} /></div>
+        <div className="ex-stage"><PreviewFrame shot={still} width={src.width} height={src.height} audio={sound} badge={<span className="export-ok" aria-hidden="true"><Icon name="check" size={22} /></span>} /></div>
         <dl className="export-facts ex-done-facts">
           <div><dt>{t("export.fact.size")}</dt><dd data-testid="export-filesize">{formatBytes(result.fileBytes, locale)}</dd></div>
           <div><dt>{t("export.fact.length")}</dt><dd>{formatClock(result.stats.durationSeconds || src.seconds)}</dd></div>

@@ -71,3 +71,33 @@ test("export: first control focused, format, burn-in, start, save video and side
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId("export-open")).toBeFocused();
 });
+
+/** M3 T2-07 (AU-12), keyboard only: choose "Sound only", move through the audio formats with the arrow keys, export and save the sound. */
+test("export: Sound only with the keyboard, format by arrows, save the audio file", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openBare(page);
+  await pickFiles(page, CLIP, "ControlOrMeta+I");
+  await expect(page.locator("#tl-summary")).toContainText("1 clip", { timeout: 30_000 });
+  await tabTo(page, page.getByTestId("export-open"), 60, "Shift+Tab");
+  await page.keyboard.press("Enter");
+  const dialog = page.getByTestId("export-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(page.getByTestId("export-kind-video")).toBeFocused();
+  await tabTo(page, page.getByTestId("export-kind-audio"), 4);
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("export-audio")).toBeVisible({ timeout: 20_000 });
+  const formats = page.getByTestId("export-audio-format");
+  await tabTo(page, formats.getByRole("radio", { checked: true }), 10);
+  const f0 = await formats.getAttribute("data-value");
+  await page.keyboard.press("ArrowRight");
+  await expect(formats).not.toHaveAttribute("data-value", f0 ?? "");
+  const go = page.getByTestId("export-go");
+  await tabTo(page, go, 20);
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("export-done")).toBeVisible({ timeout: 60_000 });
+  await tabTo(page, page.getByTestId("export-save"), 20);
+  const [file] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("Enter")]);
+  expect(file.suggestedFilename()).toMatch(/\.(wav|flac|opus|m4a)$/);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});
