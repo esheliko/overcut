@@ -4,7 +4,7 @@
  * hear is what you export.
  */
 import type { AudioSegment } from "./types";
-import type { AudioFx } from "./model.generated";
+import type { AudioFx, VoiceFx } from "./model.generated";
 import { TICKS_PER_SECOND } from "./export/plan";
 
 /** Stretches planar channels by `num/den` (> 1 = faster = shorter) at `rate`; the pitch stays. The wasm module's `stretch_audio`. */
@@ -16,24 +16,28 @@ export type Stretcher = (planar: Float32Array[], rate: number, num: number, den:
  */
 export type Denoiser = (planar: Float32Array[], rate: number, strength: number) => Float32Array[];
 
+/** One step of a clip's effect chain: a sound preset (`app_audio::fx`) or a voice effect (`app_audio::voice`). */
+export type FxStep = AudioFx | VoiceFx;
+
 /**
- * Runs sound presets (`app_audio::fx`, M3 T2-03, `docs/features/clip-audio.md`) in order over planar channels at `rate`. Same length out.
- * The wasm module's `audio_fx`.
+ * Runs sound presets (`app_audio::fx`, M3 T2-03) and voice effects (`app_audio::voice`, M3 T3-04, `docs/features/clip-audio.md`) in order
+ * over planar channels at `rate`. Same length out. The wasm module's `audio_fx`.
  */
-export type FxProcessor = (planar: Float32Array[], rate: number, fx: AudioFx[]) => Float32Array[];
+export type FxProcessor = (planar: Float32Array[], rate: number, fx: FxStep[]) => Float32Array[];
 
-/** The presets a segment's clip is played through: its own, then its track's (amount 0 = none). */
-export const segmentFx = (seg: Pick<AudioSegment, "fx" | "track_fx">): AudioFx[] => [seg.fx, seg.track_fx].filter((f): f is AudioFx => !!f && (f.amount ?? 1) > 0);
+/** The steps a segment's clip is played through: its own preset, its track's, then its voice effect (amount 0 = none). */
+export const segmentFx = (seg: Pick<AudioSegment, "fx" | "track_fx" | "voice">): FxStep[] =>
+  [seg.fx, seg.track_fx, seg.voice].filter((f): f is FxStep => !!f && (f.amount ?? 1) > 0);
 
-const fxKey = (fx: AudioFx[]): string => fx.map((f) => `${f.preset}:${f.amount ?? 1}`).join(",");
+const fxKey = (fx: FxStep[]): string => fx.map((f) => `${"preset" in f ? f.preset : `voice-${f.effect}`}:${f.amount ?? 1}`).join(",");
 
 /** Longest source window stretched in one piece (memory: ~2 copies x channels x 4 bytes x samples). Longer clips fall back to resampling. */
 export const MAX_STRETCH_SECONDS = 300;
 
-type SegmentClip = Pick<AudioSegment, "clip" | "media" | "speed" | "clip_source_in" | "clip_source_len" | "denoise" | "fx" | "track_fx">;
+type SegmentClip = Pick<AudioSegment, "clip" | "media" | "speed" | "clip_source_in" | "clip_source_len" | "denoise" | "fx" | "track_fx" | "voice">;
 
 /** True when a segment plays processed audio from the cache (a speed other than 1, noise reduction or a preset) rather than the source directly. */
-export const needsClipProcessing = (seg: Pick<AudioSegment, "speed" | "denoise" | "fx" | "track_fx">): boolean =>
+export const needsClipProcessing = (seg: Pick<AudioSegment, "speed" | "denoise" | "fx" | "track_fx" | "voice">): boolean =>
   seg.speed.num !== seg.speed.den || (seg.denoise ?? 0) > 0 || segmentFx(seg).length > 0;
 
 const toSamples = (ticks: number, rate: number): number => Number((BigInt(Math.max(0, Math.trunc(ticks))) * BigInt(rate)) / TICKS_PER_SECOND);
@@ -43,7 +47,7 @@ export type ReadPlanar = (media: string, start: number, count: number) => Promis
 
 /**
  * Whole clips processed once and kept (a few at a time): noise reduction first (`Denoiser`, when the clip has some), then the sound presets
- * (`FxProcessor`: the clip's, then its track's), then the pitch-keeping stretch (when its speed is not 1). Preview and export both read through this, so they play the same samples.
+ * (`FxProcessor`: the clip's, then its track's), then the clip's voice effect (same processor), then the pitch-keeping stretch (when its speed is not 1). Preview and export both read through this, so they play the same samples.
  */
 export class ClipStretchCache {
   private readonly entries = new Map<string, Promise<Float32Array[] | null>>();

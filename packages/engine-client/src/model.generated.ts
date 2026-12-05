@@ -76,6 +76,9 @@ source window (`app_audio::denoise`); 1 turns the noise floor down by `app_audio
   /** A named EQ / dynamics preset (M3 T2-03, schema 15, `docs/features/clip-audio.md`), applied to the clip's source after noise
 reduction (`app_audio::fx`). `None` = plain (not written). */
   fx?: AudioFx | null;
+  /** A voice effect (M3 T3-04, schema 16, `docs/features/clip-audio.md`): pitch, robot, radio, echo or reverb, applied after the sound
+presets and before the speed stretch (`app_audio::voice`). `None` = plain (not written). */
+  voice?: VoiceFx | null;
   /** Linear gain, `0..=MAX_VOLUME` (shown as 0-200%). 1 = as recorded; 0 = muted. Not written when 1. */
   volume?: number;
 }
@@ -151,8 +154,9 @@ export interface Marker {
 
 export type MarkerId = string;
 
-/** A plain marker (a flag on the ruler) or a chapter (also exported as a chapter mark). */
-export type MarkerKind = "marker" | "chapter";
+/** A plain marker (a flag on the ruler), a chapter (also exported as a chapter mark) or a beat (M3 T3-03, schema 16: put by "Detect beats"
+on a music clip's beats; a thin tick on the ruler, a snap target, what "Cut to beat" cuts on; never exported as a chapter). */
+export type MarkerKind = "marker" | "chapter" | "beat";
 
 export type MediaId = string;
 
@@ -365,6 +369,15 @@ export interface TrackDuck {
 export type TrackId = string;
 
 export type TrackKind = "video" | "audio" | "text";
+
+/** The voice effects (M3 T3-04, `docs/features/clip-audio.md`), defined in `app_audio::voice`. */
+export type VoiceEffect = "pitch_up" | "pitch_down" | "robot" | "radio" | "echo" | "room" | "hall";
+
+/** A voice effect and how much of it (`amount` `0..=1`, 1 = full, the default; 0 = the plain voice). */
+export interface VoiceFx {
+  amount?: number;
+  effect: VoiceEffect;
+}
 
 /** One spoken word of a cue: its text (with the leading space the recogniser gave it, if any) and when it is said, from the clip's start. */
 export interface WordTime {

@@ -247,6 +247,13 @@ export async function openWasmRenderer(canvas: OffscreenCanvas, prefer: "auto" |
 
 /** The production decoder (`Engine.media`) on its own, for a Worker that decodes but does not own a project. */
 /** Auto captions' step machine (`app_ai::stt`) for the captions Worker (M3 T1-02). */
+/** Beat detection (`app_audio::beats`, M3 T3-03): mono samples at `rate` in, the tempo and the beats (seconds from the first sample) out. */
+export async function openWasmBeatDetector(): Promise<(mono: Float32Array, rate: number) => { bpm: number; beats: number[] }> {
+  const wasm = await import("@app/wasm-pkg-gpu");
+  await wasm.default();
+  return (mono, rate) => JSON.parse(wasm.detect_beats(mono, rate)) as { bpm: number; beats: number[] };
+}
+
 export async function openWasmSpeechJob(audio: Float32Array, generationConfig: string, vocab: string, options: string): Promise<SpeechSteps> {
   const wasm = await import("@app/wasm-pkg-gpu");
   await wasm.default();

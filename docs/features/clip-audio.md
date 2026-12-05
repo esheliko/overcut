@@ -189,3 +189,22 @@ ABI **11 -> 12**. The op is the existing `set_clip_audio`; `is_in_range` refuses
   preview worker or the export worker, never per chunk and never on the UI thread. Memory: one more copy of the clip's window while it runs.
 - Export of the 1 s smoke project with Podcast: about 0.5 s in all (the same as plain within noise); for a 60 s voice clip the preset adds the one
   pass above (~0.15 s for Podcast). Preview: the first chunk of a clip with a preset waits for that pass.
+
+## Voice effects (M3 wave 7, T3-04, AU-09)
+- **What**: one voice effect per clip, picked in Details > Audio > **Voice effect** (None by default, a 44 px picker) with an **Amount** 0-100% while one is set: Higher voice, Deeper voice (pitch, the speed and length stay; up to an octave at 100%, half way when picked), Robot (ring modulation at 50 Hz and a 10 ms resonant comb), Radio / phone (band-pass, 300-3400 Hz at 100%, and soft clipping), Echo (300 ms repeats, feedback up to 0.5), Small room and Big hall (Freeverb-style reverb). Amount 0 is the plain voice. A volume, fade, noise or preset edit keeps the effect. Each pick or amount edit is one undo step; picking announces "<effect> on".
+- **Chain order** (one place, `ClipStretchCache`, used by the preview worker and by export alike): **noise reduction -> the clip's sound preset -> its track's preset -> the voice effect -> the speed stretch**. The effect is part of the same cached whole-clip pass as the presets (the wasm `audio_fx` takes presets and voice effects as steps), so nothing runs on the UI thread and editing during playback rebuilds only the touched clip.
+
+### Data model (schema 16, ABI 13)
+`ClipAudio.voice?: { effect: "pitch_up" | "pitch_down" | "robot" | "radio" | "echo" | "room" | "hall", amount: 0..=1 }` (absent = none, amount defaults to 1; out of range is refused like any clip audio). Evaluation carries it on the audio segment as `voice` (absent at amount 0). Migration 15 -> 16 only bumps the version (fixture `crates/model/fixtures/project.v16.json`); an older app refuses the file rather than dropping the effect.
+
+### Engine (`app_audio::voice`)
+Pitch: the WSOLA stretch to `len * ratio` (pitch kept), then a 4-point Hermite resample back to `len` (ratio `2^(±amount)`). Radio: two RBJ high-pass and two low-pass biquads (Butterworth Q) with edges log-interpolated from 20 Hz-20 kHz to 300-3400 Hz by amount, then `tanh(drive x) / drive`. Echo: one feedback delay line. Reverb: 8 damped combs (1116..1617 samples at 44.1 kHz, scaled to the rate) and 4 all-passes, room 0.55 / hall 0.88; the right channel's tunings are spread by 23 samples. Same length out, stereo kept.
+
+### Edge cases
+Amount 0 or NaN: the plain sound, bit for bit. A clip too long for the whole-clip cache (`MAX_STRETCH_SECONDS`) plays without its effect (the same rule as presets and noise reduction). Echo and reverb tails stop at the clip's end (the clip's length is kept).
+
+### Test plan
+Rust `voice.rs`: a 220 Hz sine pitched up/down (100%, 25%, 50%) within 1% of the target frequency and with its length and level; the radio band-pass (0 dB at 1 kHz, -6 dB at the edges, < -15 dB at 100 Hz and < -18 dB at 10 kHz, and through the effect); echo repeats exactly at 300 ms with the feedback ratio; room and hall tails decay and the hall rings longer; robot moves 440 Hz to 390/490 Hz; every effect at 0/NaN is the plain sound. `evaluate.rs` carries `voice`. Unit `audio-fx.test.ts` (the picker model keeps / clamps / clears it), `beats.test.ts` (chain order: presets, then voice). Smoke `voice-fx.spec.ts` (desktop and phone: pick Higher voice, 100%, the export's tone is 880 Hz +-1% at the same level; None clears it), `keyboard-audio.spec.ts` (picked by keyboard, Ctrl+Z takes it back).
+
+### Cost (measured 2026-12-05 in the container, release build, 4-core Xeon)
+DSP time per 0.2 s stereo chunk at 48 kHz: Higher voice 1.9 ms, Deeper voice 1.1 ms, Robot 0.21 ms, Radio 0.23 ms, Echo 0.02 ms, Small room / Big hall 0.40 ms (all under 1% of real time). The export of the 1 s test clip with Higher voice took about 1 s end to end in the smoke run (the same as without).

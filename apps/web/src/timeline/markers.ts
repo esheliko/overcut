@@ -99,3 +99,6 @@ export function rulerLabelUnderMarker(scene: Scene, v: View, a: number, b: numbe
   }
   return false;
 }
+
+/** Colour of a beat marker's tick (M3 T3-03): teal, apart from the marker swatches' default accent. */
+export const BEAT_COLOUR = "#14b8a6";

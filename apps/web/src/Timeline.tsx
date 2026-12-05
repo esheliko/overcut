@@ -45,7 +45,9 @@ import { loadZoom, saveZoom, zoomStore } from "./timeline/zoomStore";
 import { clipMenuItems } from "./timeline/clipMenu";
 import { extendOps, placeOps, replaceOps, sourceOf, targetClip } from "./timeline/classicEdits";
 import { binChoice, binHasAudio } from "./timeline/binChoice";
-import { muteOps, mutableSounds } from "./inspector/audioModel";
+import { muteOps, mutableSounds, soundTarget } from "./inspector/audioModel";
+import { beatMarkerOps, clearBeatOps, cutToBeatPlan } from "./timeline/markersBeats";
+import { openBeats, BeatError } from "@app/engine-client";
 import { selectedVideoClip } from "./inspector/Inspector";
 import { opacityKeyOps } from "./inspector/keyframeModel";
 import { clipSpan, speedOps, speedTarget, toRational, SPEED_PRESETS, formatSpeed } from "./inspector/speedModel";
@@ -518,6 +520,46 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
         applyFit(plan);
         break;
       }
+      case "beats": { // M3 T3-03 (docs/features/markers.md "Beat markers")
+        const proj = store.getState().project;
+        const seq = proj?.sequences[0];
+        const tell = (m: Say) => { speak(m); onNotice(t(m.key, m.values)); };
+        if (!proj || !seq) break;
+        if (cmd.act === "clear") {
+          const ops = clearBeatOps(seq);
+          if (ops.length === 0) { tell(say("timeline.say.beats.noneToClear")); break; }
+          commit(ops, say("timeline.say.beats.cleared"));
+          break;
+        }
+        if (cmd.act === "cut") {
+          const plan = cutToBeatPlan(proj, 0, store.getState().selection, cmd.every);
+          if (plan.ops.length === 0) { tell(say(plan.why === "noBeats" ? "timeline.say.beats.noBeats" : plan.why === "locked" ? "timeline.say.beats.locked" : plan.why === "outOfBeats" ? "timeline.say.beats.cutShort" : "timeline.say.beats.pickClips", { count: 0 })); break; }
+          const s = say(plan.why === "outOfBeats" ? "timeline.say.beats.cutShort" : "timeline.say.beats.cut", { count: plan.placed });
+          commit(plan.ops, s, () => onNotice(t(s.key, s.values)));
+          break;
+        }
+        const target = soundTarget(proj, store.getState().selection);
+        if (!target) { tell(say("timeline.say.beats.pick")); break; }
+        const clip = target.clip;
+        tell(say("timeline.say.beats.finding"));
+        void (async () => {
+          const file = await fileOfRef.current?.(clip.media);
+          if (!file) return tell(say("timeline.say.beats.offline"));
+          try {
+            const r = await openBeats().detect({ projectJson: JSON.stringify(proj), sequence: seq.id, clip: clip.id, sources: { [clip.media]: file } });
+            const now = store.getState().project?.sequences[0];
+            if (!now) return;
+            const ops = beatMarkerOps(now, clip.start, clip.start + clip.duration, r.beats, sc.frameTicks, newClipId);
+            console.info(`beats: ${r.beats.length} at ${r.bpm.toFixed(2)} BPM in ${r.seconds.toFixed(1)} s of sound (mix ${r.mixMs.toFixed(0)} ms, detect ${r.detectMs.toFixed(0)} ms)`);
+            const found = say("timeline.say.beats.found", { count: r.beats.length, bpm: Math.round(r.bpm * 10) / 10 });
+            commit(ops, found, () => onNotice(t(found.key, found.values)));
+          } catch (e) {
+            if (e instanceof BeatError && e.code === "no_beat") tell(say("timeline.say.beats.none"));
+            else tell(say("timeline.say.beats.failed", { message: e instanceof Error ? e.message : String(e) }));
+          }
+        })();
+        break;
+      }
       case "marker": {
         const plan = addMarkerPlan(sc, tick, newClipId(), nextMarkerName(sc, t("marker.unnamed")));
         if (plan.ops.length === 0) { speak(plan.say); onNotice(t(plan.say.key, plan.say.values)); break; }
@@ -751,6 +793,9 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
             { id: "mark", label: t("timeline.marker.add"), disabled: off, hint: keyHint("marker.add"), testid: "tl-marker-add", onSelect: () => run({ c: "marker" }) },
             { id: "medit", label: t("timeline.marker.edit"), disabled: off || !scene.markers.some((m) => m.ticks === Math.round((store.getState().playhead * TICKS_PER_SECOND) / FPS)), reason: t("timeline.why.marker"), testid: "tl-marker-edit", onSelect: () => run({ c: "markerEdit" }) },
             { id: "mlist", label: t("timeline.marker.list"), disabled: off || scene.markers.length === 0, reason: t("timeline.why.markers"), testid: "tl-marker-list", onSelect: () => { setListChapters(false); setMarkerList(bar ?? new DOMRect(8, 80, 0, 0)); } },
+            { id: "bdetect", label: t("timeline.beats.detect"), disabled: off || scene.clipCount === 0, reason: t("timeline.why.sound"), hint: keyHint("marker.detectBeats"), testid: "tl-beats-detect", onSelect: () => run({ c: "beats", act: "detect" }) },
+            ...([1, 2, 4] as const).map((n) => ({ id: `bcut${n}`, label: t(`timeline.beats.cut${n}`), disabled: off || !scene.markers.some((m) => m.beat) || none, reason: t(scene.markers.some((m) => m.beat) ? "timeline.why.select" : "timeline.why.beats"), testid: `tl-beats-cut${n}`, onSelect: () => run({ c: "beats", act: "cut", every: n }) })),
+            { id: "bclear", label: t("timeline.beats.clear"), disabled: off || !scene.markers.some((m) => m.beat), reason: t("timeline.why.beats"), testid: "tl-beats-clear", onSelect: () => run({ c: "beats", act: "clear" }) },
             { id: "clist", label: t("timeline.chapter.list"), disabled: off || scene.markers.length === 0, reason: t("timeline.why.markers"), testid: "tl-chapter-list", onSelect: () => { setListChapters(true); setMarkerList(bar ?? new DOMRect(8, 80, 0, 0)); } },
             { id: "zsel", section: t("timeline.more.view"), label: t("timeline.zoomSelection"), hint: keyHint("view.zoomSelection"), hidden: none, disabled: off || none, reason: t("timeline.why.select"), testid: "tl-zoom-selection", onSelect: () => window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: { c: "zoom", how: "selection" } })) },
             ...(narrowBar() ? [
@@ -789,7 +834,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
             onSelect: () => run({ c: "replace", media: m.id, clip: replaceMenu.clip }) }));
         })()} />}
       {markerMenu && scene.markers.find((m) => m.id === markerMenu.id) && <MarkerMenu marker={scene.markers.find((m) => m.id === markerMenu.id)!} anchor={markerMenu.anchor} onAct={markerAction} onClose={closeMarkerMenu} />}
-      {markerList && scene.markers.length > 0 && <MarkerList key={listChapters ? "chapters" : "all"} markers={scene.markers} fps={fps} anchor={markerList} chapters={listChapters} onAct={markerAction} onClose={closeMarkerList}
+      {markerList && scene.markers.length > 0 && <MarkerList key={listChapters ? "chapters" : "all"} markers={scene.markers.filter((m) => !m.beat)} fps={fps} anchor={markerList} chapters={listChapters} onAct={markerAction} onClose={closeMarkerList}
         onJump={(m) => { const f = Math.round(m.sec * fps); onFrame(f); speak(say("timeline.say.markerJumped", { name: m.name || t("marker.unnamed"), time: timecode(f, fps) })); if (coarsePointer()) closeMarkerList(); /* W5-5: on touch the list closes after a Jump (it covers the timeline); mouse and keyboard keep it to jump on */ }} />}
       {menu && <TrackMenu scene={scene} target={menu.target} anchor={menu.anchor} onAct={trackAction} onClose={closeMenu} />}
       <div className="tl-stage">

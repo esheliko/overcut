@@ -559,14 +559,45 @@ fn a_v14_file_opens_without_presets_and_the_v15_one_keeps_them() {
         .iter()
         .all(|t| t.fx.is_none() && t.clips.iter().all(|c| c.audio.fx.is_none())));
     assert!(!open_json(&old.write().unwrap()).unwrap().contains("\"fx\""));
-    let new = ProjectFile::read(&container(&fixture(SCHEMA_VERSION), &[])).unwrap();
-    assert!(!new.migrated());
+    let new = ProjectFile::read(&container(&fixture(15), &[])).unwrap();
     let seq = &new.project().sequences[0];
     let clip_fx = seq.tracks[0].clips[0].audio.fx.unwrap();
     assert_eq!(clip_fx.preset, crate::AudioPreset::VoiceClarity);
     assert_eq!(clip_fx.amount, 0.8);
     let track_fx = seq.tracks.iter().find_map(|t| t.fx).unwrap();
     assert_eq!(track_fx.preset, crate::AudioPreset::Podcast);
+    let back = ProjectFile::read(&new.write().unwrap()).unwrap();
+    assert_eq!(back.project(), new.project());
+}
+
+#[test]
+fn a_v15_file_opens_without_beats_or_voice_effects_and_the_v16_one_keeps_them() {
+    let old = ProjectFile::read(&container(&fixture(15), &[])).unwrap();
+    assert_eq!(old.found_version(), 15);
+    assert!(old.migrated());
+    let seq = &old.project().sequences[0];
+    assert!(seq
+        .markers
+        .iter()
+        .all(|m| m.kind != crate::MarkerKind::Beat));
+    assert!(seq
+        .tracks
+        .iter()
+        .all(|t| t.clips.iter().all(|c| c.audio.voice.is_none())));
+    let json = open_json(&old.write().unwrap()).unwrap();
+    assert!(!json.contains("\"voice\"") && !json.contains("\"beat\""));
+    let new = ProjectFile::read(&container(&fixture(SCHEMA_VERSION), &[])).unwrap();
+    assert!(!new.migrated());
+    let seq = &new.project().sequences[0];
+    let beat = seq
+        .markers
+        .iter()
+        .find(|m| m.kind == crate::MarkerKind::Beat)
+        .unwrap();
+    assert_eq!(beat.time.ticks(), 352_800_000);
+    let voice = seq.tracks[0].clips[0].audio.voice.unwrap();
+    assert_eq!(voice.effect, crate::VoiceEffect::Robot);
+    assert_eq!(voice.amount, 0.6);
     let back = ProjectFile::read(&new.write().unwrap()).unwrap();
     assert_eq!(back.project(), new.project());
 }

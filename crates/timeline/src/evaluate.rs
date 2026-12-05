@@ -159,6 +159,10 @@ pub struct AudioSegment {
     pub fx: Option<app_model::AudioFx>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub track_fx: Option<app_model::AudioFx>,
+    /// The clip's voice effect (M3 T3-04, `docs/features/clip-audio.md`): run after the presets and before the stretch
+    /// (`app_audio::voice`). Not written when absent or at amount 0.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub voice: Option<app_model::VoiceFx>,
 }
 
 impl AudioSegment {
@@ -427,6 +431,7 @@ pub fn evaluate_into(seq: &Sequence, t: Time, audio_samples: u32, out: &mut Fram
                         denoise: c.audio.denoise,
                         fx: c.audio.fx.filter(|f| f.amount > 0.0),
                         track_fx: track.fx.filter(|f| f.amount > 0.0),
+                        voice: c.audio.voice.filter(|v| v.amount > 0.0),
                         duck,
                         duck_attack,
                         duck_release,
@@ -872,7 +877,33 @@ mod tests {
         }
         let w = evaluate(&s, Time::ZERO, 100);
         assert!(w.audio[0].fx.is_none() && w.audio[0].track_fx.is_none());
+        assert!(w.audio[0].voice.is_none());
         assert!(!serde_json::to_string(&w).unwrap().contains("fx"));
+    }
+
+    #[test]
+    fn a_voice_effect_is_carried_and_amount_zero_is_left_out() {
+        use app_model::{VoiceEffect, VoiceFx};
+        let mut c = clip(1, 0, 0, SEC, one());
+        c.audio.voice = Some(VoiceFx {
+            effect: VoiceEffect::Hall,
+            amount: 0.4,
+        });
+        let w = evaluate(
+            &seq(Rational::FPS_30, std::slice::from_ref(&c)),
+            Time::ZERO,
+            100,
+        );
+        assert_eq!(w.audio[0].voice.unwrap().effect, VoiceEffect::Hall);
+        assert!(serde_json::to_string(&w)
+            .unwrap()
+            .contains(r#""voice":{"effect":"hall","amount":0.4}"#));
+        c.audio.voice = Some(VoiceFx {
+            effect: VoiceEffect::Hall,
+            amount: 0.0,
+        });
+        let w = evaluate(&seq(Rational::FPS_30, &[c]), Time::ZERO, 100);
+        assert!(w.audio[0].voice.is_none());
     }
 
     #[test]

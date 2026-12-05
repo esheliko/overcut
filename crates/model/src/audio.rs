@@ -28,6 +28,10 @@ pub struct ClipAudio {
     /// reduction (`app_audio::fx`). `None` = plain (not written).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fx: Option<AudioFx>,
+    /// A voice effect (M3 T3-04, schema 16, `docs/features/clip-audio.md`): pitch, robot, radio, echo or reverb, applied after the sound
+    /// presets and before the speed stretch (`app_audio::voice`). `None` = plain (not written).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<VoiceFx>,
 }
 
 fn is_zero_f32(v: &f32) -> bool {
@@ -52,6 +56,7 @@ impl Default for ClipAudio {
             fade_out: Time::ZERO,
             denoise: 0.0,
             fx: None,
+            voice: None,
         }
     }
 }
@@ -71,6 +76,7 @@ impl ClipAudio {
             && self.denoise.is_finite()
             && (0.0..=1.0).contains(&self.denoise)
             && self.fx.is_none_or(|f| f.is_in_range())
+            && self.voice.is_none_or(|v| v.is_in_range())
     }
 }
 
@@ -113,6 +119,52 @@ pub struct AudioFx {
 }
 
 impl AudioFx {
+    pub fn is_in_range(&self) -> bool {
+        self.amount.is_finite() && (0.0..=1.0).contains(&self.amount)
+    }
+}
+
+/// The voice effects (M3 T3-04, `docs/features/clip-audio.md`), defined in `app_audio::voice`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum VoiceEffect {
+    /// Higher voice, same tempo (up to an octave at amount 1).
+    PitchUp,
+    /// Lower voice, same tempo (down to an octave at amount 1).
+    PitchDown,
+    /// A metallic robot: ring modulation plus a coarse vocoder-like comb.
+    Robot,
+    /// A small speaker: band-pass (300-3400 Hz at full amount) and light distortion.
+    Radio,
+    /// Repeats of the voice that die away.
+    Echo,
+    /// A small room (Freeverb-style).
+    Room,
+    /// A large hall (Freeverb-style, long tail).
+    Hall,
+}
+
+impl VoiceEffect {
+    pub const ALL: [VoiceEffect; 7] = [
+        VoiceEffect::PitchUp,
+        VoiceEffect::PitchDown,
+        VoiceEffect::Robot,
+        VoiceEffect::Radio,
+        VoiceEffect::Echo,
+        VoiceEffect::Room,
+        VoiceEffect::Hall,
+    ];
+}
+
+/// A voice effect and how much of it (`amount` `0..=1`, 1 = full, the default; 0 = the plain voice).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct VoiceFx {
+    pub effect: VoiceEffect,
+    #[serde(default = "unit")]
+    pub amount: f32,
+}
+
+impl VoiceFx {
     pub fn is_in_range(&self) -> bool {
         self.amount.is_finite() && (0.0..=1.0).contains(&self.amount)
     }

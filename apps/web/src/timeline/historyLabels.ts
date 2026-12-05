@@ -9,6 +9,8 @@ import { TRACK_SAY_KEYS } from "./tracks";
 
 /** The timeline's spoken result of a command -> the name of its history step. */
 export const SAY_LABELS: Readonly<Record<string, string>> = {
+  "timeline.say.beats.found": "timeline.label.beats", "timeline.say.beats.cut": "timeline.label.beatCut", "timeline.say.beats.cutShort": "timeline.label.beatCut",
+  "timeline.say.beats.cleared": "timeline.label.beatsCleared",
   "timeline.say.split": "timeline.label.split", "timeline.say.deleted": "timeline.label.deleted", "timeline.say.moved": "timeline.label.moved",
   "timeline.say.nudged": "timeline.label.nudged", "timeline.say.trimmed": "timeline.label.trimmed", "timeline.say.duplicated": "timeline.label.duplicated",
   "timeline.say.cut": "timeline.label.cut", "timeline.say.unlinked": "timeline.label.unlinked", "timeline.say.detached": "timeline.label.detached",

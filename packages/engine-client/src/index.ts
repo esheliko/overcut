@@ -1,5 +1,7 @@
 import type { Engine, MediaApi } from "./types";
 import type { SpeechApi } from "./speech";
+import { BeatError, type BeatResult, type BeatsApi } from "./beats";
+import type { BeatsWorkerIn, BeatsWorkerOut } from "./beats-worker";
 import { createSpeechApi, type SpeechWorkerLike } from "./speech-api";
 
 export * from "./types";
@@ -28,6 +30,8 @@ export { registerMediaResolver, type MediaResolver, type OpenedMedia, type Media
 export { containScale, fitScale, layerOf, placeLayer, renderExportFrame, type GpuLayer, type GpuRenderer, type LayerSource, type RendererInfo } from "./render";
 export { createTextLayers, fetchFonts, openTextPainter, textLayerOf, textScale, textsOf, TextPainter, type FontLoader, type RawTextEngine, type TextAt, type TextLook, type TextModule, type TextRaster } from "./text";
 export type { Evaluator };
+export { BEAT_RATE, BeatError, type BeatErrorCode, type BeatInput, type BeatResult, type BeatsApi } from "./beats";
+export { soloClip, type BeatsWorkerIn, type BeatsWorkerOut } from "./beats-worker";
 export { addMarkerOp, addTrackOp, createEditing, deleteMarkerOp, moveMarkerOp, moveTrackOp, newMarker, newTrack, parseEditOutcome, removeTrackOp, setMarkerPropsOp, setRangeOp, setTrackPropsOp, type RawEditing } from "./editing";
 export { probeHost } from "./probe";
 export { applyEditPatch, type ClipSplice, type EditPatch, type SequencePatch, type TrackPatch } from "./patch";
@@ -42,6 +46,49 @@ const spawnSpeechWorker = (): SpeechWorkerLike => new Worker(new URL("./speech-w
 export async function openSpeech(): Promise<SpeechApi> {
   if (isTauri()) return (await import("./tauri")).openTauriSpeech(spawnSpeechWorker);
   return createSpeechApi("web", spawnSpeechWorker);
+}
+
+export interface BeatsWorkerLike {
+  postMessage(msg: BeatsWorkerIn): void;
+  onmessage: ((e: { data: BeatsWorkerOut }) => void) | null;
+  onerror: ((e: unknown) => void) | null;
+  terminate(): void;
+}
+
+/** Runs one detection in `spawn()`'s Worker; cancel through `signal`. Exported for tests (a fake Worker). */
+export function createBeatsApi(spawn: () => BeatsWorkerLike): BeatsApi {
+  return {
+    detect: (input, opts = {}) =>
+      new Promise<BeatResult>((resolve, reject) => {
+        const w = spawn();
+        const end = () => {
+          opts.signal?.removeEventListener("abort", abort);
+          w.terminate();
+        };
+        const abort = () => {
+          w.postMessage({ type: "cancel" });
+          end();
+          reject(new BeatError("cancelled", "Beat detection was cancelled."));
+        };
+        if (opts.signal?.aborted) return abort();
+        opts.signal?.addEventListener("abort", abort);
+        w.onerror = (e) => {
+          end();
+          reject(new BeatError("failed", `The beat worker stopped: ${e instanceof ErrorEvent ? e.message : String(e)}`));
+        };
+        w.onmessage = ({ data }) => {
+          end();
+          if (data.type === "error") return reject(new BeatError(data.code, data.message));
+          resolve({ bpm: data.bpm, beats: data.beats, seconds: data.seconds, mixMs: data.mixMs, detectMs: data.detectMs });
+        };
+        w.postMessage({ type: "start", ...input });
+      }),
+  };
+}
+
+/** Beat detection (M3 T3-03) on every platform: a Worker running the wasm detector (the desktop webview runs the same one). */
+export function openBeats(): BeatsApi {
+  return createBeatsApi(() => new Worker(new URL("./beats-worker-entry.ts", import.meta.url), { type: "module" }) as unknown as BeatsWorkerLike);
 }
 
 /** One entry point for every platform: the native engine in an app shell, the WebAssembly engine everywhere else. */
@@ -78,7 +125,7 @@ export async function openDenoiser(): Promise<Denoiser> {
 export async function openFx(): Promise<FxProcessor> {
   return (await import("./wasm")).openWasmFx();
 }
-export { ClipStretchCache, MAX_STRETCH_SECONDS, needsClipProcessing, segmentFx, type Denoiser, type FxProcessor, type ReadPlanar, type Stretcher } from "./audio-stretch";
+export { ClipStretchCache, MAX_STRETCH_SECONDS, needsClipProcessing, segmentFx, type Denoiser, type FxProcessor, type FxStep, type ReadPlanar, type Stretcher } from "./audio-stretch";
 /** The proxy job logic (ADR 0016) for a Worker or the desktop webview (same wasm module). */
 export async function openProxyPlanner(): Promise<ProxyPlanner> {
   return (await import("./wasm")).openWasmProxyPlanner();

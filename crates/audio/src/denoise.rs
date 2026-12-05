@@ -59,7 +59,7 @@ pub fn denoise(channels: &[&[f32]], rate: u32, strength: f32) -> Vec<Vec<f32>> {
 }
 
 /// One complex FFT of size `n` (a power of two), in place, with precomputed twiddles.
-struct Fft {
+pub(crate) struct Fft {
     n: usize,
     cos: Vec<f32>,
     sin: Vec<f32>,
@@ -67,7 +67,7 @@ struct Fft {
 }
 
 impl Fft {
-    fn new(n: usize) -> Fft {
+    pub(crate) fn new(n: usize) -> Fft {
         let bits = n.trailing_zeros();
         let rev = (0..n as u32)
             .map(|i| i.reverse_bits() >> (32 - bits))
@@ -82,7 +82,7 @@ impl Fft {
     }
 
     /// Forward transform (`inverse = false`) or the unscaled inverse.
-    fn run(&self, re: &mut [f32], im: &mut [f32], inverse: bool) {
+    pub(crate) fn run(&self, re: &mut [f32], im: &mut [f32], inverse: bool) {
         let n = self.n;
         for (i, &j) in self.rev.iter().enumerate() {
             let j = j as usize;
