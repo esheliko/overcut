@@ -16,7 +16,7 @@ Key bindings themselves live in [shortcuts.md](shortcuts.md) (registry, presets,
 |---|---|---|
 | Reach the timeline | Tab (skip link), Enter | keyboard-edit |
 | Import media | Tab to "Import media" (8 Tabs from load, FD-7) or `Alt+1`, Enter, pick files (focus lands on the new card); or `Ctrl/Cmd+I` anywhere outside a field | keyboard-edit, all |
-| Open a panel | `Alt+1` Media, `Alt+2` Audio, `Alt+3` Text, `Alt+4` Captions, `Alt+5` Voice-over, `Alt+6` Details: focus lands in the panel. The rail is one Tab stop; arrows move along it (FD-7) | keyboard-edit |
+| Open a panel | `Alt+1` Media, `Alt+2` Audio, `Alt+3` Text, `Alt+4` Captions, `Alt+5` Voice-over, `Alt+6` Details, `Alt+7` Effects (M4): focus lands in the panel. The rail is one Tab stop; arrows move along it (FD-7) | keyboard-edit |
 | Add to timeline | On a media card: Enter (Shift+Enter as overlay) | keyboard-edit |
 | Select a clip | `Alt+T`, Enter picks the clip under the playhead; arrows move the selection | keyboard-edit |
 | Trim | `[` / `]` to the playhead; `Alt+,` / `Alt+.` end by a frame; `Alt+Shift+,` / `Alt+Shift+.` start | keyboard-edit |

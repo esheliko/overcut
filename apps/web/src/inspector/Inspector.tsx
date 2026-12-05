@@ -19,6 +19,7 @@ import { KeyframeGraph } from "../keyframes/KeyframeGraph";
 import { EffectsSection } from "../effects/EffectsSection";
 import { ColourSection } from "../colour/ColourSection";
 import { MultiEffects } from "../effects/MultiEffects";
+import { requestEffects } from "../effects/effectsTool";
 import "./inspector.css";
 
 /** The one selected video clip, or null (nothing, several, or an audio clip). */
@@ -144,6 +145,8 @@ function ProjectInfo({ project }: { project: Project }) {
     <div className="insp-pick insp-nothing" data-testid="insp-nothing">
       <strong>{t(clipCount(project) === 0 ? "inspector.noneEmpty.title" : "inspector.none.title")}</strong>
       <p className="insp-empty">{t(clipCount(project) === 0 ? "inspector.noneEmpty" : "inspector.none")}</p>
+      {/* M4 UX-2: where effects, transitions and looks are (the audit's first-timers never found them from here). */}
+      {clipCount(project) > 0 && <button type="button" className="insp-info-edit insp-fx-hint" data-testid="insp-fx-hint" onClick={() => requestEffects({ tab: "effects" })}><Icon name="effects" size={16} /><span>{t("inspector.fxHint")}</span><Icon name="chevronRight" size={14} /></button>}
     </div>
     <dl className="insp-info" data-testid="insp-project-info">
       <div><dt>{t("inspector.info.canvas")}</dt><dd><button type="button" className="insp-info-edit" onClick={openCanvas} data-testid="insp-canvas-edit">{canvasSummary(seq.resolution, seq.frame_rate)}<Icon name="chevronRight" size={14} /></button></dd></div>

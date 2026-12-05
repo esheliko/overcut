@@ -22,15 +22,17 @@ const matches = (label: string, q: string): boolean => {
   return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => l.includes(w));
 };
 
-/** Commands matching `query`, best first. Empty query: recently used first (most recent first), then the rest in registry order.
- *  With a query: labels that start with it, then the other matches; recent ones lead inside each group. */
-export function searchCommands(query: string, label: (id: string) => string, recent: readonly string[], all: readonly CommandDef[] = PALETTE_COMMANDS, unavailable?: (d: CommandDef) => unknown): CommandDef[] {
+/** Commands matching `query` (in the label or the command's keywords), best first. Empty query: recently used first (most recent first), then the rest
+ *  in registry order. With a query: labels that start with it, then the other matches; recent ones lead inside each group. */
+export function searchCommands(query: string, label: (id: string) => string, recent: readonly string[], all: readonly CommandDef[] = PALETTE_COMMANDS, unavailable?: (d: CommandDef) => unknown, keywords?: (d: CommandDef) => string): CommandDef[] {
   const q = query.trim();
   const rank = (d: CommandDef) => { const i = recent.indexOf(d.id); return i < 0 ? recent.length : i; };
-  const base = all.map((d, order) => ({ d, order, name: label(d.id) })).filter((x) => matches(x.name, q));
+  // M4 UX-2: a command's hidden keywords match too ("filter", "green screen"), after the label's own matches.
+  const base = all.map((d, order) => ({ d, order, name: label(d.id), more: keywords?.(d) ?? "" })).filter((x) => matches(`${x.name} ${x.more}`, q));
   const starts = (x: { name: string }) => (q && x.name.toLowerCase().startsWith(q.toLowerCase()) ? 0 : 1);
   const off = (d: CommandDef) => (unavailable?.(d) ? 1 : 0); // commands that cannot run now sort below the runnable ones
-  base.sort((a, b) => off(a.d) - off(b.d) || (q ? starts(a) - starts(b) : 0) || rank(a.d) - rank(b.d) || a.order - b.order);
+  const own = (x: { name: string }) => (matches(x.name, q) ? 0 : 1);
+  base.sort((a, b) => off(a.d) - off(b.d) || (q ? starts(a) - starts(b) || own(a) - own(b) : 0) || rank(a.d) - rank(b.d) || a.order - b.order);
   return base.map((x) => x.d);
 }
 

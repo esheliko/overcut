@@ -78,6 +78,7 @@
   "inspector.addGroupKey": "Keyframe position, scale and rotation here",
   "inspector.removeGroupKey": "Remove these keyframes",
   "inspector.none": "Click a clip on the timeline to change its position, size, speed and more here. The project settings below can be changed now.",
+  "inspector.fxHint": "Effects, transitions and looks",
   "inspector.undoLabel": "clip transform",
   "inspector.x": "Position X",
   "inspector.y": "Position Y",

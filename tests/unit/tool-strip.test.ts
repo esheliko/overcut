@@ -6,7 +6,7 @@ import { detentHeights, keepAbove, mediaDetentHeights } from "../../apps/web/src
 const ids = (o: { count: number; linked: boolean; overlay: boolean }) => stripTools(o).map((t) => t.id);
 
 test("nothing selected: the global tools, Media and Edit always there", () => {
-  assert.deepEqual(ids({ count: 0, linked: false, overlay: true }), ["media", "audio", "text", "captions", "record", "overlay", "split", "canvas", "edit"]);
+  assert.deepEqual(ids({ count: 0, linked: false, overlay: true }), ["media", "audio", "text", "effects", "captions", "record", "overlay", "split", "canvas", "edit"]);
   assert.ok(!ids({ count: 0, linked: false, overlay: false }).includes("overlay"));
 });
 
@@ -28,6 +28,13 @@ test("M3 B-01: a clip with sound gets Volume right after Delete (in the strip's 
   const vol = stripTools({ count: 1, linked: true, overlay: true, sound: true }).find((t) => t.id === "volume")!;
   assert.equal(vol.icon, "audio");
   assert.equal(vol.short, "strip.volume");
+});
+
+test("M4 UX-2: Effects is on the strip with nothing selected and, for a picture or title, right after the edits (first screenful)", () => {
+  assert.equal(ids({ count: 0, linked: false, overlay: true }).indexOf("effects"), 3, "after Text: the global tools' first screen");
+  assert.deepEqual(ids({ count: 1, linked: false, overlay: true }).slice(0, 5), ["back", "split", "delete", "effects", "speed"]);
+  assert.deepEqual(stripTools({ count: 1, linked: true, overlay: true, sound: true, picture: true }).map((t) => t.id).slice(0, 5), ["back", "split", "delete", "volume", "effects"]);
+  assert.ok(!stripTools({ count: 1, linked: false, overlay: true, sound: true, picture: false }).some((t) => t.id === "effects"), "a sound alone has no picture to change");
 });
 
 test("every strip tool has a label key and an icon name", () => {
