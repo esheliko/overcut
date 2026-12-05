@@ -1,0 +1,179 @@
+{
+  "format": 1,
+  "id": "overcut.colour-hsl",
+  "version": "1.0.0",
+  "kind": "effect",
+  "name": "Colour mixer (HSL)",
+  "category": "colour",
+  "description": "Shifts the hue and saturation of each colour family on its own: reds, yellows, greens, cyans, blues, magentas.",
+  "params": [
+    {
+      "id": "red_hue",
+      "name": "Red hue",
+      "type": "float",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%",
+        "group": "Red"
+      }
+    },
+    {
+      "id": "red_sat",
+      "name": "Red saturation",
+      "type": "float",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%",
+        "group": "Red"
+      }
+    },
+    {
+      "id": "yellow_hue",
+      "name": "Yellow hue",
+      "type": "float",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%",
+        "group": "Yellow"
+      }
+    },
+    {
+      "id": "yellow_sat",
+      "name": "Yellow saturation",
+      "type": "float",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%",
+        "group": "Yellow"
+      }
+    },
+    {
+      "id": "green_hue",
+      "name": "Green hue",
+      "type": "float",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%",
+        "group": "Green"
+      }
+    },
+    {
+      "id": "green_sat",
+      "name": "Green saturation",
+      "type": "float",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%",
+        "group": "Green"
+      }
+    },
+    {
+      "id": "cyan_hue",
+      "name": "Cyan hue",
+      "type": "float",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%",
+        "group": "Cyan"
+      }
+    },
+    {
+      "id": "cyan_sat",
+      "name": "Cyan saturation",
+      "type": "float",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%",
+        "group": "Cyan"
+      }
+    },
+    {
+      "id": "blue_hue",
+      "name": "Blue hue",
+      "type": "float",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%",
+        "group": "Blue"
+      }
+    },
+    {
+      "id": "blue_sat",
+      "name": "Blue saturation",
+      "type": "float",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%",
+        "group": "Blue"
+      }
+    },
+    {
+      "id": "magenta_hue",
+      "name": "Magenta hue",
+      "type": "float",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%",
+        "group": "Magenta"
+      }
+    },
+    {
+      "id": "magenta_sat",
+      "name": "Magenta saturation",
+      "type": "float",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%",
+        "group": "Magenta"
+      }
+    }
+  ]
+}
