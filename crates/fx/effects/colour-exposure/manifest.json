@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "overcut.colour-exposure",
+  "version": "1.0.0",
+  "kind": "effect",
+  "name": "Exposure",
+  "category": "colour",
+  "description": "Brightens or darkens in stops, in linear light, like changing the camera's exposure.",
+  "params": [
+    { "id": "exposure", "name": "Exposure", "type": "float", "default": 0, "min": -4, "max": 4, "step": 0.01, "ui": { "unit": " stops" } },
+    { "id": "gamma", "name": "Midtones", "type": "float", "default": 1, "min": 0.3, "max": 3, "step": 0.01, "ui": { "advanced": true } }
+  ]
+}

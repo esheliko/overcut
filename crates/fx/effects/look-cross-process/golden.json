@@ -1,0 +1,5 @@
+{
+  "scenes": [
+    {"name": "fx_look_cross_process", "layers": [{"input": "photo", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1, "effects": [{"id": "overcut.look-cross-process", "params": [0.5]}]}]}
+  ]
+}
