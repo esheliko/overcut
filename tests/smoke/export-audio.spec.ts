@@ -33,16 +33,35 @@ function voiceMemo(): Buffer {
 const MEMO = { name: "memo.wav", mimeType: "audio/wav", buffer: voiceMemo() };
 const dir = mkdtempSync(join(tmpdir(), "overcut-audio-"));
 
-/** ffprobe's duration and stream kinds, and ffmpeg's decode to 48 kHz stereo floats -> EBU R128. */
-function inspect(path: string): { duration: number; streams: string[]; lufs: number } {
-  const probe = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration:stream=codec_type", "-of", "json", path]).toString()) as { format: { duration: string }; streams: { codec_type: string }[] };
-  const pcm = execFileSync("ffmpeg", ["-v", "error", "-i", path, "-f", "f32le", "-ac", "2", "-ar", String(RATE), "-"], { maxBuffer: 1 << 28 });
-  const f = new Float32Array(pcm.buffer, pcm.byteOffset, pcm.length / 4);
-  const n = f.length / 2;
-  const l = new Float32Array(n);
-  const r = new Float32Array(n);
-  for (let i = 0; i < n; i++) { l[i] = f[i * 2]!; r[i] = f[i * 2 + 1]!; }
-  return { duration: Number(probe.format.duration), streams: probe.streams.map((s) => s.codec_type), lufs: measure(l, r, RATE).integrated };
+/** ffprobe/ffmpeg are a second, independent decoder where installed (the CI runner has none, as in export-formats.spec.ts); the browser always decodes. */
+const HAS_FFPROBE = (() => { try { execFileSync("ffprobe", ["-version"], { stdio: "ignore" }); return true; } catch { return false; } })();
+
+/**
+ * Decodes `path` with the browser (`decodeAudioData` at 48 kHz: WAV, FLAC, Ogg Opus, AAC) -> length and EBU R128 loudness; with ffmpeg too where
+ * it exists (stream kinds, its own duration and loudness). `streams` is ["audio"] when only the browser could look (it decodes sound only).
+ */
+async function inspect(page: Page, path: string): Promise<{ duration: number; streams: string[]; lufs: number; ff?: { duration: number; lufs: number } }> {
+  const got = await page.evaluate(async (b64) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const buf = await new OfflineAudioContext(2, 1, 48_000).decodeAudioData(bytes.buffer);
+    const l = buf.getChannelData(0);
+    const r = buf.numberOfChannels > 1 ? buf.getChannelData(1) : l;
+    return { frames: buf.length, rate: buf.sampleRate, l: Array.from(l), r: Array.from(r) };
+  }, readFileSync(path).toString("base64"));
+  const lufs = measure(Float32Array.from(got.l), Float32Array.from(got.r), got.rate).integrated;
+  const out: { duration: number; streams: string[]; lufs: number; ff?: { duration: number; lufs: number } } = { duration: got.frames / got.rate, streams: ["audio"], lufs };
+  if (HAS_FFPROBE) {
+    const probe = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration:stream=codec_type", "-of", "json", path]).toString()) as { format: { duration: string }; streams: { codec_type: string }[] };
+    const pcm = execFileSync("ffmpeg", ["-v", "error", "-i", path, "-f", "f32le", "-ac", "2", "-ar", String(RATE), "-"], { maxBuffer: 1 << 28 });
+    const f = new Float32Array(pcm.buffer, pcm.byteOffset, pcm.length / 4);
+    const n = f.length / 2;
+    const l = new Float32Array(n);
+    const r = new Float32Array(n);
+    for (let i = 0; i < n; i++) { l[i] = f[i * 2]!; r[i] = f[i * 2 + 1]!; }
+    out.streams = probe.streams.map((s) => s.codec_type);
+    out.ff = { duration: Number(probe.format.duration), lufs: measure(l, r, RATE).integrated };
+  }
+  return out;
 }
 
 async function openWith(page: Page, file: string | typeof MEMO): Promise<void> {
@@ -97,12 +116,16 @@ for (const kind of ["sound-only", "video"] as const) {
       const r = await apiExport(page, format, source);
       const path = join(dir, `${kind}-${r.name}`);
       writeFileSync(path, r.bytes);
-      const got = inspect(path);
+      const got = await inspect(page, path);
       console.log(`audio-only ${kind} ${format}: ${JSON.stringify({ ...got, expected: r.seconds, bytes: r.bytes.length, ms: Date.now() - t0 })}`);
       expect(r.name).toMatch({ wav: /\.wav$/, flac: /\.flac$/, opus: /\.opus$/, aac: /\.m4a$/ }[format]!);
       expect(got.streams).toEqual(["audio"]);
       expect(Math.abs(got.duration - r.seconds)).toBeLessThanOrEqual(1 / r.fps + 1e-3);
       expect(Math.abs(got.lufs - -14)).toBeLessThanOrEqual(1);
+      if (got.ff) {
+        expect(Math.abs(got.ff.duration - r.seconds)).toBeLessThanOrEqual(1 / r.fps + 1e-3);
+        expect(Math.abs(got.ff.lufs - -14)).toBeLessThanOrEqual(1);
+      }
     }
   });
 }
@@ -132,7 +155,7 @@ test("dialog: a sound-only project shows the sound preview and only sound option
     const path = join(dir, `${info.project.name}-ui-${format}-${dl.suggestedFilename()}`);
     await dl.saveAs(path);
     expect(dl.suggestedFilename()).toMatch(/\.(wav|flac|opus|m4a)$/);
-    const got = inspect(path);
+    const got = await inspect(page, path);
     expect(got.streams).toEqual(["audio"]);
     expect(Math.abs(got.duration - SECONDS)).toBeLessThanOrEqual(1 / 30 + 1e-3);
     await page.getByTestId("export-again").click();
@@ -154,7 +177,7 @@ test("dialog: a video project offers Sound only next to Video and pictures, and 
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-save").click()]);
   const path = join(dir, `${info.project.name}-video-${dl.suggestedFilename()}`);
   await dl.saveAs(path);
-  const got = inspect(path);
+  const got = await inspect(page, path);
   expect(got.streams).toEqual(["audio"]);
   expect(Math.abs(got.duration - 1)).toBeLessThanOrEqual(1 / 30 + 1e-3);
 });
