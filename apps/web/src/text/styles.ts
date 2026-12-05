@@ -77,12 +77,16 @@ export function selectedTexts(project: Project | null, selection: ReadonlySet<st
   return out;
 }
 
-/** Ops that give every selected text clip `look` (a subtitle cue restyles its track once, as the Text tab does). */
-export function applyLookOps(project: Project | null, selection: ReadonlySet<string>, look: TextLook): Op[] {
+/**
+ * Ops that give every selected text clip `look` (a subtitle cue restyles its track once, as the Text tab does). `keepMotion`: each clip keeps its own
+ * animation (the Text tool's quick styles, FD-4, are a look only; a saved style carries its animation).
+ */
+export function applyLookOps(project: Project | null, selection: ReadonlySet<string>, look: TextLook, keepMotion = false): Op[] {
   const ops: Op[] = [];
   const tracks = new Set<string>();
   for (const c of selectedTexts(project, selection)) {
     const next = applyLook(c.text!, look);
+    if (keepMotion) { if (c.text!.motion) next.motion = structuredClone(c.text!.motion); else delete next.motion; }
     const sub = subtitleTrackOf(project, c.id);
     if (sub) {
       if (!tracks.has(sub.id)) ops.push({ op: "set_subtitle_style", track: sub.id, style: trackStyleOf(next) });

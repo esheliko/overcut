@@ -210,6 +210,10 @@ test("playing right after the import (and again mid-build) never stops the light
   // 15 fps clip). The ladder sinks to "light" and, since every rung is as bad, tries upwards anyway instead of staying there for good; once
   // decoding keeps up again it climbs back to "proxy" / "full".
   const pace = (ms: number) => page.evaluate((ms) => (window as unknown as { __overcutPreview: { rpc(r: { name: string; ms: number }): Promise<unknown> } }).__overcutPreview.rpc({ name: "decode-pace", ms }), ms);
+  // P-02 (flake "sank to light", once in CI): with the copy complete, its strip is dropped and the copy reads the same pictures as "full", so the
+  // only lighter rungs left are the smaller pictures, which help on the CPU upload path only (PH-01). The path was whatever the runner's timing
+  // measurement had chosen (or not yet chosen) by then: on `frame` the ladder rightly stays on "full" and never sinks. Pinned like the first test.
+  await page.evaluate(() => (window as unknown as { __overcutPreview: { rpc(r: { name: string; path: string }): Promise<unknown> } }).__overcutPreview.rpc({ name: "upload-path", path: "cpu" }));
   const rungs = () => page.evaluate(async () => (await (window as unknown as { __overcutPreview: { stats(): Promise<{ rungs: [number, number][] }> } }).__overcutPreview.stats()).rungs);
   const seen0 = (await rungs()).length;
   await pace(125);

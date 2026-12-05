@@ -9,7 +9,7 @@ import { autoTimelineRow, clampTimelineRow, readTimelineRow, writeTimelineRow } 
  * The height is a CSS variable on the workspace (`--tl-row`, read by the grid rows in styles.css), so dragging re-renders nothing in React;
  * it is remembered on this device only. The hit area is 24 px with a mouse (WCAG 2.5.8) and 44 px on touch (styles.css).
  */
-export function Splitter({ workspace, fitLanes = false }: { workspace: RefObject<HTMLElement | null>; fitLanes?: boolean }) {
+export function Splitter({ workspace, fitLanes = false, desk = false }: { workspace: RefObject<HTMLElement | null>; fitLanes?: boolean; desk?: boolean }) {
   const { t } = useI18n();
   const [now, setNow] = useState<number | null>(null); // the timeline row in px while a user size is set (aria-valuenow); null = default
   const drag = useRef<{ id: number; edge: number } | null>(null);
@@ -47,27 +47,28 @@ export function Splitter({ workspace, fitLanes = false }: { workspace: RefObject
     ro.observe(el);
     return () => ro.disconnect();
   }, [workspace, room, rowH]);
-  // Until the user drags the splitter: desktop about 40% of the workspace, tablet just the toolbar, ruler and three lanes. Never by track count
+  // Until the user drags the splitter: desktop the toolbar, ruler and five lanes (40-55% of the workspace, M3 FD-5), tablet three lanes. Never by track count
   // (M2.1-UX-2: a new lane scrolls inside the timeline, the preview keeps its size).
   useEffect(() => {
     const el = workspace.current;
     if (!el) return;
     // Tablet: the rows of the timeline that are not lanes (toolbar, the overview strip when it shows), measured, so the lanes fit exactly.
     const tl = el.querySelector<HTMLElement>(".timeline");
+    const measure = fitLanes || desk;
     const chrome = () => {
-      if (!fitLanes || !tl) return undefined;
+      if (!measure || !tl) return undefined;
       let h = tl.offsetHeight - tl.clientHeight; // borders
       for (const c of Array.from(tl.children)) if (c instanceof HTMLElement && !c.classList.contains("tl-stage")) h += c.offsetHeight;
       return h > 0 ? h : undefined;
     };
-    const fit = () => el.style.setProperty("--tl-auto", `${autoTimelineRow(room(), chrome())}px`);
+    const fit = () => el.style.setProperty("--tl-auto", `${autoTimelineRow(room(), chrome(), desk)}px`);
     fit();
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(fit);
     ro.observe(el);
-    if (fitLanes && tl) for (const c of Array.from(tl.children)) if (!c.classList.contains("tl-stage")) ro.observe(c); // the toolbar wraps, the overview strip comes and goes
+    if (measure && tl) for (const c of Array.from(tl.children)) if (!c.classList.contains("tl-stage")) ro.observe(c); // the toolbar wraps, the overview strip comes and goes
     return () => ro.disconnect();
-  }, [workspace, room, fitLanes]);
+  }, [workspace, room, fitLanes, desk]);
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
   const onDown = (e: RPointerEvent<HTMLDivElement>) => {

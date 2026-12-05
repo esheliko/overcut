@@ -14,14 +14,27 @@ export function clampTimelineRow(px: number, room: number): number {
 const TL_RULER = 30, TL_LANE = 60;
 /** Lanes the default height is made for. More lanes scroll inside the timeline; fewer leave room for the drop zone (UX r17 M2.1-UX-2). */
 const FIT_LANES = 3;
+/** Desktop (M3 FD-5): the lanes of a typical project with titles and subtitles. */
+export const DESK_FIT_LANES = 5;
+/** Desktop: the preview / Details row keeps at least this much (Details' Transform values without scrolling at 1280x800). */
+const DESK_KEEP_TOP = 408;
 /**
  * The default timeline height for a workspace `room` px tall. It never depends on the track count, so adding a lane does not resize the preview
  * or Details (lanes scroll inside, as in CapCut: M2.1-UX-2).
- * - Desktop (`chrome` undefined): about 40% of the room, at least three lanes, at most 50% (r16 DESK-4).
+ * - Desktop (`desk`, `chrome` = the toolbar and overview strip, measured): the toolbar, the ruler and five lanes, at least 40% of the room and at
+ *   most 55%, and the row above keeps 408 px (M3 FD-5; was about 40%, at least three lanes, at most 50%, r16 DESK-4). Without `desk` and `chrome`: that older rule.
  * - Tablet (`chrome` = the toolbar's height, measured): exactly the toolbar, the ruler and three lanes (two lanes and the drop zone take the same
  *   height), so no empty band sits under the last lane while the Media panel above is cut off (M2.1-UX-3).
  */
-export function autoTimelineRow(room: number, chrome?: number): number {
+export function autoTimelineRow(room: number, chrome?: number, desk = false): number {
+  if (desk) {
+    // M3 FD-5: a typical project (a title, a subtitle track, a picture and its sound, music) is five lanes; at 1440x900 the fifth was below the fold.
+    // Still not by track count: the default fits five lanes (at most 55% of the room, at least 40%), a sixth scrolls inside.
+    // The row above keeps DESK_KEEP_TOP px, so Details still shows its whole Transform section without scrolling (UX r15, ux-r15-c.spec): at
+    // 1440x900 and up the five lanes fit; at 1280x800 the fifth is partly shown and scrolls in.
+    const need = (chrome ?? 56) + TL_RULER + DESK_FIT_LANES * TL_LANE + 4;
+    return clampTimelineRow(Math.min(0.55 * room, room - DESK_KEEP_TOP, Math.max(0.4 * room, need)), room);
+  }
   if (chrome !== undefined) return clampTimelineRow(Math.min(0.5 * room, chrome + TL_RULER + FIT_LANES * TL_LANE + 4), room);
   const need = 56 + TL_RULER + 64 + FIT_LANES * TL_LANE; // toolbar, ruler, the add-track row and three lanes
   return clampTimelineRow(Math.min(0.5 * room, Math.max(0.4 * room, need)), room);

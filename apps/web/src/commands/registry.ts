@@ -60,6 +60,8 @@ export type Command =
   | { c: "export" }
   /** Open the mixer (M3 AU-02): the Audio tool's panel or sheet. Handled by the shell (App), which listens for COMMAND_EVENT. */
   | { c: "mixer" }
+  /** Open a tool panel (or Details) and put focus on its first control (M3 FD-7). Handled by the shell (App), which listens for COMMAND_EVENT and the key. */
+  | { c: "panel"; panel: PanelId }
   /** Record a voice-over (M3 T2-05): open the Voice-over panel and start, or stop the take. Sent on by the timeline's runner to the shell (`record/events.ts`). */
   | { c: "record" }
   | { c: "scroll"; how: "pageLeft" | "pageRight" | "up" | "down" }
@@ -69,6 +71,10 @@ export type Command =
   | { c: "pictureNudge"; dx: -1 | 0 | 1; dy: -1 | 0 | 1; px: number }
   /** Transport keys, handled by the preview panel. */
   | { c: "play" } | { c: "shuttle"; key: "J" | "K" | "L" } | { c: "seek"; frames: number } | { c: "seek"; to: "start" | "end" };
+
+/** The panels a key can open (M3 FD-7): the rail's tools in rail order, then Details. */
+export const PANELS = ["media", "audio", "text", "captions", "record", "details"] as const;
+export type PanelId = (typeof PANELS)[number];
 
 /** Where a command is live. `global` works anywhere except typing in a field; `canvas` only with the timeline canvas focused; `transport` is the player's window-level keys; `preview` only with the selected picture's frame focused on the preview. */
 export type Context = "global" | "canvas" | "transport" | "preview";
@@ -172,6 +178,9 @@ export const COMMANDS: readonly CommandDef[] = [
   D("app.export", "global", ["Mod+E"], { c: "export" }),
   D("view.mixer", "global", [], { c: "mixer" }),
   D("record.voiceOver", "global", ["Shift+R"], { c: "record" }),
+  // M3 FD-7: Alt+1..Alt+6 open the panels in rail order (no preset or default binds Alt+digit; matched on the physical key too, since Option+digit
+  // types another character on a Mac).
+  ...PANELS.map((panel, i) => D(`view.panel.${panel}`, "global", [`Alt+${i + 1}`], { c: "panel", panel })),
 
   D("media.addAtPlayhead", "global", [], { c: "addMedia", overlay: false }),
   D("media.addOverlay", "global", [], { c: "addMedia", overlay: true }),
@@ -273,7 +282,7 @@ function matches(c: Chord, e: KeyLike): boolean {
   if (c.alt !== e.altKey) return false;
   const symbol = c.main.length === 1 && !isLetter(c.main); // Shift is how "+" is typed on many layouts: not part of the binding
   if (!symbol && c.shift !== e.shiftKey) return false;
-  if (c.main.length === 1) return e.key.toLowerCase() === c.main.toLowerCase() || (c.alt && /^[a-z]$/i.test(c.main) && e.code === `Key${c.main.toUpperCase()}`); // Option+letter types another character on a Mac
+  if (c.main.length === 1) return e.key.toLowerCase() === c.main.toLowerCase() || (c.alt && /^[a-z]$/i.test(c.main) && e.code === `Key${c.main.toUpperCase()}`) || (c.alt && /^[0-9]$/.test(c.main) && e.code === `Digit${c.main}`); // Option+letter or digit types another character on a Mac
   return e.key === c.main || e.code === c.main;
 }
 

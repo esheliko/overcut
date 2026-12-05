@@ -134,3 +134,15 @@ test("M3 B-03: Shift+O solos the track (Shift+M mutes); no preset takes it and p
   assert.notEqual(id({ key: "o" }, "global"), "track.solo");
   for (const p of PRESETS) assert.equal(resolveKey(key({ key: "O", shiftKey: true }), "global", buildKeymap({ preset: p.id, overrides: {} }))?.id, "track.solo", p.id);
 });
+
+test("FD-7: Alt+1..Alt+6 open the panels in rail order (also Option+digit on a Mac); free in every preset", () => {
+  const panels = ["media", "audio", "text", "captions", "record", "details"];
+  panels.forEach((p, i) => {
+    assert.equal(id({ key: String(i + 1), code: `Digit${i + 1}`, altKey: true }, "global"), `view.panel.${p}`);
+    assert.equal(id({ key: "¡™£¢∞§"[i]!, code: `Digit${i + 1}`, altKey: true }, "global"), `view.panel.${p}`, "Option+digit types a symbol on a Mac");
+    assert.deepEqual(resolveKey(key({ key: String(i + 1), code: `Digit${i + 1}`, altKey: true }), "global", defaults)?.command, { c: "panel", panel: p });
+  });
+  assert.equal(id({ key: "1", code: "Digit1" }, "global"), null, "a plain digit is not a panel key");
+  assert.equal(id({ key: "3", code: "Digit3", altKey: true, shiftKey: true }, "global"), null);
+  for (const p of PRESETS) for (let i = 1; i <= 6; i++) assert.equal(resolveKey(key({ key: String(i), code: `Digit${i}`, altKey: true }), "global", buildKeymap({ preset: p.id, overrides: {} }))?.command.c, "panel", p.id);
+});

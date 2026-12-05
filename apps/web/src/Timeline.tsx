@@ -1,3 +1,4 @@
+import { isTyping } from "./commands/typing";
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Engine, Op, Project } from "@app/engine-client";
 import { importedMediaHost } from "./media/engine-host";
@@ -92,7 +93,7 @@ type Props = {
   onImport?: (s: Source[]) => void;
 };
 
-const typing = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest("input, select, textarea, [contenteditable=true]");
+const typing = isTyping;
 const NO_SELECTION: ReadonlySet<string> = new Set();
 const KEYS = { rippleDel: "Shift+Del", closeGap: "Ctrl+Del", undo: "Ctrl+Z", redo: "Ctrl+Shift+Z", split: "S", del: "Del", dup: "Ctrl+D", copy: "Ctrl+C", cut: "Ctrl+X", paste: "Ctrl+V" };
 /** The history step name (lower case, "Undo <name>") for an edit, from the message that announces it. */
@@ -695,8 +696,10 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
   // Shortcuts that work anywhere except while typing in a field.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (typing(e.target) || e.defaultPrevented) return;
+      if (e.defaultPrevented) return;
       const cmd = globalCommand(e);
+      // P-03: the palette's chord (a modifier chord that types nothing) works from a field too: it is the way out to every command.
+      if (typing(e.target) && cmd?.c !== "palette") return;
       if (!cmd || (e.repeat && cmd.c !== "undo" && cmd.c !== "redo")) return;
       e.preventDefault();
       run(cmd);
