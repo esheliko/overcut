@@ -28,7 +28,7 @@ pub use audio::{
     AudioFx, AudioPreset, ClipAudio, TrackDuck, VoiceEffect, VoiceFx, DEFAULT_DUCK_ATTACK,
     DEFAULT_DUCK_DB, DEFAULT_DUCK_RELEASE, MAX_DUCK_RAMP, MAX_VOLUME, MIN_DUCK_DB,
 };
-pub use effects::{ClipTransition, EffectInstance, MAX_EFFECTS, MAX_EFFECT_VALUES};
+pub use effects::{BlendMode, ClipTransition, EffectInstance, LutRef, MAX_EFFECTS, MAX_EFFECT_VALUES};
 pub use file::{
     fingerprint, fingerprint_size, open_json, save_bytes, FileError, ProjectFile,
     FINGERPRINT_WINDOW,
