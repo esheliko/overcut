@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "id": "overcut.blur-radial",
+  "version": "1.0.0",
+  "kind": "effect",
+  "name": "Radial blur",
+  "category": "blur",
+  "description": "Zoom or spin blur around a point, for speed and focus.",
+  "params": [
+    { "id": "amount", "name": "Amount", "type": "float", "default": 0.1, "min": 0, "max": 0.5, "step": 0.005, "ui": { "display_scale": 100, "unit": "%" } },
+    { "id": "mode", "name": "Type", "type": "choice", "default": "zoom", "options": [{ "id": "zoom", "name": "Zoom" }, { "id": "spin", "name": "Spin" }] },
+    { "id": "centre", "name": "Centre", "type": "point", "default": [0.5, 0.5] }
+  ]
+}
