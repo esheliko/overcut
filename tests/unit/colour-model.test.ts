@@ -1,0 +1,65 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Clip } from "../../packages/engine-client/src/model.generated";
+import type { EffectManifest } from "../../packages/engine-client/src/types";
+import { LOOK_TAG, applyLookOps, colourOnClip, colourTools, lookOnClip, lookStrengthOp, myLooks, removeLookOps, starterLooks, strengthOf } from "../../apps/web/src/colour/colourModel";
+import { MAX_EFFECTS } from "../../apps/web/src/effects/effectsModel";
+
+const m = (id: string, category: string): EffectManifest => ({
+  format: 1, id, version: "1.0.0", kind: "effect", name: id, category,
+  params: [{ id: "strength", name: "Strength", type: "float", default: 1, min: 0, max: 1, step: 0.01, ui: {} }],
+});
+const catalog = [m("overcut.vignette", "light"), m("overcut.colour-exposure", "colour"), m("overcut.look-noir", "look"), m("overcut.look-sepia", "look")];
+const looks = starterLooks(catalog);
+const fx = (id: string, effect: string, v = 1) => ({ id, effect, version: "1.0.0", values: [{ value: v }] });
+const clip = (effects: ReturnType<typeof fx>[]) => ({ id: "c1", effects }) as unknown as Clip;
+
+test("the catalogue splits into colour tools and starter looks by category", () => {
+  assert.deepEqual(colourTools(catalog).map((x) => x.id), ["overcut.colour-exposure"]);
+  assert.deepEqual(looks.map((x) => x.id), ["overcut.look-noir", "overcut.look-sepia"]);
+});
+
+test("choosing a look on a clip without one adds it at full strength, last", () => {
+  const ops = applyLookOps(clip([fx("a", "overcut.vignette")]), looks[0]!, looks, 1, "n1")!;
+  assert.equal(ops.length, 1);
+  assert.equal(ops[0]!.op, "add_effect");
+});
+
+test("choosing another look replaces the current one in place and keeps its strength", () => {
+  const c = clip([fx("a", "overcut.look-noir", 0.4), fx("b", "overcut.vignette")]);
+  const have = lookOnClip(c, looks)!;
+  assert.equal(have.index, 0);
+  const ops = applyLookOps(c, looks[1]!, looks, strengthOf(have.effect), "n2")!;
+  assert.deepEqual(ops.map((o) => o.op), ["remove_effect", "add_effect"]);
+  const add = ops[1] as unknown as { at: number; effect: { effect: string; values: { value: number }[] } };
+  assert.equal(add.at, 0);
+  assert.equal(add.effect.effect, "overcut.look-sepia");
+  assert.equal(add.effect.values[0]!.value, 0.4);
+});
+
+test("a full stack refuses a new look but still swaps an existing one", () => {
+  const full = Array.from({ length: MAX_EFFECTS }, (_, i) => fx(`e${i}`, "overcut.vignette"));
+  assert.equal(applyLookOps(clip(full), looks[0]!, looks, 1, "n"), null);
+  assert.ok(applyLookOps(clip([fx("l", "overcut.look-noir"), ...full.slice(1)]), looks[1]!, looks, 1, "n"));
+});
+
+test("strength is clamped to 0..1 and an unreadable value reads as full", () => {
+  assert.equal(strengthOf(fx("a", "x", 7)), 1);
+  assert.equal(strengthOf(fx("a", "x", -3)), 0);
+  assert.equal(strengthOf({ id: "a", effect: "x", version: "1", values: [] }), 1);
+  const op = lookStrengthOp({ id: "c1" }, fx("a", "x") as never, 2) as unknown as { to: { value: number }; value: number };
+  assert.equal(op.to.value, 1);
+  assert.equal(op.value, 0);
+});
+
+test("removing the look removes only the look; no look, no ops", () => {
+  assert.equal(removeLookOps(clip([fx("a", "overcut.vignette")]), looks).length, 0);
+  assert.equal(removeLookOps(clip([fx("a", "overcut.look-noir")]), looks).length, 1);
+});
+
+test("colour tools on a clip come in stack order; my looks are the presets tagged look", () => {
+  const c = clip([fx("a", "overcut.vignette"), fx("b", "overcut.colour-exposure")]);
+  assert.deepEqual(colourOnClip(c, colourTools(catalog)).map((x) => x.effect.id), ["b"]);
+  const presets = [{ id: "1", name: "A", effects: [] }, { id: "2", name: "B", tag: LOOK_TAG, effects: [] }];
+  assert.deepEqual(myLooks(presets).map((p) => p.id), ["2"]);
+});

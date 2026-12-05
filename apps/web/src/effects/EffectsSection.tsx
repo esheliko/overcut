@@ -183,7 +183,7 @@ export function EffectsSection({ clip }: { clip: Clip }): ReactNode {
   );
 }
 
-interface ControlsProps {
+export interface ControlsProps {
   clipId: string;
   effect: EffectInstance;
   manifest: EffectManifest;
@@ -197,7 +197,7 @@ interface ControlsProps {
 }
 
 /** One effect's controls, generated from its manifest: a row per parameter (a colour or a point has one control per number). */
-function Controls({ clipId, effect, manifest, rel, tol, onClip, readOnly, gesture, send, label }: ControlsProps): ReactNode {
+export function Controls({ clipId, effect, manifest, rel, tol, onClip, readOnly, gesture, send, label }: ControlsProps): ReactNode {
   const { t } = useI18n();
   const slots = slotsOf(manifest);
   const value = (slot: number): Animated => (effect.values ?? [])[slot] ?? { value: 0 };

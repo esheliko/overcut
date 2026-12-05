@@ -1,0 +1,63 @@
+/**
+ * Pure logic of the Colour panel and the Looks browser (M4 T1-03 / T1-04, `docs/features/effects.md`). No React, no engine: tested in
+ * `tests/unit/colour-model.test.ts`. A colour tool is an ordinary effect of category `colour`; a look is an effect of category `look` with one
+ * `strength` value; "my looks" are presets tagged `look` in the same device-local store as the effect presets (`../effects/presets`).
+ */
+import type { Clip, EffectInstance, EffectManifest, Op } from "@app/engine-client";
+import { MAX_EFFECTS, addEffectOp, newEffect, removeEffectOp, setValueOp, type Preset } from "../effects/effectsModel";
+
+export const COLOUR_CATEGORY = "colour";
+export const LOOK_CATEGORY = "look";
+/** Tag on a saved preset that makes it one of "my looks". */
+export const LOOK_TAG = "look";
+
+export const colourTools = (catalog: readonly EffectManifest[]): EffectManifest[] => catalog.filter((m) => m.kind === "effect" && m.category === COLOUR_CATEGORY);
+export const starterLooks = (catalog: readonly EffectManifest[]): EffectManifest[] => catalog.filter((m) => m.kind === "effect" && m.category === LOOK_CATEGORY);
+
+const isLook = (e: EffectInstance, looks: readonly EffectManifest[]): boolean => looks.some((m) => m.id === e.effect);
+
+/** The starter look on the clip (at most one: a look is one choice, not a pile) with its stack index. */
+export function lookOnClip(clip: Pick<Clip, "effects">, looks: readonly EffectManifest[]): { effect: EffectInstance; index: number } | null {
+  const effects = clip.effects ?? [];
+  const index = effects.findIndex((e) => isLook(e, looks));
+  const effect = effects[index];
+  return effect ? { effect, index } : null;
+}
+
+/** The look's strength (0..1) as stored; an unreadable value reads as full. */
+export function strengthOf(effect: EffectInstance): number {
+  const v = effect.values?.[0]?.value;
+  return typeof v === "number" && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
+}
+
+/**
+ * Ops that put `look` on the clip at `strength`: it takes the place of the clip's current starter look (same position in the stack) or goes
+ * last. Returns null when the stack is full and there is no look to replace.
+ */
+export function applyLookOps(clip: Pick<Clip, "id" | "effects">, look: EffectManifest, looks: readonly EffectManifest[], strength: number, id: string): Op[] | null {
+  const have = lookOnClip(clip, looks);
+  const e = newEffect(look, id);
+  e.values = [{ value: Math.min(1, Math.max(0, strength)) }];
+  if (have) return [removeEffectOp(clip.id, have.effect.id), addEffectOp(clip.id, e, have.index)];
+  if ((clip.effects?.length ?? 0) >= MAX_EFFECTS) return null;
+  return [addEffectOp(clip.id, e)];
+}
+
+export const lookStrengthOp = (clip: Pick<Clip, "id">, effect: EffectInstance, strength: number): Op => setValueOp(clip.id, effect.id, 0, { value: Math.min(1, Math.max(0, strength)) });
+export const removeLookOps = (clip: Pick<Clip, "id" | "effects">, looks: readonly EffectManifest[]): Op[] => {
+  const have = lookOnClip(clip, looks);
+  return have ? [removeEffectOp(clip.id, have.effect.id)] : [];
+};
+
+/** Saved presets that are "my looks". */
+export const myLooks = (presets: readonly Preset[]): Preset[] => presets.filter((p) => p.tag === LOOK_TAG);
+
+/** Colour tools currently on the clip, in stack order, each with its manifest. */
+export function colourOnClip(clip: Pick<Clip, "effects">, tools: readonly EffectManifest[]): { effect: EffectInstance; manifest: EffectManifest }[] {
+  const out: { effect: EffectInstance; manifest: EffectManifest }[] = [];
+  for (const e of clip.effects ?? []) {
+    const manifest = tools.find((m) => m.id === e.effect);
+    if (manifest) out.push({ effect: e, manifest });
+  }
+  return out;
+}

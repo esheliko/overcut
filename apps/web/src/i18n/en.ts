@@ -2,6 +2,7 @@
 // A key that appears in two files fails the import, so a merge or a copy-paste cannot silently shadow one.
 import audio from "./en/audio.json";
 import captions from "./en/captions.json";
+import colour from "./en/colour.json";
 import commands from "./en/commands.json";
 import diag from "./en/diag.json";
 import effects from "./en/effects.json";
@@ -22,7 +23,7 @@ import shapes from "./en/shapes.json";
 import timeline from "./en/timeline.json";
 import transitions from "./en/transitions.json";
 
-export const EN_PARTS: Record<string, Record<string, string>> = { timeline, export: exportJson, media, commands, inspector, diag, effects, shell, formats, audio, text, shapes, subtitles, onboarding, captions, models, record, help, preview, markers, transitions };
+export const EN_PARTS: Record<string, Record<string, string>> = { timeline, export: exportJson, media, commands, inspector, diag, effects, shell, formats, audio, text, shapes, subtitles, onboarding, captions, models, record, help, preview, markers, transitions, colour };
 
 export function mergeParts(parts: Record<string, Record<string, string>>): Record<string, string> {
   const out: Record<string, string> = {};

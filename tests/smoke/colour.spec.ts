@@ -1,0 +1,71 @@
+import { expect, test, type Page } from "@playwright/test";
+import { resolve } from "node:path";
+
+/**
+ * Colour tools and looks (M4 T1-03 / T1-04): Details > Colour and looks adds a colour tool with its controls, applies a starter look, scales its
+ * strength (a slider drag is one undo step), swaps looks in place, saves the clip's stack as "my look" and applies it to a clip, with the
+ * preview still drawing,.
+ */
+const CLIP = resolve("crates/media/tests/fixtures/h264_aac.mp4");
+const UNDO = /^Undo( (?!recovery).+)?$/;
+interface Fx { id: string; effect: string; values: { value: number }[] }
+type Win = { __overcutStore: { getState(): { project: { sequences: { tracks: { kind: string; clips: { id: string; effects?: Fx[] }[] }[] }[] } }; setSelection(s: Set<string>): void } };
+const stack = (page: Page): Promise<Fx[]> => page.evaluate(() => (window as unknown as Win).__overcutStore.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!.effects ?? []);
+
+test("colour: add a tool, apply a look, change its strength, swap it, save my look", async ({ page }, info) => {
+  const phone = info.project.name === "phone";
+  const errors: string[] = [];
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  await page.goto("/?e2e=bare");
+  await page.waitForFunction(() => !!(window as unknown as { __overcut?: unknown }).__overcut, undefined, { timeout: 30_000 });
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" }).click();
+  await page.getByTestId("media-input").setInputFiles(CLIP);
+  await expect(page.locator("#tl-summary")).toContainText("1 clip");
+  await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
+  await page.evaluate(() => {
+    const s = (window as unknown as Win).__overcutStore;
+    s.setSelection(new Set([s.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!.id]));
+  });
+  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  await page.getByTestId("insp-colour").click();
+  await expect(page.getByTestId("col-empty")).toBeVisible();
+  expect(await stack(page)).toEqual([]);
+
+  // A colour tool: added with its manifest defaults, its sliders edit the value.
+  await page.getByTestId("col-add-overcut.colour-exposure").click();
+  await expect(page.getByTestId("col-card-overcut.colour-exposure")).toBeVisible();
+  const fx = await stack(page);
+  expect(fx.map((e) => e.effect)).toEqual(["overcut.colour-exposure"]);
+  await page.getByTestId(`fx-num-${fx[0]!.id}-0`).fill("1.5");
+  await page.getByTestId(`fx-num-${fx[0]!.id}-0`).blur();
+  await expect.poll(async () => (await stack(page))[0]!.values[0]!.value).toBeCloseTo(1.5, 5);
+
+  // A look: applied at full strength, strength scales, a second look takes its place.
+  await page.getByTestId("col-look-overcut.look-noir").click();
+  await expect.poll(async () => (await stack(page)).map((e) => e.effect)).toEqual(["overcut.colour-exposure", "overcut.look-noir"]);
+  await expect(page.getByTestId("col-look-overcut.look-noir")).toHaveAttribute("aria-pressed", "true");
+  const slider = page.getByTestId("col-strength-slider");
+  await slider.focus();
+  await slider.press("ArrowLeft");
+  await expect.poll(async () => (await stack(page))[1]!.values[0]!.value).toBeCloseTo(0.99, 5);
+  await page.getByTestId("col-look-overcut.look-sepia").click();
+  await expect.poll(async () => (await stack(page)).map((e) => e.effect)).toEqual(["overcut.colour-exposure", "overcut.look-sepia"]);
+  expect((await stack(page))[1]!.values[0]!.value).toBeCloseTo(0.99, 5); // the strength carried over
+  await page.getByRole("button", { name: UNDO }).first().click();
+  await expect.poll(async () => (await stack(page)).map((e) => e.effect)).toEqual(["overcut.colour-exposure", "overcut.look-noir"]); // one step undoes the swap
+  await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true");
+
+  // My look: save the stack, clear the clip, bring it back.
+  await page.getByTestId("col-save").click();
+  await page.getByTestId("col-save-name").fill("Mine");
+  await page.getByTestId("col-save-name").press("Enter");
+  await expect(page.getByTestId("col-mine-Mine")).toBeVisible();
+  await page.getByTestId("col-look-remove").click();
+  await page.getByTestId("col-remove-overcut.colour-exposure").click();
+  await expect.poll(stack.bind(null, page)).toEqual([]);
+  await page.getByTestId("col-mine-Mine").getByRole("button").first().click();
+  await expect.poll(async () => (await stack(page)).map((e) => e.effect)).toEqual(["overcut.colour-exposure", "overcut.look-noir"]);
+
+  expect(errors.filter((e) => !/favicon|Failed to load resource/.test(e))).toEqual([]);
+});

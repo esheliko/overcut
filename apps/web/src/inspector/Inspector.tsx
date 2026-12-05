@@ -17,6 +17,7 @@ import { TICKS_PER_SECOND, timecodeHMS } from "../preview/timing";
 import { EasingMenu } from "./EasingMenu";
 import { KeyframeGraph } from "../keyframes/KeyframeGraph";
 import { EffectsSection } from "../effects/EffectsSection";
+import { ColourSection } from "../colour/ColourSection";
 import { MultiEffects } from "../effects/MultiEffects";
 import "./inspector.css";
 
@@ -409,6 +410,10 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
       <Section id="effects" title={(clip.effects?.length ?? 0) > 0 ? t("effects.titleN", { n: String(clip.effects?.length ?? 0) }) : t("effects.title")} testId="insp-effects" startClosed>
           <EffectsSection clip={clip} />
         </Section>
+      {/* M4 T1-03 / T1-04: colour tools and the Looks browser (ordinary effects on the clip; closed until opened). */}
+      <Section id="colour" title={t("colour.title")} testId="insp-colour" startClosed>
+        <ColourSection clip={clip} />
+      </Section>
       {/* M2-048 rest: the keyframe graph (value over time, bezier handles, copy / paste keys). Closed by default; closed sections cost nothing. */}
       <Section id="graph" title={t("inspector.graph")} testId="insp-graph" startClosed>
         <KeyframeGraph clip={clip} rate={rate} />
