@@ -29,6 +29,8 @@ const harness =
   location.hash === "#export-harness" ? lazy(() => import("./ExportHarness").then((m) => ({ default: m.ExportHarness })))
   // `/#fx-golden`: the EF-20 golden-frame harness (ADR 0022, tests/smoke/fx-golden.spec.ts)
   : location.hash === "#fx-golden" ? lazy(() => import("./FxGolden").then((m) => ({ default: m.FxGolden })))
+  // `/#transitions`: the transition picker alone (M4 T1-05, tests/smoke/transitions.spec.ts)
+  : location.hash === "#transitions" ? lazy(() => import("./transitions/TransitionsHarness").then((m) => ({ default: m.TransitionsHarness })))
   : null;
 
 // Test-only: `?e2e&force-error=<ms>` makes the app fail after <ms> so the error screen can be checked (tests/smoke/error-screen.spec.ts).

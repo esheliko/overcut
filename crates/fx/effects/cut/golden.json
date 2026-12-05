@@ -1,0 +1,5 @@
+{
+  "scenes": [
+    {"name":"fx_cut","layers":[{"input":"photo","center":[80,45],"scale":[1.25,1.25],"rotation":0,"opacity":1},{"input":"tiles","center":[80,45],"scale":[1.25,1.25],"rotation":0,"opacity":1,"transition":{"id":"overcut.cut","progress":0.7,"params":[0.5]}}]}
+  ]
+}
