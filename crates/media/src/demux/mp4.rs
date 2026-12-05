@@ -530,6 +530,7 @@ fn sample_entry(stsd: &[u8], kind: TrackKind) -> Result<Entry, MediaError> {
                 b"Opus" => {
                     entry.codec = "opus".into();
                     entry.description = find(&kids, b"dOps").map(opus_head).unwrap_or_default();
+                    entry.sample_rate = 48_000; // Opus decodes at 48 kHz whatever the entry says (RFC 7845; see matroska.rs)
                 }
                 _ => entry.codec = name(),
             }
