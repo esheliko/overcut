@@ -10,7 +10,8 @@ test("every format chip on the drop zone is something the importer classifies as
   for (const f of IMPORT_FORMATS) assert.notEqual(classify(`clip.${f.toLowerCase()}`, ""), null, f);
 });
 
-test("the phone's Back is an icon-only compact slot; every other tool shows its label", () => {
+test("the phone's Back is the one compact slot, labelled Tools (W1A-4); every tool shows a label", () => {
   const tools = stripTools({ count: 1, linked: true, overlay: true });
-  assert.equal(tools.filter((t) => t.iconOnly).map((t) => t.id).join(), "back");
+  assert.equal(tools.filter((t) => t.compact).map((t) => t.id).join(), "back");
+  assert.equal(tools[0]!.short, "strip.back.short");
 });

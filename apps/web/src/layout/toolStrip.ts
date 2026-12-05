@@ -12,7 +12,7 @@ export function takeDetailsRequest(): DetailsRequest | null { const d = pending;
 /** Names from `icons.tsx` (this file stays free of the React icon module so the unit tests can load it; the strip checks the names at compile time). */
 export type StripIcon = "media" | "text" | "captions" | "overlay" | "split" | "canvas" | "edit" | "chevronLeft" | "speed" | "crop" | "duplicate" | "trash" | "unlink" | "link" | "keyframe" | "film" | "toolRoll" | "audio";
 export type StripId = "media" | "text" | "captions" | "audio" | "overlay" | "split" | "canvas" | "edit" | "back" | "speed" | "crop" | "duplicate" | "delete" | "detach" | "attach" | "group" | "ungroup" | "keyframe" | "replace" | "extend" | "volume";
-export interface StripTool { id: StripId; icon: StripIcon; /** i18n key of the visible label (and the accessible name). */ label: string; /** i18n key of a shorter visible text when the label is long (the accessible name stays the full label). */ short?: string; /** Icon only (a narrow slot): the label stays as the accessible name and the tooltip. */ iconOnly?: boolean; /** Registry id of the shortcut, when it has one (the tooltip shows it). */ key?: string }
+export interface StripTool { id: StripId; icon: StripIcon; /** i18n key of the visible label (and the accessible name). */ label: string; /** i18n key of a shorter visible text when the label is long (the accessible name stays the full label). */ short?: string; /** A narrow slot (52 px) with a small label: the full label stays the accessible name and the tooltip. */ compact?: boolean; /** Registry id of the shortcut, when it has one (the tooltip shows it). */ key?: string }
 
 const T: Record<StripId, StripTool> = {
   media: { id: "media", icon: "media", label: "tool.media.label" },
@@ -25,7 +25,8 @@ const T: Record<StripId, StripTool> = {
   split: { id: "split", icon: "split", label: "timeline.split", short: "strip.split", key: "edit.split" },
   canvas: { id: "canvas", icon: "canvas", label: "strip.canvas" },
   edit: { id: "edit", icon: "edit", label: "tool.edit.label" },
-  back: { id: "back", icon: "chevronLeft", label: "strip.back", iconOnly: true },
+  // W1A-4: "‹ Tools", not a bare chevron, so the way back to Media, Audio, Text and Captions is visible while a clip is selected (two taps to Text).
+  back: { id: "back", icon: "chevronLeft", label: "strip.back", short: "strip.back.short", compact: true },
   speed: { id: "speed", icon: "speed", label: "timeline.speed" },
   crop: { id: "crop", icon: "crop", label: "timeline.crop" },
   duplicate: { id: "duplicate", icon: "duplicate", label: "timeline.duplicate", key: "edit.duplicate" },

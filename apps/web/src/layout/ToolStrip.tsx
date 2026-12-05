@@ -47,6 +47,7 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
   const store = useStore();
   const project = useProjectStore((s) => s.project);
   const selection = useProjectStore((s) => s.selection);
+  useScrollCue(nav, selection.size > 0);
   const linked = useMemo(() => {
     const seq = project?.sequences[0];
     return !!seq && seq.tracks.some((tr) => tr.clips.some((c) => selection.has(c.id) && c.link));
@@ -94,11 +95,11 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
   return (
     <nav ref={nav} className="tools tool-strip" aria-label={t("tools.nav")} data-mode={selection.size > 0 ? "clip" : "global"} data-testid="tool-strip">
       {tools.map((x) => (
-        <button key={x.id} className={x.iconOnly ? "tool tool-back" : "tool"} data-testid={`strip-${x.id}`}
+        <button key={x.id} className={x.compact ? "tool tool-back" : "tool"} data-testid={`strip-${x.id}`}
           aria-pressed={x.id === "media" ? mediaOpen : x.id === "text" ? textOpen : x.id === "captions" ? captionsOpen : x.id === "audio" ? audioOpen : x.id === "edit" ? editOpen && editTab === "video" && !audioAsk : x.id === "volume" ? editOpen && audioAsk : x.id === "speed" ? editOpen && editTab === "speed" : x.id === "crop" ? editOpen && editTab === "crop" : undefined}
-          disabled={x.id === "speed" && still} aria-label={x.short || x.iconOnly ? t(x.label) : undefined} title={x.iconOnly ? t(x.label) : undefined} onClick={act[x.id]}>
+          disabled={x.id === "speed" && still} aria-label={x.short ? t(x.label) : undefined} title={x.compact ? t(x.label) : undefined} onClick={act[x.id]}>
           <Icon name={x.icon} size={24} />
-          {!x.iconOnly && <span>{t(x.short ?? x.label)}</span>}
+          <span>{t(x.short ?? x.label)}</span>
         </button>
       ))}
     </nav>
@@ -125,4 +126,31 @@ function useStripHeight(ref: { current: HTMLElement | null }) {
     ro.observe(el);
     return () => { ro.disconnect(); root.style.removeProperty("--strip-h"); };
   }, [ref]);
+}
+
+/**
+ * B-07 / BP-7: when the strip is wider than the screen it says so. `data-more` on the strip holds "start" and / or "end" for the sides that have more
+ * tools; the CSS fades that side and draws a chevron on the end (styles.css `.tool-strip[data-more]`). Re-measured on scroll, resize and a mode change.
+ */
+function useScrollCue(ref: { current: HTMLElement | null }, mode: boolean) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let raf = 0;
+    const set = () => {
+      raf = 0;
+      const max = el.scrollWidth - el.clientWidth;
+      const at = Math.abs(el.scrollLeft); // negative in right-to-left
+      const more = [max > 1 && at > 1 ? "start" : "", max > 1 && at < max - 1 ? "end" : ""].filter(Boolean).join(" ");
+      if (more) el.dataset.more = more; else delete el.dataset.more;
+    };
+    const queue = () => { if (!raf) raf = requestAnimationFrame(set); };
+    set();
+    el.addEventListener("scroll", queue, { passive: true });
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(queue) : undefined;
+    ro?.observe(el);
+    const mo = typeof MutationObserver === "function" ? new MutationObserver(queue) : undefined;
+    mo?.observe(el, { childList: true }); // a tool that comes or goes (Detach, Group) changes the width, not the strip's box
+    return () => { if (raf) cancelAnimationFrame(raf); el.removeEventListener("scroll", queue); ro?.disconnect(); mo?.disconnect(); };
+  }, [ref, mode]);
 }
