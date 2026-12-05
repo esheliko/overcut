@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { newId, type Animated, type Clip, type ClipTransition, type EffectInstance, type EffectManifest } from "@app/engine-client";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { newId, type Animated, type Clip, type ClipTransition, type EffectInstance, type EffectManifest, type Op } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
 import { announce } from "../a11y/announcer";
@@ -8,7 +8,7 @@ import { newGestureKey } from "../inspector/transformModel";
 import { relativeTicks, ticksPerFrame } from "../inspector/keyframeModel";
 import { useEffectCatalog } from "./catalog";
 import {
-  MAX_EFFECTS, addEffectOp, applyPresetOps, colourHex, editedValue, enableEffectOp, keyAt, moveEffectOp, newEffect, parseColour, presetOf,
+  MAX_EFFECTS, addEffectOp, colourHex, editedValue, enableEffectOp, keyAt, moveEffectOp, newEffect, parseColour, presetOf, replaceWithPresetOps,
   removeEffectOp, setValueOp, slotsOf, toggledKey, valueAt, choiceOfTransition, cutHandleTicks, touchingBefore, transitionOfChoice, type Preset,
 } from "./effectsModel";
 import { CurvesEditor } from "./CurvesEditor";
@@ -18,6 +18,8 @@ import type { TransitionChoice } from "../transitions/model";
 import { EffectPicker } from "./EffectPicker";
 import { LutPicker } from "../luts/LutPicker";
 import { loadPresets, savePresets, withPreset, withoutPreset } from "./presets";
+import { firstControlOf, useFocusAfter } from "./focusAfter";
+import { startPick, cancelPick, usePicking, useCanPick } from "./eyedropper";
 import "./effects.css";
 
 const TICKS_PER_SECOND = 705_600_000;
@@ -46,6 +48,8 @@ export function EffectsSection({ clip }: { clip: Clip }): ReactNode {
   const [presets, setPresets] = useState<Preset[]>(() => loadPresets());
   const [naming, setNaming] = useState<string | null>(null);
   const gesture = useRef<number | undefined>(undefined);
+  const root = useRef<HTMLDivElement>(null);
+  const focusAfter = useFocusAfter(root);
   const byId = useMemo(() => new Map(catalog.map((m) => [m.id, m])), [catalog]);
   const effects = clip.effects ?? [];
   const tol = rate ? ticksPerFrame(rate) / 2 : 1;
@@ -57,6 +61,7 @@ export function EffectsSection({ clip }: { clip: Clip }): ReactNode {
     setPicking(false);
     const e = newEffect(m, newId());
     send(addEffectOp(clip.id, e), t("effects.undo.add", { name: m.name }));
+    focusAfter(firstControlOf(e.id)); // UX-5: the keyboard lands on the new effect's first control, not the page start
     announce(t("effects.added", { name: m.name }), "polite");
   };
   const savePreset = (name: string) => {
@@ -87,13 +92,13 @@ export function EffectsSection({ clip }: { clip: Clip }): ReactNode {
   const transitionName = transition ? catalog.find((m) => m.id === transition.effect)?.name ?? transition.effect : null;
 
   return (
-    <div className="fx" data-testid="effects">
+    <div className="fx" data-testid="effects" ref={root}>
       <ul className="fx-list" aria-label={t("effects.listLabel")}>
         {effects.map((e, i) => {
           const m = byId.get(e.effect);
           const on = e.enabled !== false; // absent = on (the file writes `enabled` only when off)
           return (
-            <li key={e.id} className="fx-card" data-testid={`fx-card-${i}`} data-off={!on || undefined}>
+            <li key={e.id} className="fx-card" data-testid={`fx-card-${i}`} data-effect-id={e.id} data-off={!on || undefined}>
               <div className="fx-head">
                 <span className="fx-name" data-testid={`fx-name-${i}`}>{m?.name ?? e.effect}</span>
                 <button type="button" className="fx-btn" aria-pressed={on} data-testid={`fx-on-${i}`} disabled={readOnly} aria-label={t("effects.toggle", { name: m?.name ?? e.effect })} title={t("effects.toggle", { name: m?.name ?? e.effect })} onClick={() => send(enableEffectOp(clip.id, e.id, !on), t("effects.undo.toggle"))}>
@@ -152,7 +157,7 @@ export function EffectsSection({ clip }: { clip: Clip }): ReactNode {
           <ul className="fx-presets">
             {presets.filter((p) => !p.tag).map((p) => (
               <li key={p.id} className="fx-preset" data-testid={`fx-preset-${p.name}`}>
-                <button type="button" className="fx-main fx-grow" disabled={readOnly || p.effects.length === 0} onClick={() => { send(applyPresetOps(clip, p, newId), t("effects.undo.preset", { name: p.name })); announce(t("effects.preset.applied", { name: p.name }), "polite"); }}>{p.name}</button>
+                <button type="button" className="fx-main fx-grow" disabled={readOnly || p.effects.length === 0} onClick={() => { const got: { first?: string } = {}; const mint = () => { const id = newId(); got.first ??= id; return id; }; send(replaceWithPresetOps(clip, p, mint), t("effects.undo.preset", { name: p.name })); if (got.first) focusAfter(firstControlOf(got.first)); announce(t("effects.preset.applied", { name: p.name }), "polite"); }}>{p.name}</button>
                 <button type="button" className="fx-btn" aria-label={t("effects.preset.delete", { name: p.name })} title={t("effects.preset.delete", { name: p.name })} onClick={() => dropPreset(p.id)}><Icon name="trash" size={16} /></button>
               </li>
             ))}
@@ -183,6 +188,42 @@ export function EffectsSection({ clip }: { clip: Clip }): ReactNode {
         </div>
       )}
     </div>
+  );
+}
+
+const CHROMA_KEY = "overcut.chroma-key";
+
+/**
+ * "Pick from picture" (UX-6): while it runs the effect is switched off so the picture shows the screen's own colour, the person clicks it in the
+ * preview, and the effect comes back on with that colour. Switching off, picking and the new colour are one undo step.
+ */
+function PickButton({ clipId, effect, slot, name, readOnly, send }: { clipId: string; effect: EffectInstance; slot: number; name: string; readOnly: boolean; send: ControlsProps["send"] }): ReactNode {
+  const { t } = useI18n();
+  const picking = usePicking();
+  const can = useCanPick();
+  const was = useRef(true);
+  const mine = useRef(false);
+  useEffect(() => () => { if (mine.current) cancelPick(); }, []);
+  const run = async () => {
+    if (picking) return void cancelPick();
+    const undo = t("effects.pick.undo", { name });
+    const key = newGestureKey();
+    was.current = effect.enabled !== false;
+    if (was.current) send(enableEffectOp(clipId, effect.id, false), undo, key);
+    mine.current = true;
+    const rgb = await startPick();
+    mine.current = false;
+    const ops: Op[] = [];
+    if (was.current) ops.push(enableEffectOp(clipId, effect.id, true));
+    if (rgb) ops.push(setValueOp(clipId, effect.id, slot, { value: rgb[0] }), setValueOp(clipId, effect.id, slot + 1, { value: rgb[1] }), setValueOp(clipId, effect.id, slot + 2, { value: rgb[2] }));
+    if (ops.length) send({ op: "batch", ops }, undo, key);
+    announce(t(rgb ? "effects.pick.done" : "effects.pick.failed", { name }), "polite");
+  };
+  return (
+    <button type="button" className="fx-main fx-pickbtn" data-testid={`fx-pick-colour-${effect.id}`} aria-pressed={picking} disabled={readOnly || (!can && !picking)} onClick={() => void run()}>
+      <Icon name="eyedropper" size={16} />
+      <span>{t(picking ? "effects.pick.cancel" : "effects.pick.start")}</span>
+    </button>
   );
 }
 
@@ -282,8 +323,9 @@ export function Controls({ clipId, effect, manifest, rel, tol, onClip, readOnly,
             );
           case "colour": {
             const c = [0, 1, 2, 3].map((n) => shown(slot + n));
+            const keyed = manifest.id === CHROMA_KEY; // a key colour has no opacity (FP4-9), and it can be picked from the picture (UX-6)
             return (
-              <div className="fx-field" key={slot}>
+              <div className="fx-field fx-field-colour" key={slot} data-keyed={keyed || undefined}>
                 <span className="fx-label">{p.name}</span>
                 <input
                   type="color" className="fx-colour" data-testid={`fx-colour-${effect.id}-${slot}`} aria-label={p.name} disabled={readOnly}
@@ -296,7 +338,7 @@ export function Controls({ clipId, effect, manifest, rel, tol, onClip, readOnly,
                   }}
                   onBlur={() => { gesture.current = undefined; }}
                 />
-                {number(slot + 3, t("effects.alpha"), 0, 1, 0.01, 100, "%")}
+                {keyed ? <PickButton clipId={clipId} effect={effect} slot={slot} name={p.name} readOnly={readOnly} send={send} /> : number(slot + 3, t("effects.alpha"), 0, 1, 0.01, 100, "%")}
               </div>
             );
           }

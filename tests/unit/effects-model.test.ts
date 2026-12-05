@@ -156,6 +156,10 @@ test("a multi-clip batch gives every clip its own instance, skips a full stack, 
   assert.equal(ops.length, 2);
   assert.notEqual((ops[0] as { effect: { id: string } }).effect.id, (ops[1] as { effect: { id: string } }).effect.id);
   const preset = { id: "p", name: "P", effects: [{ effect: "x.y", version: "1.0.0", values: [] }] };
-  assert.equal(presetToClipsOps(clips, preset, next).length, 2);
+  // UX-7: a preset REPLACES a clip's stack (the full clip loses its 32 effects and gets the one), it never piles up
+  const applied = presetToClipsOps(clips, preset, next);
+  assert.equal(applied.length, 1 + 1 + MAX_EFFECTS + 1);
+  assert.equal(applied.filter((o) => o.op === "add_effect").length, 3);
+  assert.equal(applied.filter((o) => o.op === "remove_effect").length, MAX_EFFECTS);
   assert.equal(clearClipsOps(clips).length, MAX_EFFECTS);
 });

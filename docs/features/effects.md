@@ -128,3 +128,12 @@ Built-ins in the same format, no model or schema change; each has golden scenes 
 ## LUT files (M4 T1-08)
 - `.cube` (1D/3D, `DOMAIN_*` other than 0..1 refused) and `.3dl` (mesh line optional, 10/12/16-bit read from the largest value, blue fastest) are parsed in Rust (`app_fx::parse_lut`, content-sniffed). Import happens in Details > Effects on a `lut` effect: the file is read, checked by the compositor in the preview Worker (a bad file is reported by line), kept in the device library (`apps/web/src/luts/library.ts`, IndexedDB, key = hash) and referenced from the effect.
 - The compositor loads a LUT it does not hold from the library on first use (`setLutLoader`): that frame draws without it, the next one with it; an export frame waits for it. A LUT missing on this device is named in the panel. There is no "remove from library" yet.
+
+## Lane J: sliders, focus, chroma key, copy (M4 UX-4 to UX-7)
+- **Sliders** (UX-4): a control's label sits on its own line, so the slider takes the whole row (at least 120 px, 44 px tall; it was 23 px at 1024 and 1280).
+- **Focus** (UX-5): after adding an effect, a colour tool, a look or applying a preset, focus moves to the new effect's first control (a look: its strength slider) via `focusAfter.ts`.
+- **Chroma key** (UX-6): the key colour defaults to pure green `#00ff00` (the old `#00b140` left a pure green screen 58 % opaque); no opacity control on a key colour; **Pick from picture** switches the effect off, lets the person click the preview (`eyedropper.ts`, the Worker's `pixel` request), then switches it on with that colour: one undo step. The timeline's overlay button shows its label ("Overlay") on wide screens.
+- **Copy effects / Paste effects** (UX-7): palette commands (`clip.copyEffects`, `clip.pasteEffects`, `EffectClipboard`); Ctrl+C on a clip still copies the clip. Paste replaces the stack of every selected clip, one undo step.
+- **A preset replaces** the clip's stack (one clip or many); applying it twice leaves one copy.
+- **Transition mark**: a bow-tie on the timeline at the start of a clip that has a transition in, as wide as the transition.
+- **Look thumbnails**: each starter look is rendered once per session on a scratch renderer from a small test picture (`colour/lookThumbs.ts`); no GPU means plain chips.

@@ -75,5 +75,16 @@
   "effects.lut.bad": "{name} could not be read: {why}",
   "effects.lut.wrongKind": "{name} is not a 3D LUT (a .cube with LUT_3D_SIZE, or a .3dl).",
   "effects.lut.tooBig": "That file is too big for a LUT (the limit is 12 MB).",
-  "effects.lut.failed": "{name} could not be imported on this device."
+  "effects.lut.failed": "{name} could not be imported on this device.",
+  "effects.pick.start": "Pick from picture",
+  "effects.pick.cancel": "Cancel picking",
+  "effects.pick.hint": "Click the colour to key out",
+  "effects.pick.layer": "Picture: choose the colour to pick",
+  "effects.pick.done": "{name} set from the picture",
+  "effects.pick.failed": "Could not read a colour from the picture",
+  "effects.pick.undo": "pick {name} from the picture",
+  "effects.copy.done": "Effects copied from this clip",
+  "effects.copy.none": "This clip has no effects to copy",
+  "effects.paste.done": "Effects pasted onto {n} clip(s)",
+  "effects.paste.undo": "paste effects"
 }
