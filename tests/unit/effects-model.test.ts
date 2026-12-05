@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Animated } from "../../packages/engine-client/src/model.generated";
+import type { Animated, Project } from "../../packages/engine-client/src/model.generated";
 import type { EffectManifest } from "../../packages/engine-client/src/types";
-import { applyPresetOps, defaultValues, editedValue, keyAt, newEffect, presetOf, replaceWithPresetOps, slotsOf, toggledKey, valueAt, withKey, withoutKey } from "../../apps/web/src/effects/effectsModel";
+import { applyPresetOps, choiceOfTransition, cutHandleTicks, defaultValues, easingOfPicker, pickerEasingOf, touchingBefore, transitionOfChoice, editedValue, keyAt, newEffect, presetOf, replaceWithPresetOps, slotsOf, toggledKey, valueAt, withKey, withoutKey } from "../../apps/web/src/effects/effectsModel";
 import { MAX_PRESETS, PRESETS_KEY, loadPresets, savePresets, withPreset, withoutPreset } from "../../apps/web/src/effects/presets";
 
 const manifest: EffectManifest = {
@@ -96,4 +96,36 @@ test("presets persist as versioned JSON and a damaged store reads as empty", () 
   mem.set(PRESETS_KEY, JSON.stringify({ v: 1, presets: [p, { id: 3 }, null] }));
   assert.deepEqual(loadPresets(store), [p], "bad entries are dropped, good ones kept");
   assert.equal(savePresets([p], { getItem: () => null, setItem: () => { throw new Error("full"); } }), false);
+});
+
+
+const S = 705_600_000;
+const proj = (prev: object = {}): Project => ({
+  schema_version: 18, id: "p", name: "p",
+  media: [{ id: "m", kind: "video", name: "m", uri: "m", duration: 10 * S }],
+  sequences: [{ id: "s", name: "s", frame_rate: { num: 30, den: 1 }, resolution: { width: 1920, height: 1080 }, sample_rate: 48000, tracks: [{ id: "t", kind: "video", name: "V1", muted: false, locked: false, clips: [
+    { id: "a", media: "m", start: 0, source_in: 2 * S, duration: S, speed: { num: 1, den: 1 }, ...prev },
+    { id: "b", media: "m", start: S, source_in: 0, duration: S, speed: { num: 1, den: 1 } },
+    { id: "c", media: "m", start: 3 * S, source_in: 0, duration: S, speed: { num: 1, den: 1 } },
+  ] }] }],
+}) as unknown as Project;
+
+test("a transition across a cut is capped by the outgoing clip's handle (mirrors cut_handle in Rust)", () => {
+  assert.equal(touchingBefore(proj(), { id: "b" })?.id, "a");
+  assert.equal(touchingBefore(proj(), { id: "c" }), null, "a gap is not a cut");
+  assert.equal(touchingBefore(proj(), { id: "a" }), null);
+  assert.equal(cutHandleTicks(proj(), { id: "b" }), 7 * S, "10 s source, a reads 2..3 s: 7 s left");
+  assert.equal(cutHandleTicks(proj({ reverse: true, source_in: -3 * S }), { id: "b" }), 2 * S, "reversed: reads 2..3 s backwards, 2 s left before it");
+  assert.equal(cutHandleTicks(proj({ speed: { num: 2, den: 1 } }), { id: "b" }), 3 * S, "speed 2 reads 2 s of source: 6 s left, 3 s of timeline");
+  assert.equal(cutHandleTicks(proj({ speed: { num: 0, den: 1 } }), { id: "b" }), Infinity, "a freeze frame can be held");
+  assert.equal(cutHandleTicks(proj(), { id: "c" }), Infinity, "no cut: nothing to cap");
+});
+
+test("the picker's choice becomes a stored transition within the clip and the handle, and reads back", () => {
+  const t = transitionOfChoice({ id: "overcut.wipe", version: "1.0.0", values: [45], duration: 2, easing: "ease-in-out" }, S, 7 * S);
+  assert.equal(t.duration, S, "cut to the clip's length");
+  assert.equal(transitionOfChoice({ id: "x", version: "1", values: [], duration: 3, easing: "linear" }, 9 * S, S / 2).duration, S / 2, "and to the handle");
+  assert.deepEqual(t.values, [{ value: 45 }]);
+  assert.deepEqual(choiceOfTransition(t), { id: "overcut.wipe", version: "1.0.0", values: [45], duration: 1, easing: "ease-in-out" });
+  for (const e of ["linear", "ease-in", "ease-out", "ease-in-out"] as const) assert.equal(pickerEasingOf(easingOfPicker(e)), e);
 });

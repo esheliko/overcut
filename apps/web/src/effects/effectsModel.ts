@@ -2,7 +2,8 @@
  * Pure logic of the Effects panel (M4 T1-01 / T1-02, `docs/features/effects.md`): the flat value list of a manifest, the ops that edit a clip's
  * stack, keyframes on single values, and presets. No React, no engine: tested in `tests/unit/effects-model.test.ts`.
  */
-import type { Animated, Clip, ClipTransition, Easing, EffectInstance, EffectManifest, EffectParam, Keyframe, Op } from "@app/engine-client";
+import type { Animated, Clip, ClipTransition, Easing, EffectInstance, EffectManifest, EffectParam, Keyframe, Op, Project } from "@app/engine-client";
+import type { Easing as PickerEasing, TransitionChoice } from "../transitions/model";
 
 /** Numbers one parameter takes in the flat value list (a colour is r, g, b, a; a point x, y). */
 export function valueLen(type: EffectParam["type"]): number {
@@ -157,4 +158,60 @@ export function applyPresetOps(clip: Pick<Clip, "id" | "effects">, preset: Prese
 export function replaceWithPresetOps(clip: Pick<Clip, "id" | "effects">, preset: Preset, newId: () => string): Op[] {
   const removes = (clip.effects ?? []).map((e) => removeEffectOp(clip.id, e.id));
   return [...removes, ...applyPresetOps({ id: clip.id, effects: [] }, preset, newId)];
+}
+
+const TICKS = 705_600_000;
+const CURVES: Record<Exclude<PickerEasing, "linear">, Easing> = {
+  "ease-in": { kind: "bezier", x1: 0.42, y1: 0, x2: 1, y2: 1 },
+  "ease-out": { kind: "bezier", x1: 0, y1: 0, x2: 0.58, y2: 1 },
+  "ease-in-out": { kind: "bezier", x1: 0.42, y1: 0, x2: 0.58, y2: 1 },
+};
+
+/** The picker's named easing as the engine's curve. */
+export const easingOfPicker = (e: PickerEasing): Easing => (e === "linear" ? { kind: "linear" } : CURVES[e]);
+
+/** The picker's name for a stored curve (anything it did not make reads as ease-in-out, the picker's default). */
+export function pickerEasingOf(e: Easing | undefined): PickerEasing {
+  if (!e || e.kind === "linear") return "linear";
+  if (e.kind === "bezier") for (const [name, c] of Object.entries(CURVES)) if (c.kind === "bezier" && c.x1 === e.x1 && c.y1 === e.y1 && c.x2 === e.x2 && c.y2 === e.y2) return name as PickerEasing;
+  return "ease-in-out";
+}
+
+/** The clip before `clip` on its track when it touches it (the outgoing picture of a transition across a cut), else null. */
+export function touchingBefore(project: Project | null, clip: Pick<Clip, "id">): Clip | null {
+  for (const tr of project?.sequences[0]?.tracks ?? []) {
+    const i = tr.clips.findIndex((c) => c.id === clip.id);
+    if (i < 0) continue;
+    const prev = tr.clips[i - 1];
+    const here = tr.clips[i]!;
+    return prev && !prev.text && prev.start + prev.duration === here.start ? prev : null;
+  }
+  return null;
+}
+
+/**
+ * Ticks the clip before `clip` can still be read past its end (its handle) when `clip` touches it; `Infinity` when it can be read for ever (a still,
+ * a freeze frame, unknown length) and for a transition over a clip below (no cut). Mirrors `cut_handle` in `crates/timeline/src/apply.rs`.
+ */
+export function cutHandleTicks(project: Project | null, clip: Pick<Clip, "id">): number {
+  const prev = touchingBefore(project, clip);
+  if (!prev) return Infinity;
+  const num = prev.speed?.num ?? 1;
+  if (num === 0) return Infinity;
+  const total = project?.media.find((m) => m.id === prev.media)?.duration;
+  if (total === undefined || total === null) return Infinity;
+  const read = Math.floor((prev.duration * num) / (prev.speed?.den ?? 1));
+  const left = prev.reverse ? -(prev.source_in + read) : total - (prev.source_in + read);
+  return Math.max(0, Math.floor((left * (prev.speed?.den ?? 1)) / num));
+}
+
+/** What the picker chose as the clip's stored transition: its length is kept within the clip and the handle, whole ticks, at least 1. */
+export function transitionOfChoice(c: TransitionChoice, clipDuration: number, handle: number): ClipTransition {
+  const ticks = Math.max(1, Math.min(clipDuration, handle, Math.round(c.duration * TICKS)));
+  return { effect: c.id, version: c.version, duration: ticks, easing: easingOfPicker(c.easing), values: c.values.map((value) => ({ value })) };
+}
+
+/** A stored transition as the picker's starting choice. */
+export function choiceOfTransition(t: ClipTransition): TransitionChoice {
+  return { id: t.effect, version: t.version, values: (t.values ?? []).map((v) => v.value), duration: t.duration / TICKS, easing: pickerEasingOf(t.easing) };
 }

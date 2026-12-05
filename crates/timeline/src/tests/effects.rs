@@ -289,3 +289,124 @@ fn evaluation_reports_enabled_effects_with_their_values_and_the_running_transiti
     let json = serde_json::to_value(&d).unwrap();
     assert_eq!(json["fx"][0]["layer"], 1);
 }
+
+/// Two touching clips of one track, one second each, over a ten second source; the second starts at source second 5.
+fn cut() -> (Project, ClipId, ClipId) {
+    let (mut p, mut ids) = base();
+    let m = p.media[0].id;
+    p.media[0].duration = Some(Time::from_ticks(10 * TICKS_PER_SECOND));
+    let sec = |n: i64| Time::from_ticks(n * TICKS_PER_SECOND);
+    let (mut a, mut b) = (clip(&mut ids, m, 0, 0, 1), clip(&mut ids, m, 1, 0, 1));
+    (a.start, a.duration) = (sec(0), sec(1));
+    (b.start, b.duration, b.source_in) = (sec(1), sec(1), sec(5));
+    let (ai, bi) = (a.id, b.id);
+    p.sequences[0].tracks[0].clips = vec![a, b];
+    (p, ai, bi)
+}
+
+#[test]
+fn a_transition_across_a_cut_draws_the_outgoing_clip_past_its_end() {
+    let (mut p, a, b) = cut();
+    let half = Time::from_ticks(TICKS_PER_SECOND / 2);
+    let tr = ClipTransition {
+        duration: half,
+        ..wipe(1)
+    };
+    apply(
+        &mut p,
+        Op::SetClipTransition {
+            clip: b,
+            transition: Some(Box::new(tr)),
+        },
+    )
+    .unwrap();
+    let seq = &p.sequences[0];
+    // A quarter second after the cut: both clips are drawn, the incoming one on top carrying the transition.
+    let d = evaluate(seq, Time::from_ticks(TICKS_PER_SECOND * 5 / 4), 0);
+    assert_eq!(d.layers.len(), 2);
+    assert_eq!((d.layers[0].clip, d.layers[1].clip), (a, b));
+    assert!(
+        d.layers[0].source_time.ticks() > TICKS_PER_SECOND,
+        "the outgoing clip reads into its handle"
+    );
+    assert_eq!(d.fx.len(), 1);
+    assert_eq!(d.fx[0].layer, 1);
+    assert!(d.fx[0].transition.is_some());
+    // Before the cut and after the transition: one layer, no transition.
+    assert_eq!(
+        evaluate(seq, Time::from_ticks(TICKS_PER_SECOND / 2), 0)
+            .layers
+            .len(),
+        1
+    );
+    let after = evaluate(seq, Time::from_ticks(TICKS_PER_SECOND * 7 / 4), 0);
+    assert_eq!(after.layers.len(), 1);
+    assert!(after.fx.is_empty());
+}
+
+#[test]
+fn a_cut_transition_longer_than_the_outgoing_handle_is_refused() {
+    let (mut p, _a, b) = cut();
+    // A reads source seconds 0..1 of 10: nine seconds are left after it.
+    let fits = ClipTransition {
+        duration: Time::from_ticks(9 * TICKS_PER_SECOND),
+        ..wipe(1)
+    };
+    assert!(apply(
+        &mut p,
+        Op::SetClipTransition {
+            clip: b,
+            transition: Some(Box::new(fits))
+        }
+    )
+    .is_ok());
+    let long = ClipTransition {
+        duration: Time::from_ticks(9 * TICKS_PER_SECOND + 1),
+        ..wipe(1)
+    };
+    assert_eq!(
+        apply(
+            &mut p,
+            Op::SetClipTransition {
+                clip: b,
+                transition: Some(Box::new(long))
+            }
+        )
+        .unwrap_err(),
+        OpError::BadEffect
+    );
+}
+
+#[test]
+fn a_title_clip_carries_its_effects_into_the_frame() {
+    let (mut p, mut ids) = base();
+    let mut title = clip(&mut ids, MediaId::NONE, 0, 0, 100);
+    title.duration = Time::from_ticks(2 * TICKS_PER_SECOND);
+    title.text = Some(Box::new(app_model::TextContent::new("Hi")));
+    let id = title.id;
+    let track = TrackId::new(&mut ids);
+    p.sequences[0].tracks.push(Track {
+        id: track,
+        kind: TrackKind::Text,
+        name: "T1".into(),
+        muted: false,
+        locked: false,
+        hidden: false,
+        solo: false,
+        height: None,
+        colour: None,
+        subtitle_style: None,
+        gain_db: 0.0,
+        fx: None,
+        duck: None,
+        clips: vec![title],
+    });
+    apply(&mut p, add(id, 0, fx(1, "overcut.vignette", &[0.5]))).unwrap();
+    let d = evaluate(&p.sequences[0], Time::ZERO, 0);
+    let l = d.layers.iter().position(|l| l.clip == id).unwrap();
+    assert!(d.layers[l].text);
+    assert_eq!(
+        d.fx.iter().find(|f| f.layer as usize == l).unwrap().effects[0].effect,
+        "overcut.vignette"
+    );
+}

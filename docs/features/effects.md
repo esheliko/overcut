@@ -51,11 +51,15 @@ fn transition(uv: vec2<f32>, progress: f32) -> vec4<f32> { return mix(oc_from(uv
 
 **Evaluation.** `FrameDescription.fx` lists, for each layer that has any, `{layer, time, effects: [{effect, values}], transition: {effect, progress, values}}`: only enabled effects, values evaluated at the frame's clip time, progress eased and only while it runs. `attachFx` (engine-client) moves each entry onto its layer (`VideoLayer.fx`) and `layerOf` turns it into `GpuLayer.effects` / `.transition`. Nothing is allocated for a plain frame.
 
-**Transitions.** The transition belongs to the incoming clip and blends the layer directly below it (ADR 0022 section 7), so today it needs an overlapping clip on a track under this one. A transition across a cut between two clips of the same track (which needs each clip's handles) is not built yet; lane B's pack and picker use this data as is.
+**Transitions.** The transition belongs to the incoming clip and plays over the first `duration` ticks of it. Two ways to have an outgoing picture: (1) *overlap*: a clip on a track under it (ADR 0022 section 7: the renderer blends the layer directly below); (2) *across a cut*: the clip right before it on the same track, touching it. Then evaluation also draws that clip, below, read past its own end into its handle (its source continues; `push_clip_layer` in `crates/timeline/src/evaluate.rs`), so the renderer sees two layers and the same transition pass. `set_clip_transition` refuses (`BadEffect`) a transition longer than the handle (`cut_handle` in `apply.rs`: source left after the outgoing clip's window, in its play direction and speed; unlimited for stills, freeze frames, unknown length). The UI caps the length the same way (`cutHandleTicks`) and says how much footage is left. Not across a cut: titles (nothing to read past the end of). A trim or move after the transition was set can leave less handle; the decoder then holds the last picture it has.
+
+**Picker.** Details > Effects > Transition in uses lane B's `TransitionPicker` (cards, search, categories, duration, easing, parameters from the manifest); a picking session is one undo step. Its named easings are stored as bezier curves (`easingOfPicker`).
 
 **Compile on add.** Adding an effect calls `GpuRenderer.prepareEffect(id)` (wasm `prepare_effect`) so the pipeline is built when the effect is added, not in the first playing frame. Desktop uses the same wasm renderer in its webview (ADR 0022 section 9), so there is no separate Tauri command for it.
 
-**Not yet.** Effects on title clips (the section is hidden for them), a multi-clip selection (one clip at a time), the browse-by-category effect picker (a flat list today), looks (T1-04 builds on `Preset`; `tag` keeps theirs apart).
+**Titles.** A title clip takes effects like a picture (the bitmap is the layer: `textLayerOf` passes `fx`); a title's effect cannot draw outside the text box's bitmap.
+
+**Not yet.** A multi-clip selection (one clip at a time), the browse-by-category effect picker (a flat list today), looks (T1-04 builds on `Preset`; `tag` keeps theirs apart).
 
 **Tests.** `crates/model` (effects module, `file/tests.rs` v17 -> v18), `crates/timeline/src/tests/effects.rs` (ops, undo, refusals, split, evaluation), `tests/unit/effects-model.test.ts` (flat values, keys, presets, storage), `tests/unit/render.test.ts` (`attachFx`, `prepareEffect`), `tests/smoke/effects.spec.ts` (the panel end to end).
 

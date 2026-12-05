@@ -9,13 +9,14 @@ import { relativeTicks, ticksPerFrame } from "../inspector/keyframeModel";
 import { useEffectCatalog } from "./catalog";
 import {
   MAX_EFFECTS, addEffectOp, applyPresetOps, colourHex, editedValue, enableEffectOp, keyAt, moveEffectOp, newEffect, parseColour, presetOf,
-  removeEffectOp, setValueOp, slotsOf, toggledKey, valueAt, type Preset,
+  removeEffectOp, setValueOp, slotsOf, toggledKey, valueAt, choiceOfTransition, cutHandleTicks, touchingBefore, transitionOfChoice, type Preset,
 } from "./effectsModel";
+import { TransitionPicker } from "../transitions/TransitionPicker";
+import type { TransitionChoice } from "../transitions/model";
 import { loadPresets, savePresets, withPreset, withoutPreset } from "./presets";
 import "./effects.css";
 
 const TICKS_PER_SECOND = 705_600_000;
-const DEFAULT_TRANSITION_SECONDS = 0.5;
 
 function Diamond({ filled }: { filled: boolean }): ReactNode {
   return (
@@ -69,14 +70,17 @@ export function EffectsSection({ clip }: { clip: Clip }): ReactNode {
     savePresets(next);
   };
   const transition = clip.transition ?? null;
-  const transitions = catalog.filter((m) => m.kind === "transition");
-  const setTransition = (next: ClipTransition | null) => send({ op: "set_clip_transition", clip: clip.id, transition: next }, t("effects.undo.transition"));
-  const pickTransition = (id: string) => {
-    const m = byId.get(id);
-    if (!m) return setTransition(null);
-    const seconds = transition ? transition.duration / TICKS_PER_SECOND : DEFAULT_TRANSITION_SECONDS;
-    setTransition({ effect: m.id, version: m.version, duration: Math.min(clip.duration, Math.round(seconds * TICKS_PER_SECOND)), values: newEffect(m, "").values });
+  const project = useProjectStore((s) => s.project);
+  const cut = touchingBefore(project, clip) !== null;
+  const handle = cutHandleTicks(project, clip);
+  const [choosing, setChoosing] = useState(false);
+  const tKey = useRef<number | undefined>(undefined);
+  const setTransition = (next: ClipTransition | null, key?: number) => send({ op: "set_clip_transition", clip: clip.id, transition: next }, t("effects.undo.transition"), key);
+  const chose = (c: TransitionChoice) => {
+    tKey.current ??= newGestureKey(); // one picking session (a slider drag, several taps in a row) is one undo step
+    setTransition(transitionOfChoice(c, clip.duration, handle), tKey.current);
   };
+  const transitionName = transition ? catalog.find((m) => m.id === transition.effect)?.name ?? transition.effect : null;
 
   return (
     <div className="fx" data-testid="effects">
@@ -162,30 +166,27 @@ export function EffectsSection({ clip }: { clip: Clip }): ReactNode {
           </ul>
         )}
       </div>
-      {transitions.length > 0 && (
+      {catalog.some((m) => m.kind === "transition") && (
         <div className="fx-sub" data-testid="fx-transition">
           <h4>{t("effects.transition")}</h4>
-          <label className="fx-field">
-            <span>{t("effects.transition.kind")}</span>
-            <select data-testid="fx-transition-kind" disabled={readOnly} value={transition?.effect ?? ""} onChange={(ev) => pickTransition(ev.currentTarget.value)}>
-              <option value="">{t("effects.transition.none")}</option>
-              {transitions.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-            </select>
-          </label>
           {transition && (
-            <label className="fx-field">
-              <span>{t("effects.transition.seconds")}</span>
-              <input
-                type="range" min={0.1} max={Math.max(0.2, Math.min(3, clip.duration / TICKS_PER_SECOND))} step={0.05}
-                data-testid="fx-transition-seconds" aria-label={t("effects.transition.seconds")} disabled={readOnly}
-                value={transition.duration / TICKS_PER_SECOND}
-                onPointerDown={() => { gesture.current = newGestureKey(); }} onPointerUp={() => { gesture.current = undefined; }}
-                onChange={(ev) => store.apply({ op: "set_clip_transition", clip: clip.id, transition: { ...transition, duration: Math.min(clip.duration, Math.max(1, Math.round(Number(ev.currentTarget.value) * TICKS_PER_SECOND))) } }, gesture.current, t("effects.undo.transition"))}
-              />
-              <output>{(transition.duration / TICKS_PER_SECOND).toFixed(2)} s</output>
-            </label>
+            <p className="fx-note" data-testid="fx-transition-current">
+              {t("effects.transition.current", { name: transitionName ?? "", seconds: (transition.duration / TICKS_PER_SECOND).toFixed(1) })}
+            </p>
           )}
-          {transition && <p className="fx-note">{t("effects.transition.hint")}</p>}
+          <div className="fx-row">
+            <button type="button" className="fx-main" data-testid="fx-transition-choose" aria-expanded={choosing} disabled={readOnly} onClick={() => { tKey.current = undefined; setChoosing((c) => !c); }}>
+              {t(choosing ? "effects.transition.done" : transition ? "effects.transition.change" : "effects.transition.choose")}
+            </button>
+            {transition && (
+              <button type="button" className="fx-main" data-testid="fx-transition-remove" disabled={readOnly} onClick={() => { setChoosing(false); setTransition(null); }}>
+                {t("effects.transition.remove")}
+              </button>
+            )}
+          </div>
+          {choosing && <TransitionPicker catalog={[...catalog]} initial={transition ? choiceOfTransition(transition) : undefined} onChange={chose} />}
+          {(transition || choosing) && <p className="fx-note">{t(cut ? "effects.transition.hintCut" : "effects.transition.hint")}</p>}
+          {cut && Number.isFinite(handle) && <p className="fx-note" data-testid="fx-transition-handle">{t("effects.transition.handle", { seconds: (handle / TICKS_PER_SECOND).toFixed(1) })}</p>}
         </div>
       )}
     </div>

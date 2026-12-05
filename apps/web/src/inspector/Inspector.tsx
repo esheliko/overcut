@@ -404,11 +404,9 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
         </div>
       </Section>
       {/* M4 T1-01 / T1-02: the clip's effect stack, presets and transition in. Closed until opened; a closed section renders nothing. */}
-      {clip.text == null && (
-        <Section id="effects" title={(clip.effects?.length ?? 0) > 0 ? t("effects.titleN", { n: String(clip.effects?.length ?? 0) }) : t("effects.title")} testId="insp-effects" startClosed>
+      <Section id="effects" title={(clip.effects?.length ?? 0) > 0 ? t("effects.titleN", { n: String(clip.effects?.length ?? 0) }) : t("effects.title")} testId="insp-effects" startClosed>
           <EffectsSection clip={clip} />
         </Section>
-      )}
       {/* M2-048 rest: the keyframe graph (value over time, bezier handles, copy / paste keys). Closed by default; closed sections cost nothing. */}
       <Section id="graph" title={t("inspector.graph")} testId="insp-graph" startClosed>
         <KeyframeGraph clip={clip} rate={rate} />
