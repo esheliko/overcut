@@ -124,10 +124,120 @@ test("subtitles: import an .srt, edit a cue, export with the subtitle burned in 
   expect(errors).toEqual([]);
 });
 
-test("subtitles: a malformed .srt is refused with the line that is wrong", async ({ page }) => {
+test("subtitles: a malformed .srt is refused with the line that is wrong, as typed (W2A-2)", async ({ page }, info) => {
   test.setTimeout(90_000);
+  const phone = info.project.name === "phone";
+  await page.setViewportSize(phone ? { width: 360, height: 640 } : { width: 1280, height: 800 });
   await open(page);
   await page.getByTestId("media-input").setInputFiles({ name: "bad.srt", mimeType: "application/x-subrip", buffer: Buffer.from("1\n00:00:01,000 -> 00:00:02,000\nx\n", "utf8") });
-  await expect(page.getByText(/bad\.srt could not be read as subtitles \(line 2: expected a time range/)).toBeVisible({ timeout: 10_000 });
+  // Phone: the refusals list (kept until dismissed); wider screens: a toast with Dismiss that stays 15 s.
+  const box = page.getByTestId(phone ? "refusal-note" : "subtitles-refused");
+  await expect(box).toContainText(/bad\.srt could not be read as subtitles \(line 2: expected a time range like 00:00:01,000 --> 00:00:02,500, found "00:00:01,000 -> 00:00:02,000"\)/, { timeout: 10_000 });
+  // "-->" and "->" are drawn as typed (Inter turns them into arrows unless contextual alternates are off), so expected and found look different.
+  expect(await box.evaluate((el) => getComputedStyle(el).fontVariantLigatures)).toBe("none");
   await expect(page.locator("#tl-summary")).toContainText("1 clip");
+  if (!phone) {
+    await page.waitForTimeout(8_000); // the old toast was gone within about 7 s
+    await expect(box).toBeVisible();
+    await page.getByTestId("subtitles-refused-dismiss").click();
+    await expect(page.getByTestId("subtitles-refused")).toHaveCount(0);
+  }
+});
+
+/** Each element is fully inside the dialog's visible box and above its sticky footer, without scrolling (W2A-1, B-11). */
+async function aboveFooter(page: Page, ids: string[]): Promise<string[]> {
+  return page.evaluate((ids) => {
+    const bad: string[] = [];
+    const foot = document.querySelector(".export-done-footer")!.getBoundingClientRect();
+    let sc: HTMLElement | null = document.querySelector<HTMLElement>(".export-done-footer")!.parentElement;
+    while (sc && !(sc.scrollHeight > sc.clientHeight && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+    const top = sc ? sc.getBoundingClientRect().top : 0;
+    for (const id of ids) {
+      const el = document.querySelector(`[data-testid="${id}"]`);
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      if (r.top < top - 0.5 || r.bottom > foot.top + 0.5 || r.bottom > innerHeight) bad.push(`${id}: ${Math.round(r.top)}..${Math.round(r.bottom)}, footer at ${Math.round(foot.top)}, view from ${Math.round(top)}`);
+    }
+    return bad;
+  }, ids);
+}
+
+/** Saves the finished export, decodes frame FRAME and counts pixels of the subtitle's #ff3b30 (not the fixture's pure red bar, g and b near 0)
+ * and, for the second call, pixels that differ from the first call's frame. */
+async function savedFrame(page: Page, key: "on" | "off"): Promise<{ tint: number; changed: number }> {
+  const [video] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-save").click()]);
+  const bytes = readFileSync((await video.path())!).toString("base64");
+  return page.evaluate(async ({ bytes, f, key }) => {
+    type Engine = { media: { open(b: Blob, o: unknown): Promise<{ videoFrame(i: number): Promise<{ rgba: Uint8Array; release(): void }>; close(): Promise<void> }> } };
+    const w = window as unknown as { __overcut: { engine: Engine }; __burnFrame?: Uint8Array };
+    const h = await w.__overcut.engine.media.open(new Blob([Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0))]), { gpu: false, audioRate: 48_000 });
+    const fr = await h.videoFrame(f);
+    const px = fr.rgba.slice();
+    fr.release();
+    await h.close();
+    let tint = 0, changed = 0;
+    const ref = w.__burnFrame;
+    for (let i = 0; i < px.length; i += 4) {
+      if (px[i]! > 200 && px[i + 1]! > 35 && px[i + 1]! < 85 && px[i + 2]! > 25 && px[i + 2]! < 75) tint++;
+      if (ref && Math.abs(px[i]! - ref[i]!) + Math.abs(px[i + 1]! - ref[i + 1]!) + Math.abs(px[i + 2]! - ref[i + 2]!) > 60) changed++;
+    }
+    if (key === "on") w.__burnFrame = px;
+    return { tint, changed };
+  }, { bytes, f: FRAME, key });
+}
+
+test("subtitles: import focuses the first cue; burn-in off exports a clean video; the sidecar sits above the footer (W2A-4, W2A-3, W2A-1)", async ({ page }, info) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const phone = info.project.name === "phone";
+  await page.setViewportSize(phone ? { width: 360, height: 640 } : { width: 1280, height: 800 });
+  await open(page);
+
+  // The import puts focus in the first cue's words, caret at the end: typing goes on from there.
+  await page.getByTestId("media-input").setInputFiles({ name: "film.srt", mimeType: "application/x-subrip", buffer: Buffer.from(SRT, "utf8") });
+  const words = page.getByTestId("text-words");
+  await expect(words).toHaveValue("Hello world", { timeout: 10_000 });
+  await expect(words).toBeFocused();
+  await page.keyboard.type("!");
+  await expect(words).toHaveValue("Hello world!");
+  await words.blur();
+  await page.getByTestId("text-colour-swatch-red").click(); // #ff3b30: the red the frame check counts
+  await expect.poll(async () => JSON.stringify((await doc(page)).sequences[0]!.tracks.find((t) => t.subtitle_style)?.subtitle_style?.colour), { timeout: 10_000 }).toBe("[255,59,48]");
+  await expect.poll(async () => redCount((await shotAt(page, FRAME)).data), { timeout: 20_000 }).toBeGreaterThan(100);
+
+  // Export twice: "Burn in subtitles" on (the default), then off. Off, the subtitle's pixels are gone from the frame.
+  await page.getByTestId("export-open").click();
+  await expect(page.getByTestId("export-burn")).toBeChecked();
+  await page.getByTestId("export-go").click();
+  await expect(page.getByTestId("export-done")).toBeVisible({ timeout: 90_000 });
+  const on = await savedFrame(page, "on");
+  await page.getByTestId("export-again").click();
+  const burn = page.getByTestId("export-burn");
+  await expect(burn).toBeChecked();
+  await burn.uncheck();
+  await expect(page.getByTestId("export-burn-row")).toContainText("clean video");
+  await page.getByTestId("export-go").click();
+  await expect(page.getByTestId("export-done")).toBeVisible({ timeout: 90_000 });
+
+  // The sidecar buttons and the notes sit fully above the sticky footer, at this size and the other phone size.
+  await expect(page.getByTestId("export-sidecar-vtt")).toBeVisible();
+  const ids = ["export-sidecar-srt", "export-sidecar-vtt", "export-done-limited"];
+  if (process.env.SUB_SHOTS) await page.screenshot({ path: `${process.env.SUB_SHOTS}/export-done-${phone ? "360x640" : "1280x800"}.png` });
+  expect(await aboveFooter(page, ids)).toEqual([]);
+  if (phone) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(200);
+    expect(await aboveFooter(page, ids)).toEqual([]);
+  }
+  const off = await savedFrame(page, "off");
+  console.log(`burn-in (${info.project.name}): on ${JSON.stringify(on)}, off ${JSON.stringify(off)}`);
+  expect(on.tint, "burned in: the subtitle's colour is in the frame").toBeGreaterThan(300);
+  expect(off.tint, "burn-in off: the subtitle's colour is gone").toBeLessThan(on.tint / 2);
+  expect(off.changed, "burn-in off: the frames differ where the subtitle was").toBeGreaterThan(300);
+
+  // The sidecar still holds the cues.
+  const [side] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-sidecar-srt").click()]);
+  expect(readFileSync((await side.path())!, "utf8")).toContain("Hello world!");
+  expect(errors).toEqual([]);
 });

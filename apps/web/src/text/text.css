@@ -16,3 +16,15 @@
 .text-sec .text-colour input[type="color"] { width: 44px; height: 32px; padding: 0; border: 0; background: none; }
 .text-sec .text-font-serif { font-family: Georgia, "Times New Roman", serif; }
 .text-sec .text-font-display { letter-spacing: 0.06em; text-transform: uppercase; }
+
+/* W1A-3: a colour is the native well, a hex field and five swatches; one row of the grid, the swatches under the field. */
+.text-sec .text-colour-field { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; }
+.text-sec .text-colour-field .text-colour { flex-wrap: nowrap; }
+.text-sec .text-colour .text-hex { width: 8ch; min-width: 0; text-align: start; font-variant-numeric: tabular-nums; text-transform: lowercase; }
+.text-sec .text-colour .text-hex[aria-invalid="true"] { color: var(--danger); }
+.text-sec .text-hex-err { margin: 0; color: var(--danger); font-size: var(--text-sm); }
+.text-sec .text-swatches { display: flex; gap: 8px; flex-wrap: wrap; }
+.text-sec .text-swatch { flex: 0 0 44px; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 50%; box-shadow: inset 0 0 0 2px var(--surface); }
+.text-sec .text-swatch[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.text-sec .text-swatch:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.text-sec .text-swatch:disabled { opacity: var(--disabled-opacity); }

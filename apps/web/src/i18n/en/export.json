@@ -218,5 +218,8 @@
   "export.queue.resume.tip": "Resume: continues from where it stopped",
   "export.queue.cancel.tip": "Cancel: stops and deletes this export",
   "export.queue.remove.tip": "Remove from the list (a paused export is deleted)",
-  "export.queue.open.tip": "Open: save or share the file"
+  "export.queue.open.tip": "Open: save or share the file",
+  "export.burn": "Burn in subtitles",
+  "export.burn.on": "The subtitles are drawn into the picture.",
+  "export.burn.off": "A clean video; save the subtitles as .srt or .vtt when it is done."
 }

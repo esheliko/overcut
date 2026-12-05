@@ -221,6 +221,9 @@ export function estimateBytes(c: Choice, src: Source, f: ExportFormatOption): nu
 }
 
 /** The settings handed to `engine.export.start` (the sequence and the media files are added by the caller). */
+/** What the dialog starts an export with: the engine's settings, plus "Burn in subtitles" (M3 W2A-3; absent or true: drawn into the picture). */
+export type StartSettings = Omit<ExportSettings, "sequence" | "sources"> & { burnSubtitles?: boolean };
+
 export function buildSettings(c: Choice, src: Source, f: ExportFormatOption): Omit<ExportSettings, "sequence" | "sources"> {
   return {
     container: f.container,

@@ -12,9 +12,10 @@
   "subtitles.style.undo": "Subtitle style",
   "history.op.set_subtitle_style": "Subtitle style",
   "subtitles.sidecar": "Subtitles file",
-  "subtitles.sidecar.hint": "Save the subtitles next to the video, for players that show them on request.",
+  "subtitles.sidecar.hint": "Subtitles as a separate file, for players and sites that show them on request.",
   "subtitles.sidecar.save": "Save {ext}",
   "subtitles.sidecar.saved": "{name} saved.",
   "subtitles.sidecar.downloaded": "{name} downloaded.",
-  "subtitles.sidecar.failed": "The subtitles file could not be saved."
+  "subtitles.sidecar.failed": "The subtitles file could not be saved.",
+  "subtitles.err.dismiss": "Dismiss"
 }

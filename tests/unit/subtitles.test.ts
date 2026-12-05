@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { Project } from "../../packages/engine-client/src/model.generated";
 import { PROJECT_SCHEMA_VERSION } from "../../packages/engine-client/src/project";
 import { SubtitleError, toSubtitleError, type Cue, type Engine } from "../../packages/engine-client/src/types";
-import { cueTimeOp, fitCues, importCueOps, isSubtitleFile, makeSidecar, parseSeconds, projectCues, secondsText, sidecarName, splitSubtitles, SUBTITLE_STYLE, subtitleTrackOf, trackStyleOf } from "../../apps/web/src/subtitles/subtitleModel";
+import { cueTimeOp, fitCues, importCueOps, isSubtitleFile, makeSidecar, parseSeconds, projectCues, secondsText, sidecarName, splitSubtitles, SUBTITLE_STYLE, subtitleTrackOf, trackStyleOf, withoutSubtitles } from "../../apps/web/src/subtitles/subtitleModel";
 
 const MS = 705_600;
 const cue = (a: number, b: number, text: string): Cue => ({ start: a * MS, end: b * MS, text });
@@ -90,4 +90,21 @@ test("a style edit on a cue becomes the track style without the words; engine er
   assert.equal(e.line, 6);
   assert.equal(e.message, "line 6: the cue ends before it starts");
   assert.equal(toSubtitleError("boom").message, "boom");
+});
+
+test("burn-in off (W2A-3): the export snapshot hides subtitle tracks only; the project and its sidecar cues are untouched", () => {
+  const p = project();
+  let n = 0;
+  const r = importCueOps(p, [cue(1000, 2500, "a")], () => `id${++n}`, (k) => `Subtitles ${k}`);
+  const add = r.ops[0]!;
+  assert.ok(add.op === "add_track");
+  const title = { ...add.track, id: "t", subtitle_style: undefined, name: "Titles" };
+  const withSubs: Project = { ...p, sequences: [{ ...p.sequences[0]!, tracks: [...p.sequences[0]!.tracks, add.track, title] }] };
+  const clean = withoutSubtitles(withSubs);
+  const tracks = clean.sequences[0]!.tracks;
+  assert.deepEqual(tracks.map((t) => [t.id, !!t.hidden]), [["v", false], [add.track.id, true], ["t", false]]);
+  assert.equal(withSubs.sequences[0]!.tracks[1]!.hidden, undefined, "the live project is not changed");
+  assert.equal(projectCues(clean).length, 0);
+  assert.equal(projectCues(withSubs).length, 1);
+  assert.equal(withoutSubtitles(p), p, "nothing to hide: the same object");
 });

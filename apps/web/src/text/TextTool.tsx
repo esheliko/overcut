@@ -6,12 +6,13 @@ import { useProjectStore, useStore } from "../store/projectStore";
 import { announce } from "../a11y/announcer";
 import { requestDetails } from "../layout/toolStrip";
 import { addTextOps, presetContent, textTicks, type TextPreset } from "./textModel";
+import { requestWordsFocus } from "./focusWords";
 import "./text.css";
 
 const PRESETS: TextPreset[] = ["plain", "outline", "box"];
 const TICKS = 705_600_000;
 
-/** The Text tool's panel (M3 T1-03): add a title at the playhead, plain or in a ready style. The new title is selected and Details opens on its Text tab. */
+/** The Text tool's panel (M3 T1-03): add a title at the playhead, plain or in a ready style. The new title is selected, Details opens on its Text tab and focus is in its words. */
 export function TextTool(): ReactNode {
   const { t } = useI18n();
   const store = useStore();
@@ -27,6 +28,7 @@ export function TextTool(): ReactNode {
     await store.apply(ops, undefined, t("text.add"));
     store.setSelection(new Set([clip]));
     announce(t("text.added"));
+    requestWordsFocus(clip, true); // W1A-2: the placeholder is selected, so typing replaces it
     requestDetails({ tab: "text" });
   };
   return (

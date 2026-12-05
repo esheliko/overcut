@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Op, TextContent } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { useProjectStore, useStore } from "../store/projectStore";
@@ -6,6 +6,8 @@ import { newGestureKey } from "../inspector/transformModel";
 import { editText, fieldsOf, hexOf, LINE_RANGE, selectedTextClip, SIZE_RANGE, SPACING_RANGE, STROKE_RANGE, WRAP_RANGE, type TextEdit } from "./textModel";
 import { subtitleTrackOf, trackStyleOf } from "../subtitles/subtitleModel";
 import { CueTimes } from "../subtitles/CueTimes";
+import { ColourField } from "./ColourField";
+import { takeWordsFocus, WORDS_FOCUS_EVENT } from "./focusWords";
 import "../inspector/inspector.css";
 import "./text.css";
 
@@ -24,6 +26,22 @@ export function TextSection(): ReactNode {
   const [failed, setFailed] = useState(false);
   // While typing, the field keeps what was typed even before the engine answers (the store's copy lags one round trip).
   const [draft, setDraft] = useState<{ clip: string; text: string } | null>(null);
+  // W1A-2 / W2A-4: a title just added or a cue just imported: focus its words (selected when they are the placeholder), so typing starts at once.
+  const wordsRef = useRef<HTMLTextAreaElement | null>(null);
+  const clipId = clip?.text ? clip.id : null;
+  useEffect(() => {
+    if (!clipId) return;
+    const take = () => {
+      const want = takeWordsFocus(clipId);
+      const el = wordsRef.current;
+      if (!want || !el || el.disabled) return;
+      el.focus({ preventScroll: false });
+      if (want.select) el.select(); else el.setSelectionRange(el.value.length, el.value.length);
+    };
+    take();
+    window.addEventListener(WORDS_FOCUS_EVENT, take);
+    return () => window.removeEventListener(WORDS_FOCUS_EVENT, take);
+  }, [clipId]);
   if (!clip?.text) return <p className="insp-empty">{t("inspector.none")}</p>;
   const content: TextContent = clip.text;
   const f = fieldsOf(content);
@@ -51,7 +69,7 @@ export function TextSection(): ReactNode {
     <div className="insp text-sec" data-testid="text-section">
       <label className="text-words">
         <span>{t("text.words")}</span>
-        <textarea value={words} rows={3} dir="auto" disabled={readOnly} data-testid="text-words" spellCheck
+        <textarea ref={wordsRef} value={words} rows={3} dir="auto" disabled={readOnly} data-testid="text-words" spellCheck
           onFocus={end} onBlur={() => { end(); setDraft(null); }}
           onChange={(e) => { const v = e.currentTarget.value; setDraft({ clip: clip.id, text: v }); apply({ k: "text", v }); }} />
       </label>
@@ -60,10 +78,7 @@ export function TextSection(): ReactNode {
         {FONTS.map((x) => <button key={x} aria-pressed={(content.font ?? "sans") === x} disabled={readOnly} data-testid={`text-font-${x}`} className={`text-font-${x}`} onClick={() => apply({ k: "font", v: x }, false)}>{t(`text.font.${x}`)}</button>)}
       </div>
       {num("size", t("text.size"), f.size, SIZE_RANGE, "size")}
-      <label className="insp-field text-colour">
-        <span>{t("text.colour")}</span>
-        <input type="color" value={hexOf(content.colour)} disabled={readOnly} data-testid="text-colour" aria-label={t("text.colour")} onFocus={end} onBlur={end} onChange={(e) => apply({ k: "colour", v: e.currentTarget.value })} />
-      </label>
+      <ColourField label={t("text.colour")} value={hexOf(content.colour)} disabled={readOnly} testid="text-colour" onEnd={end} onPick={(v) => apply({ k: "colour", v })} />
       <div className="insp-row" role="group" aria-label={t("text.align")}>
         {ALIGNS.map((x) => <button key={x} aria-pressed={(content.align ?? "center") === x} disabled={readOnly} data-testid={`text-align-${x}`} onClick={() => apply({ k: "align", v: x }, false)}>{t(`text.align.${x}`)}</button>)}
       </div>
@@ -76,10 +91,7 @@ export function TextSection(): ReactNode {
         <button aria-pressed={!!content.background} disabled={readOnly} data-testid="text-box" onClick={() => apply({ k: "box", on: !content.background }, false)}>{t("text.box")}</button>
       </div>
       {content.stroke && <>
-        <label className="insp-field text-colour">
-          <span>{t("text.strokeColour")}</span>
-          <input type="color" value={hexOf(content.stroke.colour)} disabled={readOnly} data-testid="text-stroke-colour" aria-label={t("text.strokeColour")} onFocus={end} onBlur={end} onChange={(e) => apply({ k: "stroke", on: true, colour: e.currentTarget.value })} />
-        </label>
+        <ColourField label={t("text.strokeColour")} value={hexOf(content.stroke.colour)} disabled={readOnly} testid="text-stroke-colour" onEnd={end} onPick={(v) => apply({ k: "stroke", on: true, colour: v })} />
         <label className="insp-field text-num">
           <span>{t("text.strokeWidth")}</span>
           <input type="number" inputMode="decimal" min={STROKE_RANGE.min} max={STROKE_RANGE.max} step={1} value={f.stroke} disabled={readOnly} data-testid="text-stroke-width" onFocus={end} onBlur={end}
@@ -88,10 +100,7 @@ export function TextSection(): ReactNode {
         </label>
       </>}
       {content.background && <>
-        <label className="insp-field text-colour">
-          <span>{t("text.boxColour")}</span>
-          <input type="color" value={hexOf(content.background.colour)} disabled={readOnly} data-testid="text-box-colour" aria-label={t("text.boxColour")} onFocus={end} onBlur={end} onChange={(e) => apply({ k: "box", on: true, colour: e.currentTarget.value })} />
-        </label>
+        <ColourField label={t("text.boxColour")} value={hexOf(content.background.colour)} disabled={readOnly} testid="text-box-colour" onEnd={end} onPick={(v) => apply({ k: "box", on: true, colour: v })} />
         <label className="insp-field text-num">
           <span>{t("text.boxOpacity")}</span>
           <input type="number" inputMode="decimal" min={0} max={100} step={5} value={Math.round(content.background.opacity * 100)} disabled={readOnly} data-testid="text-box-opacity" onFocus={end} onBlur={end}

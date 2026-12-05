@@ -464,7 +464,8 @@ function Editor({ store }: { store: ProjectStore }) {
         adjusted: (count) => t("subtitles.adjusted", { count }),
         failed: (name, why) => t("subtitles.err.read", { name, why }),
         // Phone: the refusals list (kept until read); wider screens have no such list, so a toast says it.
-        refused: (m) => { if (roomyRef.current) setToast(m); else setRefusals((all) => (all.includes(m) ? all : [...all, m])); },
+        // W2A-2: the wide-screen toast stays 15 s (long enough to compare "expected" with "found") and has a Dismiss button.
+        refused: (m) => { if (roomyRef.current) postNotice({ key: "subtitles-refused", text: m, ms: 15_000, testid: "subtitles-refused", action: { label: t("subtitles.err.dismiss"), run: () => undefined, testid: "subtitles-refused-dismiss" } }); else setRefusals((all) => (all.includes(m) ? all : [...all, m])); },
         done: (m, first) => { announce(m); setToast(m); if (first) { store.setSelection(new Set([first])); requestDetails({ tab: "text" }); } },
       });
     }

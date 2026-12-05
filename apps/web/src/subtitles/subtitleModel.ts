@@ -141,3 +141,10 @@ export function makeSidecar(engine: Engine | null, cues: readonly Cue[]): Sideca
   };
 }
 
+
+/** The project as exported with "Burn in subtitles" off (M3 W2A-3): every subtitle track hidden, so the video is clean; titles on text tracks stay.
+ * Only the export's snapshot changes (an export option, not project data); the sidecar is still made from the project as it is. */
+export function withoutSubtitles(project: Project): Project {
+  const hide = (s: Project["sequences"][number]) => ({ ...s, tracks: s.tracks.map((tr) => (tr.subtitle_style && !tr.hidden ? { ...tr, hidden: true } : tr)) });
+  return project.sequences.some((s) => s.tracks.some((tr) => tr.subtitle_style && !tr.hidden)) ? { ...project, sequences: project.sequences.map(hide) } : project;
+}

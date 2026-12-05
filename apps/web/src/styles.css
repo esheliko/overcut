@@ -184,6 +184,8 @@ h2, p { margin: 0; }
 .toast[data-slot="row"] > .toast-act { margin-block: 0; }
 .toast-act { pointer-events: auto; flex: none; min-height: 44px; margin-block: -10px; margin-inline: 4px -10px; padding: 0 12px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--accent); font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .toast-act:hover { background: var(--accent-soft); }
+/* W2A-2: Inter draws "-->" and "->" as arrows (contextual alternates); in a message that quotes what was expected and what was found they must read as typed. */
+.toast, .refusal-note { font-variant-ligatures: none; }
 .toast-act:active { background: color-mix(in srgb, var(--accent) 26%, transparent); scale: 0.97; } /* every notice's action (was only the export toasts': all notices share one host now, M2.1-UX-30) */
 /* One notice style (V-28): toast, saved-work notes, refusals share a surface, an elevation and a 16 px status icon (info by default, warning on a danger note). The icon is a mask, so it takes the colour of its role. */
 :is(.toast, .persist-note, .refusal-note)::before { content: ""; flex: none; align-self: center; inline-size: 16px; block-size: 16px; background: var(--accent); -webkit-mask: var(--notice-icon, var(--icon-info)) center / contain no-repeat; mask: var(--notice-icon, var(--icon-info)) center / contain no-repeat; }
