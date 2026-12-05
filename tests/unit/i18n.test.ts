@@ -151,6 +151,8 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "strip.back.short",
     // M3 T1-11: the Captions check (CAP) on /diagnostics.
     "diag.cap.",
+    // M4 lane G: the Effects check (GPU) on /diagnostics.
+    "diag.fx.",
     // M3 T2-06: chapters (the marker list's Chapters view, the done card's Save chapters).
     "export.chapters", "marker.chapters", "marker.filter", "timeline.chapter.",
     // M3 T2-05: voice-over recording.

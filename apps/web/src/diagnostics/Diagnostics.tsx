@@ -8,6 +8,7 @@ import { readStoredChoices } from "../preview/uploadPath";
 import { createRunner } from "./runner";
 import E3Panel from "./E3Panel";
 import CaptionsCheck from "./CaptionsCheck";
+import FxCheck from "./FxCheck";
 import { TEST_IDS, type TestId, type TestResult } from "./types";
 
 type TFn = ReturnType<typeof useI18n>["t"];
@@ -173,6 +174,8 @@ export default function Diagnostics() {
       <E3Panel />
 
       <CaptionsCheck app={app} />
+
+      <FxCheck app={app} />
 
       <section aria-labelledby="diag-caps" className="diag-card">
         <h2 id="diag-caps">{t("diag.caps.heading")}</h2>
