@@ -3,9 +3,9 @@
 
 use app_model::{
     Background, BlendMode, Clip, ClipAudio, ClipId, ClipTransform, ClipTransition, Easing,
-    EffectId, EffectInstance, GroupId, Keyframe, LinkId, LutRef, Marker, MarkerId, MarkerKind, MediaId,
-    MediaRef, Rational, Resolution, SequenceId, TextContent, Time, TimeRange, Track, TrackId,
-    TransformProp,
+    EffectId, EffectInstance, GroupId, Keyframe, LinkId, LutRef, Marker, MarkerId, MarkerKind,
+    MediaId, MediaRef, Rational, Resolution, SequenceId, TextContent, Time, TimeRange, Track,
+    TrackId, TransformProp,
 };
 use serde::{Deserialize, Deserializer, Serialize};
 
