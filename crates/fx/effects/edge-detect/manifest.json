@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "id": "overcut.edge-detect",
+  "version": "1.0.0",
+  "kind": "effect",
+  "name": "Edge detect",
+  "category": "stylize",
+  "description": "Draws the outlines of shapes and fades the rest.",
+  "params": [
+    {
+      "id": "strength",
+      "name": "Strength",
+      "type": "float",
+      "default": 1.5,
+      "min": 0,
+      "max": 6,
+      "step": 0.1
+    },
+    {
+      "id": "thickness",
+      "name": "Thickness",
+      "type": "float",
+      "default": 1,
+      "min": 1,
+      "max": 4,
+      "step": 1
+    },
+    {
+      "id": "amount",
+      "name": "Amount",
+      "type": "float",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%"
+      }
+    }
+  ]
+}

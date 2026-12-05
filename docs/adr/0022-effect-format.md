@@ -84,3 +84,17 @@ Analytic tests on both native backends: a quarter-scale pass read back with `oc_
 **Cost** (software rasteriser, 1080p, one full-frame layer, release, `effect_pass_cost_at_1080p`; for comparison only, the PERF bar is measured on devices): no effect 24 ms, one-pass vignette 49 ms, the blur at radius 5 % 176 to 186 ms (two half-size passes of up to 49 taps, plus the 10 % bleed margin), a 33-cube LUT 57 to 75 ms. Memory: a multi-pass effect adds its non-final pass targets per layer (the blur: two quarter-area RGBA16F targets); a LUT texture is 8 bytes a texel (a 33-cube 313 KB, a 65-cube 2.4 MB).
 
 **Left to the lanes that follow.** T1-06: blur quality and cost (linear-sampling taps, a scale chosen by radius, which needs a per-radius pass list or more passes), glow (`oc_src` + `oc_prev`), whether edge mode needs more than the one switch. T1-08: LUT import UI, where a project stores the file, input colour space (log footage), DOMAIN ranges, .3dl. T1-03: curves upload their four 1D curves with `setLut` (`dims` 1) and read them with `oc_lut_1d`.
+
+## Amendment 2: the saturation-boost golden differences (W2-6, wave 2 lane F)
+**Status**: finding, rule accepted by the lane (the lead and the owner may overrule).
+
+Lane C found that a golden that raises saturation of the `photo` input differs 3-8/255 in dark channels between the browser (SwiftShader) and native (llvmpipe). Reproduced with `overcut.colour-saturation` at +100 % and +50 %: 7 and 6/255 (WebGL2 and WebGPU the same; Vulkan and GL agree to 1).
+
+**Measured.**
+- It is not texture filtering: a placement at exactly 1:1 (no resampling) gives the same 7/255.
+- It is not the input decode or the half-float storage: a pass-through scene with `overcut.colour-exposure` at +4 stops (x16, which magnifies any decode error) differs by 1 between browser and native, and a CPU model that rounds the intermediates to half float (nearest or toward zero) does not reproduce the native pixels (max 7/255 off).
+- Written as `mix(l, rgb, k)` instead of `l + (rgb - l) * k` the native result is identical.
+- **Which side is off:** an exact CPU model (sRGB decode, `l + (rgb - l) * 2`, clamp, encode) agrees with the browser within 1/255 and with native by up to 6.7/255, with the native error positive (+0.05 mean overall, +2 to +3 where the exact result is under 40/255). The error sits where the effect output is a small difference of two large numbers (the green-dominated pixels: `2r - l` is about 0.001 while both terms are about 0.5): a 0.002 error in linear light is 6/255 after the encode, which has slope 12.92 below 0.0031.
+- What is not known: why llvmpipe's result for this shader is off by 0.002 (not the filter, decode, half-float rounding or the arithmetic form, and a sub-pixel position shift does not fit either). Left open for a run on a real GPU.
+
+**Rule (until the cause is found).** A golden scene for an effect whose output is a difference of near-equal bright terms (saturation above 0, vibrance, strong cross-channel mixes) uses parameters that keep dark channels away from 0 (as lane C did), or a flat input (`tiles`) where there is no gradient to amplify. Goldens stay 8-bit PNGs from native Vulkan: when a browser disagrees by more than 2 on such a scene, check against the exact CPU maths first (the browser may be the right one). No change to the renderer.

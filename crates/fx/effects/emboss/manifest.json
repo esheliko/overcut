@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "id": "overcut.emboss",
+  "version": "1.0.0",
+  "kind": "effect",
+  "name": "Emboss",
+  "category": "stylize",
+  "description": "Raises the picture into a grey relief lit from one side.",
+  "params": [
+    {
+      "id": "angle",
+      "name": "Light direction",
+      "type": "angle",
+      "default": 315,
+      "ui": {
+        "widget": "knob",
+        "unit": "\u00b0"
+      }
+    },
+    {
+      "id": "depth",
+      "name": "Depth",
+      "type": "float",
+      "default": 2,
+      "min": 0,
+      "max": 8,
+      "step": 0.1
+    }
+  ]
+}
