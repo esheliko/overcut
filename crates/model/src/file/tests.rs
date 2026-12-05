@@ -676,7 +676,7 @@ fn a_v18_file_opens_with_normal_blend_and_the_v19_one_keeps_its_mode() {
     assert!(!open_json(&old.write().unwrap())
         .unwrap()
         .contains("\"blend\""));
-    let new = ProjectFile::read(&container(&fixture(19), &[])).unwrap();
+    let new = ProjectFile::read(&container(&fixture(SCHEMA_VERSION), &[])).unwrap();
     assert!(!new.migrated());
     let multiplied = new.project().sequences[0]
         .tracks
@@ -693,6 +693,34 @@ fn a_v18_file_opens_with_normal_blend_and_the_v19_one_keeps_its_mode() {
         .find_map(|e| e.lut.as_ref())
         .unwrap();
     assert_eq!(lut.name, "warm-film.cube");
+    let back = ProjectFile::read(&new.write().unwrap()).unwrap();
+    assert_eq!(back.project(), new.project());
+}
+
+#[test]
+fn a_v19_file_opens_without_masks_and_the_v20_one_keeps_them() {
+    let old = ProjectFile::read(&container(&fixture(19), &[])).unwrap();
+    assert_eq!(old.found_version(), 19);
+    assert!(old.migrated());
+    assert!(old.project().sequences[0]
+        .tracks
+        .iter()
+        .all(|t| t.clips.iter().all(|c| c.masks.is_empty())));
+    assert!(!open_json(&old.write().unwrap())
+        .unwrap()
+        .contains("\"masks\""));
+    let new = ProjectFile::read(&container(&fixture(20), &[])).unwrap();
+    assert!(!new.migrated());
+    let masks: Vec<_> = new.project().sequences[0]
+        .tracks
+        .iter()
+        .flat_map(|t| &t.clips)
+        .flat_map(|c| &c.masks)
+        .collect();
+    assert_eq!(masks.len(), 2);
+    assert!(masks[0].invert && masks[0].feather.is_animated());
+    assert!(!masks[1].enabled);
+    assert!(matches!(masks[1].shape, crate::MaskShape::Polygon { .. }));
     let back = ProjectFile::read(&new.write().unwrap()).unwrap();
     assert_eq!(back.project(), new.project());
 }

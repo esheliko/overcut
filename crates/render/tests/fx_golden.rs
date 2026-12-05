@@ -504,6 +504,24 @@ fn effect_pass_cost_at_1080p() {
         lut.pack_params(&[], &mut pl);
         let cube = c.create_lut(&app_fx::Lut::identity(3, 33).unwrap());
         let blur_fx = [FxUse::new(hb, pb)];
+        // masks (M4 T2-02): a feathered ellipse, and a ten-corner star
+        let shape = app_fx::builtin("overcut.mask-shape").unwrap();
+        let polygon = app_fx::builtin("overcut.mask-polygon").unwrap();
+        let (hs, hp) = (c.register_effect(shape), c.register_effect(polygon));
+        let (mut ps, mut pp) = ([0f32; app_fx::PARAM_FLOATS], [0f32; app_fx::PARAM_FLOATS]);
+        shape.pack_params(&[1.0, 0.5, 0.5, 0.6, 0.6, 20.0, 0.05, 0.0, 1.0], &mut ps);
+        let star: Vec<f64> = (0..10)
+            .flat_map(|i| {
+                let r = if i % 2 == 0 { 0.5 } else { 0.21 };
+                let a = -std::f64::consts::FRAC_PI_2 + f64::from(i) * std::f64::consts::PI / 5.0;
+                [r * a.cos(), r * a.sin()]
+            })
+            .collect();
+        let mut pv = vec![0.5, 0.5, 0.8, 0.8, 0.0, 0.03, 0.0, 1.0];
+        pv.extend(star);
+        polygon.pack_params(&pv, &mut pp);
+        let mask_fx = [FxUse::new(hs, ps)];
+        let star_fx = [FxUse::new(hp, pp)];
         let lut_fx = [FxUse {
             lut: Some(cube),
             ..FxUse::new(hl, pl)
@@ -513,6 +531,8 @@ fn effect_pass_cost_at_1080p() {
             ("1 effect", &four[..1]),
             ("4 effects", &four[..]),
             ("gaussian blur", &blur_fx[..]),
+            ("ellipse mask", &mask_fx[..]),
+            ("star mask", &star_fx[..]),
             ("33-cube LUT", &lut_fx[..]),
         ] {
             let l = Layer {
