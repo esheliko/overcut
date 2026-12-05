@@ -197,6 +197,14 @@ pub enum Op {
             deserialize_with = "set_or_clear"
         )]
         duck: Option<Option<app_model::TrackDuck>>,
+        /// The track's sound preset (M3 T2-03, `docs/features/mixer.md`): a value sets it (`BadTrack` when the amount is out of `0..=1` or
+        /// not an audio track), `null` clears it. A slider drag sends many under one `History` key. Inverse: the old setting.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "set_or_clear"
+        )]
+        fx: Option<Option<app_model::AudioFx>>,
     },
     /// Add a marker or chapter to a sequence (TL-07, M2-007, `docs/features/markers.md`). The marker's id must be new; time `>= 0`; name and
     /// colour as `marker_props_ok`; at most `MAX_MARKERS`. Inverse: `DeleteMarker`.

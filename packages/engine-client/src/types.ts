@@ -1,6 +1,6 @@
 import type { SpeechApi } from "./speech";
 import type { ExportApi } from "./export/types";
-import type { Background, Clip, ClipAudio, ClipId, ClipTransform, Easing, Fit, GroupId, Keyframe, LinkId, Marker, MarkerId, MarkerKind, MediaId, MediaRef, Project, Rational, Resolution, SequenceId, TextContent, Time, TimeRange, Track, TrackDuck, TrackId } from "./model.generated";
+import type { AudioFx, Background, Clip, ClipAudio, ClipId, ClipTransform, Easing, Fit, GroupId, Keyframe, LinkId, Marker, MarkerId, MarkerKind, MediaId, MediaRef, Project, Rational, Resolution, SequenceId, TextContent, Time, TimeRange, Track, TrackDuck, TrackId } from "./model.generated";
 import type { Capabilities } from "./capabilities";
 import type { EditPatch } from "./patch";
 import type { ProxyPlanner } from "./proxy";
@@ -429,6 +429,8 @@ export interface TrackProps {
   gain_db?: number;
   /** Music ducking (M3 T2-02): a value marks the track as music, `null` makes it plain again. */
   duck?: TrackDuck | null;
+  /** The track's sound preset (M3 T2-03): a value sets it, `null` clears it. */
+  fx?: AudioFx | null;
 }
 
 /** What the engine reports after every edit. Re-read `project()` when `revision` moved. */
@@ -550,6 +552,9 @@ export interface AudioSegment {
   /** The duck's attack and release in samples; absent = 0. */
   duck_attack?: number;
   duck_release?: number;
+  /** The clip's own sound preset and its track's (M3 T2-03): the mixers play the clip's source window run through both (`ClipStretchCache`). */
+  fx?: AudioFx;
+  track_fx?: AudioFx;
 }
 
 /** Where the voice plays in the window (window-relative samples `[start, end)`, sorted, never overlapping): what music tracks duck under. */
@@ -606,7 +611,7 @@ export interface Recovery {
   validLog: string;
 }
 
-export const EXPECTED_ABI = 11;
+export const EXPECTED_ABI = 12;
 
 export function parseEngineInfo(json: string): EngineInfo {
   const v: unknown = JSON.parse(json);

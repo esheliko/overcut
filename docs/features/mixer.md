@@ -113,3 +113,17 @@ cutting the audio into windows differently gives the same values. No new binding
   clips only when the window holds a ducking segment (no allocation once the span list has grown).
 - Export of a 60 s project with a ducked music track: about +0.15 s of mixing (derived from the per-chunk figure; no extra pass, the limiter and
   loudness stages are unchanged).
+
+## Track sound preset (M3 wave 5, T2-03, AU-06)
+- **Where**: each strip, under Duck under voice: a **Preset** picker (44 px; "Preset: None" by default) with the clip presets (`clip-audio.md`:
+  Voice clarity, Warm voice, Podcast (compress), Music bed, Remove hum, Gate) and, once one is set, an **amount** picker: 100% (default), 75%,
+  50%, 25% (an amount set elsewhere is listed too). One pick is one undo step ("A1 sound preset"). Locked tracks and read-only projects: disabled.
+- The track's preset runs on each of its clips **after** the clip's own preset (and after Reduce noise, before the stretch), then the fader, the
+  duck, the limiter and Normalize loudness as before. Meters show the processed level.
+- Data: `Track.fx: Option<AudioFx>` (only on audio tracks, not written when absent), schema 15 / ABI 12 with `ClipAudio.fx`. Op:
+  `set_track_props { fx }` (a value sets, `null` clears, absent leaves it; inverse: the old setting; `BadTrack` when the amount is outside `0..=1`
+  or the track is not audio). Engine and parity: `evaluate` puts it on each segment as `track_fx`; both mixers process through the same
+  `ClipStretchCache` (`clip-audio.md`).
+- Tests: `crates/timeline/src/tests/mixer.rs` `a_track_preset_sets_clears_undoes_and_is_refused_out_of_range`, the patch contract's
+  "put a sound preset on an audio track", the property test; `tests/unit/audio-fx.test.ts`; smoke `tests/smoke/audio-fx.spec.ts` (desktop and
+  phone: Remove hum on A1, 44 px, amount 50% then 100%; the export keeps the 440 Hz tone within 0.5 dB: measured -0.03 dB).

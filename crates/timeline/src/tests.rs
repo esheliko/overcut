@@ -60,6 +60,7 @@ fn base() -> (Project, SeqIds) {
             colour: None,
             subtitle_style: None,
             gain_db: 0.0,
+            fx: None,
             duck: None,
             clips: vec![],
         },
@@ -734,6 +735,7 @@ fn resolve(s: &Step, p: &Project, ids: &mut SeqIds) -> Option<Op> {
                     colour: None,
                     subtitle_style: None,
                     gain_db: 0.0,
+                    fx: None,
                     duck: None,
                     clips,
                 },
@@ -766,6 +768,13 @@ fn resolve(s: &Step, p: &Project, ids: &mut SeqIds) -> Option<Op> {
             height,
             colour: None,
             gain_db: gain.map(f32::from),
+            // some gains also set or clear a sound preset (some amounts out of range, some on a video track: refused)
+            fx: gain.filter(|g| g % 3 == 0).map(|g| {
+                (g > 0).then(|| app_model::AudioFx {
+                    preset: app_model::AudioPreset::ALL[g.unsigned_abs() as usize % 6],
+                    amount: f32::from(g) / 10.0,
+                })
+            }),
             // some gains also mark or unmark music (an amount of 0 dB, or a video track, is refused)
             duck: gain.filter(|g| g % 4 == 0).map(|g| {
                 (g <= 0).then(|| app_model::TrackDuck {
@@ -924,6 +933,12 @@ fn resolve(s: &Step, p: &Project, ids: &mut SeqIds) -> Option<Op> {
                 fade_out: t(i64::from(fade_out)),
                 // 0..=1.1: some out of range
                 denoise: f32::from(volume % 12) / 10.0,
+                // some set a preset, a few with an amount out of range
+                fx: (volume % 3 == 0).then(|| app_model::AudioFx {
+                    preset: app_model::AudioPreset::ALL[volume.unsigned_abs() as usize % 6],
+                    amount: f32::from(volume % 11) / 10.0
+                        + if volume % 7 == 0 { 0.05 } else { 0.0 },
+                }),
             },
         },
         Step::SetKey {
@@ -1370,6 +1385,7 @@ fn patch_contract_matches_the_checked_in_file() {
                 name: None,
                 colour: None,
                 gain_db: None,
+                fx: None,
                 duck: None,
             }),
         ),
@@ -1385,6 +1401,7 @@ fn patch_contract_matches_the_checked_in_file() {
                 name: None,
                 colour: None,
                 gain_db: Some(-12.0),
+                fx: None,
                 duck: None,
             }),
         ),
@@ -1400,7 +1417,27 @@ fn patch_contract_matches_the_checked_in_file() {
                 name: None,
                 colour: None,
                 gain_db: None,
+                fx: None,
                 duck: Some(Some(app_model::TrackDuck::default())),
+            }),
+        ),
+        (
+            "put a sound preset on an audio track",
+            to(&Op::SetTrackProps {
+                track: audio_track,
+                muted: None,
+                solo: None,
+                locked: None,
+                hidden: None,
+                height: None,
+                name: None,
+                colour: None,
+                gain_db: None,
+                fx: Some(Some(app_model::AudioFx {
+                    preset: app_model::AudioPreset::Podcast,
+                    amount: 0.75,
+                })),
+                duck: None,
             }),
         ),
         (
@@ -1419,6 +1456,7 @@ fn patch_contract_matches_the_checked_in_file() {
                     colour: None,
                     subtitle_style: None,
                     gain_db: 0.0,
+                    fx: None,
                     duck: None,
                     clips: vec![],
                 },
@@ -3115,6 +3153,7 @@ fn new_track(ids: &mut SeqIds, kind: TrackKind, name: &str) -> Track {
         colour: None,
         subtitle_style: None,
         gain_db: 0.0,
+        fx: None,
         duck: None,
         clips: vec![],
     }
@@ -3132,6 +3171,7 @@ struct P {
     colour: Option<Option<String>>,
     gain_db: Option<f32>,
     duck: Option<Option<app_model::TrackDuck>>,
+    fx: Option<Option<app_model::AudioFx>>,
 }
 
 impl P {
@@ -3146,6 +3186,7 @@ impl P {
             height: self.height,
             colour: self.colour,
             gain_db: self.gain_db,
+            fx: self.fx,
             duck: self.duck,
         }
     }
@@ -3843,6 +3884,7 @@ fn ripple_all_tracks_shifts_other_unlocked_tracks_and_skips_locked_ones() {
             height: None,
             colour: None,
             gain_db: None,
+            fx: None,
             duck: None,
         },
     )
@@ -4234,6 +4276,7 @@ fn compound_ops_refuse_a_locked_track_and_unknown_ids() {
             height: None,
             colour: None,
             gain_db: None,
+            fx: None,
             duck: None,
         },
     )

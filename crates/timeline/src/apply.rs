@@ -343,7 +343,7 @@ fn valid_track_height(h: u32) -> bool {
     (app_model::MIN_TRACK_HEIGHT..=app_model::MAX_TRACK_HEIGHT).contains(&h)
 }
 
-/// Everything about a track that is not its clips: name, height, colour, mixer gain and ducking in range.
+/// Everything about a track that is not its clips: name, height, colour, mixer gain, ducking and sound preset in range.
 fn check_track_props(t: &Track) -> Result<(), OpError> {
     let ok = valid_track_name(&t.name)
         && t.height.is_none_or(valid_track_height)
@@ -351,6 +351,8 @@ fn check_track_props(t: &Track) -> Result<(), OpError> {
         && app_model::track_gain_ok(t.gain_db)
         && t.duck
             .is_none_or(|d| t.kind == TrackKind::Audio && d.is_in_range())
+        && t.fx
+            .is_none_or(|f| t.kind == TrackKind::Audio && f.is_in_range())
         && t.subtitle_style
             .as_deref()
             .is_none_or(|s| t.kind == TrackKind::Text && s.validate().is_ok());
@@ -575,6 +577,7 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
             colour,
             gain_db,
             duck,
+            fx,
         } => {
             let (si, ti) = find_track(p, track).ok_or(OpError::UnknownTrack(track))?;
             let t = &mut p.sequences[si].tracks[ti];
@@ -591,6 +594,7 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
                 colour: None,
                 gain_db: None,
                 duck: None,
+                fx: None,
             };
             let Op::SetTrackProps {
                 name: u_name,
@@ -602,6 +606,7 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
                 colour: u_colour,
                 gain_db: u_gain,
                 duck: u_duck,
+                fx: u_fx,
                 ..
             } = &mut undo
             else {
@@ -633,6 +638,9 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
             }
             if let Some(v) = duck {
                 *u_duck = Some(std::mem::replace(&mut next.duck, v));
+            }
+            if let Some(v) = fx {
+                *u_fx = Some(std::mem::replace(&mut next.fx, v));
             }
             check_track_props(&next)?;
             *t = next;

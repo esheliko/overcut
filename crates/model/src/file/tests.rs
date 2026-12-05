@@ -535,8 +535,7 @@ fn a_v13_file_opens_without_motion_or_karaoke_and_the_v14_one_keeps_them() {
         .all(|t| t.motion.is_none() && t.highlight.is_none() && !t.balance));
     let json = open_json(&old.write().unwrap()).unwrap();
     assert!(!json.contains("\"motion\"") && !json.contains("\"balance\""));
-    let new = ProjectFile::read(&container(&fixture(SCHEMA_VERSION), &[])).unwrap();
-    assert!(!new.migrated());
+    let new = ProjectFile::read(&container(&fixture(14), &[])).unwrap();
     let all = texts(&new);
     let title = all.iter().find_map(|t| t.motion).unwrap();
     assert_eq!(title.enter.unwrap().preset, crate::MotionPreset::Typewriter);
@@ -545,6 +544,29 @@ fn a_v13_file_opens_without_motion_or_karaoke_and_the_v14_one_keeps_them() {
     let cue = all.iter().find(|t| t.words.is_some()).unwrap();
     assert_eq!(cue.highlight, Some([255, 212, 0]));
     assert!(cue.balance);
+    let back = ProjectFile::read(&new.write().unwrap()).unwrap();
+    assert_eq!(back.project(), new.project());
+}
+
+#[test]
+fn a_v14_file_opens_without_presets_and_the_v15_one_keeps_them() {
+    let old = ProjectFile::read(&container(&fixture(14), &[])).unwrap();
+    assert_eq!(old.found_version(), 14);
+    assert!(old.migrated());
+    let seq = &old.project().sequences[0];
+    assert!(seq
+        .tracks
+        .iter()
+        .all(|t| t.fx.is_none() && t.clips.iter().all(|c| c.audio.fx.is_none())));
+    assert!(!open_json(&old.write().unwrap()).unwrap().contains("\"fx\""));
+    let new = ProjectFile::read(&container(&fixture(SCHEMA_VERSION), &[])).unwrap();
+    assert!(!new.migrated());
+    let seq = &new.project().sequences[0];
+    let clip_fx = seq.tracks[0].clips[0].audio.fx.unwrap();
+    assert_eq!(clip_fx.preset, crate::AudioPreset::VoiceClarity);
+    assert_eq!(clip_fx.amount, 0.8);
+    let track_fx = seq.tracks.iter().find_map(|t| t.fx).unwrap();
+    assert_eq!(track_fx.preset, crate::AudioPreset::Podcast);
     let back = ProjectFile::read(&new.write().unwrap()).unwrap();
     assert_eq!(back.project(), new.project());
 }

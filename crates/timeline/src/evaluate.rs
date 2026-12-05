@@ -153,6 +153,12 @@ pub struct AudioSegment {
     pub duck_attack: u32,
     #[serde(skip_serializing_if = "is_zero_u32")]
     pub duck_release: u32,
+    /// The clip's own sound preset and its track's (M3 T2-03, `docs/features/clip-audio.md`): the mixers play the clip's whole source
+    /// window run through `app_audio::fx` (clip preset first), after noise reduction and before the stretch. Not written when absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fx: Option<app_model::AudioFx>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub track_fx: Option<app_model::AudioFx>,
 }
 
 impl AudioSegment {
@@ -419,6 +425,8 @@ pub fn evaluate_into(seq: &Sequence, t: Time, audio_samples: u32, out: &mut Fram
                         ),
                         clip_offset: (a - ceil_sample(c.start.ticks(), rate)).max(0) as u32,
                         denoise: c.audio.denoise,
+                        fx: c.audio.fx.filter(|f| f.amount > 0.0),
+                        track_fx: track.fx.filter(|f| f.amount > 0.0),
                         duck,
                         duck_attack,
                         duck_release,
@@ -836,6 +844,35 @@ mod tests {
         });
         let g = music_gain(&s, id, 130_000, 4_800);
         assert!((20.0 * g.log10() + 24.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_clip_carries_its_own_and_its_tracks_preset() {
+        use app_model::{AudioFx, AudioPreset};
+        let fx = |preset, amount| AudioFx { preset, amount };
+        let mut c = clip(1, 0, 0, SEC, one());
+        c.audio.fx = Some(fx(AudioPreset::RemoveHum, 0.5));
+        let mut s = seq(Rational::FPS_30, &[c]);
+        for t in s.tracks.iter_mut().filter(|t| t.kind == TrackKind::Audio) {
+            t.fx = Some(fx(AudioPreset::Podcast, 1.0));
+        }
+        let w = evaluate(&s, Time::ZERO, 100);
+        let seg = w.audio[0];
+        assert_eq!(seg.fx, Some(fx(AudioPreset::RemoveHum, 0.5)));
+        assert_eq!(seg.track_fx, Some(fx(AudioPreset::Podcast, 1.0)));
+        let json = serde_json::to_string(&seg).unwrap();
+        assert!(json.contains(r#""fx":{"preset":"remove_hum","amount":0.5}"#));
+        assert!(json.contains(r#""track_fx":{"preset":"podcast","amount":1.0}"#));
+        // Amount 0 is the plain sound: nothing to process, nothing written.
+        for t in s.tracks.iter_mut().filter(|t| t.kind == TrackKind::Audio) {
+            t.fx = Some(fx(AudioPreset::Gate, 0.0));
+            for c in &mut t.clips {
+                c.audio.fx = None;
+            }
+        }
+        let w = evaluate(&s, Time::ZERO, 100);
+        assert!(w.audio[0].fx.is_none() && w.audio[0].track_fx.is_none());
+        assert!(!serde_json::to_string(&w).unwrap().contains("fx"));
     }
 
     #[test]

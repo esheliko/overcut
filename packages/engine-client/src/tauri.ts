@@ -67,6 +67,7 @@ export function createTauriEngine(spawnSpeechWorker: () => SpeechWorkerLike): En
       openRenderer: async (canvas) => (await import("./wasm")).openWasmRenderer(canvas),
       openStretcher: async () => (await import("./wasm")).openWasmStretcher(),
       openDenoiser: async () => (await import("./wasm")).openWasmDenoiser(),
+      openFx: async () => (await import("./wasm")).openWasmFx(),
     }),
     speech: tauriSpeech(spawnSpeechWorker),
     subtitles: {

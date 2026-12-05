@@ -125,3 +125,67 @@ or the desktop webview's wasm module (as the stretcher: PCM never crosses IPC, s
 - Export of a 60 s project whose 60 s voice clip has Reduce noise: about **+0.85 s** (the one pass over the clip); the mixing itself is unchanged.
 - Preview: the first chunk of a cleaned clip waits for that pass (under 1 s for a minute of sound); a long clip switched on right before Play can
   start a moment late. Later chunks read the cache.
+
+## Sound presets (M3 wave 5, T2-03, AU-06)
+A voice or a track sounds better with one pick. Classic DSP, own code (`crates/audio/src/fx.rs`), no model, no download, offline everywhere.
+- **Where**: Details, Audio tab, under Reduce noise: **Sound preset** (a 44 px picker, **None** by default). Picking one shows **Amount** (0-100%,
+  100% = as designed, the default; double-click puts it back). One pick is one undo step ("Sound preset"); a slider drag or a typing session is one
+  ("Preset amount"). Read-only projects: disabled. The mixer offers the same presets per track (`mixer.md`).
+- **Presets** (amount scales every EQ gain in dB, the compression ratio towards 1:1 and the makeup, the notch depth and the gate's range):
+
+  | Preset | Chain at 100% |
+  |---|---|
+  | Voice clarity | high-pass 80 Hz, -3 dB at 300 Hz (Q 1), +4 dB at 3 kHz (Q 1), +2 dB high shelf at 10 kHz |
+  | Warm voice | high-pass 60 Hz, +3 dB low shelf at 200 Hz, -3 dB high shelf at 8 kHz; compressor 2:1 at -20 dB, 10/150 ms, +2 dB |
+  | Podcast (compress) | high-pass 80 Hz, +3 dB at 3 kHz; compressor 4:1 at -24 dB, 5/120 ms, +8 dB makeup |
+  | Music bed | high-pass 35 Hz, -4 dB at 2.5 kHz (Q 0.8, room for a voice); compressor 2:1 at -18 dB, 20/250 ms, +1 dB |
+  | Remove hum (50/60 Hz) | notches (Q 10) at 50, 60, 100, 120, 150 and 180 Hz |
+  | Gate (quiet the pauses) | opens at -45 dBFS, closes under -51 dBFS (6 dB hysteresis) after 50 ms hold; 2 ms attack, 100 ms release, -40 dB range |
+- A volume, fade, mute or Reduce noise edit keeps the preset (`audioOp` keeps the clip's `fx` unless the edit names one). Split keeps it on both pieces.
+
+### Data model
+`ClipAudio.fx: Option<AudioFx { preset: AudioPreset, amount: f32 (0..=1, default 1) }>`, not written when absent; `AudioPreset` is
+`voice_clarity | warm_voice | podcast | music_bed | remove_hum | gate`. Schema **14 -> 15** (`v14_to_v15`, only the version changes; with `Track.fx`),
+ABI **11 -> 12**. The op is the existing `set_clip_audio`; `is_in_range` refuses an amount that is not finite or outside `0..=1` (`BadAudio`).
+
+### Engine (`app_audio::fx`)
+- **EQ**: RBJ cookbook biquads (high-pass, peaking, shelves with S = 1), transposed direct form II, `f64` state. `Chain::magnitude_db` is the design.
+- **Notch**: `x - depth * bandpass(x)` (the cookbook 0 dB band-pass shares the notch's denominator): depth 1 is a true notch, in between the centre
+  is `20 log10(1 - depth)` deep and the phase stays the dry signal's.
+- **Compressor**: feed-forward, hard knee; level = mean square smoothed over 5 ms + 3 dB (a sine reads its peak), stereo linked (the louder
+  channel); gain reduction `threshold + (level - threshold) / ratio - level` follows with attack / release; makeup on top.
+- **Gate**: the same detector; open at `open_db`, close only below `open_db - hysteresis` after the hold; the gain moves to the range over the
+  release and back over the attack. Order in a chain: EQ, gate, compressor.
+- `evaluate` puts `fx` (the clip's) and `track_fx` (its track's) on each `AudioSegment` (absent at amount 0). `needsClipProcessing` sends such a
+  segment through `ClipStretchCache` in both mixers: source window -> `Denoiser` -> `FxProcessor` (the wasm `audio_fx`, clip preset then track
+  preset) -> stretcher. So preview (in the preview worker, never the UI thread) and export (export worker, or the desktop webview's wasm module:
+  PCM never crosses IPC, so no Tauri command) play the same samples. The cache key carries the presets and amounts.
+
+### Edge cases
+- The whole clip is processed at once, so the compressor and gate start from silence at the clip's first sample, never mid-chunk; cutting the
+  playback into chunks differently changes nothing.
+- A track preset runs on each clip of the track separately (the compressor does not see two overlapping clips summed; on one track clips never
+  overlap). Speed-changed clips are processed before the stretch (EQ frequencies are the recording's).
+- A clip longer than `MAX_STRETCH_SECONDS` (300 s) plays without its preset (as for speed and Reduce noise); a host without the module plays it plain.
+- Amount 0 / NaN = the plain sound. Above 0 dBFS after makeup: the master limiter catches it in preview and export alike.
+
+### Test plan
+- Rust (`cargo test -p app-audio fx`): **EQ** measured with sines within **0.5 dB** of `magnitude_db` at 100 Hz, 300 Hz, 1 kHz, 3 kHz, 10 kHz for
+  Voice clarity, Warm voice and Music bed, and the design matches the table (bands at their centres, shelf, rumble cut, half amount = half dB);
+  **compressor** static curve within 0.5 dB at -40..-6 dB in (Podcast: -6 dB in -> -13.5 dB + 8 makeup); **gate** opens at -45, stays open
+  between -51 and -45, holds, closes, does not reopen at -47; a -60 dB tone is turned down 40 dB (20 at half amount); **notch** 50 and 60 Hz
+  **>= 30 dB** down, voice band within 0.5 dB, half amount about -6 dB; amount 0 / NaN is the input; stereo linked, silence stays silent.
+  Model: range, written only when set, v14 -> v15 (`a_v14_file_opens_without_presets_and_the_v15_one_keeps_them`, fixture `project.v15.json`);
+  the property test draws presets and amounts (some out of range); `evaluate` carries both presets.
+- TypeScript: `tests/unit/audio-fx.test.ts` (which segments need processing, the chain order denoise -> presets -> stretch, cached per preset and
+  amount, **preview and export identical samples**, the model keeps the preset across volume edits, clamps, clears; the mixer strip and its op).
+- Smoke: `tests/smoke/audio-fx.spec.ts` (desktop and phone: the picker 44 px, Podcast, Amount 50 then 100, kept across a volume change; the
+  production export of the 440 Hz tone at -18 dBFS measures **+3.30 dB** against the plain export (design +3.5 = -4.5 compression + 8 makeup);
+  None clears it; screenshots at 1280x800 and 360x640).
+
+### Cost (measured 2026-12-05 in the container, release build, 4-core Xeon)
+- `app_audio::fx::process`, 60 s of stereo 48 kHz: Voice clarity 65 ms, Remove hum 65 ms, Music bed 146 ms, Podcast 150 ms, Warm voice 178 ms,
+  Gate 431 ms, i.e. **0.22 / 0.22 / 0.49 / 0.50 / 0.59 / 1.44 ms per 0.2 s chunk** of sound. It runs once per clip and preset (cached), in the
+  preview worker or the export worker, never per chunk and never on the UI thread. Memory: one more copy of the clip's window while it runs.
+- Export of the 1 s smoke project with Podcast: about 0.5 s in all (the same as plain within noise); for a 60 s voice clip the preset adds the one
+  pass above (~0.15 s for Podcast). Preview: the first chunk of a clip with a preset waits for that pass.

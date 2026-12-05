@@ -5,7 +5,7 @@
  * the layers to the compositor. A frame that cannot be ready in time is skipped, never waited for.
  * Everything platform-specific (clock, audio output, renderer, media) is injected, so the logic runs under fake clocks in unit tests.
  */
-import { ClipStretchCache, needsClipProcessing, layerOf, ReverseReader, reverseChunk, type ReverseStats, type AudioSegment, type DecodedFrame, type FrameDescription, type FrameStream, type LayerSource, type MediaHandle, type Stretcher, type Denoiser, type DuckSpan } from "@app/engine-client";
+import { ClipStretchCache, needsClipProcessing, layerOf, ReverseReader, reverseChunk, type ReverseStats, type AudioSegment, type DecodedFrame, type FrameDescription, type FrameStream, type LayerSource, type MediaHandle, type Stretcher, type Denoiser, type FxProcessor, type DuckSpan } from "@app/engine-client";
 import { limit, mixSegment, mixStretched, sampleAtTicks, sourceSamplesFor, trackPeakSlot, type TrackPeaks } from "./audioMix";
 import type { RenderLayer, Renderer } from "./renderer";
 import { FrameCache, type Thumb } from "./scrubCache";
@@ -46,6 +46,8 @@ export interface PlayerDeps {
   stretch?: Stretcher;
   /** Noise reduction for clips that have some (the wasm `denoise_audio`, in this worker); without it they play as recorded. */
   denoise?: Denoiser;
+  /** Sound presets of clips and tracks (the wasm `audio_fx`, in this worker; M3 T2-03); without it they play plain. */
+  fx?: FxProcessor;
   media(id: string): MediaHandle | undefined;
   /** A title (M3 T1-03, `layer.text`) as a compositor layer, drawn in its place in the stack; undefined = nothing to draw yet. Synchronous (bitmaps are cached). */
   text?(layer: FrameDescription["layers"][number]): RenderLayer | undefined;
@@ -1055,8 +1057,8 @@ export class Player {
 
   /** Whole clips stretched and/or cleaned once and kept (a few at a time); built on first use, rate = the audio output's. */
   private stretchCache(rate: number): ClipStretchCache | undefined {
-    const { stretch, denoise } = this.d;
-    if (!stretch && !denoise) return undefined;
+    const { stretch, denoise, fx } = this.d;
+    if (!stretch && !denoise && !fx) return undefined;
     return (this.stretched ??= new ClipStretchCache(rate, stretch, async (id, start, count) => {
       const m = this.d.media(id);
       const ch = m?.info.audio?.channels ?? 0;
@@ -1069,7 +1071,7 @@ export class Player {
         planar[1]![i] = pcm[i * ch + (ch > 1 ? 1 : 0)]!;
       }
       return planar;
-    }, 3, denoise));
+    }, 3, denoise, fx));
   }
 
   private async mixOne(left: Float32Array, right: Float32Array, seg: AudioSegment, skip: number, peaks?: Float32Array, spans?: DuckSpan[]): Promise<void> {

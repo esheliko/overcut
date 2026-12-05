@@ -2,7 +2,7 @@ import type { FrameDescription } from "../types";
 import type { MediaAudio } from "./media";
 import { sourceSample } from "./media";
 import { segmentGain } from "../audio-gain";
-import { ClipStretchCache, needsClipProcessing, type Denoiser, type Stretcher } from "../audio-stretch";
+import { ClipStretchCache, needsClipProcessing, type Denoiser, type FxProcessor, type Stretcher } from "../audio-stretch";
 
 export const CHANNELS = 2;
 
@@ -10,7 +10,7 @@ export const CHANNELS = 2;
  * Sums the audio segments of one `evaluate` window into `out` (planar: channel 0 then channel 1, `frames` samples each, already zeroed).
  * Segments come from the engine (position, source start, speed, volume and fades); decoding is the host's `MediaAudio`.
  * Speed other than 1 plays the clip's pre-stretched audio (pitch kept, `ClipStretchCache`); without a stretcher, or for a clip too long to
- * hold, it picks the nearest source sample (pitch shifts). A clip with noise reduction plays its cleaned audio from the same cache. Music tracks
+ * hold, it picks the nearest source sample (pitch shifts). A clip with noise reduction or a sound preset (its own or its track's) plays its processed audio from the same cache. Music tracks
  * duck under the voice by `segmentGain(seg, j, desc.duck)`. The sum is not clamped: the master stage (`loudness.ts`: gain, then the limiter) does that.
  */
 export class AudioMixer {
@@ -23,8 +23,9 @@ export class AudioMixer {
     private readonly audioOf: (mediaId: string) => Promise<MediaAudio | undefined>,
     stretch?: Stretcher,
     denoise?: Denoiser,
+    fx?: FxProcessor,
   ) {
-    if (stretch || denoise) {
+    if (stretch || denoise || fx) {
       this.stretched = new ClipStretchCache(
         rate,
         stretch,
@@ -35,6 +36,7 @@ export class AudioMixer {
         },
         3,
         denoise,
+        fx,
       );
     }
   }

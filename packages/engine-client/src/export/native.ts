@@ -4,7 +4,7 @@ import { layerOf } from "../render";
 import { createTextLayers } from "../text";
 import type { FrameDescription, MediaApi } from "../types";
 import { AudioMixer } from "./audio-mix";
-import type { Denoiser, Stretcher } from "../audio-stretch";
+import type { Denoiser, FxProcessor, Stretcher } from "../audio-stretch";
 import { runExport, type AudioPort, type ExportEnv, type VideoPort } from "./pipeline";
 import { planExport, type ExportPlan } from "./plan";
 import { defaultVideoBitrate } from "./presets";
@@ -56,6 +56,8 @@ export interface NativeExportHost {
   openStretcher?(): Promise<Stretcher>;
   /** Noise reduction (the wasm module in the webview); only asked for when a clip has some. */
   openDenoiser?(): Promise<Denoiser>;
+  /** Sound presets (M3 T2-03): the same wasm module in the webview. */
+  openFx?(): Promise<FxProcessor>;
 }
 
 /** A composited frame as raw pixels: what the native encoder takes. */
@@ -180,7 +182,14 @@ export async function createNativeEnv(
 
   const sped = project.sequences.some((s) => s.tracks.some((t) => t.clips.some((c) => !!c.speed && c.speed.num !== c.speed.den)));
   const cleaned = project.sequences.some((s) => s.tracks.some((t) => t.clips.some((c) => (c.audio?.denoise ?? 0) > 0)));
-  const mixer = new AudioMixer(plan.sampleRate, audioOf, sped ? await host.openStretcher?.() : undefined, cleaned ? await host.openDenoiser?.() : undefined);
+  const preset = project.sequences.some((s) => s.tracks.some((t) => !!t.fx || t.clips.some((c) => !!c.audio?.fx)));
+  const mixer = new AudioMixer(
+    plan.sampleRate,
+    audioOf,
+    sped ? await host.openStretcher?.() : undefined,
+    cleaned ? await host.openDenoiser?.() : undefined,
+    preset ? await host.openFx?.() : undefined,
+  );
   const seq = plan.sequence.resolution;
   let encoderName = session.encoder;
   const texts = createTextLayers(project);

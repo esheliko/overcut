@@ -145,6 +145,22 @@ pub fn denoise_audio(planar: &[f32], channels: u32, rate: u32, strength: f32) ->
     app_audio::denoise::denoise(&chans, rate, strength).concat()
 }
 
+/// Sound presets (`app_audio::fx`, M3 T2-03) over a clip's whole source window. `planar`: `channels` equal-length channels one after the
+/// other; the result has the same layout and length. `fx_json`: the presets in order, e.g. `[{"preset":"podcast","amount":1}]`.
+#[wasm_bindgen]
+pub fn audio_fx(
+    planar: &[f32],
+    channels: u32,
+    rate: u32,
+    fx_json: &str,
+) -> Result<Vec<f32>, String> {
+    let fx: Vec<app_model::AudioFx> = serde_json::from_str(fx_json).map_err(|e| e.to_string())?;
+    let n = channels.max(1) as usize;
+    let len = planar.len() / n;
+    let chans: Vec<&[f32]> = (0..n).map(|c| &planar[c * len..(c + 1) * len]).collect();
+    Ok(app_audio::fx::process(&chans, rate, &fx).concat())
+}
+
 /// A waveform extraction in progress (`app_audio::peaks::PeaksBuilder`). PCM goes in as interleaved i16 chunks.
 #[wasm_bindgen]
 pub struct PeaksJob(Option<app_audio::peaks::PeaksBuilder>);

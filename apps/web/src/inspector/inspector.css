@@ -242,6 +242,7 @@
   .library[data-detent] [data-testid="audio-section"] > .insp-row { order: 1; padding-block-start: var(--space-1); } /* Mute under the three values, so Volume and both fades fit the peek */
   .library[data-detent] [data-testid="audio-section"] > .insp-help { order: 2; }
   .library[data-detent] [data-testid="audio-section"] > .insp-denoise { order: 3; padding-block-start: var(--space-1); } /* Reduce noise (T1-08): switch, Strength and hint stay one block, after Mute */
+  .library[data-detent] [data-testid="audio-section"] > .insp-fx { order: 4; padding-block-start: var(--space-1); } /* Sound preset (T2-03) after Reduce noise */
 }
 /* M2.1-UX-25 (A-20): the clip is entirely off the picture: Position X and Y are tinted (the note under Position Y says why). M2.1-UX-33: the tint used
    --icon-warn, which is an icon (an SVG URL), not a colour, so it never showed; it is the danger hue, the one warning colour the tokens have. */
@@ -250,3 +251,10 @@
 
 /* Reduce noise (M3 T1-08): the switch, its Strength row and the hint, one block under the fades. */
 .insp-denoise { grid-column: 1 / -1; display: grid; gap: inherit; }
+/* Sound preset (M3 T2-03): the picker, its Amount row and the hint, one block under Reduce noise. */
+.insp-fx { grid-column: 1 / -1; display: grid; gap: inherit; }
+.insp-fx-pick { display: flex; align-items: center; gap: 6px; min-block-size: 44px; min-inline-size: 0; }
+.insp-fx-pick > span { flex: 1 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.insp-fx-pick select { flex: 0 1 auto; min-block-size: 44px; min-inline-size: 0; max-inline-size: 70%; border: 0; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--fg); font: inherit; padding-inline: 8px; }
+.insp-fx-pick select:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.insp-fx-pick select:disabled { opacity: 0.4; }

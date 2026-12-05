@@ -136,6 +136,8 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "mixer.", "cmd.view.mixer",
     // M3 T1-08: Reduce noise in the clip's Audio tab.
     "audio.denoise",
+    // M3 T2-03: sound presets (clip Audio tab; the mixer's are under "mixer.").
+    "audio.fx",
     // M3 W2A-3: the export's Burn in subtitles switch.
     "export.burn",
     // M3 T1-02: the AI models section (app menu).
