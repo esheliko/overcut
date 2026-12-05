@@ -148,6 +148,8 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "strip.back.short",
     // M3 T1-11: the Captions check (CAP) on /diagnostics.
     "diag.cap.",
+    // M3 T2-06: chapters (the marker list's Chapters view, the done card's Save chapters).
+    "export.chapters", "marker.chapters", "marker.filter", "timeline.chapter.",
     // M3 T2-05: voice-over recording.
     "record.", "tool.record.", "cmd.record.",
     // M3 C-11 (FF-2): a damaged file named like a container every platform opens.

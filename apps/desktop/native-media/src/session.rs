@@ -86,6 +86,8 @@ pub struct ExportParams {
     pub has_audio: bool,
     pub prefer_software: bool,
     pub creation_time: Option<i64>,
+    /// Chapter marks written into the file (M3 T2-06).
+    pub chapters: Vec<crate::ChapterMark>,
 }
 
 pub struct NativeExport {
@@ -119,6 +121,7 @@ impl NativeExport {
                 None,
             )),
             creation_time: p.creation_time,
+            chapters: p.chapters,
         })?;
         Ok(NativeExport { enc })
     }

@@ -79,11 +79,13 @@ export function MarkerMenu({ marker, anchor, onAct, onClose }: Props) {
   );
 }
 
-type ListProps = { markers: readonly SceneMarker[]; fps: number; anchor: DOMRect; onJump: (m: SceneMarker) => void; onAct: (a: MarkerAction) => void; onClose: () => void };
+type ListProps = { markers: readonly SceneMarker[]; fps: number; anchor: DOMRect; onJump: (m: SceneMarker) => void; onAct: (a: MarkerAction) => void; onClose: () => void; chapters?: boolean };
 
 /** The marker list (T2-06, opened from the More menu's Markers section): every marker in time order with its name and time; Jump moves the playhead there,
- *  Rename edits the name in place (Enter applies, Escape cancels), Delete removes it. Up / Down move between rows, Escape closes and hands focus back. 44 px targets on touch. */
-export function MarkerList({ markers, fps, anchor, onJump, onAct, onClose }: ListProps) {
+ *  Rename edits the name in place (Enter applies, Escape cancels), Delete removes it. Up / Down move between rows, Escape closes and hands focus back. 44 px targets on touch.
+ *  **Chapters** (M3 T2-06): the All / Chapters switch at the top shows only the markers flagged as chapters (their names are the chapter titles in the
+ *  export); `chapters` opens it that way (More > Chapter list). A chapter's dot is a diamond, as on the ruler. */
+export function MarkerList({ markers, fps, anchor, onJump, onAct, onClose, chapters = false }: ListProps) {
   const { t } = useI18n();
   const box = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -95,7 +97,10 @@ export function MarkerList({ markers, fps, anchor, onJump, onAct, onClose }: Lis
   closeRef.current = close;
   const editRef = useRef(editing);
   editRef.current = editing;
+  const [only, setOnly] = useState(chapters);
   const sorted = [...markers].sort((a, b) => a.ticks - b.ticks);
+  const shown = only ? sorted.filter((m) => m.chapter) : sorted;
+  const heading = only ? t("marker.chapters", { count: shown.length }) : t("marker.list", { count: markers.length });
   const time = (m: SceneMarker) => timecodeHMS(Math.round(m.sec * fps), { num: Math.round(fps * 1000), den: 1000 }); // UX r17 (A-11): the transport's format
   const nameOf = (m: SceneMarker) => m.name || t("marker.unnamed");
 
@@ -105,10 +110,10 @@ export function MarkerList({ markers, fps, anchor, onJump, onAct, onClose }: Lis
     const w = el.offsetWidth, h = el.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
     const below = anchor.bottom + 4;
     const top = below + h <= vh - 8 ? below : Math.max(8, vh - h - 8);
-    setPos({ left: Math.max(8, Math.min(anchor.left, vw - w - 8)), top, maxH: Math.max(160, vh - top - 8) });
+    setPos({ left: Math.round(Math.max(8, Math.min(anchor.left, vw - w - 8))), top: Math.round(top), maxH: Math.max(160, Math.floor(vh - top - 8)) }); // whole pixels: rows stay exactly 44 px
   }, [anchor]);
   const placed = pos !== null;
-  useEffect(() => { if (placed) box.current?.querySelector<HTMLElement>("[data-jump]")?.focus({ preventScroll: true }); }, [placed]); // once placed: a hidden element cannot take focus
+  useEffect(() => { if (placed) (box.current?.querySelector<HTMLElement>("[data-jump]") ?? box.current?.querySelector<HTMLElement>("[aria-pressed='true']"))?.focus({ preventScroll: true }); }, [placed]); // the first row, else (no chapters yet) the switch // once placed: a hidden element cannot take focus
   useEffect(() => {
     const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) onClose(); };
     const esc = (e: globalThis.KeyboardEvent) => {
@@ -141,26 +146,33 @@ export function MarkerList({ markers, fps, anchor, onJump, onAct, onClose }: Lis
   const valid = draft.length <= 120 && draft === draft.trim();
 
   return (
-    <div ref={box} className="menu-pop tl-menu marker-list" role="dialog" aria-label={t("marker.list", { count: markers.length })} data-testid="marker-list"
+    <div ref={box} className="menu-pop tl-menu marker-list" role="dialog" aria-label={heading} data-testid="marker-list" data-chapters={only || undefined}
       style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxBlockSize: pos?.maxH, overflowY: "auto", visibility: pos ? "visible" : "hidden" }} onKeyDown={onKey}>
-      <div className="menu-group" role="presentation">{t("marker.list", { count: markers.length })}</div>
+      <div className="marker-list-head">
+        <div className="menu-group" role="presentation" data-testid="marker-list-title">{heading}</div>
+        <div className="marker-filter" role="group" aria-label={t("marker.filter")}>
+          <button type="button" className="menu-row" aria-pressed={!only} onClick={() => setOnly(false)} data-testid="marker-filter-all">{t("marker.filter.all")}</button>
+          <button type="button" className="menu-row" aria-pressed={only} onClick={() => setOnly(true)} data-testid="marker-filter-chapters">{t("marker.filter.chapters")}</button>
+        </div>
+      </div>
+      {shown.length === 0 && <p className="marker-empty" role="status" data-testid="marker-list-empty">{t("marker.chapters.none")}</p>}
       <ul className="marker-rows">
-        {sorted.map((m) => (
-          <li key={m.id} className="marker-li" data-testid="marker-row">
+        {shown.map((m) => (
+          <li key={m.id} className="marker-li" data-testid="marker-row" data-chapter={m.chapter || undefined}>
             {editing === m.id ? (
-              <form className="marker-edit" onSubmit={(e) => { e.preventDefault(); if (valid) { onAct({ a: "rename", id: m.id, name: draft }); setEditing(null); refocus.current = sorted.indexOf(m); } }}>
+              <form className="marker-edit" onSubmit={(e) => { e.preventDefault(); if (valid) { onAct({ a: "rename", id: m.id, name: draft }); setEditing(null); refocus.current = shown.indexOf(m); } }}>
                 <input value={draft} maxLength={120} autoFocus aria-label={t("marker.name")} onChange={(e) => setDraft(e.target.value)} onFocus={(e) => e.currentTarget.select()} data-testid="marker-list-input" />
                 <button type="submit" className="menu-row" disabled={!valid}>{t("marker.rename.apply")}</button>
               </form>
             ) : (
               <>
                 <button type="button" className="menu-row marker-jump" data-jump aria-label={t("marker.jumpTo", { name: nameOf(m), time: time(m) })} data-testid="marker-jump" onClick={() => onJump(m)}>
-                  <span className="marker-dot" style={m.colour ? { background: m.colour } : undefined} aria-hidden="true" />
+                  <span className="marker-dot" data-chapter={m.chapter || undefined} style={m.colour ? { background: m.colour } : undefined} aria-hidden="true" />
                   <span className="menu-grow marker-name">{nameOf(m)}</span>
                   <span className="marker-time">{time(m)}</span>
                 </button>
                 <button type="button" className="icon-btn marker-act" aria-label={t("marker.renameNamed", { name: nameOf(m) })} title={t("marker.rename.apply")} data-testid="marker-rename" onClick={() => startEdit(m)}><Icon name="pencil" size={18} /></button>
-                <button type="button" className="icon-btn marker-act" data-danger="true" aria-label={t("marker.deleteNamed", { name: nameOf(m) })} title={t("marker.delete")} data-testid="marker-list-delete" onClick={() => { refocus.current = sorted.indexOf(m); onAct({ a: "delete", id: m.id }); }}><Icon name="trash" size={18} /></button>
+                <button type="button" className="icon-btn marker-act" data-danger="true" aria-label={t("marker.deleteNamed", { name: nameOf(m) })} title={t("marker.delete")} data-testid="marker-list-delete" onClick={() => { refocus.current = shown.indexOf(m); onAct({ a: "delete", id: m.id }); }}><Icon name="trash" size={18} /></button>
               </>
             )}
           </li>

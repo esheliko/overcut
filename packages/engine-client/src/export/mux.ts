@@ -1,4 +1,5 @@
 import { EncodedAudioPacketSource, EncodedPacket, EncodedVideoPacketSource, Mp4OutputFormat, OggOutputFormat, Output, StreamTarget, WebMOutputFormat, type StreamTargetChunk } from "mediabunny";
+import { chplPayload, matroskaChapters, type ExportChapter } from "./chapters";
 import type { AudioCodecName, VideoCodecName } from "./presets";
 
 /**
@@ -29,6 +30,8 @@ export interface MuxerOptions {
   endSeconds?: number;
   /** Creation time metadata; default: now. */
   creationTime?: Date;
+  /** Chapter marks written into the file (M3 T2-06): MP4 `udta/chpl`, WebM `Chapters`. Times from the start of the file. */
+  chapters?: readonly ExportChapter[];
   /** Positioned writes (the muxer seeks back to patch headers). Closed by `finalize`. */
   target: WritableStream<StreamTargetChunk>;
 }
@@ -38,11 +41,14 @@ export const WRITE_CHUNK_BYTES = 4 << 20;
 
 export async function createMuxer(o: MuxerOptions): Promise<Muxer> {
   // MP4: `reserve` puts the index at the start (plays before it is fully downloaded) without holding the file in memory; WebM streams as clusters.
-  const format = o.container === "mp4" ? new Mp4OutputFormat({ fastStart: "reserve" }) : new WebMOutputFormat();
+  const chapters = o.chapters?.length ? o.chapters : null;
+  // Chapters in an MP4 are a raw `chpl` box, which Mediabunny writes only into `udta` (its default `meta/ilst` layout skips that key).
+  const format = o.container === "mp4" ? new Mp4OutputFormat({ fastStart: "reserve", ...(chapters ? { metadataFormat: "udta" as const } : {}) }) : new WebMOutputFormat();
   const output = new Output({ format, target: new StreamTarget(o.target, { chunked: true, chunkSize: WRITE_CHUNK_BYTES }) });
   const video = new EncodedVideoPacketSource(o.videoCodec);
   const audio = new EncodedAudioPacketSource(o.audioCodec);
-  if (o.creationTime) output.setMetadataTags({ creationTime: o.creationTime });
+  if (o.creationTime || chapters) output.setMetadataTags({ ...(o.creationTime ? { creationTime: o.creationTime } : {}), ...(chapters && o.container === "mp4" ? { raw: { chpl: chplPayload(chapters) } } : {}) });
+  if (chapters && o.container === "webm") addMatroskaChapters(output, matroskaChapters(chapters));
   output.addVideoTrack(video, { frameRate: o.frameRate, maximumPacketCount: o.maxVideoPackets });
   output.addAudioTrack(audio, { maximumPacketCount: o.maxAudioPackets });
   await output.start();
@@ -58,6 +64,37 @@ export async function createMuxer(o: MuxerOptions): Promise<Muxer> {
     cancel: () => output.cancel(),
     mime: () => output.getMimeType(),
   };
+}
+
+type EbmlNode = { id?: number; data?: unknown } | Uint8Array | null;
+type MatroskaInternals = { createSegment?: () => void; ebmlWriter?: { writeEBML(e: EbmlNode): void } };
+
+/** The Segment element's EBML id. */
+const SEGMENT_ID = 0x18538067;
+
+/**
+ * Puts a ready-made `Chapters` element into a Matroska / WebM output's segment header, before the first cluster (where FFmpeg and browsers read it
+ * without a SeekHead entry). Mediabunny has no chapter API, so this wraps its segment writer once; its EBML writer writes a `Uint8Array` as is.
+ * Returns false (and writes no chapters) if the writer is not the shape this expects: `tests/unit/export-chapters.test.ts` reads the bytes back, so
+ * a Mediabunny update that changes it fails there, not silently in the field.
+ */
+export function addMatroskaChapters(output: Output, element: Uint8Array): boolean {
+  const muxer = (output as unknown as { _muxer?: MatroskaInternals })._muxer;
+  const create = muxer?.createSegment;
+  if (!muxer || typeof create !== "function" || element.length === 0) return false;
+  muxer.createSegment = function (this: MatroskaInternals) {
+    const writer = this.ebmlWriter;
+    const write = writer?.writeEBML;
+    if (writer && write) {
+      writer.writeEBML = function (e: EbmlNode) {
+        writer.writeEBML = write; // once: only the segment itself
+        if (e && !(e instanceof Uint8Array) && e.id === SEGMENT_ID && Array.isArray(e.data)) e.data.push(element);
+        return write.call(this, e);
+      };
+    }
+    try { create.call(this); } finally { if (writer && write) writer.writeEBML = write; }
+  };
+  return true;
 }
 
 /** The audio-only muxer (T2-07): one audio track in Ogg (Opus) or MP4 (`.m4a`, AAC). */

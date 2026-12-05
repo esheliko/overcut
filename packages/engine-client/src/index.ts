@@ -17,6 +17,7 @@ export { probeExportFormats, type ExportFormatId, type ExportFormatOption, type 
 export { AUDIO_FORMATS, probeAudioFormats, sequenceHasPicture, audioOnlyBitrate, type AudioFormatInfo } from "./export/audio-formats";
 export { probeImageFormats, estimateImageBytes, imageWarnings, IMAGE_LIMITS, type ImageFormatId, type ImageFormatOption } from "./export/image-formats";
 export { defaultVideoBitrate } from "./export/presets";
+export { chaptersText, chaptersVtt, chapterClock, chaptersFitVideoSites, firstChapterStretch, exportChapters, type ExportChapter } from "./export/chapters";
 export { cleanupStaleExports, opfsStorage, type ExportStorage } from "./export/storage";
 export { createExportQueue, type ExportQueue, type QueueItem, type QueueItemState } from "./export/queue";
 // Loudness meter, master limiter and export normalization (T1-09 / T1-07, docs/features/loudness.md).

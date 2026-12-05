@@ -21,6 +21,7 @@ import { AudioSetup } from "./AudioSetup";
 import { WaveGlyph } from "./WaveGlyph";
 import { Chips } from "./Chips";
 import { SidecarActions } from "../subtitles/Sidecar";
+import { ChapterActions } from "./ChapterActions";
 import type { Sidecar } from "../subtitles/subtitleModel";
 
 const KIND_KEY = "overcut.export.kind";
@@ -618,6 +619,7 @@ function Done({ state, src, shot, locale, onClose, onAgain, sidecar }: { state: 
       {failed && <p className="export-error" role="alert" data-testid="export-save-error">{t("export.err.save")}</p>}
       {note && <p className="export-note" role="status" data-testid="export-note">{note}</p>}
       {sidecar && result.mime.startsWith("video/") && <SidecarActions sidecar={sidecar} videoName={file.name} />}
+      {result.mime.startsWith("video/") && (result.chapters?.length ?? 0) > 0 && <ChapterActions chapters={result.chapters!} videoName={file.name} />}
       <div className="export-footer export-done-footer">
       <div className="export-actions">
         <button className="primary export-go" onClick={() => void run("save")} data-testid="export-save"><Icon name="download" size={20} /><span>{t("export.save")}</span></button>

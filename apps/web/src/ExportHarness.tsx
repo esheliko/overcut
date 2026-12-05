@@ -44,6 +44,8 @@ export interface HarnessRun {
   cancelAfterProgress?: number;
   /** A title over the whole timeline, on a text track above the picture (M3 W1-03: every export format draws titles). */
   title?: TextContent;
+  /** Markers on the sequence (M3 T2-06: chapter markers go into the file); ids are made here. */
+  markers?: { seconds: number; name: string; chapter: boolean }[];
 }
 export interface HarnessOutcome {
   ok: boolean;
@@ -53,6 +55,8 @@ export interface HarnessOutcome {
   fileBytes?: number;
   stats?: ExportStats;
   warnings?: string[];
+  /** The chapters the export says it wrote (`ExportResult.chapters`). */
+  chapters?: { startUs: number; endUs: number; title: string }[];
   sha256?: string;
   head?: number[];
   progressEvents: number;
@@ -95,6 +99,7 @@ export async function runHarness(engine: Engine, run: HarnessRun, keep = false):
   if (run.title) {
     project.sequences[0]!.tracks.push({ id: hex(8), kind: "text", locked: false, muted: false, name: "T1", clips: [{ id: hex(9), media: hex(0), start: 0, source_in: 0, duration: run.seconds * TICKS, text: run.title }] });
   }
+  if (run.markers) project.sequences[0]!.markers = run.markers.map((m, i) => ({ id: hex(0x40 + i), time: Math.round(m.seconds * TICKS), name: m.name, kind: m.chapter ? "chapter" : "marker" }));
   await engine.editing.open(project);
   const out: HarnessOutcome = { ok: false, progressEvents: 0, leftoverFiles: 0 };
   try {
@@ -106,7 +111,7 @@ export async function runHarness(engine: Engine, run: HarnessRun, keep = false):
     });
     const r = await job.result;
     const file = await r.file();
-    Object.assign(out, { ok: true, mime: r.mime, fileBytes: file.size, stats: r.stats, warnings: r.warnings, sha256: await sha256(file), head: Array.from(new Uint8Array(await file.slice(0, 32).arrayBuffer())) });
+    Object.assign(out, { ok: true, mime: r.mime, fileBytes: file.size, stats: r.stats, warnings: r.warnings, chapters: r.chapters?.map(({ startUs, endUs, title }) => ({ startUs, endUs, title })), sha256: await sha256(file), head: Array.from(new Uint8Array(await file.slice(0, 32).arrayBuffer())) });
     if (keep) {
       out.slices = [];
       for (let o = 0; o < file.size; o += 4 << 20) {

@@ -251,6 +251,7 @@ fn mp4_encoder_round_trips_through_the_native_decoder() {
         }),
         video_encoders: Some(vec![name.to_string()]),
         creation_time: Some(0),
+        chapters: three_chapters(),
     })
     .expect("create");
     for i in 0..30u32 {
@@ -283,6 +284,7 @@ fn mp4_encoder_round_trips_through_the_native_decoder() {
     let a = block_on(d.audio_f32(12_000, 12_000)).unwrap();
     let peak = a.iter().fold(0f32, |m, v| m.max(v.abs()));
     assert!((0.35..0.6).contains(&peak), "audio peak {peak}");
+    assert_three_chapters(&path);
     let _ = std::fs::remove_file(path);
 }
 
@@ -310,6 +312,7 @@ fn webm_vp9_opus_round_trips_through_the_native_decoder() {
         }),
         video_encoders: None,
         creation_time: None,
+        chapters: three_chapters(),
     })
     .expect("create webm");
     assert_eq!(enc.video_encoder(), "libvpx-vp9");
@@ -344,6 +347,7 @@ fn webm_vp9_opus_round_trips_through_the_native_decoder() {
     let a = block_on(d.audio_f32(12_000, 12_000)).unwrap();
     let peak = a.iter().fold(0f32, |m, v| m.max(v.abs()));
     assert!((0.3..0.65).contains(&peak), "audio peak {peak}");
+    assert_three_chapters(&path);
     let _ = std::fs::remove_file(path);
 }
 
@@ -369,6 +373,7 @@ fn webm_refuses_a_sample_rate_opus_cannot_take() {
         }),
         video_encoders: None,
         creation_time: None,
+        chapters: Vec::new(),
     });
     let err = r.err().expect("44.1 kHz must be refused");
     assert!(err.contains("48 kHz"), "{err}");
@@ -430,4 +435,42 @@ fn a_stored_openh264_library_loads() {
         assert!(app_native_media::encoder_opens("libopenh264"));
     }
     assert!(!app_native_media::encoder_opens("no-such-encoder"));
+}
+
+/// Three chapters inside a one-second file (M3 T2-06); the client always starts the first at 0.
+fn three_chapters() -> Vec<app_native_media::ChapterMark> {
+    [(0, "Intro"), (400_000, "Middle part"), (700_000, "Fin é")]
+        .iter()
+        .enumerate()
+        .map(|(i, (s, t))| app_native_media::ChapterMark {
+            start_us: *s,
+            end_us: [400_000, 700_000, 1_000_000][i],
+            title: t.to_string(),
+        })
+        .collect()
+}
+
+/// The chapters libav reads back from `path`: (start in microseconds, title).
+fn read_chapters(path: &std::path::Path) -> Vec<(i64, String)> {
+    let ctx = ffmpeg_next::format::input(path).expect("open for chapters");
+    ctx.chapters()
+        .map(|c| {
+            let tb = c.time_base();
+            let us = c.start() * 1_000_000 * tb.numerator() as i64 / tb.denominator() as i64;
+            (us, c.metadata().get("title").unwrap_or("").to_string())
+        })
+        .collect()
+}
+
+fn assert_three_chapters(path: &std::path::Path) {
+    let got = read_chapters(path);
+    let want: Vec<(i64, String)> = three_chapters()
+        .into_iter()
+        .map(|c| (c.start_us, c.title))
+        .collect();
+    assert_eq!(got.len(), 3, "chapters read back: {got:?}");
+    for ((gs, gt), (ws, wt)) in got.iter().zip(&want) {
+        assert!((gs - ws).abs() <= 1_000, "chapter start {gs}, wanted {ws}");
+        assert_eq!(gt, wt);
+    }
 }
