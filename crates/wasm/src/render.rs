@@ -649,6 +649,5 @@ fn entry(w: u32, h: u32, p: &[f64]) -> Result<Entry, String> {
         p: a,
         fx: (0, 0),
         transition: None,
-        blend: 0,
     })
 }
