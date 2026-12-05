@@ -211,6 +211,23 @@ fn blur_step(strength: u8) -> f32 {
 /// Pixels the layer quad grows on every side so its edge can fade by exact coverage (`coverage` in the shader).
 const AA_MARGIN: f32 = 1.0;
 
+/// The edge margin for a quad: none when it is not turned and every edge already lies on a whole pixel (coverage is 1 everywhere then, and a
+/// bigger quad would only change how the rasterizer interpolates the picture's coordinates), else [`AA_MARGIN`].
+fn aa_margin(rect: [f32; 4], rot: [f32; 4]) -> f32 {
+    let whole = |v: f32| (v - v.round()).abs() < 1e-3;
+    let straight = rot[1].abs() < 1e-6 && rot[0] > 0.0;
+    if straight
+        && whole(rect[0] - rect[2].abs())
+        && whole(rect[0] + rect[2].abs())
+        && whole(rect[1] - rect[3].abs())
+        && whole(rect[1] + rect[3].abs())
+    {
+        0.0
+    } else {
+        AA_MARGIN
+    }
+}
+
 /// The shader's uniform block for `l` drawn into an output of `width` x `height`.
 fn layer_uniform(l: &Layer, width: u32, height: u32) -> LayerUniform {
     let (s, c) = l.rotation.sin_cos();
@@ -228,8 +245,9 @@ fn layer_uniform(l: &Layer, width: u32, height: u32) -> LayerUniform {
     };
     let crop = l.crop.map(|v| v.clamp(0.0, 0.999));
     let (centre, half) = visible_rect(l.center, dw as f32, dh as f32, l.scale, l.rotation, crop);
+    let rect = [centre[0], centre[1], half[0], half[1]];
     LayerUniform {
-        rect: [centre[0], centre[1], half[0], half[1]],
+        rect,
         rot: [c, s, l.opacity.clamp(0.0, 1.0), mode],
         out_size: [width as f32, height as f32, l.blend as f32, 0.0],
         yuv_a: a,
@@ -239,7 +257,7 @@ fn layer_uniform(l: &Layer, width: u32, height: u32) -> LayerUniform {
         flip: [
             l.flip[0] as u8 as f32,
             l.flip[1] as u8 as f32,
-            AA_MARGIN,
+            aa_margin(rect, [c, s, 0.0, 0.0]),
             0.0,
         ],
     }
@@ -1324,7 +1342,7 @@ impl Compositor {
                 u.rect[3] += m as f32 * ky * u.rect[3].signum();
                 u.uv = [1.0, 0.0, 0.0, 1.0];
                 u.crop = [0.0; 4];
-                u.flip = [0.0, 0.0, AA_MARGIN, 0.0];
+                u.flip = [0.0, 0.0, aa_margin(u.rect, u.rot), 0.0];
                 u.rot[3] = 0.0;
                 self.ensure_fx_slot(i, tw, th);
                 for (k, e) in l.effects.iter().enumerate() {
