@@ -133,6 +133,9 @@
 .insp-slider:disabled { opacity: var(--disabled-opacity); cursor: default; }
 /* Touch: the track ignores the finger (no jump on contact) so a vertical swipe always scrolls the panel; a sideways drag on it moves the value (touchSlide.ts). */
 @media (pointer: coarse) { .insp-field { touch-action: pan-y pinch-zoom; } .insp-field input.insp-slider { pointer-events: none; } }
+/* M3 FP-9: on touch a slider is a 44 px box (the drawn track and thumb stay as they are); it overlaps 12 px of the row above and below, so the
+   form keeps its height. Its touches go to the whole row (`touchSlide`), which is at least 64 px tall. */
+@media (pointer: coarse) { .insp-field input.insp-slider { block-size: 44px; min-block-size: 44px; margin-block: -12px; } }
 @media (pointer: coarse) { .insp-field input.insp-slider { block-size: 44px; min-block-size: 44px; } .insp-sec .insp-fl input { min-block-size: 44px; block-size: 44px; } .insp-sec .insp-fl input { inline-size: 72px; } }
 .insp-field .insp-sub { order: 6; }
 .insp[data-anim] .insp-field:not(:has(.insp-sub)) { padding-block-end: 0; }
@@ -232,6 +235,8 @@
   .library[data-detent] .insp-fl { display: contents; }
   .library[data-detent] .insp-fl > span { grid-area: name; align-self: start; padding-block-start: var(--space-1); color: var(--muted); font-size: var(--text-sm); line-height: 1.3; pointer-events: none; }
   .library[data-detent] .insp-field input.insp-slider { grid-area: name; align-self: end; inline-size: 100%; min-inline-size: 0; block-size: 24px; min-block-size: 24px; margin: 0; }
+  /* M3 FP-9: the slider's box is the row's whole 44 px (its track and thumb still drawn in the lower 24 px, under the name). */
+  .library[data-detent] .insp-field input.insp-slider { align-self: stretch; box-sizing: border-box; block-size: var(--target); min-block-size: var(--target); padding-block-start: calc(var(--target) - 24px); }
   .library[data-detent] .insp-fl input { grid-area: num; inline-size: 52px; min-block-size: var(--target); block-size: var(--target); }
   .library[data-detent] .insp-fl > em { grid-area: unit; inline-size: 1.1em; }
   .library[data-detent] .insp-fieldreset { grid-area: reset; }
@@ -239,16 +244,26 @@
   .library[data-detent] .insp-field > .insp-sub { grid-column: 1 / -1; }
   .library[data-detent] .insp-sec-b { gap: 0; padding-block-start: 0; }
   .library[data-detent] [data-testid="audio-section"] { gap: 0; }
-  .library[data-detent] [data-testid="audio-section"] > .insp-row { order: 1; padding-block-start: var(--space-1); } /* Mute under the three values, so Volume and both fades fit the peek */
-  .library[data-detent] [data-testid="audio-section"] > .insp-help { order: 2; }
-  .library[data-detent] [data-testid="audio-section"] > .insp-denoise { order: 3; padding-block-start: var(--space-1); } /* Reduce noise (T1-08): switch, Strength and hint stay one block, after Mute */
-  .library[data-detent] [data-testid="audio-section"] > .insp-fx { order: 4; padding-block-start: var(--space-1); } /* Sound preset (T2-03) after Reduce noise */
+  /* M3 FP-4: Fade in and Fade out share one row (two halves, a reset only while a fade is set), so Volume and both fades show at the peek of a
+     360x640 or 320x568 phone without a drag. Each half is still a 44 px row: name over its slider, then the number. */
+  .library[data-detent] .insp-fades { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-2); }
+  .library[data-detent] .insp-fades .insp-field { grid-template-columns: minmax(0, 1fr) auto auto auto; grid-template-areas: "name num unit reset"; column-gap: 2px; }
+  .library[data-detent] .insp-fades .insp-fl input { inline-size: 40px; }
+  .library[data-detent] .insp-fades .insp-fieldreset[data-default] { display: none; }
+  /* Mute under the three values, so Volume and both fades fit the peek; on a tablet's docked Details too (M3 FP-7: Fade out was cut by its edge). */
+  [data-testid="audio-section"] > .insp-row { order: 1; }
+  [data-testid="audio-section"] > .insp-help { order: 2; }
+  [data-testid="audio-section"] > .insp-denoise { order: 3; } /* Reduce noise (T1-08): switch, Strength and hint stay one block, after Mute */
+  [data-testid="audio-section"] > .insp-fx { order: 4; } /* Sound preset (T2-03) after Reduce noise */
+  .library[data-detent] [data-testid="audio-section"] > :is(.insp-row, .insp-denoise, .insp-fx) { padding-block-start: var(--space-1); }
 }
 /* M2.1-UX-25 (A-20): the clip is entirely off the picture: Position X and Y are tinted (the note under Position Y says why). M2.1-UX-33: the tint used
    --icon-warn, which is an icon (an SVG URL), not a colour, so it never showed; it is the danger hue, the one warning colour the tokens have. */
 .insp-field[data-off] .insp-fl input { box-shadow: inset 0 0 0 2px var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
 .insp-field[data-off] .insp-fl input:focus { box-shadow: inset 0 0 0 2px var(--danger), 0 0 0 2px var(--focus-ring); } /* the field being typed in keeps the tint under its focus ring */
 
+/* The fades' wrapper (M3 FP-4) lays nothing out except in a phone sheet. */
+.insp-fades { display: contents; }
 /* Reduce noise (M3 T1-08): the switch, its Strength row and the hint, one block under the fades. */
 .insp-denoise { grid-column: 1 / -1; display: grid; gap: inherit; }
 /* Sound preset (M3 T2-03): the picker, its Amount row and the hint, one block under Reduce noise. */

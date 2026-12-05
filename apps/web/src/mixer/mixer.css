@@ -14,7 +14,7 @@
 .mx-db { inline-size: 9ch; min-block-size: 44px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--fg); font: inherit; font-variant-numeric: tabular-nums; text-align: end; padding-inline: 6px; }
 .mx-db:focus { background: var(--surface-3); }
 .mx-fader { position: relative; display: grid; align-items: center; min-block-size: 44px; padding-inline-end: 6px; }
-.mx-fader input.insp-slider { inline-size: 100%; margin: 0; padding: 0; block-size: 20px; min-block-size: 20px; background: none; appearance: none; -webkit-appearance: none; cursor: pointer; touch-action: pan-y; }
+.mx-fader input.insp-slider { inline-size: 100%; margin: 0; padding: 0; block-size: 44px; min-block-size: 44px; /* the fader's whole 44 px height is the target (M3 FP-9); the track stays 4 px */ background: none; appearance: none; -webkit-appearance: none; cursor: pointer; touch-action: pan-y; }
 .mx-fader .mx-meter { position: absolute; inset-inline: 0 6px; inset-block-end: 6px; }
 .mx-meter { position: relative; display: block; block-size: 3px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, currentColor 18%, transparent); container-type: inline-size; pointer-events: none; }
 .mx-meter .au-fill[data-over="true"] { filter: saturate(1.4); }

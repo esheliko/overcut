@@ -142,3 +142,21 @@
 /* Sound only (T2-07): a waveform stands in for the picture. */
 .ex-audio-frame { aspect-ratio: 2 / 1; padding: var(--space-3); }
 .ex-wave { inline-size: 100%; block-size: 100%; fill: var(--accent); opacity: 0.85; }
+
+/* M3 FP-6: on a short phone the done card's head is one line of facts (size, length, format) over the file name, without the picture (it took 180 px on a
+   9:16 project), and its notes are small print, so the sound note, Save .srt / .vtt and the chapter buttons all sit above the sticky footer at 320x568,
+   360x640 and 390x664. */
+@media (max-width: 719px) and (max-height: 700px) {
+  .ex-done-head { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  .ex-done-head .ex-stage { display: none; }
+  .ex-done-head .ex-done-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--space-2); padding: var(--space-1) var(--space-3); }
+  .ex-done-head .ex-done-facts div { display: grid; gap: 0; padding: 2px 0; grid-column: auto; }
+  .ex-done-head .ex-done-facts dd { text-align: start; }
+  .ex-done-head .ex-done-file div { display: flex; align-items: baseline; gap: var(--space-2); padding: var(--space-1) var(--space-3); }
+  .ex-done-head .ex-done-file dd { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .export-dialog[data-phase="done"] .export-sidecar .export-actions { flex-wrap: nowrap; }
+  .export-dialog[data-phase="done"] .export-sidecar .export-actions > * { flex: 1 1 0; min-inline-size: 0; }
+  .export-dialog[data-phase="done"] .export-sidecar :is(.export-actions, .ex-chapter-actions) > button { block-size: 44px; min-block-size: 44px; padding-inline: var(--space-2); white-space: nowrap; }
+  .export-dialog[data-phase="done"] .export-note { font-size: var(--text-xs); line-height: 1.35; margin-block: 0; }
+  .export-dialog[data-phase="done"] .export-body { gap: var(--space-2); }
+}

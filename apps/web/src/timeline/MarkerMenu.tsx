@@ -33,10 +33,16 @@ export function MarkerMenu({ marker, anchor, onAct, onClose }: Props) {
     const el = box.current;
     if (!el) return;
     const w = el.offsetWidth, h = el.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+    // `position: fixed` is relative to the nearest containing block, which a phone's timeline (a size container) is: measure where (0, 0) lands
+    // (its box less its own `left` / `top`) and place the popover in viewport coordinates (M3 FP-5: it opened a timeline's height too low, below the fold).
+    const at = el.getBoundingClientRect();
+    const ox = at.left - (parseFloat(el.style.left) || 0), oy = at.top - (parseFloat(el.style.top) || 0);
     // Under the ruler when it fits; else as high as the ruler (never above it: the transport and toolbar sit there, UX r16 DESK-11) and scrolling inside if still too tall.
     const below = anchor.bottom + 4;
-    const top = below + h <= vh - 8 ? below : Math.max(8, Math.max(anchor.top, vh - h - 8));
-    setPos({ left: Math.max(8, Math.min(anchor.left, vw - w - 8)), top, maxH: Math.max(120, vh - top - 8) });
+    const raw = below + h <= vh - 8 ? below : Math.max(8, Math.max(anchor.top, vh - h - 8));
+    // An anchor at or past the bottom edge (a menu row tapped while it still slid in): at least 200 px of the popover stay on screen.
+    const top = Math.min(raw, Math.max(8, vh - 8 - Math.min(h, 200)));
+    setPos({ left: Math.max(8, Math.min(anchor.left, vw - w - 8)) - ox, top: top - oy, maxH: Math.max(120, vh - top - 8) });
   }, [anchor]);
   useEffect(() => { box.current?.querySelector<HTMLElement>("input")?.focus({ preventScroll: true }); }, []);
   useEffect(() => {
@@ -62,6 +68,10 @@ export function MarkerMenu({ marker, anchor, onAct, onClose }: Props) {
         <label>{t("marker.name")}<input value={draft} maxLength={120} onChange={(e) => setDraft(e.target.value)} onFocus={(e) => e.currentTarget.select()} data-testid="marker-name-input" /></label>
         <button type="submit" className="menu-row" disabled={!valid}>{t("marker.rename.apply")}</button>
       </form>
+      {/* M3 FP-5: Chapter right under the name, so it shows without a scroll in the phone's short popover (it was under the colours, below the fold). */}
+      <button className="menu-row" role="menuitemcheckbox" aria-checked={marker.chapter} data-testid="marker-chapter" onClick={() => act({ a: "chapter", id: marker.id, chapter: !marker.chapter })}>
+        <span className="menu-check" aria-hidden="true">{marker.chapter && <Icon name="check" size={16} />}</span><span>{t("marker.chapter")}</span>
+      </button>
       <div className="menu-group" role="presentation">{t("marker.colour")}</div>
       <div className="marker-swatches" role="group" aria-label={t("marker.colour")}>
         <button className="swatch" role="menuitemradio" aria-checked={marker.colour === null} aria-label={t("marker.colour.default")} data-testid="marker-colour-default" onClick={() => act({ a: "colour", id: marker.id, colour: null })}><span className="swatch-dot default" /></button>
@@ -69,9 +79,6 @@ export function MarkerMenu({ marker, anchor, onAct, onClose }: Props) {
           <button key={c} className="swatch" role="menuitemradio" aria-checked={marker.colour === c} aria-label={t("marker.colour.pick", { colour: c })} data-testid={`marker-colour-${c.slice(1)}`} onClick={() => act({ a: "colour", id: marker.id, colour: c })}><span className="swatch-dot" style={{ background: c }} /></button>
         ))}
       </div>
-      <button className="menu-row" role="menuitemcheckbox" aria-checked={marker.chapter} data-testid="marker-chapter" onClick={() => act({ a: "chapter", id: marker.id, chapter: !marker.chapter })}>
-        <span className="menu-check" aria-hidden="true">{marker.chapter && <Icon name="check" size={16} />}</span><span>{t("marker.chapter")}</span>
-      </button>
       {/* The single-pointer alternative to dragging the flag (WCAG 2.5.7): park the playhead, then move the marker there. */}
       <button className="menu-row" role="menuitem" data-testid="marker-to-playhead" onClick={() => act({ a: "toPlayhead", id: marker.id })}>{t("marker.toPlayhead")}</button>
       <button className="menu-row" role="menuitem" data-danger="true" data-testid="marker-delete" onClick={() => act({ a: "delete", id: marker.id })}>{t("marker.delete")}</button>
@@ -108,9 +115,13 @@ export function MarkerList({ markers, fps, anchor, onJump, onAct, onClose, chapt
     const el = box.current;
     if (!el) return;
     const w = el.offsetWidth, h = el.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+    // `position: fixed` is relative to the nearest containing block, which a phone's timeline (a size container) is: measure where (0, 0) lands
+    // (its box less its own `left` / `top`) and place the popover in viewport coordinates (M3 FP-5: it opened a timeline's height too low, below the fold).
+    const at = el.getBoundingClientRect();
+    const ox = at.left - (parseFloat(el.style.left) || 0), oy = at.top - (parseFloat(el.style.top) || 0);
     const below = anchor.bottom + 4;
     const top = below + h <= vh - 8 ? below : Math.max(8, vh - h - 8);
-    setPos({ left: Math.round(Math.max(8, Math.min(anchor.left, vw - w - 8))), top: Math.round(top), maxH: Math.max(160, Math.floor(vh - top - 8)) }); // whole pixels: rows stay exactly 44 px
+    setPos({ left: Math.round(Math.max(8, Math.min(anchor.left, vw - w - 8)) - ox), top: Math.round(top - oy), maxH: Math.max(160, Math.floor(vh - top - 8)) }); // whole pixels: rows stay exactly 44 px
   }, [anchor]);
   const placed = pos !== null;
   useEffect(() => { if (placed) (box.current?.querySelector<HTMLElement>("[data-jump]") ?? box.current?.querySelector<HTMLElement>("[aria-pressed='true']"))?.focus({ preventScroll: true }); }, [placed]); // the first row, else (no chapters yet) the switch // once placed: a hidden element cannot take focus

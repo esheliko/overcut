@@ -91,7 +91,9 @@ export function AudioSection(): ReactNode {
           <Icon name="audio" size={16} /> {t(muted ? "audio.unmute" : "audio.mute")}
         </button>
       </div>
-      {rows.map(renderRow)}
+      {renderRow(rows[0]!)}
+      {/* M3 FP-4: a phone sheet puts both fades side by side (inspector.css), so they show at its peek without a drag; elsewhere one per row. */}
+      <div className="insp-fades" data-testid="audio-fades">{rows.slice(1).map(renderRow)}</div>
       {muted ? <p className="insp-help" data-testid="audio-muted-note">{t("audio.muted")}</p> : <p className="insp-help">{t("audio.fadeHint")}</p>}
       <div className="insp-denoise" data-testid="audio-denoise-group">
       <div className="insp-row">
@@ -160,7 +162,7 @@ export function AudioSection(): ReactNode {
           />
           <em>{r.unit}</em>
         </label>
-        <button type="button" className="insp-kbtn insp-fieldreset" data-testid={`audio-reset-${r.f}`} aria-label={t("audio.reset", { name: r.label })} title={t("audio.reset", { name: r.label })} style={atDefault ? { visibility: "hidden" } : undefined} tabIndex={atDefault ? -1 : 0} disabled={disabled || atDefault} onClick={again}>
+        <button type="button" className="insp-kbtn insp-fieldreset" data-testid={`audio-reset-${r.f}`} aria-label={t("audio.reset", { name: r.label })} title={t("audio.reset", { name: r.label })} data-default={atDefault || undefined} style={atDefault ? { visibility: "hidden" } : undefined} tabIndex={atDefault ? -1 : 0} disabled={disabled || atDefault} onClick={again}>
           <Icon name="reset" size={16} />
         </button>
         <input

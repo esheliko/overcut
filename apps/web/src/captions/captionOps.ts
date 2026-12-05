@@ -4,6 +4,7 @@
  * Pure; the unit test is `tests/unit/captions.test.ts`.
  */
 import type { CaptionCue, Clip, Op, Project, Track } from "@app/engine-client";
+import { captionStyleFor, splitLongCues } from "../subtitles/captionFit";
 import { SUBTITLE_STYLE, SUBTITLE_Y, fitCues } from "../subtitles/subtitleModel";
 import { NO_MEDIA } from "../text/textModel";
 
@@ -13,8 +14,11 @@ const MAX_WORDS = 1000;
 /** The one op that adds a captions track holding `cues` on top of the stack; with its id and its first cue. */
 export function captionTrackOps(project: Project, cues: readonly CaptionCue[], newId: () => string, trackName: (n: number) => string): { ops: Op[]; track: string; first: string | null; count: number } {
   const seq = project.sequences[0]!;
-  const byStart = new Map(cues.map((c) => [`${c.start}:${c.text}`, c]));
-  const { cues: fit } = fitCues(cues.map((c) => ({ start: c.start, end: c.end, text: c.text })));
+  // FP-1: the size follows the canvas' short side and no cue needs more than two lines (long ones split at their word times).
+  const style = captionStyleFor(SUBTITLE_STYLE, seq.resolution);
+  const split = splitLongCues(cues, seq.resolution);
+  const byStart = new Map(split.map((c) => [`${c.start}:${c.text}`, c]));
+  const { cues: fit } = fitCues(split.map((c) => ({ start: c.start, end: c.end, text: c.text })));
   const n = seq.tracks.filter((tr) => tr.subtitle_style).length + 1;
   const clips: Clip[] = fit.map((c) => {
     const duration = c.end - c.start;
@@ -30,10 +34,10 @@ export function captionTrackOps(project: Project, cues: readonly CaptionCue[], n
       duration,
       speed: { num: 1, den: 1 },
       transform: { position_y: { value: SUBTITLE_Y } },
-      text: { ...SUBTITLE_STYLE, text, ...(words && words.length > 0 ? { words } : {}) },
+      text: { ...style, text, ...(words && words.length > 0 ? { words } : {}) },
     };
   });
-  const track: Track = { id: newId(), kind: "text", name: trackName(n), muted: false, locked: false, subtitle_style: { ...SUBTITLE_STYLE, text: "" }, clips };
+  const track: Track = { id: newId(), kind: "text", name: trackName(n), muted: false, locked: false, subtitle_style: { ...style, text: "" }, clips };
   return { ops: [{ op: "add_track", sequence: seq.id, track, index: seq.tracks.length }], track: track.id, first: clips[0]?.id ?? null, count: clips.length };
 }
 

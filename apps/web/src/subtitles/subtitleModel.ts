@@ -5,8 +5,9 @@
  */
 import type { Clip, Cue, Engine, Op, Project, SubtitleFormat, TextContent, Track } from "@app/engine-client";
 import { NO_MEDIA } from "../text/textModel";
+import { captionStyleFor, splitLongCues } from "./captionFit";
 
-/** The look of a new subtitle track: white sans at 5.5% of the canvas height with a black outline, centred, wrapping at 80% of the width, caption line breaks. */
+/** The look of a new subtitle track: white sans at 5.5% of the canvas height (of its short side once placed, `captionFit.ts`) with a black outline, centred, wrapping at 80% of the width, caption line breaks. */
 export const SUBTITLE_STYLE: TextContent = {
   text: "",
   font: "sans",
@@ -60,9 +61,11 @@ export function fitCues(cues: readonly Cue[]): { cues: Cue[]; adjusted: number }
 }
 
 /** The one op that adds a subtitle track holding `cues` on top of the stack (one undo step); returns it with the new track's id. */
-export function importCueOps(project: Project, cues: readonly Cue[], newId: () => string, trackName: (n: number) => string, style: TextContent = SUBTITLE_STYLE): { ops: Op[]; track: string; count: number; adjusted: number } {
+export function importCueOps(project: Project, cues: readonly Cue[], newId: () => string, trackName: (n: number) => string, base: TextContent = SUBTITLE_STYLE): { ops: Op[]; track: string; count: number; adjusted: number } {
   const seq = project.sequences[0]!;
-  const fit = fitCues(cues);
+  // FP-1: sized for this canvas, and a long cue split so none needs more than two lines.
+  const style = captionStyleFor(base, seq.resolution);
+  const fit = fitCues(splitLongCues(cues, seq.resolution));
   const n = seq.tracks.filter((tr) => tr.subtitle_style).length + 1;
   const clips: Clip[] = fit.cues.map((c) => ({
     id: newId(),
