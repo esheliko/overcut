@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "id": "overcut.slide-over",
+  "version": "1.0.0",
+  "kind": "transition",
+  "name": "Slide over",
+  "category": "slide",
+  "description": "The next clip slides in over the current one.",
+  "params": [
+    {
+      "id": "direction",
+      "name": "Direction",
+      "type": "choice",
+      "default": "right",
+      "options": [
+        {
+          "id": "right",
+          "name": "Right"
+        },
+        {
+          "id": "left",
+          "name": "Left"
+        },
+        {
+          "id": "down",
+          "name": "Down"
+        },
+        {
+          "id": "up",
+          "name": "Up"
+        }
+      ],
+      "ui": {
+        "widget": "segmented"
+      }
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "transitions.title": "Transitions",
+  "transitions.search": "Search transitions",
+  "transitions.categories": "Categories",
+  "transitions.cat.all": "All",
+  "transitions.cat.basic": "Basic",
+  "transitions.cat.slide": "Slide",
+  "transitions.cat.wipe": "Wipe",
+  "transitions.cat.zoom": "Zoom",
+  "transitions.cat.glitch": "Glitch",
+  "transitions.cat.shape": "Shape",
+  "transitions.none": "No transition matches.",
+  "transitions.choose": "Choose a transition.",
+  "transitions.loading": "Loading transitions…",
+  "transitions.error": "The transitions could not be loaded.",
+  "transitions.duration": "Duration",
+  "transitions.easing": "Easing",
+  "transitions.ease.linear": "Linear",
+  "transitions.ease.ease-in": "Ease in",
+  "transitions.ease.ease-out": "Ease out",
+  "transitions.ease.ease-in-out": "Ease in and out"
+}
