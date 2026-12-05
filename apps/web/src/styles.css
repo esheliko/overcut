@@ -30,6 +30,7 @@ h2, p { margin: 0; }
 /* Top bar */
 .topbar { display: grid; grid-template-columns: 1fr minmax(0, auto) 1fr; align-items: center; gap: 8px; padding: 0 10px; min-width: 0; }
 .beta-badge { font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; padding: 1px 6px; border: 1px solid currentColor; border-radius: 999px; opacity: 0.75; }
+@media (max-width: 599px) { .beta-badge-bar { display: none; } } /* the editor bar has no room for it on a phone; Home still shows it */
 .brand { display: flex; align-items: center; gap: 8px; letter-spacing: 0.01em; min-width: 0; }
 .logo { display: grid; place-items: center; width: 26px; height: 26px; border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-ink); }
 .project-name { width: min(46vw, 260px); height: var(--target); padding: 0 12px; text-align: center; font-weight: 600; background: linear-gradient(var(--line-strong), var(--line-strong)) 12px calc(100% - 6px) / calc(100% - 24px) 1px no-repeat; border: 0; border-radius: 0; text-overflow: ellipsis; } /* r13 #242: a quiet underline at rest (--line-strong is >= 3:1, WCAG 1.4.11) says this is a field you can edit. r15: a gradient line, not border-bottom + radius (that drew a curved smile) */
