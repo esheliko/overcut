@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Clip } from "../../packages/engine-client/src/model.generated";
 import type { EffectManifest } from "../../packages/engine-client/src/types";
-import { LOOK_TAG, applyLookOps, colourOnClip, colourTools, lookOnClip, lookStrengthOp, myLooks, removeLookOps, starterLooks, strengthOf } from "../../apps/web/src/colour/colourModel";
+import { LOOK_TAG, applyLookOps, colourOnClip, colourTools, lookOnClip, lookStrengthOp, myLooks, removeLookOps, savedLookOps, scaledPreset, starterLooks, strengthOf } from "../../apps/web/src/colour/colourModel";
 import { MAX_EFFECTS } from "../../apps/web/src/effects/effectsModel";
 
 const m = (id: string, category: string): EffectManifest => ({
@@ -65,4 +65,41 @@ test("colour tools on a clip come in stack order; my looks are the presets tagge
   assert.deepEqual(colourOnClip(c, colourTools(catalog)).map((x) => x.effect.id), ["b"]);
   const presets = [{ id: "1", name: "A", effects: [] }, { id: "2", name: "B", tag: LOOK_TAG, effects: [] }];
   assert.deepEqual(myLooks(presets).map((p) => p.id), ["2"]);
+});
+
+test("a saved look at strength 0 is neutral, at 1 as saved, and in between halfway", () => {
+  const tool: EffectManifest = {
+    ...m("overcut.colour-exposure", "colour"),
+    params: [
+      { id: "stops", name: "Stops", type: "float", default: 0, min: -3, max: 3, step: 0.01, ui: {} },
+      { id: "tint", name: "Tint", type: "colour", default: "#ffffff", ui: {} },
+      { id: "on", name: "On", type: "bool", default: false, ui: {} },
+    ],
+  };
+  const look = m("overcut.look-noir", "look");
+  const cat = [tool, look];
+  const preset = { id: "p", name: "Mine", tag: LOOK_TAG, effects: [
+    { effect: tool.id, version: "1.0.0", values: [{ value: 2, keys: [{ t: 0, v: 2 }, { t: 10, v: -2 }] }, { value: 0 }, { value: 0 }, { value: 0 }, { value: 1 }, { value: 1 }] },
+    { effect: look.id, version: "1.0.0", values: [{ value: 0.8 }] },
+  ] };
+  const half = scaledPreset(preset, 0.5, cat).effects;
+  assert.equal(half[0]!.values![0]!.value, 1);
+  assert.deepEqual(half[0]!.values![0]!.keys!.map((k) => k.v), [1, -1]); // keyframes scale too
+  assert.deepEqual(half[0]!.values!.slice(1, 5).map((v) => v.value), [0.5, 0.5, 0.5, 1]); // colour fades toward white, alpha stays
+  assert.equal(half[0]!.values![5]!.value, 1); // a switch is kept
+  assert.equal(half[1]!.values![0]!.value, 0.4); // a look's own strength scales
+  assert.equal(scaledPreset(preset, 0, cat).effects[0]!.values![0]!.value, 0);
+  assert.equal(scaledPreset(preset, 0, cat).effects[1]!.values![0]!.value, 0);
+  assert.deepEqual(scaledPreset(preset, 1, cat).effects, preset.effects);
+  // an effect missing from the catalogue is kept as saved
+  assert.deepEqual(scaledPreset(preset, 0.5, [look]).effects[0], preset.effects[0]);
+});
+
+test("applying a saved look replaces the whole stack with the scaled effects", () => {
+  const look = m("overcut.look-noir", "look");
+  const preset = { id: "p", name: "Mine", effects: [{ effect: look.id, version: "1.0.0", values: [{ value: 1 }] }] };
+  let n = 0;
+  const ops = savedLookOps(clip([fx("old", "overcut.vignette")]), preset, 0.25, [look], () => `n${++n}`);
+  assert.deepEqual(ops.map((o) => o.op), ["remove_effect", "add_effect"]);
+  assert.equal((ops[1] as unknown as { effect: { values: { value: number }[] } }).effect.values[0]!.value, 0.25);
 });

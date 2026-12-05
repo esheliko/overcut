@@ -8,9 +8,9 @@ import { newGestureKey } from "../inspector/transformModel";
 import { relativeTicks, ticksPerFrame } from "../inspector/keyframeModel";
 import { useEffectCatalog } from "../effects/catalog";
 import { Controls } from "../effects/EffectsSection";
-import { MAX_EFFECTS, addEffectOp, newEffect, presetOf, removeEffectOp, replaceWithPresetOps, type Preset } from "../effects/effectsModel";
+import { MAX_EFFECTS, addEffectOp, newEffect, presetOf, removeEffectOp, type Preset } from "../effects/effectsModel";
 import { loadPresets, savePresets, withPreset, withoutPreset } from "../effects/presets";
-import { LOOK_TAG, applyLookOps, colourOnClip, colourTools, lookOnClip, lookStrengthOp, myLooks, removeLookOps, starterLooks, strengthOf } from "./colourModel";
+import { LOOK_TAG, applyLookOps, colourOnClip, colourTools, lookOnClip, lookStrengthOp, myLooks, removeLookOps, savedLookOps, starterLooks, strengthOf } from "./colourModel";
 import "./colour.css";
 
 /**
@@ -28,6 +28,8 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
   const gesture = useRef<number | undefined>(undefined);
   const [presets, setPresets] = useState<Preset[]>(() => loadPresets());
   const [naming, setNaming] = useState<string | null>(null);
+  /** The saved look last applied on this clip, with its strength 0..1 (W2-5); the slider re-applies it scaled. */
+  const [mineOn, setMineOn] = useState<{ id: string; clip: string; strength: number } | null>(null);
   const tools = colourTools(catalog);
   const looks = starterLooks(catalog);
   const mine = myLooks(presets);
@@ -65,6 +67,11 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
     savePresets(next);
   };
   const strength = active ? strengthOf(active.effect) : 1;
+  const mineActive = mineOn && mineOn.clip === clip.id ? mine.find((p) => p.id === mineOn.id) ?? null : null;
+  const applyMine = (p: Preset, s: number, key?: number) => {
+    send(savedLookOps(clip, p, s, catalog, newId), t("colour.undo.look", { name: p.name }), key);
+    setMineOn({ id: p.id, clip: clip.id, strength: s });
+  };
 
   return (
     <div className="col" data-testid="colour">
@@ -145,11 +152,28 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
             <button type="button" className="fx-main" onClick={() => setNaming(null)}>{t("effects.preset.cancel")}</button>
           </form>
         )}
+        {mineActive && mineOn && (
+          <div className="fx-field col-strength" data-testid="col-mine-strength">
+            <span className="fx-label">{t("colour.strength")}</span>
+            <input
+              type="range" className="fx-slider" data-testid="col-mine-strength-slider" aria-label={t("colour.mineStrength", { name: mineActive.name })} disabled={readOnly}
+              min={0} max={100} step={1} value={Math.round(mineOn.strength * 100)}
+              style={{ "--p": `${mineOn.strength * 100}%` } as CSSProperties}
+              onPointerDown={() => { gesture.current = newGestureKey(); }}
+              onPointerUp={() => { gesture.current = undefined; }}
+              onKeyDown={() => { gesture.current ??= newGestureKey(); }}
+              onKeyUp={() => { gesture.current = undefined; }}
+              onBlur={() => { gesture.current = undefined; }}
+              onChange={(ev) => applyMine(mineActive, Number(ev.currentTarget.value) / 100, gesture.current)}
+            />
+            <span className="fx-unit col-pct" aria-hidden="true">{Math.round(mineOn.strength * 100)}%</span>
+          </div>
+        )}
         {mine.length === 0 ? <p className="fx-note">{t("colour.mineNone")}</p> : (
           <ul className="fx-presets">
             {mine.map((p) => (
               <li key={p.id} className="fx-preset" data-testid={`col-mine-${p.name}`}>
-                <button type="button" className="fx-main fx-grow" disabled={readOnly || p.effects.length === 0} onClick={() => { send(replaceWithPresetOps(clip, p, newId), t("colour.undo.look", { name: p.name })); announce(t("colour.applied", { name: p.name }), "polite"); }}>{p.name}</button>
+                <button type="button" className="fx-main fx-grow" disabled={readOnly || p.effects.length === 0} aria-pressed={mineActive?.id === p.id} onClick={() => { applyMine(p, 1); announce(t("colour.applied", { name: p.name }), "polite"); }}>{p.name}</button>
                 <button type="button" className="fx-btn" aria-label={t("effects.preset.delete", { name: p.name })} title={t("effects.preset.delete", { name: p.name })} onClick={() => dropMine(p.id)}><Icon name="trash" size={16} /></button>
               </li>
             ))}

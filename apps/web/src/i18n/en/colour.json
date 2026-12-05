@@ -8,6 +8,7 @@
   "colour.looks": "Looks",
   "colour.looksLabel": "Starter looks",
   "colour.strength": "Strength",
+  "colour.mineStrength": "Strength of {name}",
   "colour.removeLook": "Remove the look",
   "colour.applied": "Applied {name}",
   "colour.full": "This clip already has the most effects it can hold.",

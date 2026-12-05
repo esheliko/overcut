@@ -11,6 +11,8 @@ import {
   MAX_EFFECTS, addEffectOp, applyPresetOps, colourHex, editedValue, enableEffectOp, keyAt, moveEffectOp, newEffect, parseColour, presetOf,
   removeEffectOp, setValueOp, slotsOf, toggledKey, valueAt, choiceOfTransition, cutHandleTicks, touchingBefore, transitionOfChoice, type Preset,
 } from "./effectsModel";
+import { CurvesEditor } from "./CurvesEditor";
+import { CURVES_EFFECT } from "./curvesModel";
 import { TransitionPicker } from "../transitions/TransitionPicker";
 import type { TransitionChoice } from "../transitions/model";
 import { EffectPicker } from "./EffectPicker";
@@ -223,6 +225,7 @@ export function Controls({ clipId, effect, manifest, rel, tol, onClip, readOnly,
       </button>
     );
   };
+  if (manifest.id === CURVES_EFFECT) return <CurvesEditor shown={shown} typed={typed} readOnly={readOnly} gesture={gesture} newGesture={newGestureKey} />;
   /** A slider with its number and diamond for the number at `slot`. */
   const number = (slot: number, name: string, min: number, max: number, step: number, scale: number, unit: string) => {
     const v = shown(slot);
