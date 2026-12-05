@@ -12,7 +12,7 @@ The ONE list of open M4 items. Only the lead edits it. States: `open`, `proposed
 ## Items
 | ID | What | Source | Lane | State |
 |---|---|---|---|---|
-| S-EF | Spike: effect format EF-20 (manifest + WGSL, WebGL2 fallback) and the golden-frame harness; ADR 0022 | ADR 0007, FEATURES EF-20 | fx | open (first, alone) |
+| S-EF | Spike: effect format EF-20 (manifest + WGSL, WebGL2 fallback) and the golden-frame harness; ADR 0022 | ADR 0007, FEATURES EF-20 | fx | in PR (ADR 0022 proposed: format 1, 3 built-ins, goldens on Vulkan/GL/WebGL2/WebGPU at 2/255) |
 | T1-01 | EF-20 effect/transition format + built-in pack loader | EF-20 | fx | open |
 | T1-02 | Keyframed effect params, stacking, reorder, presets | EF-21 | fx | open |
 | T1-03 | Colour tools (linear-light pipeline) | EF-03 | fx | open |

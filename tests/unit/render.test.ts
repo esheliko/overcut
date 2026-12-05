@@ -20,6 +20,8 @@ function fakeRaw() {
     add_resident: (w, h, _p, key) => { const hit = slots[slot] === `${key}:${w}x${h}`; if (hit) { calls.push(["resident", key]); slot++; } return hit; },
     uploads: () => uploads,
     add_external: (_s, w, h, p) => { calls.push(["external", w, h, [...p]]); slots[slot++] = ""; },
+    add_effect: (id, p, n, time) => calls.push(["effect", id, [...p.subarray(0, n)], time]),
+    set_transition: (id, progress, p, n, time) => calls.push(["transition", id, progress, [...p.subarray(0, n)], time]),
     render: (...a) => calls.push(["render", ...a]),
     read_rgba8: async (sw, sh, ow, oh, dest) => { calls.push(["read", sw, sh, ow, oh, dest.length]); dest.fill(7); },
     free: () => calls.push(["free"]),
@@ -44,6 +46,23 @@ test("present: layers are packed in order with clamped opacity and drawn at the 
   ]);
   assert.equal(r.info.backend, "webgl2");
   assert.deepEqual(r.allocStats(), { textures: 1, buffers: 2, bind_groups: 3, errors: 0 });
+});
+
+test("effects follow their layer in order and a transition is set on the incoming layer (EF-20); one values array serves them all", () => {
+  const { raw, calls } = fakeRaw();
+  const r = wrapRenderer(raw, { width: 8, height: 8 });
+  r.present([
+    layer({ effects: [{ id: "overcut.rgb-split", params: [0.02, 90] }, { id: "overcut.vignette", time: 1.5 }] }),
+    layer({ transition: { id: "overcut.wipe", progress: 0.25, params: [20, 0.1, 0.5, 0.25] } }),
+  ], { width: 8, height: 8 });
+  const fx = calls.filter((c) => c[0] === "effect" || c[0] === "transition" || c[0] === "rgba").map((c) => (c[0] === "rgba" ? "rgba" : c));
+  assert.deepEqual(fx, [
+    "rgba",
+    ["effect", "overcut.rgb-split", [0.02, 90], 0],
+    ["effect", "overcut.vignette", [], 1.5],
+    "rgba",
+    ["transition", "overcut.wipe", 0.25, [20, 0.1, 0.5, 0.25], 0],
+  ]);
 });
 
 test("a keyed layer (a cached title bitmap) is uploaded once over 60 frames, and again when it changes or moves to another slot (W1-05)", async () => {

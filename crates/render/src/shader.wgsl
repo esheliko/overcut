@@ -181,3 +181,9 @@ fn fs_copy(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
     let e = clamp(sqrt(l) + vec3(n), vec3(0.0), vec3(1.0));
     return vec4(e * e, 1.0);
 }
+
+// A layer whose picture is an effect chain's result (EF-20): already premultiplied linear light, upright and cropped; only opacity is left to apply.
+@fragment
+fn fs_layer_premul(v: VOut) -> @location(0) vec4<f32> {
+    return textureSample(tex, samp, v.uv) * layer.rot.z;
+}

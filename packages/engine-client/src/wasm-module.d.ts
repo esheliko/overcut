@@ -9,6 +9,8 @@ declare module "@app/wasm-pkg" {
   export function media_fingerprint(size: number, first: Uint8Array, last: Uint8Array): string;
   export function subtitles_parse(src: string, name: string): string;
   export function subtitles_write(cuesJson: string, format: string): string;
+  /** The built-in effect and transition manifests (EF-20) as JSON. */
+  export function effects_catalog(): string;
   /** An open project plus its undo history. Mirrors `Editor` in crates/wasm/src/lib.rs; all data is JSON strings. */
   /** Decoded frame held by the engine; `free()` releases the host frame. Mirrors `FrameRef` in crates/wasm/src/media.rs. */
   export class FrameRef {
@@ -111,6 +113,8 @@ declare module "@app/wasm-pkg-gpu" {
     add_resident(w: number, h: number, params: Float64Array, key: number): boolean;
     uploads(): number;
     add_external(source: unknown, w: number, h: number, params: Float64Array): void;
+    add_effect(id: string, params: Float64Array, n: number, time: number): void;
+    set_transition(id: string, progress: number, params: Float64Array, n: number, time: number): void;
     render(seqW: number, seqH: number, outW: number, outH: number, present: boolean): void;
     read_rgba8(seqW: number, seqH: number, outW: number, outH: number, dest: Uint8Array): Promise<void>;
     free(): void;

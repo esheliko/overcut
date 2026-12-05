@@ -34,6 +34,22 @@ export interface GpuLayer {
   flip?: [boolean, boolean];
   /** This layer is the sequence's image background (T3-02, `VideoLayer.backdrop`), always the bottom one. Copied by `layerOf`. */
   backdrop?: boolean;
+  /** Effects on this layer's picture, in order (EF-20, `docs/features/effects.md`): run on the upright, cropped picture before it is placed. */
+  effects?: readonly LayerEffect[];
+  /** This layer is the incoming picture of a transition from the layer directly before it in the list (the outgoing one). */
+  transition?: LayerTransition;
+}
+
+/** One effect use: a catalogue id, its flat value list in UI units (`EffectParam` order; missing values take the defaults), clip-local seconds. */
+export interface LayerEffect {
+  id: string;
+  params?: readonly number[];
+  time?: number;
+}
+
+/** A transition use: as {@link LayerEffect}, plus how far it has gone, 0..1. */
+export interface LayerTransition extends LayerEffect {
+  progress: number;
 }
 
 export interface RendererInfo {
@@ -69,6 +85,8 @@ export interface RawGpuRenderer {
   add_resident(w: number, h: number, params: Float64Array, key: number): boolean;
   uploads(): number;
   add_external(source: unknown, w: number, h: number, params: Float64Array): void;
+  add_effect(id: string, params: Float64Array, n: number, time: number): void;
+  set_transition(id: string, progress: number, params: Float64Array, n: number, time: number): void;
   render(seqW: number, seqH: number, outW: number, outH: number, present: boolean): void;
   read_rgba8(seqW: number, seqH: number, outW: number, outH: number, dest: Uint8Array): Promise<void>;
   free(): void;
@@ -89,6 +107,13 @@ export function backgroundModeCode(background: Background | undefined, layers: r
 export function wrapRenderer(raw: RawGpuRenderer, canvas: { width: number; height: number }): GpuRenderer {
   const info = JSON.parse(raw.info()) as RendererInfo;
   const params = new Float64Array(13);
+  /** Effect values, reused for every effect (the renderer reads the first `n`); 64 covers the largest manifest (16 colour parameters). */
+  const values = new Float64Array(64);
+  const fill = (v: readonly number[] | undefined): number => {
+    const n = Math.min(v?.length ?? 0, values.length);
+    for (let i = 0; i < n; i++) values[i] = v![i]!;
+    return n;
+  };
   let buf = new Uint8Array(0);
   const add = (layers: readonly GpuLayer[], background?: Background): void => {
     raw.begin();
@@ -113,6 +138,8 @@ export function wrapRenderer(raw: RawGpuRenderer, canvas: { width: number; heigh
         const key = l.source.key ?? 0;
         if (!(key > 0 && raw.add_resident(l.width, l.height, params, key))) raw.add_rgba(l.source.rgba, l.width, l.height, params, key);
       } else raw.add_external(l.source, l.width, l.height, params);
+      if (l.effects) for (const e of l.effects) raw.add_effect(e.id, values, fill(e.params), e.time ?? 0);
+      if (l.transition) raw.set_transition(l.transition.id, l.transition.progress, values, fill(l.transition.params), l.transition.time ?? 0);
     }
   };
   return {

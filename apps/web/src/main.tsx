@@ -25,7 +25,11 @@ const onDiagnostics = location.pathname.replace(/\/+$/, "") === "/diagnostics";
 const bench = location.hash.startsWith("#timeline-bench") ? lazy(() => import("./TimelineBench").then((m) => ({ default: m.TimelineBench }))) : null;
 
 // `/#export-harness` drives the export pipeline on a synthetic project (M1-022; the real dialog is M1-035).
-const harness = location.hash === "#export-harness" ? lazy(() => import("./ExportHarness").then((m) => ({ default: m.ExportHarness }))) : null;
+const harness =
+  location.hash === "#export-harness" ? lazy(() => import("./ExportHarness").then((m) => ({ default: m.ExportHarness })))
+  // `/#fx-golden`: the EF-20 golden-frame harness (ADR 0022, tests/smoke/fx-golden.spec.ts)
+  : location.hash === "#fx-golden" ? lazy(() => import("./FxGolden").then((m) => ({ default: m.FxGolden })))
+  : null;
 
 // Test-only: `?e2e&force-error=<ms>` makes the app fail after <ms> so the error screen can be checked (tests/smoke/error-screen.spec.ts).
 const params = new URLSearchParams(location.search);

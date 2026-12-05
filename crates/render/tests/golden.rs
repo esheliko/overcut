@@ -54,6 +54,8 @@ impl Img {
             display_rotation: 0,
             crop: [0.0; 4],
             flip: [false; 2],
+            effects: &[],
+            transition: None,
         }
     }
 }
@@ -376,6 +378,8 @@ fn yuv_bars_decode_to_the_original_colours_for_range_and_matrix() {
                 display_rotation: 0,
                 crop: [0.0; 4],
                 flip: [false; 2],
+                effects: &[],
+                transition: None,
             };
             let f = c.render_to_rgba8(w, h, &[l]);
             for (i, b) in BARS.iter().enumerate() {
@@ -416,6 +420,8 @@ fn yuv_range_flag_matters() {
             display_rotation: 0,
             crop: [0.0; 4],
             flip: [false; 2],
+            effects: &[],
+            transition: None,
         };
         c.render_to_rgba8(4, 4, &[l])[0]
     };
@@ -458,6 +464,8 @@ fn steady_state_frames_create_no_gpu_objects() {
             display_rotation: 0,
             crop: [0.0; 4],
             flip: [false; 2],
+            effects: &[],
+            transition: None,
         };
         let layers = [
             a.layer([960.0, 540.0], [1.0, 1.0], 0.0, 1.0),
@@ -602,6 +610,8 @@ fn resident_layers_and_rendering_into_a_view_match_the_uploaded_readback_exactly
                 display_rotation: 0,
                 crop: [0.0; 4],
                 flip: [false; 2],
+                effects: &[],
+                transition: None,
             };
             [
                 base(g, [48.0, 27.0], [1.5, 1.5], 0.0, 1.0),
@@ -1143,6 +1153,7 @@ fn a_tagged_layer_is_uploaded_once_while_unchanged_and_again_when_it_changes_or_
         let other = gradient(32, 32);
         let resident = |i: &Img, center: [f32; 2]| Layer {
             pixels: Pixels::Resident,
+            effects: &[],
             ..i.layer(center, [1.0, 1.0], 0.0, 0.8)
         };
         // Every frame: the video in slot 0 (uploaded), then the title in slot 1 (uploaded only when the slot does not hold `tag`).

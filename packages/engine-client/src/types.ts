@@ -55,6 +55,41 @@ export interface Engine {
   readonly subtitles: SubtitlesApi;
   /** Auto captions (M3 T1-02, `docs/features/captions.md`): speech in a sequence to subtitle cues with word timings, on this device. */
   readonly speech: SpeechApi;
+  /** Effects and transitions (EF-20, ADR 0022, `docs/features/effects.md`): the built-in catalogue, the same Rust data on every backend. */
+  readonly effects: EffectsApi;
+}
+
+/** A parameter of an effect (EF-20 manifest, format 1). The flat value list a renderer takes has `valueLen(type)` numbers per parameter. */
+export interface EffectParam {
+  id: string;
+  name: string;
+  /** float (min..max), angle (degrees), bool, choice (index of `options`), colour (`#rrggbb[aa]`, sRGB), point ([x, y] in 0..1 of the picture). */
+  type: "float" | "angle" | "bool" | "choice" | "colour" | "point";
+  default: number | boolean | string | [number, number];
+  min?: number;
+  max?: number;
+  step?: number;
+  options?: { id: string; name: string }[];
+  ui: { widget?: string; unit?: string; display_scale?: number; group?: string; advanced?: boolean };
+}
+
+/** An effect or transition manifest (EF-20, format 1). */
+export interface EffectManifest {
+  format: number;
+  /** `vendor.name`, e.g. `overcut.vignette`. */
+  id: string;
+  /** Semver of the effect. */
+  version: string;
+  kind: "effect" | "transition";
+  name: string;
+  category: string;
+  description?: string;
+  params: EffectParam[];
+}
+
+export interface EffectsApi {
+  /** Every built-in effect and transition, in pack order. */
+  catalog(): Promise<EffectManifest[]>;
 }
 
 /** One subtitle: shown from `start` until just before `end` (ticks). */
