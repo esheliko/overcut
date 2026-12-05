@@ -275,3 +275,5 @@
 .insp-fx-pick select:disabled { opacity: 0.4; }
 .insp-blend { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(64px, 28%) minmax(0, 1fr); align-items: center; gap: 4px 8px; min-block-size: 44px; }
 .insp-blend select { min-block-size: 44px; background: var(--surface-3); color: var(--fg); border: 0; border-radius: var(--radius-sm); padding: 0 8px; }
+.insp-blend select:hover:not(:disabled) { background: var(--surface-hover); }
+.insp-blend select:active:not(:disabled) { box-shadow: inset 0 0 0 2px var(--accent); }
