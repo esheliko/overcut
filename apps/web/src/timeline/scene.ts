@@ -1,5 +1,6 @@
 /** Flat, typed-array view of a Project's timeline for the canvas (ADR 0007, S8). Built once per project change, read every frame without allocating.
  *  Times here are SECONDS as floats, for drawing and hit-testing only; the model keeps integer ticks (ADR 0010). */
+import { shapeLabel } from "../shapes/shapeModel";
 import type { MediaRef, Project } from "@app/engine-client";
 import { clipKeyTimes } from "../inspector/keyframeModel";
 
@@ -153,7 +154,8 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
     for (const c of clips) {
       scene.start[i] = c.start / TICKS_PER_SECOND;
       scene.end[i] = (c.start + c.duration) / TICKS_PER_SECOND;
-      scene.name[i] = c.text ? (c.text.text.split("\n")[0]!.trim() || "T") : media.get(c.media) ?? c.media; // a title shows its words (M3 T1-03)
+      // A title shows its words (M3 T1-03), a graphic its kind (T3-02).
+      scene.name[i] = c.text ? (c.text.shape ? shapeLabel(c.text.shape) : c.text.text.split("\n")[0]!.trim() || "T") : media.get(c.media) ?? c.media;
       scene.id[i] = c.id;
       scene.clipTrack[i] = ti;
       scene.tStart[i] = c.start;

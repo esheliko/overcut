@@ -234,6 +234,31 @@ export interface Sequence {
 
 export type SequenceId = string;
 
+/** What a graphic draws. `fill` / `stroke` absent = none. */
+export interface Shape {
+  /** A rounded rectangle's corner radius as a fraction of its shorter side, `0..=0.5`. */
+  corner?: number;
+  fill?: number[] | null;
+  /** `0..=1`. */
+  fill_opacity?: number;
+  /** Box height in canvas heights (`0.002..=4`); not used by lines and arrows. */
+  height: number;
+  kind: ShapeKind;
+  stroke?: ShapeStroke | null;
+  /** The SVG document of an `svg` graphic: passed `check_svg` (no scripts, no external references, nothing that cannot be drawn safely). */
+  svg?: string | null;
+  /** Box width in canvas heights (`0.002..=4`); a line's length. */
+  width: number;
+}
+
+export type ShapeKind = "rect" | "rounded_rect" | "ellipse" | "line" | "arrow" | "svg";
+
+export interface ShapeStroke {
+  colour: number[];
+  /** Fraction of the canvas height, `0..=0.2`; centred on the edge. */
+  width: number;
+}
+
 export type TextAlign = "left" | "center" | "right";
 
 /** A filled box behind the whole text block. */
@@ -266,6 +291,9 @@ usable word times draws all its words in it. Absent: no highlight. */
 time, the same in the preview and in export. Absent: still. */
   motion?: TextMotion | null;
   shadow?: TextShadow | null;
+  /** A graphic instead of words (M3 T3-02, schema 16, `docs/features/shapes.md`): a shape, line, arrow or SVG picture drawn by `app-text`
+like a title. The clip then writes no words (`text` empty, no cue word times or highlight). Absent: a title. */
+  shape?: Shape | null;
   /** Font size (the em) as a fraction of the canvas height, `MIN_TEXT_SIZE..=MAX_TEXT_SIZE`. Default 0.08 (86 px on 1080p). */
   size?: number;
   stroke?: TextStroke | null;

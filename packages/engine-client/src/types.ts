@@ -611,7 +611,7 @@ export interface Recovery {
   validLog: string;
 }
 
-export const EXPECTED_ABI = 12;
+export const EXPECTED_ABI = 13;
 
 export function parseEngineInfo(json: string): EngineInfo {
   const v: unknown = JSON.parse(json);

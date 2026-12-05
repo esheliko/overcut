@@ -5,26 +5,32 @@ import { Icon } from "../icons";
 import { useProjectStore, useStore } from "../store/projectStore";
 import { announce } from "../a11y/announcer";
 import { requestDetails } from "../layout/toolStrip";
+import type { ClipTransform, TextContent } from "@app/engine-client";
 import { addTextOps, presetContent, textTicks, type TextPreset } from "./textModel";
+import { templateContent, templateTransform, TEMPLATES, type TemplateId } from "./templates";
+import { SavedStyles } from "./SavedStyles";
+import { ShapesPanel } from "../shapes/ShapesPanel";
 import { requestWordsFocus } from "./focusWords";
 import "./text.css";
 
 const PRESETS: TextPreset[] = ["plain", "outline", "box"];
 const TICKS = 705_600_000;
 
-/** The Text tool's panel (M3 T1-03): add a title at the playhead, plain or in a ready style. The new title is selected, Details opens on its Text tab and focus is in its words. */
+/** The Text tool's panel (M3 T1-03): add a title at the playhead, plain, in a ready style or from a template (T3-01), and the saved styles. The new title is selected, Details opens on its Text tab and focus is in its words. */
 export function TextTool(): ReactNode {
   const { t } = useI18n();
   const store = useStore();
   const project = useProjectStore((s) => s.project);
   const readOnly = useProjectStore((s) => s.readOnly);
-  const add = async (preset: TextPreset) => {
+  const add = (preset: TextPreset) => addTitle(presetContent(preset, t("text.default")));
+  const addTemplate = (id: TemplateId) => addTitle(templateContent(id, t(`text.template.${id}.words`)), templateTransform(id));
+  const addTitle = async (content: TextContent, transform?: ClipTransform) => {
     const st = store.getState();
     const p = st.project;
     const rate = p?.sequences[0]?.frame_rate;
     if (!p || !rate) return;
     const at = Math.round((st.playhead * TICKS * rate.den) / rate.num);
-    const { ops, clip } = addTextOps(p, at, textTicks(rate), presetContent(preset, t("text.default")), newId, (n) => t("text.track", { n: String(n) }));
+    const { ops, clip } = addTextOps(p, at, textTicks(rate), content, newId, (n) => t("text.track", { n: String(n) }), transform);
     await store.apply(ops, undefined, t("text.add"));
     store.setSelection(new Set([clip]));
     announce(t("text.added"));
@@ -46,6 +52,17 @@ export function TextTool(): ReactNode {
           </button>
         ))}
       </div>
+      <div className="text-templates-label" id="text-templates-label">{t("text.templates")}</div>
+      <div className="text-templates" role="group" aria-labelledby="text-templates-label" data-testid="text-templates">
+        {TEMPLATES.map((x) => (
+          <button key={x} type="button" className={`text-template text-template-${x}`} disabled={!project || readOnly} data-testid={`text-template-${x}`} onClick={() => void addTemplate(x)} aria-label={`${t("text.add")}: ${t(`text.template.${x}`)}`}>
+            <span className="text-template-sample" aria-hidden="true">{t(`text.template.${x}.sample`)}</span>
+            <span>{t(`text.template.${x}`)}</span>
+          </button>
+        ))}
+      </div>
+      <ShapesPanel />
+      <SavedStyles />
     </div>
   );
 }

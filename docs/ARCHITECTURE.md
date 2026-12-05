@@ -45,7 +45,7 @@ The boundaries are enforced by `npm run lint` (`scripts/check-boundaries.mjs`) a
 | `app-media` | probing, demux, decode via a `Decoder` trait, frame cache and prefetch, proxy and thumbnail generation, VFR to CFR mapping, waveform extraction | `Source`, `Decoder`, `FrameCache`, `ProxyJob` |
 | `app-audio` | mixing, resampling, gain/fade/pan, loudness, EQ/dynamics/denoise DSP, beat detection, audio clock | `Mixer`, `AudioGraph`, `Meter` |
 | `app-fx` | effect and transition definitions (data + WGSL), parameter evaluation with keyframes, color math, LUTs, masks, text layout and shaping | `EffectDef`, `Param`, `LutCube`, `TextLayout` |
-| `app-text` | text clips to pixels: font fallback by script, shaping (rustybuzz), bidi, line breaking, raster with outline, shadow and box (`docs/features/text.md`) | `Fonts`, `layout`, `render` -> `Bitmap` |
+| `app-text` | text clips to pixels: font fallback by script, shaping (rustybuzz), bidi, line breaking, raster with outline, shadow and box (`docs/features/text.md`); graphics: shapes, lines, arrows (same rasterizer) and sanitised SVG (resvg) (`docs/features/shapes.md`) | `Fonts`, `layout`, `render` -> `Bitmap` |
 | `app-render` | GPU compositor: builds a render graph from the evaluated frame, runs it on wgpu (WebGPU, WebGL2, Vulkan, Metal, DX12), colour management, readback for export | `Renderer`, `RenderGraph`, `Texture` |
 | `app-export` | encode orchestration, muxing (MP4/WebM/MOV/GIF...), presets, size-targeted bitrate, queue and resume | `Encoder` trait, `Muxer`, `Preset`, `ExportJob` |
 | `app-ai` | model registry and downloader contract, runtime abstraction (WebGPU/ONNX/native), task pipelines (STT, matting, tracking, reframe, TTS...) | `Model`, `Task`, `Runtime` |
