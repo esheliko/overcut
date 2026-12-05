@@ -89,7 +89,7 @@ h2, p { margin: 0; }
 @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
 
 .panel-head { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 var(--panel-pad); }
-@media (pointer: fine) { .panel-head { min-height: 38px; } } /* r14: compact panel headers with a mouse (44 px on touch) */ /* Media and Details share one header height and one inset (V-08) */
+@media (pointer: fine) { .panel-head { min-height: 38px; } .library { --head-min: 38px; } } /* r14: compact panel headers with a mouse (44 px on touch) */ /* Media and Details share one header height and one inset (V-08) */
 .panel-head h2 { font-size: var(--text-sm); font-weight: 600; color: var(--muted); }
 .pill { padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: var(--text-xs); font-weight: 600; }
 .search { display: flex; align-items: center; gap: 8px; margin: 4px var(--panel-pad) 8px; padding: 0 12px; height: max(40px, var(--target)); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--muted); }
@@ -299,6 +299,10 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
   .splitter:active > span, .splitter:focus-visible > span { background: var(--accent); }
   .splitter:focus-visible { outline: none; }
   .panel-collapse { display: inline-grid; margin-inline-start: auto; }
+  /* FD-7: the tool panel's collapse button comes after its controls in the DOM (Tab reaches Import first) and is drawn in the header's corner. */
+  .library, .library[data-open="true"] { position: relative; inset: auto; } /* the phone sheet's insets must not offset it */
+  .library > .panel-head { min-block-size: max(var(--head-min, 44px), var(--target)); padding-inline-end: calc(var(--panel-pad) + var(--target) + 10px); }
+  .library > .panel-collapse { position: absolute; inset-block-start: calc((max(var(--head-min, 44px), var(--target)) - var(--target)) / 2); inset-inline-end: var(--panel-pad); }
   .library[data-collapsed="true"] > :not(.panel-expand), .inspector[data-collapsed="true"] > :not(.panel-expand) { display: none; }
   .library[data-collapsed="true"], .inspector[data-collapsed="true"] { align-items: center; padding-block-start: 8px; }
   .panel-expand { display: none; }
@@ -420,9 +424,9 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
      timeline toolbar, the ruler and ONE whole lane (M2.1-UX-19, sheet.ts LANE_ROOM). --pv-h stays the sheet-closed height (the grab bar's, when dragged). */
   .workspace[data-sheet] { --above: calc(var(--vvh, 100dvh) - var(--top, 52px) - env(safe-area-inset-top) - var(--strip-h) - env(safe-area-inset-bottom) - var(--sheet-h, 0px)); --pv-floor: min(160px, calc(var(--pv-h) * 0.64)); --pv-sheet: clamp(var(--pv-floor), calc(var(--above) - 250px), var(--pv-h)); grid-template-rows: auto minmax(0, 1fr) auto; }
   .workspace[data-sheet] .canvas { width: min(100cqw, calc(var(--pv-sheet) * var(--ar, 1.78))); max-height: var(--pv-sheet); }
-  /* Half and full: the sheet ends above the ruler (sheet.ts KEEP_ABOVE), so the playhead and the top of a lane stay in view; the picture gives way down
+  /* Half and full: the sheet ends above the ruler (sheet.ts keepAbove), so the playhead and the top of a lane stay in view; the picture gives way down
      to 56 px and the timeline toolbar and the player bar's second row step aside while the sheet is that tall. */
-  .workspace:is([data-sheet="half"], [data-sheet="full"]) { --pv-sheet: max(56px, min(var(--pv-h), calc(var(--above) - 154px))); }
+  .workspace:is([data-sheet="half"], [data-sheet="full"]) { --pv-sheet: max(var(--pv-floor), min(var(--pv-h), calc(var(--above) - 154px))); } /* M3 FP-3: the peek's floor (160 px or 40 % of the area), not a 56 px stamp; sheet.ts keeps the sheet under it */
   .workspace:is([data-sheet="half"], [data-sheet="full"]) :is(.tl-bar, .pv-split) { display: none; } /* the grab bar would lie on the ruler */
   .workspace:is([data-sheet="half"], [data-sheet="full"]) .player-bar { grid-template-rows: var(--target); padding-block-end: var(--space-1); }
   .workspace:is([data-sheet="half"], [data-sheet="full"]) .player-bar :is(.tc, .loop-btn, .proxy-hint, .prep-ring, .quality-chip, .quality-full) { display: none; }
@@ -441,7 +445,7 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
   .workspace[data-sheet] { --pv-sheet: clamp(var(--pv-floor), calc(var(--above) - 206px), var(--pv-h)); }
   .workspace[data-sheet] .player-bar { grid-template-rows: var(--target); padding-block-end: var(--space-1); }
   .workspace[data-sheet] .player-bar :is(.tc, .loop-btn, .proxy-hint, .prep-ring, .quality-chip, .quality-full) { display: none; }
-  .workspace:is([data-sheet="half"], [data-sheet="full"]) { --pv-sheet: max(56px, min(var(--pv-h), calc(var(--above) - 154px))); }
+  .workspace:is([data-sheet="half"], [data-sheet="full"]) { --pv-sheet: max(var(--pv-floor), min(var(--pv-h), calc(var(--above) - 154px))); } /* M3 FP-3: the peek's floor (160 px or 40 % of the area), not a 56 px stamp; sheet.ts keeps the sheet under it */
 }
 @container editor (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) { .splitter { display: none; } .ratio span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); } .ratio { padding: 0; justify-content: center; } }
 @keyframes slide-in { from { transform: translateX(-24px); opacity: 0; } }

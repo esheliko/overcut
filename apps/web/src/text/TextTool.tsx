@@ -7,6 +7,7 @@ import { announce } from "../a11y/announcer";
 import { requestDetails } from "../layout/toolStrip";
 import type { ClipTransform, TextContent } from "@app/engine-client";
 import { addTextOps, presetContent, textTicks, type TextPreset } from "./textModel";
+import { applyLookOps, lookOf, selectedTexts } from "./styles";
 import { templateContent, templateTransform, TEMPLATES, type TemplateId } from "./templates";
 import { SavedStyles } from "./SavedStyles";
 import { ShapesPanel } from "../shapes/ShapesPanel";
@@ -16,13 +17,26 @@ import "./text.css";
 const PRESETS: TextPreset[] = ["plain", "outline", "box"];
 const TICKS = 705_600_000;
 
-/** The Text tool's panel (M3 T1-03): add a title at the playhead, plain, in a ready style or from a template (T3-01), and the saved styles. The new title is selected, Details opens on its Text tab and focus is in its words. */
+/**
+ * The Text tool's panel (M3 T1-03): add a title at the playhead, plain, in a ready style or from a template (T3-01), and the saved styles. The new title
+ * is selected, Details opens on its Text tab and focus is in its words. With a title (or cue) selected, the quick style tiles restyle it instead of
+ * adding a second one (FD-4, one undo step); templates always add.
+ */
 export function TextTool(): ReactNode {
   const { t } = useI18n();
   const store = useStore();
   const project = useProjectStore((s) => s.project);
   const readOnly = useProjectStore((s) => s.readOnly);
+  const selection = useProjectStore((s) => s.selection);
+  const restyling = selectedTexts(project, selection).length > 0;
   const add = (preset: TextPreset) => addTitle(presetContent(preset, t("text.default")));
+  const pickPreset = async (preset: TextPreset) => {
+    const st = store.getState();
+    const ops = applyLookOps(st.project, st.selection, lookOf(presetContent(preset, "")), true);
+    if (!ops.length) return add(preset);
+    await store.apply(ops, undefined, t("text.restyle"));
+    announce(t("text.styles.applied", { name: t(`text.preset.${preset}`) }));
+  };
   const addTemplate = (id: TemplateId) => addTitle(templateContent(id, t(`text.template.${id}.words`)), templateTransform(id));
   const addTitle = async (content: TextContent, transform?: ClipTransform) => {
     const st = store.getState();
@@ -43,10 +57,11 @@ export function TextTool(): ReactNode {
         <Icon name="text" size={22} />
         <span>{t("text.add")}</span>
       </button>
-      <p className="text-hint">{t("text.add.hint")}</p>
-      <div className="text-presets">
+      <p className="text-hint" id="text-presets-hint">{t(restyling ? "text.restyle.hint" : "text.add.hint")}</p>
+      {/* FD-3: each tile is named by its visible words (axe label-content-name-mismatch); what a tile does is the group's name and the hint. */}
+      <div className="text-presets" role="group" aria-label={t(restyling ? "text.restyle" : "text.add")} aria-describedby="text-presets-hint" data-mode={restyling ? "restyle" : "add"} data-testid="text-presets">
         {PRESETS.map((x) => (
-          <button key={x} type="button" className={`text-preset text-preset-${x}`} disabled={!project || readOnly} data-testid={`text-preset-${x}`} onClick={() => void add(x)} aria-label={`${t("text.add")}: ${t(`text.preset.${x}`)}`}>
+          <button key={x} type="button" className={`text-preset text-preset-${x}`} disabled={!project || readOnly} data-testid={`text-preset-${x}`} onClick={() => void pickPreset(x)}>
             <span className="text-preset-sample" aria-hidden="true">{t("text.preset.sample")}</span>
             <span>{t(`text.preset.${x}`)}</span>
           </button>
@@ -55,7 +70,7 @@ export function TextTool(): ReactNode {
       <div className="text-templates-label" id="text-templates-label">{t("text.templates")}</div>
       <div className="text-templates" role="group" aria-labelledby="text-templates-label" data-testid="text-templates">
         {TEMPLATES.map((x) => (
-          <button key={x} type="button" className={`text-template text-template-${x}`} disabled={!project || readOnly} data-testid={`text-template-${x}`} onClick={() => void addTemplate(x)} aria-label={`${t("text.add")}: ${t(`text.template.${x}`)}`}>
+          <button key={x} type="button" className={`text-template text-template-${x}`} disabled={!project || readOnly} data-testid={`text-template-${x}`} onClick={() => void addTemplate(x)}>
             <span className="text-template-sample" aria-hidden="true">{t(`text.template.${x}.sample`)}</span>
             <span>{t(`text.template.${x}`)}</span>
           </button>

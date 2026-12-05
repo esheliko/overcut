@@ -19,8 +19,11 @@ test("mixer: fader, mute, solo and ducking; Details: noise reduction", async ({ 
   await expect.poll(async () => (await tracks(page)).filter((t) => t.kind === "audio" && t.clips.length > 0).length, { timeout: 30_000 }).toBe(2);
   const audio = async () => (await tracks(page)).filter((t) => t.kind === "audio");
 
-  // The Audio tool opens the mixer.
-  await tabTo(page, page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Audio" }));
+  // The Audio tool opens the mixer. FD-7: the rail is one Tab stop (the open tool), the arrows move along it.
+  const rail = page.getByRole("navigation", { name: "Tools" });
+  await tabTo(page, rail.getByRole("button", { name: "Media" }));
+  await page.keyboard.press("ArrowDown");
+  await expect(rail.getByRole("button", { name: "Audio" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("mixer")).toBeVisible();
   const mute = page.getByTestId("mixer-mute-A1");

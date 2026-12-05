@@ -17,9 +17,8 @@ test("text: add a title, type its words, pick a colour", async ({ page }) => {
   await openBare(page);
   await pickFiles(page, CLIP, "ControlOrMeta+I");
   await expect(page.locator("#tl-summary")).toContainText("1 clip", { timeout: 30_000 });
-  const textTool = page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Text" });
-  await tabTo(page, textTool);
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("Alt+3"); // FD-7: the Text panel opens with focus on "Add text"
+  await expect(page.getByTestId("text-add")).toBeFocused();
   await tabTo(page, page.getByTestId("text-add"));
   await page.keyboard.press("Enter");
   const words = page.getByTestId("text-words");
@@ -40,9 +39,8 @@ test("text templates and saved styles: add a quote, save its look, apply it to a
   await page.evaluate(() => localStorage.removeItem("overcut.textStyles"));
   await pickFiles(page, CLIP, "ControlOrMeta+I");
   await expect(page.locator("#tl-summary")).toContainText("1 clip", { timeout: 30_000 });
-  const textTool = page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Text" });
-  await tabTo(page, textTool);
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("Alt+3"); // FD-7: the Text panel opens with focus on "Add text"
+  await expect(page.getByTestId("text-add")).toBeFocused();
   await tabTo(page, page.getByTestId("text-template-quote"), 20);
   await page.keyboard.press("Enter");
   await expect.poll(async () => (await texts(page)).length).toBe(1);

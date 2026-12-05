@@ -66,3 +66,34 @@ test("a marker moves to the playhead from its menu (no drag)", async ({ page }, 
   await page.getByTestId("tl-more").click();
   await expect(page.getByTestId("tl-marker-edit")).not.toHaveAttribute("aria-disabled", "true"); // the playhead is on a marker now
 });
+
+// M3 FP-5: on a 360x640 phone the marker popover shows Name and the Chapter toggle without a scroll (Chapter sat below its fold).
+test("marker popover: Chapter is on screen without a scroll at 360x640", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "phone size");
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto("/?sample");
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  const pick = async (id: string) => { await page.getByTestId("tl-more").click(); await page.getByTestId(id).click(); };
+  await pick("tl-marker-add");
+  await page.getByTestId("tl-more").click();
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running")); // a person taps the settled menu
+  await page.getByTestId("tl-marker-edit").click();
+  const menu = page.getByTestId("marker-menu");
+  await expect(menu).toBeVisible();
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+  const geo = await page.evaluate(() => {
+    const m = document.querySelector<HTMLElement>('[data-testid="marker-menu"]')!;
+    const r = (id: string) => document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect();
+    const box = m.getBoundingClientRect();
+    return { scrollTop: m.scrollTop, menuTop: box.top, menuBottom: box.bottom, chapterTop: r("marker-chapter").top, chapterBottom: r("marker-chapter").bottom, vh: innerHeight };
+  });
+  test.info().annotations.push({ type: "geometry", description: JSON.stringify(geo) });
+  console.log(JSON.stringify(geo));
+  if (process.env.MK_SHOTS) await page.screenshot({ path: `${process.env.MK_SHOTS}/marker-popover-360x640.png` });
+  expect(geo.scrollTop).toBe(0);
+  expect(geo.chapterTop).toBeGreaterThanOrEqual(geo.menuTop);
+  expect(geo.chapterBottom, "Chapter shows whole inside the popover").toBeLessThanOrEqual(Math.min(geo.menuBottom, geo.vh) + 0.5);
+  await page.getByTestId("marker-chapter").tap();
+  await pick("tl-marker-edit");
+  await expect(page.getByTestId("marker-chapter")).toHaveAttribute("aria-checked", "true");
+});

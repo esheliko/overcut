@@ -6,7 +6,7 @@ import { originShift } from "./timeline-geometry";
  * M3 wave 5, phone layout (W1A-4, W1A-5, W2A-5, B-07, B-08; docs/features/editor-layouts.md "M3 W5"). On a phone or a tablet a tool sheet never
  * shrinks the picture to a stamp or hides the playhead, and every tool is reachable without hunting:
  * - Text, Audio, Captions and Edit at their default detent: the picture keeps >= 40 % of its sheet-closed area (or is >= 160 px tall) and the ruler with
- *   the playhead stays in view above the sheet; at half and full the ruler still shows.
+ *   the playhead stays in view above the sheet; at half and full too, with the ruler and the top of a lane (M3 FP-3).
  * - With a clip selected, Text is two taps away ("Tools", then Text).
  * - The phone tool strip shows a scroll cue when it is wider than the screen.
  * - At 768x1024 "Full quality" and "Jump to end" never overlap.
@@ -17,7 +17,7 @@ const CLIP = resolve(FIX, "h264_aac.mp4"); // picture and sound
 const TONE = resolve(FIX, "tone.mp3"); // a music clip on its own lane
 const UHD = resolve("tests/fixtures/uhd4k.mp4"); // gets a lighter copy by itself, so "Full quality" shows
 const RULER = 30, LANE = 60;
-const PHONES = [{ width: 320, height: 568 }, { width: 360, height: 640 }, { width: 390, height: 844 }] as const;
+const PHONES = [{ width: 320, height: 568 }, { width: 360, height: 640 }, { width: 390, height: 844 }, { width: 390, height: 664 }] as const;
 const TABLET = { width: 768, height: 1024 } as const;
 type Box = { x: number; y: number; width: number; height: number };
 
@@ -103,8 +103,9 @@ for (const size of PHONES) {
           await page.keyboard.press("ArrowUp");
           await expect(page.locator(`.library[data-open="true"][data-detent="${d}"]`)).toBeVisible();
           const g = await measure(page);
-          expect(g.canvas.height, `${tool} ${d}: a picture still shows`).toBeGreaterThanOrEqual(40);
-          keepsWork({ ...g, canvas: { ...g.canvas, height: Math.max(g.canvas.height, 160) } }, closed, `${tool} ${d}`, false);
+          // M3 FP-3: the picture keeps the same bar at half and full as at the peek (it was a 33x59 stamp at full).
+          keepsWork(g, closed, `${tool} ${d}`, false);
+          if (process.env.LAYOUT_SHOTS && tool === "audio" && d === "full") await page.screenshot({ path: `${process.env.LAYOUT_SHOTS}/sheet-full-${size.width}x${size.height}.png` });
         }
         await page.getByRole("button", { name: "Close panel" }).click();
         await expect(page.locator('.library[data-open="true"][data-detent]')).toHaveCount(0);
@@ -114,6 +115,28 @@ for (const size of PHONES) {
       await settled(page);
       const back = await box(page, ".canvas");
       expect(Math.abs(back.height - closed.height)).toBeLessThanOrEqual(1);
+    });
+
+    test("with three text lanes the Text sheet at its peek still keeps the picture (M3 FP-3: it was 41x72)", async ({ page }, info) => {
+      test.skip(info.project.name !== "phone", "phone only");
+      await boot(page);
+      await importAll(page);
+      const closed = await box(page, ".canvas");
+      // Three titles on three lanes, through the store (the Text sheet's Add text puts each at the playhead, each on a new lane).
+      await page.evaluate(async () => {
+        type St = { getState(): { project: { sequences: { id: string; tracks: unknown[] }[] } }; apply(o: unknown[]): Promise<unknown> };
+        const st = (window as unknown as { __overcutStore: St }).__overcutStore;
+        const seq = st.getState().project.sequences[0]!;
+        const T = 705_600_000;
+        const lane = (n: number) => ({ op: "add_track", sequence: seq.id, index: seq.tracks.length + n, track: { id: `f00d${String(n).padStart(28, "0")}`, kind: "text", name: `T${n + 1}`, muted: false, locked: false,
+          clips: [{ id: `beef${String(n).padStart(28, "0")}`, media: "0".repeat(32), start: 0, source_in: 0, duration: T, speed: { num: 1, den: 1 }, text: { text: `Title ${n + 1}`, font: "sans", size: 0.08, colour: [255, 255, 255], align: "center", line_spacing: 1.2, wrap: 0.8 } }] } });
+        for (const n of [0, 1, 2]) await st.apply([lane(n)]);
+      });
+      await expect(page.locator("#tl-summary")).toContainText("6 tracks", { timeout: 10_000 });
+      await settled(page);
+      await page.getByTestId("strip-text").click();
+      await expect(page.locator('.library[data-open="true"][data-detent="peek"]')).toBeVisible();
+      keepsWork(await measure(page), closed, "text peek, 3 text lanes", false);
     });
 
     test("with a clip selected Text is two taps away (Tools, then Text); the strip says when it scrolls; targets are 44 px", async ({ page }, info) => {
