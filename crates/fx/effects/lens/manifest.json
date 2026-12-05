@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "id": "overcut.lens",
+  "version": "1.0.0",
+  "kind": "effect",
+  "name": "Lens distortion",
+  "category": "distort",
+  "description": "Bulges the picture outward (barrel) or pinches it in.",
+  "params": [
+    {
+      "id": "amount",
+      "name": "Amount",
+      "type": "float",
+      "default": 0.3,
+      "min": -1,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%"
+      }
+    }
+  ]
+}

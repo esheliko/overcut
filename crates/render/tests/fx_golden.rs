@@ -309,7 +309,11 @@ fn effect_scenes_match_goldens_on_every_available_backend() {
             }
             let (_, _, want) = read_png(&p);
             let d = max_diff(&got, &want);
-            eprintln!("{sname} on {name} ({}): max diff {d}", info.name);
+            eprintln!(
+                "{sname} on {name} ({}, accum {:?}): max diff {d}",
+                info.name,
+                c.accum_format()
+            );
             if d > s.tol {
                 write_png(
                     &std::env::temp_dir().join(format!("{sname}-{name}.png")),

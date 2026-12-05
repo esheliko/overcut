@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "id": "overcut.kaleidoscope",
+  "version": "1.0.0",
+  "kind": "effect",
+  "name": "Kaleidoscope",
+  "category": "distort",
+  "description": "Folds the picture into a rotating ring of mirrored wedges.",
+  "params": [
+    {
+      "id": "segments",
+      "name": "Segments",
+      "type": "float",
+      "default": 6,
+      "min": 2,
+      "max": 16,
+      "step": 1
+    },
+    {
+      "id": "angle",
+      "name": "Rotation",
+      "type": "angle",
+      "default": 0,
+      "ui": {
+        "widget": "knob",
+        "unit": "\u00b0"
+      }
+    },
+    {
+      "id": "zoom",
+      "name": "Zoom",
+      "type": "float",
+      "default": 1,
+      "min": 0.3,
+      "max": 3,
+      "step": 0.01
+    }
+  ]
+}

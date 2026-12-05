@@ -93,6 +93,16 @@ Additive: format 1 manifests stay valid and render the same. Use format 2 only f
 - Golden scenes use the smooth `photo` input at an aligned placement (ADR 0022 rule).
 - Finding (lane C): boosting saturation of the `photo` input drives dark channels (blue 1-15/255) to ~0, where SwiftShader (browser) and llvmpipe (native) differ by 3-8/255 after the sRGB encode, over the 2/255 bar. Goldens for saturation-raising effects therefore use desaturating or hue-only parameters, and the strongly saturating looks (cross process, sunset glow, vivid pop) are goldened at strength 0.5. The maths is the same on every backend; this is the dark-value precision class of ADR 0022.
 
+## Chroma key and the effects pack (M4 T2-01, T2-04; wave 2 lane F)
+
+30 effects, one folder each (`crates/fx/effects/<name>/`, format 1, one pass, no schema change; every one has a golden scene within 2/255 on Vulkan, GL, WebGL2 and WebGPU).
+
+- **Chroma key** (`overcut.chroma-key`, category `key`): `key` colour (default green), `tolerance`, `softness` (edge), `spill` suppression, `show_matte` (advanced, black and white matte for tuning). The distance is measured in Cb/Cr of the display-encoded colour (about sqrt of linear), so a shadow on the screen keys like a lit part of it. Spill: the pixel's chroma is pulled back along the key colour's direction by `spill`, only where it points toward the key. Keyed pixels get alpha 0; the result is premultiplied as usual, so it composites over the layers below.
+- **Pack** by category. Glitch: `digital-glitch`, `slice`, `static`. Motion: `shake` (bleed 10 %), `zoom-pulse`. Retro: `vhs`, `scanlines`, `crt`, `flicker`, `old-film`. Distort: `mirror`, `kaleidoscope`, `ripple`, `wave`, `swirl`, `lens`, `tile`. Stylise: `posterize`, `edge-detect`, `emboss`, `solarize`, `halftone`, `chromatic-aberration`, `cinema-bars`. Colour: `duotone`, `invert`, `threshold`. Light: `light-leak`, `strobe`. The transitions `glitch` and `pixelate` already exist; the effect versions have other names (`digital-glitch`), and RGB split is the spike's `rgb-split`. Blur, sharpen, vignette, grain, glow and mosaic belong to T1-06 (lane D).
+- Time-driven effects (shake, vhs, zoom-pulse, light-leak, flicker, strobe, static, ripple, wave, old-film, digital-glitch) use the clip-local time plus a `Start offset` (advanced) so a golden can freeze a moment; the offset is also the "start the pattern elsewhere" control. Noise is hashed from whole pixel coordinates and the frame number, so it is the same on every backend.
+- Goldens: `posterize` and `threshold` use the flat `tiles` input (a smooth gradient crosses a step somewhere and one GPU's rounding flips it: 55/255 measured); `chroma-key` keys a tile colour.
+- Not in the pack (no state between frames): echo, trails, anything that needs the previous frame.
+
 ## Blur, sharpen, glow, grain, mosaic, curves (M4 wave 2 lane D: T1-06, T1-03b, W2-5)
 
 Built-ins in the same format, no model or schema change; each has golden scenes (within 2/255 on Vulkan, GL, WebGL2, WebGPU).
