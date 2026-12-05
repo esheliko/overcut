@@ -11,13 +11,16 @@ export interface FxSceneLayer {
   /** Radians clockwise. */
   rotation: number;
   opacity: number;
-  effects?: { id: string; params?: number[] }[];
+  /** `lut`: a key of {@link FxScenes.luts}. */
+  effects?: { id: string; params?: number[]; lut?: string }[];
   transition?: { id: string; progress: number; params?: number[] };
 }
 export interface FxScenes {
   width: number;
   height: number;
   scenes: { name: string; layers: FxSceneLayer[] }[];
+  /** `.cube` texts by key, uploaded once with `setLut` before the first frame (format 2). */
+  luts?: Record<string, string>;
 }
 /** An input picture: RGBA8 (sRGB, straight alpha) as base64. */
 export interface FxInput {
@@ -53,6 +56,7 @@ async function run(backend: "webgl2" | "webgpu", spec: FxScenes, inputs: Record<
     const r = await openRenderer(canvas, backend);
     out.info = r.info;
     r.resize(spec.width, spec.height);
+    for (const [key, cube] of Object.entries(spec.luts ?? {})) r.setLut(key, { cube });
     const pics = Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, { ...v, rgba: fromBase64(v.base64) }]));
     const layersOf = (s: FxScenes["scenes"][number]): GpuLayer[] =>
       s.layers.map((l) => ({

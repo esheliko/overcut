@@ -5,8 +5,14 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// The manifest format this build reads. A manifest with a higher `format` is refused with [`FxError::TooNew`].
-pub const FORMAT_VERSION: u32 = 1;
+/// The manifest format this build reads. A manifest with a higher `format` is refused with [`FxError::TooNew`]. Format 2 is format 1 plus `passes`
+/// and the `lut` parameter type (ADR 0022 amendment 1, "format 1.1" in the M4 plan): purely additive, every format 1 manifest is a valid format 2
+/// manifest. A manifest that uses a format 2 feature must say `"format": 2`, so an older build refuses it as too new instead of misreading it.
+pub const FORMAT_VERSION: u32 = 2;
+/// Most passes one effect may declare.
+pub const MAX_PASSES: usize = 4;
+/// Smallest pass scale (1/16 of the layer's on-screen size).
+pub const MIN_PASS_SCALE: f64 = 1.0 / 16.0;
 /// Most parameters one effect may declare (each takes one 16-byte uniform slot; 16 x 16 = 256 bytes, the WebGL2-safe uniform block budget we use).
 pub const MAX_PARAMS: usize = 16;
 /// Floats in the packed parameter block the shader reads (`MAX_PARAMS` slots of 4).
@@ -38,6 +44,10 @@ pub enum ParamType {
     Colour,
     /// A position in the picture, `[x, y]` in 0..1 of its width and height (y down). Shader: `vec2<f32>`.
     Point,
+    /// A data texture the host binds as `oc_lut` (format 2): a 3D colour cube (`dims: 3`, a .cube file) or four 1D curves (`dims: 1`: red,
+    /// green, blue, master; T1-03 curves). Not a number: it takes no place in the flat value list, and the shader reads it only through the
+    /// helpers `oc_lut_3d` / `oc_lut_1d`. Manifest default: `"identity"` (no LUT bound: the helpers return their input). At most one per effect.
+    Lut,
 }
 
 impl ParamType {
@@ -46,13 +56,14 @@ impl ParamType {
         match self {
             ParamType::Colour => 4,
             ParamType::Point => 2,
+            ParamType::Lut => 0,
             _ => 1,
         }
     }
-    /// The WGSL type of the uniform member.
+    /// The WGSL type of the uniform member (a `lut` has a reserved, unreadable `vec4` slot instead: see `shader::assemble`).
     pub fn wgsl(self) -> &'static str {
         match self {
-            ParamType::Colour => "vec4<f32>",
+            ParamType::Colour | ParamType::Lut => "vec4<f32>",
             ParamType::Point => "vec2<f32>",
             _ => "f32",
         }
@@ -104,8 +115,29 @@ pub struct Param {
     pub step: Option<f64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub options: Vec<ChoiceOption>,
+    /// `lut` only: 3 = a 3D colour cube, 1 = four 1D curves (format 2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dims: Option<u8>,
     #[serde(default)]
     pub ui: UiHints,
+}
+
+/// One pass of a multi-pass effect (format 2). Pass `k` runs the body's `fn <entry>(uv: vec2<f32>) -> vec4<f32>` over a target `scale` times the
+/// layer's on-screen size (margin included); it reads the effect's input with `oc_src(uv)` and pass `k - 1`'s result with `oc_prev(uv)` (pass 0:
+/// the input again). The last pass writes the effect's result and runs at full size.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Pass {
+    pub entry: String,
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub scale: f64,
+}
+
+fn one() -> f64 {
+    1.0
+}
+fn is_one(v: &f64) -> bool {
+    *v == 1.0
 }
 
 /// A validated manifest (format 1).
@@ -129,6 +161,33 @@ pub struct Manifest {
     /// shake need room. The host gives the chain a transparent margin this wide, so the result is not cut at the picture's edge. Transitions: 0.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub bleed: f64,
+    /// Format 2: up to [`MAX_PASSES`] passes, each reading the one before (blur, glow). Absent: one full-size pass of `fn effect`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub passes: Vec<Pass>,
+}
+
+impl Manifest {
+    /// The passes this effect runs: the declared ones, or the single full-size pass of `fn effect` / `fn transition`.
+    pub fn pass_list(&self) -> Vec<Pass> {
+        if !self.passes.is_empty() {
+            return self.passes.clone();
+        }
+        let entry = match self.kind {
+            Kind::Effect => "effect",
+            Kind::Transition => "transition",
+        };
+        vec![Pass {
+            entry: entry.into(),
+            scale: 1.0,
+        }]
+    }
+    /// The `lut` parameter's kind (1 or 3), if the effect has one.
+    pub fn lut_dims(&self) -> Option<u8> {
+        self.params
+            .iter()
+            .find(|p| p.ty == ParamType::Lut)
+            .and_then(|p| p.dims)
+    }
 }
 
 fn is_zero(v: &f64) -> bool {
@@ -278,6 +337,57 @@ fn validate(m: &Manifest) -> Result<(), FxError> {
             "must be in 0..=1 (and 0 for a transition)",
         ));
     }
+    let uses_v2 = !m.passes.is_empty() || m.params.iter().any(|p| p.ty == ParamType::Lut);
+    if uses_v2 && m.format < 2 {
+        return Err(invalid(
+            "format",
+            "`passes` and `lut` parameters need \"format\": 2",
+        ));
+    }
+    if m.kind == Kind::Transition && uses_v2 {
+        return Err(invalid(
+            "passes",
+            "a transition is one pass and has no `lut` parameter",
+        ));
+    }
+    if m.passes.len() > MAX_PASSES {
+        return Err(invalid(
+            "passes",
+            format!("at most {MAX_PASSES} passes, found {}", m.passes.len()),
+        ));
+    }
+    for (k, p) in m.passes.iter().enumerate() {
+        if !is_ident(&p.entry) || RESERVED.contains(&p.entry.as_str()) {
+            return Err(invalid(
+                format!("passes[{k}].entry"),
+                format!("`{}` is not a usable function name (lowercase letters, digits, `_`, not a WGSL keyword, not `oc_*`)", p.entry),
+            ));
+        }
+        if p.entry.starts_with("oc_") {
+            return Err(invalid(
+                format!("passes[{k}].entry"),
+                "`oc_*` names are reserved",
+            ));
+        }
+        if !(p.scale.is_finite() && (MIN_PASS_SCALE..=1.0).contains(&p.scale)) {
+            return Err(invalid(
+                format!("passes[{k}].scale"),
+                format!("must be in {MIN_PASS_SCALE}..=1"),
+            ));
+        }
+        if k + 1 == m.passes.len() && p.scale != 1.0 {
+            return Err(invalid(
+                format!("passes[{k}].scale"),
+                "the last pass writes the effect's result: it runs at full size (scale 1)",
+            ));
+        }
+    }
+    if m.params.iter().filter(|p| p.ty == ParamType::Lut).count() > 1 {
+        return Err(invalid(
+            "params",
+            "at most one `lut` parameter (one `oc_lut` binding)",
+        ));
+    }
     if m.params.len() > MAX_PARAMS {
         return Err(invalid(
             "params",
@@ -298,6 +408,12 @@ fn validate(m: &Manifest) -> Result<(), FxError> {
         let ranged = matches!(p.ty, ParamType::Float);
         if !ranged && (p.min.is_some() || p.max.is_some()) {
             return Err(invalid(at("min"), "only float parameters have a range"));
+        }
+        if (p.ty == ParamType::Lut) != p.dims.is_some() {
+            return Err(invalid(
+                at("dims"),
+                "a `lut` parameter needs `dims` (1 or 3); other types have none",
+            ));
         }
         if p.ty != ParamType::Choice && !p.options.is_empty() {
             return Err(invalid(
@@ -361,6 +477,17 @@ fn validate(m: &Manifest) -> Result<(), FxError> {
                     return Err(invalid(at("default"), "must be `#rrggbb` or `#rrggbbaa`"));
                 }
             }
+            ParamType::Lut => {
+                if !matches!(p.dims, Some(1 | 3)) {
+                    return Err(invalid(
+                        at("dims"),
+                        "must be 1 (curves) or 3 (a colour cube)",
+                    ));
+                }
+                if p.default.as_str() != Some("identity") {
+                    return Err(invalid(at("default"), "must be \"identity\""));
+                }
+            }
             ParamType::Point => {
                 let ok = p.default.as_array().is_some_and(|a| {
                     a.len() == 2 && a.iter().all(|v| v.as_f64().is_some_and(f64::is_finite))
@@ -398,6 +525,7 @@ impl Param {
             ParamType::Colour => parse_colour(self.default.as_str().unwrap_or_default())
                 .unwrap_or([0.0, 0.0, 0.0, 1.0])
                 .to_vec(),
+            ParamType::Lut => Vec::new(),
             ParamType::Point => self
                 .default
                 .as_array()

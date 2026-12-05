@@ -6,7 +6,9 @@
 //!
 //! Per frame: `begin()`, then `add_rgba` / `add_resident` / `add_external` per layer (bottom first; pixels go into persistent GPU slots right away), then `render`.
 
-use app_render::{AccumFormat, Compositor, FxHandle, FxUse, Layer, Pixels, OUTPUT_FORMAT};
+use app_render::{
+    AccumFormat, Compositor, FxHandle, FxUse, Layer, LutHandle, Pixels, OUTPUT_FORMAT,
+};
 use js_sys::Uint8Array;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
@@ -56,6 +58,8 @@ pub struct GpuRenderer {
     uses: Vec<FxUse>,
     /// Effects compiled so far, by id (the compositor compiles each once).
     fx_known: Vec<(&'static str, FxHandle)>,
+    /// LUTs uploaded with `set_lut` / `set_lut_cube` (format 2), by key, with their dims.
+    luts: Vec<(String, LutHandle, u8)>,
     layer_buf: Vec<Layer<'static>>,
     readback: Vec<u8>,
 }
@@ -178,6 +182,7 @@ impl GpuRenderer {
                         entries: Vec::new(),
                         uses: Vec::new(),
                         fx_known: Vec::new(),
+                        luts: Vec::new(),
                         layer_buf: Vec::new(),
                         readback: Vec::new(),
                     });
@@ -266,6 +271,59 @@ impl GpuRenderer {
         }
         entry.fx.1 += 1;
         self.uses.push(u);
+        Ok(())
+    }
+
+    /// Uploads a LUT read from a `.cube` file (`app_fx::parse_cube`) under `key`, replacing the LUT of that key. Effects read it with
+    /// [`GpuRenderer::effect_lut`]. Returns `{"dims":3,"size":33,"title":"..."}`; a file that does not parse is an error naming the line.
+    pub fn set_lut_cube(&mut self, key: &str, text: &str) -> Result<String, String> {
+        let lut = app_fx::parse_cube(text).map_err(err)?;
+        self.put_lut(key, &lut);
+        Ok(serde_json::json!({"dims": lut.dims, "size": lut.size, "title": lut.title}).to_string())
+    }
+
+    /// Uploads LUT data under `key` (curves the UI computes, T1-03): `dims` 3 = a cube of `size`^3 entries (red fastest, then green, then blue),
+    /// 1 = `size` entries of red, green, blue, master; 4 numbers per entry.
+    pub fn set_lut(&mut self, key: &str, dims: u8, size: u32, data: &[f32]) -> Result<(), String> {
+        let lut = app_fx::Lut::new(dims, size, data.to_vec()).map_err(err)?;
+        self.put_lut(key, &lut);
+        Ok(())
+    }
+
+    /// Frees the LUT of `key` (effects that still name it read no LUT).
+    pub fn remove_lut(&mut self, key: &str) {
+        if let Some(i) = self.luts.iter().position(|(k, _, _)| k == key) {
+            let (_, h, _) = self.luts.swap_remove(i);
+            self.comp.remove_lut(h);
+        }
+    }
+
+    /// The effect added last reads the LUT of `key` through its `lut` parameter. Rejects an unknown key, an effect without a `lut` parameter or
+    /// with one of other dims, or a call before any effect on the layer added last.
+    pub fn effect_lut(&mut self, key: &str) -> Result<(), String> {
+        let (_, h, dims) = self
+            .luts
+            .iter()
+            .find(|(k, _, _)| k == key)
+            .ok_or_else(|| format!("no LUT `{key}`: set it first"))?;
+        let entry = self
+            .entries
+            .last()
+            .ok_or("add a layer and an effect first")?;
+        if entry.fx.1 == 0 {
+            return Err("add an effect before its LUT".into());
+        }
+        let u = self.uses.last_mut().ok_or("add an effect before its LUT")?;
+        let (id, _) = self
+            .fx_known
+            .iter()
+            .find(|(_, f)| *f == u.fx)
+            .ok_or("unknown effect")?;
+        let want = app_fx::builtin(id).and_then(|e| e.manifest.lut_dims());
+        if want != Some(*dims) {
+            return Err(format!("`{id}` has no {dims}D `lut` parameter"));
+        }
+        u.lut = Some(*h);
         Ok(())
     }
 
@@ -495,6 +553,16 @@ impl GpuRenderer {
 }
 
 impl GpuRenderer {
+    fn put_lut(&mut self, key: &str, lut: &app_fx::Lut) {
+        if let Some(e) = self.luts.iter_mut().find(|(k, _, _)| k == key) {
+            self.comp.update_lut(e.1, lut);
+            e.2 = lut.dims;
+        } else {
+            let h = self.comp.create_lut(lut);
+            self.luts.push((key.to_string(), h, lut.dims));
+        }
+    }
+
     /// The built-in `id` of `kind`, compiled on first use.
     fn effect(
         &mut self,

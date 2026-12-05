@@ -45,6 +45,18 @@ export interface LayerEffect {
   id: string;
   params?: readonly number[];
   time?: number;
+  /** The LUT its `lut` parameter reads (format 2): a key given to {@link GpuRenderer.setLut}. None: identity. */
+  lut?: string;
+}
+
+/** LUT data for {@link GpuRenderer.setLut}: a `.cube` file's text, or numbers (curves): `dims` 3 = a cube of `size`^3 entries (red fastest), 1 =
+ *  `size` entries of red, green, blue, master; 4 numbers per entry. */
+export type LutSource = { cube: string } | { dims: 1 | 3; size: number; data: Float32Array };
+/** What {@link GpuRenderer.setLut} read. */
+export interface LutInfo {
+  dims: 1 | 3;
+  size: number;
+  title: string;
 }
 
 /** A transition use: as {@link LayerEffect}, plus how far it has gone, 0..1. */
@@ -69,6 +81,11 @@ export interface GpuRenderer {
   readback(layers: readonly GpuLayer[], seq: { width: number; height: number }, out: { width: number; height: number }, background?: Background): Promise<Uint8Array>;
   /** Compiles a catalogue effect or transition now, so the first frame that draws it does not (M4 T1-01, "compile on add"). Throws on an unknown id. */
   prepareEffect(id: string): void;
+  /** Uploads a LUT under `key` (replacing that key's), for effects whose `lut` parameter names it ({@link LayerEffect.lut}; format 2, ADR 0022
+   *  amendment 1). Throws on a `.cube` that does not parse (the message names the line). Upload once, not per frame: a frame only names the key. */
+  setLut(key: string, lut: LutSource): LutInfo;
+  /** Frees the LUT of `key`; effects that still name it read no LUT. */
+  removeLut(key: string): void;
   /** GPU objects created so far; unchanged between steady-state frames. */
   allocStats(): { textures: number; buffers: number; bind_groups: number; /** Uncaptured GPU errors so far (a rejected copy or draw): 0 in a healthy run. */ errors: number };
   /** RGBA / YUV layer pictures uploaded from CPU memory so far (a keyed layer that is still resident adds none). */
@@ -90,6 +107,10 @@ export interface RawGpuRenderer {
   prepare_effect(id: string): void;
   add_effect(id: string, params: Float64Array, n: number, time: number): void;
   set_transition(id: string, progress: number, params: Float64Array, n: number, time: number): void;
+  set_lut_cube(key: string, text: string): string;
+  set_lut(key: string, dims: number, size: number, data: Float32Array): void;
+  remove_lut(key: string): void;
+  effect_lut(key: string): void;
   render(seqW: number, seqH: number, outW: number, outH: number, present: boolean): void;
   read_rgba8(seqW: number, seqH: number, outW: number, outH: number, dest: Uint8Array): Promise<void>;
   free(): void;
@@ -141,7 +162,12 @@ export function wrapRenderer(raw: RawGpuRenderer, canvas: { width: number; heigh
         const key = l.source.key ?? 0;
         if (!(key > 0 && raw.add_resident(l.width, l.height, params, key))) raw.add_rgba(l.source.rgba, l.width, l.height, params, key);
       } else raw.add_external(l.source, l.width, l.height, params);
-      if (l.effects) for (const e of l.effects) raw.add_effect(e.id, values, fill(e.params), e.time ?? 0);
+      if (l.effects) {
+        for (const e of l.effects) {
+          raw.add_effect(e.id, values, fill(e.params), e.time ?? 0);
+          if (e.lut) raw.effect_lut(e.lut);
+        }
+      }
       if (l.transition) raw.set_transition(l.transition.id, l.transition.progress, values, fill(l.transition.params), l.transition.time ?? 0);
     }
   };
@@ -165,6 +191,12 @@ export function wrapRenderer(raw: RawGpuRenderer, canvas: { width: number; heigh
     },
     allocStats: () => JSON.parse(raw.alloc_stats()) as { textures: number; buffers: number; bind_groups: number; errors: number },
     prepareEffect: (id) => raw.prepare_effect(id),
+    setLut(key, lut) {
+      if ("cube" in lut) return JSON.parse(raw.set_lut_cube(key, lut.cube)) as LutInfo;
+      raw.set_lut(key, lut.dims, lut.size, lut.data);
+      return { dims: lut.dims, size: lut.size, title: "" };
+    },
+    removeLut: (key) => raw.remove_lut(key),
     uploads: () => raw.uploads(),
     dispose: () => raw.free(),
   };

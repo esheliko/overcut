@@ -38,7 +38,7 @@ export function filterTransitions(list: readonly EffectManifest[], category: str
 }
 
 export function valueLen(ty: EffectParam["type"]): number {
-  return ty === "colour" ? 4 : ty === "point" ? 2 : 1;
+  return ty === "colour" ? 4 : ty === "point" ? 2 : ty === "lut" ? 0 : 1;
 }
 
 /** `#rrggbb[aa]` to sRGB 0..1 `[r, g, b, a]`. */
@@ -61,7 +61,7 @@ export function defaultValues(m: EffectManifest): number[] {
     else if (p.type === "point") out.push(...(Array.isArray(d) ? d : [0.5, 0.5]));
     else if (p.type === "bool") out.push(d === true ? 1 : 0);
     else if (p.type === "choice") out.push(Math.max(0, (p.options ?? []).findIndex((o) => o.id === d)));
-    else out.push(Number(d));
+    else if (p.type !== "lut") out.push(Number(d));
   }
   return out;
 }

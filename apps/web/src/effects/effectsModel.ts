@@ -5,9 +5,9 @@
 import type { Animated, Clip, ClipTransition, Easing, EffectInstance, EffectManifest, EffectParam, Keyframe, Op, Project } from "@app/engine-client";
 import type { Easing as PickerEasing, TransitionChoice } from "../transitions/model";
 
-/** Numbers one parameter takes in the flat value list (a colour is r, g, b, a; a point x, y). */
+/** Numbers one parameter takes in the flat value list (a colour is r, g, b, a; a point x, y; a LUT none: it is data the renderer holds). */
 export function valueLen(type: EffectParam["type"]): number {
-  return type === "colour" ? 4 : type === "point" ? 2 : 1;
+  return type === "colour" ? 4 : type === "point" ? 2 : type === "lut" ? 0 : 1;
 }
 
 /** Index in the flat list of each parameter's first number. */
@@ -42,6 +42,7 @@ export function defaultOf(p: EffectParam): number[] {
     case "point": return Array.isArray(p.default) ? [p.default[0], p.default[1]] : [0.5, 0.5];
     case "bool": return [p.default ? 1 : 0];
     case "choice": return [Math.max(0, (p.options ?? []).findIndex((o) => o.id === p.default))];
+    case "lut": return [];
     default: return [typeof p.default === "number" ? p.default : 0];
   }
 }

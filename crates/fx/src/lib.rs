@@ -10,12 +10,14 @@
 //! WGSL function, wrapped by [`shader::assemble`] into a complete module with a fixed binding layout. `tests/conformance.rs` validates every
 //! built-in with naga and translates it to GLSL ES 3.00 (the WebGL2 path).
 
+pub mod lut;
 pub mod manifest;
 pub mod shader;
 
+pub use lut::{parse_cube, Lut};
 pub use manifest::{
-    parse_manifest, FxError, Kind, Manifest, Param, ParamType, FORMAT_VERSION, MAX_PARAMS,
-    PARAM_FLOATS,
+    parse_manifest, FxError, Kind, Manifest, Param, ParamType, Pass, FORMAT_VERSION, MAX_PARAMS,
+    MAX_PASSES, PARAM_FLOATS,
 };
 
 /// One effect or transition: its manifest and the author's WGSL body (both checked).
@@ -29,7 +31,7 @@ impl Effect {
     /// Parses the manifest and checks the shader body against the sandbox rules and the entry-point contract.
     pub fn new(manifest_json: &str, body: &str) -> Result<Effect, FxError> {
         let manifest = parse_manifest(manifest_json)?;
-        shader::check_body(manifest.kind, body)?;
+        shader::check_body(&manifest, body)?;
         Ok(Effect {
             manifest,
             body: body.to_string(),
@@ -41,7 +43,7 @@ impl Effect {
     pub fn kind(&self) -> Kind {
         self.manifest.kind
     }
-    /// The complete WGSL module (vertex entry `oc_vs`, fragment entry `oc_fs`).
+    /// The complete WGSL module (vertex entry `oc_vs`, fragment entry per pass: [`shader::fragment_entry`]).
     pub fn wgsl(&self) -> String {
         shader::assemble(&self.manifest, &self.body)
     }
@@ -171,13 +173,90 @@ mod tests {
             BODY,
         )
         .unwrap();
-        let newer = manifest("").replace("\"format\":1", "\"format\":2");
-        assert_eq!(parse_manifest(&newer), Err(FxError::TooNew { format: 2 }));
+        let newer = manifest("").replace("\"format\":1", "\"format\":3");
+        assert_eq!(parse_manifest(&newer), Err(FxError::TooNew { format: 3 }));
         let bad_id = manifest("").replace("test.fx", "NoDot");
         assert!(parse_manifest(&bad_id)
             .unwrap_err()
             .to_string()
             .starts_with("id"));
+    }
+
+    fn v2(params: &str, passes: &str) -> String {
+        format!(
+            r#"{{"format":2,"id":"test.fx","version":"1.0.0","kind":"effect","name":"T","category":"test","params":[{params}],"passes":[{passes}]}}"#
+        )
+    }
+
+    #[test]
+    fn format_2_passes_and_lut_are_checked_and_format_1_stays_valid() {
+        // every format 1 manifest is still read as it was (the whole built-in pack of format 1 effects is in `every_builtin_passes_its_checks`)
+        assert_eq!(parse_manifest(&manifest("")).unwrap().pass_list().len(), 1);
+        let body = "fn a(uv: vec2<f32>) -> vec4<f32> { return oc_src(uv); }\nfn effect(uv: vec2<f32>) -> vec4<f32> { return oc_prev(uv); }";
+        let e = Effect::new(
+            &v2("", r#"{"entry":"a","scale":0.25},{"entry":"effect"}"#),
+            body,
+        )
+        .unwrap();
+        assert_eq!(e.manifest.pass_list()[0].scale, 0.25);
+        let w = e.wgsl();
+        assert!(w.contains("fn oc_fs(") && w.contains("return a(oc_uv);"));
+        assert!(w.contains("fn oc_fs1(") && w.contains("return effect(oc_uv);"));
+        let bad = |m: String, b: &str| Effect::new(&m, b).unwrap_err().to_string();
+        // a format 2 feature in a format 1 manifest: refused, so an older build's "too new" is the only way it can fail
+        assert!(bad(
+            v2("", r#"{"entry":"effect"}"#).replace("\"format\":2", "\"format\":1"),
+            body
+        )
+        .starts_with("format"));
+        assert!(bad(v2("", r#"{"entry":"a","scale":0.5}"#), body).starts_with("passes[0].scale"));
+        assert!(bad(
+            v2("", r#"{"entry":"a","scale":0.01},{"entry":"effect"}"#),
+            body
+        )
+        .starts_with("passes[0].scale"));
+        assert!(bad(v2("", r#"{"entry":"oc_a"}"#), body).starts_with("passes[0].entry"));
+        assert!(bad(v2("", r#"{"entry":"a","speed":1}"#), body).contains("unknown field"));
+        let five = r#"{"entry":"a"},{"entry":"a"},{"entry":"a"},{"entry":"a"},{"entry":"effect"}"#;
+        assert!(bad(v2("", five), body).contains("at most 4 passes"));
+        assert!(bad(v2("", r#"{"entry":"b"},{"entry":"effect"}"#), body).contains("fn b"));
+        // lut parameters: dims 1 or 3, default identity, one per effect, none on other types, never in a transition
+        let lut = r#"{"id":"cube","name":"C","type":"lut","dims":3,"default":"identity"}"#;
+        let e = Effect::new(&v2(&format!("{lut},{{\"id\":\"k\",\"name\":\"K\",\"type\":\"float\",\"default\":0.5,\"min\":0,\"max\":1}}"), r#"{"entry":"effect"}"#), body).unwrap();
+        assert_eq!((e.value_len(), e.default_values()), (1, vec![0.5]));
+        assert_eq!(e.manifest.lut_dims(), Some(3));
+        let mut out = [0f32; PARAM_FLOATS];
+        e.pack_params(&[0.25], &mut out);
+        assert_eq!(
+            &out[..8],
+            &[0.0, 0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.0],
+            "the lut keeps its slot, the float is the second"
+        );
+        assert!(e.wgsl().contains("oc_cube_slot: vec4<f32>,\n    k: f32,"));
+        assert!(bad(v2(&lut.replace(",\"dims\":3", ""), ""), body).starts_with("params[0].dims"));
+        assert!(bad(v2(&lut.replace("3", "2"), ""), body).starts_with("params[0].dims"));
+        assert!(
+            bad(v2(&lut.replace("identity", "warm"), ""), body).starts_with("params[0].default")
+        );
+        assert!(bad(
+            v2(&format!("{lut},{}", lut.replace("cube", "cube2")), ""),
+            body
+        )
+        .contains("one `lut`"));
+        assert!(bad(
+            v2(
+                r#"{"id":"a","name":"A","type":"bool","default":true,"dims":3}"#,
+                ""
+            ),
+            body
+        )
+        .starts_with("params[0].dims"));
+        let t = v2(lut, "").replace("\"effect\"", "\"transition\"");
+        assert!(bad(
+            t,
+            "fn transition(uv: vec2<f32>, p: f32) -> vec4<f32> { return oc_to(uv); }"
+        )
+        .contains("transition"));
     }
 
     #[test]

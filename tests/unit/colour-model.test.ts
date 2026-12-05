@@ -16,6 +16,9 @@ const clip = (effects: ReturnType<typeof fx>[]) => ({ id: "c1", effects }) as un
 
 test("the catalogue splits into colour tools and starter looks by category", () => {
   assert.deepEqual(colourTools(catalog).map((x) => x.id), ["overcut.colour-exposure"]);
+  // a LUT effect is category colour too, but needs a file: not a colour tool
+  const lut: EffectManifest = { ...m("overcut.lut", "colour"), format: 2, params: [{ id: "lut", name: "LUT", type: "lut", dims: 3, default: "identity", ui: {} }] };
+  assert.deepEqual(colourTools([...catalog, lut]).map((x) => x.id), ["overcut.colour-exposure"]);
   assert.deepEqual(looks.map((x) => x.id), ["overcut.look-noir", "overcut.look-sepia"]);
 });
 

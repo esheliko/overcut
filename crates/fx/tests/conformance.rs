@@ -1,7 +1,10 @@
 //! EF-20 conformance gate (ADR 0022): every built-in effect's assembled module
 //! 1. parses and validates as WGSL with naga (the same naga wgpu 26 uses at run time),
 //! 2. translates to GLSL ES 3.00 (the WebGL2 path: what wgpu's GLES backend does in the browser) for both stages,
-//! 3. stays inside the WebGL2 budget: no storage buffers, no compute, at most 2 sampled textures and 2 uniform blocks.
+//! 3. stays inside the WebGL2 budget: no storage buffers, no compute, at most 3 textures (two inputs and the `oc_lut` data texture of format 2;
+//!    WebGL2 guarantees 16 per fragment stage) and 2 uniform blocks laid out identically in WGSL and std140.
+//!
+//! Every pass of a multi-pass effect (format 2) is a fragment entry of its own (`oc_fs`, `oc_fs1`, ...) and is translated on its own.
 //!
 //! The generated GLSL is written to `target/fx-glsl/<id>.{vert,frag}` (CI generates it on every run). It is a build-time product for review and for
 //! plugin authors, not shipped: the browser's WebGL2 backend translates the same WGSL itself (ADR 0022 explains why).
@@ -10,11 +13,12 @@ use app_fx::{builtins, Effect};
 use naga::back::glsl;
 use naga::valid::{Capabilities, ValidationFlags, Validator};
 
-fn translate(e: &Effect) -> Result<(String, String), String> {
-    translate_src(&e.wgsl())
+/// The vertex stage and one fragment stage per pass, as GLSL ES 3.00.
+fn translate(e: &Effect) -> Result<(String, Vec<String>), String> {
+    translate_src(&e.wgsl(), e.manifest.pass_list().len())
 }
 
-fn translate_src(src: &str) -> Result<(String, String), String> {
+fn translate_src(src: &str, passes: usize) -> Result<(String, Vec<String>), String> {
     let module = naga::front::wgsl::parse_str(src).map_err(|err| err.emit_to_string(src))?;
     // WebGL2-level capabilities only: what the browser fallback can run.
     let info = Validator::new(ValidationFlags::all(), Capabilities::empty())
@@ -72,14 +76,27 @@ fn translate_src(src: &str) -> Result<(String, String), String> {
         .iter()
         .filter(|(_, g)| matches!(module.types[g.ty].inner, naga::TypeInner::Image { .. }))
         .count();
-    if textures > 2 {
-        return Err(format!("{textures} textures; the format binds 2"));
+    if textures > 3 {
+        return Err(format!("{textures} textures; the format binds 3"));
+    }
+    let uniforms = module
+        .global_variables
+        .iter()
+        .filter(|(_, g)| g.space == naga::AddressSpace::Uniform)
+        .count();
+    if uniforms > 2 {
+        return Err(format!("{uniforms} uniform blocks; the format binds 2"));
     }
     let mut out = Vec::new();
-    for (stage, entry) in [
-        (naga::ShaderStage::Vertex, "oc_vs"),
-        (naga::ShaderStage::Fragment, "oc_fs"),
-    ] {
+    let stages = std::iter::once((naga::ShaderStage::Vertex, "oc_vs".to_string())).chain(
+        (0..passes).map(|k| {
+            (
+                naga::ShaderStage::Fragment,
+                app_fx::shader::fragment_entry(k),
+            )
+        }),
+    );
+    for (stage, entry) in stages {
         let options = glsl::Options {
             version: glsl::Version::Embedded {
                 version: 300,
@@ -90,7 +107,7 @@ fn translate_src(src: &str) -> Result<(String, String), String> {
         };
         let pipeline = glsl::PipelineOptions {
             shader_stage: stage,
-            entry_point: entry.into(),
+            entry_point: entry.clone(),
             multiview: None,
         };
         let mut text = String::new();
@@ -106,9 +123,8 @@ fn translate_src(src: &str) -> Result<(String, String), String> {
         w.write().map_err(|err| format!("{entry}: {err}"))?;
         out.push(text);
     }
-    let frag = out.pop().unwrap_or_default();
-    let vert = out.pop().unwrap_or_default();
-    Ok((vert, frag))
+    let vert = out.remove(0);
+    Ok((vert, out))
 }
 
 #[test]
@@ -117,21 +133,47 @@ fn every_builtin_validates_and_translates_to_glsl_es_300() {
     let _ = std::fs::create_dir_all(&dir);
     assert!(!builtins().is_empty());
     for e in builtins() {
-        let (vert, frag) = translate(e).unwrap_or_else(|err| panic!("{}: {err}", e.id()));
-        assert!(frag.starts_with("#version 300 es"), "{}", e.id());
-        assert!(
-            frag.contains("uniform"),
-            "{}: the parameter block is a uniform block",
-            e.id()
-        );
-        assert!(
-            !frag.contains("buffer "),
-            "{}: no storage buffers on WebGL2",
-            e.id()
-        );
+        let (vert, frags) = translate(e).unwrap_or_else(|err| panic!("{}: {err}", e.id()));
+        assert_eq!(frags.len(), e.manifest.pass_list().len(), "{}", e.id());
+        for (k, frag) in frags.iter().enumerate() {
+            assert!(frag.starts_with("#version 300 es"), "{}", e.id());
+            assert!(
+                frag.contains("uniform"),
+                "{}: the parameter block is a uniform block",
+                e.id()
+            );
+            assert!(
+                !frag.contains("buffer "),
+                "{}: no storage buffers on WebGL2",
+                e.id()
+            );
+            let name = if k == 0 {
+                String::new()
+            } else {
+                format!(".{k}")
+            };
+            let _ = std::fs::write(dir.join(format!("{}{name}.frag", e.id())), frag);
+        }
         let _ = std::fs::write(dir.join(format!("{}.vert", e.id())), vert);
-        let _ = std::fs::write(dir.join(format!("{}.frag", e.id())), frag);
     }
+}
+
+#[test]
+fn format_2_passes_and_the_lut_helpers_translate_for_webgl2() {
+    // the gate above covers the built-in blur (3 passes, two at half size) and LUT effects; this pins what they rely on
+    let blur = app_fx::builtin("overcut.blur-gaussian").expect("blur built-in");
+    let (_, frags) = translate(blur).unwrap();
+    assert_eq!(frags.len(), 3);
+    let lut = app_fx::builtin("overcut.lut").expect("lut built-in");
+    let (_, frags) = translate(lut).unwrap();
+    assert!(
+        frags[0].contains("texelFetch"),
+        "the LUT is read with exact loads, no filtering"
+    );
+    // a 1D curves effect uses the other helper
+    let m = r#"{"format":2,"id":"test.curves","version":"1.0.0","kind":"effect","name":"Curves","category":"test","params":[{"id":"curves","name":"C","type":"lut","dims":1,"default":"identity"}]}"#;
+    let e = Effect::new(m, "fn effect(uv: vec2<f32>) -> vec4<f32> { let c = oc_src(uv); return vec4<f32>(oc_lut_1d(c.r).r, oc_lut_1d(c.g).g, oc_lut_1d(c.b).b, c.a); }").unwrap();
+    translate(&e).unwrap();
 }
 
 #[test]
@@ -148,7 +190,7 @@ fn a_layout_glsl_would_read_differently_is_caught() {
         "oc_unused: vec4<f32>,",
         "@size(16) oc_unused: f32, oc_after: f32,",
     );
-    let err = translate_src(&src).unwrap_err();
+    let err = translate_src(&src, 1).unwrap_err();
     assert!(
         err.contains("`oc_after` at offset 16 but std140 puts it at 4"),
         "{err}"
