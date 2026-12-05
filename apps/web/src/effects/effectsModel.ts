@@ -1,0 +1,160 @@
+/**
+ * Pure logic of the Effects panel (M4 T1-01 / T1-02, `docs/features/effects.md`): the flat value list of a manifest, the ops that edit a clip's
+ * stack, keyframes on single values, and presets. No React, no engine: tested in `tests/unit/effects-model.test.ts`.
+ */
+import type { Animated, Clip, ClipTransition, Easing, EffectInstance, EffectManifest, EffectParam, Keyframe, Op } from "@app/engine-client";
+
+/** Numbers one parameter takes in the flat value list (a colour is r, g, b, a; a point x, y). */
+export function valueLen(type: EffectParam["type"]): number {
+  return type === "colour" ? 4 : type === "point" ? 2 : 1;
+}
+
+/** Index in the flat list of each parameter's first number. */
+export function slotsOf(m: Pick<EffectManifest, "params">): number[] {
+  const out: number[] = [];
+  let n = 0;
+  for (const p of m.params) {
+    out.push(n);
+    n += valueLen(p.type);
+  }
+  return out;
+}
+
+/** `#rrggbb[aa]` (sRGB) -> [r, g, b, a] in 0..1. Anything unreadable is opaque black. */
+export function parseColour(hex: string): [number, number, number, number] {
+  const m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(hex);
+  if (!m) return [0, 0, 0, 1];
+  const n = parseInt(m[1]!, 16);
+  return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255, m[2] ? parseInt(m[2], 16) / 255 : 1];
+}
+
+/** [r, g, b] in 0..1 -> `#rrggbb`. */
+export function colourHex(r: number, g: number, b: number): string {
+  const h = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, "0");
+  return `#${h(r)}${h(g)}${h(b)}`;
+}
+
+/** One parameter's default as numbers in the flat list. */
+export function defaultOf(p: EffectParam): number[] {
+  switch (p.type) {
+    case "colour": return parseColour(String(p.default));
+    case "point": return Array.isArray(p.default) ? [p.default[0], p.default[1]] : [0.5, 0.5];
+    case "bool": return [p.default ? 1 : 0];
+    case "choice": return [Math.max(0, (p.options ?? []).findIndex((o) => o.id === p.default))];
+    default: return [typeof p.default === "number" ? p.default : 0];
+  }
+}
+
+/** The whole flat list of defaults. */
+export function defaultValues(m: Pick<EffectManifest, "params">): number[] {
+  return m.params.flatMap(defaultOf);
+}
+
+/** A new effect with plain defaults. `id` is a fresh effect id (the host makes it). */
+export function newEffect(m: EffectManifest, id: string): EffectInstance {
+  return { id, effect: m.id, version: m.version, values: defaultValues(m).map((value) => ({ value })) };
+}
+
+/** The most effects the engine accepts on one clip (`app_model::MAX_EFFECTS`). */
+export const MAX_EFFECTS = 32;
+
+/** "After the last": the engine clamps `at` to the stack (a `usize`, 32 bits in WebAssembly, so not `MAX_SAFE_INTEGER`). */
+const END = 1_000_000;
+export const addEffectOp = (clip: string, effect: EffectInstance, at = END): Op => ({ op: "add_effect", clip, at, effect });
+export const removeEffectOp = (clip: string, effect: string): Op => ({ op: "remove_effect", clip, effect });
+export const moveEffectOp = (clip: string, effect: string, to: number): Op => ({ op: "move_effect", clip, effect, to });
+export const enableEffectOp = (clip: string, effect: string, enabled: boolean): Op => ({ op: "set_effect_enabled", clip, effect, enabled });
+export const setValueOp = (clip: string, effect: string, value: number, to: Animated): Op => ({ op: "set_effect_value", clip, effect, value, to });
+
+/** Is there a key on `a` within `tol` ticks of clip-relative time `rel`? Returns it. */
+export function keyAt(a: Animated | undefined, rel: number, tol: number): Keyframe | undefined {
+  return a?.keys?.find((k) => Math.abs(k.t - rel) <= tol);
+}
+
+/** The value of `a` at clip-relative `rel` (linear between keys; the clip's own curves are evaluated by the engine, this only drives the field). */
+export function valueAt(a: Animated, rel: number): number {
+  const ks = a.keys;
+  if (!ks?.length) return a.value;
+  if (rel <= ks[0]!.t) return ks[0]!.v;
+  const last = ks[ks.length - 1]!;
+  if (rel >= last.t) return last.v;
+  for (let i = 1; i < ks.length; i++) {
+    const k1 = ks[i]!;
+    if (rel > k1.t) continue;
+    const k0 = ks[i - 1]!;
+    if (k0.easing?.kind === "hold") return k0.v;
+    const x = (rel - k0.t) / (k1.t - k0.t);
+    return k0.v * (1 - x) + k1.v * x; // the display reads linear; the render uses the key's easing
+  }
+  return last.v;
+}
+
+const LINEAR: Easing = { kind: "linear" };
+
+/** `a` with a key at `rel` holding `v` (replaces the key there, else inserts in order). The static value follows so a clip without the keys still reads it. */
+export function withKey(a: Animated, rel: number, v: number, easing: Easing = LINEAR): Animated {
+  const keys = (a.keys ?? []).filter((k) => k.t !== rel);
+  const at = (a.keys ?? []).find((k) => k.t === rel);
+  keys.push({ t: rel, v, easing: at?.easing ?? easing });
+  keys.sort((x, y) => x.t - y.t);
+  return { value: a.value, keys };
+}
+
+/** `a` without the key at `rel`. Dropping the last key keeps the value it had there, so the number does not jump. */
+export function withoutKey(a: Animated, rel: number): Animated {
+  const keys = (a.keys ?? []).filter((k) => k.t !== rel);
+  if (keys.length > 0) return { value: a.value, keys };
+  return { value: valueAt(a, rel) };
+}
+
+/**
+ * What typing a number does: on an animated value it writes the key at the playhead (so the animation follows the edit), on a plain one it
+ * sets the value. `rel` is clip-relative ticks, `tol` half a frame.
+ */
+export function editedValue(a: Animated, v: number, rel: number, tol: number): Animated {
+  if (!a.keys?.length) return { value: v };
+  const near = keyAt(a, rel, tol);
+  return withKey(a, near ? near.t : Math.round(rel), v);
+}
+
+/** The diamond: add a key holding the current value at the playhead, or remove the key there. */
+export function toggledKey(a: Animated, rel: number, tol: number): Animated {
+  const near = keyAt(a, rel, tol);
+  if (near) return withoutKey(a, near.t);
+  return withKey(a, Math.round(rel), valueAt(a, rel));
+}
+
+/** A saved stack: effects without their ids (ids are made when it is applied), plus the name the person gave it. */
+export interface Preset {
+  /** Stable id (a look, T1-04, keeps its own). */
+  id: string;
+  name: string;
+  /** Free tag so other features (looks) keep their presets apart from the effect stacks. */
+  tag?: string;
+  effects: Omit<EffectInstance, "id">[];
+  /** Optional transition (a preset may be a whole "style"). */
+  transition?: ClipTransition;
+}
+
+/** A preset made from a clip's current stack (keyframes included, clip-relative). */
+export function presetOf(clip: Pick<Clip, "effects">, id: string, name: string, tag?: string): Preset {
+  const effects = (clip.effects ?? []).map((e) => {
+    const copy: Partial<EffectInstance> = structuredClone(e);
+    delete copy.id;
+    return copy as Omit<EffectInstance, "id">;
+  });
+  return { id, name: name.trim(), ...(tag ? { tag } : {}), effects };
+}
+
+/** Ops that put a preset's effects on `clip` after its own stack, with fresh ids from `newId`. Stops at the stack limit. */
+export function applyPresetOps(clip: Pick<Clip, "id" | "effects">, preset: Preset, newId: () => string): Op[] {
+  const have = clip.effects?.length ?? 0;
+  const room = Math.max(0, MAX_EFFECTS - have);
+  return preset.effects.slice(0, room).map((e) => addEffectOp(clip.id, { ...structuredClone(e), id: newId() }));
+}
+
+/** Ops that replace a clip's whole stack by the preset's (a look is one choice, not a pile). */
+export function replaceWithPresetOps(clip: Pick<Clip, "id" | "effects">, preset: Preset, newId: () => string): Op[] {
+  const removes = (clip.effects ?? []).map((e) => removeEffectOp(clip.id, e.id));
+  return [...removes, ...applyPresetOps({ id: clip.id, effects: [] }, preset, newId)];
+}

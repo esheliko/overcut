@@ -1,4 +1,5 @@
 import type { EditPatch } from "./patch";
+import { attachFx } from "./render";
 import { parseRecovery, type SnapQuery, type SnapResult, type Editing, type EditOutcome, type FrameDescription, type Op, type TrackProps } from "./types";
 import type { Marker, MarkerId, MarkerKind, Project, SequenceId, Time, TimeRange, Track, TrackId, TrackKind } from "./model.generated";
 
@@ -60,7 +61,7 @@ export function createEditing(raw: RawEditing): Editing {
       call(async () => {
         if (!Number.isSafeInteger(ticks)) throw new Error("ticks must be a safe integer");
         if (!Number.isInteger(audioSamples) || audioSamples < 0 || audioSamples > 0xffff_ffff) throw new Error("audioSamples must be an integer in 0..2^32-1");
-        return JSON.parse(await raw.evaluate(sequence, BigInt(ticks), audioSamples)) as FrameDescription;
+        return attachFx(JSON.parse(await raw.evaluate(sequence, BigInt(ticks), audioSamples)) as FrameDescription);
       }),
     snap: (sequence: string, q: SnapQuery) =>
       call(async () => {

@@ -5,7 +5,7 @@
  */
 
 import type { Background, Fit } from "./model.generated";
-import type { TransformValues } from "./types";
+import type { LayerFxData, TransformValues } from "./types";
 
 /**
  * Pixels of one layer: a decoded WebCodecs frame (imported on the GPU, no CPU copy), a bitmap, or RGBA bytes (sRGB, straight alpha; read a canvas
@@ -67,6 +67,8 @@ export interface GpuRenderer {
   present(layers: readonly GpuLayer[], seq: { width: number; height: number }, background?: Background): void;
   /** Composite offscreen at `out` and read the frame back as RGBA8 (sRGB, tight). The array is reused by the next call: copy it out (a `VideoFrame` does). */
   readback(layers: readonly GpuLayer[], seq: { width: number; height: number }, out: { width: number; height: number }, background?: Background): Promise<Uint8Array>;
+  /** Compiles a catalogue effect or transition now, so the first frame that draws it does not (M4 T1-01, "compile on add"). Throws on an unknown id. */
+  prepareEffect(id: string): void;
   /** GPU objects created so far; unchanged between steady-state frames. */
   allocStats(): { textures: number; buffers: number; bind_groups: number; /** Uncaptured GPU errors so far (a rejected copy or draw): 0 in a healthy run. */ errors: number };
   /** RGBA / YUV layer pictures uploaded from CPU memory so far (a keyed layer that is still resident adds none). */
@@ -85,6 +87,7 @@ export interface RawGpuRenderer {
   add_resident(w: number, h: number, params: Float64Array, key: number): boolean;
   uploads(): number;
   add_external(source: unknown, w: number, h: number, params: Float64Array): void;
+  prepare_effect(id: string): void;
   add_effect(id: string, params: Float64Array, n: number, time: number): void;
   set_transition(id: string, progress: number, params: Float64Array, n: number, time: number): void;
   render(seqW: number, seqH: number, outW: number, outH: number, present: boolean): void;
@@ -161,6 +164,7 @@ export function wrapRenderer(raw: RawGpuRenderer, canvas: { width: number; heigh
       return buf;
     },
     allocStats: () => JSON.parse(raw.alloc_stats()) as { textures: number; buffers: number; bind_groups: number; errors: number },
+    prepareEffect: (id) => raw.prepare_effect(id),
     uploads: () => raw.uploads(),
     dispose: () => raw.free(),
   };
@@ -229,7 +233,7 @@ export function placeLayer(
  * upright size when `pic` itself is a smaller stand-in (a thumbnail). Without `canvas` the layer keeps the placement the engine gave.
  */
 export function layerOf(
-  l: { transform: { center: [number, number]; scale: [number, number]; rotation: number }; props?: TransformValues; opacity: number; backdrop?: boolean },
+  l: { transform: { center: [number, number]; scale: [number, number]; rotation: number }; props?: TransformValues; opacity: number; backdrop?: boolean; fx?: LayerFxData },
   pic: { source: LayerSource; width: number; height: number; rotation?: number; display?: { width: number; height: number } },
   canvas?: { width: number; height: number },
 ): GpuLayer {
@@ -243,13 +247,27 @@ export function layerOf(
     const scale: [number, number] = [(p.scale[0] * display.width) / upright.width, (p.scale[1] * display.height) / upright.height];
     const out: GpuLayer = { source: pic.source, width: pic.width, height: pic.height, rotation, center: p.center, scale, angle: p.angle, opacity: l.opacity, crop: p.crop, flip: p.flip };
     if (l.backdrop) out.backdrop = true;
-    return out;
+    return withFx(out, l.fx);
   }
   const k = canvas ? containScale(pic, canvas) : 1;
   const scale: [number, number] = k === 1 ? l.transform.scale : [l.transform.scale[0] * k, l.transform.scale[1] * k];
   const out: GpuLayer = { source: pic.source, width: pic.width, height: pic.height, rotation, center: l.transform.center, scale, angle: l.transform.rotation, opacity: l.opacity };
   if (l.backdrop) out.backdrop = true;
+  return withFx(out, l.fx);
+}
+
+/** The evaluated effects and transition of a layer (`FrameDescription.fx`, evaluated in Rust) -> the renderer's `effects` and `transition`. */
+function withFx(out: GpuLayer, fx: LayerFxData | undefined): GpuLayer {
+  if (!fx) return out;
+  if (fx.effects?.length) out.effects = fx.effects.map((e) => ({ id: e.effect, params: e.values, time: fx.time }));
+  if (fx.transition) out.transition = { id: fx.transition.effect, progress: fx.transition.progress, params: fx.transition.values, time: fx.time };
   return out;
+}
+
+/** Moves each `FrameDescription.fx` entry onto its layer (`layer.fx`), where `layerOf` reads it. Call on every evaluated frame. */
+export function attachFx<T extends { layers: { fx?: LayerFxData }[]; fx?: (LayerFxData & { layer: number })[] }>(d: T): T {
+  if (d.fx) for (const f of d.fx) if (d.layers[f.layer]) d.layers[f.layer]!.fx = f;
+  return d;
 }
 
 /** Frames reach the encoder tagged as full-range sRGB, like a canvas capture. */

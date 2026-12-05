@@ -8,7 +8,7 @@ import { createWebMedia, type WasmMediaClass } from "./decode/media";
 import type { GpuRenderer as GpuRendererClass } from "@app/wasm-pkg-gpu";
 import type { Denoiser, FxProcessor, Stretcher } from "./audio-stretch";
 import type { TextModule } from "./text";
-import { wrapRenderer, type GpuRenderer } from "./render";
+import { attachFx, wrapRenderer, type GpuRenderer } from "./render";
 import { wasmProxyPlanner, type ProxyPlanner } from "./proxy";
 import { createSpeechApi, type SpeechWorkerLike } from "./speech-api";
 import type { SpeechSteps } from "./speech";
@@ -195,7 +195,7 @@ export async function openWasmEvaluator(projectJson: string): Promise<Evaluator>
   await wasm.default();
   const editor = new wasm.Editor(projectJson);
   return {
-    evaluate: (sequence, ticks, samples) => JSON.parse(editor.evaluate(sequence, BigInt(ticks), samples)) as FrameDescription,
+    evaluate: (sequence, ticks, samples) => attachFx(JSON.parse(editor.evaluate(sequence, BigInt(ticks), samples)) as FrameDescription),
     stretch: stretcherOf(wasm),
     denoise: denoiserOf(wasm),
     fx: fxOf(wasm),

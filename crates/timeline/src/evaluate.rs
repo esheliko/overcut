@@ -205,6 +205,35 @@ impl AudioSegment {
     }
 }
 
+/// One effect of a layer evaluated at this frame (M4 T1-01): the catalogue id and its flat value list in UI units
+/// (`app_fx::Effect::pack_params` clamps and fills it).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct FxUse {
+    pub effect: String,
+    pub values: Vec<f64>,
+}
+
+/// The transition into a layer at this frame: as [`FxUse`] plus the eased `progress` 0..1.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct TransitionUse {
+    pub effect: String,
+    pub progress: f64,
+    pub values: Vec<f64>,
+}
+
+/// What a layer carries besides its picture (M4 T1-01, `docs/features/effects.md`): the clip's enabled effects in order and its transition
+/// while it runs. `layer` indexes `FrameDescription::layers`. Only layers that have either appear, so a plain frame allocates nothing.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct LayerFx {
+    pub layer: u32,
+    /// Clip-local seconds, what a shader sees as `oc_frame.time`.
+    pub time: f64,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<FxUse>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transition: Option<TransitionUse>,
+}
+
 /// Output of [`evaluate_into`]. Keep one and reuse it: the vectors are cleared, not reallocated.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct FrameDescription {
@@ -220,6 +249,9 @@ pub struct FrameDescription {
     pub audio_samples: u32,
     /// Bottom to top. Empty = black.
     pub layers: Vec<VideoLayer>,
+    /// Effects and transitions of the layers that have them (M4 T1-01); not written while empty.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub fx: Vec<LayerFx>,
     /// Track order, then time. Samples not covered by any segment are silence.
     pub audio: Vec<AudioSegment>,
     /// Where the voice plays, for the music tracks' ducking (M3 T2-02). Only filled when the window holds a ducking segment; not written
@@ -266,6 +298,7 @@ fn fade_samples(a: &app_model::ClipAudio, rate: u32, clip_len: u32) -> (u32, u32
 /// Clears and refills `out`; allocates only if `out` has to grow. Tracks that are muted, hidden, or silenced by another track's solo (same kind) are skipped. Never fails: odd input gives an empty description.
 pub fn evaluate_into(seq: &Sequence, t: Time, audio_samples: u32, out: &mut FrameDescription) {
     out.layers.clear();
+    out.fx.clear();
     out.audio.clear();
     out.duck.clear();
     out.background = seq.background;
@@ -342,6 +375,38 @@ pub fn evaluate_into(seq: &Sequence, t: Time, audio_samples: u32, out: &mut Fram
                     let props = c
                         .transform
                         .at(Time::from_ticks(vt.ticks() - c.start.ticks()));
+                    let rel = Time::from_ticks(vt.ticks() - c.start.ticks());
+                    let progress = c.transition.as_ref().and_then(|tr| tr.progress_at(rel));
+                    if progress.is_some() || c.effects.iter().any(|e| e.enabled) {
+                        out.fx.push(LayerFx {
+                            layer: out.layers.len() as u32,
+                            time: rel.ticks() as f64 / TICKS_PER_SECOND as f64,
+                            effects: c
+                                .effects
+                                .iter()
+                                .filter(|e| e.enabled)
+                                .map(|e| {
+                                    let mut values = Vec::new();
+                                    e.eval_into(rel, &mut values);
+                                    FxUse {
+                                        effect: e.effect.clone(),
+                                        values,
+                                    }
+                                })
+                                .collect(),
+                            transition: c.transition.as_ref().zip(progress).map(
+                                |(tr, progress)| {
+                                    let mut values = Vec::new();
+                                    values.extend(tr.values.iter().map(|v| v.eval(rel)));
+                                    TransitionUse {
+                                        effect: tr.effect.clone(),
+                                        progress,
+                                        values,
+                                    }
+                                },
+                            ),
+                        });
+                    }
                     out.layers.push(VideoLayer {
                         track: track.id,
                         clip: c.id,
@@ -529,6 +594,8 @@ mod tests {
             transform: Default::default(),
             audio: Default::default(),
             text: None,
+            effects: Vec::new(),
+            transition: None,
         }
     }
 

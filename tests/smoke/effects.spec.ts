@@ -1,0 +1,101 @@
+import { expect, test, type Page } from "@playwright/test";
+import { resolve } from "node:path";
+
+/**
+ * Effects on a clip (M4 T1-01 / T1-02, `docs/features/effects.md`): Details > Effects adds an effect from the catalogue, its controls come from the
+ * manifest, a slider drag is one undo step, a keyframe diamond keys a single value, effects reorder and switch off, a stack saves as a preset and
+ * comes back on another clip, and the preview keeps drawing (no GPU error) with the stack on.
+ */
+const CLIP = resolve("crates/media/tests/fixtures/h264_aac.mp4"); // 160x120, 30 fps, 1 s
+const UNDO = /^Undo( (?!recovery).+)?$/;
+
+interface Fx { id: string; effect: string; enabled?: boolean; values: { value: number; keys?: { t: number; v: number }[] }[] }
+type Win = { __overcutStore: { getState(): { project: { sequences: { tracks: { kind: string; clips: { id: string; effects?: Fx[]; transition?: { effect: string; duration: number } }[] }[] }[] } }; setSelection(s: Set<string>): void; setPlayhead(f: number): void } };
+
+const stack = (page: Page): Promise<Fx[]> => page.evaluate(() => (window as unknown as Win).__overcutStore.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!.effects ?? []);
+
+async function openClip(page: Page, phone: boolean): Promise<void> {
+  await page.goto("/?e2e=bare");
+  await page.waitForFunction(() => !!(window as unknown as { __overcut?: unknown }).__overcut, undefined, { timeout: 30_000 });
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" }).click();
+  await page.getByTestId("media-input").setInputFiles(CLIP);
+  await expect(page.locator("#tl-summary")).toContainText("1 clip");
+  await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
+  await page.evaluate(() => {
+    const s = (window as unknown as Win).__overcutStore;
+    const c = s.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!;
+    s.setSelection(new Set([c.id]));
+  });
+  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+}
+
+test("effects: add from the catalogue, edit a value, key it, reorder, switch off, undo, save and apply a preset", async ({ page }, info) => {
+  const phone = info.project.name === "phone";
+  const errors: string[] = [];
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  await openClip(page, phone);
+  await page.getByTestId("insp-effects").click();
+  await expect(page.getByTestId("fx-empty")).toBeVisible();
+  expect(await stack(page)).toEqual([]); // a plain clip writes nothing
+
+  // Add: the controls come from the manifest.
+  await page.getByTestId("fx-add").click();
+  await page.getByTestId("fx-pick-overcut.vignette").click();
+  await expect(page.getByTestId("fx-card-0")).toBeVisible();
+  await expect(page.getByTestId("fx-name-0")).toHaveText("Vignette");
+  let fx = await stack(page);
+  expect(fx).toHaveLength(1);
+  expect(fx[0]!.effect).toBe("overcut.vignette");
+  const id = fx[0]!.id;
+  expect(fx[0]!.values[0]!.value).toBeCloseTo(0.6, 5);
+  await expect(page.getByTestId(`fx-num-${id}-0`)).toHaveValue("60");
+
+  // A value: typing 25 % writes 0.25; it is one undo step.
+  await page.getByTestId(`fx-num-${id}-0`).fill("25");
+  await page.getByTestId(`fx-num-${id}-0`).blur();
+  await expect.poll(async () => (await stack(page))[0]!.values[0]!.value).toBeCloseTo(0.25, 5);
+  await page.getByRole("button", { name: UNDO }).first().click();
+  await expect.poll(async () => (await stack(page))[0]!.values[0]!.value).toBeCloseTo(0.6, 5);
+
+  // A keyframe on one value at the playhead.
+  await page.getByTestId(`fx-key-${id}-0`).click();
+  await expect.poll(async () => (await stack(page))[0]!.values[0]!.keys?.length).toBe(1);
+  await expect(page.getByTestId(`fx-key-${id}-0`)).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId(`fx-key-${id}-0`).click();
+  await expect.poll(async () => (await stack(page))[0]!.values[0]!.keys?.length ?? 0).toBe(0);
+
+  // A second effect, then reorder and switch off.
+  await page.getByTestId("fx-add").click();
+  await page.getByTestId("fx-pick-overcut.rgb-split").click();
+  await expect(page.getByTestId("fx-card-1")).toBeVisible();
+  await page.getByTestId("fx-up-1").click();
+  await expect.poll(async () => (await stack(page)).map((e) => e.effect)).toEqual(["overcut.rgb-split", "overcut.vignette"]);
+  await page.getByTestId("fx-on-0").click();
+  await expect.poll(async () => (await stack(page))[0]!.enabled).toBe(false);
+
+  // The preview still draws with the stack on (the evaluated effects reach the compositor without a GPU error).
+  await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true");
+
+  // A preset: save the stack, remove everything, bring it back.
+  await page.getByTestId("fx-save-preset").click();
+  await page.getByTestId("fx-preset-name").fill("My stack");
+  await page.getByTestId("fx-preset-ok").click();
+  await expect(page.getByTestId("fx-preset-My stack")).toBeVisible();
+  await page.getByTestId("fx-remove-1").click();
+  await page.getByTestId("fx-remove-0").click();
+  await expect(page.getByTestId("fx-empty")).toBeVisible();
+  await page.getByTestId("fx-preset-My stack").getByRole("button").first().click();
+  await expect.poll(async () => (await stack(page)).map((e) => e.effect)).toEqual(["overcut.rgb-split", "overcut.vignette"]);
+  fx = await stack(page);
+  expect(fx[0]!.enabled).toBe(false);
+  expect(new Set(fx.map((e) => e.id)).size).toBe(2);
+
+  // A transition in: chosen from the catalogue, its length is one op per change; None clears it.
+  await page.getByTestId("fx-transition-kind").selectOption("overcut.wipe");
+  await expect.poll(async () => page.evaluate(() => (window as unknown as Win).__overcutStore.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!.transition?.effect)).toBe("overcut.wipe");
+  await page.getByTestId("fx-transition-kind").selectOption("");
+  await expect.poll(async () => page.evaluate(() => (window as unknown as Win).__overcutStore.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!.transition ?? null)).toBeNull();
+
+  expect(errors.filter((e) => !/favicon|Failed to load resource/.test(e))).toEqual([]);
+});

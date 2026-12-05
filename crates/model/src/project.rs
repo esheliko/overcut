@@ -2,6 +2,7 @@
 //! Plain data. It is changed only by ops (ADR 0006, `app-timeline`), never directly by the UI.
 
 use crate::audio::ClipAudio;
+use crate::effects::{ClipTransition, EffectInstance};
 use crate::ids::{ClipId, GroupId, LinkId, MarkerId, MediaId, ProjectId, SequenceId, TrackId};
 use crate::text::TextContent;
 use crate::time::{Rational, Time};
@@ -12,7 +13,7 @@ use std::collections::HashSet;
 use std::fmt;
 
 /// Version of the document schema. Bump (and add a migration + fixture, M1-005) on any incompatible change.
-pub const SCHEMA_VERSION: u32 = 17;
+pub const SCHEMA_VERSION: u32 = 18;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Project {
@@ -327,6 +328,12 @@ pub struct Clip {
     /// `media == MediaId::NONE` and speed 1 (`source_in` is kept by trims but read by nothing). Absent on every other clip.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<Box<TextContent>>,
+    /// Effects on the clip's picture, in drawing order (M4 T1-01, schema 18, `docs/features/effects.md`). Not written while empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<EffectInstance>,
+    /// How the clip comes in over the layer below it (M4 T1-01, schema 18). Absent = a cut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transition: Option<Box<ClipTransition>>,
 }
 
 /// Boxed so a `Clip` (and every `Op` carrying one) stays small: a transform is a dozen animatable numbers.
@@ -770,6 +777,8 @@ mod tests {
             transform: Default::default(),
             audio: Default::default(),
             text: None,
+            effects: Vec::new(),
+            transition: None,
         };
         let (c1, mut c2) = (clip(&mut ids, 0), clip(&mut ids, 3));
         // linked video + its own audio on the audio track

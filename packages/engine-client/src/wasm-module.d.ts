@@ -113,6 +113,7 @@ declare module "@app/wasm-pkg-gpu" {
     add_resident(w: number, h: number, params: Float64Array, key: number): boolean;
     uploads(): number;
     add_external(source: unknown, w: number, h: number, params: Float64Array): void;
+    prepare_effect(id: string): void;
     add_effect(id: string, params: Float64Array, n: number, time: number): void;
     set_transition(id: string, progress: number, params: Float64Array, n: number, time: number): void;
     render(seqW: number, seqH: number, outW: number, outH: number, present: boolean): void;

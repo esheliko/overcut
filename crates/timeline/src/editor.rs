@@ -29,7 +29,7 @@ pub struct EditOutcome {
 #[serde(untagged)]
 enum OneOrMany {
     Many(Vec<Op>),
-    One(Op),
+    One(Box<Op>),
 }
 
 pub struct Editor {
@@ -165,7 +165,7 @@ impl Editor {
     /// Applies an op (or an array of ops as one step) given as JSON. `coalesce` merges consecutive edits sharing it into one undo step.
     pub fn apply_json(&mut self, op_json: &str, coalesce: Option<u32>) -> Result<String, String> {
         let ops = match serde_json::from_str::<OneOrMany>(op_json).map_err(|e| e.to_string())? {
-            OneOrMany::One(op) => vec![op],
+            OneOrMany::One(op) => vec![*op],
             OneOrMany::Many(ops) => ops,
         };
         let key = coalesce.map(u64::from);

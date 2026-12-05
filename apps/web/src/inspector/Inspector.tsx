@@ -16,6 +16,7 @@ import { clipCount, timelineEnd } from "../media/plan";
 import { TICKS_PER_SECOND, timecodeHMS } from "../preview/timing";
 import { EasingMenu } from "./EasingMenu";
 import { KeyframeGraph } from "../keyframes/KeyframeGraph";
+import { EffectsSection } from "../effects/EffectsSection";
 import "./inspector.css";
 
 /** The one selected video clip, or null (nothing, several, or an audio clip). */
@@ -402,6 +403,12 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
           <button aria-pressed={!!tr?.flip_v} disabled={readOnly} onClick={() => edit(clip.id, toggleFlip(tr, "v"))} data-testid="insp-flip-v">{t("inspector.flipV")}</button>
         </div>
       </Section>
+      {/* M4 T1-01 / T1-02: the clip's effect stack, presets and transition in. Closed until opened; a closed section renders nothing. */}
+      {clip.text == null && (
+        <Section id="effects" title={(clip.effects?.length ?? 0) > 0 ? t("effects.titleN", { n: String(clip.effects?.length ?? 0) }) : t("effects.title")} testId="insp-effects" startClosed>
+          <EffectsSection clip={clip} />
+        </Section>
+      )}
       {/* M2-048 rest: the keyframe graph (value over time, bezier handles, copy / paste keys). Closed by default; closed sections cost nothing. */}
       <Section id="graph" title={t("inspector.graph")} testId="insp-graph" startClosed>
         <KeyframeGraph clip={clip} rate={rate} />

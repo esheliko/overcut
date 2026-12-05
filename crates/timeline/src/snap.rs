@@ -241,6 +241,8 @@ mod tests {
                         transform: Default::default(),
                         audio: Default::default(),
                         text: None,
+                        effects: Vec::new(),
+                        transition: None,
                     })
                     .collect(),
             })

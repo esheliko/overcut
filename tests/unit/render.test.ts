@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { TransformValues } from "../../packages/engine-client/src/types";
-import { layerOf, placeLayer, wrapRenderer, type GpuLayer, type RawGpuRenderer } from "../../packages/engine-client/src/render";
+import type { LayerFxData, TransformValues } from "../../packages/engine-client/src/types";
+import { attachFx, layerOf, placeLayer, wrapRenderer, type GpuLayer, type RawGpuRenderer } from "../../packages/engine-client/src/render";
 
 /** Records what the wrapper sends to the generated class. */
 function fakeRaw() {
@@ -20,6 +20,7 @@ function fakeRaw() {
     add_resident: (w, h, _p, key) => { const hit = slots[slot] === `${key}:${w}x${h}`; if (hit) { calls.push(["resident", key]); slot++; } return hit; },
     uploads: () => uploads,
     add_external: (_s, w, h, p) => { calls.push(["external", w, h, [...p]]); slots[slot++] = ""; },
+    prepare_effect: (id) => calls.push(["prepare", id]),
     add_effect: (id, p, n, time) => calls.push(["effect", id, [...p.subarray(0, n)], time]),
     set_transition: (id, progress, p, n, time) => calls.push(["transition", id, progress, [...p.subarray(0, n)], time]),
     render: (...a) => calls.push(["render", ...a]),
@@ -196,4 +197,23 @@ test("layerOf with props: a thumbnail stand-in is drawn at the real display size
   const thumb = layerOf({ transform: t, props: props0, opacity: 1 }, { source: { rgba: new Uint8Array(4) }, width: 192, height: 108, rotation: 0, display: { width: 1920, height: 1080 } }, { width: 1920, height: 1080 });
   near(full.scale, [1, 1]);
   near(thumb.scale, [10, 10]);
+});
+
+test("attachFx moves the evaluated effects onto their layers and layerOf hands them to the renderer", () => {
+  const l = (): { transform: { center: [number, number]; scale: [number, number]; rotation: number }; opacity: number; fx?: LayerFxData } => ({ transform: { center: [0, 0], scale: [1, 1], rotation: 0 }, opacity: 1 });
+  const d = attachFx({
+    layers: [l(), l()],
+    fx: [{ layer: 1, time: 0.5, effects: [{ effect: "overcut.vignette", values: [0.5, 2] }], transition: { effect: "overcut.wipe", progress: 0.25, values: [45] } }],
+  });
+  assert.equal(d.layers[0]!.fx, undefined);
+  const plain = layerOf(d.layers[0]!, { source: { rgba: new Uint8Array(4) }, width: 1, height: 1 });
+  assert.equal(plain.effects, undefined);
+  assert.equal(plain.transition, undefined);
+  const g = layerOf(d.layers[1]!, { source: { rgba: new Uint8Array(4) }, width: 1, height: 1 });
+  assert.deepEqual(g.effects, [{ id: "overcut.vignette", params: [0.5, 2], time: 0.5 }]);
+  assert.deepEqual(g.transition, { id: "overcut.wipe", progress: 0.25, params: [45], time: 0.5 });
+  const { raw, calls } = fakeRaw();
+  const r = wrapRenderer(raw, { width: 1, height: 1 });
+  r.prepareEffect("overcut.vignette");
+  assert.deepEqual(calls, [["prepare", "overcut.vignette"]]);
 });

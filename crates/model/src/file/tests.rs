@@ -638,3 +638,28 @@ fn a_v16_file_opens_without_beats_or_voice_effects_and_the_v17_one_keeps_them() 
     let back = ProjectFile::read(&new.write().unwrap()).unwrap();
     assert_eq!(back.project(), new.project());
 }
+
+#[test]
+fn a_v17_file_opens_without_effects_and_the_v18_one_keeps_them() {
+    let old = ProjectFile::read(&container(&fixture(17), &[])).unwrap();
+    assert_eq!(old.found_version(), 17);
+    assert!(old.migrated());
+    assert!(old.project().sequences[0].tracks.iter().all(|t| t
+        .clips
+        .iter()
+        .all(|c| c.effects.is_empty() && c.transition.is_none())));
+    let json = open_json(&old.write().unwrap()).unwrap();
+    assert!(!json.contains("\"effects\"") && !json.contains("\"transition\""));
+    let new = ProjectFile::read(&container(&fixture(SCHEMA_VERSION), &[])).unwrap();
+    assert!(!new.migrated());
+    let clip = &new.project().sequences[0].tracks[1].clips[1];
+    assert_eq!(clip.effects.len(), 2);
+    assert_eq!(clip.effects[0].effect, "overcut.vignette");
+    assert!(clip.effects[0].values[1].is_animated());
+    assert!(!clip.effects[1].enabled);
+    let t = clip.transition.as_ref().unwrap();
+    assert_eq!(t.effect, "overcut.wipe");
+    assert_eq!(t.duration.ticks(), 352_800_000);
+    let back = ProjectFile::read(&new.write().unwrap()).unwrap();
+    assert_eq!(back.project(), new.project());
+}

@@ -38,6 +38,8 @@ export interface Clip {
   audio?: ClipAudio;
   /** Length on the timeline (source length is `duration * speed`). */
   duration: Time;
+  /** Effects on the clip's picture, in drawing order (M4 T1-01, schema 18, `docs/features/effects.md`). Not written while empty. */
+  effects?: EffectInstance[];
   /** Clips sharing a group move, trim and delete together (T2-01, `docs/features/timeline-ops.md`): any clips the person grouped, each
 picture always with its linked sound. `None` = not grouped. Editing layer only, like `link`. Absent in files made before groups. */
   group?: GroupId | null;
@@ -62,6 +64,8 @@ rule as a forward clip. Its sound is silent. Not written when false. */
   text?: TextContent | null;
   /** Position, scale, rotation, crop, flip, opacity and fit (M2-003). The identity is the default and is not written. */
   transform?: ClipTransform;
+  /** How the clip comes in over the layer below it (M4 T1-01, schema 18). Absent = a cut. */
+  transition?: ClipTransition | null;
 }
 
 /** Linear gain, fade in and fade out of one clip. `Default` is the plain clip (full level, no fades) and is not written. */
@@ -111,6 +115,19 @@ export interface ClipTransform {
   scale_y?: Animated;
 }
 
+/** A transition into a clip: it plays over the first `duration` of the clip, blending the layer directly below (the outgoing picture) into
+this clip's (the incoming one). `easing` shapes the 0..1 progress. A transition needs a layer below it at that time (an overlapping
+clip on a track under this one); without one it draws nothing. */
+export interface ClipTransition {
+  /** Timeline ticks from the clip's start, at least 1; a transition longer than the clip is cut at the clip's end. */
+  duration: Time;
+  easing?: Easing;
+  /** Catalogue id of a `transition` manifest, e.g. `overcut.wipe`. */
+  effect: string;
+  values?: Animated[];
+  version: string;
+}
+
 export type Easing = {
   kind: "hold";
 } | {
@@ -122,6 +139,21 @@ export type Easing = {
   y1: number;
   y2: number;
 };
+
+export type EffectId = string;
+
+/** One effect on a clip's picture. A clip's `effects` run in order, on the upright cropped picture, before the clip is placed. */
+export interface EffectInstance {
+  /** Catalogue id, e.g. `overcut.vignette`. An unknown id (a newer app's effect) is kept and skipped when drawing. */
+  effect: string;
+  /** Off = kept with its values but not drawn. Not written when on. */
+  enabled?: boolean;
+  id: EffectId;
+  /** The flat value list in UI units (see the module docs). May be shorter than the manifest's. */
+  values?: Animated[];
+  /** Catalogue version (semver) the values were made for. */
+  version: string;
+}
 
 /** How the picture is first sized into the canvas, before scale applies. */
 export type Fit = "contain" | "cover" | "stretch";
