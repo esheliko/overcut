@@ -104,7 +104,7 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "timeline.why.noMedia", "timeline.why.noTrack", "timeline.why.kind", "timeline.why.short", "timeline.why.same", "timeline.why.atEdge", "timeline.why.noOther",
     "timeline.say.replaced", "timeline.say.inserted", "timeline.say.overwritten", "timeline.say.extended", "timeline.label.replaced", "timeline.label.inserted", "timeline.label.overwritten", "timeline.label.extended",
     "cmd.edit.insert", "cmd.edit.overwrite", "cmd.edit.extend", "cmd.clip.replace",
-    "app.beta", "transitions.",
+    "app.beta", "transitions.", "colour.",
     "crash.save", "crash.includeNames", "crash.keep", "crash.privacy.", "crash.kept.", "crash.session",
     "freeze.", "reverse.", "loop.", "speed.cannot", "speed.noRoomOther", "speed.beyond",
     // M2.1 W5: plain words for every engine edit error (W5-2), Select several (W5-3).
