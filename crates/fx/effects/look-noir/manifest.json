@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "id": "overcut.look-noir",
+  "version": "1.0.0",
+  "kind": "effect",
+  "name": "Noir",
+  "category": "look",
+  "description": "Black and white with deep blacks and hard contrast.",
+  "params": [
+    {
+      "id": "strength",
+      "name": "Strength",
+      "type": "float",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%"
+      }
+    }
+  ]
+}
