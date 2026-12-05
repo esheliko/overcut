@@ -452,6 +452,7 @@ function Editor({ store }: { store: ProjectStore }) {
     notMedia: (n) => t("media.err.notMedia", { name: n }),
     unsupported: (n, ext, detail) => t("media.err.unsupported", { name: n, ext: ext || "?", detail }),
     failed: (n, ext) => t("media.err.failed", { name: n, ext: ext || "?" }),
+    damaged: (n) => t("media.err.damaged", { name: n }),
     refusal: (e) => refusalText(e.refusal, t), // M2.1 R-06: the codec in plain words and the next step (media/formats.ts)
     note: (n) => { const m = t(n.key, n.values); announce(m); setToast(m); },
     imported: (count) => t("media.imported", { count }),

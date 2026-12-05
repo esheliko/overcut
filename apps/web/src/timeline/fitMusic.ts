@@ -14,6 +14,13 @@ export function pictureEndTicks(scene: Scene): number {
   return end;
 }
 
+/** How far the sound runs past the picture, for the offer: whole seconds from 10 s, else rounded UP to a tenth, so a short overrun never reads
+ *  "0 s" (C-04: a 1.07 s tone under a 1.02 s clip said "The sound runs 0 s past the video"). */
+export function overrunLabel(seconds: number): string {
+  if (seconds >= 9.95) return String(Math.round(seconds));
+  return String(Math.max(0.1, Math.ceil(seconds * 10 - 1e-6) / 10));
+}
+
 /** Why the action cannot run: no picture, nothing runs past it, or every such sound is on a locked track. */
 export type FitWhy = "noPicture" | "fits" | "locked";
 export interface FitPlan { ops: Op[]; clips: number[]; why: FitWhy | null }

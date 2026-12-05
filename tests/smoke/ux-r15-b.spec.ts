@@ -61,7 +61,7 @@ test("a file that cannot be read gets a card with its whole reason and Details, 
     // The Media sheet is closed on a phone: the refusal says it in two lines, above the tool strip, and leaves by itself.
     const note = page.getByTestId("refusal-note");
     await expect(note).toBeVisible({ timeout: 20_000 });
-    await expect(note).toContainText(/Can't (read|import) fake\.mp4/);
+    await expect(note).toContainText(/Can't (read|import|open) fake\.mp4/);
     expect(await lineCount(note.locator("li"))).toBeLessThanOrEqual(2);
     const [nb, sb] = await Promise.all([note.boundingBox(), page.getByTestId("tool-strip").boundingBox()]);
     expect(nb && sb && nb.y + nb.height <= sb.y + 1).toBe(true);
@@ -69,7 +69,7 @@ test("a file that cannot be read gets a card with its whole reason and Details, 
   }
   const card = page.getByTestId("bin-error");
   await expect(card).toBeVisible({ timeout: 20_000 });
-  await expect(card.locator(".bin-error-text")).toContainText(/Can't (read|import) fake\.mp4/);
+  await expect(card.locator(".bin-error-text")).toContainText(/Can't (read|import|open) fake\.mp4/);
   // M2.1 R-06 (lead decision): the card shows the whole refusal (what the file is and what to do), no longer clamped to two lines; never clipped.
   expect(await card.locator(".bin-error-text").evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
   await card.locator("summary").click();

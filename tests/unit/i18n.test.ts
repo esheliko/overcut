@@ -151,7 +151,9 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     // M3 T2-06: chapters (the marker list's Chapters view, the done card's Save chapters).
     "export.chapters", "marker.chapters", "marker.filter", "timeline.chapter.",
     // M3 T2-05: voice-over recording.
-    "record.", "tool.record.", "cmd.record."];
+    "record.", "tool.record.", "cmd.record.",
+    // M3 C-11 (FF-2): a damaged file named like a container every platform opens.
+    "media.err.damaged"];
   // Copy deliberately reworded after the split (M2.1 R-03): compared with its pre-split text, so any other change still fails.
   const REWORDED_AFTER_SPLIT: Record<string, string> = { "export.preset.x": "X", "export.awake": "Editing is paused until it finishes. Keep this screen open.",
     // T3-04: local-only crash reports (copy and save) replaced the diagnostics-report wording.

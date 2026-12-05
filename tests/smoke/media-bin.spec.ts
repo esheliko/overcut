@@ -68,8 +68,8 @@ test("a file that cannot be imported says why, in plain words, and nothing is si
   const items = page.getByTestId("bin-item");
   await expect(items).toHaveCount(2);
   await expect(page.getByTestId("panel-tool").getByText("notes.txt is not a video, audio or image file")).toBeVisible();
-  await expect(page.locator(".bin-error").getByText(/Can't read broken\.mp4\. It may be damaged/)).toBeVisible(); // two short lines (UX r15); the engine's sentence and the formats that always work sit behind Details
-  await expect(page.locator("[data-announcer=polite]")).toContainText("Can't read broken.mp4"); // the refusal is what a screen reader hears, not a count of files imported
+  await expect(page.locator(".bin-error").getByText(/Can't open broken\.mp4: it looks damaged/)).toBeVisible(); // M3 FF-2: damaged, with the next step, never "MP4 isn't supported" // two short lines (UX r15); the engine's sentence and the formats that always work sit behind Details
+  await expect(page.locator("[data-announcer=polite]")).toContainText("Can't open broken.mp4"); // the refusal is what a screen reader hears, not a count of files imported
   await page.locator(".bin-error summary").click(); // Details: the formats that always work
   await expect(page.getByText(/MP4 or MOV with H\.264/).first()).toBeVisible();
   await expect(summary(page)).toContainText("0 clips"); // nothing was added
@@ -85,7 +85,7 @@ test("an audio-only .webm (a voice recording) imports as audio; a format nobody 
   ]);
   await expect(summary(page)).toContainText("1 clip", { timeout: 20_000 });
   await expect(page.getByTestId("bin-item").filter({ hasText: "voice.webm" })).toContainText("OPUS");
-  await expect(page.locator("[data-announcer=polite]")).toContainText(/Can't read clip\.wav|clip\.wav could not be (imported|read)/); // r15: a truncated WAV is read as a WAV (a damaged file); announced as a sentence, not buried under "1 file imported"
+  await expect(page.locator("[data-announcer=polite]")).toContainText(/Can't (read|open) clip\.wav|clip\.wav could not be (imported|read)/); // r15: a truncated WAV is read as a WAV (a damaged file); announced as a sentence, not buried under "1 file imported"
   await expect(page.locator("[data-announcer=polite]")).not.toContainText("file imported");
 });
 
