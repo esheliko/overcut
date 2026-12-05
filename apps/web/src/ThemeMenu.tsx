@@ -31,7 +31,15 @@ export function ThemeMenu({ pref, onPick }: { pref: ThemePref; onPick(p: ThemePr
     <div className="theme-menu" ref={ref}>
       <button ref={button} className="icon-btn" aria-label={t("theme.change", { theme: name })} aria-haspopup="menu" aria-expanded={open} title={t("theme.label")} onClick={() => setOpen((o) => !o)} data-testid="theme-toggle"><Icon name={themeIcon(pref)} size={20} /></button>
       {open && (
-        <div className="menu-pop theme-pop" role="menu" aria-label={t("theme.label")} data-testid="theme-menu">
+        <div className="menu-pop theme-pop" role="menu" aria-label={t("theme.label")} data-testid="theme-menu" ref={(el) => { if (el && !el.contains(document.activeElement)) el.querySelector<HTMLElement>('[aria-checked="true"]')?.focus(); }} onKeyDown={(e) => {
+          // M3 T1-11: a menu opens on its checked row and Up/Down/Home/End move between the rows (like the app menu).
+          const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+          const at = rows.indexOf(document.activeElement as HTMLElement);
+          const to = e.key === "ArrowDown" ? (at + 1) % rows.length : e.key === "ArrowUp" ? (at - 1 + rows.length) % rows.length : e.key === "Home" ? 0 : e.key === "End" ? rows.length - 1 : -1;
+          if (at < 0 || to < 0) return; // keys inside the accent picker below are its own
+          e.preventDefault();
+          rows[to]?.focus();
+        }}>
           {THEME_PREFS.map((p) => (
             <button key={p} className="menu-row" role="menuitemradio" aria-checked={p === pref} data-testid={`theme-${p}`} onClick={() => { setOpen(false); onPick(p); button.current?.focus(); }}>
               <span className="menu-check" aria-hidden="true">{p === pref && <Icon name="check" size={16} />}</span>

@@ -41,3 +41,6 @@
   and focusing it scrolls its lane into view; on the compact touch header only the focused one shows. Space or Enter flips it (one undo step, announced).
 - Tests: `tests/unit/commands.test.ts` (Shift+O in every preset), smoke `tests/smoke/track-a11y.spec.ts` (1440x900, keyboard only: Tab to Mute A1,
   Space, the track is muted and the evaluated frame has no sound segment, Solo with Enter, Shift+O on the selected clip, axe on the buttons).
+
+## M3 T1-11 (A11Y): keyboard-only paths
+- The path per flow, the skip link and the focus rules after import and on opening Export: [keyboard.md](keyboard.md). Proved by `tests/smoke/keyboard-*.spec.ts`.

@@ -400,7 +400,12 @@ function StorageLine({ refresh }: { refresh: string }) {
 /** Media tool panel body: the big empty-state target, then the list of imported media with "+" to add each to the timeline. */
 export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOverlay, onRemove, onRelink, onAllow, onRelinkAll, onPreview, onDelete }: Props) {
   const { t } = useI18n();
-  const { open, field } = useImportPicker(onImport);
+  // M3 B-04 (BD-2): after an import from this panel, focus goes to the first new card once it is ready (the empty-state button that had focus is gone,
+  // so focus fell to the next control, "Collapse Media"). Only when focus was lost or is still in this panel: a user who moved on keeps their place.
+  const importedFrom = useRef<Set<string> | null>(null);
+  const picker = useImportPicker(onImport);
+  const field = picker.field;
+  const open = () => { importedFrom.current = new Set(items.map((i) => i.id)); picker.open(); }; // set when this panel's Import opens the picker (a drop elsewhere does not move focus)
   const [binRoot, setBinRoot] = useState<HTMLDivElement | null>(null);
   useSheetClearance(binRoot); // W3-6: the phone sheet's scroll area clears the bottom tab bar
   const project = useProjectStore((s) => s.project);
@@ -440,6 +445,18 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
   const editItem = editing ? items.find((i) => i.id === editing) : undefined;
   // Roving tabindex: the bin's cards are ONE tab stop (the card last focused, else the first ready one); arrows move between them.
   const [rove, setRove] = useState<string | null>(null);
+  useEffect(() => {
+    const before = importedFrom.current;
+    if (!before) return;
+    const fresh = items.find((i) => !before.has(i.id) && i.status === "ready");
+    if (!fresh) return;
+    importedFrom.current = null;
+    const a = document.activeElement;
+    const panel = binRoot?.closest("section") ?? binRoot;
+    if (a && a !== document.body && !panel?.contains(a)) return;
+    setRove(fresh.id);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-bin-id="${CSS.escape(fresh.id)}"]`)?.focus());
+  }, [items, binRoot]);
   // T2-03: the timeline's Insert / Overwrite / Replace read which card is picked and whether a video has sound (the project does not know that).
   useEffect(() => { setBinState(items.map((i) => ({ id: i.id, ready: i.status === "ready", hasAudio: i.kind === "audio" || !!i.hasAudio })), selected); }, [items, selected]);
   const [menu, setMenu] = useState<{ id: string; anchor: DOMRect } | null>(null);
