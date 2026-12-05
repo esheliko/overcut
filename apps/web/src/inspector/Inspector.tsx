@@ -17,6 +17,7 @@ import { TICKS_PER_SECOND, timecodeHMS } from "../preview/timing";
 import { EasingMenu } from "./EasingMenu";
 import { KeyframeGraph } from "../keyframes/KeyframeGraph";
 import { EffectsSection } from "../effects/EffectsSection";
+import { MultiEffects } from "../effects/MultiEffects";
 import "./inspector.css";
 
 /** The one selected video clip, or null (nothing, several, or an audio clip). */
@@ -106,7 +107,8 @@ export function Inspector(): ReactNode {
     // Not one picture: several clips (or one sound). The words and the number are the toolbar chip's (`selectionText`), so the two always agree.
     const sounds = project?.sequences[0]?.tracks.flatMap((tr) => tr.clips.filter((c) => selection.has(c.id) && tr.kind === "audio")) ?? [];
     const allSound = sounds.length === picked.length;
-    if (picked.length > 1) return <><EmptyCard testId="insp-multi" icon="duplicate" title={selectionText(t, selectionCount(picked))} text={t(allSound ? "inspector.multiAudio" : "inspector.multiHint")} />{allSound && <AudioControls clips={sounds} />}</>;
+    const pictures = project?.sequences[0]?.tracks.filter((tr) => tr.kind === "video" || tr.kind === "text").flatMap((tr) => tr.clips.filter((c) => selection.has(c.id))) ?? [];
+    if (picked.length > 1) return <><EmptyCard testId="insp-multi" icon="duplicate" title={selectionText(t, selectionCount(picked))} text={t(allSound ? "inspector.multiAudio" : "inspector.multiHint")} />{allSound && <AudioControls clips={sounds} />}{pictures.length > 1 && <Section id="effects-multi" title={t("effects.title")} testId="insp-effects-multi" startClosed><MultiEffects clips={pictures} /></Section>}</>;
     return <><EmptyCard testId="insp-audio" icon="audio" title={t("inspector.audio")} text={t("inspector.audioHint")} /><AudioControls clips={sounds} /></>;
   }
   return <>{project ? <ProjectInfo project={project} /> : <p className="insp-empty">{t("inspector.none")}</p>}</>;
