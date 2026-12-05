@@ -83,7 +83,7 @@ test("UX-21: phone Video sliders are wide, a sideways drag 18 px above the line 
   const row = (await slider.evaluate((e) => { const r = e.closest(".insp-field")!.getBoundingClientRect(); return { top: r.top, width: r.width, height: r.height }; }));
   expect(sb.width).toBeGreaterThanOrEqual(row.width * 0.45); // was 102 of 388 px
   expect(row.height).toBeGreaterThanOrEqual(44);
-  const line = sb.y + sb.height / 2; // the track is drawn on the slider's middle
+  const line = sb.y + sb.height - 12; // the track is drawn in the middle of the slider's lower 24 px (its box is the row's 44 px on touch, M3 FP-9)
   const y = line - 18;
   expect(y).toBeGreaterThanOrEqual(row.top); // still on the row
   const before = await page.getByTestId("insp-slider-position_x").inputValue();
