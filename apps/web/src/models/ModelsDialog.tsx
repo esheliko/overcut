@@ -1,0 +1,84 @@
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { announce } from "../a11y/announcer";
+import { formatBytes } from "../export/model";
+import { useI18n } from "../i18n";
+import { Modal } from "../ProjectDialogs";
+import { modelManager, type ModelView } from "./manager";
+import { modelBytes as entryBytes } from "@app/engine-client";
+import "./models.css";
+
+const hostOf = (url: string): string => { try { return new URL(url, location.href).host; } catch { return ""; } };
+const percent = (v: ModelView) => (v.total > 0 ? Math.min(100, Math.floor((v.done / v.total) * 100)) : 0);
+
+/** One registry entry: what it is, its size, licence and languages (shown before any download), its state and the one action that fits. */
+function ModelRow({ v, focus }: { v: ModelView; focus: boolean }) {
+  const { t, locale } = useI18n();
+  const e = v.entry;
+  const name = e.name || e.id;
+  const size = formatBytes(entryBytes(e), locale);
+  const langs: string = e.languages === "multilingual" ? t("models.languages.multi") : String(e.languages);
+  const taskText = t(`models.task.${e.task}`);
+  const task = taskText.startsWith("models.task.") ? e.task : taskText; // a task this version has no words for yet
+  const hosts = [...new Set(e.files.map((f) => hostOf(f.url)).filter(Boolean))].join(", ");
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (focus) first.current?.focus(); }, [focus]);
+  const prev = useRef(v.status);
+  useEffect(() => {
+    if (prev.current === "downloading" && v.status === "ready") announce(t("models.readyAnnounce", { name }));
+    prev.current = v.status;
+  }, [v.status, name, t]);
+  const state =
+    v.status === "downloading" ? t("models.state.downloading", { percent: percent(v) })
+    : v.status === "ready" ? t("models.state.ready", { size: formatBytes(v.stored, locale) })
+    : v.status === "partial" ? t("models.state.partial", { percent: Math.min(99, Math.floor((v.stored / Math.max(1, entryBytes(e))) * 100)) })
+    : t(`models.state.${v.status}`);
+  const canResume = v.status === "partial" || (v.status === "failed" && v.stored > 0);
+  const del = async () => {
+    const freed = await modelManager.remove(e.id);
+    announce(t("models.deleted", { name, size: formatBytes(freed, locale) }));
+  };
+  return (
+    <li className="model-row" data-testid={`model-${e.id}`} data-status={v.status}>
+      <div className="model-head">
+        <h3 className="model-name">{name}</h3>
+        <span className="model-task">{task}{e.tier ? ` · ${e.tier}` : ""}</span>
+      </div>
+      <dl className="model-facts">
+        <div><dt>{t("models.size")}</dt><dd>{size}</dd></div>
+        <div><dt>{t("models.licence")}</dt><dd>{e.licence}</dd></div>
+        <div><dt>{t("models.languages")}</dt><dd>{langs}</dd></div>
+      </dl>
+      {hosts && <p className="export-fine">{t("models.from", { host: hosts })}</p>}
+      <p className="model-state" role="status" data-testid="model-state">{state}</p>
+      {v.status === "downloading" && (
+        <div className="export-bar" role="progressbar" aria-label={t("models.progress", { name })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(v)}>
+          <span style={{ inlineSize: `${percent(v)}%` }} />
+        </div>
+      )}
+      {v.status === "failed" && v.error && <p className="export-error" role="alert" data-testid="model-error">{t(`models.error.${v.error}`)}</p>}
+      <div className="export-actions model-actions">
+        {v.status === "missing" && <button ref={first} className="export-go" data-testid="model-download" aria-label={t("models.downloadAria", { name, size })} onClick={() => void modelManager.download(e.id)}>{t("models.download", { size })}</button>}
+        {(canResume || (v.status === "failed" && v.stored === 0)) && <button ref={first} className="export-go" data-testid="model-download" aria-label={canResume ? t("models.resumeAria", { name }) : t("models.downloadAria", { name, size })} onClick={() => void modelManager.download(e.id)}>{canResume ? t("models.resume") : t("models.download", { size })}</button>}
+        {v.status === "downloading" && <button ref={first} className="export-secondary" data-testid="model-cancel" aria-label={t("models.cancelAria", { name })} onClick={() => modelManager.cancel(e.id)}>{t("models.cancel")}</button>}
+        {(v.status === "ready" || v.stored > 0) && v.status !== "downloading" && <button ref={v.status === "ready" ? first : undefined} className="export-secondary export-danger" data-testid="model-delete" aria-label={t("models.deleteAria", { name })} onClick={() => void del()}>{t("models.delete")}</button>}
+      </div>
+    </li>
+  );
+}
+
+/** App menu > AI models (T1-02): the registry with each model's state on this device. Downloads keep running when the dialog closes. */
+export function ModelsDialog({ onClose, focusId }: { onClose(): void; focusId: string | null }) {
+  const { t } = useI18n();
+  const views = useSyncExternalStore(modelManager.subscribe, modelManager.list);
+  useEffect(() => void modelManager.refresh(), []);
+  return (
+    <Modal title={t("models.title")} titleId="models-title" testId="models-dialog" onClose={onClose}>
+      <p className="export-note">{t("models.intro")}</p>
+      {views.length === 0 ? <p className="export-note" data-testid="models-empty">{t("models.empty")}</p> : (
+        <ul className="model-list">
+          {views.map((v) => <ModelRow key={v.entry.id} v={v} focus={v.entry.id === focusId} />)}
+        </ul>
+      )}
+    </Modal>
+  );
+}

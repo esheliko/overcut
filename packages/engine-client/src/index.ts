@@ -6,6 +6,7 @@ export * from "./types";
 export { NETWORK_CHANNEL, reportWorkerNetwork, type NetReport } from "./net-report";
 export * from "./export/types";
 export { H264Error, PathFile, baseName, h264Percent, mimeOfPath, parseH264Failure, type DesktopApi, type DesktopCodecs, type H264FailureCode, type H264Progress } from "./desktop";
+export { ModelFailure, parseModelFailure, type ModelFailureCode, type NativeModelFile, type NativeModelState, type NativeModelStore } from "./model-native";
 export { createExportApi, exportNotYet, type ExportHost, type WorkerLike } from "./export/job";
 import type { WorkerLike } from "./export/job";
 import type { GpuRenderer } from "./render";
