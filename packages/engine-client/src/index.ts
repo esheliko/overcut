@@ -14,6 +14,7 @@ import type { Evaluator } from "./wasm";
 import type { Denoiser, FxProcessor, Stretcher } from "./audio-stretch";
 import type { ProxyPlanner } from "./proxy";
 export { probeExportFormats, type ExportFormatId, type ExportFormatOption, type ExportFormats } from "./export/options";
+export { AUDIO_FORMATS, probeAudioFormats, sequenceHasPicture, audioOnlyBitrate, type AudioFormatInfo } from "./export/audio-formats";
 export { probeImageFormats, estimateImageBytes, imageWarnings, IMAGE_LIMITS, type ImageFormatId, type ImageFormatOption } from "./export/image-formats";
 export { defaultVideoBitrate } from "./export/presets";
 export { cleanupStaleExports, opfsStorage, type ExportStorage } from "./export/storage";

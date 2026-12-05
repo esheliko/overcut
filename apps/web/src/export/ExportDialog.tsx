@@ -1,5 +1,5 @@
 /** Export (M1-035): the top-bar button and the progress chip; the dialog (full-screen sheet on a phone, modal on a desktop) loads on first use (ExportDialogView.tsx). Logic lives in model.ts, useExport.ts, deliver.ts. */
-import { ExportError, type Engine } from "@app/engine-client";
+import { ExportError, sequenceHasPicture, type Engine } from "@app/engine-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { announce } from "../a11y/announcer";
 import { COMMAND_EVENT, EXPORT_EVENT } from "../commands/palette";
@@ -59,11 +59,13 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
   // What the dialog warns about (worked out only while it is open): black gaps in the picture, and clips whose file cannot be read (an encode would fail at the end).
   // UX r17 (M2.1-UX-17): a black tail under 0.25 s (sound a little longer than the picture) is not worth a warning.
   // M2.1-UX-34 (c): a warned gap at the very end that is sound running past the pictures is fixed right here by "Trim to the video".
+  // T2-07: a project with no picture (a podcast, a voice memo) exports sound only; its "black gaps" are not worth a warning.
+  const soundOnly = useMemo(() => { const seq = project?.sequences[0]; return !!project && !!seq && view.has && !sequenceHasPicture(project, seq); }, [project, view.has]);
   const { gaps, music } = useMemo(() => {
-    if (!open) return { gaps: [], music: false };
+    if (!open || soundOnly) return { gaps: [], music: false };
     const scene = buildScene(project), gaps = warnGaps(pictureGaps(scene), scene.endSec);
     return { gaps, music: gaps.some((g) => g.end >= scene.endSec - 1e-6) && fitToVideoPlan(scene, null).ops.length > 0 };
-  }, [open, project]);
+  }, [open, project, soundOnly]);
   const fitMusic = useCallback(() => {
     window.dispatchEvent(new CustomEvent<Command>(COMMAND_EVENT, { detail: { c: "fitToVideo", all: true } })); // the timeline's command: one edit, one undo step, its note
     announce(t("export.gap.fitted"));
@@ -229,6 +231,7 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
       {open && src && project && loadedView && (
         <loadedView.Dialog
           src={src}
+          soundOnly={soundOnly}
           gaps={{ count: gaps.length, seconds: gaps.reduce((a, g) => a + (g.end - g.start), 0), music }}
           offline={{ clips: needFile, reconnect: offline?.reconnect ?? (() => undefined) }}
           onShowGap={showGap}

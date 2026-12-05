@@ -10,6 +10,8 @@ import { planExport, type ExportPlan } from "./plan";
 import { defaultVideoBitrate } from "./presets";
 import { ExportError, type ExportApi, type ExportJob, type ExportProgress, type ExportResult, type ExportSettings } from "./types";
 import { openUsedMedia } from "./web-env";
+import { audioOnlyEnv, createLosslessWriter, planAudioOnly } from "./audio-export";
+import { AUDIO_FORMATS } from "./audio-formats";
 import type { DrawableFrame } from "./media";
 
 /** What the desktop shell offers for encoding (the `native_export_*` commands; `packages/engine-client/src/tauri.ts` binds them to `invoke`). */
@@ -23,6 +25,8 @@ export interface NativeExportBackend {
   /** Stops the encoders and deletes the partial file. Safe to call twice. */
   cancel(id: number): Promise<void>;
   read(fileName: string, offset: number, len: number): Promise<Uint8Array>;
+  /** Writes `data` at `offset` of a file in the exports folder, creating it (audio-only WAV / FLAC, T2-07). Absent in older shells. */
+  write?(fileName: string, offset: number, data: Uint8Array): Promise<void>;
   remove(fileName: string): Promise<void>;
 }
 
@@ -240,6 +244,7 @@ export function createNativeExportApi(host: NativeExportHost): ExportApi {
     resume: () => Promise.reject(new ExportError("not_yet", "Resuming an export is not available in the desktop app yet. Start the export again.")),
     discard: async () => undefined,
     async start(settings, opts) {
+      if (settings.audioOnly && !settings.image) return startNativeAudioOnly(host, settings, opts?.project ?? await host.project());
       nativeContainer(settings);
       const project = opts?.project ?? await host.project();
       planExport(project, settings); // fail fast, before anything opens
@@ -298,5 +303,67 @@ export function createNativeExportApi(host: NativeExportHost): ExportApi {
       };
       return job;
     },
+  };
+}
+
+/** Sound only on the desktop (T2-07): WAV or FLAC written by our own code through `backend.write`; Opus and AAC need the native encoder (not yet). */
+async function startNativeAudioOnly(host: NativeExportHost, settings: ExportSettings, project: Project): Promise<ExportJob> {
+  const format = settings.audioOnly!.format;
+  if (format !== "wav" && format !== "flac") throw new ExportError("unsupported", `The desktop app saves sound as WAV or FLAC for now; ${AUDIO_FORMATS[format]?.label ?? format} is not available yet.`);
+  const write = host.backend.write?.bind(host.backend);
+  if (!write) throw new ExportError("not_yet", "This build of the desktop app cannot export sound only yet. Use the web app.");
+  const plan = planAudioOnly(project, settings); // fail fast, before anything opens
+  const info = AUDIO_FORMATS[format];
+  const id = newId();
+  const fileName = `${id}.${info.ext}`;
+  const ctl = new AbortController();
+  const listeners = new Set<(p: ExportProgress) => void>();
+  const result = (async (): Promise<ExportResult> => {
+    const { audioOf, dispose } = await openUsedMedia(plan, project, settings, host.media);
+    try {
+      const writer = await createLosslessWriter(format, plan, { write: (data, at) => write(fileName, at, data) });
+      const usesTrack = (f: (c: Project["sequences"][number]["tracks"][number]["clips"][number], t: Project["sequences"][number]["tracks"][number]) => boolean): boolean => plan.sequence.tracks.some((t) => t.clips.some((c) => f(c, t)));
+      const mixer = new AudioMixer(
+        plan.sampleRate,
+        audioOf,
+        usesTrack((c) => !!c.speed && c.speed.num !== c.speed.den) ? await host.openStretcher?.() : undefined,
+        usesTrack((c) => (c.audio?.denoise ?? 0) > 0) ? await host.openDenoiser?.() : undefined,
+        usesTrack((c, t) => !!t.fx || !!c.audio?.fx) ? await host.openFx?.() : undefined,
+      );
+      const env = audioOnlyEnv(plan, writer, (ticks, samples) => host.evaluate(settings.sequence, ticks, samples), mixer, settings, () => host.backend.remove(fileName).catch(() => undefined));
+      const r = await runExport(env, ctl.signal, (p) => {
+        for (const l of listeners) l(p);
+      });
+      const seconds = plan.totalSamples / plan.sampleRate;
+      return {
+        mime: info.mime,
+        fileName,
+        fileBytes: r.fileBytes,
+        warnings: [],
+        stats: { frames: r.frames, durationSeconds: seconds, fileBytes: r.fileBytes, encodeMs: r.encodeMs, speedVsRealtime: seconds / (r.encodeMs / 1000), peakEncodeQueue: 0, codecs: writer.codecs, ...(r.loudness ? { loudness: r.loudness } : null) },
+        file: async () => {
+          const parts: Uint8Array[] = [];
+          for (let off = 0; off < r.fileBytes; off += FILE_CHUNK) parts.push(await host.backend.read(fileName, off, Math.min(FILE_CHUNK, r.fileBytes - off)));
+          return new File(parts as BlobPart[], fileName, { type: info.mime });
+        },
+        remove: () => host.backend.remove(fileName),
+      };
+    } catch (e) {
+      await host.backend.remove(fileName).catch(() => undefined);
+      throw e instanceof ExportError ? e : new ExportError("encode_failed", e instanceof Error ? e.message : String(e));
+    } finally {
+      dispose();
+      listeners.clear();
+    }
+  })();
+  void result.catch(() => undefined);
+  return {
+    id,
+    result,
+    onProgress(l) {
+      listeners.add(l);
+      return () => void listeners.delete(l);
+    },
+    cancel: () => ctl.abort(),
   };
 }

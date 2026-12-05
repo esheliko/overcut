@@ -183,5 +183,6 @@ export function createTauriExportBackend(invoke: Invoke): NativeExportBackend {
     cancel: (id) => invoke<void>("native_export_cancel", { id }),
     read: async (fileName, offset, len) => new Uint8Array(await invoke<ArrayBuffer>("native_export_read", { fileName, offset, len })),
     remove: (fileName) => invoke<void>("native_export_remove", { fileName }),
+    write: (fileName, offset, data) => invoke<void>("native_export_write", data, { headers: { "x-file": encodeURIComponent(fileName), "x-offset": String(offset) } }),
   };
 }

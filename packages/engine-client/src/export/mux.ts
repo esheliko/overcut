@@ -1,4 +1,4 @@
-import { EncodedAudioPacketSource, EncodedPacket, EncodedVideoPacketSource, Mp4OutputFormat, Output, StreamTarget, WebMOutputFormat, type StreamTargetChunk } from "mediabunny";
+import { EncodedAudioPacketSource, EncodedPacket, EncodedVideoPacketSource, Mp4OutputFormat, OggOutputFormat, Output, StreamTarget, WebMOutputFormat, type StreamTargetChunk } from "mediabunny";
 import type { AudioCodecName, VideoCodecName } from "./presets";
 
 /**
@@ -52,6 +52,29 @@ export async function createMuxer(o: MuxerOptions): Promise<Muxer> {
       const packet = EncodedPacket.fromEncodedChunk(chunk);
       const fit = fitAudioPacket(packet.timestamp, packet.duration, o.endSeconds);
       if (fit === null) return; // after the picture's last frame: the encoder's padding packet
+      await audio.add(fit === packet.duration ? packet : packet.clone({ duration: fit }), meta);
+    },
+    finalize: () => output.finalize(),
+    cancel: () => output.cancel(),
+    mime: () => output.getMimeType(),
+  };
+}
+
+/** The audio-only muxer (T2-07): one audio track in Ogg (Opus) or MP4 (`.m4a`, AAC). */
+export type AudioMuxer = Omit<Muxer, "addVideo">;
+
+export async function createAudioMuxer(o: { container: "ogg" | "m4a"; codec: AudioCodecName; maxPackets: number; endSeconds: number; creationTime?: Date; target: WritableStream<StreamTargetChunk> }): Promise<AudioMuxer> {
+  const format = o.container === "m4a" ? new Mp4OutputFormat({ fastStart: "reserve" }) : new OggOutputFormat();
+  const output = new Output({ format, target: new StreamTarget(o.target, { chunked: true, chunkSize: WRITE_CHUNK_BYTES }) });
+  const audio = new EncodedAudioPacketSource(o.codec);
+  if (o.creationTime) output.setMetadataTags({ creationTime: o.creationTime });
+  output.addAudioTrack(audio, { maximumPacketCount: o.maxPackets });
+  await output.start();
+  return {
+    addAudio: async (chunk, meta) => {
+      const packet = EncodedPacket.fromEncodedChunk(chunk);
+      const fit = fitAudioPacket(packet.timestamp, packet.duration, o.endSeconds);
+      if (fit === null) return;
       await audio.add(fit === packet.duration ? packet : packet.clone({ duration: fit }), meta);
     },
     finalize: () => output.finalize(),
