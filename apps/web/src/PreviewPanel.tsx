@@ -1,5 +1,5 @@
-import type { Engine, Project } from "@app/engine-client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { sequenceHasPicture, type Engine, type Project } from "@app/engine-client";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { announce } from "./a11y/announcer";
 import { useI18n } from "./i18n";
 import { Icon } from "./icons";
@@ -28,6 +28,7 @@ import { setProxyStatus } from "./media/proxy-state";
 import { ProxyHint } from "./preview/proxy/ProxyHint";
 import { QualityControls } from "./preview/QualityControls";
 import { AudioMeters } from "./audio/AudioMeters";
+import { WaveGlyph } from "./export/WaveGlyph";
 
 const IDLE = { rate: { num: 30, den: 1 } as Rate, size: { width: 1920, height: 1080 }, endTicks: 60 * TICKS_PER_SECOND };
 
@@ -407,6 +408,8 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
   const handled = sel && onSel ? sel : null;
   const showHandles = !!handled && !readOnly && handlesOn && fs === "off"; // a full-screen preview is for looking: no editing frame on the picture (DESK-8)
   const canvasText = canvasSummary(size, rate);
+  // T2-07: a project with only sound shows a waveform and a note instead of an empty black frame (the meters beside it show the level).
+  const soundOnly = useMemo(() => { const seq = project?.sequences[0]; return view.has && !!project && !!seq && !sequenceHasPicture(project, seq); }, [project, view.has]);
   const badge = rateLabel(playing ? speed : 1);
 
   return (
@@ -429,6 +432,13 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
                   <Icon name="upload" size={18} /><span>{t("media.import")}</span>
                 </button>
               )}
+            </div>
+          )}
+          {soundOnly && (
+            <div className="canvas-hint canvas-sound" data-testid="preview-sound-only">
+              <WaveGlyph className="ex-wave preview-wave" />
+              <strong>{t("preview.soundOnly")}</strong>
+              <span>{t("preview.soundOnly.hint")}</span>
             </div>
           )}
           {missing && missing.size > 0 && onRelink && !playing && <MissingFrame missing={missing} reopen={reopen} rate={rate} onRelink={onRelink} />}

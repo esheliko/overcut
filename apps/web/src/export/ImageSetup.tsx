@@ -11,16 +11,16 @@ import type { ExportSettings } from "@app/engine-client";
 let probe: Promise<ImageFormatOption[]> | null = null;
 const formatsOnce = (): Promise<ImageFormatOption[]> => (probe ??= probeImageFormats().catch(() => { probe = null; return []; }));
 
-export type DialogKind = "video" | "image";
+export type DialogKind = "video" | "image" | "audio";
 
-/** Video or pictures: a two-way switch above the settings. */
+/** Video, pictures or sound only (T2-07): a three-way switch above the settings. */
 export function KindTabs({ kind, onKind }: { kind: DialogKind; onKind(k: DialogKind): void }) {
   const { t } = useI18n();
   return (
     <div className="ex-kind" role="radiogroup" aria-label={t("export.kind.label")} data-testid="export-kind">
-      {(["video", "image"] as const).map((k) => (
+      {(["video", "image", "audio"] as const).map((k) => (
         <button key={k} role="radio" aria-checked={kind === k} className={kind === k ? "ex-kind-on" : ""} onClick={() => onKind(k)} data-testid={`export-kind-${k}`}>
-          <Icon name={k === "video" ? "video" : "media"} size={18} />
+          <Icon name={k === "video" ? "video" : k === "audio" ? "audio" : "media"} size={18} />
           <span>{t(`export.kind.${k}`)}</span>
         </button>
       ))}

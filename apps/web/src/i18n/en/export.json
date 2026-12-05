@@ -233,5 +233,20 @@
   "export.chapters.saved": "{name} saved.",
   "export.chapters.downloaded": "{name} downloaded.",
   "export.chapters.failed": "The chapters file could not be saved.",
-  "export.chapters.copyShort": "Copy"
+  "export.chapters.copyShort": "Copy",
+  "export.kind.audio": "Sound only",
+  "export.audio.title": "Export sound",
+  "export.audio.estimate": "{size}",
+  "export.audio.estimateAbout": "About {size}",
+  "export.audio.format.aac": "M4A with AAC: plays on almost every phone, computer and app",
+  "export.audio.format.opus": "Opus: small files, plays in browsers, Android and recent Apple devices",
+  "export.audio.format.wav": "WAV: uncompressed 16-bit, opens in every audio app",
+  "export.audio.format.flac": "FLAC: lossless and about half the size of WAV",
+  "export.audio.length": "Length {length}",
+  "export.audio.spec": "{ext} · 48 kHz stereo · the same mix you hear",
+  "export.audio.losslessOnly": "This device has no compressed audio encoder, so only WAV and FLAC are offered.",
+  "export.audio.go": "Export sound",
+  "export.audio.doneTitle": "Your sound file is ready",
+  "preview.soundOnly": "Sound only",
+  "preview.soundOnly.hint": "This project has no picture; it exports as an audio file."
 }

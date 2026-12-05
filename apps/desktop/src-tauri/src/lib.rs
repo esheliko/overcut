@@ -465,6 +465,7 @@ pub fn run() {
         native::native_export_cancel,
         native::native_export_read,
         native::native_export_remove,
+        native::native_export_write,
         native::native_proxy_segment,
         native::native_proxy_files,
         native::native_proxy_clear,
