@@ -13,11 +13,11 @@ The ONE list of open M4 items. Only the lead edits it. States: `open`, `proposed
 | ID | What | Source | Lane | State |
 |---|---|---|---|---|
 | S-EF | Spike: effect format EF-20 (manifest + WGSL, WebGL2 fallback) and the golden-frame harness; ADR 0022 | ADR 0007, FEATURES EF-20 | fx | done #378 (ADR 0022 accepted by the lead; format 1, goldens within 2/255 on Vulkan, GL, WebGL2, WebGPU) |
-| T1-01 | EF-20 effect/transition format + built-in pack loader | EF-20 | fx | open (wave 1, lane A) |
-| T1-02 | Keyframed effect params, stacking, reorder, presets | EF-21 | fx | open (wave 1, lane A) |
+| T1-01 | EF-20 effect/transition format + built-in pack loader | EF-20 | fx | done #382, #383 (schema 18, ABI 15; effects on clips and titles) |
+| T1-02 | Keyframed effect params, stacking, reorder, presets | EF-21 | fx | done #382 (keyframes, presets) |
 | T1-03 | Colour tools (linear-light pipeline) | EF-03 | fx | open (wave 1, lane C) |
 | T1-04 | Looks (starter pack 20), save own | EF-01 | fx | open (wave 1, lane C) |
-| T1-05 | Transitions (starter pack 20) | TL-18 | fx | open (wave 1, lane B) |
+| T1-05 | Transitions (starter pack 20) | TL-18 | fx | done #381 (20 transitions, grouped picker), #383 (on the timeline: overlap and across a cut) |
 | T1-06 | Blur, sharpen, vignette, grain, glow, mosaic | EF-04 | fx | open (wave 2; needs format 1.1 passes) |
 | T1-07 | Blend modes | TL-15 | render | open (wave 2; includes anti-aliased layer edges, ADR 0022 follow-up 4) |
 | T1-08 | LUT import (.cube/.3dl) | EF-02 | fx | open (wave 2; needs format 1.1 data texture) |
@@ -30,6 +30,9 @@ The ONE list of open M4 items. Only the lead edits it. States: `open`, `proposed
 | T3-01 | Stabilization | EF-06 | fx | open (moves to a later milestone if time runs out) |
 | T3-02 | Motion tracking, mask track-with-object | EF-07 | fx | open (same) |
 | T3-03 | Speed ramps with bezier curves | TL-11 | timeline | open (same) |
+| W1-1 | Multi-clip selection for effects; category-grouped effect picker | lane A report | ui | open |
+| W1-2 | Eye check: wipe across a cut on real footage (tests only so far), at 360x640 and 1280x800 | lane A report | ui | open (wave 1 audit) |
+| W1-3 | Stray remote branch claude/cut-transitions (could not be deleted from a session) | lane A report | - | open (owner or process session deletes it) |
 | G-01 | Plan text: M4 ships a starter pack; the 40/60/50 counts are reached by 1.0 | kickoff | docs | open |
 | CF-1 | FD-5 five lanes at 1280x800 (earlier attempt broke ux-r15-c and export-parity) | M3 | ui | open |
 | CF-2 | C-09, W1-04, S6-4, S6-6, C3-6, C3-8, C3-9, M3 P3 polish set | M3-STATUS section 3 | various | open (carried in from M3) |
