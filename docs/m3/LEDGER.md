@@ -100,12 +100,12 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 | C3-7 | Desktop microphone not run (macOS NSMicrophoneUsageDescription, WebKitGTK media streams) | #362 | owner | device run 1 |
 | C3-8 | External display preview (Presentation / Window Management API) | #365 | ui | moved -> M4 (proposed, not built) |
 | C3-9 | CC music recording as a beat-detection fixture | #369 | audio | moved -> M4 (P3) |
-| P-02 | proxies.spec "sank to light" flaked once in CI (#369 run) | #369 | qa | in progress (m3-final-fix-d) |
-| P-03 | Ctrl+K does not open the palette right after leaving a Details field | #369 | ui | in progress (m3-final-fix-d) |
-| FD-1..FD-5, FD-7 | Final desktop audit P2s (panel overflow, contrast and label axe "serious", style tiles add instead of restyle, audio lane below fold, longer Tab routes) | journeys-final-desktop | ui | in progress (m3-final-fix-d) |
+| P-02 | proxies.spec "sank to light" flaked once in CI (#369 run) | #369 | qa | done #372 (pins the CPU path before the paced play; 20/20 over --repeat-each=10) |
+| P-03 | Ctrl+K does not open the palette right after leaving a Details field | #369 | ui | done #372 (colour well no longer counts as typing; Ctrl/Cmd+K works from text fields) |
+| FD-1..FD-5, FD-7 | Final desktop audit P2s (panel overflow, contrast and label axe "serious", style tiles add instead of restyle, audio lane below fold, longer Tab routes) | journeys-final-desktop | ui | done #372 (FD-1..FD-4, FD-7: Alt+1..Alt+6 panel keys, Tab to Import 8); FD-5 done at 1440x900, at 1280x800 the 5th lane shows its top 24 px (an accepted ux-r15 check keeps Details 408 px) -> moved to M4 polish (lead decision 2026-12-05, owner may overrule) |
 | FD-6, FP-2 | Opus in MP4 where the browser has no AAC encoder (= B-02) | final audit | export | field validation (device run) |
-| FP-1 | **P1**: auto captions overflow a 9:16 picture (5 lines, last cut off) | journeys-final-phone | speech/text | in progress (m3-final-fix-p) |
-| FP-3..FP-7 | Final phone audit P2s (picture crushed at full detent, Fade out below fold, chapter toggle below fold, chapter buttons under footer, tablet Fade out cut) + slider touch areas | journeys-final-phone | ui | in progress (m3-final-fix-p) |
+| FP-1 | **P1**: auto captions overflow a 9:16 picture (5 lines, last cut off) | journeys-final-phone | speech/text | done #371 (caption size from the canvas short side, cues split to <= 2 lines by word times, bitmaps clamped inside the frame; smoke on a 1080x1920 project) |
+| FP-3..FP-7 | Final phone audit P2s (picture crushed at full detent, Fade out below fold, chapter toggle below fold, chapter buttons under footer, tablet Fade out cut) + slider touch areas | journeys-final-phone | ui | done #371 (picture floor 160 px / 40% at every detent, fades reachable, chapter toggle visible, Done card buttons above the footer, tablet fade row, 44 px slider touch areas) |
 | FD-P3, FP-P3 | Final audit P3s (9 desktop, 5 phone) | final audit | ui | moved -> M4 polish (lead decision 2026-12-05, owner may overrule) |
 ## Waves (plan; the lead updates it)
 - **Lane 0** (2026-12-04): baseline journey audit, 2 Sonnet auditors (desktop + first-time user; phone + tablet). Runs alongside the S6 spike (lead decision 2026-12-04: the spike is engine research and does not depend on the audit).
@@ -115,9 +115,8 @@ States: `open`, `proposed`, `in PR #n`, `done #n`, `moved -> M<x> (why, who deci
 - **Wave 4:** Tier 3 as budget allows, final audit, `m3` -> `main`.
 
 ## Lead handoff
-**Updated 2026-12-05 09:55 IST** by session_01VHHsocpQUviZT21oqNBvku (lead 2).
-- **State:** every T row is done (T1-01..T3-07); schema 17, ABI 14; `m3` contains all of `main` (#367). Final journey audit run at 429fa9a: desktop 0 P0 / 0 P1 / 7 P2 / 9 P3 (`journeys-final-desktop.md`), phone 0 P0 / 2 P1 / 5 P2 / 5 P3 (`journeys-final-phone.md`; FP-2 is the known Opus-in-MP4 field item).
-- **Running:** final-fix-desktop session_01VHHsodEy6HKwRYEKCD4CfB (`m3-final-fix-d`: FD-1..5, FD-7, P-02, P-03); final-fix-phone session_01VHHsodUXvagQJVEYErKfJa (`m3-final-fix-p`: FP-1 P1, FP-3..7, touch areas).
-- **Next:** when both merge: re-check FP-1 and the FD axe items (one auditor), `docs/M3-STATUS.md`, `m3` -> `main` PR with `preview` label, then `🔴 accept M3` with device run 1 (Windows laptop + S24: CAP check, desktop mic, desktop ORT, Opus/AAC playback, title GPU cost).
-- **Owner asks open:** S6-1 web model host (A Hugging Face / B same-origin proxy / C static) + permission to edit `vercel.json` (CSP); C-08 keep the r16 landing rule.
-- **Process:** #344 (perf spec under CI load), #359 (ORT in installers, src-tauri tests in CI).
+**Updated 2026-12-05 11:35 IST** by session_01VHHsocpQUviZT21oqNBvku (lead 2).
+- **State:** M3 engineering exit met; `docs/M3-STATUS.md` written. Every T row done; final audit P1s fixed (#371) or field validation (FP-2 = B-02); final fix PRs #371, #372 merged. Schema 17, ABI 14.
+- **Next:** `m3` -> `main` PR (merge method "merge", `preview` label), then the owner accepts M3 and does device run 1 (M3-STATUS section 4).
+- **Owner asks open:** S6-1 web model host (A/B/C) + permission to edit `vercel.json` (CSP); C-08 keep the r16 landing rule.
+- **Process:** #344, #359.
