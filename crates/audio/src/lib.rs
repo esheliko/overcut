@@ -9,9 +9,11 @@
 //! (`limiter`, T1-07), noise reduction (`denoise`, T1-08) and the EQ / dynamics presets (`fx`, T2-03). The mixer itself runs in the hosts (`docs/features/loudness.md`); ducking is a gain
 //! envelope the timeline puts on each segment (`docs/features/mixer.md`).
 
+pub mod beats;
 pub mod denoise;
 pub mod fx;
 pub mod limiter;
 pub mod loudness;
 pub mod peaks;
 pub mod stretch;
+pub mod voice;

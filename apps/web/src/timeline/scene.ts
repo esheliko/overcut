@@ -73,7 +73,7 @@ export interface Scene {
   loop: boolean;
 }
 
-export interface SceneMarker { id: string; ticks: number; sec: number; name: string; colour: string | null; chapter: boolean }
+export interface SceneMarker { id: string; ticks: number; sec: number; name: string; colour: string | null; chapter: boolean; /** A beat (M3 T3-03): drawn as a ruler tick, left out of the marker list. */ beat?: boolean }
 
 export const EMPTY_SCENE: Scene = buildScene(null);
 
@@ -135,7 +135,7 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
     linkGroups: new Map(),
     group: new Array<string>(total),
     keys: new Map(),
-    markers: (project?.sequences[sequence]?.markers ?? []).map((m) => ({ id: m.id, ticks: m.time, sec: m.time / TICKS_PER_SECOND, name: m.name ?? "", colour: m.colour ?? null, chapter: m.kind === "chapter" })),
+    markers: (project?.sequences[sequence]?.markers ?? []).map((m) => ({ id: m.id, ticks: m.time, sec: m.time / TICKS_PER_SECOND, name: m.name ?? "", colour: m.colour ?? null, chapter: m.kind === "chapter", beat: m.kind === "beat" })),
     range: project?.sequences[sequence]?.range ?? null,
     loop: project?.sequences[sequence]?.loop_range === true,
   };

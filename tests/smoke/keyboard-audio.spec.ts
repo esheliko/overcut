@@ -1,8 +1,10 @@
 import { resolve } from "node:path";
-import { expect, openBare, pickFiles, tabTo, test, tracks } from "./keyboard-only";
+import { expect, openBare, pickFiles, project, tabTo, test, tracks } from "./keyboard-only";
+import { writeBandLoop } from "./music-fixture";
 
 /**
  * M3 T1-11, keyboard only (desktop 1280x800): the mixer (fader, mute, solo, duck under voice) and noise reduction in Details > Audio.
+ * M3 T3-03 / T3-04: Detect beats (Alt+B), the Voice effect picker, and undo of each.
  * The effect is read back from the project (track mute / solo / gain / duck, the clip's denoise).
  */
 const FIX = resolve("crates/media/tests/fixtures");
@@ -92,4 +94,38 @@ test("voice-over by keyboard: Shift+R explains, Enter allows, 3-2-1, Escape stop
   await expect(page.getByTestId("record-main")).toBeFocused(); // Record again, one key away
   await page.keyboard.press("ControlOrMeta+Z");
   await expect.poll(async () => (await tracks(page)).reduce((n, t) => n + t.clips.length, 0)).toBe(before);
+});
+
+test("beats and a voice effect by keyboard: Alt+B detects, Details > Audio picks a voice effect, Ctrl+Z takes each back in one step", async ({ page }, info) => {
+  const music = info.outputPath("band-120.wav");
+  writeBandLoop(music, 120, 12);
+  await openBare(page);
+  await pickFiles(page, [music], "ControlOrMeta+I");
+  await expect.poll(async () => (await tracks(page)).reduce((n, t) => n + t.clips.length, 0), { timeout: 30_000 }).toBe(1);
+  const beats = async () => ((await project(page)).sequences[0] as { markers?: { kind?: string }[] }).markers?.filter((m) => m.kind === "beat").length ?? 0;
+  // Select the only clip from the timeline, then detect.
+  await page.keyboard.press("Alt+T");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("tl-selected")).toContainText("1 selected");
+  await page.keyboard.press("Alt+B");
+  await expect.poll(beats, { timeout: 60_000 }).toBeGreaterThanOrEqual(20);
+
+  // A voice effect on the same clip: Details > Audio, the picker, an arrow key picks the first effect.
+  await tabTo(page, page.getByTestId("panel-inspector").getByRole("tab", { selected: true }), 60, "Shift+Tab");
+  const tab = page.getByTestId("panel-inspector").getByRole("tab", { name: "Audio" });
+  for (let i = 0; i < 4 && (await tab.getAttribute("aria-selected")) !== "true"; i++) await page.keyboard.press("ArrowRight");
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+  const voice = page.getByTestId("audio-voice-effect");
+  await tabTo(page, voice, 40);
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(async () => ((await tracks(page)).flatMap((t) => t.clips)[0] as { audio?: { voice?: { effect: string } } }).audio?.voice?.effect).toBe("pitch_up");
+
+  // Undo by keyboard: the voice effect, then the whole detection in one step.
+  await tabTo(page, page.getByTestId("panel-inspector").getByRole("tab", { selected: true }), 60, "Shift+Tab"); // out of the fields (they keep their keys)
+  await page.keyboard.press("Alt+T");
+  await page.keyboard.press("ControlOrMeta+Z");
+  await expect.poll(async () => ((await tracks(page)).flatMap((t) => t.clips)[0] as { audio?: { voice?: unknown } }).audio?.voice).toBeUndefined();
+  await page.keyboard.press("ControlOrMeta+Z");
+  await expect.poll(beats).toBe(0);
 });

@@ -4,12 +4,14 @@
 use app_model::{ClipId, Sequence, Time};
 use serde::{Deserialize, Serialize};
 
-/// What a target is. When two targets are equally near the higher-priority kind wins: playhead, marker, clip edge.
+/// What a target is. When two targets are equally near the higher-priority kind wins: playhead, marker, beat, clip edge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TargetKind {
     Playhead,
     Marker,
+    /// A beat marker (M3 T3-03, `MarkerKind::Beat`): so the UI can say "beat" when an edit lands on one.
+    Beat,
     ClipEdge,
 }
 
@@ -18,7 +20,8 @@ impl TargetKind {
         match self {
             TargetKind::Playhead => 0,
             TargetKind::Marker => 1,
-            TargetKind::ClipEdge => 2,
+            TargetKind::Beat => 2,
+            TargetKind::ClipEdge => 3,
         }
     }
 }
@@ -95,16 +98,18 @@ pub fn targets_of(
             kind: TargetKind::Playhead,
         });
     }
-    out.extend(
-        markers
-            .iter()
-            .copied()
-            .chain(seq.markers.iter().map(|m| m.time))
-            .map(|time| Target {
-                time,
-                kind: TargetKind::Marker,
-            }),
-    );
+    out.extend(markers.iter().copied().map(|time| Target {
+        time,
+        kind: TargetKind::Marker,
+    }));
+    out.extend(seq.markers.iter().map(|m| Target {
+        time: m.time,
+        kind: if m.kind == app_model::MarkerKind::Beat {
+            TargetKind::Beat
+        } else {
+            TargetKind::Marker
+        },
+    }));
     for c in seq
         .tracks
         .iter()
@@ -251,6 +256,30 @@ mod tests {
         assert_eq!(ts.len(), 2 + 2 * 5);
         assert_eq!(ts[0].kind, TargetKind::Playhead);
         assert_eq!(ts[1].kind, TargetKind::Marker);
+    }
+
+    #[test]
+    fn beat_markers_are_beat_targets_and_lose_a_tie_to_a_marker() {
+        let mut seq = big(0, 0);
+        let mut ids = SeqIds::default();
+        for (t, kind) in [
+            (100, app_model::MarkerKind::Beat),
+            (100, app_model::MarkerKind::Marker),
+            (200, app_model::MarkerKind::Beat),
+        ] {
+            seq.markers.push(app_model::Marker {
+                id: app_model::MarkerId::new(&mut ids),
+                time: tk(t),
+                kind,
+                name: String::new(),
+                colour: None,
+            });
+        }
+        let ts = targets_of(&seq, &[], None, &[]);
+        assert_eq!(ts.iter().filter(|t| t.kind == TargetKind::Beat).count(), 2);
+        let hit = |t| snap(tk(t), &ts, tk(5)).hit.map(|h| (h.time, h.kind));
+        assert_eq!(hit(98), Some((tk(100), TargetKind::Marker)));
+        assert_eq!(hit(203), Some((tk(200), TargetKind::Beat)));
     }
 
     #[test]
