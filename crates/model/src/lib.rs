@@ -13,6 +13,7 @@
 pub mod anim;
 pub mod audio;
 pub mod curve;
+pub mod effects;
 pub mod file;
 pub mod ids;
 pub mod project;
@@ -27,13 +28,14 @@ pub use audio::{
     AudioFx, AudioPreset, ClipAudio, TrackDuck, VoiceEffect, VoiceFx, DEFAULT_DUCK_ATTACK,
     DEFAULT_DUCK_DB, DEFAULT_DUCK_RELEASE, MAX_DUCK_RAMP, MAX_VOLUME, MIN_DUCK_DB,
 };
+pub use effects::{ClipTransition, EffectInstance, MAX_EFFECTS, MAX_EFFECT_VALUES};
 pub use file::{
     fingerprint, fingerprint_size, open_json, save_bytes, FileError, ProjectFile,
     FINGERPRINT_WINDOW,
 };
 pub use ids::{
-    ClipId, GroupId, Id, IdSource, LinkId, MarkerId, MediaId, ProjectId, SeqIds, SequenceId,
-    TrackId,
+    ClipId, EffectId, GroupId, Id, IdSource, LinkId, MarkerId, MediaId, ProjectId, SeqIds,
+    SequenceId, TrackId,
 };
 pub use project::{
     is_track_colour, marker_props_ok, track_gain_linear, track_gain_ok, Background, BackgroundMode,

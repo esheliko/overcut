@@ -2,9 +2,9 @@
 //! id they create (the host supplies fresh ids), so applying the same op list to the same project is deterministic.
 
 use app_model::{
-    Background, Clip, ClipAudio, ClipId, ClipTransform, Easing, GroupId, Keyframe, LinkId, Marker,
-    MarkerId, MarkerKind, MediaId, MediaRef, Rational, Resolution, SequenceId, TextContent, Time,
-    TimeRange, Track, TrackId, TransformProp,
+    Background, Clip, ClipAudio, ClipId, ClipTransform, ClipTransition, Easing, EffectId,
+    EffectInstance, GroupId, Keyframe, LinkId, Marker, MarkerId, MarkerKind, MediaId, MediaRef,
+    Rational, Resolution, SequenceId, TextContent, Time, TimeRange, Track, TrackId, TransformProp,
 };
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -118,6 +118,41 @@ pub enum Op {
         prop: TransformProp,
         t: Time,
         easing: Easing,
+    },
+    /// Put an effect on a clip's picture at position `at` of its stack (clamped to the end; M4 T1-01, `docs/features/effects.md`). The effect's
+    /// id must be new on that clip, the stack holds at most `MAX_EFFECTS` (`BadEffect`). Inverse: `RemoveEffect`.
+    AddEffect {
+        clip: ClipId,
+        at: usize,
+        effect: Box<EffectInstance>,
+    },
+    /// Take an effect off a clip (`NoEffect` when it has none by that id). Inverse: `AddEffect` at the old position.
+    RemoveEffect { clip: ClipId, effect: EffectId },
+    /// Move an effect to position `to` of the stack (clamped). Inverse: the move back.
+    MoveEffect {
+        clip: ClipId,
+        effect: EffectId,
+        to: usize,
+    },
+    /// Replace one value of an effect: the constant and its keyframes. `value` indexes the effect's flat list, which `AddEffect` fills in full
+    /// (`BadEffect` beyond it). One op covers setting a value, adding, moving or deleting a key and changing an easing; a drag sends many under
+    /// one `History` key. Inverse: the old value.
+    SetEffectValue {
+        clip: ClipId,
+        effect: EffectId,
+        value: usize,
+        to: app_model::Animated,
+    },
+    /// Switch an effect on or off without losing its values. Inverse: the old state.
+    SetEffectEnabled {
+        clip: ClipId,
+        effect: EffectId,
+        enabled: bool,
+    },
+    /// Set or clear (`None`) how a clip comes in over the layer below it. Inverse: the old transition.
+    SetClipTransition {
+        clip: ClipId,
+        transition: Option<Box<ClipTransition>>,
     },
     /// Remove the clip.
     Delete { clip: ClipId },

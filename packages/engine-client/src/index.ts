@@ -27,7 +27,7 @@ export { LoudnessMeter, measure as measureLoudness, toDb, fromDb } from "./audio
 export { Limiter, DEFAULT_CEILING_DB, type LimiterState } from "./audio-limiter";
 export { LOUDNESS_TARGETS, DEFAULT_LOUDNESS_TARGET, type LoudnessTargetId, type LoudnessSettings, type LoudnessReport } from "./export/loudness";
 export { registerMediaResolver, type MediaResolver, type OpenedMedia, type MediaVideo, type MediaAudio, type DrawableFrame } from "./export/media";
-export { containScale, fitScale, layerOf, placeLayer, renderExportFrame, type GpuLayer, type GpuRenderer, type LayerEffect, type LayerSource, type LayerTransition, type RendererInfo } from "./render";
+export { attachFx, containScale, fitScale, layerOf, placeLayer, renderExportFrame, type GpuLayer, type GpuRenderer, type LayerEffect, type LayerSource, type LayerTransition, type RendererInfo } from "./render";
 export { createTextLayers, fetchFonts, openTextPainter, textLayerOf, textScale, textsOf, TextPainter, type FontLoader, type RawTextEngine, type TextAt, type TextLook, type TextModule, type TextRaster } from "./text";
 export type { Evaluator };
 export { BEAT_RATE, BeatError, type BeatErrorCode, type BeatInput, type BeatResult, type BeatsApi } from "./beats";

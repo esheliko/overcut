@@ -55,6 +55,7 @@ import { binMeta, type BinMeta } from "./media/binView";
 import { MediaBin } from "./media/MediaBin";
 import { refusalText } from "./media/formats";
 import { OverlayPicker } from "./media/OverlayPicker";
+import { provideEffectsEngine } from "./effects/catalog";
 import { newId, offlineReason, TICKS } from "./media/plan";
 import { TICKS_PER_SECOND } from "./preview/timing";
 import { mediaToAdd } from "./timeline/addMedia";
@@ -381,7 +382,7 @@ function Editor({ store }: { store: ProjectStore }) {
     function start() {
     createEngine()
       .then(async (e) => ({ info: await e.info(), backend: e.backend, engine: e }))
-      .then(({ engine: e, ...r }) => alive && (reportAppInfo({ version: r.info.version, backend: r.backend }), setDesktop(e.desktop), setNativeMedia(e.desktop ? e.media : undefined), setEngine({ status: "ready", engine: e, ...r }), setCore(e)))
+      .then(({ engine: e, ...r }) => alive && (reportAppInfo({ version: r.info.version, backend: r.backend }), setDesktop(e.desktop), setNativeMedia(e.desktop ? e.media : undefined), setEngine({ status: "ready", engine: e, ...r }), setCore(e), provideEffectsEngine(e)))
       .catch((e: unknown) => alive && (setEngine({ status: "error", message: e instanceof Error ? e.message : String(e) }), reportFatal("engine-start", e)));
     }
     return () => { alive = false; cancelAnimationFrame(raf); window.clearTimeout(timer); };

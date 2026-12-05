@@ -194,6 +194,13 @@
           "description": "Length on the timeline (source length is `duration * speed`).",
           "$ref": "#/$defs/Time"
         },
+        "effects": {
+          "description": "Effects on the clip's picture, in drawing order (M4 T1-01, schema 18, `docs/features/effects.md`). Not written while empty.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EffectInstance"
+          }
+        },
         "group": {
           "description": "Clips sharing a group move, trim and delete together (T2-01, `docs/features/timeline-ops.md`): any clips the person grouped, each\npicture always with its linked sound. `None` = not grouped. Editing layer only, like `link`. Absent in files made before groups.",
           "anyOf": [
@@ -256,6 +263,17 @@
         "transform": {
           "description": "Position, scale, rotation, crop, flip, opacity and fit (M2-003). The identity is the default and is not written.",
           "$ref": "#/$defs/ClipTransform"
+        },
+        "transition": {
+          "description": "How the clip comes in over the layer below it (M4 T1-01, schema 18). Absent = a cut.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClipTransition"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -413,6 +431,38 @@
         }
       }
     },
+    "ClipTransition": {
+      "description": "A transition into a clip: it plays over the first `duration` of the clip, blending the layer directly below (the outgoing picture) into\nthis clip's (the incoming one). `easing` shapes the 0..1 progress. A transition needs a layer below it at that time (an overlapping\nclip on a track under this one); without one it draws nothing.",
+      "type": "object",
+      "properties": {
+        "duration": {
+          "description": "Timeline ticks from the clip's start, at least 1; a transition longer than the clip is cut at the clip's end.",
+          "$ref": "#/$defs/Time"
+        },
+        "easing": {
+          "$ref": "#/$defs/Easing"
+        },
+        "effect": {
+          "description": "Catalogue id of a `transition` manifest, e.g. `overcut.wipe`.",
+          "type": "string"
+        },
+        "values": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Animated"
+          }
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "effect",
+        "version",
+        "duration"
+      ]
+    },
     "Easing": {
       "oneOf": [
         {
@@ -473,6 +523,44 @@
             "y2"
           ]
         }
+      ]
+    },
+    "EffectId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "EffectInstance": {
+      "description": "One effect on a clip's picture. A clip's `effects` run in order, on the upright cropped picture, before the clip is placed.",
+      "type": "object",
+      "properties": {
+        "effect": {
+          "description": "Catalogue id, e.g. `overcut.vignette`. An unknown id (a newer app's effect) is kept and skipped when drawing.",
+          "type": "string"
+        },
+        "enabled": {
+          "description": "Off = kept with its values but not drawn. Not written when on.",
+          "type": "boolean"
+        },
+        "id": {
+          "$ref": "#/$defs/EffectId"
+        },
+        "values": {
+          "description": "The flat value list in UI units (see the module docs). May be shorter than the manifest's.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Animated"
+          }
+        },
+        "version": {
+          "description": "Catalogue version (semver) the values were made for.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "effect",
+        "version"
       ]
     },
     "Fit": {

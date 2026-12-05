@@ -83,6 +83,8 @@ fn clip(ids: &mut SeqIds, media: MediaId, start: i64, source_in: i64, dur: i64) 
         transform: Default::default(),
         audio: Default::default(),
         text: None,
+        effects: Vec::new(),
+        transition: None,
     }
 }
 
@@ -2158,7 +2160,7 @@ fn wire_format_matches_the_checked_in_contract() {
     let fixture: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let ops = fixture["ops"].as_array().unwrap();
-    assert_eq!(ops.len(), 50, "one example per Op variant");
+    assert_eq!(ops.len(), 56, "one example per Op variant");
     for raw in ops {
         let op: Op = serde_json::from_value(raw.clone()).unwrap_or_else(|e| panic!("{raw}: {e}"));
         assert_eq!(
@@ -2473,6 +2475,8 @@ fn import_ops_add_media_and_set_the_sequence_format_and_undo() {
             transform: Default::default(),
             audio: Default::default(),
             text: None,
+            effects: Vec::new(),
+            transition: None,
         };
         h.apply(&mut p, Op::InsertClip { track: tr, clip: c }, None)
             .unwrap();
@@ -6414,6 +6418,7 @@ fn insert_moves_later_pictures_with_their_sound_and_leaves_unlinked_music() {
     );
 }
 
+mod effects;
 mod mixer;
 mod speed;
 mod subtitles;

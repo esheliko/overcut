@@ -1,0 +1,57 @@
+/**
+ * Saved effect stacks ("presets", M4 T1-02). They live on this device only (localStorage; no account, no server) as a small versioned JSON
+ * list, so a person's own looks survive reloads and can be copied out as text. Looks (T1-04) keep theirs here too, apart by `tag`.
+ */
+import type { Preset } from "./effectsModel";
+
+export const PRESETS_KEY = "overcut.effect-presets.v1";
+/** More than this would be a pile nobody scrolls; the oldest stay, new saves are refused with a note. */
+export const MAX_PRESETS = 200;
+
+interface Store {
+  getItem(k: string): string | null;
+  setItem(k: string, v: string): void;
+}
+
+const isPreset = (p: unknown): p is Preset => {
+  const o = p as Partial<Preset> | null;
+  return !!o && typeof o.id === "string" && typeof o.name === "string" && Array.isArray(o.effects) && o.effects.every((e) => !!e && typeof e.effect === "string" && typeof e.version === "string" && Array.isArray(e.values));
+};
+
+/** Every saved preset (a damaged or newer store reads as empty; it never throws). */
+export function loadPresets(store: Store | null = safeStorage()): Preset[] {
+  try {
+    const doc = JSON.parse(store?.getItem(PRESETS_KEY) ?? "null") as { v?: number; presets?: unknown[] } | null;
+    if (!doc || doc.v !== 1 || !Array.isArray(doc.presets)) return [];
+    return doc.presets.filter(isPreset);
+  } catch {
+    return [];
+  }
+}
+
+/** Writes the list; false when the browser refuses (private mode, full). */
+export function savePresets(presets: readonly Preset[], store: Store | null = safeStorage()): boolean {
+  try {
+    if (!store) return false;
+    store.setItem(PRESETS_KEY, JSON.stringify({ v: 1, presets }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The list with `preset` added (a same-id preset is replaced), or null when full. */
+export function withPreset(list: readonly Preset[], preset: Preset): Preset[] | null {
+  const rest = list.filter((p) => p.id !== preset.id);
+  return rest.length >= MAX_PRESETS ? null : [...rest, preset];
+}
+
+export const withoutPreset = (list: readonly Preset[], id: string): Preset[] => list.filter((p) => p.id !== id);
+
+function safeStorage(): Store | null {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage;
+  } catch {
+    return null;
+  }
+}

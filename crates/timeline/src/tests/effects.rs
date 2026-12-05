@@ -1,0 +1,291 @@
+//! M4 T1-01 / T1-02 (`docs/features/effects.md`): a clip's effect stack and transition are edited by ops, undo exactly, split with the clip,
+//! and evaluate into the frame description with their keyframed values.
+
+use super::*;
+use app_model::{
+    ClipTransition, Easing, EffectId, EffectInstance, Keyframe, MAX_EFFECTS, TICKS_PER_SECOND,
+};
+
+fn fx(n: u128, effect: &str, values: &[f64]) -> EffectInstance {
+    EffectInstance::new(
+        EffectId(app_model::Id::from_u128(0xf00 + n)),
+        effect,
+        "1.0.0",
+        values,
+    )
+}
+
+fn clip_of(p: &Project, id: ClipId) -> &Clip {
+    p.sequences[0]
+        .tracks
+        .iter()
+        .flat_map(|t| &t.clips)
+        .find(|c| c.id == id)
+        .unwrap()
+}
+
+fn add(clip: ClipId, at: usize, e: EffectInstance) -> Op {
+    Op::AddEffect {
+        clip,
+        at,
+        effect: Box::new(e),
+    }
+}
+
+#[test]
+fn add_move_edit_remove_each_undo_exactly() {
+    let (mut p, _tr, a, _b) = two_clips();
+    let (v, s) = (
+        fx(1, "overcut.vignette", &[0.5, 2.0]),
+        fx(2, "overcut.rgb-split", &[0.1]),
+    );
+    let (vid, sid) = (v.id, s.id);
+    let ops = [
+        add(a, 0, v),
+        add(a, 99, s),
+        Op::MoveEffect {
+            clip: a,
+            effect: sid,
+            to: 0,
+        },
+        Op::SetEffectValue {
+            clip: a,
+            effect: vid,
+            value: 1,
+            to: Animated::constant(3.0),
+        },
+        Op::SetEffectEnabled {
+            clip: a,
+            effect: vid,
+            enabled: false,
+        },
+        Op::RemoveEffect {
+            clip: a,
+            effect: sid,
+        },
+    ];
+    let mut states = vec![p.clone()];
+    let mut inverses = Vec::new();
+    for op in ops {
+        inverses.push(apply(&mut p, op).unwrap());
+        p.validate().unwrap();
+        states.push(p.clone());
+    }
+    let c = clip_of(&p, a);
+    assert_eq!(c.effects.len(), 1);
+    assert!(!c.effects[0].enabled);
+    assert_eq!(c.effects[0].values[1].value, 3.0);
+    // Undo walks back through every state, newest first.
+    for i in (0..inverses.len()).rev() {
+        apply_all(&mut p, &inverses[i].0).unwrap();
+        assert_eq!(p, states[i], "undo of step {i}");
+    }
+}
+
+#[test]
+fn bad_effect_edits_are_refused_and_change_nothing() {
+    let (mut p, _tr, a, _b) = two_clips();
+    let e = fx(1, "overcut.vignette", &[0.5]);
+    let eid = e.id;
+    apply(&mut p, add(a, 0, e.clone())).unwrap();
+    let before = p.clone();
+    let mut nan = fx(2, "overcut.vignette", &[0.5]);
+    nan.values[0].value = f64::NAN;
+    let mut unnamed = fx(3, "overcut.vignette", &[]);
+    unnamed.effect = "not a name".into();
+    let cases = [
+        ("duplicate id", add(a, 0, e), OpError::BadEffect),
+        ("non-finite", add(a, 0, nan), OpError::BadEffect),
+        ("bad name", add(a, 0, unnamed), OpError::BadEffect),
+        (
+            "value past the list",
+            Op::SetEffectValue {
+                clip: a,
+                effect: eid,
+                value: 1,
+                to: Animated::constant(0.0),
+            },
+            OpError::BadEffect,
+        ),
+        (
+            "unknown effect",
+            Op::RemoveEffect {
+                clip: a,
+                effect: EffectId(app_model::Id::from_u128(9)),
+            },
+            OpError::NoEffect,
+        ),
+    ];
+    for (what, op, want) in cases {
+        assert_eq!(apply(&mut p, op).unwrap_err(), want, "{what}");
+        assert_eq!(p, before, "{what} leaves the project alone");
+    }
+    // The stack is bounded.
+    for n in 0..MAX_EFFECTS as u128 - 1 {
+        apply(&mut p, add(a, 0, fx(100 + n, "overcut.vignette", &[]))).unwrap();
+    }
+    assert_eq!(
+        apply(&mut p, add(a, 0, fx(999, "overcut.vignette", &[]))).unwrap_err(),
+        OpError::BadEffect
+    );
+}
+
+fn wipe(duration: i64) -> ClipTransition {
+    ClipTransition {
+        effect: "overcut.wipe".into(),
+        version: "1.0.0".into(),
+        duration: t(duration),
+        easing: Easing::Linear,
+        values: vec![Animated::constant(45.0)],
+    }
+}
+
+#[test]
+fn a_transition_is_set_cleared_checked_and_undone() {
+    let (mut p, _tr, a, _b) = two_clips();
+    let before = p.clone();
+    let inv = apply(
+        &mut p,
+        Op::SetClipTransition {
+            clip: a,
+            transition: Some(Box::new(wipe(4))),
+        },
+    )
+    .unwrap();
+    assert_eq!(clip_of(&p, a).transition.as_ref().unwrap().duration, t(4));
+    apply_all(&mut p, &inv.0).unwrap();
+    assert_eq!(p, before);
+    let mut bad = wipe(4);
+    bad.duration = Time::from_ticks(0);
+    assert_eq!(
+        apply(
+            &mut p,
+            Op::SetClipTransition {
+                clip: a,
+                transition: Some(Box::new(bad))
+            }
+        )
+        .unwrap_err(),
+        OpError::BadEffect
+    );
+}
+
+#[test]
+fn a_split_continues_the_effects_on_the_right_piece_and_leaves_the_transition_on_the_left() {
+    let (mut p, mut ids) = base();
+    let m = p.media[0].id;
+    let c = clip(&mut ids, m, 0, 0, 10);
+    let id = c.id;
+    p.sequences[0].tracks[0].clips = vec![c];
+    let mut e = fx(1, "overcut.vignette", &[0.0]);
+    e.values[0].keys = vec![
+        Keyframe {
+            t: t(0),
+            v: 0.0,
+            easing: Easing::Linear,
+        },
+        Keyframe {
+            t: t(10),
+            v: 10.0,
+            easing: Easing::Linear,
+        },
+    ];
+    apply(&mut p, add(id, 0, e)).unwrap();
+    apply(
+        &mut p,
+        Op::SetClipTransition {
+            clip: id,
+            transition: Some(Box::new(wipe(3))),
+        },
+    )
+    .unwrap();
+    let new_id = ClipId::new(&mut ids);
+    apply(
+        &mut p,
+        Op::Split {
+            clip: id,
+            at: t(4),
+            new_id,
+            new_link: None,
+        },
+    )
+    .unwrap();
+    assert!(clip_of(&p, id).transition.is_some());
+    let right = clip_of(&p, new_id);
+    assert!(right.transition.is_none());
+    // The curve goes on: 3 units into the right piece is 7 units into the original.
+    assert_eq!(right.effects[0].values[0].eval(t(3)), 7.0);
+    p.validate().unwrap();
+}
+
+#[test]
+fn evaluation_reports_enabled_effects_with_their_values_and_the_running_transition() {
+    let (mut p, mut ids) = base();
+    let m = p.media[0].id;
+    let (mut c, mut top) = (clip(&mut ids, m, 0, 0, 100), clip(&mut ids, m, 0, 0, 100));
+    c.duration = Time::from_ticks(2 * TICKS_PER_SECOND);
+    top.duration = c.duration;
+    let top_id = top.id;
+    p.sequences[0].tracks[0].clips = vec![c];
+    p.sequences[0].tracks[1].clips = vec![top];
+    let mut e = fx(1, "overcut.vignette", &[0.0, 5.0]);
+    e.values[0].keys = vec![
+        Keyframe {
+            t: t(0),
+            v: 0.0,
+            easing: Easing::Linear,
+        },
+        Keyframe {
+            t: Time::from_ticks(TICKS_PER_SECOND),
+            v: 1.0,
+            easing: Easing::Linear,
+        },
+    ];
+    apply(&mut p, add(top_id, 0, e)).unwrap();
+    apply(
+        &mut p,
+        add(
+            top_id,
+            1,
+            EffectInstance {
+                enabled: false,
+                ..fx(2, "overcut.rgb-split", &[1.0])
+            },
+        ),
+    )
+    .unwrap();
+    let dur = Time::from_ticks(TICKS_PER_SECOND);
+    let tr = ClipTransition {
+        duration: dur,
+        ..wipe(1)
+    };
+    apply(
+        &mut p,
+        Op::SetClipTransition {
+            clip: top_id,
+            transition: Some(Box::new(tr)),
+        },
+    )
+    .unwrap();
+    let seq = &p.sequences[0];
+    // 30 fps: frame 15 is half a second in.
+    let at = Time::from_ticks(TICKS_PER_SECOND / 2);
+    let d = evaluate(seq, at, 0);
+    assert_eq!(d.layers.len(), 2);
+    assert_eq!(d.fx.len(), 1, "only the layer with effects or a transition");
+    let f = &d.fx[0];
+    assert_eq!(f.layer, 1);
+    assert_eq!(f.effects.len(), 1, "the disabled effect is not drawn");
+    assert_eq!(f.effects[0].effect, "overcut.vignette");
+    assert!((f.effects[0].values[0] - 0.5).abs() < 1e-9);
+    assert_eq!(f.effects[0].values[1], 5.0);
+    let tu = f.transition.as_ref().unwrap();
+    assert!((tu.progress - 0.5).abs() < 1e-9);
+    assert_eq!(tu.values, vec![45.0]);
+    assert!((f.time - 0.5).abs() < 1e-9);
+    // After the transition ends the effect stays and the transition goes.
+    let late = evaluate(seq, Time::from_ticks(TICKS_PER_SECOND * 3 / 2), 0);
+    assert!(late.fx.is_empty() || late.fx[0].transition.is_none());
+    let json = serde_json::to_value(&d).unwrap();
+    assert_eq!(json["fx"][0]["layer"], 1);
+}

@@ -232,6 +232,15 @@ impl GpuRenderer {
         self.uses.clear();
     }
 
+    /// Compiles a built-in effect or transition now (M4 T1-01 "compile on add"), so the first frame that draws it does not pay for the pipeline.
+    /// Cheap and harmless when it is already compiled; rejects an unknown id.
+    pub fn prepare_effect(&mut self, id: &str) -> Result<(), String> {
+        let kind = app_fx::builtin(id)
+            .ok_or_else(|| format!("unknown effect `{id}`"))?
+            .kind();
+        self.effect(id, kind).map(|_| ())
+    }
+
     /// Adds a built-in effect (EF-20, `app_fx::builtins`) to the layer added last, after its other effects. `params`: the first `n` numbers are the
     /// effect's flat value list in UI units (the rest of the array is ignored, so the caller can reuse one array); missing values take the
     /// defaults. `time`: clip-local seconds. Rejects an unknown id, a transition id, or a call before any layer.

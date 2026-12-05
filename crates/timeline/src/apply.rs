@@ -28,6 +28,10 @@ pub enum OpError {
     NoKeyframe,
     /// `SetClipAudio` with a volume outside `0..=2`, or a negative or non-finite value.
     BadAudio,
+    /// An effect or transition with a bad name, a non-finite value or unordered keys, a stack that is too deep, or an id already on the clip.
+    BadEffect,
+    /// `RemoveEffect` / `MoveEffect` / `SetEffectValue` / `SetEffectEnabled` of an effect the clip does not have.
+    NoEffect,
     /// `SetClipText` on a clip that is not a text clip, or a style out of range (`TextContent::validate`).
     BadText,
     /// `MoveKeyframe` onto a time that already holds another key.
@@ -242,6 +246,13 @@ fn check_overlap(track: &Track, c: &Clip, skip: Option<ClipId>) -> Result<(), Op
         }
     }
     Ok(())
+}
+
+fn effect_index(c: &Clip, id: app_model::EffectId) -> Result<usize, OpError> {
+    c.effects
+        .iter()
+        .position(|e| e.id == id)
+        .ok_or(OpError::NoEffect)
 }
 
 fn unlocked(t: &Track) -> Result<(), OpError> {
@@ -833,6 +844,100 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
             let old = std::mem::replace(&mut t.clips[loc.clip].audio, audio);
             Ok(Inverse(vec![Op::SetClipAudio { clip, audio: old }]))
         }
+        Op::AddEffect { clip, at, effect } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            effect.validate().map_err(|_| OpError::BadEffect)?;
+            let c = clip_at(p, loc);
+            if c.effects.len() >= app_model::MAX_EFFECTS
+                || c.effects.iter().any(|e| e.id == effect.id)
+            {
+                return Err(OpError::BadEffect);
+            }
+            let id = effect.id;
+            let t = track_mut(p, loc.seq, loc.track);
+            let fx = &mut t.clips[loc.clip].effects;
+            fx.insert(at.min(fx.len()), *effect);
+            Ok(Inverse(vec![Op::RemoveEffect { clip, effect: id }]))
+        }
+        Op::RemoveEffect { clip, effect } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            let at = effect_index(clip_at(p, loc), effect)?;
+            let t = track_mut(p, loc.seq, loc.track);
+            let old = t.clips[loc.clip].effects.remove(at);
+            Ok(Inverse(vec![Op::AddEffect {
+                clip,
+                at,
+                effect: Box::new(old),
+            }]))
+        }
+        Op::MoveEffect { clip, effect, to } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            let from = effect_index(clip_at(p, loc), effect)?;
+            let t = track_mut(p, loc.seq, loc.track);
+            let fx = &mut t.clips[loc.clip].effects;
+            let e = fx.remove(from);
+            let to = to.min(fx.len());
+            fx.insert(to, e);
+            Ok(Inverse(vec![Op::MoveEffect {
+                clip,
+                effect,
+                to: from,
+            }]))
+        }
+        Op::SetEffectValue {
+            clip,
+            effect,
+            value,
+            to,
+        } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            to.validate().map_err(|_| OpError::BadEffect)?;
+            let at = effect_index(clip_at(p, loc), effect)?;
+            if value >= clip_at(p, loc).effects[at].values.len() {
+                return Err(OpError::BadEffect);
+            }
+            let t = track_mut(p, loc.seq, loc.track);
+            let old = std::mem::replace(&mut t.clips[loc.clip].effects[at].values[value], to);
+            Ok(Inverse(vec![Op::SetEffectValue {
+                clip,
+                effect,
+                value,
+                to: old,
+            }]))
+        }
+        Op::SetEffectEnabled {
+            clip,
+            effect,
+            enabled,
+        } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            let at = effect_index(clip_at(p, loc), effect)?;
+            let t = track_mut(p, loc.seq, loc.track);
+            let old = std::mem::replace(&mut t.clips[loc.clip].effects[at].enabled, enabled);
+            Ok(Inverse(vec![Op::SetEffectEnabled {
+                clip,
+                effect,
+                enabled: old,
+            }]))
+        }
+        Op::SetClipTransition { clip, transition } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            if let Some(t) = &transition {
+                t.validate().map_err(|_| OpError::BadEffect)?;
+            }
+            let t = track_mut(p, loc.seq, loc.track);
+            let old = std::mem::replace(&mut t.clips[loc.clip].transition, transition);
+            Ok(Inverse(vec![Op::SetClipTransition {
+                clip,
+                transition: old,
+            }]))
+        }
         Op::SetClipText { clip, text } => {
             let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
             unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
@@ -1012,6 +1117,16 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
                     ..c.audio
                 },
                 text: c.text.clone(),
+                // Effects continue on the right piece (values keep their curve there); the transition belongs to the clip's start.
+                effects: c
+                    .effects
+                    .iter()
+                    .map(|e| app_model::EffectInstance {
+                        values: e.values.iter().map(|v| v.split_right(left_len)).collect(),
+                        ..e.clone()
+                    })
+                    .collect(),
+                transition: None,
             };
             let undo = restore_geometry(c);
             let old_audio = c.audio;
