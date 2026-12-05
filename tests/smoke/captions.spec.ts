@@ -50,11 +50,14 @@ test("auto captions turn speech into timed subtitle cues", async ({ page }, info
   await page.getByTestId("media-input").setInputFiles(CLIP);
   await expect(page.locator("#tl-summary")).toContainText("1 clip");
 
-  // No model installed (the model manager is not in yet): a clear message, nothing added.
+  // No model installed: a clear message, nothing added, and AI models opens at the captions model (T1-11) to download it.
   await openCaptions(page, phone);
   await page.getByTestId("captions-run").click();
   await expect(page.getByTestId("captions-note")).toContainText("is not installed", { timeout: 30_000 });
+  await expect(page.getByTestId("models-dialog").getByTestId("model-whisper-tiny_timestamped")).toBeVisible();
   if (SHOTS) await page.screenshot({ path: join(SHOTS, `captions-missing-${info.project.name}.png`) });
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("models-dialog")).toHaveCount(0);
 
   // The pinned tiny model through the test hook: cues with word timings on a new subtitle track, one undo step.
   await page.evaluate(() => (window as unknown as { __overcutCaptions: { useModelsAt(b: string): void } }).__overcutCaptions.useModelsAt("/__e2e-models"));

@@ -1,7 +1,7 @@
 /**
  * The Captions tool's panel (M3 T1-02, `docs/features/captions.md`): one button turns the speech in the project into a subtitle track with
- * word timings, on this device (Whisper on ONNX Runtime; `Engine.speech`). Without an installed model it says so (the model manager adds
- * the download). Progress and Cancel while it runs; the new track is one undo step and its first cue opens in Details.
+ * word timings, on this device (Whisper on ONNX Runtime; `Engine.speech`). Without an installed model it says so and opens AI models at that
+ * model (`openModels`). Progress and Cancel while it runs; the new track is one undo step and its first cue opens in Details.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { modelBytes, modelStore, newId, openSpeech, setModelStore, SpeechError, urlModelStore, type SpeechPhase, type SpeechResult } from "@app/engine-client";
@@ -10,6 +10,7 @@ import { Icon } from "../icons";
 import { useProjectStore, useStore } from "../store/projectStore";
 import { announce } from "../a11y/announcer";
 import { requestDetails } from "../layout/toolStrip";
+import { openModels } from "../models/manager";
 import { captionTrackOps, speechMedia } from "./captionOps";
 import "./captions.css";
 
@@ -37,6 +38,20 @@ export function AutoCaptions({ fileOf }: { fileOf(id: string): Promise<File | nu
   const [state, setState] = useState<State>({ kind: "idle" });
   const ctl = useRef<AbortController | null>(null);
   useEffect(() => () => ctl.current?.abort(), []);
+  // Keyboard focus survives the run: the button is disabled while it runs, so focus moves to Cancel, then back to the button when it ends
+  // (unless something else took it, e.g. Details on the first cue).
+  const runBtn = useRef<HTMLButtonElement>(null);
+  const cancelBtn = useRef<HTMLButtonElement>(null);
+  const hadFocus = useRef(false);
+  const lost = () => !document.activeElement || document.activeElement === document.body;
+  useEffect(() => {
+    if (state.kind === "running") {
+      if (hadFocus.current || lost()) cancelBtn.current?.focus();
+    } else if (hadFocus.current) {
+      hadFocus.current = false;
+      if (lost()) runBtn.current?.focus();
+    }
+  }, [state.kind]);
 
   const run = async () => {
     const p = store.getState().project;
@@ -44,14 +59,18 @@ export function AutoCaptions({ fileOf }: { fileOf(id: string): Promise<File | nu
     if (!p || !seq) return setState({ kind: "note", message: t("captions.noProject"), tone: "info" });
     const abort = new AbortController();
     ctl.current = abort;
-    setState({ kind: "running", phase: "audio", value: 0 });
     try {
       const speech = await openSpeech();
       const model = speech.defaultModel();
       const models = modelStore();
+      // Checked before "running" disables the button, so focus is still on it when AI models opens (and returns to it on close).
       if ((await models.status(model.id)) !== "ready") {
-        return setState({ kind: "note", message: t("captions.missing", { name: model.name, size: `${Math.round(modelBytes(model) / 1e6)} MB` }), tone: "info" });
+        // Straight to the download: AI models opens at this model; the note stays for when it is closed.
+        setState({ kind: "note", message: t("captions.missing", { name: model.name, size: `${Math.round(modelBytes(model) / 1e6)} MB` }), tone: "info" });
+        return openModels(model.id);
       }
+      hadFocus.current = document.activeElement === runBtn.current;
+      setState({ kind: "running", phase: "audio", value: 0 });
       const sources: Record<string, Blob> = {};
       for (const id of speechMedia(p)) {
         const f = await fileOf(id);
@@ -87,7 +106,7 @@ export function AutoCaptions({ fileOf }: { fileOf(id: string): Promise<File | nu
   const pct = running ? String(Math.round(state.value * 100)) : "0";
   return (
     <div className="captions-tool" data-testid="captions-tool">
-      <button type="button" className="captions-run" disabled={!project || readOnly || running} data-testid="captions-run" onClick={() => void run()}>
+      <button ref={runBtn} type="button" className="captions-run" disabled={!project || readOnly || running} data-testid="captions-run" onClick={() => void run()}>
         <Icon name="captions" size={22} />
         <span>{t("captions.run")}</span>
       </button>
@@ -96,7 +115,7 @@ export function AutoCaptions({ fileOf }: { fileOf(id: string): Promise<File | nu
         <div className="captions-progress" data-testid="captions-progress">
           <progress max={1} value={state.phase === "model" ? undefined : state.value} aria-label={t("captions.title")} />
           <span role="status">{t(`captions.phase.${state.phase}`, { pct })}</span>
-          <button type="button" className="captions-cancel" data-testid="captions-cancel" onClick={() => ctl.current?.abort()}>
+          <button ref={cancelBtn} type="button" className="captions-cancel" data-testid="captions-cancel" onClick={() => ctl.current?.abort()}>
             {t("captions.cancel")}
           </button>
         </div>
