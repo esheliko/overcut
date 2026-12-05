@@ -292,7 +292,8 @@ function AppMenu({ compact, theme, save, project }: { compact: boolean; theme: {
           {!compact && <div className="menu-group" role="presentation">{t("menu.group.help")}</div>}
           <button className="menu-row" role="menuitem" data-testid="menu-shortcuts" onClick={opening(project.onShortcuts)}><Icon name="keyboard" size={16} className="menu-ic" /><span>{t("menu.shortcuts")}</span></button>
           <button className="menu-row" role="menuitem" data-testid="menu-privacy" onClick={opening(project.onPrivacy)}><Icon name="shield" size={16} className="menu-ic" /><span>{t("menu.privacy")}</span></button>
-          <button className="menu-row" role="menuitem" data-testid="menu-models" onClick={opening(() => openModels())}><Icon name="sparkle" size={16} className="menu-ic" /><span>{t("menu.models")}</span></button>
+          {/* The phone menu must fit 60% of a 640 px screen (ux-r15-d): there, AI models is reached from Privacy (and from the feature that needs one). */}
+          {!compact && <button className="menu-row" role="menuitem" data-testid="menu-models" onClick={opening(() => openModels())}><Icon name="sparkle" size={16} className="menu-ic" /><span>{t("menu.models")}</span></button>}
           <InstallItem desktopApp={!!getDesktop()} onDone={() => setOpen(false)} />
           <a role="menuitem" href="/diagnostics"><Icon name="activity" size={16} className="menu-ic" /><span>{t("menu.diagnostics")}</span></a>
         </div>

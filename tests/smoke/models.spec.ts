@@ -21,9 +21,11 @@ function serve(route: Route) {
     : { status: 200, body, headers: { "content-type": "application/octet-stream" } });
 }
 
+/** Desktop: App menu > AI models. The phone menu has no room for it: Privacy > AI models. */
 async function openModels(page: Page) {
   await page.getByRole("button", { name: "Menu" }).click();
-  const item = page.getByTestId("menu-models");
+  if (!(await page.getByTestId("menu-models").isVisible())) await page.getByTestId("menu-privacy").click();
+  const item = (await page.getByTestId("menu-models").isVisible()) ? page.getByTestId("menu-models") : page.getByTestId("privacy-models");
   await item.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("models-dialog")).toBeVisible();
