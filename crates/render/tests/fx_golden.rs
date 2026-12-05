@@ -282,7 +282,17 @@ fn render_scene(
                 flip: [false; 2],
                 effects: &effects[i],
                 transition: transitions[i],
-                blend: l["blend"].as_u64().unwrap_or(0) as u32,
+                blend: match l["blend"].as_str().unwrap_or("normal") {
+                    "multiply" => 1,
+                    "screen" => 2,
+                    "overlay" => 3,
+                    "darken" => 4,
+                    "lighten" => 5,
+                    "add" => 6,
+                    "soft_light" => 7,
+                    "difference" => 8,
+                    _ => 0,
+                },
             }
         })
         .collect();

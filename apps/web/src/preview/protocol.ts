@@ -34,6 +34,8 @@ export type PreviewRpc =
   | { name: "decode-pace"; ms: number }
   /** Test hook: play with this upload path, as a device whose measurement chose it (`frame` = the S24's GPU path). */
   | { name: "upload-path"; path: "frame" | "cpu" }
+  /** Test and import: reads a LUT file's text with the compositor's parser and keeps it under `key`. Answers `{ ok, dims, size }` or `{ ok: false, error }`. */
+  | { name: "lut-check"; key: string; text: string }
   /** The picture at the playhead as a small JPEG for the project card (`docs/features/projects.md`); `null` when it is black or cannot be had. */
   | { name: "poster" };
 

@@ -32,6 +32,7 @@ import { WaveGlyph } from "./export/WaveGlyph";
 import { useIdleHide } from "./preview/fullscreen";
 import { SafeAreaGuides } from "./preview/SafeAreaGuides";
 import { loadSafeAreas, saveSafeAreas } from "./preview/safeAreas";
+import { setLutChecker, type LutCheck } from "./luts/checker";
 
 const IDLE = { rate: { num: 30, den: 1 } as Rate, size: { width: 1920, height: 1080 }, endTicks: 60 * TICKS_PER_SECOND };
 
@@ -235,6 +236,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
     hostRef.current = host;
     playerRef.current = host.player;
     setPosterSource(() => host.rpc<Blob | null>({ name: "poster" }));
+    setLutChecker((key, text) => host.rpc<LutCheck>({ name: "lut-check", key, text }));
     setHostVersion((v) => v + 1);
     void host.ready.catch(() => setProblem(noGpu.current));
     const hook = window as unknown as { __overcutPreview?: unknown };
@@ -253,7 +255,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
       /** Tests: show a lighter-copy status (progress, a copy in use) without making a real one (r17-shell.spec.ts). */
       proxyStatus: (st: Parameters<typeof setProxyStatus>[0]) => setProxyStatus(st),
     };
-    return () => { setPosterSource(null); release(); if (hostRef.current === host) { hostRef.current = null; playerRef.current = null; } };
+    return () => { setPosterSource(null); setLutChecker(null); release(); if (hostRef.current === host) { hostRef.current = null; playerRef.current = null; } };
   }, [emit]);
 
   // The decoders the player reads: the Worker opens its own, from the bin's files.

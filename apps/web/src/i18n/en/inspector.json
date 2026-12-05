@@ -192,5 +192,16 @@
   "details.gap.close": "Close gap",
   "preview.undo.position": "clip position",
   "preview.undo.scale": "clip scale",
-  "preview.undo.rotation": "clip rotation"
+  "preview.undo.rotation": "clip rotation",
+  "inspector.blend": "Blend",
+  "inspector.blend.undo": "blend mode change",
+  "inspector.blend.normal": "Normal",
+  "inspector.blend.multiply": "Multiply",
+  "inspector.blend.screen": "Screen",
+  "inspector.blend.overlay": "Overlay",
+  "inspector.blend.darken": "Darken",
+  "inspector.blend.lighten": "Lighten",
+  "inspector.blend.add": "Add",
+  "inspector.blend.soft_light": "Soft light",
+  "inspector.blend.difference": "Difference"
 }

@@ -63,5 +63,17 @@
   "curves.channel.b": "Blue",
   "curves.curve": "{channel} curve",
   "curves.point": "{channel} curve, point {n}",
-  "curves.reset": "Reset {channel}"
+  "curves.reset": "Reset {channel}",
+  "effects.lut": "LUT",
+  "effects.lut.none": "None",
+  "effects.lut.import": "Import LUT file…",
+  "effects.lut.reading": "Reading…",
+  "effects.lut.imported": "LUT {name} imported",
+  "effects.lut.undo": "LUT change",
+  "effects.lut.missing": "{name} is not on this device. Import the file again to see it; until then the picture is drawn without it.",
+  "effects.lut.missingOption": "{name} (not on this device)",
+  "effects.lut.bad": "{name} could not be read: {why}",
+  "effects.lut.wrongKind": "{name} is not a 3D LUT (a .cube with LUT_3D_SIZE, or a .3dl).",
+  "effects.lut.tooBig": "That file is too big for a LUT (the limit is 12 MB).",
+  "effects.lut.failed": "{name} could not be imported on this device."
 }

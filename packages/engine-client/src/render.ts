@@ -18,6 +18,18 @@ export type LayerSource = VideoFrame | ImageBitmap | { rgba: Uint8Array; key?: n
 const BLEND_CODES: Record<BlendMode, number> = { normal: 0, multiply: 1, screen: 2, overlay: 3, darken: 4, lighten: 5, add: 6, soft_light: 7, difference: 8 };
 export const blendCode = (b: BlendMode | undefined): number => (b ? BLEND_CODES[b] : 0);
 
+/**
+ * Where a worker finds the text of a LUT a layer's effect names (`LayerEffect.lut`) when the compositor does not hold it yet (T1-08): the device's LUT
+ * library. Called once per key (again after 2 s if it found nothing); `ready` fires after a load so the picture can be drawn again.
+ */
+export type LutLoader = (key: string) => Promise<string | null> | string | null;
+let lutLoader: LutLoader | undefined;
+let lutReady: (() => void) | undefined;
+export function setLutLoader(load: LutLoader | undefined, ready?: () => void): void {
+  lutLoader = load;
+  lutReady = ready;
+}
+
 export interface GpuLayer {
   source: LayerSource;
   /** Coded size of the pixels (before display rotation). */
@@ -145,6 +157,33 @@ export function wrapRenderer(raw: RawGpuRenderer, canvas: { width: number; heigh
     return n;
   };
   let buf = new Uint8Array(0);
+  // LUTs the compositor holds, those being fetched from the library, and keys the library did not have (retried after a moment).
+  const held = new Set<string>();
+  const loading = new Map<string, Promise<void>>();
+  const missing = new Map<string, number>();
+  const fetchLut = (key: string): Promise<void> => {
+    const going = loading.get(key);
+    if (going) return going;
+    const retryAt = missing.get(key);
+    if (!lutLoader || (retryAt !== undefined && Date.now() < retryAt)) return Promise.resolve();
+    const p = Promise.resolve(lutLoader(key))
+      .then((text) => {
+        if (text === null) missing.set(key, Date.now() + 2000);
+        else {
+          raw.set_lut_cube(key, text);
+          held.add(key);
+          missing.delete(key);
+        }
+      })
+      .catch(() => void missing.set(key, Date.now() + 2000))
+      .finally(() => {
+        loading.delete(key);
+        if (held.has(key)) lutReady?.();
+      });
+    loading.set(key, p);
+    return p;
+  };
+  const lutKeys = (layers: readonly GpuLayer[]): string[] => layers.flatMap((l) => (l.effects ?? []).flatMap((e) => (e.lut && !held.has(e.lut) ? [e.lut] : [])));
   const add = (layers: readonly GpuLayer[], background?: Background): void => {
     raw.begin();
     const [r, g, b] = background?.colour ?? [0, 0, 0];
@@ -172,7 +211,11 @@ export function wrapRenderer(raw: RawGpuRenderer, canvas: { width: number; heigh
       if (l.effects) {
         for (const e of l.effects) {
           raw.add_effect(e.id, values, fill(e.params), e.time ?? 0);
-          if (e.lut) raw.effect_lut(e.lut);
+          if (e.lut) {
+            // not in the compositor yet: this frame draws the effect without it and the library load redraws
+            if (held.has(e.lut)) raw.effect_lut(e.lut);
+            else void fetchLut(e.lut);
+          }
         }
       }
       if (l.transition) raw.set_transition(l.transition.id, l.transition.progress, values, fill(l.transition.params), l.transition.time ?? 0);
@@ -190,6 +233,8 @@ export function wrapRenderer(raw: RawGpuRenderer, canvas: { width: number; heigh
       raw.render(seq.width, seq.height, canvas.width, canvas.height, true);
     },
     async readback(layers, seq, out, background) {
+      const wait = lutKeys(layers);
+      if (wait.length) await Promise.all(wait.map(fetchLut)); // an exported frame never misses its LUT because the library was slow
       add(layers, background);
       const n = out.width * out.height * 4;
       if (buf.length !== n) buf = new Uint8Array(n);
@@ -199,11 +244,19 @@ export function wrapRenderer(raw: RawGpuRenderer, canvas: { width: number; heigh
     allocStats: () => JSON.parse(raw.alloc_stats()) as { textures: number; buffers: number; bind_groups: number; errors: number },
     prepareEffect: (id) => raw.prepare_effect(id),
     setLut(key, lut) {
-      if ("cube" in lut) return JSON.parse(raw.set_lut_cube(key, lut.cube)) as LutInfo;
+      if ("cube" in lut) {
+        const info = JSON.parse(raw.set_lut_cube(key, lut.cube)) as LutInfo;
+        held.add(key);
+        return info;
+      }
       raw.set_lut(key, lut.dims, lut.size, lut.data);
+      held.add(key);
       return { dims: lut.dims, size: lut.size, title: "" };
     },
-    removeLut: (key) => raw.remove_lut(key),
+    removeLut: (key) => {
+      held.delete(key);
+      raw.remove_lut(key);
+    },
     uploads: () => raw.uploads(),
     dispose: () => raw.free(),
   };
