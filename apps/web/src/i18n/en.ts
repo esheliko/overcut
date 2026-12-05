@@ -16,9 +16,10 @@ import record from "./en/record.json";
 import shell from "./en/shell.json";
 import subtitles from "./en/subtitles.json";
 import text from "./en/text.json";
+import shapes from "./en/shapes.json";
 import timeline from "./en/timeline.json";
 
-export const EN_PARTS: Record<string, Record<string, string>> = { timeline, export: exportJson, media, commands, inspector, diag, shell, formats, audio, text, subtitles, onboarding, captions, models, record, help, preview };
+export const EN_PARTS: Record<string, Record<string, string>> = { timeline, export: exportJson, media, commands, inspector, diag, shell, formats, audio, text, shapes, subtitles, onboarding, captions, models, record, help, preview };
 
 export function mergeParts(parts: Record<string, Record<string, string>>): Record<string, string> {
   const out: Record<string, string> = {};

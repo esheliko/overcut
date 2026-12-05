@@ -837,6 +837,13 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
             let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
             unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
             text.validate().map_err(|_| OpError::BadText)?;
+            if text.shape.is_some()
+                && p.sequences[loc.seq].tracks[loc.track]
+                    .subtitle_style
+                    .is_some()
+            {
+                return Err(OpError::BadText); // a cue cannot become a graphic (M3 T3-02)
+            }
             let t = track_mut(p, loc.seq, loc.track);
             let slot = t.clips[loc.clip].text.as_mut().ok_or(OpError::BadText)?;
             let old = std::mem::replace(slot, text);
@@ -846,6 +853,9 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
             let (si, ti) = find_track(p, track).ok_or(OpError::UnknownTrack(track))?;
             unlocked(&p.sequences[si].tracks[ti])?;
             style.validate().map_err(|_| OpError::BadText)?;
+            if style.shape.is_some() {
+                return Err(OpError::BadText); // cues write words, never graphics (M3 T3-02)
+            }
             let t = track_mut(p, si, ti);
             let slot = t.subtitle_style.as_mut().ok_or(OpError::BadText)?;
             let mut style = style;

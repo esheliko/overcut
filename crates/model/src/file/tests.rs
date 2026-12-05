@@ -559,14 +559,51 @@ fn a_v14_file_opens_without_presets_and_the_v15_one_keeps_them() {
         .iter()
         .all(|t| t.fx.is_none() && t.clips.iter().all(|c| c.audio.fx.is_none())));
     assert!(!open_json(&old.write().unwrap()).unwrap().contains("\"fx\""));
-    let new = ProjectFile::read(&container(&fixture(SCHEMA_VERSION), &[])).unwrap();
-    assert!(!new.migrated());
+    let new = ProjectFile::read(&container(&fixture(15), &[])).unwrap();
     let seq = &new.project().sequences[0];
     let clip_fx = seq.tracks[0].clips[0].audio.fx.unwrap();
     assert_eq!(clip_fx.preset, crate::AudioPreset::VoiceClarity);
     assert_eq!(clip_fx.amount, 0.8);
     let track_fx = seq.tracks.iter().find_map(|t| t.fx).unwrap();
     assert_eq!(track_fx.preset, crate::AudioPreset::Podcast);
+    let back = ProjectFile::read(&new.write().unwrap()).unwrap();
+    assert_eq!(back.project(), new.project());
+}
+
+#[test]
+fn a_v15_file_opens_without_graphics_and_the_v16_one_keeps_them() {
+    let texts = |f: &ProjectFile| -> Vec<crate::TextContent> {
+        f.project().sequences[0]
+            .tracks
+            .iter()
+            .flat_map(|t| t.clips.iter().filter_map(|c| c.text.as_deref().cloned()))
+            .collect()
+    };
+    let old = ProjectFile::read(&container(&fixture(15), &[])).unwrap();
+    assert_eq!(old.found_version(), 15);
+    assert!(old.migrated());
+    assert_eq!(old.project().schema_version, SCHEMA_VERSION);
+    assert!(texts(&old).iter().all(|t| t.shape.is_none()));
+    assert!(!open_json(&old.write().unwrap())
+        .unwrap()
+        .contains("\"shape\""));
+    let new = ProjectFile::read(&container(&fixture(16), &[])).unwrap();
+    assert!(!new.migrated());
+    let shapes: Vec<_> = texts(&new)
+        .into_iter()
+        .filter_map(|t| t.shape.clone())
+        .collect();
+    let kinds: Vec<_> = shapes.iter().map(|s| s.kind).collect();
+    assert_eq!(
+        kinds,
+        [
+            crate::ShapeKind::RoundedRect,
+            crate::ShapeKind::Arrow,
+            crate::ShapeKind::Svg
+        ]
+    );
+    assert_eq!(shapes[0].fill_opacity, 0.5);
+    assert!(shapes[2].svg.as_deref().unwrap().contains("viewBox"));
     let back = ProjectFile::read(&new.write().unwrap()).unwrap();
     assert_eq!(back.project(), new.project());
 }

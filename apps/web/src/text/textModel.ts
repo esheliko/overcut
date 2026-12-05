@@ -2,7 +2,7 @@
  * The Text tool (M3 T1-03, `docs/features/text.md`): adding a title at the playhead and the style fields of the Text tab. Pure; the views are
  * `TextTool.tsx` and `TextSection.tsx`, the unit test `tests/unit/text-model.test.ts`.
  */
-import type { Clip, Motion, MotionPreset, MotionUnit, Op, Project, TextContent, Track } from "@app/engine-client";
+import type { Clip, ClipTransform, Motion, MotionPreset, MotionUnit, Op, Project, TextContent, Track } from "@app/engine-client";
 
 /** The id text clips carry instead of media (`MediaId::NONE`). */
 export const NO_MEDIA = "0".repeat(32);
@@ -31,9 +31,9 @@ const free = (tr: Track, start: number, end: number): boolean => tr.clips.every(
 
 /**
  * Ops that add a title at `at` (ticks) for `duration` ticks: on the highest text track with room there, else on a new text track on top of the
- * stack (titles draw over pictures). Returns the ops and the new clip's id.
+ * stack (titles draw over pictures). `transform` places it (templates). Returns the ops and the new clip's id.
  */
-export function addTextOps(project: Project, at: number, duration: number, content: TextContent, newId: () => string, trackName: (n: number) => string): { ops: Op[]; clip: string } {
+export function addTextOps(project: Project, at: number, duration: number, content: TextContent, newId: () => string, trackName: (n: number) => string, transform?: ClipTransform): { ops: Op[]; clip: string } {
   const seq = project.sequences[0]!;
   const start = Math.max(0, Math.round(at));
   const end = start + Math.max(1, Math.round(duration));
@@ -44,7 +44,7 @@ export function addTextOps(project: Project, at: number, duration: number, conte
     track = { id: newId(), kind: "text", name: trackName(n), muted: false, locked: false, clips: [] };
     ops.push({ op: "add_track", sequence: seq.id, track, index: seq.tracks.length });
   }
-  const clip: Clip = { id: newId(), media: NO_MEDIA, start, source_in: 0, duration: end - start, speed: { num: 1, den: 1 }, text: content };
+  const clip: Clip = { id: newId(), media: NO_MEDIA, start, source_in: 0, duration: end - start, speed: { num: 1, den: 1 }, text: content, ...(transform ? { transform } : {}) };
   ops.push({ op: "insert_clip", track: track.id, clip });
   return { ops, clip: clip.id };
 }
