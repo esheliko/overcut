@@ -56,15 +56,22 @@ export function TransitionPicker({ onChange, initial, catalog: given }: { onChan
         {cats.map((c) => <button key={c} type="button" className="tp-cat" aria-pressed={cat === c} onClick={() => setCat(c)} data-testid={`transition-cat-${c}`}>{catName(c)}</button>)}
       </div>
       {shown.length === 0 ? <p className="tp-empty" role="status">{t("transitions.none")}</p> : (
-        <ul className="tp-grid" aria-label={t("transitions.title")}>
-          {shown.map((m) => (
-            <li key={m.id}>
-              <button type="button" className="tp-card" aria-pressed={m.id === id} title={m.description} onClick={() => pick(m)} data-testid={`transition-${m.id.replace(/^[^.]*\./, "")}`}>
-                <b>{m.name}</b><span>{catName(m.category)}</span>
-              </button>
-            </li>
+        <div className="tp-groups">
+          {categoriesOf(shown).map((c) => (
+            <section key={c} className="tp-group" aria-labelledby={`tp-g-${c}`}>
+              <h3 id={`tp-g-${c}`} className="tp-gh">{catName(c)}</h3>
+              <ul className="tp-grid">
+                {shown.filter((m) => m.category === c).map((m) => (
+                  <li key={m.id}>
+                    <button type="button" className="tp-card" aria-pressed={m.id === id} title={m.description} onClick={() => pick(m)} data-testid={`transition-${m.id.replace(/^[^.]*\./, "")}`}>
+                      <b>{m.name}</b>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
       )}
       <div className="tp-opts">
         {chosen ? <h3>{chosen.name}</h3> : <p className="tp-empty">{t("transitions.choose")}</p>}

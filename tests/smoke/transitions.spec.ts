@@ -10,6 +10,9 @@ test("transition picker: 20 cards, search, categories, parameters, keyboard, no 
   await expect(picker.locator(".tp-card")).toHaveCount(20, { timeout: 30_000 });
   const choice = async () => JSON.parse((await page.getByTestId("transition-choice").textContent()) || "null") as { id: string; values: number[]; duration: number; easing: string } | null;
 
+  // Grouped by category: one heading per category.
+  await expect(picker.locator(".tp-gh")).toHaveCount(6);
+
   // Search and categories narrow the grid.
   await page.getByTestId("transition-search").fill("clock");
   await expect(picker.locator(".tp-card")).toHaveCount(1);
