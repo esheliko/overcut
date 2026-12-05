@@ -86,6 +86,7 @@ fn build(tracks_n: usize, per: i64) -> (Project, SeqIds, Vec<(usize, ClipId, i64
                 text: None,
                 effects: Vec::new(),
                 transition: None,
+                blend: Default::default(),
             };
             clip_ids.push((ti, c.id, k));
             track.clips.push(c);

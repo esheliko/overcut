@@ -33,9 +33,15 @@ export interface Background {
 /** How the empty part of the canvas is filled. */
 export type BackgroundMode = "black" | "colour" | "blur" | "image";
 
+/** How a clip's picture combines with what is already drawn below it (M4 T1-07, schema 19). All modes work in linear light on the
+premultiplied result, with the standard compositing formula (W3C Compositing 1): `Normal` is plain "over". */
+export type BlendMode = "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "soft_light" | "difference" | "add";
+
 export interface Clip {
   /** Volume and fades (round 16, schema 6). The plain clip is the default and is not written. */
   audio?: ClipAudio;
+  /** How the clip's picture combines with the layers below it (M4 T1-07, schema 19). Absent = normal. */
+  blend?: BlendMode;
   /** Length on the timeline (source length is `duration * speed`). */
   duration: Time;
   /** Effects on the clip's picture, in drawing order (M4 T1-01, schema 18, `docs/features/effects.md`). Not written while empty. */
@@ -149,6 +155,8 @@ export interface EffectInstance {
   /** Off = kept with its values but not drawn. Not written when on. */
   enabled?: boolean;
   id: EffectId;
+  /** The LUT a `lut`-typed parameter reads (M4 T1-08, schema 19): not part of `values`. None = identity (or the effect has no LUT). */
+  lut?: LutRef | null;
   /** The flat value list in UI units (see the module docs). May be shorter than the manifest's. */
   values?: Animated[];
   /** Catalogue version (semver) the values were made for. */
@@ -172,6 +180,15 @@ export interface Keyframe {
 }
 
 export type LinkId = string;
+
+/** A colour lookup table the project refers to (M4 T1-08). The data is not in the project: like media, it is found by `key` (a hash of the
+imported file's bytes) in the device's LUT library, so a project on a device without it shows the effect as missing its LUT and draws identity. */
+export interface LutRef {
+  /** Content hash of the imported file; the library's key. */
+  key: string;
+  /** The file's name, shown when the data is missing. */
+  name: string;
+}
 
 /** A point on the sequence's timeline (ticks, `>= 0`) with a name and an optional colour. */
 export interface Marker {

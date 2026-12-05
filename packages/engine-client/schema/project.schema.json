@@ -183,12 +183,39 @@
         }
       ]
     },
+    "BlendMode": {
+      "description": "How a clip's picture combines with what is already drawn below it (M4 T1-07, schema 19). All modes work in linear light on the\npremultiplied result, with the standard compositing formula (W3C Compositing 1): `Normal` is plain \"over\".",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten",
+            "soft_light",
+            "difference"
+          ]
+        },
+        {
+          "description": "Linear dodge: adds the colours.",
+          "type": "string",
+          "const": "add"
+        }
+      ]
+    },
     "Clip": {
       "type": "object",
       "properties": {
         "audio": {
           "description": "Volume and fades (round 16, schema 6). The plain clip is the default and is not written.",
           "$ref": "#/$defs/ClipAudio"
+        },
+        "blend": {
+          "description": "How the clip's picture combines with the layers below it (M4 T1-07, schema 19). Absent = normal.",
+          "$ref": "#/$defs/BlendMode"
         },
         "duration": {
           "description": "Length on the timeline (source length is `duration * speed`).",
@@ -544,6 +571,17 @@
         "id": {
           "$ref": "#/$defs/EffectId"
         },
+        "lut": {
+          "description": "The LUT a `lut`-typed parameter reads (M4 T1-08, schema 19): not part of `values`. None = identity (or the effect has no LUT).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LutRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "values": {
           "description": "The flat value list in UI units (see the module docs). May be shorter than the manifest's.",
           "type": "array",
@@ -634,6 +672,24 @@
     "LinkId": {
       "type": "string",
       "pattern": "^[0-9a-f]{32}$"
+    },
+    "LutRef": {
+      "description": "A colour lookup table the project refers to (M4 T1-08). The data is not in the project: like media, it is found by `key` (a hash of the\nimported file's bytes) in the device's LUT library, so a project on a device without it shows the effect as missing its LUT and draws identity.",
+      "type": "object",
+      "properties": {
+        "key": {
+          "description": "Content hash of the imported file; the library's key.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The file's name, shown when the data is missing.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "name"
+      ]
     },
     "Marker": {
       "description": "A point on the sequence's timeline (ticks, `>= 0`) with a name and an optional colour.",
