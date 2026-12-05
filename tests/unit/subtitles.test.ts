@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Project } from "../../packages/engine-client/src/model.generated";
+import type { Project, TextContent } from "../../packages/engine-client/src/model.generated";
 import { PROJECT_SCHEMA_VERSION } from "../../packages/engine-client/src/project";
 import { SubtitleError, toSubtitleError, type Cue, type Engine } from "../../packages/engine-client/src/types";
 import { cueTimeOp, fitCues, importCueOps, isSubtitleFile, makeSidecar, parseSeconds, projectCues, secondsText, sidecarName, splitSubtitles, SUBTITLE_STYLE, subtitleTrackOf, trackStyleOf, withoutSubtitles } from "../../apps/web/src/subtitles/subtitleModel";
+import { applyCaptionStyle, CAPTION_STYLES, captionStyleOf, KARAOKE_YELLOW } from "../../apps/web/src/subtitles/captionStyles";
 
 const MS = 705_600;
 const cue = (a: number, b: number, text: string): Cue => ({ start: a * MS, end: b * MS, text });
@@ -107,4 +108,27 @@ test("burn-in off (W2A-3): the export snapshot hides subtitle tracks only; the p
   assert.equal(projectCues(clean).length, 0);
   assert.equal(projectCues(withSubs).length, 1);
   assert.equal(withoutSubtitles(p), p, "nothing to hide: the same object");
+});
+
+test("caption styles: one tap sets the look and caption line breaks, keeps font and size, and is recognised again; karaoke keeps its colour", () => {
+  const base: TextContent = { ...SUBTITLE_STYLE, font: "serif", size: 0.07 };
+  assert.equal(base.balance, true, "new subtitle tracks break lines like captions");
+  for (const id of CAPTION_STYLES) {
+    const s = applyCaptionStyle(base, id);
+    assert.equal(captionStyleOf(s), id);
+    assert.equal(s.font, "serif");
+    assert.equal(s.size, 0.07);
+    assert.equal(s.balance, true);
+  }
+  const box = applyCaptionStyle(applyCaptionStyle(base, "outline"), "bold_box");
+  assert.equal(box.stroke, undefined, "the outline is cleared");
+  assert.ok(box.background);
+  const k = applyCaptionStyle(base, "karaoke");
+  assert.deepEqual(k.highlight, KARAOKE_YELLOW);
+  const red = applyCaptionStyle({ ...k, highlight: [255, 59, 48] }, "karaoke");
+  assert.deepEqual(red.highlight, [255, 59, 48]);
+  assert.equal(captionStyleOf(red), "karaoke");
+  assert.equal(applyCaptionStyle(k, "clean").highlight, undefined, "leaving karaoke drops the highlight");
+  assert.equal(captionStyleOf({ ...k, colour: [1, 2, 3] }), null, "changed by hand");
+  assert.ok(!JSON.stringify(trackStyleOf(k)).includes("undefined"));
 });

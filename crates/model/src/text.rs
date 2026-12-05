@@ -83,6 +83,9 @@ fn default_wrap() -> f64 {
 fn is_zero(v: &f64) -> bool {
     *v == 0.0
 }
+fn is_false(v: &bool) -> bool {
+    !*v
+}
 
 /// What a text clip writes and how it looks.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -119,6 +122,79 @@ pub struct TextContent {
     /// (a track style never carries it). Read only while the words still spell the cue's text (an edited cue falls back to plain text).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<Vec<WordTime>>,
+    /// Karaoke (M3 T1-06, schema 14, `docs/features/subtitles.md`): the word being spoken draws in this colour (from `words`); a cue without
+    /// usable word times draws all its words in it. Absent: no highlight.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub highlight: Option<[u8; 3]>,
+    /// Caption line breaks (M3 T1-06): at most `caption_chars` characters per line for this canvas, two lines balanced in width, and a word
+    /// is never cut (a word wider than the box overflows it instead). Not written when false.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub balance: bool,
+    /// How the text comes in, goes out and loops (M3 T2-01, schema 14, `docs/features/text.md`), evaluated by `app-text` at the clip's local
+    /// time, the same in the preview and in export. Absent: still.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motion: Option<TextMotion>,
+}
+
+/// A text animation preset (M3 T2-01).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MotionPreset {
+    /// Opacity 0 -> 1 (in), 1 -> 0 (out); a loop pulses it.
+    Fade,
+    /// Rises from below while fading in; a loop bobs it.
+    SlideUp,
+    /// Grows from small with a little overshoot; a loop breathes the size.
+    Pop,
+    /// One character after another (always per character).
+    Typewriter,
+    /// One word after another (always per word).
+    WordReveal,
+}
+
+/// What moves as one: the whole text, each word (UAX #14 segments, so Chinese and Japanese go per character) or each character.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MotionUnit {
+    #[default]
+    Whole,
+    Word,
+    Character,
+}
+
+/// One animation: a preset, what it moves, and how long it takes (ticks, ADR 0010; a loop's period).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Motion {
+    pub preset: MotionPreset,
+    #[serde(default)]
+    pub by: MotionUnit,
+    pub duration: Time,
+}
+
+impl Motion {
+    /// The unit the preset really moves (typewriter is always per character, word reveal per word).
+    pub fn unit(&self) -> MotionUnit {
+        match self.preset {
+            MotionPreset::Typewriter => MotionUnit::Character,
+            MotionPreset::WordReveal => MotionUnit::Word,
+            _ => self.by,
+        }
+    }
+}
+
+/// Shortest and longest animation (and loop period): one tick to 30 seconds.
+pub const MAX_MOTION_TICKS: i64 = 30 * crate::time::TICKS_PER_SECOND;
+
+/// The animations of a text clip. `in` plays from the clip's start, `out` ends at its end (both shortened in proportion when the clip is
+/// shorter than the two together), `loop` repeats in between.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TextMotion {
+    #[serde(rename = "in", default, skip_serializing_if = "Option::is_none")]
+    pub enter: Option<Motion>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub out: Option<Motion>,
+    #[serde(rename = "loop", default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<Motion>,
 }
 
 /// One spoken word of a cue: its text (with the leading space the recogniser gave it, if any) and when it is said, from the clip's start.
@@ -148,6 +224,9 @@ impl TextContent {
             shadow: None,
             background: None,
             words: None,
+            highlight: None,
+            balance: false,
+            motion: None,
         }
     }
 
@@ -190,6 +269,13 @@ impl TextContent {
                     return Err("cue word times are out of order");
                 }
                 prev = w.start;
+            }
+        }
+        if let Some(m) = &self.motion {
+            for a in [m.enter, m.out, m.repeat].into_iter().flatten() {
+                if a.duration.ticks() < 1 || a.duration.ticks() > MAX_MOTION_TICKS {
+                    return Err("text animation length is out of range");
+                }
             }
         }
         if let Some(b) = self.background {
@@ -239,5 +325,47 @@ mod tests {
         assert!(t.validate().is_err());
         let t = TextContent::new(&"a".repeat(MAX_TEXT_CHARS + 1));
         assert!(t.validate().is_err());
+        let mut t = TextContent::new("x");
+        let m = |ticks| Motion {
+            preset: MotionPreset::Fade,
+            by: MotionUnit::Whole,
+            duration: Time::from_ticks(ticks),
+        };
+        t.motion = Some(TextMotion {
+            enter: Some(m(0)),
+            ..TextMotion::default()
+        });
+        assert!(t.validate().is_err());
+        t.motion = Some(TextMotion {
+            out: Some(m(MAX_MOTION_TICKS + 1)),
+            ..TextMotion::default()
+        });
+        assert!(t.validate().is_err());
+        t.motion = Some(TextMotion {
+            repeat: Some(m(MAX_MOTION_TICKS)),
+            ..TextMotion::default()
+        });
+        assert!(t.validate().is_ok());
+    }
+
+    #[test]
+    fn motion_and_caption_fields_use_short_json_and_presets_force_their_unit() {
+        let t: TextContent = serde_json::from_str(
+            r#"{"text":"Hi","highlight":[255,212,0],"balance":true,"motion":{"in":{"preset":"typewriter","duration":352800000},"loop":{"preset":"pop","by":"word","duration":705600000}}}"#,
+        )
+        .unwrap();
+        let m = t.motion.unwrap();
+        assert_eq!(m.enter.unwrap().unit(), MotionUnit::Character);
+        assert_eq!(m.repeat.unwrap().unit(), MotionUnit::Word);
+        assert!(m.out.is_none());
+        let json = serde_json::to_string(&t).unwrap();
+        assert!(
+            json.contains(r#""in":"#) && json.contains(r#""loop":"#) && !json.contains("\"out\"")
+        );
+        assert_eq!(serde_json::from_str::<TextContent>(&json).unwrap(), t);
+        let plain = serde_json::to_string(&TextContent::new("x")).unwrap();
+        assert!(
+            !plain.contains("balance") && !plain.contains("motion") && !plain.contains("highlight")
+        );
     }
 }

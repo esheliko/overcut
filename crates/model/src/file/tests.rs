@@ -503,8 +503,7 @@ fn a_v12_file_opens_without_word_times_and_the_v13_one_keeps_them() {
         .all(|c| c.text.as_ref().is_none_or(|t| t.words.is_none())));
     let json = open_json(&old.write().unwrap()).unwrap();
     assert!(!json.contains("\"words\""));
-    let new = ProjectFile::read(&container(&fixture(SCHEMA_VERSION), &[])).unwrap();
-    assert!(!new.migrated());
+    let new = ProjectFile::read(&container(&fixture(13), &[])).unwrap();
     let cue = new.project().sequences[0]
         .tracks
         .iter()
@@ -515,6 +514,37 @@ fn a_v12_file_opens_without_word_times_and_the_v13_one_keeps_them() {
     assert_eq!(cue.len(), 2);
     assert_eq!(cue[0].text, "שלום");
     assert_eq!(cue[1].start.ticks(), 352_800_000);
+    let back = ProjectFile::read(&new.write().unwrap()).unwrap();
+    assert_eq!(back.project(), new.project());
+}
+
+#[test]
+fn a_v13_file_opens_without_motion_or_karaoke_and_the_v14_one_keeps_them() {
+    let old = ProjectFile::read(&container(&fixture(13), &[])).unwrap();
+    assert_eq!(old.found_version(), 13);
+    assert!(old.migrated());
+    let texts = |f: &ProjectFile| -> Vec<crate::TextContent> {
+        f.project().sequences[0]
+            .tracks
+            .iter()
+            .flat_map(|t| t.clips.iter().filter_map(|c| c.text.as_deref().cloned()))
+            .collect()
+    };
+    assert!(texts(&old)
+        .iter()
+        .all(|t| t.motion.is_none() && t.highlight.is_none() && !t.balance));
+    let json = open_json(&old.write().unwrap()).unwrap();
+    assert!(!json.contains("\"motion\"") && !json.contains("\"balance\""));
+    let new = ProjectFile::read(&container(&fixture(SCHEMA_VERSION), &[])).unwrap();
+    assert!(!new.migrated());
+    let all = texts(&new);
+    let title = all.iter().find_map(|t| t.motion).unwrap();
+    assert_eq!(title.enter.unwrap().preset, crate::MotionPreset::Typewriter);
+    assert_eq!(title.out.unwrap().by, crate::MotionUnit::Word);
+    assert_eq!(title.repeat.unwrap().duration.ticks(), 705_600_000);
+    let cue = all.iter().find(|t| t.words.is_some()).unwrap();
+    assert_eq!(cue.highlight, Some([255, 212, 0]));
+    assert!(cue.balance);
     let back = ProjectFile::read(&new.write().unwrap()).unwrap();
     assert_eq!(back.project(), new.project());
 }

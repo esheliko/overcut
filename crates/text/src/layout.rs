@@ -176,6 +176,26 @@ fn spaced(slot: FontSlot) -> bool {
     slot != FontSlot::Arabic
 }
 
+/// Most characters on a caption line (M3 T1-06): 42 on a 16:9 canvas (the broadcast norm), fewer on narrower ones (32 on a square, 24 on
+/// 9:16). Chinese, Japanese and Korean characters count twice (they are about twice as wide).
+pub fn caption_chars(canvas_w: f32, canvas_h: f32) -> usize {
+    let aspect = if canvas_h > 0.0 {
+        canvas_w / canvas_h
+    } else {
+        16.0 / 9.0
+    };
+    (42.0 * (aspect / (16.0 / 9.0)).sqrt())
+        .round()
+        .clamp(24.0, 42.0) as usize
+}
+
+fn char_weight(c: char) -> usize {
+    match c.script() {
+        Script::Han | Script::Hiragana | Script::Katakana | Script::Hangul | Script::Bopomofo => 2,
+        _ => 1,
+    }
+}
+
 /// Lays `content` out for a canvas of `canvas_w` x `canvas_h` pixels, drawn at `scale` bitmap pixels per canvas pixel.
 pub fn layout(
     fonts: &Fonts,
@@ -190,6 +210,7 @@ pub fn layout(
     let max_width = content.wrap as f32 * canvas_w * scale;
     let spacing = content.letter_spacing as f32 * px;
     let line_h = content.line_spacing as f32 * px;
+    let max_chars = caption_chars(canvas_w, canvas_h);
     let text = content.text.as_str();
     let mut missing = Vec::new();
     let fonts_of = font_per_char(&faces, primary, text, &mut missing);
@@ -258,13 +279,26 @@ pub fn layout(
         }
         let trimmed_end = |a: usize, b: usize| a + para[a..b].trim_end().len();
         let width = |a: usize, b: usize| prefix[trimmed_end(a, b)] - prefix[a];
-        // Greedy wrap at UAX #14 opportunities; a word wider than the box is cut between clusters.
+        // Caption lines (`balance`) also hold at most `max_chars` characters.
+        let mut chars = vec![0usize; para.len() + 1];
+        for (i, c) in para.char_indices() {
+            chars[i + c.len_utf8()] = chars[i] + char_weight(c);
+        }
+        for i in 1..=para.len() {
+            chars[i] = chars[i].max(chars[i - 1]);
+        }
+        let fits = |a: usize, b: usize| {
+            width(a, b) <= max_width
+                && (!content.balance || chars[trimmed_end(a, b)] - chars[a] <= max_chars)
+        };
+        let opportunities: Vec<usize> = linebreaks(para).map(|(pos, _)| pos).collect();
+        // Greedy wrap at UAX #14 opportunities; a word wider than the box is cut between clusters (a caption's overflows instead).
         let mut breaks = Vec::new();
         let mut start = 0;
         let mut last_ok: Option<usize> = None;
-        for (pos, _) in linebreaks(para) {
+        for &pos in &opportunities {
             loop {
-                if width(start, pos) <= max_width {
+                if fits(start, pos) {
                     last_ok = Some(pos);
                     break;
                 }
@@ -273,6 +307,11 @@ pub fn layout(
                     start = b;
                     last_ok = None;
                     continue;
+                }
+                if content.balance {
+                    // Never split a word: this one overflows its line.
+                    last_ok = Some(pos);
+                    break;
                 }
                 // Nothing fits: cut the run at the last cluster that fits (at least one cluster per line).
                 let mut cut = start;
@@ -293,6 +332,23 @@ pub fn layout(
             }
         }
         breaks.push(para.len());
+        // Captions: the last two lines share their words evenly (the narrowest longer line), still within the limits.
+        if content.balance && breaks.len() >= 2 {
+            let n = breaks.len();
+            let first = if n >= 3 { breaks[n - 3] } else { 0 };
+            let end = para.len();
+            let best = opportunities
+                .iter()
+                .copied()
+                .filter(|&b| b > first && b < end && fits(first, b) && fits(b, end))
+                .min_by(|&x, &y| {
+                    let cost = |b: usize| width(first, b).max(width(b, end));
+                    cost(x).total_cmp(&cost(y))
+                });
+            if let Some(b) = best {
+                breaks[n - 2] = b;
+            }
+        }
         let mut a = 0;
         for b in breaks {
             if b <= a && b != para.len() {
@@ -355,7 +411,9 @@ pub fn layout(
         (s.offset_x.abs().max(s.offset_y.abs()) as f32 + 3.0 * s.blur as f32) * px
     });
     let boxed = content.background.map_or(0.0, |b| b.padding as f32 * px);
-    let margin = (stroke + shadow).max(boxed).ceil() + 2.0;
+    // Per-unit motion moves letters past their place (M3 T2-01): room for it, the same at every moment so the bitmap keeps its size.
+    let moving = crate::motion::motion_room(content) * px;
+    let margin = (stroke + shadow).max(boxed).ceil() + moving.ceil() + 2.0;
     // Alignment inside the block, then shift every glyph into the bitmap.
     for (line, span) in lines.iter_mut().zip(&spans) {
         line.x = match content.align {
@@ -567,5 +625,93 @@ mod tests {
         let b = layout(&test_fonts::all(), &t, 1920.0, 1080.0, 0.5);
         assert!((b.px * 2.0 - a.px).abs() < 1e-3);
         assert!(b.width < a.width);
+    }
+
+    fn caption(text: &str, w: f32, h: f32) -> (Layout, Vec<String>) {
+        let mut t = TextContent::new(text);
+        t.size = 0.055;
+        t.wrap = 0.8;
+        t.balance = true;
+        let l = layout(&test_fonts::all(), &t, w, h, 1.0);
+        let lines = l
+            .lines
+            .iter()
+            .map(|x| text[x.range.clone()].to_string())
+            .collect();
+        (l, lines)
+    }
+
+    #[test]
+    fn caption_lines_balance_in_two_and_never_split_a_word() {
+        let text = "the quick brown fox jumps over the lazy dog and runs far away";
+        let (l, lines) = caption(text, 1920.0, 1080.0);
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!(lines.iter().all(|x| x.chars().count() <= 42));
+        // Balanced: the two widths within a word of each other (greedy would leave a short second line).
+        assert!(
+            (l.lines[0].width - l.lines[1].width).abs() < 0.25 * l.lines[0].width,
+            "{lines:?}"
+        );
+        assert_eq!(lines.join(" "), text);
+        // A single word wider than the box overflows rather than being cut.
+        let (_, lines) = caption("Supercalifragilisticexpialidociousness", 640.0, 1080.0);
+        assert_eq!(lines, vec!["Supercalifragilisticexpialidociousness"]);
+        // Short text stays on one line.
+        assert_eq!(caption("Hello there", 1920.0, 1080.0).1.len(), 1);
+    }
+
+    #[test]
+    fn caption_lines_are_shorter_on_a_portrait_canvas() {
+        assert_eq!(caption_chars(1920.0, 1080.0), 42);
+        assert_eq!(caption_chars(1080.0, 1080.0), 32);
+        assert_eq!(caption_chars(1080.0, 1920.0), 24);
+        let text = "one two three four five six seven eight nine ten";
+        let (_, lines) = caption(text, 1080.0, 1920.0);
+        assert!(
+            lines.len() >= 2 && lines.iter().all(|x| x.chars().count() <= 24),
+            "{lines:?}"
+        );
+        assert_eq!(lines.join(" "), text);
+    }
+
+    #[test]
+    fn hebrew_captions_balance_between_words_and_read_right_to_left() {
+        let text = "שלום לכולם וברוכים הבאים לסרטון החדש שלנו על טבע ונופים";
+        let (l, lines) = caption(text, 1920.0, 1080.0);
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert_eq!(lines.join(" "), text);
+        assert!(lines
+            .iter()
+            .all(|x| !x.starts_with(' ') && !x.ends_with(' ')));
+        assert!(lines.iter().all(|x| x.chars().count() <= 42));
+        // Each line is drawn right to left: its first letter is the rightmost glyph of the line.
+        let first = &l.lines[0];
+        let g0 = l
+            .glyphs
+            .iter()
+            .find(|g| g.cluster == first.range.start)
+            .unwrap();
+        assert!(l
+            .glyphs
+            .iter()
+            .filter(|g| first.range.contains(&g.cluster))
+            .all(|g| g.x <= g0.x));
+    }
+
+    #[test]
+    fn cjk_captions_count_double_and_break_between_characters() {
+        let text = "今天天气很好我们一起去公园散步然后吃午饭再回家休息一下";
+        let (_, lines) = caption(text, 1920.0, 1080.0);
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!(
+            lines.iter().all(|x| x.chars().count() * 2 <= 42),
+            "{lines:?}"
+        );
+        assert_eq!(lines.concat(), text);
+        let (a, b) = (
+            lines[0].chars().count() as i32,
+            lines[1].chars().count() as i32,
+        );
+        assert!((a - b).abs() <= 1, "{lines:?}");
     }
 }

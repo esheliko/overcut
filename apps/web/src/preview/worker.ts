@@ -44,7 +44,7 @@ const painterReady = openTextPainter(FONTS).then((p) => { painter = p; p.onFonts
 function textLayer(l: FrameDescription["layers"][number]): GpuLayer | undefined {
   const content = texts.get(l.clip);
   if (!content || !painter || !cfg) return undefined;
-  const raster = painter.draw(content, cfg.size, textScale(backing.width, cfg.size.width));
+  const raster = painter.draw(content, cfg.size, textScale(backing.width, cfg.size.width), l);
   return raster ? textLayerOf(l, raster, cfg.size) : undefined;
 }
 

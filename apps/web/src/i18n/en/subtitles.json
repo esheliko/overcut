@@ -17,5 +17,12 @@
   "subtitles.sidecar.saved": "{name} saved.",
   "subtitles.sidecar.downloaded": "{name} downloaded.",
   "subtitles.sidecar.failed": "The subtitles file could not be saved.",
-  "subtitles.err.dismiss": "Dismiss"
+  "subtitles.err.dismiss": "Dismiss",
+  "subtitles.styles": "Caption style",
+  "subtitles.style.clean": "Clean",
+  "subtitles.style.bold_box": "Bold box",
+  "subtitles.style.outline": "Outline",
+  "subtitles.style.karaoke": "Karaoke",
+  "subtitles.highlight": "Spoken word",
+  "subtitles.karaoke.hint": "The word being said lights up. Subtitles without word times light up whole."
 }

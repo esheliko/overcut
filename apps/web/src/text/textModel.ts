@@ -2,7 +2,7 @@
  * The Text tool (M3 T1-03, `docs/features/text.md`): adding a title at the playhead and the style fields of the Text tab. Pure; the views are
  * `TextTool.tsx` and `TextSection.tsx`, the unit test `tests/unit/text-model.test.ts`.
  */
-import type { Clip, Op, Project, TextContent, Track } from "@app/engine-client";
+import type { Clip, Motion, MotionPreset, MotionUnit, Op, Project, TextContent, Track } from "@app/engine-client";
 
 /** The id text clips carry instead of media (`MediaId::NONE`). */
 export const NO_MEDIA = "0".repeat(32);
@@ -74,7 +74,45 @@ export type TextEdit =
   | { k: "size" | "spacing" | "line" | "wrap"; v: number }
   | { k: "stroke"; on: boolean; colour?: string; width?: number }
   | { k: "shadow"; on: boolean }
-  | { k: "box"; on: boolean; colour?: string; opacity?: number };
+  | { k: "box"; on: boolean; colour?: string; opacity?: number }
+  | { k: "highlight"; v: string }
+  | { k: "motion"; slot: MotionSlot; preset?: MotionPreset | null; by?: MotionUnit; seconds?: number };
+
+// ---- animations (M3 T2-01): in, out and loop, each a preset, what moves (whole / word / letter) and a length in seconds -----------------------
+
+export const MOTION_SLOTS = ["in", "out", "loop"] as const;
+export type MotionSlot = (typeof MOTION_SLOTS)[number];
+export const MOTION_PRESETS: readonly MotionPreset[] = ["fade", "slide_up", "pop", "typewriter", "word_reveal"];
+export const MOTION_UNITS: readonly MotionUnit[] = ["whole", "word", "character"];
+/** Seconds an animation (or a loop period) may last: the engine takes 1 tick to 30 s; the field offers 0.1 to 10. */
+export const MOTION_SECONDS = { min: 0.1, max: 10 } as const;
+const MOTION_DEFAULT: Record<MotionSlot, number> = { in: 0.5, out: 0.5, loop: 1.5 };
+
+/** Typewriter and word reveal always move one character / one word at a time: no "by" choice. */
+export function motionHasUnit(p: MotionPreset): boolean {
+  return p !== "typewriter" && p !== "word_reveal";
+}
+
+/** An animation's length in seconds (one decimal) for its field. */
+export function motionSeconds(m: Motion | null | undefined, slot: MotionSlot): number {
+  return m ? Math.round((m.duration / TICKS) * 100) / 100 : MOTION_DEFAULT[slot];
+}
+
+function editMotion(c: TextContent, e: Extract<TextEdit, { k: "motion" }>): TextContent {
+  const all = { ...(c.motion ?? {}) };
+  const old = all[e.slot];
+  if (e.preset === null) {
+    delete all[e.slot];
+  } else {
+    const preset = e.preset ?? old?.preset;
+    if (!preset) return c;
+    const seconds = e.seconds === undefined ? motionSeconds(old, e.slot) : clamp(e.seconds, MOTION_SECONDS.min, MOTION_SECONDS.max);
+    const by = e.by ?? old?.by ?? "whole";
+    all[e.slot] = { preset, duration: Math.max(1, Math.round(seconds * TICKS)), ...(motionHasUnit(preset) && by !== "whole" ? { by } : {}) };
+  }
+  const motion = all.in || all.out || all.loop ? all : undefined;
+  return { ...c, motion };
+}
 
 export function hexOf(c: readonly number[] | undefined): string {
   const [r = 0, g = 0, b = 0] = c ?? [];
@@ -124,6 +162,8 @@ export function editText(c: TextContent, e: TextEdit): TextContent {
       if (!e.on) return { ...c, shadow: undefined };
       return { ...c, shadow: c.shadow ?? { colour: [0, 0, 0], opacity: 0.5, offset_x: 0.04, offset_y: 0.06, blur: 0.08 } };
     }
+    case "highlight": return { ...c, highlight: rgbOf(e.v) };
+    case "motion": return editMotion(c, e);
     case "box": {
       if (!e.on) return { ...c, background: undefined };
       const old = c.background ?? { colour: [0, 0, 0], opacity: 0.6, padding: 0.3 };

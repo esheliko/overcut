@@ -2,7 +2,7 @@
 //! RGBA here and hand it to the compositor like any picture, so both draw the same pixels. Thin: layout and raster live in `app-text`.
 
 use app_model::TextContent;
-use app_text::{fonts_needed, render, FontSlot, Fonts};
+use app_text::{fonts_needed, frame, render, render_frame, FontSlot, Fonts};
 use wasm_bindgen::prelude::*;
 
 fn content(json: &str) -> Result<TextContent, JsError> {
@@ -72,6 +72,40 @@ impl TextEngine {
             canvas_h,
             scale,
         );
+        self.last = (b.width, b.height);
+        self.missing = b.layout.missing;
+        Ok(b.rgba)
+    }
+
+    /// What a text clip looks like `local` ticks after its start in a clip `length` ticks long (M3 T1-06 karaoke, T2-01 animations), as
+    /// JSON `{alpha, dy, scale, key, cache}`: the whole-layer opacity, offset (fraction of the canvas height, + down) and size factor the
+    /// compositor applies, the name of the bitmap to draw (`""`: the still one) and whether that bitmap is worth caching.
+    pub fn frame(content_json: &str, local: f64, length: f64) -> Result<String, JsError> {
+        let c = content(content_json)?;
+        let f = frame(&c, local as i64, length as i64);
+        Ok(serde_json::json!({
+            "alpha": f.layer.alpha,
+            "dy": f.layer.dy,
+            "scale": f.layer.scale,
+            "key": f.key(&c),
+            "cache": f.cacheable(),
+        })
+        .to_string())
+    }
+
+    /// [`render`](Self::render) at a moment of the clip (`local`, `length` in ticks): the karaoke word and per-unit animation drawn in.
+    pub fn render_at(
+        &mut self,
+        content_json: &str,
+        canvas_w: f32,
+        canvas_h: f32,
+        scale: f32,
+        local: f64,
+        length: f64,
+    ) -> Result<Vec<u8>, JsError> {
+        let c = content(content_json)?;
+        let f = frame(&c, local as i64, length as i64);
+        let b = render_frame(&self.fonts, &c, canvas_w, canvas_h, scale, &f);
         self.last = (b.width, b.height);
         self.missing = b.layout.missing;
         Ok(b.rgba)

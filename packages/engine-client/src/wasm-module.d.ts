@@ -127,9 +127,12 @@ declare module "@app/wasm-pkg-gpu" {
     constructor();
     static font_file(name: string): string | undefined;
     static fonts_needed(contentJson: string): string;
+    /** M3 T1-06/T2-01: `{alpha, dy, scale, key, cache}` of the clip `local` ticks after its start in a clip `length` ticks long. */
+    static frame(contentJson: string, local: number, length: number): string;
     add_font(name: string, bytes: Uint8Array): void;
     has_font(name: string): boolean;
     render(contentJson: string, canvasW: number, canvasH: number, scale: number): Uint8Array;
+    render_at(contentJson: string, canvasW: number, canvasH: number, scale: number, local: number, length: number): Uint8Array;
     last_width(): number;
     last_height(): number;
     last_missing(): string;
