@@ -7,10 +7,12 @@ import { createNativeExportApi } from "./export/native";
 import { toStorageError, type ProjectStorage } from "./persist/storage";
 import { createTauriExportBackend, createTauriMedia } from "./native-media";
 import { tauriProxyPlanner } from "./proxy";
+import { createSpeechApi, type SpeechWorkerLike } from "./speech-api";
+import type { SpeechApi } from "./speech";
 import { parseCapabilities, parseEngineInfo, parseOpenedProject, toProjectFileError, toSubtitleError, type Cue, type Engine } from "./types";
 
 /** Native backend: the Rust engine runs in the Tauri shell process; commands are defined in apps/desktop/src-tauri/src/lib.rs. */
-export function createTauriEngine(): Engine {
+export function createTauriEngine(spawnSpeechWorker: () => SpeechWorkerLike): Engine {
   const media = createTauriMedia(invoke);
   const editing = createEditing({
     open: (projectJson) => invoke<void>("editor_open", { projectJson }),
@@ -64,6 +66,7 @@ export function createTauriEngine(): Engine {
       openStretcher: async () => (await import("./wasm")).openWasmStretcher(),
       openDenoiser: async () => (await import("./wasm")).openWasmDenoiser(),
     }),
+    speech: tauriSpeech(spawnSpeechWorker),
     subtitles: {
       parse: async (text, fileName) => {
         try {
@@ -120,4 +123,12 @@ export function createTauriStorage(project: string): ProjectStorage {
     truncate: (name, size) => run("store_truncate", { name, size }),
     remove: (name) => run("store_remove", { name }),
   };
+}
+
+/**
+ * Auto captions on desktop. Until the shell's native ONNX Runtime command lands (`speech_transcribe`, follow-up), the webview runs the
+ * same captions Worker as the browser (onnxruntime-web, the web's tiny model); `createSpeechApi` takes the native runner when it exists.
+ */
+export function tauriSpeech(spawn: () => SpeechWorkerLike): SpeechApi {
+  return createSpeechApi("desktop", spawn);
 }

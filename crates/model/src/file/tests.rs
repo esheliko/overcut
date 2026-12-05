@@ -477,8 +477,7 @@ fn a_v11_file_opens_without_denoise_or_ducking_and_the_v12_one_keeps_both() {
         .all(|c| c.audio.denoise == 0.0));
     let json = open_json(&old.write().unwrap()).unwrap();
     assert!(!json.contains("denoise") && !json.contains("\"duck\""));
-    let new = ProjectFile::read(&container(&fixture(SCHEMA_VERSION), &[])).unwrap();
-    assert!(!new.migrated());
+    let new = ProjectFile::read(&container(&fixture(12), &[])).unwrap();
     let tracks = &new.project().sequences[0].tracks;
     let a1 = tracks.iter().find(|t| t.name == "A1").unwrap();
     let duck = a1.duck.unwrap();
@@ -488,6 +487,34 @@ fn a_v11_file_opens_without_denoise_or_ducking_and_the_v12_one_keeps_both() {
     let v1 = tracks.iter().find(|t| t.name == "V1").unwrap();
     assert_eq!(v1.clips[0].audio.denoise, 0.75);
     assert_eq!(v1.clips[0].audio.volume, 0.5);
+    let back = ProjectFile::read(&new.write().unwrap()).unwrap();
+    assert_eq!(back.project(), new.project());
+}
+
+#[test]
+fn a_v12_file_opens_without_word_times_and_the_v13_one_keeps_them() {
+    let old = ProjectFile::read(&container(&fixture(12), &[])).unwrap();
+    assert_eq!(old.found_version(), 12);
+    assert!(old.migrated());
+    assert!(old.project().sequences[0]
+        .tracks
+        .iter()
+        .flat_map(|t| &t.clips)
+        .all(|c| c.text.as_ref().is_none_or(|t| t.words.is_none())));
+    let json = open_json(&old.write().unwrap()).unwrap();
+    assert!(!json.contains("\"words\""));
+    let new = ProjectFile::read(&container(&fixture(SCHEMA_VERSION), &[])).unwrap();
+    assert!(!new.migrated());
+    let cue = new.project().sequences[0]
+        .tracks
+        .iter()
+        .filter(|t| t.subtitle_style.is_some())
+        .flat_map(|t| &t.clips)
+        .find_map(|c| c.text.as_ref().and_then(|t| t.words.clone()))
+        .unwrap();
+    assert_eq!(cue.len(), 2);
+    assert_eq!(cue[0].text, "שלום");
+    assert_eq!(cue[1].start.ticks(), 352_800_000);
     let back = ProjectFile::read(&new.write().unwrap()).unwrap();
     assert_eq!(back.project(), new.project());
 }

@@ -6,4 +6,7 @@
 //! **Rules**: everything runs on-device (ADR 0008); tasks return `app-timeline` ops so results are editable and undoable; a model's licence is reviewed
 //! before it is added to the registry.
 //!
-//! Status: M0 skeleton, empty. Spike S6 in M1, first tasks in M3 and M6.
+//! Status: speech to text (`stt`, M3 T1-02): Whisper's long-form pipeline (log-mel, seek loop, timestamp rules, greedy decoding, word
+//! timings by DTW, cues) over a `SpeechModel` trait; the runtimes are ONNX Runtime in the hosts (ADR 0008 "Results").
+
+pub mod stt;
