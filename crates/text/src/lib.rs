@@ -12,10 +12,12 @@
 //! Sits beside `app-fx`, before `app-render` in the module map; depends only on `app-model`.
 
 mod layout;
+pub mod motion;
 mod raster;
 
-pub use layout::{layout, Glyph, Layout, Line};
-pub use raster::{render, Bitmap};
+pub use layout::{caption_chars, layout, Glyph, Layout, Line};
+pub use motion::{frame, TextFrame};
+pub use raster::{render, render_frame, Bitmap};
 
 use app_model::{TextContent, TextFont};
 use unicode_script::{Script, UnicodeScript};

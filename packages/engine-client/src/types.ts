@@ -505,6 +505,9 @@ export interface VideoLayer {
   backdrop?: boolean;
   /** A text clip (M3 T1-03): `media` is the nil id and the picture is the clip's `text`, read from the project by `clip` and drawn by `app-text`. */
   text?: boolean;
+  /** A text clip's own clock (M3 T1-06 karaoke, T2-01 animations): ticks since its start and its length. Absent (0) on other layers. */
+  local?: number;
+  length?: number;
 }
 
 export interface TransformValues {
@@ -603,7 +606,7 @@ export interface Recovery {
   validLog: string;
 }
 
-export const EXPECTED_ABI = 10;
+export const EXPECTED_ABI = 11;
 
 export function parseEngineInfo(json: string): EngineInfo {
   const v: unknown = JSON.parse(json);

@@ -7,6 +7,9 @@ import { editText, fieldsOf, hexOf, LINE_RANGE, selectedTextClip, SIZE_RANGE, SP
 import { subtitleTrackOf, trackStyleOf } from "../subtitles/subtitleModel";
 import { CueTimes } from "../subtitles/CueTimes";
 import { ColourField } from "./ColourField";
+import { MotionFields } from "./MotionFields";
+import { CaptionStyles } from "../subtitles/CaptionStyles";
+import { applyCaptionStyle, type CaptionStyle } from "../subtitles/captionStyles";
 import { takeWordsFocus, WORDS_FOCUS_EVENT } from "./focusWords";
 import "../inspector/inspector.css";
 import "./text.css";
@@ -56,6 +59,12 @@ export function TextSection(): ReactNode {
       : { op: "set_clip_text", clip: clip.id, text: next };
     void store.apply(op, coalesce ? gesture() : undefined, t(subTrack && e.k !== "text" ? "subtitles.style.undo" : "text.undoLabel")).then(() => setFailed(false), () => setFailed(true));
   };
+  // M3 T1-06: one tap restyles the whole subtitle track (one undo step).
+  const pickStyle = (preset: CaptionStyle) => {
+    if (!subTrack) return;
+    const op: Op = { op: "set_subtitle_style", track: subTrack.id, style: trackStyleOf(applyCaptionStyle(content, preset)) };
+    void store.apply(op, undefined, t("subtitles.style.undo")).then(() => setFailed(false), () => setFailed(true));
+  };
   const num = (id: string, label: string, value: number, range: { min: number; max: number }, k: "size" | "spacing" | "line" | "wrap", unit = "%") => (
     <label className="insp-field text-num" key={id}>
       <span>{label}</span>
@@ -74,6 +83,7 @@ export function TextSection(): ReactNode {
           onChange={(e) => { const v = e.currentTarget.value; setDraft({ clip: clip.id, text: v }); apply({ k: "text", v }); }} />
       </label>
       {subTrack && <CueTimes clip={clip} readOnly={readOnly} />}
+      {subTrack && <CaptionStyles style={content} readOnly={readOnly} onStyle={pickStyle} onEnd={end} onHighlight={(v) => apply({ k: "highlight", v })} />}
       <div className="insp-row" role="group" aria-label={t("text.font")}>
         {FONTS.map((x) => <button key={x} aria-pressed={(content.font ?? "sans") === x} disabled={readOnly} data-testid={`text-font-${x}`} className={`text-font-${x}`} onClick={() => apply({ k: "font", v: x }, false)}>{t(`text.font.${x}`)}</button>)}
       </div>
@@ -108,6 +118,7 @@ export function TextSection(): ReactNode {
           <em>%</em>
         </label>
       </>}
+      <MotionFields content={content} readOnly={readOnly} apply={apply} onEnd={end} />
       {failed && <p className="insp-empty" role="status">{t("text.failed")}</p>}
     </div>
   );

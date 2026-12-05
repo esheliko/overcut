@@ -6,7 +6,7 @@
 import type { Clip, Cue, Engine, Op, Project, SubtitleFormat, TextContent, Track } from "@app/engine-client";
 import { NO_MEDIA } from "../text/textModel";
 
-/** The look of a new subtitle track: white sans at 5.5% of the canvas height with a black outline, centred, wrapping at 80% of the width. */
+/** The look of a new subtitle track: white sans at 5.5% of the canvas height with a black outline, centred, wrapping at 80% of the width, caption line breaks. */
 export const SUBTITLE_STYLE: TextContent = {
   text: "",
   font: "sans",
@@ -16,6 +16,8 @@ export const SUBTITLE_STYLE: TextContent = {
   line_spacing: 1.2,
   wrap: 0.8,
   stroke: { colour: [0, 0, 0], width: 0.12 },
+  // M3 T1-06: caption line breaks (at most two balanced lines of a readable length, words never cut).
+  balance: true,
 };
 /** Where cues sit: their centre this far below the canvas centre (in canvas heights), so two lines end near the bottom safe area. */
 export const SUBTITLE_Y = 0.36;

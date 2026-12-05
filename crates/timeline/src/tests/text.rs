@@ -222,7 +222,20 @@ fn evaluate_draws_titles_in_stack_order_and_flags_them() {
         (tid, cid, MediaId::NONE)
     );
     assert!(last.text);
-    assert!(f.layers[..f.layers.len() - 1].iter().all(|l| !l.text));
+    // The title's own clock (karaoke, animations): 5 units into a 20-unit clip; other layers carry none.
+    assert_eq!((last.local, last.length), (t(5), t(20)));
+    assert!(f.layers[..f.layers.len() - 1]
+        .iter()
+        .all(|l| !l.text && l.local.ticks() == 0 && l.length.ticks() == 0));
+    let mut plain = *last;
+    plain.text = false;
+    plain.local = Time::ZERO;
+    plain.length = Time::ZERO;
+    let json = serde_json::to_string(&plain).unwrap();
+    assert!(
+        !json.contains("\"local\"") && !json.contains("\"length\""),
+        "{json}"
+    );
     // Outside the clip, or with the track hidden, there is no title.
     assert!(eval_at(&p, 30).layers.iter().all(|l| !l.text));
     let mut hidden = p.clone();

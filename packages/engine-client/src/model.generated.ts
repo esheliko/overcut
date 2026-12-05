@@ -160,6 +160,19 @@ export interface MediaRef {
   uri: string;
 }
 
+/** One animation: a preset, what it moves, and how long it takes (ticks, ADR 0010; a loop's period). */
+export interface Motion {
+  by?: MotionUnit;
+  duration: Time;
+  preset: MotionPreset;
+}
+
+/** A text animation preset (M3 T2-01). */
+export type MotionPreset = "fade" | "slide_up" | "pop" | "typewriter" | "word_reveal";
+
+/** What moves as one: the whole text, each word (UAX #14 segments, so Chinese and Japanese go per character) or each character. */
+export type MotionUnit = "whole" | "word" | "character";
+
 export interface Project {
   id: ProjectId;
   /** Every media file used by any clip. Clips refer to these by id and never embed paths. */
@@ -223,13 +236,22 @@ export interface TextBox {
 export interface TextContent {
   align?: TextAlign;
   background?: TextBox | null;
+  /** Caption line breaks (M3 T1-06): at most `caption_chars` characters per line for this canvas, two lines balanced in width, and a word
+is never cut (a word wider than the box overflows it instead). Not written when false. */
+  balance?: boolean;
   /** Fill colour (sRGB). */
   colour?: number[];
   font?: TextFont;
+  /** Karaoke (M3 T1-06, schema 14, `docs/features/subtitles.md`): the word being spoken draws in this colour (from `words`); a cue without
+usable word times draws all its words in it. Absent: no highlight. */
+  highlight?: number[] | null;
   /** Extra space after every letter as a fraction of the font size, `-0.5..=2`. Not written when 0. */
   letter_spacing?: number;
   /** Distance between baselines as a multiple of the font size, `0.5..=4`. */
   line_spacing?: number;
+  /** How the text comes in, goes out and loops (M3 T2-01, schema 14, `docs/features/text.md`), evaluated by `app-text` at the clip's local
+time, the same in the preview and in export. Absent: still. */
+  motion?: TextMotion | null;
   shadow?: TextShadow | null;
   /** Font size (the em) as a fraction of the canvas height, `MIN_TEXT_SIZE..=MAX_TEXT_SIZE`. Default 0.08 (86 px on 1080p). */
   size?: number;
@@ -246,6 +268,14 @@ highlight (T1-06). Times are from the clip's start, in order, at most `MAX_CUE_W
 
 /** The bundled typefaces (`apps/web/public/fonts`, all SIL OFL). Hebrew, Arabic and Chinese/Japanese fall back to Noto by script. */
 export type TextFont = "sans" | "serif" | "display";
+
+/** The animations of a text clip. `in` plays from the clip's start, `out` ends at its end (both shortened in proportion when the clip is
+shorter than the two together), `loop` repeats in between. */
+export interface TextMotion {
+  in?: Motion | null;
+  loop?: Motion | null;
+  out?: Motion | null;
+}
 
 /** A soft copy of the letters behind them. */
 export interface TextShadow {

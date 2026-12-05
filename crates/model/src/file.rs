@@ -94,7 +94,7 @@ pub type Migration = fn(Value) -> Result<Value, FileError>;
 /// (keep every older fixture: the tests migrate each of them to current).
 pub const MIGRATIONS: &[Migration] = &[
     v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8, v8_to_v9, v9_to_v10,
-    v10_to_v11, v11_to_v12, v12_to_v13,
+    v10_to_v11, v11_to_v12, v12_to_v13, v13_to_v14,
 ];
 
 /// 1 -> 2 (M2-002): tracks gained `hidden`, `solo`, `height` and `colour`, all optional with the M1 behaviour as default, so the
@@ -178,6 +178,13 @@ fn v11_to_v12(mut doc: Value) -> Result<Value, FileError> {
 /// only the version changes; older apps must not open a file and save it back without the word timings.
 fn v12_to_v13(mut doc: Value) -> Result<Value, FileError> {
     doc["schema_version"] = Value::from(13);
+    Ok(doc)
+}
+
+/// 13 -> 14 (M3 T1-06, T2-01): text may carry `highlight` (karaoke), `balance` (caption line breaks) and `motion` (in/out/loop animations),
+/// all absent before, so only the version changes; older apps must not open a file and save it back without them.
+fn v13_to_v14(mut doc: Value) -> Result<Value, FileError> {
+    doc["schema_version"] = Value::from(14);
     Ok(doc)
 }
 

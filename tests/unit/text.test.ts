@@ -3,26 +3,28 @@ import { test } from "node:test";
 import type { Project, TextContent } from "../../packages/engine-client/src/model.generated";
 import type { TransformValues } from "../../packages/engine-client/src/types";
 import { textLayerOf, TextPainter, textScale, textsOf, type RawTextEngine, type TextModule } from "../../packages/engine-client/src/text";
-import { addTextOps, editText, fieldsOf, hexOf, NO_MEDIA, presetContent, rgbOf, selectedTextClip, textTicks } from "../../apps/web/src/text/textModel";
+import { addTextOps, editText, fieldsOf, motionSeconds, hexOf, NO_MEDIA, presetContent, rgbOf, selectedTextClip, textTicks } from "../../apps/web/src/text/textModel";
 
 const props: TransformValues = { position: [0, 0], scale: [1, 1], rotation: 0, anchor: [0, 0], opacity: 1, crop: [0, 0, 0, 0], flip: [false, false], fit: "contain" };
 
 /** A fake wasm text engine: "draws" a 10 x 4 bitmap per call, counts calls, and needs the fonts `fonts_needed` names. */
-function fake(needs: string[] = ["sans"]) {
+function fake(needs: string[] = ["sans"], frame: (local: number, length: number) => object = () => ({ alpha: 1, dy: 0, scale: 1, key: "", cache: true })) {
   const loaded = new Set<string>();
   let renders = 0;
+  let renderAts = 0;
   let empty = false;
   const engine: RawTextEngine = {
     add_font: (n) => void loaded.add(n),
     has_font: (n) => loaded.has(n),
     render: (json) => { renders++; empty = !(JSON.parse(json) as TextContent).text; return new Uint8Array(empty ? 0 : 10 * 4 * 4); },
+    render_at: (json) => { renderAts++; empty = !(JSON.parse(json) as TextContent).text; return new Uint8Array(empty ? 0 : 10 * 4 * 4); },
     last_width: () => (empty ? 0 : 10),
     last_height: () => (empty ? 0 : 4),
     last_missing: () => "[]",
     free: () => undefined,
   };
-  const mod: TextModule = { TextEngine: Object.assign(function () { return engine; } as unknown as { new (): RawTextEngine }, { font_file: (n: string) => `${n}.ttf`, fonts_needed: () => JSON.stringify(needs) }) };
-  return { engine, mod, loaded, renders: () => renders };
+  const mod: TextModule = { TextEngine: Object.assign(function () { return engine; } as unknown as { new (): RawTextEngine }, { font_file: (n: string) => `${n}.ttf`, fonts_needed: () => JSON.stringify(needs), frame: (_: string, local: number, length: number) => JSON.stringify(frame(local, length)) }) };
+  return { engine, mod, loaded, renders: () => renders, renderAts: () => renderAts };
 }
 
 test("a still title is drawn once: the painter keeps its bitmap until the content, canvas or scale changes", async () => {
@@ -153,4 +155,66 @@ test("words focus (W1A-2 / W2A-4): a request is taken once, and only for its cli
   assert.equal(takeWordsFocus("c2"), null);
   assert.deepEqual(takeWordsFocus("c1"), { clip: "c1", select: true });
   assert.equal(takeWordsFocus("c1"), null);
+});
+
+test("animated and karaoke titles: whole-text motion moves the cached bitmap, a karaoke word or typewriter step is cached by key, smooth per-letter frames are not kept", async () => {
+  const seq = { width: 1920, height: 1080 };
+  // Whole-text fade: the engine says alpha 0.5 and the still bitmap is reused.
+  let f = fake(["sans"], () => ({ alpha: 0.5, dy: 0.1, scale: 0.8, key: "", cache: true }));
+  let p = new TextPainter(f.mod, f.engine, async () => new Uint8Array([1]));
+  const faded: TextContent = { ...presetContent("plain", "Hi"), motion: { in: { preset: "fade", duration: 705_600_000 } } };
+  await p.ready(faded);
+  const a = p.draw(faded, seq, 1, { local: 0, length: 705_600_000 * 3 })!;
+  const b = p.draw(faded, seq, 1, { local: 1000, length: 705_600_000 * 3 })!;
+  assert.equal(f.renders(), 1);
+  assert.equal(f.renderAts(), 0);
+  assert.equal(a.key, b.key, "same GPU upload key: no re-upload while it fades");
+  assert.deepEqual(a.look, { alpha: 0.5, dy: 0.1, scale: 0.8 });
+  const still = textLayerOf({ props, opacity: 1 }, { ...a, look: undefined }, seq);
+  const moved = textLayerOf({ props, opacity: 0.8 }, a, seq);
+  assert.equal(moved.opacity, 0.4);
+  assert.ok(Math.abs(moved.center[1] - still.center[1] - 108) < 1e-9, "10% of the canvas height lower");
+  assert.ok(Math.abs(moved.scale[0] - still.scale[0] * 0.8) < 1e-12);
+  // Karaoke: one bitmap per word, drawn with render_at and kept.
+  let word = 0;
+  f = fake(["sans"], () => ({ alpha: 1, dy: 0, scale: 1, key: `h${word}`, cache: true }));
+  p = new TextPainter(f.mod, f.engine, async () => new Uint8Array([1]));
+  const cue: TextContent = { ...presetContent("plain", "Hi there"), highlight: [255, 212, 0] };
+  await p.ready(cue);
+  const w0 = p.draw(cue, seq, 1, { local: 0, length: 10 })!;
+  assert.equal(p.draw(cue, seq, 1, { local: 1, length: 10 }), w0);
+  word = 1;
+  assert.notEqual(p.draw(cue, seq, 1, { local: 5, length: 10 })?.key, w0.key);
+  assert.equal(f.renderAts(), 2);
+  assert.equal(w0.look, undefined);
+  // Smooth per-letter motion: a new raster every frame, none kept.
+  f = fake(["sans"], (local) => ({ alpha: 1, dy: 0, scale: 1, key: `mi${local}`, cache: false }));
+  p = new TextPainter(f.mod, f.engine, async () => new Uint8Array([1]));
+  const letters: TextContent = { ...presetContent("plain", "Hi"), motion: { in: { preset: "slide_up", by: "character", duration: 100 } } };
+  p.draw(letters, seq, 1, { local: 1, length: 10 });
+  p.draw(letters, seq, 1, { local: 1, length: 10 });
+  assert.equal(f.renderAts(), 2);
+  // A still title never asks the engine for a frame.
+  f = fake(["sans"], () => { throw new Error("not asked"); });
+  p = new TextPainter(f.mod, f.engine, async () => new Uint8Array([1]));
+  assert.ok(p.draw(presetContent("plain", "Hi"), seq, 1, { local: 3, length: 10 }));
+});
+
+test("animation fields: a preset per slot with a length in ticks, by word for smooth presets only, none clears it", () => {
+  const c = presetContent("plain", "Hi");
+  const s = 705_600_000;
+  let n = editText(c, { k: "motion", slot: "in", preset: "fade" });
+  assert.deepEqual(n.motion, { in: { preset: "fade", duration: s / 2 } });
+  n = editText(n, { k: "motion", slot: "in", by: "word" });
+  assert.deepEqual(n.motion?.in, { preset: "fade", duration: s / 2, by: "word" });
+  n = editText(n, { k: "motion", slot: "in", preset: "typewriter" });
+  assert.deepEqual(n.motion?.in, { preset: "typewriter", duration: s / 2 }, "typewriter has no 'by'");
+  n = editText(n, { k: "motion", slot: "loop", preset: "pop", seconds: 99 });
+  assert.equal(n.motion?.loop?.duration, 10 * s, "clamped to 10 s");
+  assert.equal(motionSeconds(n.motion?.loop, "loop"), 10);
+  n = editText(n, { k: "motion", slot: "out", seconds: 2 });
+  assert.equal(n.motion?.out, undefined, "a length alone does not add an animation");
+  n = editText(editText(n, { k: "motion", slot: "in", preset: null }), { k: "motion", slot: "loop", preset: null });
+  assert.equal(n.motion, undefined, "nothing left: no motion at all");
+  assert.deepEqual(editText(c, { k: "highlight", v: "#ff3b30" }).highlight, [255, 59, 48]);
 });

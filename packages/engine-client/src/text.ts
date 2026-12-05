@@ -13,6 +13,8 @@ export interface RawTextEngine {
   add_font(name: string, bytes: Uint8Array): void;
   has_font(name: string): boolean;
   render(contentJson: string, canvasW: number, canvasH: number, scale: number): Uint8Array;
+  /** The clip `local` ticks after its start in a clip `length` ticks long (karaoke word, per-word / per-character animation drawn in). */
+  render_at(contentJson: string, canvasW: number, canvasH: number, scale: number, local: number, length: number): Uint8Array;
   last_width(): number;
   last_height(): number;
   last_missing(): string;
@@ -20,7 +22,7 @@ export interface RawTextEngine {
 }
 
 export interface TextModule {
-  TextEngine: { new (): RawTextEngine; font_file(name: string): string | undefined; fonts_needed(contentJson: string): string };
+  TextEngine: { new (): RawTextEngine; font_file(name: string): string | undefined; fonts_needed(contentJson: string): string; frame(contentJson: string, local: number, length: number): string };
 }
 
 /** A drawn title: RGBA (sRGB, straight alpha, tight) at `scale` bitmap pixels per sequence pixel. */
@@ -31,6 +33,31 @@ export interface TextRaster {
   scale: number;
   /** Unique per drawn bitmap (M3 W1-05): the compositor keeps it in its GPU slot and uploads it again only when the key changes. */
   key?: number;
+  /** The whole-layer animation at this moment (M3 T2-01, from `app-text`): opacity factor, offset (fraction of the canvas height, + down), size factor. */
+  look?: TextLook;
+}
+
+export interface TextLook {
+  alpha: number;
+  dy: number;
+  scale: number;
+}
+
+/** A text clip's own clock: ticks since its start and its length (`VideoLayer.local` / `length`; absent = 0). */
+export interface TextAt {
+  local?: number;
+  length?: number;
+}
+
+/** What the engine says about a moment of a title (`TextEngine.frame`). */
+interface FrameInfo extends TextLook {
+  key: string;
+  cache: boolean;
+}
+
+/** Only titles that animate or highlight a word change over time; the rest skip the per-frame question. */
+function moves(c: TextContent): boolean {
+  return !!(c.motion && (c.motion.in || c.motion.out || c.motion.loop)) || !!c.highlight;
 }
 
 /** Keys of drawn bitmaps: unique in this realm, so one renderer never mistakes one bitmap for another. */
@@ -103,9 +130,28 @@ export class TextPainter {
     await Promise.all(this.needed(content).map((n) => this.font(n)));
   }
 
-  /** The bitmap of `content` on a `seq`-sized canvas at `scale`; undefined when there is nothing to draw (empty text, bad content). */
-  draw(content: TextContent, seq: { width: number; height: number }, scale: number): TextRaster | undefined {
-    const key = `${seq.width}x${seq.height}@${scale}:${JSON.stringify(content)}`;
+  /**
+   * The bitmap of `content` on a `seq`-sized canvas at `scale`, at the clip's own time `at` (karaoke, animations: M3 T1-06, T2-01); undefined
+   * when there is nothing to draw (empty text, bad content, or every letter hidden by an animation is still a bitmap, so only empty text).
+   */
+  draw(content: TextContent, seq: { width: number; height: number }, scale: number, at?: TextAt): TextRaster | undefined {
+    const json = JSON.stringify(content);
+    let info: FrameInfo | undefined;
+    if (moves(content)) {
+      try {
+        info = JSON.parse(this.mod.TextEngine.frame(json, at?.local ?? 0, at?.length ?? 0)) as FrameInfo;
+      } catch {
+        info = undefined;
+      }
+    }
+    const raster = this.raster(content, json, seq, scale, info, at);
+    if (!raster || !info || (info.alpha === 1 && info.dy === 0 && info.scale === 1)) return raster;
+    return { ...raster, look: { alpha: info.alpha, dy: info.dy, scale: info.scale } };
+  }
+
+  private raster(content: TextContent, json: string, seq: { width: number; height: number }, scale: number, info: FrameInfo | undefined, at: TextAt | undefined): TextRaster | undefined {
+    const frameKey = info?.key ?? "";
+    const key = `${seq.width}x${seq.height}@${scale}:${frameKey}:${json}`;
     const hit = this.cache.get(key);
     if (hit !== undefined) {
       // Most recently used goes last.
@@ -119,15 +165,18 @@ export class TextPainter {
     }
     let out: TextRaster | null = null;
     try {
-      const rgba = this.engine.render(JSON.stringify(content), seq.width, seq.height, scale);
+      const rgba = frameKey
+        ? this.engine.render_at(json, seq.width, seq.height, scale, at?.local ?? 0, at?.length ?? 0)
+        : this.engine.render(json, seq.width, seq.height, scale);
       const width = this.engine.last_width();
       const height = this.engine.last_height();
       out = width > 0 && height > 0 ? { rgba, width, height, scale, key: nextKey++ } : null;
     } catch {
       out = null; // content the engine refuses draws nothing; the file is still valid
     }
-    // Drawn with a font missing: do not keep it, the next draw after the font arrives redoes it.
-    if (!pending.length) {
+    // Drawn with a font missing: do not keep it, the next draw after the font arrives redoes it. Smooth per-letter motion changes every
+    // frame: not kept either (it would push the still bitmaps out).
+    if (!pending.length && (info?.cache ?? true)) {
       this.cache.set(key, out);
       while (this.cache.size > this.limit) this.cache.delete(this.cache.keys().next().value as string);
     }
@@ -147,15 +196,18 @@ export class TextPainter {
 export function textLayerOf(l: { props: TransformValues; opacity: number }, raster: TextRaster, canvas: { width: number; height: number }): GpuLayer {
   const display = { width: raster.width / raster.scale, height: raster.height / raster.scale };
   const p = placeLayer(l.props, display, canvas, true);
+  // A whole-text animation (fade, slide up, pop) moves the cached bitmap as a layer: no new raster per frame.
+  const look = raster.look ?? { alpha: 1, dy: 0, scale: 1 };
+  const dy = look.dy * canvas.height * Math.abs(p.scale[1]);
   return {
     source: raster.key ? { rgba: raster.rgba, key: raster.key } : { rgba: raster.rgba },
     width: raster.width,
     height: raster.height,
     rotation: 0,
-    center: p.center,
-    scale: [p.scale[0] / raster.scale, p.scale[1] / raster.scale],
+    center: [p.center[0] - Math.sin(p.angle) * dy, p.center[1] + Math.cos(p.angle) * dy],
+    scale: [(p.scale[0] * look.scale) / raster.scale, (p.scale[1] * look.scale) / raster.scale],
     angle: p.angle,
-    opacity: l.opacity,
+    opacity: l.opacity * look.alpha,
     crop: p.crop,
     flip: p.flip,
   };
@@ -182,7 +234,7 @@ export async function openTextPainter(base = "/fonts/", load: FontLoader = fetch
  * `layer` returns undefined for a layer that is not a title or draws nothing.
  */
 export function createTextLayers(project: Pick<Project, "sequences">, base?: string): {
-  layer(l: { clip: string; text?: boolean; props: TransformValues; opacity: number }, seq: { width: number; height: number }, out: { width: number }): Promise<GpuLayer | undefined>;
+  layer(l: { clip: string; text?: boolean; props: TransformValues; opacity: number } & TextAt, seq: { width: number; height: number }, out: { width: number }): Promise<GpuLayer | undefined>;
   dispose(): void;
 } {
   const texts = textsOf(project);
@@ -197,7 +249,7 @@ export function createTextLayers(project: Pick<Project, "sequences">, base?: str
       const content = l.text ? texts.get(l.clip) : undefined;
       if (!content) return undefined;
       const p = await open();
-      const raster = p.draw(content, seq, textScale(out.width, seq.width));
+      const raster = p.draw(content, seq, textScale(out.width, seq.width), l);
       return raster ? textLayerOf(l, raster, seq) : undefined;
     },
     dispose() {

@@ -48,6 +48,16 @@ pub struct VideoLayer {
     /// project by `clip` (the description stays allocation-free) and draws with `app-text`. Not written when false.
     #[serde(skip_serializing_if = "is_false")]
     pub text: bool,
+    /// A text clip's own time (M3 T1-06 karaoke, T2-01 animations): ticks since the clip's start and the clip's length, which `app-text`
+    /// turns into the frame to draw. 0 for every other layer; not written when 0.
+    #[serde(skip_serializing_if = "is_zero_time")]
+    pub local: Time,
+    #[serde(skip_serializing_if = "is_zero_time")]
+    pub length: Time,
+}
+
+fn is_zero_time(t: &Time) -> bool {
+    t.ticks() == 0
 }
 
 fn is_false(b: &bool) -> bool {
@@ -291,6 +301,8 @@ pub fn evaluate_into(seq: &Sequence, t: Time, audio_samples: u32, out: &mut Fram
             freeze: false,
             backdrop: true,
             text: false,
+            local: Time::ZERO,
+            length: Time::ZERO,
         });
     }
     let s0 = out.sample;
@@ -332,6 +344,16 @@ pub fn evaluate_into(seq: &Sequence, t: Time, audio_samples: u32, out: &mut Fram
                         freeze: c.is_freeze(),
                         backdrop: false,
                         text: c.text.is_some(),
+                        local: if c.text.is_some() {
+                            Time::from_ticks(vt.ticks() - c.start.ticks())
+                        } else {
+                            Time::ZERO
+                        },
+                        length: if c.text.is_some() {
+                            Time::from_ticks(end_ticks(c) - c.start.ticks())
+                        } else {
+                            Time::ZERO
+                        },
                     });
                 }
             }

@@ -42,5 +42,22 @@
   "text.colour.yellow": "Yellow",
   "text.colour.black": "Black",
   "text.colour.red": "Red",
-  "text.colour.blue": "Blue"
+  "text.colour.blue": "Blue",
+  "text.motion": "Animation",
+  "text.motion.in": "In",
+  "text.motion.out": "Out",
+  "text.motion.loop": "Loop",
+  "text.motion.preset": "Effect",
+  "text.motion.none": "None",
+  "text.motion.fade": "Fade",
+  "text.motion.slide_up": "Slide up",
+  "text.motion.pop": "Pop",
+  "text.motion.typewriter": "Typewriter",
+  "text.motion.word_reveal": "Word by word",
+  "text.motion.by": "Moves",
+  "text.motion.by.whole": "All at once",
+  "text.motion.by.word": "Word by word",
+  "text.motion.by.character": "Letter by letter",
+  "text.motion.length": "Length",
+  "text.motion.period": "Every"
 }

@@ -579,6 +579,65 @@
         "uri"
       ]
     },
+    "Motion": {
+      "description": "One animation: a preset, what it moves, and how long it takes (ticks, ADR 0010; a loop's period).",
+      "type": "object",
+      "properties": {
+        "by": {
+          "$ref": "#/$defs/MotionUnit",
+          "default": "whole"
+        },
+        "duration": {
+          "$ref": "#/$defs/Time"
+        },
+        "preset": {
+          "$ref": "#/$defs/MotionPreset"
+        }
+      },
+      "required": [
+        "preset",
+        "duration"
+      ]
+    },
+    "MotionPreset": {
+      "description": "A text animation preset (M3 T2-01).",
+      "oneOf": [
+        {
+          "description": "Opacity 0 -> 1 (in), 1 -> 0 (out); a loop pulses it.",
+          "type": "string",
+          "const": "fade"
+        },
+        {
+          "description": "Rises from below while fading in; a loop bobs it.",
+          "type": "string",
+          "const": "slide_up"
+        },
+        {
+          "description": "Grows from small with a little overshoot; a loop breathes the size.",
+          "type": "string",
+          "const": "pop"
+        },
+        {
+          "description": "One character after another (always per character).",
+          "type": "string",
+          "const": "typewriter"
+        },
+        {
+          "description": "One word after another (always per word).",
+          "type": "string",
+          "const": "word_reveal"
+        }
+      ]
+    },
+    "MotionUnit": {
+      "description": "What moves as one: the whole text, each word (UAX #14 segments, so Chinese and Japanese go per character) or each character.",
+      "type": "string",
+      "enum": [
+        "whole",
+        "word",
+        "character"
+      ]
+    },
     "ProjectId": {
       "type": "string",
       "pattern": "^[0-9a-f]{32}$"
@@ -753,6 +812,10 @@
             }
           ]
         },
+        "balance": {
+          "description": "Caption line breaks (M3 T1-06): at most `caption_chars` characters per line for this canvas, two lines balanced in width, and a word\nis never cut (a word wider than the box overflows it instead). Not written when false.",
+          "type": "boolean"
+        },
         "colour": {
           "description": "Fill colour (sRGB).",
           "type": "array",
@@ -774,6 +837,21 @@
           "$ref": "#/$defs/TextFont",
           "default": "sans"
         },
+        "highlight": {
+          "description": "Karaoke (M3 T1-06, schema 14, `docs/features/subtitles.md`): the word being spoken draws in this colour (from `words`); a cue without\nusable word times draws all its words in it. Absent: no highlight.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
         "letter_spacing": {
           "description": "Extra space after every letter as a fraction of the font size, `-0.5..=2`. Not written when 0.",
           "type": "number",
@@ -784,6 +862,17 @@
           "type": "number",
           "format": "double",
           "default": 1.2
+        },
+        "motion": {
+          "description": "How the text comes in, goes out and loops (M3 T2-01, schema 14, `docs/features/text.md`), evaluated by `app-text` at the clip's local\ntime, the same in the preview and in export. Absent: still.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextMotion"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "shadow": {
           "anyOf": [
@@ -855,6 +944,42 @@
           "const": "display"
         }
       ]
+    },
+    "TextMotion": {
+      "description": "The animations of a text clip. `in` plays from the clip's start, `out` ends at its end (both shortened in proportion when the clip is\nshorter than the two together), `loop` repeats in between.",
+      "type": "object",
+      "properties": {
+        "in": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Motion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "loop": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Motion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "out": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Motion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
     },
     "TextShadow": {
       "description": "A soft copy of the letters behind them.",
