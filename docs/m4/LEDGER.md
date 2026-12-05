@@ -37,10 +37,18 @@ The ONE list of open M4 items. Only the lead edits it. States: `open`, `proposed
 | W2-5 | Saved looks get a strength slider | lane C report | ui | open (wave 2, lane D) |
 | W2-6 | Goldens for saturation-raising effects use gentler values (3-8/255 in dark channels across backends); look into the cause | lane C report | fx | open (wave 2, lane F) |
 | W1-4 | Second stray remote branch claude/colour-panel (and claude/cut-transitions) cannot be deleted from a session | lane C report | - | open (owner deletes on GitHub) |
+| UX-1 | T-1 transition across a cut on plain clips silently does nothing (no footage past the cut): hold the edge frame, or tell the user why | docs/m4/journeys.md FD4-2/FP4-1/FT4-5 | ui+timeline | open (lane I) |
+| UX-2 | T-2 effects, transitions, looks cannot be found (no rail/strip entry, no palette commands, no empty-state hint) | FD4-1/FP4-2/FT4-4, FD4-5 (effect search) | ui | open (lane I) |
+| UX-3 | T-4 tablet: transition picker clipped at 1024x768; Edit sheet slit at 768x1024; T-5 phone Edit sheet peek too small | FT4-2, FT4-3, FP4-3 | ui | open (lane I) |
+| UX-4 | T-3 effect sliders 23 px wide at 1024/1280 | FT4-1/FD4-7 | ui | open (lane J) |
+| UX-5 | T-6 keyboard focus drops after adding an effect/look/preset/chroma key (78 Tabs back); 23 key presses to reach the panel | FT4-6 | ui | open (lane J) |
+| UX-6 | T-7 chroma key: eyedropper, a default that fully keys pure green, label for the overlay/PiP icon | FD4-3/FT4-12/FP4-9 | fx+ui | open (lane J) |
+| UX-7 | Copy/paste effects between clips; preset apply appends twice; mark at a cut with a transition; look thumbnails; Colour and looks section stays open per clip | FD4-12/FT4-11, FD4-11, FD4-8/FT4-7/FP4-4, FD4-10/FP4-5 | ui | open (lane J) |
+| UX-8 | Remaining P2/P3 of docs/m4/journeys-*.md | persona files | ui | open (after UX-1..7; polish round at wave end) |
 | G-01 | Plan text: M4 ships a starter pack; the 40/60/50 counts are reached by 1.0 | kickoff | docs | open |
 | CF-1 | FD-5 five lanes at 1280x800 (earlier attempt broke ux-r15-c and export-parity) | M3 | ui | open |
 | CF-2 | C-09, W1-04, S6-4, S6-6, C3-6, C3-8, C3-9, M3 P3 polish set | M3-STATUS section 3 | various | open (carried in from M3) |
 | P-1 | Process requests #344, #359, #314 | process | - | not an M4 worker's job |
 
 ## Lead handoff
-**Updated 2026-12-05 IST** (lead 3). Wave 1 done: #380-#386 (effects, presets, 20 transitions, colour tools, 20 looks, schema 18, ABI 15). Format 1.1 (passes + data texture) is PR #387 from its own thread; wave 2 briefs follow its merge: lane D T1-06 + T1-03b curves + W2-5, lane E T1-07 blend modes + AA edges (owns the schema bump) + T1-08 LUT, lane F T2-01 chroma key + T2-04 effects pack + W2-6. Then a wave 1+2 journey audit and the device run (Windows laptop + Galaxy S24, "Effects check"). Owner asks open: none. The owner's: `v0.3.0` tag, device run 1, delete stray branches (W1-3, W1-4).
+**Updated 2026-12-05 IST** (lead 3). Done: wave 1, #387, #390, #391, #389 (schema 19), baseline audit #394 (0 P0, 12 P1 -> themes UX-1..7). Running: lane E (blend shader, AA edges, LUT UI), lane G (Effects check on device). Next: lane I (UX-1..3, Opus high) now; lane J (UX-4..7) when G merges; then masks (T2-02, schema 20) after E, nested/adjustment (T2-03), scopes (T2-05), transparent export (T2-06). Owner asks open: none (device steps follow lane G). Owner-only: `v0.3.0` tag, device run 1, delete stray branches W1-3/W1-4 (claude/cut-transitions, claude/colour-panel).
