@@ -1004,7 +1004,7 @@ function Editor({ store }: { store: ProjectStore }) {
         </div>
       </header>
 
-      <main className="workspace" ref={workspaceRef} data-sheet={!roomy && sheet && active.id === "edit" ? detent : undefined} data-tracks={(project?.sequences[0]?.tracks.length ?? 0) >= MANY_TRACKS ? "many" : undefined} data-lanes-cut={lanesCut ? "" : undefined} data-notice-row={profile === "tablet" && coarse ? "" : undefined} data-inspector={wide && DETAILS_READY} data-rail={railHidden ? "none" : undefined} data-lib={roomy && libCollapsed ? "collapsed" : undefined} data-insp={inspCollapsed ? "collapsed" : undefined}>
+      <main className="workspace" ref={workspaceRef} data-sheet={!roomy && sheet && active.id !== "media" ? detent : undefined} data-tracks={(project?.sequences[0]?.tracks.length ?? 0) >= MANY_TRACKS ? "many" : undefined} data-lanes-cut={lanesCut ? "" : undefined} data-notice-row={profile === "tablet" && coarse ? "" : undefined} data-inspector={wide && DETAILS_READY} data-rail={railHidden ? "none" : undefined} data-lib={roomy && libCollapsed ? "collapsed" : undefined} data-insp={inspCollapsed ? "collapsed" : undefined}>
         {/* Inside the main landmark (M2.1-UX-32, axe "region"): the hidden heading and the first-clip hint (both are out of the grid's flow). */}
         <h1 className="sr-only" data-testid="editor-h1">{t("editor.heading", { name: name ?? t("app.untitled") })}</h1>
         {hasProject && <TrimHint toastUp={!!toast} />}
@@ -1019,8 +1019,8 @@ function Editor({ store }: { store: ProjectStore }) {
           ))}
         </nav>}
 
-        {!roomy && sheet && active.id !== "edit" && <div className="sheet-scrim" data-testid="sheet-scrim" aria-hidden="true" onClick={closeSheet} />}
-        <section className="library" data-open={sheet} data-detent={!roomy && sheet ? detent : undefined} data-collapsed={roomy && libCollapsed ? "true" : undefined} aria-label={activeLabel} data-testid="panel-tool">
+        {!roomy && sheet && active.id === "media" && <div className="sheet-scrim" data-testid="sheet-scrim" aria-hidden="true" onClick={closeSheet} />}
+        <section className="library" data-open={sheet} data-tool={active.id} data-detent={!roomy && sheet ? detent : undefined} data-collapsed={roomy && libCollapsed ? "true" : undefined} aria-label={activeLabel} data-testid="panel-tool">
           {!roomy && sheet && <SheetHandle detent={detent} onDetent={setDetent} onClose={closeSheet} media={active.id === "media"} />}
           <button className="sheet-close icon-btn" aria-label={t("panel.close")} onClick={() => setSheet(false)}><Icon name="close" size={18} /></button>
           {roomy && libCollapsed && <button className="icon-btn panel-expand" aria-label={t("panel.expand", { panel: activeLabel })} title={t("panel.expand", { panel: activeLabel })} onClick={() => setLibCollapsed(false)} data-testid="panel-expand"><Icon name="chevronRight" size={18} /></button>}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { stripTools } from "../../apps/web/src/layout/toolStrip";
-import { detentHeights } from "../../apps/web/src/layout/sheet";
+import { detentHeights, KEEP_ABOVE, mediaDetentHeights } from "../../apps/web/src/layout/sheet";
 
 const ids = (o: { count: number; linked: boolean; overlay: boolean }) => stripTools(o).map((t) => t.id);
 
@@ -40,4 +40,16 @@ test("the Edit sheet opens at about 25-28 % (one whole lane, the ruler and the p
     assert.ok(h.peek < h.half && h.half < h.full, String(vh));
     assert.ok(h.peek / vh >= 0.24 && h.peek / vh <= 0.29, `${vh}: ${h.peek}`);
   }
+});
+
+test("M3 W5 (B-07): half and full leave KEEP_ABOVE px over the sheet for the picture, the ruler and a lane; half stays 40 px under full; Media keeps r16's heights", () => {
+  for (const vh of [568, 640, 664, 844, 932]) {
+    const h = detentHeights(vh);
+    assert.ok(vh - (56 + 68 + 12) - h.full <= KEEP_ABOVE || h.full === h.peek + 80, `${vh}: full ${h.full}`);
+    assert.ok(h.full - h.half >= 40 && h.half - h.peek >= 40, `${vh}: ${JSON.stringify(h)}`);
+    const m = mediaDetentHeights(vh, undefined);
+    assert.ok(m.full >= detentHeights(vh, undefined, 130).full && m.full > h.full, `${vh}: the Media sheet is not capped`);
+  }
+  assert.deepEqual(detentHeights(568), { peek: 160, half: 220, full: 260 });
+  assert.deepEqual(detentHeights(844), { peek: 231, half: 464, full: 508 });
 });

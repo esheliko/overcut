@@ -139,7 +139,9 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     // M3 W2A-3: the export's Burn in subtitles switch.
     "export.burn",
     // M3 T1-02: the AI models section (app menu).
-    "models.", "menu.models"];
+    "models.", "menu.models",
+    // M3 W5 (W1A-4): the phone clip strip's "Tools" label on Back.
+    "strip.back.short"];
   // Copy deliberately reworded after the split (M2.1 R-03): compared with its pre-split text, so any other change still fails.
   const REWORDED_AFTER_SPLIT: Record<string, string> = { "export.preset.x": "X", "export.awake": "Editing is paused until it finishes. Keep this screen open.",
     // T3-04: local-only crash reports (copy and save) replaced the diagnostics-report wording.
@@ -150,7 +152,9 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     // UX r17 (M2.1-UX-16/17): Advanced is chips named "1080p · project" / "30 · project"; no sound warning in the format name before export.
     "export.res.same": "Same as project ({size})", "export.fps.same": "Same as project ({fps} fps)", "export.format.mp4-h264.opus": "MP4 · the sound may not play in some apps",
     // UX r17 L5c (M2.1-UX-34 f): the image tab fits 320 px.
-    "export.kind.image": "GIF & stills" };
+    "export.kind.image": "GIF & stills",
+    // M3 W5 (W1A-4): the clip strip's Back says where it goes ("‹ Tools").
+    "strip.back": "Back" };
   const old = Object.entries(merged).filter(([k]) => !ADDED_AFTER_SPLIT.some((p) => k.startsWith(p))).map(([k, v]) => [k, REWORDED_AFTER_SPLIT[k] ?? v] as [string, string]);
   assert.equal(old.length, 1052);
   const digest = createHash("sha256").update(JSON.stringify(old.sort(([a], [b]) => (a < b ? -1 : 1)))).digest("hex");
