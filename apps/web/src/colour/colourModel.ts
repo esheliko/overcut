@@ -11,7 +11,9 @@ export const LOOK_CATEGORY = "look";
 /** Tag on a saved preset that makes it one of "my looks". */
 export const LOOK_TAG = "look";
 
-export const colourTools = (catalog: readonly EffectManifest[]): EffectManifest[] => catalog.filter((m) => m.kind === "effect" && m.category === COLOUR_CATEGORY);
+/** Effects of category `colour`, except those that read a LUT (`overcut.lut`): a LUT needs a file, so it belongs to LUT import (T1-08). */
+export const colourTools = (catalog: readonly EffectManifest[]): EffectManifest[] =>
+  catalog.filter((m) => m.kind === "effect" && m.category === COLOUR_CATEGORY && !m.params.some((p) => p.type === "lut"));
 export const starterLooks = (catalog: readonly EffectManifest[]): EffectManifest[] => catalog.filter((m) => m.kind === "effect" && m.category === LOOK_CATEGORY);
 
 const isLook = (e: EffectInstance, looks: readonly EffectManifest[]): boolean => looks.some((m) => m.id === e.effect);
