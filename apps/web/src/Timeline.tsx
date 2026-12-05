@@ -145,6 +145,8 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
   const fallback = useMemo(() => newProject(""), []); // while the project opens the timeline is empty, not a placeholder sample (it flashed 14 fake clips and the overview bar)
   const source: Project = project ?? fallback;
   const scene = useMemo(() => buildScene(source), [source]);
+  // The marker list leaves beats out (M3 T3-03); one array per scene, so the list keeps its focus across renders.
+  const listMarkers = useMemo(() => scene.markers.filter((m) => !m.beat), [scene.markers]);
   const setSelected = store.setSelection;
   const onFrame = store.setPlayhead;
   const speak = useCallback((s: Say) => announce(t(s.key, s.values)), [t]);
@@ -834,7 +836,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
             onSelect: () => run({ c: "replace", media: m.id, clip: replaceMenu.clip }) }));
         })()} />}
       {markerMenu && scene.markers.find((m) => m.id === markerMenu.id) && <MarkerMenu marker={scene.markers.find((m) => m.id === markerMenu.id)!} anchor={markerMenu.anchor} onAct={markerAction} onClose={closeMarkerMenu} />}
-      {markerList && scene.markers.length > 0 && <MarkerList key={listChapters ? "chapters" : "all"} markers={scene.markers.filter((m) => !m.beat)} fps={fps} anchor={markerList} chapters={listChapters} onAct={markerAction} onClose={closeMarkerList}
+      {markerList && scene.markers.length > 0 && <MarkerList key={listChapters ? "chapters" : "all"} markers={listMarkers} fps={fps} anchor={markerList} chapters={listChapters} onAct={markerAction} onClose={closeMarkerList}
         onJump={(m) => { const f = Math.round(m.sec * fps); onFrame(f); speak(say("timeline.say.markerJumped", { name: m.name || t("marker.unnamed"), time: timecode(f, fps) })); if (coarsePointer()) closeMarkerList(); /* W5-5: on touch the list closes after a Jump (it covers the timeline); mouse and keyboard keep it to jump on */ }} />}
       {menu && <TrackMenu scene={scene} target={menu.target} anchor={menu.anchor} onAct={trackAction} onClose={closeMenu} />}
       <div className="tl-stage">
