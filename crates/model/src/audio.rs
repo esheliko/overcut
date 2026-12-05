@@ -24,6 +24,10 @@ pub struct ClipAudio {
     /// source window (`app_audio::denoise`); 1 turns the noise floor down by `app_audio::denoise::MAX_REDUCTION_DB`.
     #[serde(default, skip_serializing_if = "is_zero_f32")]
     pub denoise: f32,
+    /// A named EQ / dynamics preset (M3 T2-03, schema 15, `docs/features/clip-audio.md`), applied to the clip's source after noise
+    /// reduction (`app_audio::fx`). `None` = plain (not written).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fx: Option<AudioFx>,
 }
 
 fn is_zero_f32(v: &f32) -> bool {
@@ -47,6 +51,7 @@ impl Default for ClipAudio {
             fade_in: Time::ZERO,
             fade_out: Time::ZERO,
             denoise: 0.0,
+            fx: None,
         }
     }
 }
@@ -65,6 +70,51 @@ impl ClipAudio {
             && self.fade_out >= Time::ZERO
             && self.denoise.is_finite()
             && (0.0..=1.0).contains(&self.denoise)
+            && self.fx.is_none_or(|f| f.is_in_range())
+    }
+}
+
+/// The named sound presets (M3 T2-03, `docs/features/clip-audio.md`): classic EQ and dynamics chains defined in `app_audio::fx`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AudioPreset {
+    /// Rumble cut, less boxiness, more presence and air: speech that cuts through.
+    VoiceClarity,
+    /// Fuller lows, softer highs and gentle compression: a close, warm voice.
+    WarmVoice,
+    /// Rumble cut, presence and firm compression with makeup gain: an even, loud podcast voice.
+    Podcast,
+    /// Music that leaves room for a voice: a dip in the speech range and gentle compression.
+    MusicBed,
+    /// Narrow notches at 50 and 60 Hz and their first two harmonics: mains hum out, the rest untouched.
+    RemoveHum,
+    /// A noise gate: silence between phrases is turned down (with hysteresis, so it does not chatter).
+    Gate,
+}
+
+impl AudioPreset {
+    pub const ALL: [AudioPreset; 6] = [
+        AudioPreset::VoiceClarity,
+        AudioPreset::WarmVoice,
+        AudioPreset::Podcast,
+        AudioPreset::MusicBed,
+        AudioPreset::RemoveHum,
+        AudioPreset::Gate,
+    ];
+}
+
+/// A preset and how much of it (`amount` `0..=1`; 1 = as designed, the default). Amount scales the EQ gains, the compression ratio and
+/// makeup, the notch depth and the gate's range, so 0 is the plain sound.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AudioFx {
+    pub preset: AudioPreset,
+    #[serde(default = "unit")]
+    pub amount: f32,
+}
+
+impl AudioFx {
+    pub fn is_in_range(&self) -> bool {
+        self.amount.is_finite() && (0.0..=1.0).contains(&self.amount)
     }
 }
 
@@ -192,6 +242,31 @@ mod tests {
         let s = serde_json::to_string(&a).unwrap();
         assert_eq!(s, r#"{"denoise":0.5}"#);
         assert_eq!(serde_json::from_str::<ClipAudio>(&s).unwrap(), a);
+    }
+
+    #[test]
+    fn fx_is_written_only_when_set_and_checked() {
+        let a = ClipAudio {
+            fx: Some(AudioFx {
+                preset: AudioPreset::RemoveHum,
+                amount: 0.5,
+            }),
+            ..Default::default()
+        };
+        let s = serde_json::to_string(&a).unwrap();
+        assert_eq!(s, r#"{"fx":{"preset":"remove_hum","amount":0.5}}"#);
+        assert_eq!(serde_json::from_str::<ClipAudio>(&s).unwrap(), a);
+        let d: AudioFx = serde_json::from_str(r#"{"preset":"podcast"}"#).unwrap();
+        assert_eq!(d.amount, 1.0);
+        for bad in [1.01, -0.1, f32::NAN] {
+            let mut b = a;
+            b.fx = Some(AudioFx {
+                preset: AudioPreset::Gate,
+                amount: bad,
+            });
+            assert!(!b.is_in_range());
+        }
+        assert!(a.is_in_range());
     }
 
     #[test]

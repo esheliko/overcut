@@ -12,7 +12,7 @@ use std::collections::HashSet;
 use std::fmt;
 
 /// Version of the document schema. Bump (and add a migration + fixture, M1-005) on any incompatible change.
-pub const SCHEMA_VERSION: u32 = 14;
+pub const SCHEMA_VERSION: u32 = 15;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Project {
@@ -280,6 +280,10 @@ pub struct Track {
     /// (its clips count as voice for the music tracks). Only on `TrackKind::Audio`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duck: Option<crate::audio::TrackDuck>,
+    /// A sound preset on the whole track (M3 T2-03, schema 15, `docs/features/mixer.md`): applied to each of its clips after the clip's
+    /// own preset. Only on `TrackKind::Audio`; `None` = plain (not written).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fx: Option<crate::audio::AudioFx>,
     /// Sorted by `start`, never overlapping (see [`Project::validate`]).
     pub clips: Vec<Clip>,
 }
@@ -471,6 +475,7 @@ impl Project {
             subtitle_style: None,
             gain_db: 0.0,
             duck: None,
+            fx: None,
             clips: Vec::new(),
         };
         let id = ProjectId::new(src);
@@ -558,6 +563,15 @@ impl Project {
                     return Err(ModelError::BadTrack {
                         track: t.id,
                         why: "ducking belongs on an audio track and must be in range",
+                    });
+                }
+                if t.fx
+                    .is_some_and(|f| t.kind != TrackKind::Audio || !f.is_in_range())
+                {
+                    return Err(ModelError::BadTrack {
+                        track: t.id,
+                        why:
+                            "a sound preset belongs on an audio track and its amount must be 0..=1",
                     });
                 }
                 if let Some(style) = &t.subtitle_style {

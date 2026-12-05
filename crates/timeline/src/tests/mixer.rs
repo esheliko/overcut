@@ -198,3 +198,51 @@ fn a_duck_out_of_range_or_on_a_video_track_is_refused() {
     );
     assert_eq!(p, before);
 }
+
+// M3 T2-03 (`docs/features/mixer.md`): a track's sound preset is `SetTrackProps { fx }`.
+
+fn fx(f: Option<app_model::AudioFx>) -> P {
+    P {
+        fx: Some(f),
+        ..P::default()
+    }
+}
+
+#[test]
+fn a_track_preset_sets_clears_undoes_and_is_refused_out_of_range() {
+    use app_model::{AudioFx, AudioPreset};
+    let (mut p, _) = base();
+    let a = audio_track(&p);
+    let on = AudioFx {
+        preset: AudioPreset::MusicBed,
+        amount: 0.6,
+    };
+    let inv = apply(&mut p, fx(Some(on)).op(a)).unwrap();
+    assert_eq!(inv.0, vec![fx(None).op(a)]);
+    let fx_of = |p: &Project| p.sequences[0].tracks.iter().find(|t| t.id == a).unwrap().fx;
+    assert_eq!(fx_of(&p), Some(on));
+    assert!(serde_json::to_string(&p)
+        .unwrap()
+        .contains(r#""fx":{"preset":"music_bed","amount":0.6}"#));
+    let clear: Op = serde_json::from_str(&format!(
+        r#"{{"op":"set_track_props","track":"{}","fx":null}}"#,
+        a.0
+    ))
+    .unwrap();
+    assert_eq!(clear, fx(None).op(a));
+    apply(&mut p, clear).unwrap();
+    assert_eq!(fx_of(&p), None);
+    let before = p.clone();
+    for amount in [1.5, -0.1, f32::NAN] {
+        let bad = AudioFx { amount, ..on };
+        assert_eq!(apply(&mut p, fx(Some(bad)).op(a)), Err(OpError::BadTrack));
+    }
+    let v = p.sequences[0]
+        .tracks
+        .iter()
+        .find(|t| t.kind == TrackKind::Video)
+        .unwrap()
+        .id;
+    assert_eq!(apply(&mut p, fx(Some(on)).op(v)), Err(OpError::BadTrack));
+    assert_eq!(p, before);
+}

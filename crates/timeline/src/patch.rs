@@ -65,6 +65,7 @@ fn track_shell(t: &Track) -> Track {
         subtitle_style,
         gain_db,
         duck,
+        fx,
         clips: _,
     } = t;
     Track {
@@ -80,6 +81,7 @@ fn track_shell(t: &Track) -> Track {
         subtitle_style: subtitle_style.clone(),
         gain_db: *gain_db,
         duck: *duck,
+        fx: *fx,
         clips: Vec::new(),
     }
 }

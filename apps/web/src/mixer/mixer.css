@@ -34,3 +34,5 @@
 .mx-duck-db { min-block-size: 44px; min-inline-size: 44px; border: 0; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--fg); font: inherit; font-variant-numeric: tabular-nums; padding-inline: 8px; }
 .mx-duck-sw:focus-visible, .mx-duck-db:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .mx-duck-sw:disabled, .mx-duck-db:disabled { opacity: 0.4; }
+.mx-fx-pick { flex: 1 1 auto; min-inline-size: 0; max-inline-size: 100%; text-overflow: ellipsis; } /* M3 T2-03: the track's sound preset */
+.mx-fx[data-on] .mx-fx-pick { box-shadow: inset 0 0 0 2px var(--accent); }

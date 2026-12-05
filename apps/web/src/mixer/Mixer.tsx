@@ -5,7 +5,9 @@ import { useProjectStore, useStore } from "../store/projectStore";
 import { newGestureKey } from "../inspector/transformModel";
 import { touchSlide } from "../inspector/touchSlide";
 import { masterTap, onMasterTap } from "../audio/meterTap";
-import { clampDb, DEFAULT_DUCK_DB, DUCK_DEPTHS, duckOp, formatDb, gainOp, GAIN_STEP, MAX_TRACK_GAIN_DB, meterFraction, MIN_TRACK_GAIN_DB, mixerStrips, parseDb, type Strip } from "./mixerModel";
+import { AUDIO_PRESETS } from "../inspector/audioModel";
+import type { AudioPreset } from "@app/engine-client";
+import { clampDb, DEFAULT_DUCK_DB, DUCK_DEPTHS, duckOp, FX_AMOUNTS, fxOp, formatDb, gainOp, GAIN_STEP, MAX_TRACK_GAIN_DB, meterFraction, MIN_TRACK_GAIN_DB, mixerStrips, parseDb, type Strip } from "./mixerModel";
 export { MIXER_EVENT, openMixer } from "./mixerModel";
 import "../audio/meters.css";
 import "./mixer.css";
@@ -58,6 +60,12 @@ function TrackStrip({ strip, readOnly }: { strip: Strip; readOnly: boolean }): R
     announce(t(db === null ? "mixer.duck.saidOff" : "mixer.duck.saidOn", { name, db: formatDb(db ?? 0) }), "polite");
   };
   const depths: number[] = duckDb === null || (DUCK_DEPTHS as readonly number[]).includes(duckDb) ? [...DUCK_DEPTHS] : [...DUCK_DEPTHS, duckDb].sort((a, b) => b - a);
+  const fxAmount = strip.fx?.amount ?? 1;
+  const amounts: number[] = (FX_AMOUNTS as readonly number[]).includes(fxAmount) ? [...FX_AMOUNTS] : [...FX_AMOUNTS, fxAmount].sort((a, b) => b - a);
+  const setFx = (preset: AudioPreset | null, amount = fxAmount) => {
+    void store.apply(fxOp(strip.id, preset, amount), undefined, t("mixer.fx.undo", { name }));
+    announce(preset ? t("audio.fx.saidOn", { preset: t(`audio.fx.preset.${preset}`) }) : t("audio.fx.saidOff"), "polite");
+  };
   const p = (clampDb(strip.gainDb) - MIN_TRACK_GAIN_DB) / (MAX_TRACK_GAIN_DB - MIN_TRACK_GAIN_DB);
   return (
     <div className="mx-strip" role="group" aria-label={t("mixer.strip", { name })} data-testid={`mixer-strip-${name}`} data-track={strip.id} data-gain={strip.gainDb} data-live={strip.live || undefined}>
@@ -120,6 +128,17 @@ function TrackStrip({ strip, readOnly }: { strip: Strip; readOnly: boolean }): R
         {duckDb !== null && (
           <select className="mx-duck-db" aria-label={t("mixer.duck.depth", { name })} disabled={off} data-testid={`mixer-duck-db-${name}`} value={duckDb} onChange={(e) => setDuck(Number(e.currentTarget.value))}>
             {depths.map((d) => <option key={d} value={d}>{formatDb(d)}</option>)}
+          </select>
+        )}
+      </div>
+      <div className="mx-duck mx-fx" data-on={strip.fx !== null || undefined}>
+        <select className="mx-duck-db mx-fx-pick" aria-label={t("mixer.fx.label", { name })} title={t("mixer.fx.title")} disabled={off} data-testid={`mixer-fx-${name}`} value={strip.fx?.preset ?? ""} onChange={(e) => { const v = e.currentTarget.value; setFx((AUDIO_PRESETS as readonly string[]).includes(v) ? (v as AudioPreset) : null); }}>
+          <option value="">{t("mixer.fx")}: {t("audio.fx.none")}</option>
+          {AUDIO_PRESETS.map((pr) => <option key={pr} value={pr}>{t(`audio.fx.preset.${pr}`)}</option>)}
+        </select>
+        {strip.fx && (
+          <select className="mx-duck-db" aria-label={t("mixer.fx.amount", { name })} disabled={off} data-testid={`mixer-fx-amount-${name}`} value={fxAmount} onChange={(e) => setFx(strip.fx!.preset, Number(e.currentTarget.value))}>
+            {amounts.map((a) => <option key={a} value={a}>{Math.round(a * 100)}%</option>)}
           </select>
         )}
       </div>

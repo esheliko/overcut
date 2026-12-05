@@ -16,6 +16,7 @@ fn text_track(ids: &mut SeqIds) -> Track {
         colour: None,
         subtitle_style: None,
         gain_db: 0.0,
+        fx: None,
         duck: None,
         clips: vec![],
     }

@@ -56,6 +56,58 @@
         "value"
       ]
     },
+    "AudioFx": {
+      "description": "A preset and how much of it (`amount` `0..=1`; 1 = as designed, the default). Amount scales the EQ gains, the compression ratio and\nmakeup, the notch depth and the gate's range, so 0 is the plain sound.",
+      "type": "object",
+      "properties": {
+        "amount": {
+          "type": "number",
+          "format": "float",
+          "default": 1.0
+        },
+        "preset": {
+          "$ref": "#/$defs/AudioPreset"
+        }
+      },
+      "required": [
+        "preset"
+      ]
+    },
+    "AudioPreset": {
+      "description": "The named sound presets (M3 T2-03, `docs/features/clip-audio.md`): classic EQ and dynamics chains defined in `app_audio::fx`.",
+      "oneOf": [
+        {
+          "description": "Rumble cut, less boxiness, more presence and air: speech that cuts through.",
+          "type": "string",
+          "const": "voice_clarity"
+        },
+        {
+          "description": "Fuller lows, softer highs and gentle compression: a close, warm voice.",
+          "type": "string",
+          "const": "warm_voice"
+        },
+        {
+          "description": "Rumble cut, presence and firm compression with makeup gain: an even, loud podcast voice.",
+          "type": "string",
+          "const": "podcast"
+        },
+        {
+          "description": "Music that leaves room for a voice: a dip in the speech range and gentle compression.",
+          "type": "string",
+          "const": "music_bed"
+        },
+        {
+          "description": "Narrow notches at 50 and 60 Hz and their first two harmonics: mains hum out, the rest untouched.",
+          "type": "string",
+          "const": "remove_hum"
+        },
+        {
+          "description": "A noise gate: silence between phrases is turned down (with hysteresis, so it does not chatter).",
+          "type": "string",
+          "const": "gate"
+        }
+      ]
+    },
     "Background": {
       "description": "The project background (TL-19): shown behind every layer, so only where the layers leave the canvas uncovered.",
       "type": "object",
@@ -230,6 +282,17 @@
         "fade_out": {
           "description": "Length of the fall to silence at the clip's end, in ticks (`>= 0`). Not written when 0.",
           "$ref": "#/$defs/Time"
+        },
+        "fx": {
+          "description": "A named EQ / dynamics preset (M3 T2-03, schema 15, `docs/features/clip-audio.md`), applied to the clip's source after noise\nreduction (`app_audio::fx`). `None` = plain (not written).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AudioFx"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "volume": {
           "description": "Linear gain, `0..=MAX_VOLUME` (shown as 0-200%). 1 = as recorded; 0 = muted. Not written when 1.",
@@ -1093,6 +1156,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/TrackDuck"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fx": {
+          "description": "A sound preset on the whole track (M3 T2-03, schema 15, `docs/features/mixer.md`): applied to each of its clips after the clip's\nown preset. Only on `TrackKind::Audio`; `None` = plain (not written).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AudioFx"
             },
             {
               "type": "null"

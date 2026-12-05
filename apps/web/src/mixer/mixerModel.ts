@@ -3,7 +3,7 @@
  * show and the edits they send. The fader is `set_track_props { gain_db }`; the engine folds it into every segment's gain, so preview and export
  * hear exactly the same level.
  */
-import { MAX_TRACK_GAIN_DB, MIN_TRACK_GAIN_DB, type Op, type Project, type TrackDuck } from "@app/engine-client";
+import { MAX_TRACK_GAIN_DB, MIN_TRACK_GAIN_DB, type AudioFx, type AudioPreset, type Op, type Project, type TrackDuck } from "@app/engine-client";
 
 export { MAX_TRACK_GAIN_DB, MIN_TRACK_GAIN_DB };
 
@@ -28,6 +28,16 @@ export interface Strip {
   live: boolean;
   /** Music that ducks under the voice (M3 T2-02): its setting, or null for a plain track (whose clips are voice for the music). */
   duck: TrackDuck | null;
+  /** The track's sound preset (M3 T2-03), applied to each of its clips after the clip's own; null = none. */
+  fx: AudioFx | null;
+}
+
+/** Amounts the strip's preset offers (fractions), as designed first. A value set elsewhere is listed too. */
+export const FX_AMOUNTS = [1, 0.75, 0.5, 0.25] as const;
+
+/** The edit that puts `preset` at `amount` on a track, or clears it (`null`). */
+export function fxOp(track: string, preset: AudioPreset | null, amount = 1): Op {
+  return { op: "set_track_props", track, fx: preset ? { preset, amount: Math.min(1, Math.max(0, Math.round(amount * 100) / 100)) } : null };
 }
 
 /** Ducking (M3 T2-02, `docs/features/mixer.md`): the depths the strip offers (dB), the default first, and the default ramps (ticks: 0.15 s / 0.4 s,
@@ -57,6 +67,7 @@ export function mixerStrips(project: Project | null | undefined): Strip[] {
     locked: t.locked,
     live: !t.muted && !t.hidden && (!anySolo || !!t.solo),
     duck: t.duck ?? null,
+    fx: t.fx ?? null,
   }));
 }
 

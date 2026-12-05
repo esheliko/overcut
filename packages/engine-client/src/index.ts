@@ -11,7 +11,7 @@ export { createExportApi, exportNotYet, type ExportHost, type WorkerLike } from 
 import type { WorkerLike } from "./export/job";
 import type { GpuRenderer } from "./render";
 import type { Evaluator } from "./wasm";
-import type { Denoiser, Stretcher } from "./audio-stretch";
+import type { Denoiser, FxProcessor, Stretcher } from "./audio-stretch";
 import type { ProxyPlanner } from "./proxy";
 export { probeExportFormats, type ExportFormatId, type ExportFormatOption, type ExportFormats } from "./export/options";
 export { probeImageFormats, estimateImageBytes, imageWarnings, IMAGE_LIMITS, type ImageFormatId, type ImageFormatOption } from "./export/image-formats";
@@ -72,7 +72,11 @@ export async function openStretcher(): Promise<Stretcher> {
 export async function openDenoiser(): Promise<Denoiser> {
   return (await import("./wasm")).openWasmDenoiser();
 }
-export { ClipStretchCache, MAX_STRETCH_SECONDS, needsClipProcessing, type Denoiser, type ReadPlanar, type Stretcher } from "./audio-stretch";
+/** Sound presets for clips and tracks (`docs/features/clip-audio.md`, M3 T2-03). Browser and desktop webview (same wasm module). */
+export async function openFx(): Promise<FxProcessor> {
+  return (await import("./wasm")).openWasmFx();
+}
+export { ClipStretchCache, MAX_STRETCH_SECONDS, needsClipProcessing, segmentFx, type Denoiser, type FxProcessor, type ReadPlanar, type Stretcher } from "./audio-stretch";
 /** The proxy job logic (ADR 0016) for a Worker or the desktop webview (same wasm module). */
 export async function openProxyPlanner(): Promise<ProxyPlanner> {
   return (await import("./wasm")).openWasmProxyPlanner();

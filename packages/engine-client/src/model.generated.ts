@@ -7,6 +7,16 @@ export interface Animated {
   value: number;
 }
 
+/** A preset and how much of it (`amount` `0..=1`; 1 = as designed, the default). Amount scales the EQ gains, the compression ratio and
+makeup, the notch depth and the gate's range, so 0 is the plain sound. */
+export interface AudioFx {
+  amount?: number;
+  preset: AudioPreset;
+}
+
+/** The named sound presets (M3 T2-03, `docs/features/clip-audio.md`): classic EQ and dynamics chains defined in `app_audio::fx`. */
+export type AudioPreset = "voice_clarity" | "warm_voice" | "podcast" | "music_bed" | "remove_hum" | "gate";
+
 /** The project background (TL-19): shown behind every layer, so only where the layers leave the canvas uncovered. */
 export interface Background {
   /** Blur strength 0..=100 (50 = the default look); used by `Blur`. */
@@ -63,6 +73,9 @@ source window (`app_audio::denoise`); 1 turns the noise floor down by `app_audio
   fade_in?: Time;
   /** Length of the fall to silence at the clip's end, in ticks (`>= 0`). Not written when 0. */
   fade_out?: Time;
+  /** A named EQ / dynamics preset (M3 T2-03, schema 15, `docs/features/clip-audio.md`), applied to the clip's source after noise
+reduction (`app_audio::fx`). `None` = plain (not written). */
+  fx?: AudioFx | null;
   /** Linear gain, `0..=MAX_VOLUME` (shown as 0-200%). 1 = as recorded; 0 = muted. Not written when 1. */
   volume?: number;
 }
@@ -313,6 +326,9 @@ export interface Track {
   /** Marks an audio track as **music** that ducks under the voice (M3 T2-02, schema 12, `docs/features/mixer.md`); `None` = a plain track
 (its clips count as voice for the music tracks). Only on `TrackKind::Audio`. */
   duck?: TrackDuck | null;
+  /** A sound preset on the whole track (M3 T2-03, schema 15, `docs/features/mixer.md`): applied to each of its clips after the clip's
+own preset. Only on `TrackKind::Audio`; `None` = plain (not written). */
+  fx?: AudioFx | null;
   /** Mixer gain in dB (M3 AU-02, schema 11, `docs/features/mixer.md`): `MIN_TRACK_GAIN_DB..=MAX_TRACK_GAIN_DB`, 0 = as recorded (not
 written). At `MIN_TRACK_GAIN_DB` the track is silent (the fader's "-inf"). Only audio tracks are heard; on others it is kept but unused. */
   gain_db?: number;
