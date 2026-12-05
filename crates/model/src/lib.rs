@@ -42,8 +42,8 @@ pub use project::{
     SCHEMA_VERSION,
 };
 pub use text::{
-    TextAlign, TextBox, TextContent, TextFont, TextShadow, TextStroke, MAX_TEXT_CHARS,
-    MAX_TEXT_SIZE, MIN_TEXT_SIZE,
+    TextAlign, TextBox, TextContent, TextFont, TextShadow, TextStroke, WordTime, MAX_CUE_WORDS,
+    MAX_TEXT_CHARS, MAX_TEXT_SIZE, MIN_TEXT_SIZE,
 };
 pub use time::{Rational, Time, TICKS_PER_SECOND};
 pub use transform::{ClipTransform, Fit, TransformError, TransformProp, TransformValues};

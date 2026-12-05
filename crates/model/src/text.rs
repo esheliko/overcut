@@ -5,6 +5,7 @@
 //! fractions of the canvas (like the transform), so a title keeps its look when the canvas changes. Style values are plain numbers
 //! for now; text animations (TX-02) can turn them into `Animated` later with `#[serde(default)]`, as the transform did.
 
+use crate::time::Time;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -113,7 +114,23 @@ pub struct TextContent {
     pub shadow: Option<TextShadow>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background: Option<TextBox>,
+    /// When each word of a subtitle cue is spoken (M3 T1-02 auto captions, schema 13, `docs/features/captions.md`), for the karaoke
+    /// highlight (T1-06). Times are from the clip's start, in order, at most `MAX_CUE_WORDS`. Only on cue clips; absent everywhere else
+    /// (a track style never carries it). Read only while the words still spell the cue's text (an edited cue falls back to plain text).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<Vec<WordTime>>,
 }
+
+/// One spoken word of a cue: its text (with the leading space the recogniser gave it, if any) and when it is said, from the clip's start.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WordTime {
+    pub text: String,
+    pub start: Time,
+    pub end: Time,
+}
+
+/// The most words a cue may time (a cue holds at most `MAX_TEXT_CHARS` characters anyway).
+pub const MAX_CUE_WORDS: usize = 1000;
 
 impl TextContent {
     /// The style a new title starts with: white sans at 8% of the canvas height, centred.
@@ -130,6 +147,7 @@ impl TextContent {
             stroke: None,
             shadow: None,
             background: None,
+            words: None,
         }
     }
 
@@ -160,6 +178,18 @@ impl TextContent {
                 || !within(s.blur, 0.0, 1.0)
             {
                 return Err("text shadow is out of range");
+            }
+        }
+        if let Some(words) = &self.words {
+            if words.len() > MAX_CUE_WORDS {
+                return Err("a cue times more than 1000 words");
+            }
+            let mut prev = Time::ZERO;
+            for w in words {
+                if w.start < prev || w.end < w.start || w.text.chars().count() > MAX_TEXT_CHARS {
+                    return Err("cue word times are out of order");
+                }
+                prev = w.start;
             }
         }
         if let Some(b) = self.background {

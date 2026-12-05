@@ -3,7 +3,8 @@
 //!
 //! A file is written as `<file>.part`, hashed (SHA-256) as it arrives, and renamed to `<file>` only when its checksum matches; a mismatch
 //! deletes it. A `.part` left by a cancel or a lost connection is resumed from its length with `Range`. The `ready` marker (holding the
-//! version) is written last, so a model counts as installed only when every file passed.
+//! version) is written last, so a model counts as installed only when every file passed. A file the registry lists with `bytes: 0` and an
+//! empty `sha256` (not pinned yet) is fetched whole and its size and checksum are not checked.
 
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -205,7 +206,13 @@ pub fn download(
         }
         let done = dir.join(safe(&f.name));
         if fs::metadata(&done)
-            .map(|m| m.len() == f.bytes)
+            .map(|m| {
+                if f.bytes > 0 {
+                    m.len() == f.bytes
+                } else {
+                    m.len() > 0
+                }
+            })
             .unwrap_or(false)
         {
             base += f.bytes;
@@ -257,7 +264,7 @@ fn fetch_file(
         }
         progress(have);
     }
-    if have < f.bytes {
+    if have < f.bytes || f.bytes == 0 {
         let ans = match fetch.get(&f.url, have) {
             Ok(a) => a,
             Err(e) => {
@@ -315,7 +322,7 @@ fn fetch_file(
                     Err(_) => return Err(Failure::Offline),
                 };
                 received += n as u64;
-                if have + n as u64 > f.bytes {
+                if f.bytes > 0 && have + n as u64 > f.bytes {
                     return Err(Failure::Checksum(format!(
                         "{} is larger than expected",
                         f.name
@@ -337,7 +344,7 @@ fn fetch_file(
         result?;
         flushed?;
     }
-    if have != f.bytes {
+    if f.bytes > 0 && have != f.bytes {
         return Err(Failure::Offline);
     }
     let digest: String = hasher
@@ -345,7 +352,7 @@ fn fetch_file(
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
-    if digest != f.sha256.to_ascii_lowercase() {
+    if !f.sha256.is_empty() && digest != f.sha256.to_ascii_lowercase() {
         let _ = fs::remove_file(part);
         return Err(Failure::Checksum(format!(
             "{} did not match its checksum",
@@ -585,9 +592,34 @@ mod tests {
     }
 
     #[test]
+    fn an_unsized_unpinned_file_is_fetched_whole() {
+        let root = tmp("unsized");
+        let (mut files, data) = fixture();
+        files[1].bytes = 0;
+        files[1].sha256 = String::new();
+        let fake = Fake {
+            data,
+            cut_after: None,
+            ignore_range: false,
+            calls: Mutex::new(vec![]),
+        };
+        assert_eq!(run(&root, &files, &fake, &AtomicBool::new(false)).0, Ok(()));
+        assert_eq!(
+            fs::read(version_dir(&root, "tiny", "1").join("b.bin"))
+                .unwrap()
+                .len(),
+            40
+        );
+        let names: Vec<String> = files.iter().map(|f| f.name.clone()).collect();
+        assert_eq!(state(&root, "tiny", "1", &names).0, "ready");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn names_cannot_escape_the_models_folder() {
         assert_eq!(safe("../../etc"), "_.._etc");
         assert_eq!(safe("whisper-base.v1"), "whisper-base.v1");
+        assert_eq!(safe("onnx/encoder_model.onnx"), "onnx_encoder_model.onnx");
         assert_eq!(json_str("a\"b\n"), r#""a\"b\u000a""#);
     }
 }

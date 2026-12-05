@@ -7,7 +7,7 @@
   "models.size": "Size",
   "models.licence": "Licence",
   "models.languages": "Languages",
-  "models.languages.count": "{n, plural, one {# language} other {# languages}}",
+  "models.languages.multi": "99 languages",
   "models.from": "Downloads from {host}",
   "models.state.checking": "Checking…",
   "models.state.missing": "Not installed",

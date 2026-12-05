@@ -815,6 +815,16 @@
           "description": "The text, as typed (any script; `\\n` starts a new line). May be empty (draws nothing).",
           "type": "string"
         },
+        "words": {
+          "description": "When each word of a subtitle cue is spoken (M3 T1-02 auto captions, schema 13, `docs/features/captions.md`), for the karaoke\nhighlight (T1-06). Times are from the clip's start, in order, at most `MAX_CUE_WORDS`. Only on cue clips; absent everywhere else\n(a track style never carries it). Read only while the words still spell the cue's text (an edited cue falls back to plain text).",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/WordTime"
+          }
+        },
         "wrap": {
           "description": "Lines wrap at this width, a fraction of the canvas width, `0.05..=4`.",
           "type": "number",
@@ -1063,6 +1073,26 @@
           "type": "string",
           "const": "text"
         }
+      ]
+    },
+    "WordTime": {
+      "description": "One spoken word of a cue: its text (with the leading space the recogniser gave it, if any) and when it is said, from the clip's start.",
+      "type": "object",
+      "properties": {
+        "end": {
+          "$ref": "#/$defs/Time"
+        },
+        "start": {
+          "$ref": "#/$defs/Time"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "start",
+        "end"
       ]
     }
   }

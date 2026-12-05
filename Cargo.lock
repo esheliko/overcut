@@ -28,6 +28,8 @@ name = "app-ai"
 version = "0.1.0"
 dependencies = [
  "app-model",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -132,6 +134,7 @@ dependencies = [
 name = "app-wasm"
 version = "0.1.0"
 dependencies = [
+ "app-ai",
  "app-audio",
  "app-core",
  "app-export",

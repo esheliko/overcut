@@ -6,7 +6,7 @@ import { ModelFailure, parseModelFailure, type DesktopApi, type NativeModelStore
 import { ModelError, modelDir, type ModelErrorCode } from "./download";
 import { modelFiles, readState, removeStored, storedBytes } from "./opfs";
 import type { FromWorker, ToWorker } from "./worker";
-import type { ModelEntry } from "./storeTypes";
+import type { ModelEntry } from "@app/engine-client";
 
 export type StoredStatus = "missing" | "partial" | "ready";
 
@@ -60,6 +60,9 @@ export function webBackend(): ModelBackend {
   };
 }
 
+/** The shell's file name for a registry name (`safe` in apps/desktop/src-tauri/src/model_store.rs): folders and odd characters become `_`. */
+export const nativeName = (n: string): string => n.replace(/[^A-Za-z0-9._-]/g, "_").replace(/^\.+/, "");
+
 export function desktopBackend(models: NativeModelStore, desktop: DesktopApi): ModelBackend {
   const names = (e: ModelEntry) => e.files.map((f) => f.name);
   return {
@@ -82,7 +85,7 @@ export function desktopBackend(models: NativeModelStore, desktop: DesktopApi): M
       const sep = dir.includes("\\") ? "\\" : "/";
       const out = new Map<string, Blob>();
       for (const n of names(e)) {
-        const f = await desktop.fileAt(`${dir}${sep}${n}`);
+        const f = await desktop.fileAt(`${dir}${sep}${nativeName(n)}`);
         if (!f) throw new Error(`model file missing: ${n}`);
         out.set(n, f);
       }

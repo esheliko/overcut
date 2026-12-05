@@ -4,7 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { Sha256, sha256Hex } from "../../apps/web/src/models/sha256";
 import type { ModelError} from "../../apps/web/src/models/download";
 import { downloadModel, modelDir, type DiskState, type ModelDisk } from "../../apps/web/src/models/download";
-import type { ModelEntry } from "../../apps/web/src/models/storeTypes";
+import type { ModelEntry } from "@app/engine-client";
 
 const hex = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 
@@ -87,7 +87,8 @@ function fakeFetch(data: Map<string, Uint8Array>, opts: { ignoreRange?: boolean;
 const A = new Uint8Array(randomBytes(95));
 const B = new Uint8Array(randomBytes(40));
 const entry: ModelEntry = {
-  id: "tiny-test", task: "stt", version: "1", licence: "MIT", languages: ["en"],
+  id: "tiny-test", task: "stt", tier: "tiny", version: "1", format: "onnx", name: "Tiny test", licence: "MIT", languages: "multilingual",
+  runtime_bytes: 0, peak_ram_bytes: 0, word_timestamps: true, default_on: ["web"],
   files: [
     { name: "a.bin", url: "https://models.test/a.bin", sha256: hex(A), bytes: A.length },
     { name: "b.bin", url: "https://models.test/b.bin", sha256: hex(B), bytes: B.length },
@@ -203,4 +204,18 @@ test("download: a Range answer starting at the wrong byte is refused and the par
   const wrong = (async () => new Response(new Uint8Array(5), { status: 206, headers: { "content-range": "bytes 0-4/95" } })) as typeof fetch;
   await assert.rejects(downloadModel(entry, { fetch: wrong, disk, signal: new AbortController().signal }), (e: ModelError) => e.code === "http");
   assert.equal(files.has(`${dir}/a.bin`), false);
+});
+
+test("download: a file listed with bytes 0 and no checksum (not pinned yet) is fetched whole, again on each try, and accepted", async () => {
+  const { disk, files, states } = memDisk();
+  const e = { ...entry, files: [{ ...entry.files[1]!, bytes: 0, sha256: "" }, entry.files[0]!] };
+  await assert.rejects(downloadModel(e, { fetch: fakeFetch(server(), { cutAfter: 20 }).fn, disk, signal: new AbortController().signal }));
+  assert.equal(files.get(`${dir}/b.bin`)?.length, 20);
+  const { fn, calls } = fakeFetch(server());
+  const progress: number[] = [];
+  await downloadModel(e, { fetch: fn, disk, signal: new AbortController().signal, onProgress: (p) => progress.push(p.done) });
+  assert.deepEqual(files.get(`${dir}/b.bin`), B);
+  assert.equal(states.get(dir)?.ready, true);
+  assert.ok(progress.every((n) => n <= A.length), "an unsized file never pushes progress past the known total");
+  assert.ok(calls.every((c) => c.range === null), "nothing to resume for an unsized file");
 });

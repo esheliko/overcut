@@ -1,4 +1,6 @@
 import type { Engine, MediaApi } from "./types";
+import type { SpeechApi } from "./speech";
+import { createSpeechApi, type SpeechWorkerLike } from "./speech-api";
 
 export * from "./types";
 export { NETWORK_CHANNEL, reportWorkerNetwork, type NetReport } from "./net-report";
@@ -31,12 +33,21 @@ export { applyEditPatch, type ClipSplice, type EditPatch, type SequencePatch, ty
 /** True inside a Tauri shell (desktop or mobile app), false in a plain browser. */
 export const isTauri = (): boolean => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
+/** A fresh captions Worker per job (M3 T1-02): mixes the sequence's sound, then runs Whisper (web) or hands the audio to the shell (desktop). */
+const spawnSpeechWorker = (): SpeechWorkerLike => new Worker(new URL("./speech-worker-entry.ts", import.meta.url), { type: "module" }) as unknown as SpeechWorkerLike;
+
+/** Auto captions without opening an engine (the captions panel): the same `Engine.speech` the engine carries. */
+export async function openSpeech(): Promise<SpeechApi> {
+  if (isTauri()) return (await import("./tauri")).tauriSpeech(spawnSpeechWorker);
+  return createSpeechApi("web", spawnSpeechWorker);
+}
+
 /** One entry point for every platform: the native engine in an app shell, the WebAssembly engine everywhere else. */
 export async function createEngine(): Promise<Engine> {
-  if (isTauri()) return (await import("./tauri")).createTauriEngine();
+  if (isTauri()) return (await import("./tauri")).createTauriEngine(spawnSpeechWorker);
   // A fresh module Worker per export job: it loads its own copy of the engine, opens the project snapshot and streams the file to OPFS.
   const spawnExportWorker = (): WorkerLike => new Worker(new URL("./export/worker-entry.ts", import.meta.url), { type: "module" }) as unknown as WorkerLike;
-  return (await import("./wasm")).createWasmEngine({ spawnExportWorker });
+  return (await import("./wasm")).createWasmEngine({ spawnExportWorker, spawnSpeechWorker });
 }
 
 /** The GPU compositor for a canvas (a Worker's `OffscreenCanvas`): the same Rust compositor serves preview and export. Browser only. */
@@ -84,3 +95,8 @@ export { E3_CLIP, makeTestClip, type TestClipOptions } from "./decode/testclip";
 export { ReverseReader, reverseChunk, type ReverseStats } from "./decode/reverse";
 export { createProxyFrameWriter, encoderScalesFrames, type ProxyFrameWriter } from "./proxy";
 export { imageBytesPerPixel, type ImageSample } from "./export/image-formats";
+// Auto captions (M3 T1-02, `docs/features/captions.md`) and the on-device model registry (ADR 0008).
+export { SpeechError, runSpeech, type CaptionCue, type SpeechApi, type SpeechInput, type SpeechOptions, type SpeechPhase, type SpeechResult, type SpeechStats, type SpeechWord } from "./speech";
+export { MODEL_REGISTRY, defaultSpeechModel, modelById, modelBytes, modelStore, modelUrl, setModelStore, type ModelEntry, type ModelFile, type ModelStatus, type ModelStore, type ModelTier } from "./models/store";
+export { urlModelStore } from "./models/url-store";
+export { scoreTranscript, wordErrorRate, type TranscriptScore } from "./speech-score";

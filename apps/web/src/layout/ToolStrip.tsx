@@ -23,6 +23,9 @@ type Props = {
   onText?(): void;
   /** The Text tool's sheet is open. */
   textOpen?: boolean;
+  /** The Captions tool's sheet (M3 T1-02) and whether it is open. */
+  onCaptions?(): void;
+  captionsOpen?: boolean;
   /** The mixer's sheet (M3 AU-02). */
   onAudio?(): void;
   /** The mixer's sheet is open. */
@@ -37,7 +40,7 @@ const send = (c: Command) => window.dispatchEvent(new CustomEvent(COMMAND_EVENT,
 
 /** The phone's bottom tool strip, CapCut style: icon above label, scrolls sideways, every target 44 px or more. With nothing selected it holds the global tools;
  *  with a clip selected it switches to that clip's tools and the first one steps back out (clears the selection). */
-export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onText, textOpen = false, onAudio, audioOpen = false, onEdit, onCanvas, canOverlay }: Props) {
+export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onText, textOpen = false, onCaptions, captionsOpen = false, onAudio, audioOpen = false, onEdit, onCanvas, canOverlay }: Props) {
   const { t } = useI18n();
   const nav = useRef<HTMLElement>(null);
   useStripHeight(nav);
@@ -66,6 +69,7 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
   const act: Record<StripId, () => void> = {
     media: onMedia,
     text: () => onText?.(),
+    captions: () => onCaptions?.(),
     audio: () => onAudio?.(),
     // Edit always opens the Video tab (never whatever Speed or Crop left behind); tapping it again closes the sheet.
     edit: () => { setAudioAsk(false); if (editOpen && editTab === "video" && !audioAsk) onEdit(); else requestDetails({ tab: "video" }); },
@@ -91,7 +95,7 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
     <nav ref={nav} className="tools tool-strip" aria-label={t("tools.nav")} data-mode={selection.size > 0 ? "clip" : "global"} data-testid="tool-strip">
       {tools.map((x) => (
         <button key={x.id} className={x.iconOnly ? "tool tool-back" : "tool"} data-testid={`strip-${x.id}`}
-          aria-pressed={x.id === "media" ? mediaOpen : x.id === "text" ? textOpen : x.id === "audio" ? audioOpen : x.id === "edit" ? editOpen && editTab === "video" && !audioAsk : x.id === "volume" ? editOpen && audioAsk : x.id === "speed" ? editOpen && editTab === "speed" : x.id === "crop" ? editOpen && editTab === "crop" : undefined}
+          aria-pressed={x.id === "media" ? mediaOpen : x.id === "text" ? textOpen : x.id === "captions" ? captionsOpen : x.id === "audio" ? audioOpen : x.id === "edit" ? editOpen && editTab === "video" && !audioAsk : x.id === "volume" ? editOpen && audioAsk : x.id === "speed" ? editOpen && editTab === "speed" : x.id === "crop" ? editOpen && editTab === "crop" : undefined}
           disabled={x.id === "speed" && still} aria-label={x.short || x.iconOnly ? t(x.label) : undefined} title={x.iconOnly ? t(x.label) : undefined} onClick={act[x.id]}>
           <Icon name={x.icon} size={24} />
           {!x.iconOnly && <span>{t(x.short ?? x.label)}</span>}

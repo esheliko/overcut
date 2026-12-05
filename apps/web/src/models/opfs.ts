@@ -26,10 +26,13 @@ async function dirAt(path: string, create: boolean): Promise<FileSystemDirectory
   return d;
 }
 
+/** Registry names can have folders (`onnx/encoder_model.onnx`): stored flat, one encoded name per file. */
+const onDisk = (name: string): string => encodeURIComponent(name);
+
 async function fileAt(dir: string, name: string): Promise<File | null> {
   try {
     const d = await dirAt(dir, false);
-    return d ? await (await d.getFileHandle(name)).getFile() : null;
+    return d ? await (await d.getFileHandle(onDisk(name))).getFile() : null;
   } catch {
     return null;
   }
@@ -82,7 +85,7 @@ export async function removeStored(id: string): Promise<void> {
 async function syncHandle(dir: string, name: string): Promise<SyncHandle> {
   const d = await dirAt(dir, true);
   if (!d) throw new Error("cannot create the model folder");
-  const fh = await d.getFileHandle(name, { create: true });
+  const fh = await d.getFileHandle(onDisk(name), { create: true });
   return (fh as unknown as { createSyncAccessHandle(): Promise<SyncHandle> }).createSyncAccessHandle();
 }
 
@@ -123,7 +126,7 @@ export const opfsDisk: ModelDisk = {
   },
   async remove(dir, name) {
     try {
-      await (await dirAt(dir, false))?.removeEntry(name);
+      await (await dirAt(dir, false))?.removeEntry(onDisk(name));
     } catch { /* already gone */ }
   },
   state: readState,

@@ -4,19 +4,19 @@ import { formatBytes } from "../export/model";
 import { useI18n } from "../i18n";
 import { Modal } from "../ProjectDialogs";
 import { modelManager, type ModelView } from "./manager";
-import { entryBytes } from "./storeTypes";
+import { modelBytes as entryBytes } from "@app/engine-client";
 import "./models.css";
 
 const hostOf = (url: string): string => { try { return new URL(url, location.href).host; } catch { return ""; } };
-const percent = (v: ModelView) => (v.total > 0 ? Math.floor((v.done / v.total) * 100) : 0);
+const percent = (v: ModelView) => (v.total > 0 ? Math.min(100, Math.floor((v.done / v.total) * 100)) : 0);
 
 /** One registry entry: what it is, its size, licence and languages (shown before any download), its state and the one action that fits. */
 function ModelRow({ v, focus }: { v: ModelView; focus: boolean }) {
   const { t, locale } = useI18n();
   const e = v.entry;
-  const name = e.id;
+  const name = e.name || e.id;
   const size = formatBytes(entryBytes(e), locale);
-  const langs = Array.isArray(e.languages) ? (e.languages.length > 4 ? t("models.languages.count", { n: e.languages.length }) : e.languages.join(", ")) : t("models.languages.count", { n: e.languages });
+  const langs: string = e.languages === "multilingual" ? t("models.languages.multi") : String(e.languages);
   const taskText = t(`models.task.${e.task}`);
   const task = taskText.startsWith("models.task.") ? e.task : taskText; // a task this version has no words for yet
   const hosts = [...new Set(e.files.map((f) => hostOf(f.url)).filter(Boolean))].join(", ");
@@ -30,7 +30,7 @@ function ModelRow({ v, focus }: { v: ModelView; focus: boolean }) {
   const state =
     v.status === "downloading" ? t("models.state.downloading", { percent: percent(v) })
     : v.status === "ready" ? t("models.state.ready", { size: formatBytes(v.stored, locale) })
-    : v.status === "partial" ? t("models.state.partial", { percent: Math.floor((v.stored / Math.max(1, entryBytes(e))) * 100) })
+    : v.status === "partial" ? t("models.state.partial", { percent: Math.min(99, Math.floor((v.stored / Math.max(1, entryBytes(e))) * 100)) })
     : t(`models.state.${v.status}`);
   const canResume = v.status === "partial" || (v.status === "failed" && v.stored > 0);
   const del = async () => {

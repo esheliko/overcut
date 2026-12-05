@@ -1,3 +1,4 @@
+import type { SpeechApi } from "./speech";
 import type { ExportApi } from "./export/types";
 import type { Background, Clip, ClipAudio, ClipId, ClipTransform, Easing, Fit, GroupId, Keyframe, LinkId, Marker, MarkerId, MarkerKind, MediaId, MediaRef, Project, Rational, Resolution, SequenceId, TextContent, Time, TimeRange, Track, TrackDuck, TrackId } from "./model.generated";
 import type { Capabilities } from "./capabilities";
@@ -52,6 +53,8 @@ export interface Engine {
   readonly peaks: PeaksApi;
   /** Subtitle files (M3 T1-05, T2-06, `docs/features/subtitles.md`): `.srt` / `.vtt` to cues and back, the same Rust code on every backend. */
   readonly subtitles: SubtitlesApi;
+  /** Auto captions (M3 T1-02, `docs/features/captions.md`): speech in a sequence to subtitle cues with word timings, on this device. */
+  readonly speech: SpeechApi;
 }
 
 /** One subtitle: shown from `start` until just before `end` (ticks). */
@@ -600,7 +603,7 @@ export interface Recovery {
   validLog: string;
 }
 
-export const EXPECTED_ABI = 9;
+export const EXPECTED_ABI = 10;
 
 export function parseEngineInfo(json: string): EngineInfo {
   const v: unknown = JSON.parse(json);

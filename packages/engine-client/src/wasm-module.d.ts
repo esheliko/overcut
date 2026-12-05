@@ -59,6 +59,17 @@ declare module "@app/wasm-pkg" {
   export function proxy_plan(input_json: string): string;
   export function proxy_resume(shape_json: string, manifest_json: string, files: Uint32Array): string;
   export function proxy_step(job_json: string, event_json: string): string;
+  /** Auto captions' step machine (M3 T1-02). Mirrors `SpeechJob` in crates/wasm/src/speech.rs. */
+  export class SpeechJob {
+    constructor(audio: Float32Array, generationConfig: string, vocab: string, options: string);
+    free(): void;
+    request(): string;
+    mel(): Float32Array;
+    encoded(): void;
+    decoded(logits: Float32Array, attention: Float32Array): void;
+    progress(): number;
+    result(): string;
+  }
   /** A waveform extraction. Mirrors `PeaksJob` in crates/wasm/src/lib.rs. */
   export class PeaksJob {
     constructor(sampleRate: number, channels: number, resume: Uint8Array);

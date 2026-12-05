@@ -7,11 +7,11 @@ import { createHash } from "node:crypto";
  * the `__overcutModelRegistry` test hook; its files are served by this test on the app's own origin (with Range support, like a real host).
  */
 const bytes = (n: number, seed: number) => Buffer.from(Array.from({ length: n }, (_, i) => (i * seed + 7) & 0xff));
-const FILES = { "encoder.bin": bytes(300_000, 31), "config.json": Buffer.from('{"fixture":true}') };
+const FILES = { "onnx/encoder.bin": bytes(300_000, 31), "config.json": Buffer.from('{"fixture":true}') };
 const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 
 function serve(route: Route) {
-  const name = new URL(route.request().url()).pathname.split("/").pop() as keyof typeof FILES;
+  const name = decodeURIComponent(new URL(route.request().url()).pathname.replace(/^.*\/__smoke\/models\//, "")) as keyof typeof FILES;
   const body = FILES[name];
   if (!body) return route.fulfill({ status: 404 });
   const m = /bytes=(\d+)-/.exec(route.request().headers()["range"] ?? "");
@@ -38,7 +38,8 @@ test("AI models: download a model on the click, see Ready, find the requests in 
   if (info.project.name === "phone") await page.setViewportSize({ width: 360, height: 640 });
   const base = new URL(baseURL!).origin;
   const registry = [{
-    id: "smoke-tiny", task: "stt", tier: "test", version: "1", licence: "MIT", languages: ["en", "he", "fr"],
+    id: "smoke-tiny", task: "stt", tier: "tiny", version: "1", format: "onnx", name: "Smoke tiny", licence: "MIT", languages: "multilingual",
+    runtime_bytes: 0, peak_ram_bytes: 0, word_timestamps: true, default_on: ["web"],
     files: Object.entries(FILES).map(([name, b]) => ({ name, url: `${base}/__smoke/models/${name}`, sha256: sha(b), bytes: b.length })),
   }];
   const asked: string[] = [];
@@ -53,7 +54,8 @@ test("AI models: download a model on the click, see Ready, find the requests in 
   await expect(row.getByTestId("model-state")).toHaveText("Not installed");
   await expect(row).toContainText("300 KB");
   await expect(row).toContainText("MIT");
-  await expect(row).toContainText("en, he, fr");
+  await expect(row).toContainText("Smoke tiny");
+  await expect(row).toContainText("99 languages");
   expect(asked).toEqual([]);
   expect(await noSideScroll(page)).toBe(true);
 
@@ -72,7 +74,7 @@ test("AI models: download a model on the click, see Ready, find the requests in 
     return JSON.parse(await (await (await d.getFileHandle("state.json")).getFile()).text()) as { ready: boolean; verified: string[] };
   });
   expect(state.ready).toBe(true);
-  expect(state.verified.sort()).toEqual(["config.json", "encoder.bin"]);
+  expect(state.verified.sort()).toEqual(["config.json", "onnx/encoder.bin"]);
 
   const del = row.getByTestId("model-delete");
   expect((await del.boundingBox())!.height).toBeGreaterThanOrEqual(44);

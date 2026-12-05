@@ -3,10 +3,11 @@
  * unit tests drive it with a fake fetch and an in-memory disk; the web runs it in a Worker over OPFS (`opfs.ts`, `worker.ts`).
  *
  * Per file: resume from the bytes already on disk (re-hashed first), ask for the rest with `Range`, hash every chunk as it arrives, then
- * compare the SHA-256. A mismatch deletes the file. A file counts only once it is in `state.verified`; the model is ready when all are.
+ * compare the SHA-256. A mismatch deletes the file. A file the registry lists with `bytes: 0` / `sha256: ""` (not pinned yet: the small JSON
+ * files, docs/features/captions.md) is fetched whole each time and its size and checksum are not checked. A file counts only once it is in `state.verified`; the model is ready when all are.
  */
 import { Sha256 } from "./sha256";
-import type { ModelEntry, ModelFile } from "./storeTypes";
+import type { ModelEntry, ModelFile } from "@app/engine-client";
 
 export type ModelErrorCode = "offline" | "http" | "checksum" | "quota" | "cancelled" | "io";
 
@@ -77,7 +78,8 @@ export async function downloadModel(entry: ModelEntry, deps: DownloadDeps): Prom
   if (free !== null && free < total - have) throw new ModelError("quota", "not enough storage space");
   for (const f of entry.files) {
     if (signal.aborted) throw new ModelError("cancelled", "cancelled");
-    if (state.verified.includes(f.name) && (await disk.size(dir, f.name)) === f.bytes) {
+    const size = await disk.size(dir, f.name);
+    if (state.verified.includes(f.name) && (f.bytes > 0 ? size === f.bytes : size > 0)) {
       base += f.bytes;
       deps.onProgress?.({ done: base, total });
       continue;
@@ -92,8 +94,10 @@ export async function downloadModel(entry: ModelEntry, deps: DownloadDeps): Prom
   await disk.setState(dir, state);
 }
 
-async function downloadFile(dir: string, f: ModelFile, deps: DownloadDeps, progress: (n: number) => void): Promise<void> {
+async function downloadFile(dir: string, f: ModelFile, deps: DownloadDeps, report: (n: number) => void): Promise<void> {
   const { disk, signal } = deps;
+  const known = f.bytes > 0;
+  const progress = known ? report : () => undefined; // an unsized file counts for nothing in the total, so it moves no bar
   let have = await disk.size(dir, f.name);
   if (have > f.bytes) {
     await disk.remove(dir, f.name);
@@ -112,9 +116,9 @@ async function downloadFile(dir: string, f: ModelFile, deps: DownloadDeps, progr
     have = n;
     progress(have);
   }
-  if (have < f.bytes) have = await fetchRest(dir, f, have, hasher, deps, progress);
-  if (have !== f.bytes) throw new ModelError("offline", `the download of ${f.name} stopped early`);
-  if (hasher.hex() !== f.sha256.toLowerCase()) {
+  if (have < f.bytes || !known) have = await fetchRest(dir, f, have, hasher, deps, progress);
+  if (known && have !== f.bytes) throw new ModelError("offline", `the download of ${f.name} stopped early`);
+  if (f.sha256 !== "" && hasher.hex() !== f.sha256.toLowerCase()) {
     await disk.remove(dir, f.name);
     throw new ModelError("checksum", `${f.name} did not match its checksum`);
   }
@@ -183,7 +187,7 @@ async function fetchRest(dir: string, f: ModelFile, have: number, hasher: Sha256
       if (r.done) break;
       const chunk = r.value;
       received += chunk.length;
-      if (at + chunk.length > f.bytes) {
+      if (f.bytes > 0 && at + chunk.length > f.bytes) {
         await w.close().catch(() => undefined);
         await disk.remove(dir, f.name);
         throw new ModelError("checksum", `${f.name} is larger than expected`);

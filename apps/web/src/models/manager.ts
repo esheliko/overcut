@@ -8,8 +8,7 @@ import { getDesktop } from "../media/sources";
 import { desktopBackend, webBackend, type ModelBackend, type StoredStatus } from "./backend";
 import { ModelError, type ModelErrorCode } from "./download";
 import { modelRegistry } from "./registry";
-import type { ModelEntry, ModelStore } from "./storeTypes";
-import { entryBytes } from "./storeTypes";
+import { modelBytes as entryBytes, setModelStore, type ModelEntry, type ModelStore } from "@app/engine-client";
 
 export type ModelStatus = StoredStatus | "checking" | "downloading" | "failed";
 
@@ -114,6 +113,7 @@ export const modelManager = createModelManager(backend, modelRegistry, (url, byt
 
 /** The `ModelStore` features use (auto captions): is a model on this device, and its files once it is. */
 export const modelStore: ModelStore = modelManager.store;
+setModelStore(modelStore); // features ask `modelStore()` in engine-client (auto captions); a test hook may replace it later
 
 export const OPEN_MODELS_EVENT = "overcut:open-models";
 

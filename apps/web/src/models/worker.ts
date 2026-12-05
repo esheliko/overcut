@@ -5,7 +5,7 @@
  */
 import { ModelError, downloadModel } from "./download";
 import { opfsDisk } from "./opfs";
-import type { ModelEntry } from "./storeTypes";
+import type { ModelEntry } from "@app/engine-client";
 
 export type ToWorker = { type: "download"; entry: ModelEntry } | { type: "cancel"; id: string };
 export type FromWorker =
