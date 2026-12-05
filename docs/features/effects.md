@@ -79,7 +79,9 @@ Additive: format 1 manifests stay valid and render the same. Use format 2 only f
 
 **Titles.** A title clip takes effects like a picture (the bitmap is the layer: `textLayerOf` passes `fx`); a title's effect cannot draw outside the text box's bitmap.
 
-**Not yet.** A multi-clip selection (one clip at a time), the browse-by-category effect picker (a flat list today), looks (T1-04 builds on `Preset`; `tag` keeps theirs apart).
+**Several clips (W1-1).** With two or more pictures or titles selected, Details shows an Effects section (`MultiEffects`): add an effect to all of them, apply a saved preset to all, or remove every effect. Each is one batch and one undo step; clips whose stack is full are skipped. Tuning values, keyframes and transitions stay one clip at a time. The effect picker (`EffectPicker`) groups effects under their manifest `category` (looks last); an unknown category shows its own name.
+
+**Not yet.** Looks (T1-04 builds on `Preset`; `tag` keeps theirs apart).
 
 **Tests.** `crates/model` (effects module, `file/tests.rs` v17 -> v18), `crates/timeline/src/tests/effects.rs` (ops, undo, refusals, split, evaluation), `tests/unit/effects-model.test.ts` (flat values, keys, presets, storage), `tests/unit/render.test.ts` (`attachFx`, `prepareEffect`), `tests/smoke/effects.spec.ts` (the panel end to end).
 

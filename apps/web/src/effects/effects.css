@@ -1,6 +1,6 @@
 /* Effects section of Details (M4 T1-01 / T1-02). Touch targets are 44 px; nothing depends on hover; a card never makes the page scroll sideways. */
 .fx { display: grid; gap: 8px; padding-block: 4px; min-inline-size: 0; }
-.fx-list, .fx-picker, .fx-presets { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.fx-list, .fx-presets { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .fx-card { background: var(--surface-2); border-radius: var(--radius-sm); padding: 4px 8px 8px; min-inline-size: 0; }
 .fx-card[data-off] .fx-controls { opacity: 0.5; }
 .fx-head { display: flex; align-items: center; gap: 4px; min-block-size: 44px; }
@@ -22,12 +22,12 @@
 .fx-unit { inline-size: 1.5em; color: var(--fg-muted, var(--fg)); font-size: var(--text-xs, 0.75em); }
 .fx-colour { inline-size: 44px; block-size: 44px; padding: 2px; border: 0; background: none; }
 .fx-group { display: grid; gap: 4px; }
-.fx-row { display: flex; gap: 8px; }
+.fx-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .fx-main { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-block-size: 44px; padding: 0 12px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font: inherit; font-weight: 500; cursor: pointer; }
 .fx-main:hover:not(:disabled) { background: var(--surface-3); }
 .fx-main:disabled { opacity: var(--disabled-opacity); cursor: default; }
 .fx-grow { flex: 1; justify-content: flex-start; min-inline-size: 0; }
-.fx-picker { max-block-size: 40vh; overflow-y: auto; }
+.fx-picker { display: grid; max-block-size: 40vh; overflow-y: auto; }
 .fx-pick { inline-size: 100%; min-block-size: 44px; display: grid; gap: 2px; text-align: start; padding: 6px 12px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font: inherit; cursor: pointer; }
 .fx-pick:hover { background: var(--surface-3); }
 .fx-pick-name { font-weight: 600; font-size: var(--text-sm); }
@@ -39,3 +39,7 @@
 .fx-text { flex: 1 1 8em; min-inline-size: 0; min-block-size: 44px; box-sizing: border-box; background: var(--surface-3); color: var(--fg); border: 0; border-radius: var(--radius-sm); padding: 0 8px; font: inherit; }
 .fx-note { margin: 0; font-size: var(--text-xs, 0.8em); opacity: 0.8; }
 @media (max-width: 400px) { .fx-field { grid-template-columns: minmax(0, 1fr) 64px auto 44px; } .fx-label { grid-column: 1 / -1; } }
+.fx-picker { gap: 10px; }
+.fx-group { display: grid; gap: 6px; }
+.fx-group-title { margin: 0; font-size: var(--text-xs, 0.75em); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7; }
+.fx-group-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
