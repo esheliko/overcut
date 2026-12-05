@@ -67,5 +67,27 @@ test("colour: add a tool, apply a look, change its strength, swap it, save my lo
   await page.getByTestId("col-mine-Mine").getByRole("button").first().click();
   await expect.poll(async () => (await stack(page)).map((e) => e.effect)).toEqual(["overcut.colour-exposure", "overcut.look-noir"]);
 
+  // A saved look has a strength mineSlider (W2-5): half strength halves the look's own strength.
+  const full = (await stack(page)).find((e) => e.effect === "overcut.look-noir")!.values[0]!.value;
+  const mineSlider = page.getByTestId("col-mine-strength-slider");
+  await expect(mineSlider).toBeVisible();
+  await mineSlider.fill("50");
+  await expect.poll(async () => (await stack(page)).find((e) => e.effect === "overcut.look-noir")?.values[0]?.value).toBeCloseTo(full * 0.5, 2);
+  await mineSlider.fill("100");
+  await expect.poll(async () => (await stack(page)).find((e) => e.effect === "overcut.look-noir")?.values[0]?.value).toBeCloseTo(full, 2);
+
+  // Curves (T1-03b): the editor's handles move the curve's values from the keyboard; reset brings the line back.
+  await page.getByTestId("col-add-overcut.curves").click();
+  const curves = page.getByTestId("curves-editor");
+  await expect(curves).toBeVisible();
+  const handle = curves.getByTestId("curves-handle-1");
+  await handle.focus();
+  for (let i = 0; i < 5; i++) await handle.press("ArrowUp");
+  await expect.poll(async () => (await stack(page)).find((e) => e.effect === "overcut.curves")?.values[1]?.value).toBeCloseTo(1 / 3 + 0.05, 2);
+  await expect(page.getByTestId("curves-reset")).toBeEnabled();
+  await page.getByTestId("curves-reset").click();
+  await expect.poll(async () => (await stack(page)).find((e) => e.effect === "overcut.curves")?.values[1]?.value).toBeCloseTo(1 / 3, 2);
+  await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true");
+
   expect(errors.filter((e) => !/favicon|Failed to load resource/.test(e))).toEqual([]);
 });

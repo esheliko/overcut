@@ -1,0 +1,6 @@
+{
+  "scenes": [
+    {"name": "fx_glow", "layers": [{"input": "photo", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1, "effects": [{"id": "overcut.glow", "params": [1.2, 0.08, 0.4, 1, 1, 1, 1]}]}]},
+    {"name": "fx_glow_tinted", "layers": [{"input": "tiles", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1, "effects": [{"id": "overcut.glow", "params": [1.5, 0.1, 0.3, 1, 0.7, 0.4, 1]}]}]}
+  ]
+}

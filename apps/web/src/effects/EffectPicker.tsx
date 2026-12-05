@@ -3,7 +3,7 @@ import type { EffectManifest } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { groupByCategory } from "./effectsModel";
 
-const KNOWN = new Set(["colour", "light", "look", "stylize"]);
+const KNOWN = new Set(["blur", "colour", "light", "look", "stylize"]);
 
 /** The effect list, grouped under a heading per manifest `category`. */
 export function EffectPicker({ catalog, onPick }: { catalog: readonly EffectManifest[]; onPick: (m: EffectManifest) => void }): ReactNode {
