@@ -56,6 +56,8 @@ export type Command =
   | { c: "export" }
   /** Open the mixer (M3 AU-02): the Audio tool's panel or sheet. Handled by the shell (App), which listens for COMMAND_EVENT. */
   | { c: "mixer" }
+  /** Record a voice-over (M3 T2-05): open the Voice-over panel and start, or stop the take. Sent on by the timeline's runner to the shell (`record/events.ts`). */
+  | { c: "record" }
   | { c: "scroll"; how: "pageLeft" | "pageRight" | "up" | "down" }
   /** The preview (M2 UX): full-screen picture, loop playback on or off. Handled by the preview panel (it listens for COMMAND_EVENT and reads the keys itself). */
   | { c: "preview"; what: "fullscreen" | "loop" }
@@ -163,6 +165,7 @@ export const COMMANDS: readonly CommandDef[] = [
   D("clip.keyframeAtPlayhead", "global", ["Shift+D"], { c: "keyframe" }),
   D("app.export", "global", ["Mod+E"], { c: "export" }),
   D("view.mixer", "global", [], { c: "mixer" }),
+  D("record.voiceOver", "global", ["Shift+R"], { c: "record" }),
 
   D("media.addAtPlayhead", "global", [], { c: "addMedia", overlay: false }),
   D("media.addOverlay", "global", [], { c: "addMedia", overlay: true }),

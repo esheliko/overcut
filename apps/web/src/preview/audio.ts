@@ -85,6 +85,15 @@ export class PreviewMaster {
   }
 }
 
+/** The preview's output level (1 = as mixed). Voice-over recording (`record/controller.ts`) mutes or ducks the project while the microphone is open. */
+let monitorLevel = 1;
+let monitorNode: GainNode | undefined;
+export function setMonitorGain(level: number): void {
+  monitorLevel = level;
+  const n = monitorNode;
+  if (n) { n.gain.cancelScheduledValues(n.context.currentTime); n.gain.setTargetAtTime(level, n.context.currentTime, 0.02); }
+}
+
 /** `undefined` where the browser has no Web Audio (the player then plays silently against the performance clock). */
 export function createWebAudio(sampleRate = 48_000): AudioOut | undefined {
   const Ctor = typeof AudioContext !== "undefined" ? AudioContext : undefined;
@@ -92,7 +101,13 @@ export function createWebAudio(sampleRate = 48_000): AudioOut | undefined {
   let ctx: AudioContext | undefined;
   /** Each playing or pending chunk and the clock time it was asked to start at (`cut` cancels by that time). */
   const live = new Map<AudioBufferSourceNode, number>();
+  let out: GainNode | undefined;
   const get = () => (ctx ??= new Ctor({ sampleRate, latencyHint: "interactive" }));
+  /** Every chunk plays through one gain node, so recording a voice-over can mute or duck the project (`setMonitorGain`). */
+  const output = (c: AudioContext): AudioNode => {
+    if (!out) { out = c.createGain(); out.gain.value = monitorLevel; out.connect(c.destination); monitorNode = out; }
+    return out;
+  };
   let clock: Clock | undefined;
   const master = new PreviewMaster(sampleRate);
   const clockNow = () => (clock ??= audibleClock(get())).now();
@@ -121,7 +136,7 @@ export function createWebAudio(sampleRate = 48_000): AudioOut | undefined {
       buf.copyToChannel(r as Float32Array<ArrayBuffer>, 1);
       const src = c.createBufferSource();
       src.buffer = buf;
-      src.connect(c.destination);
+      src.connect(output(c));
       src.onended = () => live.delete(src);
       live.set(src, when);
       src.start(at);
