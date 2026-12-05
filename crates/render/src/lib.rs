@@ -12,6 +12,9 @@
 //! targets, the accumulation falls back to 8-bit sRGB ([`AccumFormat::Srgb8`]); see `docs/features/render.md`.
 
 mod colour;
+mod fx;
+
+pub use fx::{fx_margin, fx_target_size, FxHandle, FxUse};
 
 pub use colour::{
     linear_to_srgb, rgb_to_yuv, srgb_to_linear, yuv_params, yuv_to_rgb, YuvMatrix, YuvRange,
@@ -22,6 +25,20 @@ use std::future::Future;
 use std::num::NonZeroU64;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
+
+/// Premultiplied "over": layers, placed effect results and transitions blend into the accumulation with it.
+pub(crate) const PREMULTIPLIED: wgpu::BlendState = wgpu::BlendState {
+    color: wgpu::BlendComponent {
+        src_factor: wgpu::BlendFactor::One,
+        dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+        operation: wgpu::BlendOperation::Add,
+    },
+    alpha: wgpu::BlendComponent {
+        src_factor: wgpu::BlendFactor::One,
+        dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+        operation: wgpu::BlendOperation::Add,
+    },
+};
 
 /// Output format: sRGB-encoded 8-bit, written by the shader (not by the hardware) so all backends agree.
 pub const OUTPUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -98,6 +115,11 @@ pub struct Layer<'a> {
     pub crop: [f32; 4],
     /// Mirror the (cropped) picture horizontally / vertically about its own centre. The crop is given on screen, after the mirror.
     pub flip: [bool; 2],
+    /// Effects on this layer's picture, in order (EF-20): they run on the upright, cropped picture at its on-screen size, before it is placed.
+    pub effects: &'a [FxUse],
+    /// A transition into this layer from the layer directly below it (the outgoing picture). Both are drawn by the transition, not on their own.
+    /// Ignored on the bottom layer.
+    pub transition: Option<FxUse>,
 }
 
 /// Where the visible part of a layer lands: its centre and half size in output pixels (before `rotation` about the centre), from the whole
@@ -339,6 +361,17 @@ pub struct Compositor {
     blur_pipe: wgpu::RenderPipeline,
     copy_pipe: wgpu::RenderPipeline,
     backdrop: Option<Backdrop>,
+    /// Draws a premultiplied intermediate (an effect chain's result) as a layer.
+    premul_pipe: wgpu::RenderPipeline,
+    fx_bgl: wgpu::BindGroupLayout,
+    fx_layout: wgpu::PipelineLayout,
+    fx_pipes: Vec<fx::FxPipe>,
+    fx_ubuf: wgpu::Buffer,
+    fx_ubuf_cap: usize,
+    fx_ubuf_gen: u64,
+    fx_scratch: Vec<u8>,
+    fx_slots: Vec<Option<fx::FxSlot>>,
+    trans: Vec<Option<fx::TransTarget>>,
 }
 
 impl Compositor {
@@ -395,18 +428,7 @@ impl Compositor {
                 count: None,
             }],
         });
-        let premul = wgpu::BlendState {
-            color: wgpu::BlendComponent {
-                src_factor: wgpu::BlendFactor::One,
-                dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
-                operation: wgpu::BlendOperation::Add,
-            },
-            alpha: wgpu::BlendComponent {
-                src_factor: wgpu::BlendFactor::One,
-                dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
-                operation: wgpu::BlendOperation::Add,
-            },
-        };
+        let premul = PREMULTIPLIED;
         let mk = |label, bgl: &wgpu::BindGroupLayout, vs, fs, format, blend| {
             let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some(label),
@@ -452,6 +474,14 @@ impl Compositor {
             &layer_bgl,
             "vs_layer",
             "fs_layer_rgba",
+            accum.texture_format(),
+            Some(premul),
+        );
+        let premul_pipe = mk(
+            "layer premultiplied",
+            &layer_bgl,
+            "vs_layer",
+            "fs_layer_premul",
             accum.texture_format(),
             Some(premul),
         );
@@ -534,6 +564,14 @@ impl Compositor {
             .next_multiple_of(device.limits().min_uniform_buffer_offset_alignment as usize);
         let ubuf_cap = 8;
         let ubuf = Self::make_ubuf(&device, ubuf_cap * stride);
+        let fx_bgl = fx::fx_bind_group_layout(&device);
+        let fx_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("effect"),
+            bind_group_layouts: &[&fx_bgl],
+            push_constant_ranges: &[],
+        });
+        let fx_ubuf_cap = 4;
+        let fx_ubuf = fx::make_fx_ubuf(&device, fx_ubuf_cap);
         Self {
             device,
             queue,
@@ -557,9 +595,19 @@ impl Compositor {
             readback: None,
             stats: AllocStats {
                 textures: 1,
-                buffers: 1,
+                buffers: 2,
                 bind_groups: 0,
             },
+            premul_pipe,
+            fx_bgl,
+            fx_layout,
+            fx_pipes: Vec::new(),
+            fx_ubuf,
+            fx_ubuf_cap,
+            fx_ubuf_gen: 0,
+            fx_scratch: Vec::new(),
+            fx_slots: Vec::new(),
+            trans: Vec::new(),
             uploads: 0,
             background: Background::default(),
             bg_bgl,
@@ -991,8 +1039,44 @@ impl Compositor {
             display_rotation: 0,
             crop: [0.0; 4],
             flip: [false; 2],
+            effects: &[],
+            transition: None,
         };
         self.prepare_slot(i, &l);
+    }
+
+    /// A layer bind group (uniform at a dynamic offset, `view` as the picture, no chroma planes) for drawing an intermediate as a layer.
+    pub(crate) fn layer_group(&self, view: &wgpu::TextureView) -> wgpu::BindGroup {
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("placed effect result"),
+            layout: &self.layer_bgl,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                        buffer: &self.ubuf,
+                        offset: 0,
+                        size: NonZeroU64::new(UNIFORM_SIZE),
+                    }),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(&self.dummy_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::TextureView(&self.dummy_view),
+                },
+            ],
+        })
     }
 
     fn render_inner(
@@ -1003,6 +1087,7 @@ impl Compositor {
         view: Option<&wgpu::TextureView>,
     ) {
         self.ensure_target(width, height);
+        let n = layers.len();
         // The blurred background needs the bottom layer's pixels and one more uniform slot (after the layers') for its cover-fit placement.
         // A blurred image background (T3-02): the bottom layer IS the backdrop picture, blurred the same way and never drawn sharp.
         let image_blur = self.backdrop_is_bottom_layer() && !layers.is_empty();
@@ -1011,23 +1096,97 @@ impl Compositor {
                 && layers
                     .first()
                     .is_some_and(|l| !layer_covers_output(l, width, height)));
-        self.ensure_uniforms(layers.len() + usize::from(blur));
+        // Uniform slots: 0..n the layers as placed, n..2n the effect chains' upright draws (EF-20), 2n the backdrop source.
+        let bd_slot = 2 * n;
+        self.ensure_uniforms(2 * n + usize::from(blur));
         if blur {
             self.ensure_backdrop(width, height);
         }
+        let trans_at = |i: usize| -> Option<FxUse> {
+            if i >= 1 && i > usize::from(image_blur) {
+                layers[i].transition
+            } else {
+                None
+            }
+        };
+        let fx_uses: usize = layers.iter().map(|l| l.effects.len()).sum::<usize>()
+            + (0..n).filter(|&i| trans_at(i).is_some()).count();
+        self.ensure_fx_uniforms(fx_uses);
         self.scratch.clear();
         self.scratch
-            .resize((layers.len() + usize::from(blur)) * self.stride, 0);
+            .resize((2 * n + usize::from(blur)) * self.stride, 0);
+        let max_side = self
+            .device
+            .limits()
+            .max_texture_dimension_2d
+            .min(2 * width.max(height));
+        let mut fx_j = 0usize;
+        let mut n_trans = 0usize;
         for (i, l) in layers.iter().enumerate() {
+            debug_assert!(
+                l.effects
+                    .iter()
+                    .all(|e| self.fx_pipes[e.fx.0 as usize].kind == app_fx::Kind::Effect)
+                    && l.transition.is_none_or(
+                        |t| self.fx_pipes[t.fx.0 as usize].kind == app_fx::Kind::Transition
+                    ),
+                "an effect used as a transition or the other way round"
+            );
             self.prepare_slot(i, l);
-            let u = layer_uniform(l, width, height);
+            let mut u = layer_uniform(l, width, height);
+            if !l.effects.is_empty() {
+                let (fw, fh) = fx_target_size([u.rect[2], u.rect[3]], max_side);
+                let bleed: f32 = l
+                    .effects
+                    .iter()
+                    .map(|e| self.fx_pipes[e.fx.0 as usize].bleed)
+                    .sum();
+                let m = fx_margin(bleed, fh, max_side.saturating_sub(fw.max(fh)) / 2);
+                let (tw, th) = (fw + 2 * m, fh + 2 * m);
+                // the upright draw: the visible picture fills the middle of the intermediate, opaque (opacity applies when it is placed)
+                let mut up = layer_uniform(l, tw, th);
+                up.rect = [
+                    tw as f32 / 2.0,
+                    th as f32 / 2.0,
+                    fw as f32 / 2.0,
+                    fh as f32 / 2.0,
+                ];
+                up.rot = [1.0, 0.0, 1.0, up.rot[3]];
+                let at = (n + i) * self.stride;
+                self.scratch[at..at + UNIFORM_SIZE as usize]
+                    .copy_from_slice(bytemuck::bytes_of(&up));
+                // placed: the intermediate is already upright, cropped and mirrored; the margin widens the quad around the same centre
+                let (kx, ky) = (
+                    2.0 * u.rect[2].abs() / fw as f32,
+                    2.0 * u.rect[3].abs() / fh as f32,
+                );
+                u.rect[2] += m as f32 * kx * u.rect[2].signum();
+                u.rect[3] += m as f32 * ky * u.rect[3].signum();
+                u.uv = [1.0, 0.0, 0.0, 1.0];
+                u.crop = [0.0; 4];
+                u.flip = [0.0; 4];
+                u.rot[3] = 0.0;
+                self.ensure_fx_slot(i, tw, th);
+                for e in l.effects {
+                    let frame = app_fx::shader::FrameBlock::new(fw, fh, m, e.progress, e.time);
+                    self.stage_fx(fx_j, frame, &e.params);
+                    fx_j += 1;
+                }
+            }
             self.scratch[i * self.stride..i * self.stride + UNIFORM_SIZE as usize]
                 .copy_from_slice(bytemuck::bytes_of(&u));
+            if let Some(t) = trans_at(i) {
+                self.ensure_trans(n_trans, width, height);
+                let frame = app_fx::shader::FrameBlock::new(width, height, 0, t.progress, t.time);
+                self.stage_fx(fx_j, frame, &t.params);
+                fx_j += 1;
+                n_trans += 1;
+            }
         }
         if blur {
             let bd = self.backdrop.as_ref().expect("backdrop");
             let u = backdrop_uniform(&layers[0], bd.bw, bd.bh);
-            let at = layers.len() * self.stride;
+            let at = bd_slot * self.stride;
             self.scratch[at..at + UNIFORM_SIZE as usize].copy_from_slice(bytemuck::bytes_of(&u));
             let step = blur_step(self.background.blur);
             let (bw, bh) = (bd.bw as f32, bd.bh as f32);
@@ -1045,49 +1204,134 @@ impl Compositor {
         if !layers.is_empty() {
             self.queue.write_buffer(&self.ubuf, 0, &self.scratch);
         }
+        if fx_j > 0 {
+            self.queue
+                .write_buffer(&self.fx_ubuf, 0, &self.fx_scratch[..fx_j * fx::FX_STRIDE]);
+        }
 
         let t = self.target.as_ref().expect("target");
         let mut enc = self.device.create_command_encoder(&Default::default());
+        let pass_to = |enc: &mut wgpu::CommandEncoder,
+                       label,
+                       view: &wgpu::TextureView,
+                       f: &mut dyn FnMut(&mut wgpu::RenderPass)| {
+            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some(label),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                    depth_slice: None,
+                })],
+                ..Default::default()
+            });
+            f(&mut pass);
+        };
         if blur {
             let bd = self.backdrop.as_ref().expect("backdrop");
-            let mut pass_to =
-                |label, view: &wgpu::TextureView, f: &mut dyn FnMut(&mut wgpu::RenderPass)| {
-                    let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                        label: Some(label),
-                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                            view,
-                            resolve_target: None,
-                            ops: wgpu::Operations {
-                                load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                                store: wgpu::StoreOp::Store,
-                            },
-                            depth_slice: None,
-                        })],
-                        ..Default::default()
-                    });
-                    f(&mut pass);
-                };
             // 1. the bottom layer, cover-fit and downsampled, into A
-            pass_to("backdrop source", &bd.a_view, &mut |pass| {
+            pass_to(&mut enc, "backdrop source", &bd.a_view, &mut |pass| {
                 pass.set_pipeline(&self.prefilter_pipe);
                 pass.set_bind_group(
                     0,
                     self.slots[0].group.as_ref().expect("bind group"),
-                    &[(layers.len() * self.stride) as u32],
+                    &[(bd_slot * self.stride) as u32],
                 );
                 pass.draw(0..6, 0..1);
             });
             // 2. blur along x: A -> B, 3. along y: B -> A
-            pass_to("backdrop blur x", &bd.b_view, &mut |pass| {
+            pass_to(&mut enc, "backdrop blur x", &bd.b_view, &mut |pass| {
                 pass.set_pipeline(&self.blur_pipe);
                 pass.set_bind_group(0, &bd.group_h, &[]);
                 pass.draw(0..3, 0..1);
             });
-            pass_to("backdrop blur y", &bd.a_view, &mut |pass| {
+            pass_to(&mut enc, "backdrop blur y", &bd.a_view, &mut |pass| {
                 pass.set_pipeline(&self.blur_pipe);
                 pass.set_bind_group(0, &bd.group_v, &[]);
                 pass.draw(0..3, 0..1);
             });
+        }
+        // Effect chains (EF-20): upright draw into A, then each effect A -> B -> A ...; `last[i]` is where layer i's result is.
+        let mut last = [0u8; 64];
+        let mut last_big = Vec::new();
+        if n > last.len() {
+            last_big.resize(n, 0u8);
+        }
+        let last = if n > 64 {
+            &mut last_big[..]
+        } else {
+            &mut last[..]
+        };
+        // both blocks of effect use j: the bind group already points the parameter block PARAMS_OFFSET past the frame block
+        let fx_offsets = |j: usize| [(j * fx::FX_STRIDE) as u32; 2];
+        let mut j = 0usize;
+        for (i, l) in layers.iter().enumerate() {
+            if !l.effects.is_empty() {
+                let fs = self.fx_slots[i].as_ref().expect("effect slot");
+                let slot = &self.slots[i];
+                pass_to(&mut enc, "effect source", &fs.views[0], &mut |pass| {
+                    pass.set_pipeline(match slot.kind {
+                        Kind::Rgba => &self.rgba_pipe,
+                        Kind::Yuv => &self.layer_pipe,
+                    });
+                    pass.set_bind_group(
+                        0,
+                        slot.group.as_ref().expect("bind group"),
+                        &[((n + i) * self.stride) as u32],
+                    );
+                    pass.draw(0..6, 0..1);
+                });
+                let mut cur = 0usize;
+                for e in l.effects {
+                    let pipe = &self.fx_pipes[e.fx.0 as usize].pipe;
+                    let offs = fx_offsets(j);
+                    pass_to(&mut enc, "effect", &fs.views[1 - cur], &mut |pass| {
+                        pass.set_pipeline(pipe);
+                        pass.set_bind_group(0, &fs.read[cur], &offs);
+                        pass.draw(0..3, 0..1);
+                    });
+                    cur = 1 - cur;
+                    j += 1;
+                }
+                last[i] = cur as u8;
+            }
+            if trans_at(i).is_some() {
+                j += 1;
+            }
+        }
+        // Draws layer `i` as placed: its effect result, or its picture.
+        let draw_layer = |pass: &mut wgpu::RenderPass, i: usize| {
+            let off = [(i * self.stride) as u32];
+            if !layers[i].effects.is_empty() {
+                let fs = self.fx_slots[i].as_ref().expect("effect slot");
+                pass.set_pipeline(&self.premul_pipe);
+                pass.set_bind_group(0, &fs.place[last[i] as usize], &off);
+            } else {
+                let slot = &self.slots[i];
+                pass.set_pipeline(match slot.kind {
+                    Kind::Rgba => &self.rgba_pipe,
+                    Kind::Yuv => &self.layer_pipe,
+                });
+                pass.set_bind_group(0, slot.group.as_ref().expect("bind group"), &off);
+            }
+            pass.draw(0..6, 0..1);
+        };
+        // Transitions: the outgoing layer (below) and the incoming one, each into its own output-sized target.
+        let mut k = 0usize;
+        for i in 0..n {
+            if trans_at(i).is_some() {
+                let tt = self.trans[k].as_ref().expect("transition targets");
+                pass_to(&mut enc, "transition from", &tt.views[0], &mut |pass| {
+                    draw_layer(pass, i - 1)
+                });
+                pass_to(&mut enc, "transition to", &tt.views[1], &mut |pass| {
+                    draw_layer(pass, i)
+                });
+                k += 1;
+            }
         }
         {
             let clear = match self.background.mode {
@@ -1120,28 +1364,22 @@ impl Compositor {
                 pass.draw(0..3, 0..1);
             }
             // A software rasterizer pays for every texture sample: RGBA layers (titles, and every imported video frame on the web) take the
-            // one-sample pipeline, YUV planes the full one. Switched only when the kind changes from one layer to the next.
-            let mut current = None;
-            for (i, slot) in self
-                .slots
-                .iter()
-                .take(layers.len())
-                .enumerate()
-                .skip(usize::from(image_blur))
-            {
-                if current != Some(slot.kind) {
-                    pass.set_pipeline(match slot.kind {
-                        Kind::Rgba => &self.rgba_pipe,
-                        Kind::Yuv => &self.layer_pipe,
-                    });
-                    current = Some(slot.kind);
+            // one-sample pipeline, YUV planes the full one.
+            let (mut j, mut k) = (0usize, 0usize);
+            for (i, l) in layers.iter().enumerate().skip(usize::from(image_blur)) {
+                j += l.effects.len();
+                if let Some(tr) = trans_at(i) {
+                    let tt = self.trans[k].as_ref().expect("transition targets");
+                    pass.set_pipeline(&self.fx_pipes[tr.fx.0 as usize].pipe);
+                    pass.set_bind_group(0, &tt.read, &fx_offsets(j));
+                    pass.draw(0..3, 0..1);
+                    j += 1;
+                    k += 1;
+                } else if i + 1 < n && trans_at(i + 1).is_some() {
+                    // the outgoing picture of the transition above: drawn by it
+                } else {
+                    draw_layer(&mut pass, i);
                 }
-                pass.set_bind_group(
-                    0,
-                    slot.group.as_ref().expect("bind group"),
-                    &[(i * self.stride) as u32],
-                );
-                pass.draw(0..6, 0..1);
             }
         }
         {
@@ -1368,6 +1606,8 @@ mod tests {
             display_rotation: 0,
             crop: [0.0; 4],
             flip: [false; 2],
+            effects: &[],
+            transition: None,
         };
         assert!(layer_covers_output(
             &layer([80.0, 45.0], [1.0, 1.0], 0.0, 1.0),

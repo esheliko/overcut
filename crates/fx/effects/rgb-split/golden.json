@@ -1,0 +1,5 @@
+{
+  "scenes": [
+    {"name": "fx_rgb_split_pip", "layers": [{"input": "tiles", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1}, {"input": "badge", "center": [98, 42], "scale": [0.9, 0.9], "rotation": 0.3, "opacity": 0.9, "effects": [{"id": "overcut.rgb-split", "params": [0.04, 30]}]}]}
+  ]
+}

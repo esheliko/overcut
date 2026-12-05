@@ -1,0 +1,541 @@
+//! EF-20 golden frames (ADR 0022): every effect's scenes (`crates/fx/effects/<name>/golden.json`, PNGs in its `golden/` folder; output size,
+//! tolerance and shared inputs in `tests/golden/fx_setup.json`) rendered on every native backend that has an adapter here (Vulkan, GL = the GLES
+//! path WebGL2 uses) and compared at 2/255 per channel. `tests/smoke/fx-golden.spec.ts` renders the same scenes against the same PNGs in Chromium
+//! on WebGL2 and WebGPU, so one set of goldens holds every backend to the same pixels. Every built-in must appear in at least one scene.
+//! Regenerate goldens and inputs: `UPDATE_GOLDENS=1 cargo test -p app-render --test fx_golden` (first available backend).
+#![cfg(not(target_arch = "wasm32"))]
+
+use app_render::{headless_compositor, Compositor, FxUse, Layer, Pixels};
+use serde_json::Value;
+use std::path::PathBuf;
+
+fn gpu() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+const BACKENDS: [(&str, wgpu::Backends); 2] = [
+    ("vulkan", wgpu::Backends::VULKAN),
+    ("gl", wgpu::Backends::GL),
+];
+
+/// An input picture: width, height, RGBA8 (sRGB, straight alpha).
+type Pic = (u32, u32, Vec<u8>);
+
+fn dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden")
+}
+fn read_png(p: &PathBuf) -> Pic {
+    let d = png::Decoder::new(std::io::BufReader::new(
+        std::fs::File::open(p)
+            .unwrap_or_else(|_| panic!("{p:?} missing: run with UPDATE_GOLDENS=1")),
+    ));
+    let mut r = d.read_info().unwrap();
+    let mut b = vec![0; r.output_buffer_size().unwrap()];
+    let i = r.next_frame(&mut b).unwrap();
+    b.truncate(i.buffer_size());
+    (i.width, i.height, b)
+}
+fn write_png(p: &PathBuf, w: u32, h: u32, rgba: &[u8]) {
+    let mut e = png::Encoder::new(
+        std::io::BufWriter::new(std::fs::File::create(p).unwrap()),
+        w,
+        h,
+    );
+    e.set_color(png::ColorType::Rgba);
+    e.set_depth(png::BitDepth::Eight);
+    e.write_header().unwrap().write_image_data(rgba).unwrap();
+}
+fn max_diff(a: &[u8], b: &[u8]) -> u8 {
+    assert_eq!(a.len(), b.len());
+    a.iter()
+        .zip(b)
+        .map(|(x, y)| x.abs_diff(*y))
+        .max()
+        .unwrap_or(0)
+}
+
+/// The inputs, made here so they can be regenerated; stored as PNG so the browser test reads the very same bytes.
+fn make_input(name: &str) -> Pic {
+    let mut v = Vec::new();
+    let (w, h) = match name {
+        "photo" => (128, 72),
+        "tiles" => (128, 72),
+        _ => (64, 64),
+    };
+    for y in 0..h {
+        for x in 0..w {
+            let (fx, fy) = (x as f32 / (w - 1) as f32, y as f32 / (h - 1) as f32);
+            let px = match name {
+                // smooth, photo-like: warm-to-cool gradient with soft bands
+                "photo" => {
+                    let band = ((fx * 9.0 + fy * 4.0).sin() * 0.5 + 0.5) * 60.0;
+                    [
+                        (40.0 + 180.0 * fx + band * 0.3) as u8,
+                        (60.0 + 120.0 * fy + band) as u8,
+                        (200.0 - 150.0 * fx) as u8,
+                        255,
+                    ]
+                }
+                // hard edges: 16 px tiles in four colours
+                "tiles" => {
+                    let c = [[230, 60, 50], [40, 170, 90], [50, 90, 220], [240, 220, 60]]
+                        [((x / 16) + 2 * ((y / 16) % 2)) as usize % 4];
+                    [c[0], c[1], c[2], 255]
+                }
+                // a soft-edged disc with soft stripes, transparent around it (a title-like layer). Soft on purpose: this layer is rotated and
+                // resampled twice, and hard edges under fractional resampling differ by texture-filter precision between GPU implementations
+                // (up to 8/255 SwiftShader vs llvmpipe, measured), which is not what this test is about (ADR 0022).
+                _ => {
+                    let d = ((fx - 0.5).powi(2) + (fy - 0.5).powi(2)).sqrt() * 2.0;
+                    let a = ((1.0 - d) * 4.0).clamp(0.0, 1.0);
+                    let s = 0.5 + 0.5 * (x as f32 * std::f32::consts::TAU / 12.0).sin();
+                    let mix = |p: f32, q: f32| (p + (q - p) * s).round() as u8;
+                    [
+                        mix(250.0, 250.0),
+                        mix(120.0, 250.0),
+                        mix(20.0, 250.0),
+                        (a * 255.0).round() as u8,
+                    ]
+                }
+            };
+            v.extend_from_slice(&px);
+        }
+    }
+    (w, h, v)
+}
+
+struct Scenes {
+    width: u32,
+    height: u32,
+    tol: u8,
+    inputs: Vec<(String, Pic)>,
+    /// Each scene with the folder its golden PNG lives in.
+    scenes: Vec<(PathBuf, Value)>,
+}
+
+fn effects_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../fx/effects")
+}
+
+fn scenes() -> Scenes {
+    let j: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir().join("fx_setup.json")).unwrap())
+            .unwrap();
+    let update = std::env::var("UPDATE_GOLDENS").is_ok();
+    let inputs = j["inputs"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(name, file)| {
+            let p = dir().join(file.as_str().unwrap());
+            if update {
+                let (w, h, px) = make_input(name);
+                write_png(&p, w, h, &px);
+            }
+            (name.clone(), read_png(&p))
+        })
+        .collect();
+    Scenes {
+        width: j["width"].as_u64().unwrap() as u32,
+        height: j["height"].as_u64().unwrap() as u32,
+        tol: j["tolerance"].as_u64().unwrap() as u8,
+        inputs,
+        scenes: effect_scenes(),
+    }
+}
+
+fn effect_scenes() -> Vec<(PathBuf, Value)> {
+    let mut folders: Vec<PathBuf> = std::fs::read_dir(effects_dir())
+        .unwrap()
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.join("golden.json").is_file())
+        .collect();
+    folders.sort();
+    folders
+        .into_iter()
+        .flat_map(|f| {
+            let j: Value =
+                serde_json::from_str(&std::fs::read_to_string(f.join("golden.json")).unwrap())
+                    .unwrap();
+            let golden = f.join("golden");
+            j["scenes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|s| (golden.clone(), s.clone()))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+#[test]
+fn every_builtin_has_a_golden_scene() {
+    let used: Vec<String> = effect_scenes()
+        .iter()
+        .flat_map(|(_, s)| s["layers"].as_array().unwrap().clone())
+        .flat_map(|l| {
+            let mut ids: Vec<String> = l["effects"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .map(|e| e["id"].as_str().unwrap().to_string())
+                        .collect()
+                })
+                .unwrap_or_default();
+            if let Some(t) = l["transition"]["id"].as_str() {
+                ids.push(t.to_string());
+            }
+            ids
+        })
+        .collect();
+    for e in app_fx::builtins() {
+        assert!(
+            used.iter().any(|u| u == e.id()),
+            "{} has no golden scene (crates/fx/effects/<name>/golden.json)",
+            e.id()
+        );
+    }
+}
+
+fn f32s(v: &Value) -> Vec<f32> {
+    v.as_array()
+        .map(|a| a.iter().map(|x| x.as_f64().unwrap() as f32).collect())
+        .unwrap_or_default()
+}
+
+/// One effect use from the scene JSON, through the engine path: built-in lookup, registration, parameter packing.
+fn fx_use(c: &mut Compositor, v: &Value) -> FxUse {
+    let e = app_fx::builtin(v["id"].as_str().unwrap()).expect("built-in effect");
+    let h = c.register_effect(e);
+    let vals: Vec<f64> = v["params"]
+        .as_array()
+        .map(|a| a.iter().map(|x| x.as_f64().unwrap()).collect())
+        .unwrap_or_default();
+    let mut p = [0f32; app_fx::PARAM_FLOATS];
+    e.pack_params(&vals, &mut p);
+    FxUse {
+        fx: h,
+        params: p,
+        time: 0.0,
+        progress: v["progress"].as_f64().unwrap_or(0.0) as f32,
+    }
+}
+
+fn render_scene(c: &mut Compositor, s: &Scenes, scene: &Value) -> Vec<u8> {
+    let ls = scene["layers"].as_array().unwrap();
+    let effects: Vec<Vec<FxUse>> = ls
+        .iter()
+        .map(|l| {
+            l["effects"]
+                .as_array()
+                .map(|a| a.iter().map(|e| fx_use(c, e)).collect())
+                .unwrap_or_default()
+        })
+        .collect();
+    let transitions: Vec<Option<FxUse>> = ls
+        .iter()
+        .map(|l| (!l["transition"].is_null()).then(|| fx_use(c, &l["transition"])))
+        .collect();
+    let layers: Vec<Layer> = ls
+        .iter()
+        .enumerate()
+        .map(|(i, l)| {
+            let (_, (w, h, px)) = s
+                .inputs
+                .iter()
+                .find(|(n, _)| n == l["input"].as_str().unwrap())
+                .unwrap();
+            let center = f32s(&l["center"]);
+            let scale = f32s(&l["scale"]);
+            Layer {
+                width: *w,
+                height: *h,
+                pixels: Pixels::Rgba8Srgb(px),
+                center: [center[0], center[1]],
+                scale: [scale[0], scale[1]],
+                rotation: l["rotation"].as_f64().unwrap_or(0.0) as f32,
+                opacity: l["opacity"].as_f64().unwrap_or(1.0) as f32,
+                display_rotation: 0,
+                crop: [0.0; 4],
+                flip: [false; 2],
+                effects: &effects[i],
+                transition: transitions[i],
+            }
+        })
+        .collect();
+    c.render_to_rgba8(s.width, s.height, &layers)
+}
+
+#[test]
+fn effect_scenes_match_goldens_on_every_available_backend() {
+    let _gpu = gpu();
+    let s = scenes();
+    let mut ran = 0;
+    for (name, backend) in BACKENDS {
+        let Some((mut c, info)) = headless_compositor(backend) else {
+            eprintln!("SKIPPED {name}: no adapter");
+            continue;
+        };
+        for (folder, scene) in &s.scenes {
+            let sname = scene["name"].as_str().unwrap();
+            let got = render_scene(&mut c, &s, scene);
+            let p = folder.join(format!("{sname}.png"));
+            if std::env::var("UPDATE_GOLDENS").is_ok() && ran == 0 {
+                let _ = std::fs::create_dir_all(folder);
+                write_png(&p, s.width, s.height, &got);
+            }
+            let (_, _, want) = read_png(&p);
+            let d = max_diff(&got, &want);
+            eprintln!("{sname} on {name} ({}): max diff {d}", info.name);
+            if d > s.tol {
+                write_png(
+                    &std::env::temp_dir().join(format!("{sname}-{name}.png")),
+                    s.width,
+                    s.height,
+                    &got,
+                );
+            }
+            assert!(d <= s.tol, "{sname} on {name}: max diff {d} > {}", s.tol);
+        }
+        ran += 1;
+    }
+}
+
+fn plain(
+    c: &mut Compositor,
+    img: &Pic,
+    effects: &[FxUse],
+    crop: [f32; 4],
+    flip: [bool; 2],
+) -> Vec<u8> {
+    let l = Layer {
+        width: img.0,
+        height: img.1,
+        pixels: Pixels::Rgba8Srgb(&img.2),
+        center: [80.0, 45.0],
+        scale: [1.25, 1.25],
+        rotation: 0.0,
+        opacity: 0.8,
+        display_rotation: 0,
+        crop,
+        flip,
+        effects,
+        transition: None,
+    };
+    c.render_to_rgba8(160, 90, &[l])
+}
+
+#[test]
+fn an_effect_that_changes_nothing_leaves_an_aligned_layer_as_it_was_with_crop_and_mirror() {
+    // The chain draws the upright, cropped, mirrored picture at its on-screen size and places it 1:1, so a no-op effect is invisible.
+    let _gpu = gpu();
+    let photo = make_input("photo");
+    for (name, backend) in BACKENDS {
+        let Some((mut c, _)) = headless_compositor(backend) else {
+            continue;
+        };
+        let v = app_fx::builtin("overcut.vignette").unwrap();
+        let h = c.register_effect(v);
+        let mut p = [0f32; app_fx::PARAM_FLOATS];
+        v.pack_params(&[0.0], &mut p); // amount 0
+        let noop = [FxUse::new(h, p)];
+        for (crop, flip) in [
+            ([0.0; 4], [false; 2]),
+            ([0.1, 0.2, 0.25, 0.0], [true, false]),
+        ] {
+            let direct = plain(&mut c, &photo, &[], crop, flip);
+            let through = plain(&mut c, &photo, &noop, crop, flip);
+            assert!(
+                max_diff(&direct, &through) <= 1,
+                "{name} crop {crop:?}: {}",
+                max_diff(&direct, &through)
+            );
+        }
+    }
+}
+
+fn full(img: &Pic) -> Layer<'_> {
+    Layer {
+        width: img.0,
+        height: img.1,
+        pixels: Pixels::Rgba8Srgb(&img.2),
+        center: [80.0, 45.0],
+        scale: [1.25, 1.25],
+        rotation: 0.0,
+        opacity: 1.0,
+        display_rotation: 0,
+        crop: [0.0; 4],
+        flip: [false; 2],
+        effects: &[],
+        transition: None,
+    }
+}
+
+#[test]
+fn a_transition_at_0_and_1_is_exactly_the_outgoing_and_incoming_picture() {
+    let _gpu = gpu();
+    let (a, b) = (make_input("photo"), make_input("tiles"));
+    for (name, backend) in BACKENDS {
+        let Some((mut c, _)) = headless_compositor(backend) else {
+            continue;
+        };
+        let wipe = app_fx::builtin("overcut.wipe").unwrap();
+        let h = c.register_effect(wipe);
+        let mut p = [0f32; app_fx::PARAM_FLOATS];
+        wipe.pack_params(&[33.0, 0.2], &mut p);
+        for (progress, alone) in [(0.0f32, &a), (1.0, &b)] {
+            let t = FxUse {
+                progress,
+                ..FxUse::new(h, p)
+            };
+            let l = full;
+            let with = c.render_to_rgba8(
+                160,
+                90,
+                &[
+                    l(&a),
+                    Layer {
+                        transition: Some(t),
+                        ..l(&b)
+                    },
+                ],
+            );
+            let want = c.render_to_rgba8(160, 90, &[l(alone)]);
+            assert!(
+                max_diff(&with, &want) <= 1,
+                "{name} progress {progress}: {}",
+                max_diff(&with, &want)
+            );
+        }
+    }
+}
+
+#[test]
+fn steady_state_frames_with_effects_and_a_transition_create_no_gpu_objects() {
+    let _gpu = gpu();
+    let s = scenes();
+    for (name, backend) in BACKENDS {
+        let Some((mut c, _)) = headless_compositor(backend) else {
+            continue;
+        };
+        for (_, scene) in &s.scenes {
+            render_scene(&mut c, &s, scene);
+            let before = c.alloc_stats();
+            let pipes = c.effect_count();
+            for _ in 0..3 {
+                render_scene(&mut c, &s, scene);
+            }
+            assert_eq!(c.alloc_stats(), before, "{name} {}", scene["name"]);
+            assert_eq!(c.effect_count(), pipes, "{name}: an effect compiled twice");
+        }
+    }
+}
+
+/// Cost of an effect pass (not a budget: software rasteriser). `cargo test -p app-render --release --test fx_golden -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn effect_pass_cost_at_1080p() {
+    let _gpu = gpu();
+    let photo = make_input("photo");
+    for (name, backend) in BACKENDS {
+        let Some((mut c, info)) = headless_compositor(backend) else {
+            continue;
+        };
+        let v = app_fx::builtin("overcut.vignette").unwrap();
+        let r = app_fx::builtin("overcut.rgb-split").unwrap();
+        let (hv, hr) = (c.register_effect(v), c.register_effect(r));
+        let mut pv = [0f32; app_fx::PARAM_FLOATS];
+        let mut pr = [0f32; app_fx::PARAM_FLOATS];
+        v.pack_params(&[], &mut pv);
+        r.pack_params(&[], &mut pr);
+        let four = [
+            FxUse::new(hv, pv),
+            FxUse::new(hr, pr),
+            FxUse::new(hv, pv),
+            FxUse::new(hr, pr),
+        ];
+        for (label, fx) in [
+            ("0 effects", &four[..0]),
+            ("1 effect", &four[..1]),
+            ("4 effects", &four[..]),
+        ] {
+            let l = Layer {
+                width: photo.0,
+                height: photo.1,
+                pixels: Pixels::Resident,
+                center: [960.0, 540.0],
+                scale: [15.0, 15.0],
+                rotation: 0.0,
+                opacity: 1.0,
+                display_rotation: 0,
+                crop: [0.0; 4],
+                flip: [false; 2],
+                effects: fx,
+                transition: None,
+            };
+            c.set_layer_rgba(0, photo.0, photo.1, &photo.2);
+            c.render_to_rgba8(1920, 1080, &[l]);
+            let t = std::time::Instant::now();
+            for _ in 0..10 {
+                c.render_to_rgba8(1920, 1080, &[l]);
+            }
+            eprintln!(
+                "{name} ({}): {label}: {:.1} ms/frame",
+                info.name,
+                t.elapsed().as_secs_f64() * 100.0
+            );
+        }
+    }
+}
+
+#[test]
+fn parameters_reach_the_shader_in_the_right_slots_on_every_backend() {
+    // A full-strength red vignette with no inner size: every pixel but the very centre is the colour. Wrong packing or a misread uniform block
+    // (the WebGL2 std140 trap of ADR 0022) shows up as the picture or black instead of exact red.
+    let _gpu = gpu();
+    let photo = make_input("photo");
+    for (name, backend) in BACKENDS {
+        let Some((mut c, _)) = headless_compositor(backend) else {
+            continue;
+        };
+        let v = app_fx::builtin("overcut.vignette").unwrap();
+        let h = c.register_effect(v);
+        let mut p = [0f32; app_fx::PARAM_FLOATS];
+        v.pack_params(&[1.0, 0.0, 0.01, 0.0, 1.0, 0.0, 0.0, 1.0], &mut p);
+        let mut l = full(&photo);
+        let fx = [FxUse::new(h, p)];
+        l.effects = &fx;
+        let out = c.render_to_rgba8(160, 90, &[l]);
+        for (x, y) in [(2usize, 2usize), (150, 80), (20, 45)] {
+            let i = (y * 160 + x) * 4;
+            assert_eq!(&out[i..i + 3], &[255, 0, 0], "{name} at {x},{y}");
+        }
+    }
+}
+
+#[test]
+fn an_effect_with_bleed_draws_outside_the_picture() {
+    // RGB split declares bleed: its red and blue fringes land outside a white square instead of being cut at the square's edge.
+    let _gpu = gpu();
+    let white = (20u32, 20u32, vec![255u8; 20 * 20 * 4]);
+    for (name, backend) in BACKENDS {
+        let Some((mut c, _)) = headless_compositor(backend) else {
+            continue;
+        };
+        let r = app_fx::builtin("overcut.rgb-split").unwrap();
+        let h = c.register_effect(r);
+        let mut p = [0f32; app_fx::PARAM_FLOATS];
+        r.pack_params(&[0.1, 0.0], &mut p); // 2 px at 20 px high, along x
+        let fx = [FxUse::new(h, p)];
+        let mut l = full(&white);
+        l.scale = [1.0, 1.0];
+        l.effects = &fx;
+        let out = c.render_to_rgba8(160, 90, &[l]);
+        let px = |x: usize| &out[(45 * 160 + x) * 4..(45 * 160 + x) * 4 + 3];
+        // the square spans x 70..90; red is read from the right (+o), so left of the square there is red, right of it blue
+        assert!(px(68)[0] > 200 && px(68)[2] < 30, "{name}: {:?}", px(68));
+        assert!(px(91)[2] > 200 && px(91)[0] < 30, "{name}: {:?}", px(91));
+        assert_eq!(px(60), &[0, 0, 0], "{name}: nothing beyond the bleed");
+    }
+}
