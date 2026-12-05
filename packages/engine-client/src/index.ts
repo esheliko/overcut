@@ -38,7 +38,7 @@ const spawnSpeechWorker = (): SpeechWorkerLike => new Worker(new URL("./speech-w
 
 /** Auto captions without opening an engine (the captions panel): the same `Engine.speech` the engine carries. */
 export async function openSpeech(): Promise<SpeechApi> {
-  if (isTauri()) return (await import("./tauri")).tauriSpeech(spawnSpeechWorker);
+  if (isTauri()) return (await import("./tauri")).openTauriSpeech(spawnSpeechWorker);
   return createSpeechApi("web", spawnSpeechWorker);
 }
 

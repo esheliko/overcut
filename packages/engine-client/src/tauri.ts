@@ -8,6 +8,8 @@ import { toStorageError, type ProjectStorage } from "./persist/storage";
 import { createTauriExportBackend, createTauriMedia } from "./native-media";
 import { tauriProxyPlanner } from "./proxy";
 import { createSpeechApi, type SpeechWorkerLike } from "./speech-api";
+import { createNativeSpeech, pickDesktopModel } from "./speech-native";
+import { modelStore } from "./models/store";
 import type { SpeechApi } from "./speech";
 import { parseCapabilities, parseEngineInfo, parseOpenedProject, toProjectFileError, toSubtitleError, type Cue, type Engine } from "./types";
 
@@ -126,9 +128,25 @@ export function createTauriStorage(project: string): ProjectStorage {
 }
 
 /**
- * Auto captions on desktop. Until the shell's native ONNX Runtime command lands (`speech_transcribe`, follow-up), the webview runs the
- * same captions Worker as the browser (onnxruntime-web, the web's tiny model); `createSpeechApi` takes the native runner when it exists.
+ * Auto captions on desktop: the shell's native ONNX Runtime (`speech-native.ts`) on base, or tiny when only tiny is installed; without
+ * a runtime in the shell the webview runs the browser's captions Worker (onnxruntime-web, tiny).
+ */
+export async function openTauriSpeech(spawn: () => SpeechWorkerLike): Promise<SpeechApi> {
+  const native = await createNativeSpeech(invoke, (event, handler) => listen(event, handler));
+  if (!native) return createSpeechApi("desktop", spawn);
+  return createSpeechApi("desktop", spawn, native, await pickDesktopModel(modelStore()));
+}
+
+/**
+ * `Engine.speech`: `openTauriSpeech`, resolved on the first `transcribe` (the engine opens synchronously, and the runtime is not loaded
+ * at start-up). Until then `defaultModel` is the one both paths run (tiny); the captions panel uses `openSpeech`, which resolves first.
  */
 export function tauriSpeech(spawn: () => SpeechWorkerLike): SpeechApi {
-  return createSpeechApi("desktop", spawn);
+  let api: Promise<SpeechApi> | undefined;
+  let ready: SpeechApi | undefined;
+  const open = () => (api ??= openTauriSpeech(spawn).then((a) => (ready = a)));
+  return {
+    defaultModel: () => (ready ?? createSpeechApi("desktop", spawn)).defaultModel(),
+    transcribe: async (input, model, store, opts) => (await open()).transcribe(input, model, store, opts),
+  };
 }

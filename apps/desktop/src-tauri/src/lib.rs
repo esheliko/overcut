@@ -7,6 +7,7 @@ mod models;
 mod native;
 #[cfg(any(test, feature = "native-media"))]
 mod proxy_store;
+pub mod speech;
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -418,7 +419,10 @@ macro_rules! handlers {
             models::models_state,
             models::models_download,
             models::models_cancel,
-            models::models_remove $(, $extra)*]
+            models::models_remove,
+            speech::commands::speech_native_info,
+            speech::commands::speech_transcribe,
+            speech::commands::speech_cancel $(, $extra)*]
     };
 }
 
@@ -431,6 +435,7 @@ pub fn run() {
         .manage(desktop::H264Download::default())
         .manage(desktop::LaunchFiles::default())
         .manage(models::ModelDownloads::default())
+        .manage(speech::commands::SpeechJobs::default())
         .manage(Mutex::new(PeaksState::default()))
         .setup(|app| {
             // An OpenH264 library the person downloaded earlier is loaded before libav is first used. No network call, nothing when absent.

@@ -136,21 +136,35 @@ pub fn voiced_frames(audio: &[f32]) -> Vec<bool> {
 /// at least 50 ms of word.
 fn trim_to_voice(words: &mut [Word], voiced: &[bool]) {
     const MIN_RUN: usize = 5;
+    // A pause may start after up to 80 ms of sound: the neighbouring word's tail, which the alignment often lets overlap (base on the
+    // JFK fixture: 20-80 ms).
+    const BLIP: usize = 4;
     let frame = |t: f64| ((t * 50.0).round().max(0.0) as usize).min(voiced.len());
+    // Frames to skip at the start of `run`: a short blip of sound and the pause after it, or 0 when there is no such pause.
+    let pause = |run: &mut dyn Iterator<Item = &bool>| -> usize {
+        let mut it = run.peekable();
+        let mut blip = 0;
+        while blip <= BLIP && it.next_if(|v| **v).is_some() {
+            blip += 1;
+        }
+        let quiet = it.take_while(|v| !**v).count();
+        if blip <= BLIP && quiet >= MIN_RUN {
+            blip + quiet
+        } else {
+            0
+        }
+    };
     for w in words {
         let (a, b) = (frame(w.start), frame(w.end));
-        if b <= a || voiced.is_empty() {
-            continue;
-        }
-        let lead = voiced[a..b].iter().take_while(|v| !**v).count();
-        let trail = voiced[a..b].iter().rev().take_while(|v| !**v).count();
-        if lead == b - a {
+        if b <= a || voiced.is_empty() || voiced[a..b].iter().all(|v| !*v) {
             continue; // nothing audible: leave it
         }
-        if lead >= MIN_RUN {
+        let lead = pause(&mut voiced[a..b].iter());
+        let trail = pause(&mut voiced[a..b].iter().rev());
+        if lead > 0 {
             w.start = round2(((a + lead) as f64 / 50.0).min(w.end - 0.05));
         }
-        if trail >= MIN_RUN {
+        if trail > 0 && a + lead < b - trail {
             w.end = round2(((b - trail) as f64 / 50.0).max(w.start + 0.05));
         }
     }
@@ -542,4 +556,48 @@ fn logit(l: &[f32], t: u32) -> f32 {
 
 fn round2(v: f64) -> f64 {
     (v * 100.0).round() / 100.0
+}
+
+#[cfg(test)]
+mod voice_tests {
+    use super::{trim_to_voice, Word};
+
+    fn word(start: f64, end: f64) -> Word {
+        Word {
+            text: "w".into(),
+            start,
+            end,
+        }
+    }
+
+    /// `#` voiced, `.` quiet; 20 ms per character.
+    fn frames(s: &str) -> Vec<bool> {
+        s.chars().map(|c| c == '#').collect()
+    }
+
+    #[test]
+    fn word_edges_leave_pauses_even_after_a_neighbours_tail() {
+        // 0.0-0.2 previous word's tail, 0.2-0.6 pause, 0.6-0.8 the word, 0.8-1.0 pause.
+        let voiced = frames("##########....................##########..........");
+        let mut w = vec![word(0.12, 1.0)];
+        trim_to_voice(&mut w, &voiced);
+        assert_eq!(
+            (w[0].start, w[0].end),
+            (0.6, 0.8),
+            "an 80 ms tail before the pause is skipped"
+        );
+        let mut w = vec![word(0.1, 1.0)];
+        trim_to_voice(&mut w, &voiced);
+        assert_eq!(
+            w[0].start, 0.1,
+            "100 ms of sound is part of the word, not a tail"
+        );
+        let mut w = vec![word(0.62, 0.78)];
+        trim_to_voice(&mut w, &voiced);
+        assert_eq!(
+            (w[0].start, w[0].end),
+            (0.62, 0.78),
+            "a word inside speech is left alone"
+        );
+    }
 }
