@@ -160,8 +160,17 @@ export function Dialog({ src, gaps, offline, onShowGap, onFitMusic, state, local
     if (d && !d.open) d.showModal();
     return () => { d?.close(); back(); };
   }, []);
-  // A new view (progress, done, error, back to settings) starts at its heading, so a screen reader reads where it is.
-  useEffect(() => { head.current?.focus({ preventScroll: true }); }, [state.phase, another]);
+  // M3 B-04 (BD-7): the dialog opens on its first control (the dialog's name is read from its heading anyway), not on the heading.
+  // A new view after that (progress, done, error, back to settings) starts at its heading, so a screen reader reads where it is.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!opened.current) {
+      opened.current = true;
+      const first = [...(ref.current?.querySelector(".export-body")?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])].find((el) => el.tabIndex >= 0 && el.getClientRects().length > 0);
+      if (first) { first.focus({ preventScroll: true }); return; }
+    }
+    head.current?.focus({ preventScroll: true });
+  }, [state.phase, another]);
 
   // Esc and the close button: while exporting they tuck the dialog away (the export goes on); otherwise they close it.
   const dismiss = () => (running ? onTuck() : onClose());
