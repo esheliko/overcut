@@ -125,3 +125,28 @@ test("a transition across a cut on one track is capped by the outgoing clip's ha
   expect(got!.duration).toBeLessThanOrEqual(352_800_000);
   expect(got!.duration).toBeGreaterThan(0);
 });
+
+test("several clips selected: one effect goes on all of them in one undo step; the picker is grouped by category", async ({ page }, info) => {
+  const phone = info.project.name === "phone";
+  await openClip(page, phone);
+  const ids = await page.evaluate(async () => {
+    const s = (window as unknown as Win & { __overcutStore: { apply(o: unknown): Promise<unknown> } }).__overcutStore;
+    const c = s.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!;
+    await s.apply({ op: "split", clip: c.id, at: 352_800_000, new_id: "0000000000000000000000000000aa02" });
+    s.setSelection(new Set([c.id, "0000000000000000000000000000aa02"]));
+    return [c.id, "0000000000000000000000000000aa02"];
+  });
+  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  await page.getByTestId("insp-effects-multi").evaluate((el) => (el as HTMLElement).click());
+  await page.getByTestId("fxm-add").evaluate((el) => (el as HTMLElement).click());
+  await expect(page.getByTestId("fx-group-colour")).toBeAttached();
+  await expect(page.getByTestId("fx-group-look")).toBeAttached();
+  await page.getByTestId("fx-pick-overcut.vignette").evaluate((el) => (el as HTMLElement).click());
+  const counts = () => page.evaluate((want) => {
+    const cl = (window as unknown as Win).__overcutStore.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips;
+    return want.map((id) => cl.find((c) => c.id === id)?.effects?.length ?? 0);
+  }, ids);
+  await expect.poll(counts).toEqual([1, 1]);
+  await page.evaluate(() => (window as unknown as { __overcutStore: { undo(): Promise<unknown> } }).__overcutStore.undo?.());
+  await expect.poll(counts).toEqual([0, 0]);
+});

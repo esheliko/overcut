@@ -42,5 +42,17 @@
   "effects.transition.remove": "Remove transition",
   "effects.transition.hint": "Plays over the clip underneath: put this clip on a track above and overlap the one it replaces.",
   "effects.transition.hintCut": "Plays across the cut, using the footage the clip before this one has left after its end.",
-  "effects.transition.handle": "The clip before has {seconds} s of footage left after its end, so the transition cannot be longer."
+  "effects.transition.handle": "The clip before has {seconds} s of footage left after its end, so the transition cannot be longer.",
+  "effects.category.colour": "Colour",
+  "effects.category.light": "Light",
+  "effects.category.look": "Looks",
+  "effects.category.stylize": "Stylise",
+  "effects.multi.hint": "{n} clips selected. Effects you add go on every one of them; to tune a value, select a single clip.",
+  "effects.multi.add": "Add effect to {n} clips",
+  "effects.multi.clear": "Remove all effects",
+  "effects.multi.added": "{name} added to {n} clips",
+  "effects.multi.cleared": "Effects removed from {n} clips",
+  "effects.multi.presetApplied": "Preset {name} applied to {n} clips",
+  "effects.multi.undo.add": "add {name} to {n} clips",
+  "effects.multi.undo.clear": "remove effects from clips"
 }
