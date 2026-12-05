@@ -119,3 +119,12 @@ Built-ins in the same format, no model or schema change; each has golden scenes 
 
 ## LUT reference (M4 T1-08, schema 19)
 - `EffectInstance.lut` = `{key, name}`: which LUT a `lut`-typed parameter reads. The data is not in the project: `key` is a hash of the imported file, looked up in the device's LUT library (like media by path); a missing LUT draws as identity and the panel shows `name` with a note. `set_effect_lut` sets or clears it (undo = the old one); evaluation puts `lut` on the effect's `FxUse`, and `withFx` copies it to `LayerEffect.lut`.
+
+## Blend modes and layer edges in the compositor (M4 T1-07)
+- A layer with a mode other than normal is drawn alone into an output-sized target, then `fs_blend` combines it with a copy of the accumulation so far (W3C Compositing 1, linear light, `Co*ao = (1-ab)*as*Cs + (1-as)*ab*Cb + ab*as*B(Cb,Cs)`); the layers pass resumes after it. Costs two output-sized targets (made on first use) and a copy per blended layer. A layer drawn by a transition ignores its mode.
+- Layer edges: the quad grows by 1 px on every side and the shader multiplies alpha by the exact coverage of the pixel by the layer's rectangle (computed in the layer's own axes), so rotated or fractionally placed layers get the same soft edge on every rasterizer. Edges on whole pixels are unchanged. `rotated_hard_edge` (native) pins it; the browser goldens agree within 2/255 when scenes avoid rotated high-contrast content (a rotated striped picture differs by 3, as ADR 0022 already notes).
+- Goldens in `crates/fx/effects/lut/golden/fx_blend_modes_{a,b}` (eight modes, both browsers and native); `blend_modes_match_their_formulas` checks every mode against the formula.
+
+## LUT files (M4 T1-08)
+- `.cube` (1D/3D, `DOMAIN_*` other than 0..1 refused) and `.3dl` (mesh line optional, 10/12/16-bit read from the largest value, blue fastest) are parsed in Rust (`app_fx::parse_lut`, content-sniffed). Import happens in Details > Effects on a `lut` effect: the file is read, checked by the compositor in the preview Worker (a bad file is reported by line), kept in the device library (`apps/web/src/luts/library.ts`, IndexedDB, key = hash) and referenced from the effect.
+- The compositor loads a LUT it does not hold from the library on first use (`setLutLoader`): that frame draws without it, the next one with it; an export frame waits for it. A LUT missing on this device is named in the panel. There is no "remove from library" yet.

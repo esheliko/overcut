@@ -1,0 +1,4 @@
+.lut-pick { display: grid; gap: 6px; }
+.lut-field { grid-template-columns: minmax(64px, 28%) minmax(0, 1fr); }
+.lut-problem { color: var(--danger, #ff6b6b); opacity: 1; overflow-wrap: anywhere; }
+@media (max-width: 400px) { .lut-field { grid-template-columns: minmax(0, 1fr); } }

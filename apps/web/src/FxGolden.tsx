@@ -2,7 +2,7 @@
  *  `GpuRenderer` with `add_effect` / `set_transition`) on a chosen backend and reads the frames back, so `tests/smoke/fx-golden.spec.ts` can compare
  *  them with the same PNG goldens the native test uses (`crates/render/tests/golden/fx_*.png`). Not linked from the UI. */
 import { useEffect, useState } from "react";
-import { createEngine, openRenderer, type GpuLayer } from "@app/engine-client";
+import { createEngine, openRenderer, type BlendMode, type GpuLayer } from "@app/engine-client";
 
 export interface FxSceneLayer {
   input: string;
@@ -11,6 +11,8 @@ export interface FxSceneLayer {
   /** Radians clockwise. */
   rotation: number;
   opacity: number;
+  /** A blend mode name (T1-07); absent = normal. */
+  blend?: BlendMode;
   /** `lut`: a key of {@link FxScenes.luts}. */
   effects?: { id: string; params?: number[]; lut?: string }[];
   transition?: { id: string; progress: number; params?: number[] };
@@ -68,6 +70,7 @@ export async function run(backend: "webgl2" | "webgpu", spec: FxScenes, inputs: 
         scale: l.scale,
         angle: l.rotation,
         opacity: l.opacity,
+        ...(l.blend ? { blend: l.blend } : {}),
         effects: l.effects,
         transition: l.transition,
       }));

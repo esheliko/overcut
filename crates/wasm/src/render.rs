@@ -274,10 +274,10 @@ impl GpuRenderer {
         Ok(())
     }
 
-    /// Uploads a LUT read from a `.cube` file (`app_fx::parse_cube`) under `key`, replacing the LUT of that key. Effects read it with
+    /// Uploads a LUT read from a `.cube` or `.3dl` file (`app_fx::parse_lut`) under `key`, replacing the LUT of that key. Effects read it with
     /// [`GpuRenderer::effect_lut`]. Returns `{"dims":3,"size":33,"title":"..."}`; a file that does not parse is an error naming the line.
     pub fn set_lut_cube(&mut self, key: &str, text: &str) -> Result<String, String> {
-        let lut = app_fx::parse_cube(text).map_err(err)?;
+        let lut = app_fx::parse_lut(text).map_err(err)?;
         self.put_lut(key, &lut);
         Ok(serde_json::json!({"dims": lut.dims, "size": lut.size, "title": lut.title}).to_string())
     }

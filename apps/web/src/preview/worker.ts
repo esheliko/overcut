@@ -2,7 +2,8 @@
  * The preview Worker (M1-023): the Rust GPU compositor on the transferred canvas, the player loop (`Player`), decoding and audio mixing, all off the
  * UI thread. The UI thread sends commands and the audible clock; it receives the playhead, state, and mixed audio to schedule.
  */
-import { reportWorkerNetwork, openEvaluator, openMediaApi, openRenderer, layerOf, renderExportFrame, createTextLayers, openTextPainter, textLayerOf, textScale, textsOf, type DecodedFrame, type Evaluator, type FrameDescription, type GpuLayer, type GpuRenderer, type LayerSource, type MediaApi, type MediaHandle, type TextContent, type TextPainter } from "@app/engine-client";
+import { loadLutText } from "../luts/library";
+import { setLutLoader, reportWorkerNetwork, openEvaluator, openMediaApi, openRenderer, layerOf, renderExportFrame, createTextLayers, openTextPainter, textLayerOf, textScale, textsOf, type DecodedFrame, type Evaluator, type FrameDescription, type GpuLayer, type GpuRenderer, type LayerSource, type MediaApi, type MediaHandle, type TextContent, type TextPainter } from "@app/engine-client";
 import { epochNow, type FromPreview, type PreviewConfig, type PreviewRpc, type ToPreview } from "./protocol";
 import { Player, type AudioOut } from "./player";
 import { frameStartTicks } from "./timing";
@@ -38,6 +39,7 @@ const FONTS = `${import.meta.env.BASE_URL}fonts/`;
 let texts = new Map<string, TextContent>();
 let painter: TextPainter | undefined;
 const redrawPaused = (): void => { if (player && !player.isPlaying) player.seek(player.frame); };
+setLutLoader(loadLutText, redrawPaused); // a LUT an effect names is read from the device library the first time a frame needs it (T1-08)
 // Opened once (the GPU wasm module is loaded already for the compositor); a failure leaves titles undrawn, never the preview.
 const painterReady = openTextPainter(FONTS).then((p) => { painter = p; p.onFonts = redrawPaused; redrawPaused(); return p; }, () => undefined);
 /** A title as a layer at the preview's resolution (sharp on a small canvas): the same raster and placement export uses. */
@@ -318,6 +320,15 @@ async function rpc(r: PreviewRpc): Promise<unknown> {
     case "bench": return bench(r.width, r.height, r.frames);
     case "parity": return parity(r.frame);
     case "poster": return poster();
+    case "lut-check": {
+      try {
+        const info = gpu?.setLut(r.key, { cube: r.text });
+        if (!info) return { ok: false, error: "no preview" };
+        return { ok: true, dims: info.dims, size: info.size };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    }
     case "decode-pace": player?.setDecodePace(r.ms); return null;
     case "upload-path": upload = { path: r.path, ms: upload?.ms ?? {}, source: "default" }; return null;
   }
