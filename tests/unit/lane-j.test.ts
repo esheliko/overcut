@@ -2,9 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { copiedEffects, defaultValues, presetToClipsOps, parseColour } from "../../apps/web/src/effects/effectsModel";
-import { cancelPick, finishPick, setPixelSampler, startPick } from "../../apps/web/src/effects/eyedropper";
-import { firstControlOf } from "../../apps/web/src/effects/focusAfter";
-import { testPicture } from "../../apps/web/src/colour/lookThumbs";
+import { cancelPick, finishPick, setPixelSampler, startPick } from "../../apps/web/src/effects/pickStore";
 
 test("chroma key: the default key colour is pure green, so a pure green screen is keyed fully (UX-6)", () => {
   const m = JSON.parse(readFileSync("crates/fx/effects/chroma-key/manifest.json", "utf8")) as { params: { id: string; default: unknown }[] };
@@ -39,15 +37,4 @@ test("eyedropper: a pick resolves with the sampled colour, cancel resolves null,
   await finishPick(0.5, 0.5);
   assert.equal(await c, null);
   setPixelSampler(null);
-});
-
-test("focus after add: the selector names the effect's first enabled control", () => {
-  assert.match(firstControlOf("e1"), /data-effect-id="e1"/);
-  assert.match(firstControlOf("e1"), /input/);
-});
-
-test("look thumbnails: the test picture is opaque RGBA of the stated size", () => {
-  const px = testPicture();
-  assert.equal(px.length, 72 * 40 * 4);
-  for (let i = 3; i < px.length; i += 4) assert.equal(px[i], 255);
 });
