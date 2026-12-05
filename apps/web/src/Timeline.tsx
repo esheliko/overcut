@@ -16,6 +16,7 @@ import { closeGapOps, mainTrack, laneStep, magneticTrimOps, newLaneKind, onMagne
 import { clipboardState } from "./commands/availability";
 import { openMixer } from "./mixer/mixerModel";
 import { COMMAND_EVENT, EXPORT_EVENT, PALETTE_EVENT, PLAY_RANGE_EVENT } from "./commands/palette";
+import { requestRecord } from "./record/events";
 import { selectionText } from "./inspector/detailsModel"; // the same words and number as the Details header
 import { closeSelectedGapOps, gapSelection } from "./timeline/gaps";
 import { fitToVideoPlan, newOverrun, pictureEndTicks, type FitPlan } from "./timeline/fitMusic";
@@ -426,6 +427,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
         break;
       }
       case "export": window.dispatchEvent(new Event(EXPORT_EVENT)); break;
+      case "record": requestRecord(); break; // M3 T2-05: the shell opens the Voice-over panel and presses Record
       case "trackToggle": {
         // Mute and solo belong to a sound: a picture selected with its linked sound switches the sound's track (M3 B-03), not "audio only" on V1.
         const pickI = cmd.part === "mute" || cmd.part === "solo" ? (mine.find((i) => sc.trackKind[sc.clipTrack[i]!] === 1) ?? mine[0]) : mine[0];

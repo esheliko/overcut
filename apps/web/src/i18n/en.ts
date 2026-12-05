@@ -10,12 +10,13 @@ import inspector from "./en/inspector.json";
 import media from "./en/media.json";
 import models from "./en/models.json";
 import onboarding from "./en/onboarding.json";
+import record from "./en/record.json";
 import shell from "./en/shell.json";
 import subtitles from "./en/subtitles.json";
 import text from "./en/text.json";
 import timeline from "./en/timeline.json";
 
-export const EN_PARTS: Record<string, Record<string, string>> = { timeline, export: exportJson, media, commands, inspector, diag, shell, formats, audio, text, subtitles, onboarding, captions, models };
+export const EN_PARTS: Record<string, Record<string, string>> = { timeline, export: exportJson, media, commands, inspector, diag, shell, formats, audio, text, subtitles, onboarding, captions, models, record };
 
 export function mergeParts(parts: Record<string, Record<string, string>>): Record<string, string> {
   const out: Record<string, string> = {};

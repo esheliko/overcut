@@ -10,8 +10,8 @@ export function requestDetails(d: DetailsRequest): void { pending = d; window.di
 export function takeDetailsRequest(): DetailsRequest | null { const d = pending; pending = null; return d; }
 
 /** Names from `icons.tsx` (this file stays free of the React icon module so the unit tests can load it; the strip checks the names at compile time). */
-export type StripIcon = "media" | "text" | "captions" | "overlay" | "split" | "canvas" | "edit" | "chevronLeft" | "speed" | "crop" | "duplicate" | "trash" | "unlink" | "link" | "keyframe" | "film" | "toolRoll" | "audio";
-export type StripId = "media" | "text" | "captions" | "audio" | "overlay" | "split" | "canvas" | "edit" | "back" | "speed" | "crop" | "duplicate" | "delete" | "detach" | "attach" | "group" | "ungroup" | "keyframe" | "replace" | "extend" | "volume";
+export type StripIcon = "media" | "text" | "captions" | "overlay" | "split" | "canvas" | "edit" | "chevronLeft" | "speed" | "crop" | "duplicate" | "trash" | "unlink" | "link" | "keyframe" | "film" | "toolRoll" | "audio" | "mic";
+export type StripId = "media" | "text" | "captions" | "audio" | "record" | "overlay" | "split" | "canvas" | "edit" | "back" | "speed" | "crop" | "duplicate" | "delete" | "detach" | "attach" | "group" | "ungroup" | "keyframe" | "replace" | "extend" | "volume";
 export interface StripTool { id: StripId; icon: StripIcon; /** i18n key of the visible label (and the accessible name). */ label: string; /** i18n key of a shorter visible text when the label is long (the accessible name stays the full label). */ short?: string; /** A narrow slot (52 px) with a small label: the full label stays the accessible name and the tooltip. */ compact?: boolean; /** Registry id of the shortcut, when it has one (the tooltip shows it). */ key?: string }
 
 const T: Record<StripId, StripTool> = {
@@ -21,6 +21,8 @@ const T: Record<StripId, StripTool> = {
   captions: { id: "captions", icon: "captions", label: "tool.captions.label" },
   // M3 AU-02: the mixer (one strip per audio track, `docs/features/mixer.md`) in a sheet.
   audio: { id: "audio", icon: "audio", label: "tool.audio.label" },
+  // M3 T2-05: record a voice-over (`docs/features/voice-over.md`) in a sheet; the shortcut starts and stops it.
+  record: { id: "record", icon: "mic", label: "tool.record.label", key: "record.voiceOver" },
   overlay: { id: "overlay", icon: "overlay", label: "timeline.addMedia.overlay", short: "timeline.addMedia.overlay.short" },
   split: { id: "split", icon: "split", label: "timeline.split", short: "strip.split", key: "edit.split" },
   canvas: { id: "canvas", icon: "canvas", label: "strip.canvas" },
@@ -49,7 +51,7 @@ const T: Record<StripId, StripTool> = {
 /** `group`: the selection can become one group; `grouped`: it holds a grouped clip (T2-01). */
 /** `sound`: one clip with sound is selected (a sound, or a picture with its linked sound): Volume follows Delete (M3 B-01, BP-3). */
 export function stripTools(sel: { count: number; linked: boolean; overlay: boolean; detach?: boolean; attach?: boolean; group?: boolean; grouped?: boolean; sound?: boolean }): StripTool[] {
-  if (sel.count === 0) return [T.media, T.audio, T.text, T.captions, ...(sel.overlay ? [T.overlay] : []), T.split, T.canvas, T.edit];
+  if (sel.count === 0) return [T.media, T.audio, T.text, T.captions, T.record, ...(sel.overlay ? [T.overlay] : []), T.split, T.canvas, T.edit];
   // Most-used first (UX r15 PHONE-6): Split and Delete are in the first visible slots; Back is a compact chevron, not a full slot.
   return [T.back, T.split, T.delete, ...(sel.sound ? [T.volume] : []), T.speed, T.edit, T.crop, T.duplicate, T.replace, T.extend, ...((sel.detach ?? sel.linked) ? [T.detach] : []), ...(sel.attach ? [T.attach] : []), ...(sel.group ? [T.group] : []), ...(sel.grouped ? [T.ungroup] : []), T.keyframe];
 }

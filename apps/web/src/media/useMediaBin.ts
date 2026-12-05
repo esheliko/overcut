@@ -60,7 +60,7 @@ export interface BinText {
 }
 
 /** Where an import goes. `place`: onto the timeline as well (a drop on the timeline); otherwise it lands there only when the timeline is empty. */
-export interface ImportOptions { place?: boolean }
+export interface ImportOptions { place?: boolean; /** Where sound-only files start (ticks) instead of the playhead: a voice-over take lands where recording began (M3 T2-05). */ at?: number }
 
 interface Live { file: File; probed: Probed }
 
@@ -210,7 +210,7 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
     const place = !!opts?.place || emptyTimeline;
     // Pictures of a batch go one after another at the end of V1 (sound never moves that point); sound-only files start with the batch, under its pictures,
     // or at the playhead when the batch has no picture that goes on the timeline (UX r16).
-    const batchStart = place && rows.some((r) => r.kind && r.kind !== "audio") ? pictureEnd(startProject) : playheadTicks(startProject);
+    const batchStart = place && rows.some((r) => r.kind && r.kind !== "audio") ? pictureEnd(startProject) : opts?.at ?? playheadTicks(startProject);
     const ids: string[] = [];
     const names: string[] = [];
     let placed = false;

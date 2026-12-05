@@ -1,0 +1,26 @@
+/* Voice-over (M3 T2-05): the Voice-over panel and the recording pill. */
+.rec-tool { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 12px; }
+.rec-hint { margin: 0; color: var(--muted); font-size: var(--text-sm); }
+.rec-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.rec-main { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 0 16px; border: 0; border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-fg, #fff); font-weight: 600; font-size: var(--text-md, 1rem); }
+.rec-main[data-on] { background: var(--danger, #d33); }
+.rec-main[aria-disabled="true"] { opacity: var(--disabled-opacity); }
+.rec-quiet { min-height: 44px; padding: 0 16px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); }
+.rec-explain { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.rec-explain p { margin: 0; font-size: var(--text-sm); }
+.rec-explain .rec-main { flex: 1 1 auto; }
+.rec-count { margin: 0; text-align: center; font-size: 3rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.rec-status { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; }
+.rec-time { font-variant-numeric: tabular-nums; font-weight: 400; color: var(--muted); }
+.rec-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--danger, #d33); }
+@media (prefers-reduced-motion: no-preference) { .rec-tool[data-phase="recording"] .rec-dot, .rec-pill .rec-dot { animation: rec-blink 1.2s steps(2, jump-none) infinite; } }
+@keyframes rec-blink { 50% { opacity: 0.35; } }
+.rec-level { height: 10px; border-radius: 5px; background: var(--surface-2); overflow: hidden; }
+.rec-level span { display: block; height: 100%; background: var(--accent); transform-origin: left center; transition: transform 50ms linear; }
+.rec-monitor { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.rec-monitor legend { padding: 0; margin-bottom: 4px; font-size: var(--text-sm); font-weight: 600; }
+.rec-monitor label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.rec-monitor input { width: 20px; height: 20px; accent-color: var(--accent); }
+.rec-note { margin: 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.rec-note-error { box-shadow: inset 3px 0 0 var(--danger, #d33); }
+.rec-pill { position: fixed; z-index: 60; inset-inline-end: max(12px, env(safe-area-inset-right)); top: max(64px, calc(env(safe-area-inset-top) + 56px)); display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border-radius: 999px; background: var(--surface); color: var(--fg); box-shadow: var(--shadow, 0 2px 8px rgb(0 0 0 / 0.3)); font-variant-numeric: tabular-nums; }

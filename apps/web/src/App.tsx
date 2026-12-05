@@ -76,6 +76,9 @@ import { useMediaBin, type BinItem } from "./media/useMediaBin";
 import { TextTool } from "./text/TextTool";
 import { AutoCaptions } from "./captions/AutoCaptions";
 import { Mixer, MIXER_EVENT } from "./mixer/Mixer";
+import { VoiceOverHost, VoiceOverPanel } from "./record/VoiceOver";
+import { RECORD_EVENT } from "./record/events";
+import { pressRecord, setRecordHost } from "./record/controller";
 import { TextSection } from "./text/TextSection";
 import { splitSubtitles } from "./subtitles/subtitleModel";
 import { importSubtitleFiles } from "./subtitles/importSubtitles";
@@ -93,6 +96,7 @@ const TOOLS: Tool[] = [
   { id: "audio", icon: "audio" },
   { id: "text", icon: "text" },
   { id: "captions", icon: "captions" },
+  { id: "record", icon: "mic" }, // M3 T2-05 voice-over
   { id: "effects", icon: "effects", soon: "M4" },
   { id: "transitions", icon: "transitions", soon: "M4" },
   { id: "filters", icon: "filters", soon: "M4" },
@@ -143,7 +147,7 @@ function Library({ tool, bin, onCollapse }: { tool: Tool; bin: BinProps; onColla
         {tool.soon && <span className="pill">{t("panel.coming", { milestone: tool.soon })}</span>}
         <CollapseButton panel={label} onClick={onCollapse} />
       </header>
-      {tool.id !== "text" && tool.id !== "audio" && tool.id !== "captions" && <label className="search">
+      {tool.id !== "text" && tool.id !== "audio" && tool.id !== "captions" && tool.id !== "record" && <label className="search">
         <Icon name="search" size={18} />
         <input type="search" placeholder={search} aria-label={search} disabled={!!tool.soon} value={tool.id === "media" ? query : ""} onChange={(e) => setQuery(e.target.value)} />
       </label>}
@@ -156,6 +160,8 @@ function Library({ tool, bin, onCollapse }: { tool: Tool; bin: BinProps; onColla
           <AutoCaptions fileOf={bin.onPreview} />
         ) : tool.id === "audio" ? (
           <Mixer />
+        ) : tool.id === "record" ? (
+          <VoiceOverPanel />
         ) : (
           <EmptyState icon={tool.icon} title={label} text={t(`tool.${tool.id}.blurb`)} />
         )}
@@ -481,6 +487,23 @@ function Editor({ store }: { store: ProjectStore }) {
     }
     if (rest.length > 0) await importSources(rest, opts);
   }, [core, store, t, importSources, setToast]);
+  // Voice-over (M3 T2-05): the recorder lands a take through the same import (kept like any imported file), at the playhead where recording began.
+  const playingRef = useRef(false);
+  playingRef.current = playing;
+  useEffect(() => {
+    setRecordHost({
+      playheadTicks: () => {
+        const st = store.getState();
+        const r = st.project?.sequences[0]?.frame_rate ?? { num: 30, den: 1 };
+        return Math.round((st.playhead * TICKS * r.den) / r.num);
+      },
+      isPlaying: () => playingRef.current,
+      togglePlay: () => window.dispatchEvent(new CustomEvent<Command>(COMMAND_EVENT, { detail: { c: "play" } })),
+      mediaNames: () => store.getState().project?.media.map((m) => m.name) ?? [],
+      land: (file, at) => importSources([{ file }], { at }),
+    });
+    return () => setRecordHost(null);
+  }, [store, importSources]);
   // Phone: the Media sheet covers the timeline, so it closes when an import landed on the timeline (the person sees the result); an import that only reached the bin keeps the sheet and says so (toast).
   const readyCount = media.items.filter((i) => i.status === "ready").length;
   /** "Add media at playhead" / "Add as overlay on a new track": the selected clip's media, else the newest card in the bin (T-01). */
@@ -930,6 +953,16 @@ function Editor({ store }: { store: ProjectStore }) {
     window.addEventListener(COMMAND_EVENT, open);
     return () => { window.removeEventListener(MIXER_EVENT, open); window.removeEventListener(COMMAND_EVENT, open); };
   }, [roomy, setLibCollapsed]);
+  // Voice-over (M3 T2-05): the shortcut and the palette open the Voice-over panel (docked) or sheet (phone) and press Record (or stop the take).
+  useEffect(() => {
+    const go = () => {
+      setTool("record");
+      if (roomy) setLibCollapsed(false); else { setSheet(true); setDetent("peek"); }
+      void pressRecord();
+    };
+    window.addEventListener(RECORD_EVENT, go);
+    return () => window.removeEventListener(RECORD_EVENT, go);
+  }, [roomy, setLibCollapsed]);
   // WCAG 2.4.11 Focus Not Obscured: on a phone the open tool sheet is drawn over the timeline. When keyboard focus moves from the sheet to a control it
   // would cover, the sheet steps aside (closes) instead of leaving focus on something nobody can see.
   useEffect(() => {
@@ -1012,7 +1045,8 @@ function Editor({ store }: { store: ProjectStore }) {
         <h1 className="sr-only" data-testid="editor-h1">{t("editor.heading", { name: name ?? t("app.untitled") })}</h1>
         {hasProject && <TrimHint toastUp={!!toast} />}
         {hasProject && <Guide ready={!!core && persistence.ready} onImport={importFiles} />}
-        {!roomy && !showHome && <ToolStrip mediaOpen={sheet && active.id === "media"} textOpen={sheet && active.id === "text"} onText={() => pick("text")} captionsOpen={sheet && active.id === "captions"} onCaptions={() => pick("captions")} audioOpen={sheet && active.id === "audio"} onAudio={() => pick("audio")} editOpen={sheet && active.id === "edit"} editTab={editTab} canOverlay={openId !== null} onMedia={() => pick("media")} onEdit={() => pick("edit")} onCanvas={() => setDialog("canvas")} />}
+        {!roomy && !showHome && <ToolStrip mediaOpen={sheet && active.id === "media"} textOpen={sheet && active.id === "text"} onText={() => pick("text")} captionsOpen={sheet && active.id === "captions"} onCaptions={() => pick("captions")} audioOpen={sheet && active.id === "audio"} onAudio={() => pick("audio")} recordOpen={sheet && active.id === "record"} onRecord={() => pick("record")} editOpen={sheet && active.id === "edit"} editTab={editTab} canOverlay={openId !== null} onMedia={() => pick("media")} onEdit={() => pick("edit")} onCanvas={() => setDialog("canvas")} />}
+        {hasProject && <VoiceOverHost pill={!(active.id === "record" && (roomy ? !libCollapsed : sheet))} />}
         {roomy && !railHidden && <nav className="tools" aria-label={t("tools.nav")}>
           {rail.map((x) => (
             <button key={x.id} className="tool" aria-pressed={activeId === x.id && (roomy || sheet)} onClick={() => pick(x.id)}>
