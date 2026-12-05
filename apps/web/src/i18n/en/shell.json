@@ -1,5 +1,6 @@
 {
   "app.name": "OverCut",
+  "app.beta": "Beta",
   "app.untitled": "Untitled project",
   "panel.coming": "Coming in {milestone}",
   "panel.search": "Search {tool}",

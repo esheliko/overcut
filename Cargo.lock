@@ -25,7 +25,7 @@ dependencies = [
 
 [[package]]
 name = "app-ai"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "app-model",
  "serde",
@@ -34,14 +34,14 @@ dependencies = [
 
 [[package]]
 name = "app-audio"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "app-model",
 ]
 
 [[package]]
 name = "app-core"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -49,7 +49,7 @@ dependencies = [
 
 [[package]]
 name = "app-export"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "app-audio",
  "app-media",
@@ -64,14 +64,14 @@ dependencies = [
 
 [[package]]
 name = "app-fx"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "app-model",
 ]
 
 [[package]]
 name = "app-media"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "app-model",
  "serde",
@@ -80,7 +80,7 @@ dependencies = [
 
 [[package]]
 name = "app-model"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "app-core",
  "blake3",
@@ -93,7 +93,7 @@ dependencies = [
 
 [[package]]
 name = "app-render"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "app-fx",
  "app-media",
@@ -107,11 +107,11 @@ dependencies = [
 
 [[package]]
 name = "app-store"
-version = "0.1.0"
+version = "0.3.0"
 
 [[package]]
 name = "app-text"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "ab_glyph_rasterizer",
  "app-model",
@@ -124,7 +124,7 @@ dependencies = [
 
 [[package]]
 name = "app-timeline"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "app-model",
  "proptest",
@@ -134,7 +134,7 @@ dependencies = [
 
 [[package]]
 name = "app-wasm"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "app-ai",
  "app-audio",
