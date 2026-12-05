@@ -43,6 +43,7 @@
   "effects.transition.hint": "Plays over the clip underneath: put this clip on a track above and overlap the one it replaces.",
   "effects.transition.hintCut": "Plays across the cut, using the footage the clip before this one has left after its end.",
   "effects.transition.handle": "The clip before has {seconds} s of footage left after its end, so the transition cannot be longer.",
+  "effects.category.blur": "Blur and sharpen",
   "effects.category.colour": "Colour",
   "effects.category.light": "Light",
   "effects.category.look": "Looks",
@@ -54,5 +55,13 @@
   "effects.multi.cleared": "Effects removed from {n} clips",
   "effects.multi.presetApplied": "Preset {name} applied to {n} clips",
   "effects.multi.undo.add": "add {name} to {n} clips",
-  "effects.multi.undo.clear": "remove effects from clips"
+  "effects.multi.undo.clear": "remove effects from clips",
+  "curves.channels": "Curve to edit",
+  "curves.channel.m": "Brightness",
+  "curves.channel.r": "Red",
+  "curves.channel.g": "Green",
+  "curves.channel.b": "Blue",
+  "curves.curve": "{channel} curve",
+  "curves.point": "{channel} curve, point {n}",
+  "curves.reset": "Reset {channel}"
 }
