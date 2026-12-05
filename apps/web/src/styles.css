@@ -1064,6 +1064,7 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 /* M3 T2-06: chapters. A chapter's dot is a diamond (as on the ruler), a plain marker's a circle; the All / Chapters switch sits under the title. */
 .marker-dot:not([data-chapter]) { border-radius: 50%; transform: none; }
 .marker-list-head { display: grid; gap: 2px; margin-block-end: 4px; }
+.marker-list-head .menu-group { block-size: 30px; box-sizing: border-box; overflow: hidden; } /* a whole-pixel header, so the rows under it stay exactly 44 px tall */
 .marker-filter { display: flex; gap: 4px; }
 .marker-filter .menu-row { flex: 1; width: auto; justify-content: center; border: 1px solid var(--line); }
 .marker-filter .menu-row[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 20%, transparent); border-color: var(--accent); font-weight: 600; }

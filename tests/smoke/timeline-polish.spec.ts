@@ -49,6 +49,7 @@ test("the marker list: every marker with its time; jump, rename and delete from 
     await expect(list).toBeVisible();
   };
   if (process.env.W5_SHOTS) await page.screenshot({ path: `${process.env.W5_SHOTS}/marker-list-${phone ? "phone" : "desktop"}.png` }); // review screenshots (W5_SHOTS=<dir>)
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running")); // measure the settled list: mid-open rows read 43.99997 px (as in markers.spec.ts)
   const b = (await list.boundingBox())!;
   expect(b.x + b.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   if (phone) for (const id of ["marker-jump", "marker-rename", "marker-list-delete"]) expect((await list.getByTestId(id).first().boundingBox())!.height).toBeGreaterThanOrEqual(44);

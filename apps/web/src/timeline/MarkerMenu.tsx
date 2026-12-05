@@ -110,7 +110,7 @@ export function MarkerList({ markers, fps, anchor, onJump, onAct, onClose, chapt
     const w = el.offsetWidth, h = el.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
     const below = anchor.bottom + 4;
     const top = below + h <= vh - 8 ? below : Math.max(8, vh - h - 8);
-    setPos({ left: Math.max(8, Math.min(anchor.left, vw - w - 8)), top, maxH: Math.max(160, vh - top - 8) });
+    setPos({ left: Math.round(Math.max(8, Math.min(anchor.left, vw - w - 8))), top: Math.round(top), maxH: Math.max(160, Math.floor(vh - top - 8)) }); // whole pixels: rows stay exactly 44 px
   }, [anchor]);
   const placed = pos !== null;
   useEffect(() => { if (placed) (box.current?.querySelector<HTMLElement>("[data-jump]") ?? box.current?.querySelector<HTMLElement>("[aria-pressed='true']"))?.focus({ preventScroll: true }); }, [placed]); // the first row, else (no chapters yet) the switch // once placed: a hidden element cannot take focus
