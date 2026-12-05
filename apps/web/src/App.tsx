@@ -971,6 +971,8 @@ function Editor({ store }: { store: ProjectStore }) {
 
   return (
     <div className={showHome ? "editor home-mode" : "editor"} ref={editorRef} data-profile={profile} data-testid="editor">
+      {/* M3 B-04 (BD-2): the first Tab stop skips the top bar and the panels straight to the timeline canvas; visible only while focused. */}
+      {!showHome && <a className="skip-link" href="#timeline" data-testid="skip-timeline" onClick={(e) => { e.preventDefault(); document.querySelector<HTMLElement>("[data-testid=timeline-canvas]")?.focus(); }}>{t("a11y.skipTimeline")}</a>}
       <NoticeHost place={hasProject} />{/* first in the DOM (fixed on screen): its action is reached early in tab and reading order */}
       {showHome ? <Home entries={list} current={lastId} busy={homeBusy} onOpen={(e) => openEntry(e)} onNew={homeNew} onOpenFile={homeOpenFile} onRename={homeRename} onDuplicate={homeDuplicate} onArchive={homeArchive} onExport={homeExport} onDelete={homeDelete} /> : <>
       <header className="topbar">
@@ -1033,7 +1035,7 @@ function Editor({ store }: { store: ProjectStore }) {
         {roomy && <Splitter workspace={workspaceRef} fitLanes={profile === "tablet"} />}
         {profile === "phone-portrait" && !showHome && openId !== null && <PhoneSplitter workspace={workspaceRef} />}
 
-        <div className="tl-drop" data-over={tlOver} onDropCapture={() => setTlOver(false)} onDragOver={(e) => { if (e.dataTransfer.types.includes(BIN_DRAG_TYPE)) { e.preventDefault(); setTlOver(true); } }} onDragLeave={() => setTlOver(false)} onDrop={(e) => {
+        <div className="tl-drop" id="timeline" data-over={tlOver} onDropCapture={() => setTlOver(false)} onDragOver={(e) => { if (e.dataTransfer.types.includes(BIN_DRAG_TYPE)) { e.preventDefault(); setTlOver(true); } }} onDragLeave={() => setTlOver(false)} onDrop={(e) => {
           const id = e.dataTransfer.getData(BIN_DRAG_TYPE);
           setTlOver(false);
           if (!id) return;
