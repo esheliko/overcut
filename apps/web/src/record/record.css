@@ -24,3 +24,5 @@
 .rec-note { margin: 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font-size: var(--text-sm); overflow-wrap: anywhere; }
 .rec-note-error { box-shadow: inset 3px 0 0 var(--danger, #d33); }
 .rec-pill { position: fixed; z-index: 60; inset-inline-end: max(12px, env(safe-area-inset-right)); top: max(64px, calc(env(safe-area-inset-top) + 56px)); display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border-radius: 999px; background: var(--surface); color: var(--fg); box-shadow: var(--shadow, 0 2px 8px rgb(0 0 0 / 0.3)); font-variant-numeric: tabular-nums; }
+/* The phone sheet's close button sits over the top-right corner of the panel: the first row keeps clear of it. */
+.library[data-detent] .rec-tool > :first-child { padding-inline-end: 44px; }

@@ -30,8 +30,12 @@ export function VoiceOverPanel() {
   const s = useRecorder();
   const main = useRef<HTMLButtonElement>(null);
   const cont = useRef<HTMLButtonElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   // Focus follows the step: Continue on the explanation, Stop while recording, Record again after a take.
   useEffect(() => {
+    // Each step starts at the top of the panel (a short phone sheet would otherwise keep the status line scrolled out of view).
+    const body = root.current?.closest<HTMLElement>(".panel-body");
+    if (body) body.scrollTop = 0;
     if (s.phase === "explain") cont.current?.focus({ preventScroll: true });
     else if (s.phase === "recording" || s.phase === "countIn") main.current?.focus({ preventScroll: true });
     else if (s.phase === "idle" && (!document.activeElement || document.activeElement === document.body)) main.current?.focus({ preventScroll: true }); // after a take or a refusal: Record again is one key away
@@ -39,7 +43,7 @@ export function VoiceOverPanel() {
   const busy = s.phase === "opening" || s.phase === "saving";
   const on = s.phase === "recording";
   return (
-    <div className="rec-tool" data-testid="voiceover" data-phase={s.phase} data-take-ms={s.last ? Math.round(s.last.wallMs) : undefined}>
+    <div ref={root} className="rec-tool" data-testid="voiceover" data-phase={s.phase} data-take-ms={s.last ? Math.round(s.last.wallMs) : undefined}>
       {s.phase === "explain" ? (
         <div className="rec-explain" role="group" aria-labelledby="rec-explain-title" data-testid="record-explain">
           <strong id="rec-explain-title">{t("record.explain.title")}</strong>
