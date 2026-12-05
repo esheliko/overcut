@@ -14,7 +14,7 @@
 mod colour;
 mod fx;
 
-pub use fx::{fx_margin, fx_target_size, FxHandle, FxUse};
+pub use fx::{fx_margin, fx_target_size, FxHandle, FxUse, LutHandle};
 
 pub use colour::{
     linear_to_srgb, rgb_to_yuv, srgb_to_linear, yuv_params, yuv_to_rgb, YuvMatrix, YuvRange,
@@ -372,6 +372,10 @@ pub struct Compositor {
     fx_scratch: Vec<u8>,
     fx_slots: Vec<Option<fx::FxSlot>>,
     trans: Vec<Option<fx::TransTarget>>,
+    /// LUTs by handle (format 2), the generation counter for replaced textures, and the 1 x 1 texture bound where there is none.
+    luts: Vec<Option<fx::LutTex>>,
+    lut_gen: u64,
+    dummy_lut: (wgpu::Texture, wgpu::TextureView),
 }
 
 impl Compositor {
@@ -572,6 +576,7 @@ impl Compositor {
         });
         let fx_ubuf_cap = 4;
         let fx_ubuf = fx::make_fx_ubuf(&device, fx_ubuf_cap);
+        let dummy_lut = fx::dummy_lut(&device);
         Self {
             device,
             queue,
@@ -594,7 +599,7 @@ impl Compositor {
             scratch: Vec::new(),
             readback: None,
             stats: AllocStats {
-                textures: 1,
+                textures: 2,
                 buffers: 2,
                 bind_groups: 0,
             },
@@ -608,6 +613,9 @@ impl Compositor {
             fx_scratch: Vec::new(),
             fx_slots: Vec::new(),
             trans: Vec::new(),
+            luts: Vec::new(),
+            lut_gen: 0,
+            dummy_lut,
             uploads: 0,
             background: Background::default(),
             bg_bgl,
@@ -1109,7 +1117,12 @@ impl Compositor {
                 None
             }
         };
-        let fx_uses: usize = layers.iter().map(|l| l.effects.len()).sum::<usize>()
+        // one uniform slot per effect pass (format 2: an effect may have up to 4) and per transition
+        let fx_uses: usize = layers
+            .iter()
+            .flat_map(|l| l.effects)
+            .map(|e| self.fx_pipes[e.fx.0 as usize].pipes.len())
+            .sum::<usize>()
             + (0..n).filter(|&i| trans_at(i).is_some()).count();
         self.ensure_fx_uniforms(fx_uses);
         self.scratch.clear();
@@ -1167,10 +1180,23 @@ impl Compositor {
                 u.flip = [0.0; 4];
                 u.rot[3] = 0.0;
                 self.ensure_fx_slot(i, tw, th);
-                for e in l.effects {
-                    let frame = app_fx::shader::FrameBlock::new(fw, fh, m, e.progress, e.time);
-                    self.stage_fx(fx_j, frame, &e.params);
-                    fx_j += 1;
+                for (k, e) in l.effects.iter().enumerate() {
+                    let mut frame = app_fx::shader::FrameBlock::new(fw, fh, m, e.progress, e.time);
+                    if let Some(t) = self.bound_lut(e) {
+                        frame.lut = t.info;
+                    }
+                    let mut scales = [1.0f64; app_fx::MAX_PASSES];
+                    let fp = &self.fx_pipes[e.fx.0 as usize];
+                    let np = fp.scales.len().min(scales.len());
+                    scales[..np].copy_from_slice(&fp.scales[..np]);
+                    for &s in &scales[..np] {
+                        let (pw, ph) = app_fx::shader::pass_size(tw, th, s);
+                        self.stage_fx(fx_j, frame.at_scale(s as f32, pw, ph), &e.params);
+                        fx_j += 1;
+                    }
+                    if self.needs_pass_set(e) {
+                        self.ensure_pass_set(i, k, e, k % 2);
+                    }
                 }
             }
             self.scratch[i * self.stride..i * self.stride + UNIFORM_SIZE as usize]
@@ -1285,16 +1311,38 @@ impl Compositor {
                     pass.draw(0..6, 0..1);
                 });
                 let mut cur = 0usize;
-                for e in l.effects {
-                    let pipe = &self.fx_pipes[e.fx.0 as usize].pipe;
-                    let offs = fx_offsets(j);
-                    pass_to(&mut enc, "effect", &fs.views[1 - cur], &mut |pass| {
-                        pass.set_pipeline(pipe);
-                        pass.set_bind_group(0, &fs.read[cur], &offs);
-                        pass.draw(0..3, 0..1);
-                    });
+                for (k, e) in l.effects.iter().enumerate() {
+                    let pipes = &self.fx_pipes[e.fx.0 as usize].pipes;
+                    let set = if self.needs_pass_set(e) {
+                        fs.passes.get(k).and_then(Option::as_ref)
+                    } else {
+                        None
+                    };
+                    match set {
+                        // format 2: each pass into its own target, the last into the next intermediate
+                        Some(ps) => {
+                            for (p, pipe) in pipes.iter().enumerate() {
+                                let target = ps.views.get(p).unwrap_or(&fs.views[1 - cur]);
+                                let offs = fx_offsets(j);
+                                pass_to(&mut enc, "effect pass", target, &mut |pass| {
+                                    pass.set_pipeline(pipe);
+                                    pass.set_bind_group(0, &ps.groups[p], &offs);
+                                    pass.draw(0..3, 0..1);
+                                });
+                                j += 1;
+                            }
+                        }
+                        None => {
+                            let offs = fx_offsets(j);
+                            pass_to(&mut enc, "effect", &fs.views[1 - cur], &mut |pass| {
+                                pass.set_pipeline(&pipes[0]);
+                                pass.set_bind_group(0, &fs.read[cur], &offs);
+                                pass.draw(0..3, 0..1);
+                            });
+                            j += pipes.len();
+                        }
+                    }
                     cur = 1 - cur;
-                    j += 1;
                 }
                 last[i] = cur as u8;
             }
@@ -1367,10 +1415,14 @@ impl Compositor {
             // one-sample pipeline, YUV planes the full one.
             let (mut j, mut k) = (0usize, 0usize);
             for (i, l) in layers.iter().enumerate().skip(usize::from(image_blur)) {
-                j += l.effects.len();
+                j += l
+                    .effects
+                    .iter()
+                    .map(|e| self.fx_pipes[e.fx.0 as usize].pipes.len())
+                    .sum::<usize>();
                 if let Some(tr) = trans_at(i) {
                     let tt = self.trans[k].as_ref().expect("transition targets");
-                    pass.set_pipeline(&self.fx_pipes[tr.fx.0 as usize].pipe);
+                    pass.set_pipeline(&self.fx_pipes[tr.fx.0 as usize].pipes[0]);
                     pass.set_bind_group(0, &tt.read, &fx_offsets(j));
                     pass.draw(0..3, 0..1);
                     j += 1;

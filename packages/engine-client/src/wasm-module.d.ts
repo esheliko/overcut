@@ -116,6 +116,11 @@ declare module "@app/wasm-pkg-gpu" {
     prepare_effect(id: string): void;
     add_effect(id: string, params: Float64Array, n: number, time: number): void;
     set_transition(id: string, progress: number, params: Float64Array, n: number, time: number): void;
+    /** Format 2 LUTs: a .cube file (returns `{"dims","size","title"}` JSON), raw data, removal, and binding one to the effect added last. */
+    set_lut_cube(key: string, text: string): string;
+    set_lut(key: string, dims: number, size: number, data: Float32Array): void;
+    remove_lut(key: string): void;
+    effect_lut(key: string): void;
     render(seqW: number, seqH: number, outW: number, outH: number, present: boolean): void;
     read_rgba8(seqW: number, seqH: number, outW: number, outH: number, dest: Uint8Array): Promise<void>;
     free(): void;

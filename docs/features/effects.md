@@ -39,7 +39,27 @@ fn transition(uv: vec2<f32>, progress: f32) -> vec4<f32> { return mix(oc_from(uv
 2. `golden.json` with at least one scene that uses it (the test fails otherwise); inputs come from `crates/render/tests/golden/fx_setup.json`. Hard-edged inputs only at aligned placements; rotated or twice-resampled layers use the smooth `badge` or `photo` (filter precision differs between GPUs: ADR 0022).
 3. `UPDATE_GOLDENS=1 cargo test -p app-render --test fx_golden`, look at the PNG, then `cargo test -p app-render --test fx_golden` and the browser check `npm run build && npm run smoke -- tests/smoke/fx-golden.spec.ts --project desktop` (WebGL2 and WebGPU).
 
-**Tests.** `crates/fx/src/lib.rs` (manifest errors name the field, sandbox, packing, assembled module), `crates/fx/tests/conformance.rs` (naga validation, GLSL ES 3.00, WebGL2 budget, std140 layout), `crates/render/tests/fx_golden.rs` (goldens on Vulkan and GL, every built-in has a scene, no-op effect, transition ends, parameters reach the shader, bleed, steady state allocates nothing, ignored cost bench), `tests/smoke/fx-golden.spec.ts` (WebGL2 and WebGPU in Chromium), `tests/unit/render.test.ts` (effects and transition reach the renderer in order).
+**Tests.** `crates/fx/src/lib.rs` (manifest errors name the field, sandbox, packing, assembled module, format 2 checks), `crates/fx/src/lut.rs` (.cube parsing, texture layout), `crates/fx/tests/conformance.rs` (naga validation, GLSL ES 3.00 per pass, WebGL2 budget, std140 layout), `crates/render/tests/fx_golden.rs` (goldens on Vulkan and GL, every built-in has a scene, no-op effect, transition ends, parameters reach the shader, bleed, reduced-scale pass mapping, identity LUT, LUT update in place, 1D curves, steady state allocates nothing, ignored cost bench), `tests/smoke/fx-golden.spec.ts` (WebGL2 and WebGPU in Chromium), `tests/unit/render.test.ts` (effects and transition reach the renderer in order).
+
+## Format 2: passes and LUTs (ADR 0022 amendment 1, "format 1.1")
+
+Additive: format 1 manifests stay valid and render the same. Use format 2 only for these two features, and write `"format": 2`.
+
+**Passes** (blur, glow): `"passes": [{"entry": "blur_x", "scale": 0.5}, {"entry": "blur_y", "scale": 0.5}, {"entry": "effect"}]`, at most 4, scale 1/16..=1, the last at 1. Each entry is a body function `fn <entry>(uv: vec2<f32>) -> vec4<f32>`. In every pass `oc_src(uv)` is the effect's input and `oc_prev(uv)` the previous pass's result (pass 0: the input). `uv` means the same picture point at every scale; `oc_frame.scale` is the pass's scale (one pass pixel is `oc_frame.texel / oc_frame.scale` in `uv`). Example: `crates/fx/effects/blur-gaussian`.
+
+**LUTs** (LUT import, curves): one parameter `{"id": "lut", "name": "LUT", "type": "lut", "dims": 3, "default": "identity"}` (`dims` 1 = curves). It has no number in the flat value list and no `params.<id>` in the shader; read it with `oc_lut_3d(rgb)` (rgb in 0..1, trilinear) or `oc_lut_1d(x)` (returns red, green, blue, master curves at x). No LUT bound, or one of the other dims: the helpers return their input. Cubes are made for display-encoded colour: encode, look up, decode (see `crates/fx/effects/lut`).
+
+| | cube (`dims` 3) | curves (`dims` 1) |
+|---|---|---|
+| entries | `size`^3, red fastest, then green, then blue (.cube order), size 2..=65 | `size`, 2..=4096 |
+| each entry | output RGB (alpha unused) | red, green, blue, master |
+| from | a .cube file's text (`GpuRenderer.setLut(key, {cube})`) | numbers (`setLut(key, {dims: 1, size, data})`) |
+
+**Engine path.** `GpuRenderer.setLut(key, lut)` uploads once (throws with the line on a bad .cube; the same key again replaces it, in place when the size is the same), `LayerEffect.lut = key` makes an effect read it, `removeLut(key)` frees it. Rust: `app_fx::parse_cube`, `app_fx::Lut`, `Compositor::create_lut / update_lut / remove_lut`, `FxUse::lut`; wasm `set_lut_cube`, `set_lut`, `remove_lut`, `effect_lut`.
+
+**Golden scenes with a LUT:** `"effects": [{"id": "overcut.lut", "params": [1], "lut": "warm-film-17.cube"}]`, the file in the effect's `golden/` folder (native test and browser spec both upload it). Colour effects on soft-alpha layers: aligned placements only (rotated, the soft edge differed by 3/255 between GPUs).
+
+**Not yet (later lanes).** Where a project keeps a LUT file, the import UI, log input spaces and DOMAIN ranges (T1-08); curves editing (T1-03); blur quality, glow (T1-06).
 
 ## Effects on clips (M4 T1-01, T1-02; project schema 18, ABI 15)
 

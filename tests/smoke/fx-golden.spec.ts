@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { readPng } from "./png-read";
 
 // The shapes `window.__fxGolden.run` takes and returns (apps/web/src/FxGolden.tsx).
-interface FxScenes { width: number; height: number; scenes: { name: string; layers: unknown[] }[] }
+interface FxScenes { width: number; height: number; scenes: { name: string; layers: unknown[] }[]; luts?: Record<string, string> }
 interface FxInput { width: number; height: number; base64: string }
 interface FxRun { info?: { backend: string; accum: string; adapter: string }; catalog: string[]; frames: { name: string; base64: string }[]; firstMs: number; steadyMs: number; errors: number; error?: string }
 
@@ -15,12 +15,19 @@ const DIR = resolve("crates/render/tests/golden");
 const EFFECTS = resolve("crates/fx/effects");
 const setup = JSON.parse(readFileSync(join(DIR, "fx_setup.json"), "utf8")) as { width: number; height: number; tolerance: number; inputs: Record<string, string> };
 const goldenOf: Record<string, string> = {};
+// `.cube` files a scene's effects read (format 2 `"lut": "<file>"`, in the effect's golden folder), by file name.
+const luts: Record<string, string> = {};
 const scenes: FxScenes["scenes"] = readdirSync(EFFECTS)
   .sort()
   .filter((d) => existsSync(join(EFFECTS, d, "golden.json")))
   .flatMap((d) => {
     const list = (JSON.parse(readFileSync(join(EFFECTS, d, "golden.json"), "utf8")) as { scenes: FxScenes["scenes"] }).scenes;
-    for (const s of list) goldenOf[s.name] = join(EFFECTS, d, "golden", `${s.name}.png`);
+    for (const s of list) {
+      goldenOf[s.name] = join(EFFECTS, d, "golden", `${s.name}.png`);
+      for (const l of s.layers as { effects?: { lut?: string }[] }[]) {
+        for (const e of l.effects ?? []) if (e.lut) luts[e.lut] = readFileSync(join(EFFECTS, d, "golden", e.lut), "utf8");
+      }
+    }
     return list;
   });
 const spec: FxScenes & { tolerance: number } = { width: setup.width, height: setup.height, tolerance: setup.tolerance, scenes };
@@ -42,11 +49,11 @@ for (const backend of ["webgl2", "webgpu"] as const) {
     await expect(page.getByText("fx golden harness ready")).toBeVisible({ timeout: 20_000 });
     const r = await page.evaluate(
       ([b, s, i]) => (window as unknown as { __fxGolden: { run(b: string, s: unknown, i: unknown): Promise<FxRun> } }).__fxGolden.run(b, s, i),
-      [backend, { width: spec.width, height: spec.height, scenes: spec.scenes }, inputs] as const,
+      [backend, { width: spec.width, height: spec.height, scenes: spec.scenes, luts }, inputs] as const,
     );
     expect(r.error, `renderer on ${backend}`).toBeUndefined();
     expect(r.info?.backend).toBe(backend);
-    expect(r.catalog).toEqual(expect.arrayContaining(["overcut.vignette", "overcut.rgb-split", "overcut.wipe"]));
+    expect(r.catalog).toEqual(expect.arrayContaining(["overcut.vignette", "overcut.rgb-split", "overcut.wipe", "overcut.blur-gaussian", "overcut.lut"]));
     expect(r.errors, "uncaptured GPU errors").toBe(0);
     const report: string[] = [];
     const worst: Record<string, number> = {};

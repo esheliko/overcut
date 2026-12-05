@@ -59,21 +59,25 @@ export interface Engine {
   readonly effects: EffectsApi;
 }
 
-/** A parameter of an effect (EF-20 manifest, format 1). The flat value list a renderer takes has `valueLen(type)` numbers per parameter. */
+/** A parameter of an effect (EF-20 manifest, formats 1 and 2). The flat value list a renderer takes has `valueLen(type)` numbers per parameter
+ *  (a `lut` has none: its data is a LUT the renderer holds, `LayerEffect.lut`). */
 export interface EffectParam {
   id: string;
   name: string;
-  /** float (min..max), angle (degrees), bool, choice (index of `options`), colour (`#rrggbb[aa]`, sRGB), point ([x, y] in 0..1 of the picture). */
-  type: "float" | "angle" | "bool" | "choice" | "colour" | "point";
+  /** float (min..max), angle (degrees), bool, choice (index of `options`), colour (`#rrggbb[aa]`, sRGB), point ([x, y] in 0..1 of the picture),
+   *  lut (format 2: a data texture, default "identity"; `dims` 3 = a .cube colour cube, 1 = curves). */
+  type: "float" | "angle" | "bool" | "choice" | "colour" | "point" | "lut";
   default: number | boolean | string | [number, number];
   min?: number;
   max?: number;
   step?: number;
   options?: { id: string; name: string }[];
+  /** `lut` only. */
+  dims?: 1 | 3;
   ui: { widget?: string; unit?: string; display_scale?: number; group?: string; advanced?: boolean };
 }
 
-/** An effect or transition manifest (EF-20, format 1). */
+/** An effect or transition manifest (EF-20, format 1 or 2; 2 adds `passes` and `lut` parameters, ADR 0022 amendment 1). */
 export interface EffectManifest {
   format: number;
   /** `vendor.name`, e.g. `overcut.vignette`. */
@@ -85,6 +89,10 @@ export interface EffectManifest {
   category: string;
   description?: string;
   params: EffectParam[];
+  /** How far outside the picture it may draw (fraction of its height). */
+  bleed?: number;
+  /** Format 2: the passes of a multi-pass effect (absent: one). */
+  passes?: { entry: string; scale?: number }[];
 }
 
 export interface EffectsApi {

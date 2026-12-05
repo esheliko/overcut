@@ -25,6 +25,15 @@ test("defaults flatten in manifest order: colour 4 numbers, point 2, the rest 1"
   assert.deepEqual(v.slice(5), [0.25, 0.75, 1, 1]);
 });
 
+test("a lut parameter (format 2) takes no numbers: the slots of the others do not move", () => {
+  const m: EffectManifest = {
+    format: 2, id: "overcut.lut", version: "1.0.0", kind: "effect", name: "LUT", category: "colour",
+    params: [{ id: "lut", name: "LUT", type: "lut", dims: 3, default: "identity", ui: {} }, { id: "strength", name: "Strength", type: "float", default: 1, min: 0, max: 1, ui: {} }],
+  };
+  assert.deepEqual(slotsOf(m), [0, 0]);
+  assert.deepEqual(defaultValues(m), [1]);
+});
+
 test("a new effect is the manifest's id and version with plain values", () => {
   const e = newEffect(manifest, "e1");
   assert.equal(e.effect, "overcut.vignette");

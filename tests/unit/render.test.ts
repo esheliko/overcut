@@ -23,6 +23,10 @@ function fakeRaw() {
     prepare_effect: (id) => calls.push(["prepare", id]),
     add_effect: (id, p, n, time) => calls.push(["effect", id, [...p.subarray(0, n)], time]),
     set_transition: (id, progress, p, n, time) => calls.push(["transition", id, progress, [...p.subarray(0, n)], time]),
+    set_lut_cube: (key, text) => { calls.push(["lut-cube", key, text.length]); return JSON.stringify({ dims: 3, size: 2, title: "T" }); },
+    set_lut: (key, dims, size, data) => calls.push(["lut", key, dims, size, data.length]),
+    remove_lut: (key) => calls.push(["lut-remove", key]),
+    effect_lut: (key) => calls.push(["effect-lut", key]),
     render: (...a) => calls.push(["render", ...a]),
     read_rgba8: async (sw, sh, ow, oh, dest) => { calls.push(["read", sw, sh, ow, oh, dest.length]); dest.fill(7); },
     free: () => calls.push(["free"]),
@@ -63,6 +67,24 @@ test("effects follow their layer in order and a transition is set on the incomin
     ["effect", "overcut.vignette", [], 1.5],
     "rgba",
     ["transition", "overcut.wipe", 0.25, [20, 0.1, 0.5, 0.25], 0],
+  ]);
+});
+
+test("LUTs (format 2): uploaded once by key, named by the effect that reads them right after it is added", () => {
+  const { raw, calls } = fakeRaw();
+  const r = wrapRenderer(raw, { width: 8, height: 8 });
+  assert.deepEqual(r.setLut("warm", { cube: "LUT_3D_SIZE 2\n" }), { dims: 3, size: 2, title: "T" });
+  assert.deepEqual(r.setLut("curves", { dims: 1, size: 3, data: new Float32Array(12) }), { dims: 1, size: 3, title: "" });
+  r.present([layer({ effects: [{ id: "overcut.lut", params: [0.5], lut: "warm" }, { id: "overcut.vignette" }] })], { width: 8, height: 8 });
+  r.removeLut("warm");
+  const lut = calls.filter((c) => String(c[0]).startsWith("lut") || c[0] === "effect" || c[0] === "effect-lut");
+  assert.deepEqual(lut, [
+    ["lut-cube", "warm", 14],
+    ["lut", "curves", 1, 3, 12],
+    ["effect", "overcut.lut", [0.5], 0],
+    ["effect-lut", "warm"],
+    ["effect", "overcut.vignette", [], 0],
+    ["lut-remove", "warm"],
   ]);
 });
 

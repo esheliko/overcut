@@ -5,7 +5,7 @@
 //! Regenerate goldens and inputs: `UPDATE_GOLDENS=1 cargo test -p app-render --test fx_golden` (first available backend).
 #![cfg(not(target_arch = "wasm32"))]
 
-use app_render::{headless_compositor, Compositor, FxUse, Layer, Pixels};
+use app_render::{headless_compositor, Compositor, FxUse, Layer, LutHandle, Pixels};
 use serde_json::Value;
 use std::path::PathBuf;
 
@@ -204,8 +204,12 @@ fn f32s(v: &Value) -> Vec<f32> {
         .unwrap_or_default()
 }
 
-/// One effect use from the scene JSON, through the engine path: built-in lookup, registration, parameter packing.
-fn fx_use(c: &mut Compositor, v: &Value) -> FxUse {
+/// LUTs a compositor has been given, by file (uploaded once, like the app does: a steady-state frame uploads nothing).
+type Luts = Vec<(PathBuf, LutHandle)>;
+
+/// One effect use from the scene JSON, through the engine path: built-in lookup, registration, parameter packing, and for `"lut": "<file>"` (a
+/// .cube in the scene's golden folder) the parsed LUT.
+fn fx_use(c: &mut Compositor, luts: &mut Luts, folder: &std::path::Path, v: &Value) -> FxUse {
     let e = app_fx::builtin(v["id"].as_str().unwrap()).expect("built-in effect");
     let h = c.register_effect(e);
     let vals: Vec<f64> = v["params"]
@@ -214,28 +218,45 @@ fn fx_use(c: &mut Compositor, v: &Value) -> FxUse {
         .unwrap_or_default();
     let mut p = [0f32; app_fx::PARAM_FLOATS];
     e.pack_params(&vals, &mut p);
+    let lut = v["lut"].as_str().map(|f| {
+        let path = folder.join(f);
+        if let Some((_, h)) = luts.iter().find(|(p, _)| *p == path) {
+            return *h;
+        }
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|_| panic!("{path:?}"));
+        let h = c.create_lut(&app_fx::parse_cube(&text).unwrap());
+        luts.push((path, h));
+        h
+    });
     FxUse {
         fx: h,
         params: p,
         time: 0.0,
         progress: v["progress"].as_f64().unwrap_or(0.0) as f32,
+        lut,
     }
 }
 
-fn render_scene(c: &mut Compositor, s: &Scenes, scene: &Value) -> Vec<u8> {
+fn render_scene(
+    c: &mut Compositor,
+    luts: &mut Luts,
+    s: &Scenes,
+    folder: &std::path::Path,
+    scene: &Value,
+) -> Vec<u8> {
     let ls = scene["layers"].as_array().unwrap();
     let effects: Vec<Vec<FxUse>> = ls
         .iter()
         .map(|l| {
             l["effects"]
                 .as_array()
-                .map(|a| a.iter().map(|e| fx_use(c, e)).collect())
+                .map(|a| a.iter().map(|e| fx_use(c, luts, folder, e)).collect())
                 .unwrap_or_default()
         })
         .collect();
     let transitions: Vec<Option<FxUse>> = ls
         .iter()
-        .map(|l| (!l["transition"].is_null()).then(|| fx_use(c, &l["transition"])))
+        .map(|l| (!l["transition"].is_null()).then(|| fx_use(c, luts, folder, &l["transition"])))
         .collect();
     let layers: Vec<Layer> = ls
         .iter()
@@ -277,9 +298,10 @@ fn effect_scenes_match_goldens_on_every_available_backend() {
             eprintln!("SKIPPED {name}: no adapter");
             continue;
         };
+        let mut luts = Luts::new();
         for (folder, scene) in &s.scenes {
             let sname = scene["name"].as_str().unwrap();
-            let got = render_scene(&mut c, &s, scene);
+            let got = render_scene(&mut c, &mut luts, &s, folder, scene);
             let p = folder.join(format!("{sname}.png"));
             if std::env::var("UPDATE_GOLDENS").is_ok() && ran == 0 {
                 let _ = std::fs::create_dir_all(folder);
@@ -419,12 +441,13 @@ fn steady_state_frames_with_effects_and_a_transition_create_no_gpu_objects() {
         let Some((mut c, _)) = headless_compositor(backend) else {
             continue;
         };
-        for (_, scene) in &s.scenes {
-            render_scene(&mut c, &s, scene);
+        let mut luts = Luts::new();
+        for (folder, scene) in &s.scenes {
+            render_scene(&mut c, &mut luts, &s, folder, scene);
             let before = c.alloc_stats();
             let pipes = c.effect_count();
             for _ in 0..3 {
-                render_scene(&mut c, &s, scene);
+                render_scene(&mut c, &mut luts, &s, folder, scene);
             }
             assert_eq!(c.alloc_stats(), before, "{name} {}", scene["name"]);
             assert_eq!(c.effect_count(), pipes, "{name}: an effect compiled twice");
@@ -455,10 +478,25 @@ fn effect_pass_cost_at_1080p() {
             FxUse::new(hv, pv),
             FxUse::new(hr, pr),
         ];
+        // format 2: the three-pass blur (two passes at half size) and a 33-cube LUT
+        let blur = app_fx::builtin("overcut.blur-gaussian").unwrap();
+        let lut = app_fx::builtin("overcut.lut").unwrap();
+        let (hb, hl) = (c.register_effect(blur), c.register_effect(lut));
+        let (mut pb, mut pl) = ([0f32; app_fx::PARAM_FLOATS], [0f32; app_fx::PARAM_FLOATS]);
+        blur.pack_params(&[0.05], &mut pb);
+        lut.pack_params(&[], &mut pl);
+        let cube = c.create_lut(&app_fx::Lut::identity(3, 33).unwrap());
+        let blur_fx = [FxUse::new(hb, pb)];
+        let lut_fx = [FxUse {
+            lut: Some(cube),
+            ..FxUse::new(hl, pl)
+        }];
         for (label, fx) in [
             ("0 effects", &four[..0]),
             ("1 effect", &four[..1]),
             ("4 effects", &four[..]),
+            ("gaussian blur", &blur_fx[..]),
+            ("33-cube LUT", &lut_fx[..]),
         ] {
             let l = Layer {
                 width: photo.0,
@@ -537,5 +575,158 @@ fn an_effect_with_bleed_draws_outside_the_picture() {
         assert!(px(68)[0] > 200 && px(68)[2] < 30, "{name}: {:?}", px(68));
         assert!(px(91)[2] > 200 && px(91)[0] < 30, "{name}: {:?}", px(91));
         assert_eq!(px(60), &[0, 0, 0], "{name}: nothing beyond the bleed");
+    }
+}
+
+/// A test-only effect (not a built-in): same format, same checks, same renderer path.
+fn test_effect(
+    c: &mut Compositor,
+    manifest: &str,
+    body: &str,
+) -> (app_fx::Effect, app_render::FxHandle) {
+    let e = app_fx::Effect::new(manifest, body).unwrap();
+    let h = c.register_effect(&e);
+    (e, h)
+}
+
+#[test]
+fn a_reduced_scale_pass_reads_back_at_the_same_picture_points() {
+    // Format 2: pass 0 writes a function of `uv` at a quarter size, the last pass reads it back with `oc_prev(uv)`. A linear function survives
+    // bilinear upsampling exactly, so the result matches drawing it at full size, which it only does if `uv` means the same point at both
+    // scales (fragment mapping and `oc_at`). Away from the picture's edge (clamping there is expected).
+    let _gpu = gpu();
+    let photo = make_input("photo");
+    let ramp = "fn ramp(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(0.2 + 0.6 * uv.x, 0.2 + 0.6 * uv.y, 0.5, 1.0) * oc_src(uv).a; }";
+    for (name, backend) in BACKENDS {
+        let Some((mut c, _)) = headless_compositor(backend) else {
+            continue;
+        };
+        let (_, two) = test_effect(
+            &mut c,
+            r#"{"format":2,"id":"test.two","version":"1.0.0","kind":"effect","name":"Two","category":"test","passes":[{"entry":"ramp","scale":0.25},{"entry":"effect"}]}"#,
+            &format!("{ramp}\nfn effect(uv: vec2<f32>) -> vec4<f32> {{ return oc_prev(uv); }}"),
+        );
+        let (_, one) = test_effect(
+            &mut c,
+            r#"{"format":1,"id":"test.one","version":"1.0.0","kind":"effect","name":"One","category":"test"}"#,
+            &format!("{ramp}\nfn effect(uv: vec2<f32>) -> vec4<f32> {{ return ramp(uv); }}"),
+        );
+        let p = [0f32; app_fx::PARAM_FLOATS];
+        let render = |c: &mut Compositor, h| {
+            let fx = [FxUse::new(h, p)];
+            let mut l = full(&photo);
+            l.effects = &fx;
+            c.render_to_rgba8(160, 90, &[l])
+        };
+        let (a, b) = (render(&mut c, two), render(&mut c, one));
+        let mut worst = 0u8;
+        for y in 8..82 {
+            for x in 8..152 {
+                let i = (y * 160 + x) * 4;
+                worst = worst.max(max_diff(&a[i..i + 4], &b[i..i + 4]));
+            }
+        }
+        assert!(worst <= 1, "{name}: {worst}");
+    }
+}
+
+#[test]
+fn an_identity_lut_changes_nothing_and_a_lut_update_allocates_nothing() {
+    let _gpu = gpu();
+    let photo = make_input("photo");
+    for (name, backend) in BACKENDS {
+        let Some((mut c, _)) = headless_compositor(backend) else {
+            continue;
+        };
+        let e = app_fx::builtin("overcut.lut").unwrap();
+        let h = c.register_effect(e);
+        let mut p = [0f32; app_fx::PARAM_FLOATS];
+        e.pack_params(&[1.0], &mut p);
+        let plain = c.render_to_rgba8(160, 90, &[full(&photo)]);
+        let run = |c: &mut Compositor, lut: Option<LutHandle>| {
+            let fx = [FxUse {
+                lut,
+                ..FxUse::new(h, p)
+            }];
+            let mut l = full(&photo);
+            l.effects = &fx;
+            c.render_to_rgba8(160, 90, &[l])
+        };
+        // no LUT bound, and an identity cube: the picture as it was
+        assert!(max_diff(&plain, &run(&mut c, None)) <= 1, "{name}: unbound");
+        let id = c.create_lut(&app_fx::Lut::identity(3, 17).unwrap());
+        let with_id = run(&mut c, Some(id));
+        assert!(
+            max_diff(&plain, &with_id) <= 1,
+            "{name}: identity {}",
+            max_diff(&plain, &with_id)
+        );
+        // the same handle with other data of the same size: written in place
+        let warm = app_fx::parse_cube(include_str!(
+            "../../fx/effects/lut/golden/warm-film-17.cube"
+        ))
+        .unwrap();
+        let before = c.alloc_stats();
+        c.update_lut(id, &warm);
+        let graded = run(&mut c, Some(id));
+        assert_eq!(
+            c.alloc_stats(),
+            before,
+            "{name}: an update of the same size creates nothing"
+        );
+        assert!(
+            max_diff(&plain, &graded) > 4,
+            "{name}: the new data is used"
+        );
+        // a 1D LUT on a 3D parameter is ignored (identity), not misread
+        let curves = c.create_lut(&app_fx::Lut::identity(1, 4).unwrap());
+        c.update_lut(
+            curves,
+            &app_fx::Lut::new(1, 2, vec![1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0]).unwrap(),
+        );
+        assert!(
+            max_diff(&plain, &run(&mut c, Some(curves))) <= 1,
+            "{name}: wrong dims"
+        );
+    }
+}
+
+#[test]
+fn curves_read_through_a_1d_lut_reach_every_channel() {
+    // Four 1D curves (red, green, blue, master), as T1-03 curves will upload them: red inverted, green as is, blue flat at 0.5.
+    let _gpu = gpu();
+    let white = (20u32, 20u32, vec![255u8; 20 * 20 * 4]);
+    for (name, backend) in BACKENDS {
+        let Some((mut c, _)) = headless_compositor(backend) else {
+            continue;
+        };
+        let (_, h) = test_effect(
+            &mut c,
+            r#"{"format":2,"id":"test.curves","version":"1.0.0","kind":"effect","name":"Curves","category":"test","params":[{"id":"curves","name":"C","type":"lut","dims":1,"default":"identity"}]}"#,
+            "fn effect(uv: vec2<f32>) -> vec4<f32> { let c = oc_src(uv); return vec4<f32>(oc_lut_1d(c.r).r, oc_lut_1d(c.g).g, oc_lut_1d(c.b).b, 1.0) * c.a; }",
+        );
+        let n = 1100u32; // more than one texture row (1024 entries a row)
+        let data = (0..n)
+            .flat_map(|i| {
+                let x = i as f32 / (n - 1) as f32;
+                [1.0 - x, x, 0.5, x]
+            })
+            .collect();
+        let lut = c.create_lut(&app_fx::Lut::new(1, n, data).unwrap());
+        let fx = [FxUse {
+            lut: Some(lut),
+            ..FxUse::new(h, [0f32; app_fx::PARAM_FLOATS])
+        }];
+        let mut l = full(&white);
+        l.scale = [1.0, 1.0];
+        l.effects = &fx;
+        let out = c.render_to_rgba8(160, 90, &[l]);
+        let i = (45 * 160 + 80) * 4;
+        // linear 0.5 is sRGB 188
+        let got = &out[i..i + 3];
+        assert!(
+            got[0] <= 1 && got[1] >= 254 && got[2].abs_diff(188) <= 1,
+            "{name}: {got:?}"
+        );
     }
 }
