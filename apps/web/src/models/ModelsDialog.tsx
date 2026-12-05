@@ -11,7 +11,7 @@ const hostOf = (url: string): string => { try { return new URL(url, location.hre
 const percent = (v: ModelView) => (v.total > 0 ? Math.min(100, Math.floor((v.done / v.total) * 100)) : 0);
 
 /** One registry entry: what it is, its size, licence and languages (shown before any download), its state and the one action that fits. */
-function ModelRow({ v, focus }: { v: ModelView; focus: boolean }) {
+function ModelRow({ v }: { v: ModelView }) {
   const { t, locale } = useI18n();
   const e = v.entry;
   const name = e.name || e.id;
@@ -20,8 +20,6 @@ function ModelRow({ v, focus }: { v: ModelView; focus: boolean }) {
   const taskText = t(`models.task.${e.task}`);
   const task = taskText.startsWith("models.task.") ? e.task : taskText; // a task this version has no words for yet
   const hosts = [...new Set(e.files.map((f) => hostOf(f.url)).filter(Boolean))].join(", ");
-  const first = useRef<HTMLButtonElement>(null);
-  useEffect(() => { if (focus) first.current?.focus(); }, [focus]);
   const prev = useRef(v.status);
   useEffect(() => {
     if (prev.current === "downloading" && v.status === "ready") announce(t("models.readyAnnounce", { name }));
@@ -57,10 +55,10 @@ function ModelRow({ v, focus }: { v: ModelView; focus: boolean }) {
       )}
       {v.status === "failed" && v.error && <p className="export-error" role="alert" data-testid="model-error">{t(`models.error.${v.error}`)}</p>}
       <div className="export-actions model-actions">
-        {v.status === "missing" && <button ref={first} className="export-go" data-testid="model-download" aria-label={t("models.downloadAria", { name, size })} onClick={() => void modelManager.download(e.id)}>{t("models.download", { size })}</button>}
-        {(canResume || (v.status === "failed" && v.stored === 0)) && <button ref={first} className="export-go" data-testid="model-download" aria-label={canResume ? t("models.resumeAria", { name }) : t("models.downloadAria", { name, size })} onClick={() => void modelManager.download(e.id)}>{canResume ? t("models.resume") : t("models.download", { size })}</button>}
-        {v.status === "downloading" && <button ref={first} className="export-secondary" data-testid="model-cancel" aria-label={t("models.cancelAria", { name })} onClick={() => modelManager.cancel(e.id)}>{t("models.cancel")}</button>}
-        {(v.status === "ready" || v.stored > 0) && v.status !== "downloading" && <button ref={v.status === "ready" ? first : undefined} className="export-secondary export-danger" data-testid="model-delete" aria-label={t("models.deleteAria", { name })} onClick={() => void del()}>{t("models.delete")}</button>}
+        {v.status === "missing" && <button className="export-go" data-testid="model-download" aria-label={t("models.downloadAria", { name, size })} onClick={() => void modelManager.download(e.id)}>{t("models.download", { size })}</button>}
+        {(canResume || (v.status === "failed" && v.stored === 0)) && <button className="export-go" data-testid="model-download" aria-label={canResume ? t("models.resumeAria", { name }) : t("models.downloadAria", { name, size })} onClick={() => void modelManager.download(e.id)}>{canResume ? t("models.resume") : t("models.download", { size })}</button>}
+        {v.status === "downloading" && <button className="export-secondary" data-testid="model-cancel" aria-label={t("models.cancelAria", { name })} onClick={() => modelManager.cancel(e.id)}>{t("models.cancel")}</button>}
+        {(v.status === "ready" || v.stored > 0) && v.status !== "downloading" && <button className="export-secondary export-danger" data-testid="model-delete" aria-label={t("models.deleteAria", { name })} onClick={() => void del()}>{t("models.delete")}</button>}
       </div>
     </li>
   );
@@ -71,12 +69,24 @@ export function ModelsDialog({ onClose, focusId }: { onClose(): void; focusId: s
   const { t } = useI18n();
   const views = useSyncExternalStore(modelManager.subscribe, modelManager.list);
   useEffect(() => void modelManager.refresh(), []);
+  // `openModels(id)`: that model's first action (Download, Resume, Cancel or Delete) takes focus once, as soon as its row shows one. This effect is
+  // the dialog's, so it runs after Modal's (a child's effects run first), which focuses the heading; a row focusing itself lost to it (C3-2).
+  const list = useRef<HTMLUListElement>(null);
+  const focusedOnce = useRef(false);
+  useEffect(() => {
+    if (!focusId || focusedOnce.current) return;
+    const row = [...(list.current?.children ?? [])].find((li) => (li as HTMLElement).dataset.testid === `model-${focusId}`);
+    const action = row?.querySelector<HTMLButtonElement>(".model-actions button");
+    if (!action) return;
+    focusedOnce.current = true;
+    action.focus();
+  }, [focusId, views]);
   return (
     <Modal title={t("models.title")} titleId="models-title" testId="models-dialog" onClose={onClose}>
       <p className="export-note">{t("models.intro")}</p>
       {views.length === 0 ? <p className="export-note" data-testid="models-empty">{t("models.empty")}</p> : (
-        <ul className="model-list">
-          {views.map((v) => <ModelRow key={v.entry.id} v={v} focus={v.entry.id === focusId} />)}
+        <ul className="model-list" ref={list}>
+          {views.map((v) => <ModelRow key={v.entry.id} v={v} />)}
         </ul>
       )}
     </Modal>

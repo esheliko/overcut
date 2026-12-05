@@ -360,6 +360,8 @@ function Editor({ store }: { store: ProjectStore }) {
   const roomy = profile === "tablet" || wide; // tablet and up: the tool panel is always docked open (phones: a sheet)
   const roomyRef = useRef(roomy);
   roomyRef.current = roomy;
+  const toolRef = useRef(tool);
+  toolRef.current = tool;
 
   useEffect(() => {
     let alive = true;
@@ -452,7 +454,8 @@ function Editor({ store }: { store: ProjectStore }) {
     refused: (m) => setRefusals((all) => (all.includes(m) ? all : [...all, m])),
     // One import rule: the file is in the bin; on an empty timeline (or a drop onto it) it is on the timeline too, else the person is told and can add it in one tap.
     result: ({ placed, binOnly }) => {
-      if (binOnly.length === 0) { if (placed && !roomyRef.current) setSheet(false); return; }
+      // On a phone the Media sheet makes way for the timeline once the clip is on it; a sheet opened meanwhile (Captions tapped during the import) stays (C3-3).
+      if (binOnly.length === 0) { if (placed && !roomyRef.current && toolRef.current === "media") setSheet(false); return; }
       // Sound-only files went on the timeline (UX r16); the videos that did not are only in the bin: say so, one tap adds them (in order, each after the last picture).
       showToast(t("media.addedToBin", { count: binOnly.length }), { label: t("media.addShort"), run: () => { void (async () => { for (const id of binOnly) await mediaRef.current?.addToTimeline(id); })(); setToast(null); } });
     },
