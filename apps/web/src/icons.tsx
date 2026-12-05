@@ -55,6 +55,8 @@ const PATHS = {
   archive: "M3 5h18v4H3zM5 9v10h14V9M10 13h4",
   film: "M4 4h16v16H4zM8 4v16M16 4v16M4 9h4M4 15h4M16 9h4M16 15h4",
   keyboard: "M3 6.5h18v11H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10",
+  mic: "M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7", // M3 T2-05 voice-over
+  stop: "M7 7h10v10H7z",
   shield: "M12 3l8 3v6c0 4.7-3.4 7.6-8 9-4.6-1.4-8-4.3-8-9V6z",
   activity: "M3 12h4l3-8 4 16 3-8h4",
   chevronDown: "M6 9l6 6 6-6",

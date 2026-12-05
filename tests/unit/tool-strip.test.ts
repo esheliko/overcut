@@ -6,7 +6,7 @@ import { detentHeights, KEEP_ABOVE, mediaDetentHeights } from "../../apps/web/sr
 const ids = (o: { count: number; linked: boolean; overlay: boolean }) => stripTools(o).map((t) => t.id);
 
 test("nothing selected: the global tools, Media and Edit always there", () => {
-  assert.deepEqual(ids({ count: 0, linked: false, overlay: true }), ["media", "audio", "text", "captions", "overlay", "split", "canvas", "edit"]);
+  assert.deepEqual(ids({ count: 0, linked: false, overlay: true }), ["media", "audio", "text", "captions", "record", "overlay", "split", "canvas", "edit"]);
   assert.ok(!ids({ count: 0, linked: false, overlay: false }).includes("overlay"));
 });
 
