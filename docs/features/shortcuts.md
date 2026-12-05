@@ -44,3 +44,6 @@
 
 ## M3 T1-11 (A11Y): keyboard-only paths
 - The path per flow, the skip link and the focus rules after import and on opening Export: [keyboard.md](keyboard.md). Proved by `tests/smoke/keyboard-*.spec.ts`.
+
+## M3 T3-07: Help
+- `?` (`app.help`, remappable) opens the Help panel (`help.md`), no longer the shortcuts dialog; its Keyboard tab is a cheat sheet from the live keymap with **Change keys…** to this dialog. On a touch phone's compact menu the "Keyboard shortcuts…" row is gone (Help > Keyboard > Change keys… reaches it), so the menu still fits 60% of a 640 px screen.

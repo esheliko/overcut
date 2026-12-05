@@ -42,10 +42,11 @@ import { THEME_PREFS, applyTheme, loadPref, savePref, watchSystem, type ThemePre
 import { ThemeMenu, themeIcon } from "./ThemeMenu";
 import { ExportControl } from "./export/ExportDialog";
 const ShortcutsDialog = lazy(() => import("./commands/ShortcutsDialog").then((m) => ({ default: m.ShortcutsDialog })));
+const HelpPanel = lazy(() => import("./help/HelpPanel").then((m) => ({ default: m.HelpPanel }))); // M3 T3-07
 import { Palette } from "./commands/Palette";
 import { COMMAND_EVENT, PALETTE_EVENT } from "./commands/palette";
 import { currentKeymap } from "./commands/keymap";
-import { chordLabel, type Command } from "./commands/registry";
+import { chordLabel, resolveKey, type Command } from "./commands/registry";
 /** The palette's first key as the user sees it (Ctrl+K, or whatever it was remapped to). */
 const paletteKey = (): string => chordLabel(currentKeymap().get("app.palette")?.[0] ?? "Mod+K");
 import { VersionsDialog, useAutoSnapshots } from "./Versions";
@@ -225,7 +226,7 @@ function Details({ onCollapse }: { onCollapse?: () => void }) {
 
 /** The "..." menu: small, out of the way. Holds About / Diagnostics, and on small phones (`compact`) the theme toggle and engine status that
  *  no longer fit the top bar next to the project name and Export. */
-function AppMenu({ compact, theme, save, project }: { compact: boolean; theme: { name: string; pref: ThemePref; onPick(p: ThemePref): void }; save: { state: string; text: string }; project: { onSaveNow(): void; onProjects(): void; onNew(): void; onOpen(): void; onSave(): void; onPrivacy(): void; onCollect(): void; onVersions(): void; onShortcuts(): void; onPalette(): void } }) {
+function AppMenu({ compact, theme, save, project }: { compact: boolean; theme: { name: string; pref: ThemePref; onPick(p: ThemePref): void }; save: { state: string; text: string }; project: { onSaveNow(): void; onProjects(): void; onNew(): void; onOpen(): void; onSave(): void; onPrivacy(): void; onCollect(): void; onVersions(): void; onShortcuts(): void; onPalette(): void; onHelp(): void } }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false); // phone: the theme choices (and the accent swatches) show only while the one "Theme: Dark" row is open
@@ -299,7 +300,8 @@ function AppMenu({ compact, theme, save, project }: { compact: boolean; theme: {
               phone theme rows above), so View keeps one switch with a one-line hint. */}
           {!compact && <><div className="menu-group" role="presentation">{t("menu.group.view")}</div><ScrubPrepItem /></>}
           {!compact && <div className="menu-group" role="presentation">{t("menu.group.help")}</div>}
-          <button className="menu-row" role="menuitem" data-testid="menu-shortcuts" onClick={opening(project.onShortcuts)}><Icon name="keyboard" size={16} className="menu-ic" /><span>{t("menu.shortcuts")}</span></button>
+          <button className="menu-row" role="menuitem" data-testid="menu-help" onClick={opening(project.onHelp)}><Icon name="info" size={16} className="menu-ic" /><span>{t("menu.help")}</span>{!compact && <kbd className="menu-hint">?</kbd>}</button>
+          {!(compact && matchMedia("(pointer: coarse)").matches) && <button className="menu-row" role="menuitem" data-testid="menu-shortcuts" onClick={opening(project.onShortcuts)}><Icon name="keyboard" size={16} className="menu-ic" /><span>{t("menu.shortcuts")}</span></button>} {/* a touch phone: Help > Keyboard > Change keys… (T3-07; the menu fits 60% of a 640 px screen) */}
           <button className="menu-row" role="menuitem" data-testid="menu-privacy" onClick={opening(project.onPrivacy)}><Icon name="shield" size={16} className="menu-ic" /><span>{t("menu.privacy")}</span></button>
           {/* The phone menu must fit 60% of a 640 px screen (ux-r15-d): there, AI models is reached from Privacy (and from the feature that needs one). */}
           {!compact && <button className="menu-row" role="menuitem" data-testid="menu-models" onClick={opening(() => openModels())}><Icon name="sparkle" size={16} className="menu-ic" /><span>{t("menu.models")}</span></button>}
@@ -340,7 +342,7 @@ function Editor({ store }: { store: ProjectStore }) {
   const [inspCollapsed, setInspCollapsed] = useCollapsed("inspector");
   const workspaceRef = useRef<HTMLElement>(null);
   const [name, setName] = useState<string | null>(null); // null = the localized default name
-  const [dialog, setDialog] = useState<null | "canvas" | "privacy" | "collect" | "versions" | "shortcuts" | { title: string; body: string; confirm: string; danger: boolean; run(): Promise<void> }>(null);
+  const [dialog, setDialog] = useState<null | "canvas" | "privacy" | "collect" | "versions" | "shortcuts" | "help" | { title: string; body: string; confirm: string; danger: boolean; run(): Promise<void> }>(null);
   useEffect(() => { const open = (): void => setDialog("canvas"); window.addEventListener(CANVAS_EVENT, open); return () => window.removeEventListener(CANVAS_EVENT, open); }, []); // the Details panel's Canvas / Background rows (r15)
   const [offlineHidden, setOfflineHidden] = useState(false); // the "files are missing" note was dismissed for this project (it is shown whenever media is not on this device)
   const [playing, setPlaying] = useState(false);
@@ -432,17 +434,20 @@ function Editor({ store }: { store: ProjectStore }) {
   // A recovered session already has undo history (the replayed edits); "undo recovery" (epoch > 0) starts a fresh one.
   const replayed = useRef(0);
   replayed.current = persistence.recovered?.replayed ?? 0;
-  // "?" opens the keyboard shortcuts anywhere in the editor except while typing in a field.
+  // Help (M3 T3-07): its key (`app.help`, "?" by default, remappable) anywhere in the editor except while typing in a field, and the palette's row.
+  // The timeline's global key handler also resolves the key (and marks it handled), so `defaultPrevented` is not checked here.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "?" || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      if (resolveKey(e, "global", currentKeymap())?.command.c !== "help" || e.repeat) return;
       const el = e.target as HTMLElement | null;
       if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
       e.preventDefault();
-      setDialog((d) => d ?? "shortcuts");
+      setDialog((d) => d ?? "help");
     };
+    const onCommand = (e: Event) => { if ((e as CustomEvent<Command>).detail?.c === "help") setDialog((d) => d ?? "help"); };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener(COMMAND_EVENT, onCommand);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener(COMMAND_EVENT, onCommand); };
   }, []);
   useEffect(() => { void store.attach(editing, { canUndo: persistence.epoch === 0 && replayed.current > 0 }); }, [store, editing, persistence.epoch]); // epoch: undo recovery replaced the project
   const project = useProjectStore((s) => s.project);
@@ -1037,7 +1042,7 @@ function Editor({ store }: { store: ProjectStore }) {
           <button className="icon-btn palette-btn" aria-label={t("palette.open")} title={`${t("palette.open")} (${paletteKey()})`} data-testid="palette-open" onClick={() => setPalette(true)}><Icon name="search" size={20} /></button>
           <ExportControl engine={core} fileOf={media.fileOf} projectName={name} offline={{ ids: missingMedia, reconnect: waiting > 0 ? allow : () => void locate() }} />
           {!compact && <ThemeMenu pref={themePref} onPick={pickTheme} />}
-          <AppMenu compact={compact} save={{ state: saveState, text: t(`save.state.${saveState}`) }} project={{ onSaveNow: () => void saveNow(), onProjects: () => void goHome(), onNew, onOpen: () => void onOpen(), onSave: () => void onSave(), onPrivacy: () => setDialog("privacy"), onCollect: () => setDialog("collect"), onVersions: () => setDialog("versions"), onShortcuts: () => setDialog("shortcuts"), onPalette: () => setPalette(true) }} theme={{ name: themeName, pref: themePref, onPick: pickTheme }} />
+          <AppMenu compact={compact} save={{ state: saveState, text: t(`save.state.${saveState}`) }} project={{ onSaveNow: () => void saveNow(), onProjects: () => void goHome(), onNew, onOpen: () => void onOpen(), onSave: () => void onSave(), onPrivacy: () => setDialog("privacy"), onCollect: () => setDialog("collect"), onVersions: () => setDialog("versions"), onShortcuts: () => setDialog("shortcuts"), onPalette: () => setPalette(true), onHelp: () => setDialog("help") }} theme={{ name: themeName, pref: themePref, onPick: pickTheme }} />
         </div>
       </header>
 
@@ -1120,6 +1125,7 @@ function Editor({ store }: { store: ProjectStore }) {
       {dialog === "collect" && project && <CollectDialog project={project} fileOf={media.fileOf} onApply={async (ops, label) => { if (ops.length) await store.apply(ops, undefined, label); }} onClose={() => setDialog(null)} />}
       {dialog === "canvas" && project?.sequences[0] && <CanvasDialog sequence={project.sequences[0]} media={project.media} hasPicture={hasPicture(project)} onApply={applyCanvas} onClose={() => setDialog(null)} />}
       {dialog === "shortcuts" && <Suspense fallback={null}><ShortcutsDialog onClose={() => setDialog(null)} /></Suspense>}
+      {dialog === "help" && <Suspense fallback={null}><HelpPanel onClose={() => setDialog(null)} onShortcuts={() => setDialog("shortcuts")} /></Suspense>}
       {palette && <Palette onClose={() => setPalette(false)} />}
       {overlayAt !== null && <OverlayPicker items={media.items} onClose={() => setOverlayAt(null)} onPick={(id) => { const at = overlayAt; setOverlayAt(null); addMediaItem(id, true, at); }} />}
       {dialog && typeof dialog === "object" && <ConfirmDialog title={dialog.title} body={dialog.body} confirm={dialog.confirm} danger={dialog.danger} onClose={() => setDialog(null)} onConfirm={() => { const run = dialog.run; setDialog(null); void run(); }} />}

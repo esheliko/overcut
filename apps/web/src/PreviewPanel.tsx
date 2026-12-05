@@ -10,7 +10,7 @@ import { setPosterSource } from "./posterSource";
 import { canvasSummary, ratioLabel } from "./canvas";
 import { canvasBackingSize } from "./preview/layout";
 import { COMMAND_EVENT, PLAY_RANGE_EVENT, type PlayRange } from "./commands/palette";
-import { currentKeymap } from "./commands/keymap";
+import { currentKeymap, withKey } from "./commands/keymap";
 import { resolveKey } from "./commands/registry";
 import { setPlaybackBusy } from "./media/pace";
 import { projectToJson } from "./preview/projectJson";
@@ -29,6 +29,9 @@ import { ProxyHint } from "./preview/proxy/ProxyHint";
 import { QualityControls } from "./preview/QualityControls";
 import { AudioMeters } from "./audio/AudioMeters";
 import { WaveGlyph } from "./export/WaveGlyph";
+import { useIdleHide } from "./preview/fullscreen";
+import { SafeAreaGuides } from "./preview/SafeAreaGuides";
+import { loadSafeAreas, saveSafeAreas } from "./preview/safeAreas";
 
 const IDLE = { rate: { num: 30, den: 1 } as Rate, size: { width: 1920, height: 1080 }, endTicks: 60 * TICKS_PER_SECOND };
 
@@ -172,6 +175,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
   const stageRef = useRef<HTMLElement>(null);
   const [fs, setFs] = useState<"off" | "native" | "overlay">("off");
   const [loop, setLoop] = useState(false);
+  const [safe, setSafe] = useState(loadSafeAreas); // M3 T3-05: the safe-area guides, a per-device switch
   const loopRef = useRef(false);
   loopRef.current = loop;
   const { open, field } = useImportPicker(onImport, "preview-input");
@@ -346,6 +350,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const el = e.target as HTMLElement;
       if (e.key === "Escape" && fsRef.current === "overlay") { setFs("off"); e.preventDefault(); return; }
+      if (e.key === "Escape" && document.fullscreenElement && document.fullscreenElement === stageRef.current) { void document.exitFullscreen().catch(() => undefined); e.preventDefault(); return; } // the browser also does this; kept for embedded webviews that do not
       const typing = !!el.closest("input:not([type=range]), select, textarea, [contenteditable=true]");
       const onButton = !!el.closest("button");
       const p = playerRef.current;
@@ -411,9 +416,11 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
   // T2-07: a project with only sound shows a waveform and a note instead of an empty black frame (the meters beside it show the level).
   const soundOnly = useMemo(() => { const seq = project?.sequences[0]; return view.has && !!project && !!seq && !sequenceHasPicture(project, seq); }, [project, view.has]);
   const badge = rateLabel(playing ? speed : 1);
+  const idle = useIdleHide(fs !== "off"); // full screen: the controls hide after 2 s without a move, tap or key
+  const toggleSafe = () => { const next = !safe; setSafe(next); saveSafeAreas(next); announce(t(next ? "preview.safe.on" : "preview.safe.off")); };
 
   return (
-    <section className="stage" ref={stageRef} data-fs={fs === "off" ? undefined : fs} data-handles={showHandles && !playing ? "on" : undefined} aria-label={t("preview.label")} data-testid="panel-preview">
+    <section className="stage" ref={stageRef} data-fs={fs === "off" ? undefined : fs} data-idle={idle || undefined} data-handles={showHandles && !playing ? "on" : undefined} aria-label={t("preview.label")} data-testid="panel-preview">
       <div className="stage-view" onPointerDown={(e) => { tap.current = e.isPrimary ? { x: e.clientX, y: e.clientY } : null; }} onPointerUp={(e) => {
         // r16 PHONE-1: a tap outside the picture frame deselects the clip (touch and pen; a mouse click on the empty stage keeps its old meaning).
         const t0 = tap.current; tap.current = null; // a second finger (pinch) or a drag is not a tap
@@ -443,6 +450,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
           )}
           {missing && missing.size > 0 && onRelink && !playing && <MissingFrame missing={missing} reopen={reopen} rate={rate} onRelink={onRelink} />}
           {showHandles && !playing && handled && <HandlesLayer clip={handled} rate={rate} size={size} boxRef={boxRef} picture={pictureOf?.(handled.media)} hidden={playing} onEdit={(next, key, what) => editTransform(handled.id, next, key, t(`preview.undo.${what}`))} />}
+          {safe && view.has && !soundOnly && <SafeAreaGuides size={size} />}
           {badge && <span className="rate-badge" aria-live="polite">{badge}</span>}
         </div>
         <AudioMeters />
@@ -468,7 +476,8 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
             </span>
           )}
           <button className="icon-btn loop-btn" aria-pressed={loop} aria-label={t("preview.loop")} title={`${t("preview.loop")} (R)`} onClick={toggleLoop} data-testid="loop-toggle"><Icon name="loop" size={20} /></button>
-          <button className="icon-btn fs-btn" aria-pressed={fs !== "off"} aria-label={t(fs === "off" ? "preview.fullscreen" : "preview.fullscreen.exit")} title={`${t("preview.fullscreen")} (F)`} onClick={toggleFullscreen} data-testid="fullscreen-toggle"><Icon name={fs === "off" ? "fullscreen" : "fullscreenExit"} size={20} /></button>
+          <button className="icon-btn safe-btn" aria-pressed={safe} aria-label={t("preview.safe")} title={t("preview.safe.hint")} onClick={toggleSafe} data-testid="safe-toggle"><Icon name="safeArea" size={20} /></button>
+          <button className="icon-btn fs-btn" aria-pressed={fs !== "off"} aria-label={t(fs === "off" ? "preview.fullscreen" : "preview.fullscreen.exit")} title={withKey(t("preview.fullscreen"), "view.fullscreen")} onClick={toggleFullscreen} data-testid="fullscreen-toggle"><Icon name={fs === "off" ? "fullscreen" : "fullscreenExit"} size={20} /></button>
           <button className="ratio chip-btn" onClick={onCanvas} aria-label={t("canvas.open", { summary: canvasText })} title={t("canvas.hint")} data-testid="canvas-open">
             <Icon name="canvas" size={18} /><span>{ratioLabel(size)}</span>
           </button>

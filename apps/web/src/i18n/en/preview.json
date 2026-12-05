@@ -1,0 +1,11 @@
+{
+  "preview.safe": "Safe areas",
+  "preview.safe.hint": "Safe areas: show the title-safe and action-safe frames (never exported)",
+  "preview.safe.on": "Safe areas shown",
+  "preview.safe.off": "Safe areas hidden",
+  "preview.safe.action": "Action safe",
+  "preview.safe.title": "Title safe",
+  "preview.safe.zone.top": "App top bar",
+  "preview.safe.zone.side": "App buttons",
+  "preview.safe.zone.caption": "App caption"
+}

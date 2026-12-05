@@ -7,6 +7,8 @@
 /** What a command does. Timeline commands carry the payload the timeline already understood before the registry existed. */
 export type Command =
   | { c: "palette" }
+  /** Open the Help panel (M3 T3-07): articles and the keyboard cheat sheet. Handled by the shell (App), which listens for COMMAND_EVENT. */
+  | { c: "help" }
   | { c: "undo" } | { c: "redo" } | { c: "split" } | { c: "delete" } | { c: "selectAll" } | { c: "clear" } | { c: "pick" } | { c: "copy" } | { c: "cut" } | { c: "paste" } | { c: "duplicate" } | { c: "unlink" } | { c: "link" }
   /** Detach a picture's sound into a clip of its own, or attach a picture and its sound back (T2-02). */
   | { c: "detachAudio" } | { c: "attachAudio" }
@@ -90,6 +92,8 @@ const D = (id: string, context: Context, keys: readonly string[], command: Comma
 export const COMMANDS: readonly CommandDef[] = [
   /** Opens the command palette (Ctrl/Cmd+K; also a button in the top bar and a menu row). */
   D("app.palette", "global", ["Mod+K"], { c: "palette" }),
+  /** `?` (Shift+/ on most layouts): Help. A symbol key, so Shift is not part of the binding. */
+  D("app.help", "global", ["?"], { c: "help" }),
   D("edit.undo", "global", ["Mod+Z"], { c: "undo" }),
   D("edit.redo", "global", ["Mod+Shift+Z", "Mod+Y"], { c: "redo" }),
   D("edit.copy", "global", ["Mod+C"], { c: "copy" }),

@@ -1,0 +1,32 @@
+/* Full-screen preview and safe-area guides (M3 T3-05). */
+
+/* Idle in full screen: the controls fade out and the pointer hides; any move, tap or key brings them back. Keyboard focus in the bar keeps it
+   (a mouse click leaves focus on the button without :focus-visible, so it does not). */
+.stage[data-idle] .player-bar:not(:has(:focus-visible)) { opacity: 0; pointer-events: none; }
+.stage[data-idle] .stage-view { cursor: none; }
+.stage[data-fs] .player-bar, .stage:fullscreen .player-bar { transition: opacity var(--dur-fast, 150ms) ease-out; }
+@media (prefers-reduced-motion: reduce) { .stage .player-bar { transition: none; } }
+
+/* The guides sit over the picture (the .canvas box has the canvas's shape), never in the compositor's output. */
+.safe-guides { position: absolute; inset: 0; pointer-events: none; z-index: 2; container-type: inline-size; }
+.safe-box { position: absolute; border: 1px dashed rgba(255, 255, 255, 0.85); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45); }
+.safe-title { border-style: solid; border-color: rgba(255, 214, 10, 0.9); }
+.safe-box span, .safe-social span { position: absolute; inset-block-start: 2px; inset-inline-start: 4px; padding: 0 4px; border-radius: 3px; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: clamp(9px, 2.4cqi, 12px); line-height: 1.5; white-space: nowrap; }
+.safe-social { position: absolute; background: repeating-linear-gradient(135deg, rgba(255, 59, 48, 0.22) 0 6px, rgba(255, 59, 48, 0.1) 6px 12px); outline: 1px solid rgba(255, 59, 48, 0.6); outline-offset: -1px; }
+.safe-social[data-zone="side"] span { inset-inline-start: auto; inset-inline-end: 2px; }
+.safe-social[data-zone="caption"] span, .safe-social[data-zone="side"] span { inset-block-start: auto; inset-block-end: 2px; }
+/* Small previews: the labels would cover the picture. */
+@container (max-width: 220px) { .safe-box span, .safe-social span { display: none; } }
+
+/* The Safe areas switch: in the player bar on wide layouts, and on every layout while full screen. The phone grids name its cell
+   (in full screen the hint cell is free: the proxy and quality chips hide there). */
+@container editor ((max-width: 719px) and (min-height: 501px)) or ((orientation: landscape) and (max-height: 500px) and (max-width: 1000px)) {
+  .stage:not([data-fs], :fullscreen) .safe-btn { display: none; }
+}
+@container editor (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) {
+  .player-bar .safe-btn { grid-area: hint; justify-self: center; }
+}
+@container stage (max-width: 300px) {
+  .stage:not([data-fs], :fullscreen) .safe-btn { display: none; }
+  .player-bar .safe-btn { grid-area: hint; justify-self: center; }
+}

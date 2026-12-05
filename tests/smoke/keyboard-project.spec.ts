@@ -95,3 +95,37 @@ test("settings: canvas shape, theme, keyboard shortcuts dialog", async ({ page }
   await expect(dlg).toHaveCount(0);
   await expect(menu).toBeFocused();
 });
+
+test("help: ? opens it, type to search, Enter opens the article, the Keyboard tab by arrows, Esc closes and gives focus back (M3 T3-07)", async ({ page }) => {
+  await openBare(page);
+  await page.keyboard.press("?");
+  const panel = page.getByRole("dialog", { name: "Help" });
+  await expect(panel).toBeVisible();
+  await expect(page.getByTestId("help-search")).toBeFocused();
+  await page.keyboard.type("caption");
+  const item = page.getByTestId("help-article-captions");
+  await tabTo(page, page.getByTestId("help-tab-articles"), 5);
+  await tabTo(page, item, 5);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Subtitles and auto captions" })).toBeFocused();
+  await tabTo(page, page.getByTestId("help-back"), 10, "Shift+Tab");
+  await page.keyboard.press("Enter");
+  await expect(item).toBeFocused();
+  await tabTo(page, page.getByTestId("help-tab-articles"), 10, "Shift+Tab");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("help-tab-keys")).toBeFocused();
+  await expect(page.getByTestId("help-tab-keys")).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  // From the app menu too: Esc gives focus back to the menu button.
+  const menu = page.getByRole("button", { name: "Menu" });
+  await tabTo(page, menu, 40);
+  await page.keyboard.press("Enter");
+  const row = page.getByRole("menuitem", { name: /^Help/ });
+  for (let i = 0; i < 20 && !(await row.evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(panel).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(menu).toBeFocused();
+});
