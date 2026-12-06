@@ -99,3 +99,7 @@
 .fx-pick { min-inline-size: 0; }
 .fx-picker-wrap { container-type: inline-size; }
 @container (min-inline-size: 440px) { .fx-group-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Lane T: four tabs in a 270 px column: tighter padding so they share one row (the two-row wrap pushed "More" down on its own). */
+.fxt .segmented button { flex: 1 1 auto; padding-inline: 6px; min-inline-size: 0; }
+.fx-more { display: grid; gap: 12px; }
