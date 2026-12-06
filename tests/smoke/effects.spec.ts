@@ -127,6 +127,46 @@ test("a transition across a cut on one track is kept at the picker's length (M4 
   await expect(page.getByTestId("fx-transition-handle")).toHaveCount(0);
 });
 
+test("FT5-1: transition Duration and Easing are 44 px controls with a number field; a small drag does not jump (and the phone list folds)", async ({ page }, info) => {
+  const phone = info.project.name === "phone";
+  const vp = /^(\d+)x(\d+)$/.exec(process.env.SHOT_VP ?? ""); // before/after screenshots at the sizes of the brief
+  if (vp) await page.setViewportSize({ width: Number(vp[1]), height: Number(vp[2]) });
+  await openClip(page, phone);
+  await page.evaluate(async () => {
+    const s = (window as unknown as Win & { __overcutStore: { apply(o: unknown): Promise<unknown> } }).__overcutStore;
+    const c = s.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!;
+    await s.apply({ op: "split", clip: c.id, at: 352_800_000, new_id: "0000000000000000000000000000aa01" });
+    s.setSelection(new Set(["0000000000000000000000000000aa01"]));
+  });
+  const edit = page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" });
+  if (!(await page.getByTestId("insp-effects").isVisible()) && (await edit.count()) > 0) await edit.click(); // below the desktop layout the Details column is a sheet (openClip already opened it on a phone)
+  await page.getByTestId("insp-effects").evaluate((el) => (el as HTMLElement).click());
+  await page.getByTestId("fx-transition-choose").evaluate((el) => (el as HTMLElement).click());
+  await page.getByTestId("transition-wipe").evaluate((el) => (el as HTMLElement).click());
+  const dur = page.getByTestId("transition-duration");
+  await dur.evaluate((el) => el.scrollIntoView({ block: "center" })); // not scrollIntoViewIfNeeded: the phone sheet never holds still for its stability check
+  if (process.env.SHOT_DIR) { const v = page.viewportSize()!; await page.screenshot({ path: `${process.env.SHOT_DIR}-${v.width}x${v.height}.png` }); }
+  if (phone) await expect(page.getByTestId("transition-another")).toBeVisible(); // FP5-2: the cards fold away, the options are in reach
+  else await expect(page.getByTestId("transition-another")).toHaveCount(0);
+  for (const id of ["transition-duration", "transition-easing"]) {
+    const box = (await page.getByTestId(id).boundingBox())!;
+    expect(box.height, id).toBeGreaterThanOrEqual(44);
+    expect(box.width, id).toBeGreaterThanOrEqual(100);
+  }
+  // A 10 px drag on the slider moves the value by a tenth of its track at most; the number field takes a typed value.
+  const box = (await dur.boundingBox())!;
+  const before = Number(await dur.inputValue());
+  const at = box.x + 8 + ((before - 0.1) / (3 - 0.1)) * (box.width - 16); // the thumb (a press elsewhere on the track jumps there)
+  await page.mouse.move(at, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(at + 10, box.y + box.height / 2, { steps: 3 });
+  await page.mouse.up();
+  const after = Number(await dur.inputValue());
+  expect(Math.abs(after - before)).toBeLessThanOrEqual(0.6);
+  await page.getByTestId("transition-duration-num").fill("0.4");
+  await expect(dur).toHaveValue("0.4");
+});
+
 test("FT4-10: Alt+T moves focus from a select to the timeline", async ({ page }, info) => {
   const phone = info.project.name === "phone";
   test.skip(phone, "the Blend select sits in the desktop Details panel");

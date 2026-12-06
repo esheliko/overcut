@@ -13,6 +13,8 @@
   "transitions.choose": "Choose a transition.",
   "transitions.loading": "Loading transitions…",
   "transitions.error": "The transitions could not be loaded.",
+  "transitions.another": "Choose another transition",
+  "transitions.valueOf": "{name}: value",
   "transitions.duration": "Duration",
   "transitions.easing": "Easing",
   "transitions.ease.linear": "Linear",
