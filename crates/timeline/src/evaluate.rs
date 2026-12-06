@@ -6,8 +6,8 @@
 //! selection from a source time is the decoder's (`Time::frame_index(media_fps)` = floor).
 
 use app_model::{
-    Background, BackgroundMode, BlendMode, ClipId, Fit, ImageFit, MediaId, Rational, Sequence,
-    Time, TrackId, TrackKind, TransformValues, TICKS_PER_SECOND,
+    Background, BackgroundMode, BlendMode, ClipId, Fit, ImageFit, MediaId, MediaRef, Rational,
+    Sequence, Time, TrackId, TrackKind, TransformValues, TICKS_PER_SECOND,
 };
 use serde::Serialize;
 
@@ -317,6 +317,22 @@ fn fade_samples(a: &app_model::ClipAudio, rate: u32, clip_len: u32) -> (u32, u32
     (fi2 as u32, (total - fi2).min(fo) as u32)
 }
 
+/// Where the outgoing clip of a transition across a cut has no picture left at `vt` (past its end and past the end of its media, or before the
+/// start of the media when it plays backwards): the edge frame to hold instead (M4 UX-1, `docs/features/effects.md`). `None` while real footage is
+/// left, for a freeze frame or a still, and when the media's length is not known (the host then clamps to its last frame).
+fn held_frame(c: &app_model::Clip, vt: Time, media: &[MediaRef]) -> Option<Time> {
+    if c.is_freeze() {
+        return None;
+    }
+    let src = c.source_at(vt.ticks() - c.start.ticks())?.ticks();
+    let total = media.iter().find(|m| m.id == c.media)?.duration?.ticks();
+    if c.reverse {
+        (src < 0).then_some(Time::ZERO)
+    } else {
+        (src >= total).then(|| Time::from_ticks((total - 1).max(0)))
+    }
+}
+
 /// The built-in effect that draws a rectangle / ellipse mask (`crates/fx/effects/mask-shape`) and the polygon one (`mask-polygon`). A clip's masks
 /// follow its own effects in the layer's chain, so their coverage multiplies the alpha the effects produced (M4 T2-02).
 pub const MASK_SHAPE_EFFECT: &str = "overcut.mask-shape";
@@ -361,7 +377,8 @@ fn mask_use(m: &app_model::Mask, rel: Time) -> FxUse {
 }
 
 /// Pushes the layer of `c` at `vt` (and its `fx` entry when it has enabled effects or, as the incoming clip, a running transition).
-/// `vt` may lie past `c`'s end: that is the outgoing clip of a transition across a cut, read into its handle.
+/// `vt` may lie past `c`'s end: that is the outgoing clip of a transition across a cut, read into its handle; `held` is the edge frame it shows
+/// once the handle runs out ([`held_frame`]).
 fn push_clip_layer(
     out: &mut FrameDescription,
     track: TrackId,
@@ -369,9 +386,10 @@ fn push_clip_layer(
     vt: Time,
     transform: Transform,
     incoming: bool,
+    held: Option<Time>,
     depth: u8,
 ) {
-    let Some(source_time) = c.source_at(vt.ticks() - c.start.ticks()) else {
+    let Some(source_time) = held.or_else(|| c.source_at(vt.ticks() - c.start.ticks())) else {
         return;
     };
     let rel = Time::from_ticks(vt.ticks() - c.start.ticks());
@@ -437,8 +455,8 @@ fn push_clip_layer(
         },
         opacity: props.opacity,
         blend: c.blend,
-        reverse: c.reverse,
-        freeze: c.is_freeze(),
+        reverse: c.reverse && held.is_none(),
+        freeze: c.is_freeze() || held.is_some(),
         backdrop: false,
         text: c.text.is_some(),
         local: if c.text.is_some() { rel } else { Time::ZERO },
@@ -453,11 +471,29 @@ fn push_clip_layer(
     });
 }
 
+/// The project's sequences (for nested clips) and media (for the held edge frame of a cut transition) that evaluation reads.
+#[derive(Clone, Copy)]
+struct Lib<'a> {
+    seqs: &'a [Sequence],
+    media: &'a [MediaRef],
+}
+
+/// First tick after the last picture clip of `seq` (0 when it has none).
+fn picture_end(seq: &Sequence) -> i64 {
+    seq.tracks
+        .iter()
+        .filter(|t| t.kind != TrackKind::Audio)
+        .filter_map(|t| t.clips.last().map(end_ticks))
+        .max()
+        .unwrap_or(0)
+}
+
 /// Pushes what `c` shows at `vt`: its own layer, or for a nested clip its sequence's layers (one level deeper) followed by the layer that places
-/// them. A nested clip deeper than `MAX_NEST_DEPTH`, naming a missing sequence, or with nothing visible inside, adds nothing.
+/// them. A nested clip deeper than `MAX_NEST_DEPTH`, naming a missing sequence, or with nothing visible inside, adds nothing. As the outgoing
+/// clip of a cut transition (`incoming` false) past its end it holds its edge frame: the media's ([`held_frame`]) or the nested sequence's last.
 #[allow(clippy::too_many_arguments)]
 fn push_item(
-    all: &[Sequence],
+    lib: Lib,
     out: &mut FrameDescription,
     track: TrackId,
     c: &app_model::Clip,
@@ -470,29 +506,37 @@ fn push_item(
         if usize::from(depth) >= app_model::MAX_NEST_DEPTH {
             return;
         }
-        let Some(inner) = all.iter().find(|s| s.id == id) else {
+        let Some(inner) = lib.seqs.iter().find(|s| s.id == id) else {
             return;
         };
-        let Some(it) = c.source_at(vt.ticks() - c.start.ticks()) else {
+        let Some(mut it) = c.source_at(vt.ticks() - c.start.ticks()) else {
             return;
         };
+        if !incoming {
+            it = Time::from_ticks(it.ticks().min(picture_end(inner) - 1).max(0));
+        }
         // the inner sequence is sampled at the start of its own frame that contains the mapped time
         let ivt = it
             .frame_index(inner.frame_rate)
             .and_then(|f| Time::from_frame_index(f, inner.frame_rate))
             .unwrap_or(it);
         let first = out.layers.len();
-        push_pictures(all, inner, ivt, transform, depth + 1, out);
+        push_pictures(lib, inner, ivt, transform, depth + 1, out);
         if out.layers.len() == first {
             return;
         }
     }
-    push_clip_layer(out, track, c, vt, transform, incoming, depth);
+    let held = if incoming || c.is_synthetic() {
+        None
+    } else {
+        held_frame(c, vt, lib.media)
+    };
+    push_clip_layer(out, track, c, vt, transform, incoming, held, depth);
 }
 
 /// The picture layers of `seq` at video time `vt`, bottom to top, `depth` nested clips down.
 fn push_pictures(
-    all: &[Sequence],
+    lib: Lib,
     seq: &Sequence,
     vt: Time,
     transform: Transform,
@@ -529,10 +573,10 @@ fn push_pictures(
                 && !c.adjustment
                 && prev.end() == Some(c.start)
             {
-                push_item(all, out, track.id, prev, vt, transform, false, depth);
+                push_item(lib, out, track.id, prev, vt, transform, false, depth);
             }
         }
-        push_item(all, out, track.id, c, vt, transform, true, depth);
+        push_item(lib, out, track.id, c, vt, transform, true, depth);
     }
 }
 
@@ -674,15 +718,29 @@ fn push_audio(all: &[Sequence], seq: &Sequence, w: &AudioWindow, out: &mut Frame
 
 /// Evaluates `seq` at `t` and, when `audio_samples > 0`, the audio window `[t, t + audio_samples)` (in sequence samples).
 /// Clears and refills `out`; allocates only if `out` has to grow. Tracks that are muted, hidden, or silenced by another track's solo (same kind) are skipped. Never fails: odd input gives an empty description.
-/// Nested clips draw nothing here (no other sequences to read): use [`evaluate_nested_into`] with the project's sequences.
+/// Without the project's other sequences nested clips draw nothing, and without its media list the outgoing clip of a cut transition is read
+/// past its media's end as is: [`evaluate_nested_into`] has both.
 pub fn evaluate_into(seq: &Sequence, t: Time, audio_samples: u32, out: &mut FrameDescription) {
-    evaluate_nested_into(&[], seq, t, audio_samples, out);
+    evaluate_nested_into(&[], &[], seq, t, audio_samples, out);
 }
 
-/// [`evaluate_into`] where nested clips (M4 T2-03) read their sequence from `all` (the project's sequences): its pictures one `depth` down
+/// [`evaluate_into`] with the project's media (their lengths): the outgoing clip of a transition across a cut holds its edge frame where its media
+/// runs out (M4 UX-1), so a transition between two whole clips works.
+pub fn evaluate_media_into(
+    seq: &Sequence,
+    media: &[MediaRef],
+    t: Time,
+    audio_samples: u32,
+    out: &mut FrameDescription,
+) {
+    evaluate_nested_into(&[], media, seq, t, audio_samples, out);
+}
+
+/// [`evaluate_media_into`] where nested clips (M4 T2-03) read their sequence from `all` (the project's sequences): its pictures one `depth` down
 /// before the nested clip's own layer, its sound mixed in at the nested clip's volume.
 pub fn evaluate_nested_into(
     all: &[Sequence],
+    media: &[MediaRef],
     seq: &Sequence,
     t: Time,
     audio_samples: u32,
@@ -743,7 +801,7 @@ pub fn evaluate_nested_into(
             depth: 0,
         });
     }
-    push_pictures(all, seq, vt, transform, 0, out);
+    push_pictures(Lib { seqs: all, media }, seq, vt, transform, 0, out);
     if audio_samples == 0 {
         return;
     }

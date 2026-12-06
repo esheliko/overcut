@@ -6,12 +6,12 @@ import { goldRun, loadGoldens, perfRun } from "./fxRun";
 
 type State =
   | { kind: "idle" }
-  | { kind: "running"; step: "perf" | "gold"; f: number }
+  | { kind: "running"; step: "perf" | "masks" | "gold"; f: number }
   | { kind: "error"; message: string }
-  | { kind: "done"; perf: PerfRun; golds: GoldRun[]; report: string };
+  | { kind: "done"; perf: PerfRun; masked: PerfRun; golds: GoldRun[]; report: string };
 
 /** Test hook (`?e2e`): a short perf run for CI, and the last result. */
-interface FxHook { seconds: number; /** CI: headless SwiftShader fails the app's WebGPU self-test with a panic, so CI plays on WebGL2. */ backend: "auto" | "webgl2"; last: { perf: PerfRun; golds: GoldRun[]; report: string } | null }
+interface FxHook { seconds: number; /** CI: headless SwiftShader fails the app's WebGPU self-test with a panic, so CI plays on WebGL2. */ backend: "auto" | "webgl2"; last: { perf: PerfRun; masked: PerfRun; golds: GoldRun[]; report: string } | null }
 const hook: FxHook | null = new URLSearchParams(location.search).has("e2e") ? { seconds: 2, backend: "webgl2", last: null } : null;
 if (hook) (window as unknown as { __overcutFxCheck: FxHook }).__overcutFxCheck = hook;
 
@@ -38,6 +38,9 @@ export default function FxCheck({ app }: { app: { name: string; version: string 
     try {
       const perf = await perfRun(host.current!, hook?.seconds ?? 10, abort.signal, (f) => live() && setState({ kind: "running", step: "perf", f }), hook?.backend);
       if (!live()) return;
+      setState({ kind: "running", step: "masks", f: 0 });
+      const masked = await perfRun(host.current!, hook ? hook.seconds : 5, abort.signal, (f) => live() && setState({ kind: "running", step: "masks", f }), hook?.backend, true);
+      if (!live()) return;
       setState({ kind: "running", step: "gold", f: 0 });
       const g = await loadGoldens();
       const golds: GoldRun[] = [];
@@ -47,9 +50,9 @@ export default function FxCheck({ app }: { app: { name: string; version: string 
         if (!live()) return;
       }
       const d = { ua: navigator.userAgent, cores: navigator.hardwareConcurrency || null, webgpu: "gpu" in navigator };
-      const report = fxReport(perf, golds, d, app);
-      if (hook) hook.last = { perf, golds, report };
-      setState({ kind: "done", perf, golds, report });
+      const report = fxReport(perf, golds, d, app, masked);
+      if (hook) hook.last = { perf, masked, golds, report };
+      setState({ kind: "done", perf, masked, golds, report });
     } catch (e) {
       if (!live()) return;
       const why = e instanceof Error ? e.message : String(e);
@@ -79,7 +82,7 @@ export default function FxCheck({ app }: { app: { name: string; version: string 
       {state.kind === "running" && (
         <div className="diag-progress" role="status" aria-live="polite" data-testid="fx-progress">
           <span>{t(`diag.fx.step.${state.step}`)}</span>
-          <progress max={1} value={state.step === "perf" ? state.f : undefined} aria-label={t("diag.fx.heading")} />
+          <progress max={1} value={state.step === "gold" ? undefined : state.f} aria-label={t("diag.fx.heading")} />
           <button className="diag-run diag-secondary" onClick={() => ctl.current?.abort()} data-testid="fx-cancel">{t("diag.fx.cancel")}</button>
         </div>
       )}
@@ -92,6 +95,12 @@ export default function FxCheck({ app }: { app: { name: string; version: string 
               <dd role="cell" data-tone={tone(judgePerf(state.perf))} data-testid="fx-perf" data-verdict={judgePerf(state.perf)}>
                 <strong>{t(`diag.fx.${judgePerf(state.perf)}`)}</strong> · {t("diag.fx.perfLine", { fps: state.perf.fps, bar: state.perf.targetFps, p95: state.perf.p95, dropped: state.perf.dropped, frames: state.perf.frames })}
                 {" · "}{state.perf.backend} · {state.perf.adapter || t("diag.fx.unknownGpu")}
+              </dd>
+            </div>
+            <div className="diag-row" role="row">
+              <dt role="rowheader">{t("diag.fx.masks")}</dt>
+              <dd role="cell" data-tone={tone(judgePerf(state.masked))} data-testid="fx-masks" data-verdict={judgePerf(state.masked)}>
+                <strong>{t(`diag.fx.${judgePerf(state.masked)}`)}</strong> · {t("diag.fx.perfLine", { fps: state.masked.fps, bar: state.masked.targetFps, p95: state.masked.p95, dropped: state.masked.dropped, frames: state.masked.frames })}
               </dd>
             </div>
             {state.golds.map((g) => {

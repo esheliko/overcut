@@ -1,5 +1,5 @@
 /* Effects section of Details (M4 T1-01 / T1-02). Touch targets are 44 px; nothing depends on hover; a card never makes the page scroll sideways. */
-.fx { display: grid; gap: 8px; padding-block: 4px; min-inline-size: 0; }
+.fx { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-block: 4px; min-inline-size: 0; }
 .fx-list, .fx-presets { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .fx-card { background: var(--surface-2); border-radius: var(--radius-sm); padding: 4px 8px 8px; min-inline-size: 0; }
 .fx-card[data-off] .fx-controls { opacity: 0.5; }
@@ -32,16 +32,30 @@
 .fx-pick:hover { background: var(--surface-3); }
 .fx-pick-name { font-weight: 600; font-size: var(--text-sm); }
 .fx-pick-desc { font-size: var(--text-xs, 0.75em); opacity: 0.8; }
-.fx-sub { display: grid; gap: 6px; border-block-start: 1px solid var(--line); padding-block-start: 8px; }
+.fx-sub { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; border-block-start: 1px solid var(--line); padding-block-start: 8px; }
 .fx-sub h4 { margin: 0; font-size: var(--text-sm); font-weight: 600; }
 .fx-preset { display: flex; align-items: center; gap: 4px; }
 .fx-name-form { display: flex; gap: 6px; flex-wrap: wrap; }
 .fx-text { flex: 1 1 8em; min-inline-size: 0; min-block-size: 44px; box-sizing: border-box; background: var(--surface-3); color: var(--fg); border: 0; border-radius: var(--radius-sm); padding: 0 8px; font: inherit; }
 .fx-note { margin: 0; font-size: var(--text-xs, 0.8em); opacity: 0.8; }
-@media (max-width: 400px) { .fx-field { grid-template-columns: minmax(0, 1fr) 64px auto 44px; } .fx-label { grid-column: 1 / -1; } }
+/* Phone (M4 UX-3): the name stays on the slider's own row, so a value never shows as an unlabeled slider when the short sheet scrolls (a 2-line row
+   lost its name above the fold). The name takes up to a third and wraps; the slider keeps the rest. */
+@media (max-width: 400px) {
+  .fx-field:not(.fx-check) { grid-template-columns: minmax(52px, 28%) minmax(0, 1fr) 48px auto 44px; gap: 2px 4px; }
+  /* A colour: name, swatch, then its opacity row (a field of its own) on the next line, full width. */
+  .fx-field:has(> .fx-field) { grid-template-columns: minmax(52px, 28%) 44px minmax(0, 1fr); }
+  .fx-field > .fx-field { grid-column: 1 / -1; }
+  .fx-field .fx-label { font-size: var(--text-xs, 0.75rem); line-height: 1.2; overflow-wrap: normal; word-break: break-word; hyphens: auto; }
+  .fx-field .fx-num { inline-size: 48px; }
+  .fx-field .fx-unit { inline-size: auto; min-inline-size: 0.8em; }
+}
 .fx-picker { gap: 10px; }
 .fx-group { display: grid; gap: 6px; }
 .fx-group-title { margin: 0; font-size: var(--text-xs, 0.75em); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7; }
 .fx-group-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .fx-field select:hover:not(:disabled) { background: var(--surface-hover); }
 .fx-field select:active:not(:disabled) { box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* Effect search (M4 UX-2): the field and the chips stay put above the scrolling list. */
+.fx-picker-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-inline-size: 0; }
+.fx-cats { max-block-size: 104px; overflow-y: auto; }

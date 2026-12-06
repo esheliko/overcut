@@ -9,7 +9,7 @@ import { relativeTicks, ticksPerFrame } from "../inspector/keyframeModel";
 import { useEffectCatalog } from "./catalog";
 import {
   MAX_EFFECTS, addEffectOp, applyPresetOps, colourHex, editedValue, enableEffectOp, keyAt, moveEffectOp, newEffect, parseColour, presetOf,
-  removeEffectOp, setValueOp, slotsOf, toggledKey, valueAt, choiceOfTransition, cutHandleTicks, touchingBefore, transitionOfChoice, type Preset,
+  removeEffectOp, setValueOp, slotsOf, toggledKey, valueAt, choiceOfTransition, cutHandleTicks, touchingAfter, touchingBefore, transitionOfChoice, type Preset,
 } from "./effectsModel";
 import { CurvesEditor } from "./CurvesEditor";
 import { CURVES_EFFECT } from "./curvesModel";
@@ -33,16 +33,17 @@ function Diamond({ filled }: { filled: boolean }): ReactNode {
 /**
  * The Effects section of Details (`docs/features/effects.md`): the clip's effect stack (add, switch off, reorder, remove), the controls of every
  * effect generated from its manifest (slider + number per value, a keyframe diamond on each number), its presets and its transition in.
- * Every change is one op; a slider drag is one undo step.
+ * Every change is one op; a slider drag is one undo step. The Effects tool (`EffectsTool.tsx`, M4 UX-2) shows one `part` per tab and can open with
+ * the effect list or the transition picker already open (`open`), the search focused when a keyboard command asked for it (`focusSearch`).
  */
-export function EffectsSection({ clip }: { clip: Clip }): ReactNode {
+export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip: Clip; part?: "all" | "effects" | "transition"; open?: boolean; focusSearch?: boolean }): ReactNode {
   const { t } = useI18n();
   const store = useStore();
   const catalog = useEffectCatalog();
   const readOnly = useProjectStore((s) => s.readOnly);
   const playhead = useProjectStore((s) => s.playhead);
   const rate = useProjectStore((s) => s.project?.sequences[0]?.frame_rate);
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState(part === "effects" && !!open);
   const [presets, setPresets] = useState<Preset[]>(() => loadPresets());
   const [naming, setNaming] = useState<string | null>(null);
   const gesture = useRef<number | undefined>(undefined);
@@ -77,17 +78,19 @@ export function EffectsSection({ clip }: { clip: Clip }): ReactNode {
   const project = useProjectStore((s) => s.project);
   const cut = touchingBefore(project, clip) !== null;
   const handle = cutHandleTicks(project, clip);
-  const [choosing, setChoosing] = useState(false);
+  const [choosing, setChoosing] = useState(part === "transition" && !!open);
+  const next = cut ? null : touchingAfter(project, clip);
   const tKey = useRef<number | undefined>(undefined);
   const setTransition = (next: ClipTransition | null, key?: number) => send({ op: "set_clip_transition", clip: clip.id, transition: next }, t("effects.undo.transition"), key);
   const chose = (c: TransitionChoice) => {
     tKey.current ??= newGestureKey(); // one picking session (a slider drag, several taps in a row) is one undo step
-    setTransition(transitionOfChoice(c, clip.duration, handle), tKey.current);
+    setTransition(transitionOfChoice(c, clip.duration), tKey.current);
   };
   const transitionName = transition ? catalog.find((m) => m.id === transition.effect)?.name ?? transition.effect : null;
 
   return (
     <div className="fx" data-testid="effects">
+      {part !== "transition" && <>
       <ul className="fx-list" aria-label={t("effects.listLabel")}>
         {effects.map((e, i) => {
           const m = byId.get(e.effect);
@@ -129,14 +132,14 @@ export function EffectsSection({ clip }: { clip: Clip }): ReactNode {
           );
         })}
       </ul>
-      {effects.length === 0 && <p className="fx-note" data-testid="fx-empty">{t("effects.empty")}</p>}
+      {effects.length === 0 && !picking && <p className="fx-note" data-testid="fx-empty">{t("effects.empty")}</p>}
       <div className="fx-row">
         <button type="button" className="fx-main" data-testid="fx-add" aria-expanded={picking} disabled={readOnly || effects.length >= MAX_EFFECTS || catalog.length === 0} onClick={() => setPicking((p) => !p)}>
           <Icon name="plus" size={16} />
           <span>{t("effects.add")}</span>
         </button>
       </div>
-      {picking && <EffectPicker catalog={catalog} onPick={add} />}
+      {picking && <EffectPicker catalog={catalog} onPick={add} focusSearch={focusSearch} />}
       <div className="fx-sub" data-testid="fx-presets">
         <h4>{t("effects.presets")}</h4>
         {naming === null ? (
@@ -159,7 +162,8 @@ export function EffectsSection({ clip }: { clip: Clip }): ReactNode {
           </ul>
         )}
       </div>
-      {catalog.some((m) => m.kind === "transition") && (
+      </>}
+      {part !== "effects" && catalog.some((m) => m.kind === "transition") && (
         <div className="fx-sub" data-testid="fx-transition">
           <h4>{t("effects.transition")}</h4>
           {transition && (
@@ -177,9 +181,16 @@ export function EffectsSection({ clip }: { clip: Clip }): ReactNode {
               </button>
             )}
           </div>
-          {choosing && <TransitionPicker catalog={[...catalog]} initial={transition ? choiceOfTransition(transition) : undefined} onChange={chose} />}
-          {(transition || choosing) && <p className="fx-note">{t(cut ? "effects.transition.hintCut" : "effects.transition.hint")}</p>}
-          {cut && Number.isFinite(handle) && <p className="fx-note" data-testid="fx-transition-handle">{t("effects.transition.handle", { seconds: (handle / TICKS_PER_SECOND).toFixed(1) })}</p>}
+          {choosing && <TransitionPicker catalog={[...catalog]} initial={transition ? choiceOfTransition(transition) : undefined} onChange={chose} focusSearch={focusSearch} />}
+          {cut && (transition || choosing) && <p className="fx-note">{t("effects.transition.hintCut")}</p>}
+          {/* UX-1: past the outgoing clip's footage its last frame is held, so any length works; say so instead of refusing. */}
+          {cut && transition && handle < transition.duration && <p className="fx-note" data-testid="fx-transition-handle">{t(handle === 0 ? "effects.transition.held" : "effects.transition.handle", { seconds: (handle / TICKS_PER_SECOND).toFixed(1) })}</p>}
+          {/* The first clip of a cut has nothing to come from: point at the clip after it, where the transition belongs. */}
+          {!cut && next && <>
+            <p className="fx-note" data-testid="fx-transition-first">{t("effects.transition.first")}</p>
+            <div className="fx-row"><button type="button" className="fx-main" data-testid="fx-transition-next" onClick={() => store.setSelection(new Set([next.id]))}>{t("effects.transition.selectNext")}</button></div>
+          </>}
+          {!cut && !next && (transition || choosing) && <p className="fx-note">{t("effects.transition.hint")}</p>}
         </div>
       )}
     </div>

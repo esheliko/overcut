@@ -81,7 +81,7 @@ fn with_nested() -> (Project, SeqIds, SequenceId) {
 
 fn eval(p: &Project, at: Time, samples: u32) -> FrameDescription {
     let mut out = FrameDescription::default();
-    evaluate_nested_into(&p.sequences, &p.sequences[0], at, samples, &mut out);
+    evaluate_nested_into(&p.sequences, &p.media, &p.sequences[0], at, samples, &mut out);
     out
 }
 

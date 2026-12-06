@@ -35,3 +35,10 @@ test("gold verdict is 2/255 and the report names the worst scene and over-tolera
   assert.ok(text.includes("over: b 3"));
   assert.ok(text.includes("GOLD webgpu fail: no adapter"));
 });
+
+test("the report carries the masked run on its own line with what the masks cost", () => {
+  const run = { backend: "webgl2", adapter: "GPU X", accum: "float16", width: 1920, height: 1080, seconds: 10, frames: 600, fps: 60, p50: 16.7, p95: 17, max: 20, dropped: 0, submitP95: 1, errors: 0, targetFps: 60, coarse: false, masked: false };
+  const text = fxReport(run, [], { ua: "UA", cores: 8, webgpu: true }, { name: "OverCut", version: "1" }, { ...run, masked: true, fps: 45, p95: 25 });
+  assert.ok(text.includes("PERF-MASKS fail: 45 fps"));
+  assert.ok(text.includes("masks cost: 25 % of the fps, p95 17 -> 25 ms"));
+});

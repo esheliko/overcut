@@ -228,8 +228,11 @@ impl Editor {
             .iter()
             .find(|s| s.id.0 == id)
             .ok_or("unknown sequence")?;
+        // With the media list: a transition across a cut holds the outgoing clip's edge frame where its media runs out (M4 UX-1); with the
+        // sequences: nested clips draw their sequence (M4 T2-03).
         evaluate_nested_into(
             &self.project.sequences,
+            &self.project.media,
             seq,
             Time::from_ticks(ticks),
             audio_samples,
