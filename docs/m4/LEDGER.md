@@ -27,9 +27,9 @@ The ONE list of open M4 items. Only the lead edits it. States: `open`, `proposed
 | T2-04 | Effects (starter pack 30) | EF-08 | fx | open |
 | T2-05 | Scopes: waveform, vectorscope, histogram | PV-04 | ui | open |
 | T2-06 | Transparent export (WebM alpha; ProRes 4444 only if ADR 0004 allows) | EX-06 | export | in PR (lane N): WebM VP9 alpha on web (native `alpha: "keep"` or a two-stream fallback), switch in Export > Advanced, preview checkerboard; ProRes 4444 moved -> later (no bundled encoder, no alpha on the desktop encode path, licence review: lead decision pending); alpha PNG/APNG/WebP and desktop WebM moved -> later |
-| T3-01 | Stabilization | EF-06 | fx | open (moves to a later milestone if time runs out) |
-| T3-02 | Motion tracking, mask track-with-object | EF-07 | fx | open (same) |
-| T3-03 | Speed ramps with bezier curves | TL-11 | timeline | open (same) |
+| T3-01 | Stabilization | EF-06 | fx | moved -> M6 (lead decision 2026-12-06: needs on-device feature tracking in the engine and a stored analysis per clip, fits M6 Smart; the M4 exit does not need it; owner may overrule) |
+| T3-02 | Motion tracking, mask track-with-object | EF-07 | fx | moved -> M6 (lead decision 2026-12-06: needs on-device feature tracking in the engine and a stored analysis per clip, fits M6 Smart; the M4 exit does not need it; owner may overrule) |
+| T3-03 | Speed ramps with bezier curves | TL-11 | timeline | open (wave 4, lane Q, schema 22) |
 | W1-1 | Multi-clip selection for effects; category-grouped effect picker | lane A report | ui | done #385 |
 | W1-2 | Eye check: wipe across a cut on real footage (tests only so far), at 360x640 and 1280x800 | lane A report | ui | open (wave 1 audit) |
 | W1-3 | Stray remote branch claude/cut-transitions (could not be deleted from a session) | lane A report | - | open (owner or process session deletes it) |
@@ -46,7 +46,7 @@ The ONE list of open M4 items. Only the lead edits it. States: `open`, `proposed
 | UX-7 | Copy/paste effects between clips; preset apply appends twice; mark at a cut with a transition; look thumbnails; Colour and looks section stays open per clip | FD4-12/FT4-11, FD4-11, FD4-8/FT4-7/FP4-4, FD4-10/FP4-5 | ui | open (lane J) |
 | UX-8 | Remaining P2/P3 of docs/m4/journeys-*.md | persona files | ui | partly done (lane P: FD4-15, FT4-9, FT4-10, FD4-13); rest listed below |
 | G-01 | Plan text: M4 ships a starter pack; the 40/60/50 counts are reached by 1.0 | kickoff | docs | open |
-| CF-1 | FD-5 five lanes at 1280x800 (earlier attempt broke ux-r15-c and export-parity) | M3 | ui | open |
+| CF-1 | FD-5 five lanes at 1280x800 (earlier attempt broke ux-r15-c and export-parity) | M3 | ui | moved -> M5 polish (lead decision 2026-12-06: lanes stay 60 px per ux-decisions.md, five lanes scroll at 1280x800; owner may overrule) |
 | CF-2 | C-09, W1-04, S6-4, S6-6, C3-6, C3-8, C3-9, M3 P3 polish set | M3-STATUS section 3 | various | open (carried in from M3) |
 | P-1 | Process requests #344, #359, #314 | process | - | not an M4 worker's job |
 
