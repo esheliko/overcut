@@ -64,6 +64,10 @@ export type Command =
   | { c: "mixer" }
   /** Open a tool panel (or Details) and put focus on its first control (M3 FD-7). Handled by the shell (App), which listens for COMMAND_EVENT and the key. */
   | { c: "panel"; panel: PanelId }
+  /** M4 UX-2: open the Effects tool on a tab (`open`: with its picker open and the search focused). Handled by `effects/useEffectCommands.ts`. */
+  | { c: "effects"; tab: "effects" | "transition" | "colour"; open?: boolean }
+  /** M4 UX-2: put one catalogue effect on the selected pictures and titles (one undo step), then show its controls. */
+  | { c: "addEffect"; effect: string }
   /** Record a voice-over (M3 T2-05): open the Voice-over panel and start, or stop the take. Sent on by the timeline's runner to the shell (`record/events.ts`). */
   | { c: "record" }
   | { c: "scroll"; how: "pageLeft" | "pageRight" | "up" | "down" }
@@ -74,8 +78,8 @@ export type Command =
   /** Transport keys, handled by the preview panel. */
   | { c: "play" } | { c: "shuttle"; key: "J" | "K" | "L" } | { c: "seek"; frames: number } | { c: "seek"; to: "start" | "end" };
 
-/** The panels a key can open (M3 FD-7): the rail's tools in rail order, then Details. */
-export const PANELS = ["media", "audio", "text", "captions", "record", "details"] as const;
+/** The panels a key can open (M3 FD-7): the rail's tools in rail order, then Details; Effects (M4 UX-2) last, so Alt+6 stays Details. */
+export const PANELS = ["media", "audio", "text", "captions", "record", "details", "effects"] as const;
 export type PanelId = (typeof PANELS)[number];
 
 /** Where a command is live. `global` works anywhere except typing in a field; `canvas` only with the timeline canvas focused; `transport` is the player's window-level keys; `preview` only with the selected picture's frame focused on the preview. */
@@ -94,10 +98,14 @@ export interface CommandDef {
   when?: When;
   /** The preview panel still reads its keys itself (lane B owns that file), so these are listed but cannot be changed yet. */
   fixed?: boolean;
+  /** i18n key of more words the palette's search matches (not shown), e.g. "filter" for Add an effect (M4 UX-2). */
+  keywords?: string;
 }
 
-const D = (id: string, context: Context, keys: readonly string[], command: Command, extra: { when?: When; fixed?: boolean } = {}): CommandDef =>
+const D = (id: string, context: Context, keys: readonly string[], command: Command, extra: { when?: When; fixed?: boolean; keywords?: string } = {}): CommandDef =>
   ({ id, label: `cmd.${id}`, context, keys, command, ...extra });
+/** A command the palette also finds by the words of `keywords` (an i18n key). */
+const K = (id: string, keywords: string, command: Command): CommandDef => D(id, "global", [], command, { keywords });
 
 export const COMMANDS: readonly CommandDef[] = [
   /** Opens the command palette (Ctrl/Cmd+K; also a button in the top bar and a menu row). */
@@ -183,6 +191,13 @@ export const COMMANDS: readonly CommandDef[] = [
   // M3 FD-7: Alt+1..Alt+6 open the panels in rail order (no preset or default binds Alt+digit; matched on the physical key too, since Option+digit
   // types another character on a Mac).
   ...PANELS.map((panel, i) => D(`view.panel.${panel}`, "global", [`Alt+${i + 1}`], { c: "panel", panel })),
+  // M4 UX-2: effects, transitions and looks from the palette (the journeys audit found 0 hits for 20 such queries).
+  K("fx.addEffect", "cmdk.fx.addEffect", { c: "effects", tab: "effects", open: true }),
+  K("fx.addTransition", "cmdk.fx.addTransition", { c: "effects", tab: "transition", open: true }),
+  K("fx.look", "cmdk.fx.look", { c: "effects", tab: "colour" }),
+  K("fx.blur", "cmdk.fx.blur", { c: "addEffect", effect: "overcut.blur-gaussian" }),
+  K("fx.chromaKey", "cmdk.fx.chromaKey", { c: "addEffect", effect: "overcut.chroma-key" }),
+  K("fx.vignette", "cmdk.fx.vignette", { c: "addEffect", effect: "overcut.vignette" }),
 
   D("media.addAtPlayhead", "global", [], { c: "addMedia", overlay: false }),
   D("media.addOverlay", "global", [], { c: "addMedia", overlay: true }),

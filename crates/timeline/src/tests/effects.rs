@@ -344,36 +344,109 @@ fn a_transition_across_a_cut_draws_the_outgoing_clip_past_its_end() {
     assert!(after.fx.is_empty());
 }
 
-#[test]
-fn a_cut_transition_longer_than_the_outgoing_handle_is_refused() {
-    let (mut p, _a, b) = cut();
-    // A reads source seconds 0..1 of 10: nine seconds are left after it.
-    let fits = ClipTransition {
-        duration: Time::from_ticks(9 * TICKS_PER_SECOND),
+/// Two whole clips touching at a cut, as after importing two files: the first reads its media to the very end (no handle).
+fn whole_clips() -> (Project, ClipId, ClipId) {
+    let (mut p, a, b) = cut();
+    let sec = |n: i64| Time::from_ticks(n * TICKS_PER_SECOND);
+    p.media[0].duration = Some(sec(1));
+    let t = &mut p.sequences[0].tracks[0];
+    t.clips[0].source_in = sec(0);
+    t.clips[1].source_in = sec(0);
+    (p, a, b)
+}
+
+fn set_transition(p: &mut Project, clip: ClipId, ticks: i64) {
+    let tr = ClipTransition {
+        duration: Time::from_ticks(ticks),
         ..wipe(1)
     };
-    assert!(apply(
-        &mut p,
+    apply(
+        p,
         Op::SetClipTransition {
-            clip: b,
-            transition: Some(Box::new(fits))
-        }
+            clip,
+            transition: Some(Box::new(tr)),
+        },
     )
-    .is_ok());
-    let long = ClipTransition {
-        duration: Time::from_ticks(9 * TICKS_PER_SECOND + 1),
-        ..wipe(1)
-    };
+    .unwrap();
+}
+
+#[test]
+fn a_cut_transition_between_whole_clips_holds_the_outgoing_clips_last_frame() {
+    // M4 UX-1: the most common first try (two imported clips, a transition at the cut) used to be refused silently.
+    let (mut p, a, b) = whole_clips();
+    set_transition(&mut p, b, TICKS_PER_SECOND / 2);
+    let mut d = FrameDescription::default();
+    evaluate_media_into(
+        &p.sequences[0],
+        &p.media,
+        Time::from_ticks(TICKS_PER_SECOND * 5 / 4),
+        0,
+        &mut d,
+    );
+    assert_eq!(d.layers.len(), 2);
+    assert_eq!((d.layers[0].clip, d.layers[1].clip), (a, b));
+    let held = &d.layers[0];
     assert_eq!(
-        apply(
-            &mut p,
-            Op::SetClipTransition {
-                clip: b,
-                transition: Some(Box::new(long))
-            }
-        )
-        .unwrap_err(),
-        OpError::BadEffect
+        held.source_time.ticks(),
+        TICKS_PER_SECOND - 1,
+        "the last picture of the media, not past it"
+    );
+    assert!(held.freeze, "a hint for the decoder: one picture, held");
+    assert!(!d.layers[1].freeze);
+    assert!(d.fx[0].transition.is_some());
+    // The same frame all through the transition.
+    evaluate_media_into(
+        &p.sequences[0],
+        &p.media,
+        Time::from_ticks(TICKS_PER_SECOND * 7 / 5),
+        0,
+        &mut d,
+    );
+    assert_eq!(d.layers[0].source_time.ticks(), TICKS_PER_SECOND - 1);
+    // Without the media list (old callers) the clip is read past its end as before; the host clamps.
+    let raw = evaluate(
+        &p.sequences[0],
+        Time::from_ticks(TICKS_PER_SECOND * 5 / 4),
+        0,
+    );
+    assert!(raw.layers[0].source_time.ticks() > TICKS_PER_SECOND);
+    assert!(!raw.layers[0].freeze);
+}
+
+#[test]
+fn a_cut_transition_uses_the_footage_left_then_holds_the_edge_frame() {
+    // A reads source 0..1 s of a 1.25 s file: a quarter second of real footage, then its last frame.
+    let (mut p, _a, b) = whole_clips();
+    p.media[0].duration = Some(Time::from_ticks(TICKS_PER_SECOND * 5 / 4));
+    set_transition(&mut p, b, TICKS_PER_SECOND / 2);
+    let at = |p: &Project, t: i64| {
+        let mut d = FrameDescription::default();
+        evaluate_media_into(&p.sequences[0], &p.media, Time::from_ticks(t), 0, &mut d);
+        (d.layers[0].source_time.ticks(), d.layers[0].freeze)
+    };
+    let s = TICKS_PER_SECOND;
+    let (src, held) = at(&p, s + s / 10);
+    assert!(!held && src > s && src < s * 5 / 4, "real footage first");
+    assert_eq!(
+        at(&p, s + s * 2 / 5),
+        (s * 5 / 4 - 1, true),
+        "then the edge frame"
+    );
+    // Played backwards, the edge is the first picture of the media.
+    let t = &mut p.sequences[0].tracks[0];
+    t.clips[0].reverse = true;
+    t.clips[0].source_in = Time::from_ticks(-s);
+    assert_eq!(at(&p, s + s / 4), (0, true));
+}
+
+#[test]
+fn a_cut_transition_of_any_length_is_kept() {
+    // No handle limit any more: the op takes the length, evaluation holds the frame, undo gives back the old one.
+    let (mut p, _a, b) = whole_clips();
+    set_transition(&mut p, b, 9 * TICKS_PER_SECOND);
+    assert_eq!(
+        clip_of(&p, b).transition.as_ref().unwrap().duration.ticks(),
+        9 * TICKS_PER_SECOND
     );
 }
 

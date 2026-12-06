@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createEngine, type EffectManifest, type EffectParam } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
@@ -13,7 +13,7 @@ import "./transitions.css";
  * chosen transition, generated from its manifest. It only produces a `TransitionChoice`; putting it between two clips is the timeline's job
  * (lane A's data model). Keyboard and touch both work: every control is a native button, range, select or checkbox of at least 44 px.
  */
-export function TransitionPicker({ onChange, initial, catalog: given }: { onChange(choice: TransitionChoice): void; initial?: TransitionChoice; catalog?: EffectManifest[] }) {
+export function TransitionPicker({ onChange, initial, catalog: given, focusSearch }: { onChange(choice: TransitionChoice): void; initial?: TransitionChoice; catalog?: EffectManifest[]; /** A keyboard command opened it (M4 UX-2): the cursor goes to the search. */ focusSearch?: boolean }) {
   const { t } = useI18n();
   const [loaded, setLoaded] = useState<EffectManifest[] | null>(given ? transitionsOf(given) : null);
   const [failed, setFailed] = useState(false);
@@ -23,6 +23,8 @@ export function TransitionPicker({ onChange, initial, catalog: given }: { onChan
   const [values, setValues] = useState<number[]>(initial?.values ?? []);
   const [duration, setDuration] = useState(initial?.duration ?? DURATION_DEFAULT);
   const [easing, setEasing] = useState<Easing>(initial?.easing ?? "ease-in-out");
+  const search = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (focusSearch && loaded) search.current?.focus(); }, [focusSearch, loaded]);
 
   useEffect(() => {
     if (given) return;
@@ -49,7 +51,7 @@ export function TransitionPicker({ onChange, initial, catalog: given }: { onChan
     <section className="tp" data-testid="transition-picker" aria-label={t("transitions.title")}>
       <label className="tp-search">
         <Icon name="search" />
-        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("transitions.search")} aria-label={t("transitions.search")} data-testid="transition-search" />
+        <input ref={search} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("transitions.search")} aria-label={t("transitions.search")} data-testid="transition-search" />
       </label>
       <div className="tp-cats" role="group" aria-label={t("transitions.categories")}>
         <button type="button" className="tp-cat" aria-pressed={cat === null} onClick={() => setCat(null)} data-testid="transition-cat-all">{t("transitions.cat.all")}</button>

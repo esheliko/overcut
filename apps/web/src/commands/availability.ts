@@ -16,7 +16,7 @@ export interface Availability {
 export const clipboardState = { copied: false, range: false, effects: false };
 
 /** Commands that need a selection to do anything. */
-const NEEDS_SELECTION = new Set(["delete", "rippleDelete", "closeGap", "copy", "cut", "duplicate", "unlink", "detachAudio", "attachAudio", "group", "ungroup", "lane", "hop", "slip", "slide", "roll", "nudge", "trimToPlayhead", "trimBy", "go", "speed", "keyframe", "extend", "replace", "fxClipboard"]);
+const NEEDS_SELECTION = new Set(["delete", "rippleDelete", "closeGap", "copy", "cut", "duplicate", "unlink", "detachAudio", "attachAudio", "group", "ungroup", "lane", "hop", "slip", "slide", "roll", "nudge", "trimToPlayhead", "trimBy", "go", "speed", "keyframe", "extend", "replace", "addEffect", "fxClipboard"]);
 
 /** The i18n key of why `d` cannot run now, or null when it can. */
 export function whyNot(d: CommandDef, a: Availability): string | null {

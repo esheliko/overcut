@@ -277,3 +277,5 @@
 .insp-blend select { min-block-size: 44px; background: var(--surface-3); color: var(--fg); border: 0; border-radius: var(--radius-sm); padding: 0 8px; }
 .insp-blend select:hover:not(:disabled) { background: var(--surface-hover); }
 .insp-blend select:active:not(:disabled) { box-shadow: inset 0 0 0 2px var(--accent); }
+/* M4 UX-2: the way to effects from an empty Details panel (a link-like row, 44 px tall). */
+.insp-pick .insp-fx-hint { margin: 8px 0 0 -6px; min-block-size: 44px; gap: 8px; }
