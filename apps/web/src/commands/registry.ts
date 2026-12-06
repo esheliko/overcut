@@ -67,7 +67,7 @@ export type Command =
   /** Open a tool panel (or Details) and put focus on its first control (M3 FD-7). Handled by the shell (App), which listens for COMMAND_EVENT and the key. */
   | { c: "panel"; panel: PanelId }
   /** M4 UX-2: open the Effects tool on a tab (`open`: with its picker open and the search focused). Handled by `effects/useEffectCommands.ts`. */
-  | { c: "effects"; tab: "effects" | "transition" | "colour"; open?: boolean }
+  | { c: "effects"; tab: "effects" | "transition" | "colour" | "more"; open?: boolean }
   /** M4 UX-2: put one catalogue effect on the selected pictures and titles (one undo step), then show its controls. */
   | { c: "addEffect"; effect: string }
   /** M4 T2-03: add an adjustment layer at the playhead and open its effects. Handled by `nested/useNestedCommands.ts`. */
@@ -205,6 +205,8 @@ export const COMMANDS: readonly CommandDef[] = [
   K("fx.blur", "cmdk.fx.blur", { c: "addEffect", effect: "overcut.blur-gaussian" }),
   K("fx.chromaKey", "cmdk.fx.chromaKey", { c: "addEffect", effect: "overcut.chroma-key" }),
   K("fx.vignette", "cmdk.fx.vignette", { c: "addEffect", effect: "overcut.vignette" }),
+  K("fx.mask", "cmdk.fx.mask", { c: "effects", tab: "more" }),
+  K("fx.ramp", "cmdk.fx.ramp", { c: "effects", tab: "more" }),
   K("nest.addAdjustment", "cmdk.nest.addAdjustment", { c: "addAdjustment" }),
   K("nest.make", "cmdk.nest.make", { c: "nest", act: "make" }),
   K("nest.open", "cmdk.nest.open", { c: "nest", act: "open" }),

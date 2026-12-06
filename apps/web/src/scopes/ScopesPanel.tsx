@@ -24,11 +24,18 @@ export function ScopesPanel(): ReactNode {
   return view.open ? <Open kind={view.kind} /> : null;
 }
 
+/** FD5-2 / FT5-12 (lane T): on a wide screen the panel floats in a corner and a button moves it round, so a colour change and its scope can be seen together. */
+type Corner = "top-right" | "top-left" | "bottom-right" | "bottom-left";
+const NEXT: Record<Corner, Corner> = { "top-right": "bottom-right", "bottom-right": "bottom-left", "bottom-left": "top-left", "top-left": "top-right" };
+const CORNER_KEY = "overcut.scopes.corner";
+const readCorner = (): Corner => { try { const c = sessionStorage.getItem(CORNER_KEY); if (c && c in NEXT) return c as Corner; } catch { /* no storage */ } return "top-right"; };
+
 function Open({ kind }: { kind: ScopeKind }): ReactNode {
   const { t } = useI18n();
   const [frame, setFrame] = useState<ScopeFrame | null>(null);
   const [asked, setAsked] = useState(false);
   const rootRef = useRef<HTMLElement>(null);
+  const [corner, setCorner] = useState<Corner>(readCorner);
   const project = useProjectStore((s) => s.project);
   const playhead = useProjectStore((s) => s.playhead);
   const dirty = useRef(0);
@@ -68,7 +75,7 @@ function Open({ kind }: { kind: ScopeKind }): ReactNode {
 
   const sum = frame ? summarise(frame.stats) : null;
   return (
-    <section ref={rootRef} className="scopes" role="region" aria-label={t("scopes.title")} data-testid="scopes" data-kind={kind} onKeyDown={onKey}>
+    <section ref={rootRef} className="scopes" role="region" aria-label={t("scopes.title")} data-testid="scopes" data-kind={kind} data-corner={corner} onKeyDown={onKey}>
       <header className="scopes-head">
         <h3>{t("scopes.title")}</h3>
         <div className="scopes-kinds" role="group" aria-label={t("scopes.kind")}>
@@ -76,6 +83,7 @@ function Open({ kind }: { kind: ScopeKind }): ReactNode {
             <button key={k} type="button" className="scopes-kind" aria-pressed={kind === k} data-testid={`scopes-${k}`} onClick={() => setScopeKind(k)}>{t(`scopes.${k}`)}</button>
           ))}
         </div>
+        <button type="button" className="icon-btn scopes-move" aria-label={t("scopes.move", { where: t(`scopes.corner.${NEXT[corner]}`) })} title={t("scopes.move", { where: t(`scopes.corner.${NEXT[corner]}`) })} data-testid="scopes-move" onClick={() => { const c = NEXT[corner]; setCorner(c); try { sessionStorage.setItem(CORNER_KEY, c); } catch { /* private mode: it just resets next time */ } }}><Icon name="move" size={20} /></button>
         <button type="button" className="icon-btn" aria-label={t("scopes.close")} title={t("scopes.close.hint")} data-testid="scopes-close" onClick={() => setScopesOpen(false)}><Icon name="close" size={20} /></button>
       </header>
       <div className="scopes-view" data-testid="scopes-view" role="img" aria-label={t(`scopes.${kind}.label`)}>
