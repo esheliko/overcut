@@ -181,6 +181,13 @@ pub enum Op {
     SetMask { clip: ClipId, mask: Box<Mask> },
     /// Set how a clip's picture combines with the layers below it (M4 T1-07). Inverse: the old mode.
     SetClipBlend { clip: ClipId, blend: BlendMode },
+    /// Set or clear a clip's speed ramp (M4 T3-03, `docs/features/speed-ramps.md`): 2 to 4 ordered points (`BadRamp` otherwise, and on a freeze
+    /// frame, a title or a layer). The clip's length and source window do not change. Its sound is silent while a ramp is set. Inverse: the old ramp.
+    SetClipRamp {
+        clip: ClipId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ramp: Option<Box<app_model::SpeedRamp>>,
+    },
     /// Remove the clip.
     Delete { clip: ClipId },
     /// Set a clip's geometry exactly. Used by inverses (restore what a trim or split changed); also a valid edit.

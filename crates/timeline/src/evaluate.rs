@@ -824,7 +824,7 @@ pub fn evaluate_nested_into(
 
 /// Muted, reversed and frozen clips are silent (`docs/features/speed.md`).
 fn is_audible(c: &app_model::Clip) -> bool {
-    c.audio.volume > 0.0 && !c.reverse && !c.is_freeze()
+    c.audio.volume > 0.0 && !c.reverse && !c.is_freeze() && c.ramp.is_none()
 }
 
 /// Fills `out.duck` with the voice near the window `[s0, s1)`: every audible clip on a heard audio track that is not music, as far as the
@@ -911,6 +911,7 @@ mod tests {
             masks: Vec::new(),
             adjustment: false,
             nested: None,
+            ramp: None,
         }
     }
 

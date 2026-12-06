@@ -740,7 +740,6 @@ fn a_v20_file_opens_without_nesting_and_the_v21_one_keeps_its_nested_clip_and_ad
         .iter()
         .all(|c| !c.adjustment && c.nested.is_none()));
     let new = ProjectFile::read(&container(&fixture(21), &[])).unwrap();
-    assert!(!new.migrated());
     let p = new.project();
     assert_eq!(p.sequences.len(), 2);
     let all = clips(p);
@@ -749,6 +748,33 @@ fn a_v20_file_opens_without_nesting_and_the_v21_one_keeps_its_nested_clip_and_ad
     assert_eq!(p.nest_depth(p.sequences[0].id), Some(1));
     let adj = all.iter().find(|c| c.adjustment).unwrap();
     assert_eq!(adj.effects.len(), 1);
+    let back = ProjectFile::read(&new.write().unwrap()).unwrap();
+    assert_eq!(back.project(), new.project());
+}
+
+#[test]
+fn a_v21_file_opens_without_ramps_and_the_v22_one_keeps_its_speed_ramp() {
+    let old = ProjectFile::read(&container(&fixture(21), &[])).unwrap();
+    assert!(old.migrated());
+    let clips = |p: &crate::Project| -> Vec<crate::Clip> {
+        p.sequences
+            .iter()
+            .flat_map(|s| &s.tracks)
+            .flat_map(|t| t.clips.clone())
+            .collect()
+    };
+    assert!(clips(old.project()).iter().all(|c| c.ramp.is_none()));
+    assert!(!open_json(&old.write().unwrap())
+        .unwrap()
+        .contains("\"ramp\""));
+    let new = ProjectFile::read(&container(&fixture(22), &[])).unwrap();
+    assert!(!new.migrated());
+    let all = clips(new.project());
+    let ramped: Vec<_> = all.iter().filter(|c| c.ramp.is_some()).collect();
+    assert_eq!(ramped.len(), 1);
+    let r = ramped[0].ramp.as_ref().unwrap();
+    assert_eq!(r.points.len(), 3);
+    assert!(r.points[0].smooth && !r.points[1].smooth);
     let back = ProjectFile::read(&new.write().unwrap()).unwrap();
     assert_eq!(back.project(), new.project());
 }

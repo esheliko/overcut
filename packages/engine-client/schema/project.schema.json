@@ -278,6 +278,17 @@
             }
           ]
         },
+        "ramp": {
+          "description": "A speed ramp (M4 T3-03, schema 22, `docs/features/speed-ramps.md`): the pace over the clip's own time. The clip keeps its length and\nits source window; the ramp only spreads the window unevenly. Media clips with a speed above 0 only; silent while set. Absent = constant.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpeedRamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "reverse": {
           "description": "Plays the source window backwards (schema 7, `docs/features/speed.md`). A reversed clip stores its window mirrored: it reads source\n`[-(source_in + duration * speed), -source_in)`, so `source_in` is negative and every trim, split, roll and slip keeps the same linear\nrule as a forward clip. Its sound is silent. Not written when false.",
           "type": "boolean"
@@ -1003,6 +1014,31 @@
       "type": "string",
       "pattern": "^[0-9a-f]{32}$"
     },
+    "RampPoint": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "description": "Where in the clip, in thousandths of its length (first point 0, last 1000, strictly increasing).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "smooth": {
+          "description": "The pace eases (a cubic, flat at both ends) to the next point instead of changing in a straight line. Always false on the last point.",
+          "type": "boolean"
+        },
+        "speed": {
+          "description": "Relative pace at this point, thousandths (`MIN_RAMP_SPEED..=MAX_RAMP_SPEED`).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "at",
+        "speed"
+      ]
+    },
     "Rational": {
       "description": "An exact fraction (frame rates, speeds). `den` is always positive and the fraction is reduced.",
       "type": "object",
@@ -1230,6 +1266,20 @@
       "required": [
         "colour",
         "width"
+      ]
+    },
+    "SpeedRamp": {
+      "type": "object",
+      "properties": {
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RampPoint"
+          }
+        }
+      },
+      "required": [
+        "points"
       ]
     },
     "TextAlign": {
