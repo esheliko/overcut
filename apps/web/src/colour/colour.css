@@ -5,9 +5,10 @@
 .col-chip { padding: 0 10px; }
 .col-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(6.5rem, 100%), 1fr)); gap: 6px; }
 .col-grid li { min-inline-size: 0; }
-.col-look { inline-size: 100%; justify-content: flex-start; text-align: start; }
+.col-look { inline-size: 100%; justify-content: flex-start; text-align: start; flex-direction: column; align-items: stretch; padding-block: 4px; gap: 4px; }
+.col-look-thumb { inline-size: 100%; block-size: auto; aspect-ratio: 72 / 40; object-fit: cover; border-radius: 4px; display: block; }
 .fx-main.col-look[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
-.col-look-name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.col-look-name { min-inline-size: 0; overflow-wrap: anywhere; line-height: 1.2; font-size: var(--text-xs, 0.8em); }
 .col-strength { grid-template-columns: minmax(64px, 28%) minmax(0, 1fr) 3.5em 44px; }
 .col-pct { inline-size: auto; text-align: end; }
 @media (max-width: 400px) { .col-strength { grid-template-columns: minmax(0, 1fr) 3.5em 44px; } .col-strength .fx-label { grid-column: 1 / -1; } }

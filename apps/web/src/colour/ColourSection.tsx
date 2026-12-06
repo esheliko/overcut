@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { newId, type Clip, type EffectManifest } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
@@ -11,6 +11,8 @@ import { Controls } from "../effects/EffectsSection";
 import { MAX_EFFECTS, addEffectOp, newEffect, presetOf, removeEffectOp, type Preset } from "../effects/effectsModel";
 import { loadPresets, savePresets, withPreset, withoutPreset } from "../effects/presets";
 import { LOOK_TAG, applyLookOps, colourOnClip, colourTools, lookOnClip, lookStrengthOp, myLooks, removeLookOps, savedLookOps, starterLooks, strengthOf } from "./colourModel";
+import { firstControlOf, useFocusAfter } from "../effects/focusAfter";
+import { lookThumbs } from "./lookThumbs";
 import "./colour.css";
 
 /**
@@ -26,6 +28,9 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
   const playhead = useProjectStore((s) => s.playhead);
   const rate = useProjectStore((s) => s.project?.sequences[0]?.frame_rate);
   const gesture = useRef<number | undefined>(undefined);
+  const root = useRef<HTMLDivElement>(null);
+  const focusAfter = useFocusAfter(root);
+  const [thumbs, setThumbs] = useState<Map<string, string>>(new Map());
   const [presets, setPresets] = useState<Preset[]>(() => loadPresets());
   const [naming, setNaming] = useState<string | null>(null);
   /** The saved look last applied on this clip, with its strength 0..1 (W2-5); the slider re-applies it scaled. */
@@ -37,18 +42,27 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
   const rel = rate ? relativeTicks(clip, playhead, rate) : 0;
   const onClip = rel >= 0 && rel < clip.duration;
   const send = (op: Parameters<typeof store.apply>[0], undo: string, key?: number) => void store.apply(op, key, undo);
+  useEffect(() => {
+    if (looks.length === 0) return;
+    let live = true;
+    void lookThumbs(looks).then((m) => { if (live) setThumbs(m); });
+    return () => { live = false; };
+  }, [looks.length]);
   const full = (clip.effects?.length ?? 0) >= MAX_EFFECTS;
   const active = lookOnClip(clip, looks);
   const present = colourOnClip(clip, tools);
 
   const addTool = (m: EffectManifest) => {
-    send(addEffectOp(clip.id, newEffect(m, newId())), t("effects.undo.add", { name: m.name }));
+    const e = newEffect(m, newId());
+    send(addEffectOp(clip.id, e), t("effects.undo.add", { name: m.name }));
+    focusAfter(firstControlOf(e.id)); // UX-5
     announce(t("effects.added", { name: m.name }), "polite");
   };
   const chooseLook = (m: EffectManifest) => {
     const ops = applyLookOps(clip, m, looks, active ? strengthOf(active.effect) : 1, newId());
     if (!ops) return void announce(t("colour.full"), "polite");
     send(ops, t("colour.undo.look", { name: m.name }));
+    focusAfter('[data-testid="col-strength-slider"]'); // UX-5: on to the strength slider
     announce(t("colour.applied", { name: m.name }), "polite");
   };
   const saveMine = (name: string) => {
@@ -71,10 +85,11 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
   const applyMine = (p: Preset, s: number, key?: number) => {
     send(savedLookOps(clip, p, s, catalog, newId), t("colour.undo.look", { name: p.name }), key);
     setMineOn({ id: p.id, clip: clip.id, strength: s });
+    if (key === undefined) focusAfter('[data-testid="col-mine-strength-slider"]');
   };
 
   return (
-    <div className="col" data-testid="colour">
+    <div className="col" data-testid="colour" ref={root}>
       <div className="fx-sub col-first">
         <h4>{t("colour.tools")}</h4>
         {tools.length === 0 ? <p className="fx-note">{t("colour.loading")}</p> : (
@@ -92,7 +107,7 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
         {present.length === 0 ? <p className="fx-note" data-testid="col-empty">{t("colour.none")}</p> : (
           <ul className="fx-list" aria-label={t("colour.onClip")}>
             {present.map(({ effect: e, manifest: m }) => (
-              <li key={e.id} className="fx-card" data-testid={`col-card-${m.id}`}>
+              <li key={e.id} className="fx-card" data-testid={`col-card-${m.id}`} data-effect-id={e.id}>
                 <div className="fx-head">
                   <span className="fx-name">{m.name}</span>
                   <button type="button" className="fx-btn" data-testid={`col-remove-${m.id}`} disabled={readOnly} aria-label={t("effects.remove", { name: m.name })} title={t("effects.remove", { name: m.name })} onClick={() => send(removeEffectOp(clip.id, e.id), t("effects.undo.remove", { name: m.name }))}>
@@ -113,6 +128,7 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
             {looks.map((m) => (
               <li key={m.id}>
                 <button type="button" className="fx-main col-look" data-testid={`col-look-${m.id}`} aria-pressed={active?.effect.effect === m.id} title={m.description} disabled={readOnly} onClick={() => chooseLook(m)}>
+                  {thumbs.get(m.id) && <img className="col-look-thumb" src={thumbs.get(m.id)} alt="" width={72} height={40} draggable={false} />}
                   <span className="col-look-name">{m.name}</span>
                 </button>
               </li>

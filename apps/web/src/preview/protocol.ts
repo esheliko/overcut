@@ -20,6 +20,8 @@ export type PreviewCommand =
 export type PreviewRpc =
   | { name: "stats" }
   | { name: "probe"; x: number; y: number }
+  /** The pixel at fractions (u, v) of the presented picture (the eyedropper, UX-6): [r, g, b] 0..255. */
+  | { name: "pixel"; u: number; v: number }
   | { name: "frames" }
   | { name: "position" }
   | { name: "gpu" }

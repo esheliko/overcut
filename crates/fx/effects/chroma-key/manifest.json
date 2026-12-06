@@ -11,7 +11,7 @@
       "id": "key",
       "name": "Key colour",
       "type": "colour",
-      "default": "#00b140"
+      "default": "#00ff00"
     },
     {
       "id": "tolerance",

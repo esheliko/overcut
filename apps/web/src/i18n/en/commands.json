@@ -207,5 +207,8 @@
   "cmd.edit.insert": "Insert media at the playhead (later clips move along)",
   "cmd.edit.overwrite": "Overwrite at the playhead with media",
   "cmd.edit.extend": "Extend the edit to the playhead",
-  "cmd.clip.replace": "Replace the clip's media…"
+  "cmd.clip.replace": "Replace the clip's media…",
+  "cmd.clip.copyEffects": "Copy effects",
+  "cmd.clip.pasteEffects": "Paste effects (replace the selected clips' effects)",
+  "palette.why.pasteEffects": "Copy a clip's effects first"
 }

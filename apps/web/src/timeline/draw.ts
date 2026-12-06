@@ -337,6 +337,22 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
       ctx.fillStyle = p.clipInk;
       ctx.fillText(text, tx, y + LANE - 22, room);
     }
+    // Transition mark (UX-7): a bow-tie across the cut where a clip's transition in plays (as wide as the transition, at least 16 px), so it shows without opening the clip.
+    if (!audio) {
+      for (i = first; i < last; i++) {
+        const tr = scene.transition[i]!;
+        if (!(tr > 0)) continue;
+        const cx = timeToX(v, scene.start[i]!) + 1;
+        const half = Math.max(8, Math.min(Math.max(8, (scene.end[i]! - scene.start[i]!) * v.pps / 2), (tr * v.pps) / 2));
+        if (cx + half < gut(v) || cx - half > W) continue;
+        const cy = y + LANE / 2;
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = p.accent;
+        ctx.beginPath(); ctx.moveTo(cx - half, cy - 11); ctx.lineTo(cx + half, cy + 11); ctx.lineTo(cx + half, cy - 11); ctx.lineTo(cx - half, cy + 11); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = p.bg; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    }
     if (audio) drawAudioLines(ctx, scene, v, W, y, LANE, first, last, sel, ui.audio); // the volume line and the fade ramps (r16)
     ctx.globalAlpha = 1;
     // Pass 4: a locked lane is veiled (dimmed like a muted one); selection (r14): a 3 px accent border all round and white trim handles at both ends (the grab zone is wider than the
