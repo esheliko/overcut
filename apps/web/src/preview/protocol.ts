@@ -70,6 +70,8 @@ export type ToPreview =
   | { type: "proxy-retry"; id: string }
   /** Preview quality (`quality.ts`, `ladder.ts`): `full` = paused frames and stills from the original; `ladder` = adapt playback pictures to the device. */
   | { type: "quality"; full: boolean; ladder: boolean }
+  /** Preview of a transparent export (`transparentPreview.ts`): no project background, a checkerboard where nothing is drawn. */
+  | { type: "transparent-preview"; on: boolean }
   | { type: "unmedia"; id: string }
   /** A filmstrip thumbnail the timeline made (upright, transferred): kept as a scrub stand-in for media `media` at `seconds`. */
   | { type: "thumb"; media: string; seconds: number; bitmap: ImageBitmap }

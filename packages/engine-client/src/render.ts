@@ -1,3 +1,4 @@
+import { alphaI420Size, fillAlphaI420 } from "./export/alpha-plane";
 /**
  * The one compositor as the web UI and the exporter see it (M1-023): the Rust `app_render::Compositor` behind `crates/wasm` (`GpuRenderer`),
  * running in a Worker on an `OffscreenCanvas`. WebGPU when the browser has it, else WebGL2 (wgpu's GLES backend), chosen from the adapter.
@@ -97,6 +98,13 @@ export interface GpuRenderer {
   present(layers: readonly GpuLayer[], seq: { width: number; height: number }, background?: Background): void;
   /** Composite offscreen at `out` and read the frame back as RGBA8 (sRGB, tight). The array is reused by the next call: copy it out (a `VideoFrame` does). */
   readback(layers: readonly GpuLayer[], seq: { width: number; height: number }, out: { width: number; height: number }, background?: Background): Promise<Uint8Array>;
+  /**
+   * Transparent output (M4 T2-06): the project background is ignored and frames come out with straight alpha (colour not multiplied by alpha),
+   * with alpha 0 where nothing is drawn. Sticks until changed. Only `readback` frames are meaningful (a canvas `present` is premultiplied by the browser).
+   */
+  setTransparent(on: boolean): void;
+  /** Preview of a transparent export (M4 T2-06): no project background, and what the layers leave uncovered shows as a checkerboard. Sticks until changed. */
+  setTransparentPreview(on: boolean): void;
   /** Compiles a catalogue effect or transition now, so the first frame that draws it does not (M4 T1-01, "compile on add"). Throws on an unknown id. */
   prepareEffect(id: string): void;
   /** Uploads a LUT under `key` (replacing that key's), for effects whose `lut` parameter names it ({@link LayerEffect.lut}; format 2, ADR 0022
@@ -117,6 +125,8 @@ export interface RawGpuRenderer {
   alloc_stats(): string;
   resize(w: number, h: number): void;
   begin(): void;
+  set_transparent(on: boolean): void;
+  set_transparent_preview(on: boolean): void;
   set_background(mode: number, r: number, g: number, b: number, blur: number): void;
   add_rgba(rgba: Uint8Array, w: number, h: number, params: Float64Array, key: number): void;
   add_resident(w: number, h: number, params: Float64Array, key: number): boolean;
@@ -157,6 +167,10 @@ export function wrapRenderer(raw: RawGpuRenderer, canvas: { width: number; heigh
     return n;
   };
   let buf = new Uint8Array(0);
+  let transparent = false;
+  let sentTransparent = false;
+  let checker = false;
+  let sentChecker = false;
   // LUTs the compositor holds, those being fetched from the library, and keys the library did not have (retried after a moment).
   const held = new Set<string>();
   const loading = new Map<string, Promise<void>>();
@@ -186,6 +200,8 @@ export function wrapRenderer(raw: RawGpuRenderer, canvas: { width: number; heigh
   const lutKeys = (layers: readonly GpuLayer[]): string[] => layers.flatMap((l) => (l.effects ?? []).flatMap((e) => (e.lut && !held.has(e.lut) ? [e.lut] : [])));
   const add = (layers: readonly GpuLayer[], background?: Background): void => {
     raw.begin();
+    if (checker !== sentChecker) raw.set_transparent_preview((sentChecker = checker));
+    if (transparent !== sentTransparent) raw.set_transparent((sentTransparent = transparent));
     const [r, g, b] = background?.colour ?? [0, 0, 0];
     raw.set_background(backgroundModeCode(background, layers), r ?? 0, g ?? 0, b ?? 0, background?.blur ?? 50);
     for (const l of layers) {
@@ -240,6 +256,12 @@ export function wrapRenderer(raw: RawGpuRenderer, canvas: { width: number; heigh
       if (buf.length !== n) buf = new Uint8Array(n);
       await raw.read_rgba8(seq.width, seq.height, out.width, out.height, buf);
       return buf;
+    },
+    setTransparentPreview: (on) => {
+      checker = on;
+    },
+    setTransparent: (on) => {
+      transparent = on;
     },
     allocStats: () => JSON.parse(raw.alloc_stats()) as { textures: number; buffers: number; bind_groups: number; errors: number },
     prepareEffect: (id) => raw.prepare_effect(id),
@@ -367,6 +389,9 @@ export function attachFx<T extends { layers: { fx?: LayerFxData }[]; fx?: (Layer
 /** Frames reach the encoder tagged as full-range sRGB, like a canvas capture. */
 const SRGB_FRAME: VideoColorSpaceInit = { primaries: "bt709", transfer: "iec61966-2-1", matrix: "rgb", fullRange: true };
 
+/** A `VideoFrame` that carries its alpha picture (transparent export, side-stream mode). */
+export type AlphaCarrier = VideoFrame & { alpha?: VideoFrame };
+
 /**
  * One exported frame: composite offscreen at the output size and hand the encoder a `VideoFrame`. `readback` (GPU -> RGBA bytes -> VideoFrame) is
  * deterministic and does not depend on the canvas; `canvas` snapshots the presented canvas (no readback). Same shader pass either way.
@@ -379,6 +404,8 @@ export async function renderExportFrame(
   seq: { width: number; height: number },
   times: { timestamp: number; duration: number },
   background?: Background,
+  /** Transparent export without encoder alpha: also make the alpha picture (I420, Y = alpha) and attach it as `frame.alpha` (the output closes it). Needs `readback`. */
+  withAlpha?: boolean,
 ): Promise<VideoFrame> {
   if (mode === "canvas") {
     renderer.present(layers, seq, background);
@@ -386,5 +413,10 @@ export async function renderExportFrame(
   }
   const out = { width: canvas.width, height: canvas.height };
   const px = await renderer.readback(layers, seq, out, background);
-  return new VideoFrame(px, { format: "RGBA", codedWidth: out.width, codedHeight: out.height, colorSpace: SRGB_FRAME, ...times });
+  const frame = new VideoFrame(px, { format: "RGBA", codedWidth: out.width, codedHeight: out.height, colorSpace: SRGB_FRAME, ...times });
+  if (withAlpha) {
+    const bytes = fillAlphaI420(px, out.width, out.height, new Uint8Array(alphaI420Size(out.width, out.height)));
+    (frame as AlphaCarrier).alpha = new VideoFrame(bytes, { format: "I420", codedWidth: out.width, codedHeight: out.height, colorSpace: { primaries: "bt709", transfer: "bt709", matrix: "bt709", fullRange: true }, ...times });
+  }
+  return frame;
 }
