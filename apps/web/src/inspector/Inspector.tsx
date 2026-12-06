@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { nestCommand } from "../nested/NestBar";
 import type { BlendMode, Clip, ClipTransform, Fit, Op, Project } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
@@ -381,6 +382,7 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
   const speed = speedTarget(project, selection);
   return (
     <div className="insp insp-sections" data-testid="inspector-fields" data-anim={animatedAny || undefined}>
+      {clip.nested && <div className="insp-row"><button type="button" data-testid="insp-open-nest" onClick={() => nestCommand("open")}>{t("nested.open")}</button></div>}
       <Section
         id="transform"
         title={t("inspector.sec.transform")}

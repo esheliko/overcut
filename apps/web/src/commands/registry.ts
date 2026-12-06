@@ -72,6 +72,8 @@ export type Command =
   | { c: "addEffect"; effect: string }
   /** M4 T2-03: add an adjustment layer at the playhead and open its effects. Handled by `nested/useNestedCommands.ts`. */
   | { c: "addAdjustment" }
+  /** M4 T2-03: make a nested clip of the selection, open the selected nested clip to edit it, or go back out. Handled by `nested/useNestedCommands.ts`. */
+  | { c: "nest"; act: "make" | "open" | "close" }
   /** Record a voice-over (M3 T2-05): open the Voice-over panel and start, or stop the take. Sent on by the timeline's runner to the shell (`record/events.ts`). */
   | { c: "record" }
   | { c: "scroll"; how: "pageLeft" | "pageRight" | "up" | "down" }
@@ -204,6 +206,9 @@ export const COMMANDS: readonly CommandDef[] = [
   K("fx.chromaKey", "cmdk.fx.chromaKey", { c: "addEffect", effect: "overcut.chroma-key" }),
   K("fx.vignette", "cmdk.fx.vignette", { c: "addEffect", effect: "overcut.vignette" }),
   K("nest.addAdjustment", "cmdk.nest.addAdjustment", { c: "addAdjustment" }),
+  K("nest.make", "cmdk.nest.make", { c: "nest", act: "make" }),
+  K("nest.open", "cmdk.nest.open", { c: "nest", act: "open" }),
+  K("nest.close", "cmdk.nest.close", { c: "nest", act: "close" }),
 
   D("media.addAtPlayhead", "global", [], { c: "addMedia", overlay: false }),
   D("media.addOverlay", "global", [], { c: "addMedia", overlay: true }),
