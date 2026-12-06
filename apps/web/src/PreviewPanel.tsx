@@ -7,6 +7,10 @@ import { clipCount, timelineEnd } from "./media/plan";
 import { useImportPicker } from "./media/MediaBin";
 import type { Source } from "./media/sources";
 import { setPosterSource } from "./posterSource";
+import type { ScopeFrame } from "./scopes/scopeMath";
+import { ScopesPanel } from "./scopes/ScopesPanel";
+import { setScopeSource } from "./scopes/scopeSource";
+import { useScopeCommands } from "./scopes/useScopeCommands";
 import { canvasSummary, ratioLabel } from "./canvas";
 import { canvasBackingSize } from "./preview/layout";
 import { COMMAND_EVENT, PLAY_RANGE_EVENT, type PlayRange } from "./commands/palette";
@@ -156,6 +160,7 @@ const onClipAt = (clip: Clip | null, frame: number, rate: Rate): boolean => {
  */
 export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, playing, onCanvas, onPlaying, pictureOf, handlesOn = true, missing, reopen, onRelink }: Props) {
   const { t } = useI18n();
+  useScopeCommands();
   const store = useStore();
   const project = useProjectStore((s) => s.project);
   const selection = useProjectStore((s) => s.selection);
@@ -241,6 +246,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
     hostRef.current = host;
     playerRef.current = host.player;
     setPosterSource(() => host.rpc<Blob | null>({ name: "poster" }));
+    setScopeSource(() => host.rpc<ScopeFrame | null>({ name: "scope" }));
     setLutChecker((key, text) => host.rpc<LutCheck>({ name: "lut-check", key, text }));
     setHostVersion((v) => v + 1);
     void host.ready.catch(() => setProblem(noGpu.current));
@@ -260,7 +266,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
       /** Tests: show a lighter-copy status (progress, a copy in use) without making a real one (r17-shell.spec.ts). */
       proxyStatus: (st: Parameters<typeof setProxyStatus>[0]) => setProxyStatus(st),
     };
-    return () => { setPosterSource(null); setLutChecker(null); release(); if (hostRef.current === host) { hostRef.current = null; playerRef.current = null; } };
+    return () => { setPosterSource(null); setScopeSource(null); setLutChecker(null); release(); if (hostRef.current === host) { hostRef.current = null; playerRef.current = null; } };
   }, [emit]);
 
   // The decoders the player reads: the Worker opens its own, from the bin's files.
@@ -490,6 +496,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
           </button>
         </div>
       </div>
+      <ScopesPanel />
     </section>
   );
 }
