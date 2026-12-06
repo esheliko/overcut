@@ -17,6 +17,8 @@ import { projectToJson } from "./preview/projectJson";
 import { acquirePreviewHost, type PlayerProxy, type PreviewHost } from "./preview/host";
 import { rateLabel, TICKS_PER_SECOND, timecodeHMS, type Rate } from "./preview/timing";
 import { TransformHandles } from "./preview/TransformHandles";
+import { MaskHandles } from "./masks/MaskHandles";
+import { useActiveMask } from "./masks/activeMask";
 import { selectedVideoClip, useTransformEdit } from "./inspector/Inspector";
 import { relativeTicks } from "./inspector/keyframeModel";
 import { useWorkerMedia } from "./preview/useWorkerMedia";
@@ -133,7 +135,10 @@ function HandlesLayer({ clip, rate, size, boxRef, picture, hidden, onEdit }: { c
     const id = window.setTimeout(() => setMoving(false), 220);
     return () => window.clearTimeout(id);
   }, [frame]);
+  const mask = useActiveMask();
   if (hidden || moving) return null;
+  // While the Masks section edits a mask of this clip (or an outline is being drawn), its handles replace the transform handles.
+  if (mask?.clip === clip.id && (mask.drawing || (mask.mask && clip.masks?.some((m) => m.id === mask.mask)))) return <MaskHandles clip={clip} canvas={size} rel={relativeTicks(clip, frame, rate)} picture={picture} boxRef={boxRef} active={mask} />;
   return <TransformHandles clip={clip} canvas={size} rel={relativeTicks(clip, frame, rate)} picture={picture} boxRef={boxRef} onEdit={onEdit} />;
 }
 

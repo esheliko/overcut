@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "id": "overcut.mask-shape",
+  "version": "1.0.0",
+  "kind": "effect",
+  "name": "Mask (shape)",
+  "category": "mask",
+  "description": "Internal: draws a clip's rectangle or ellipse mask (M4 T2-02). Not offered in the effect picker; the Masks section writes the values.",
+  "params": [
+    { "id": "shape", "name": "Shape", "type": "choice", "default": "rectangle", "options": [{ "id": "rectangle", "name": "Rectangle" }, { "id": "ellipse", "name": "Ellipse" }] },
+    { "id": "centre", "name": "Centre", "type": "point", "default": [0.5, 0.5] },
+    { "id": "size", "name": "Size", "type": "point", "default": [0.5, 0.5] },
+    { "id": "rotation", "name": "Rotation", "type": "angle", "default": 0 },
+    { "id": "feather", "name": "Feather", "type": "float", "default": 0, "min": 0, "max": 1, "step": 0.001 },
+    { "id": "invert", "name": "Invert", "type": "bool", "default": false },
+    { "id": "opacity", "name": "Opacity", "type": "float", "default": 1, "min": 0, "max": 1, "step": 0.01 }
+  ]
+}

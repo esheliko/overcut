@@ -244,6 +244,7 @@ mod tests {
                         effects: Vec::new(),
                         transition: None,
                         blend: Default::default(),
+                        masks: Vec::new(),
                     })
                     .collect(),
             })

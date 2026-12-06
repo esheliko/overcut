@@ -17,6 +17,7 @@ import { TICKS_PER_SECOND, timecodeHMS } from "../preview/timing";
 import { EasingMenu } from "./EasingMenu";
 import { KeyframeGraph } from "../keyframes/KeyframeGraph";
 import { EffectsSection } from "../effects/EffectsSection";
+import { MasksDetails } from "../masks/MasksDetails";
 import { ColourSection } from "../colour/ColourSection";
 import { MultiEffects } from "../effects/MultiEffects";
 import "./inspector.css";
@@ -419,6 +420,7 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
       <Section id="effects" title={(clip.effects?.length ?? 0) > 0 ? t("effects.titleN", { n: String(clip.effects?.length ?? 0) }) : t("effects.title")} testId="insp-effects" startClosed>
           <EffectsSection clip={clip} />
         </Section>
+      <MasksDetails clip={clip} />
       {/* M4 T1-03 / T1-04: colour tools and the Looks browser (ordinary effects on the clip; closed until opened). */}
       <Section id="colour" title={t("colour.title")} testId="insp-colour" startClosed>
         <ColourSection clip={clip} />
@@ -450,7 +452,7 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
 const openState = new Map<string, boolean>();
 
 /** A collapsible group of values: a sticky header (title, optional reset, chevron) over its fields. Closed sections are not rendered, so they cost nothing. */
-function Section({ id, title, testId, startClosed, onReset, resetOff, extra, children }: { id: string; title: string; testId?: string; startClosed?: boolean; onReset?: () => void; resetOff?: boolean; extra?: ReactNode; children: ReactNode }): ReactNode {
+export function Section({ id, title, testId, startClosed, onReset, resetOff, extra, children }: { id: string; title: string; testId?: string; startClosed?: boolean; onReset?: () => void; resetOff?: boolean; extra?: ReactNode; children: ReactNode }): ReactNode {
   const { t } = useI18n();
   const [open, setOpenState] = useState(() => openState.get(id) ?? !startClosed);
   const body = useId();

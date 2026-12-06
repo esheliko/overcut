@@ -139,6 +139,10 @@ typed_id!(
     /// Id of one effect on a clip (M4 T1-01): `EffectInstance::id`. Unique inside the document, so an op names it without an index.
     EffectId
 );
+typed_id!(
+    /// Id of one mask on a clip (M4 T2-02): `Mask::id`. Unique inside the clip, so an op names it without an index.
+    MaskId
+);
 
 #[cfg(test)]
 mod tests {
