@@ -28,3 +28,4 @@ wgpu = { version = "26.0.1", default-features = false, features = ["wgsl", "webg
 
 [dev-dependencies]
 png = "0.18"
+serde_json = "1"

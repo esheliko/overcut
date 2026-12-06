@@ -133,7 +133,9 @@ pub async fn desktop_save_export(
 
 /// The system "Open project" dialog (`.overcut`). Returns `[name, bytes]`, or `null` when cancelled. Bytes cross IPC as a JSON array, like `project_open`.
 #[tauri::command]
-pub async fn desktop_open_project(app: tauri::AppHandle) -> Result<Option<(String, Vec<u8>)>, String> {
+pub async fn desktop_open_project(
+    app: tauri::AppHandle,
+) -> Result<Option<(String, Vec<u8>)>, String> {
     blocking(move || -> Result<Option<(String, Vec<u8>)>, String> {
         let Some(path) = app
             .dialog()
@@ -196,7 +198,11 @@ pub async fn desktop_pick_folder(app: tauri::AppHandle) -> Result<Option<String>
 
 /// "Collect media": copies one file into the chosen folder under a free name (`app_store::desktop::collect_copy`) and returns the new path.
 #[tauri::command]
-pub async fn desktop_collect_copy(src: String, dir: String, name: String) -> Result<String, String> {
+pub async fn desktop_collect_copy(
+    src: String,
+    dir: String,
+    name: String,
+) -> Result<String, String> {
     blocking(move || {
         disk::collect_copy(&PathBuf::from(src), &PathBuf::from(dir), &name)
             .map(|p| p.to_string_lossy().into_owned())
@@ -312,7 +318,9 @@ pub async fn desktop_enable_h264(
 /// Stops a running codec download (the Cancel button). Safe to call at any time.
 #[tauri::command]
 pub fn desktop_cancel_h264(state: tauri::State<'_, H264Download>) {
-    state.cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+    state
+        .cancel
+        .store(true, std::sync::atomic::Ordering::SeqCst);
 }
 
 /// Files the app was launched with, or asked to open while running (`overcut://open` says there are new ones). Taken once by the page.
@@ -334,7 +342,11 @@ pub fn queue_launch_files(app: &tauri::AppHandle, paths: impl IntoIterator<Item 
 /// The files waiting to be opened; empties the queue.
 #[tauri::command]
 pub fn desktop_launch_files(state: tauri::State<'_, LaunchFiles>) -> Vec<String> {
-    state.0.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default()
+    state
+        .0
+        .lock()
+        .map(|mut q| std::mem::take(&mut *q))
+        .unwrap_or_default()
 }
 
 /// Forwards OS file drops onto the window to the page as `overcut://drop` (media paths only) and hover state as `overcut://drag` (bool).

@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "id": "overcut.zoom-in",
+  "version": "1.0.0",
+  "kind": "transition",
+  "name": "Zoom in",
+  "category": "zoom",
+  "description": "The current clip zooms in as the next settles into place.",
+  "params": [
+    {
+      "id": "strength",
+      "name": "Strength",
+      "type": "float",
+      "default": 1,
+      "min": 0.1,
+      "max": 4,
+      "step": 0.05,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%"
+      }
+    }
+  ]
+}

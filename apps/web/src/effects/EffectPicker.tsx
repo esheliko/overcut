@@ -1,0 +1,74 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { EffectManifest } from "@app/engine-client";
+import { useI18n } from "../i18n";
+import { Icon } from "../icons";
+import { filterEffects, groupByCategory } from "./effectsModel";
+import { loadRecent, noteRecent } from "./presets";
+import "../transitions/transitions.css";
+
+const KNOWN = new Set(["blur", "colour", "light", "look", "stylize"]);
+
+/**
+ * The effect list, grouped under a heading per manifest `category`, with a search field and category chips like the transition picker (M4 UX-2:
+ * 63 entries were one long scroll). The search and the chips stay above the scrolling list. `focusSearch`: a keyboard command opened it.
+ */
+export function EffectPicker({ catalog, onPick: pickIt, focusSearch }: { catalog: readonly EffectManifest[]; onPick: (m: EffectManifest) => void; focusSearch?: boolean }): ReactNode {
+  const { t } = useI18n();
+  const onPick = (m: EffectManifest) => { noteRecent(m.id); pickIt(m); };
+  /** Lane R (FP4-7): what this device added last comes first, so the second clip's stack is one tap, not a scroll through 63 entries. */
+  const [recentIds] = useState(() => loadRecent());
+  const [query, setQuery] = useState("");
+  const [cat, setCat] = useState<string | null>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const all = useMemo(() => groupByCategory(catalog), [catalog]);
+  const name = (c: string) => (KNOWN.has(c) ? t(`effects.category.${c}`) : c.charAt(0).toUpperCase() + c.slice(1));
+  const groups = groupByCategory(filterEffects(catalog, cat, query, name)); // 70 entries: cheap enough per keystroke
+  const recent = cat === null && !query.trim() ? recentIds.flatMap((id) => catalog.filter((m) => m.id === id && m.kind === "effect" && m.category !== "mask")) : [];
+  useEffect(() => { if (focusSearch) search.current?.focus({ preventScroll: false }); }, [focusSearch]);
+  return (
+    <div className="fx-picker-wrap" data-testid="fx-picker-wrap">
+      <label className="tp-search">
+        <Icon name="search" />
+        <input ref={search} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("effects.search")} aria-label={t("effects.search")} data-testid="fx-search"
+          onKeyDown={(e) => { if (e.key === "Enter") { const first = groups[0]?.items[0]; if (first) { e.preventDefault(); onPick(first); } } }} />
+      </label>
+      <div className="tp-cats fx-cats" role="group" aria-label={t("effects.categories")}>
+        <button type="button" className="tp-cat" aria-pressed={cat === null} onClick={() => setCat(null)} data-testid="fx-cat-all">{t("effects.cat.all")}</button>
+        {all.map((g) => <button key={g.category} type="button" className="tp-cat" aria-pressed={cat === g.category} onClick={() => setCat(cat === g.category ? null : g.category)} data-testid={`fx-cat-${g.category}`}>{name(g.category)}</button>)}
+      </div>
+      <div className="fx-picker" role="group" aria-label={t("effects.pickerLabel")} data-testid="fx-picker">
+        {groups.length === 0 && <p className="fx-note" role="status" data-testid="fx-none">{t("effects.none")}</p>}
+        {recent.length > 0 && (
+          <section className="fx-group" data-testid="fx-group-recent">
+            <h4 className="fx-group-title">{t("effects.recent")}</h4>
+            <ul className="fx-group-list">
+              {recent.map((m) => (
+                <li key={m.id}>
+                  <button type="button" className="fx-pick" data-testid={`fx-recent-${m.id}`} title={m.description ?? undefined} onClick={() => onPick(m)}>
+                    <span className="fx-pick-name">{m.name}</span>
+                    {m.description && <span className="fx-pick-desc">{m.description}</span>}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {groups.map((g) => (
+          <section key={g.category} className="fx-group" data-testid={`fx-group-${g.category}`}>
+            <h4 className="fx-group-title">{name(g.category)}</h4>
+            <ul className="fx-group-list">
+              {g.items.map((m) => (
+                <li key={m.id}>
+                  <button type="button" className="fx-pick" data-testid={`fx-pick-${m.id}`} title={m.description ?? undefined} onClick={() => onPick(m)}>
+                    <span className="fx-pick-name">{m.name}</span>
+                    {m.description && <span className="fx-pick-desc">{m.description}</span>}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}

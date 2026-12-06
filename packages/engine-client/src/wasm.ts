@@ -8,11 +8,11 @@ import { createWebMedia, type WasmMediaClass } from "./decode/media";
 import type { GpuRenderer as GpuRendererClass } from "@app/wasm-pkg-gpu";
 import type { Denoiser, FxProcessor, Stretcher } from "./audio-stretch";
 import type { TextModule } from "./text";
-import { wrapRenderer, type GpuRenderer } from "./render";
+import { attachFx, wrapRenderer, type GpuRenderer } from "./render";
 import { wasmProxyPlanner, type ProxyPlanner } from "./proxy";
 import { createSpeechApi, type SpeechWorkerLike } from "./speech-api";
 import type { SpeechSteps } from "./speech";
-import { parseCapabilities, parseEngineInfo, parseOpenedProject, toProjectFileError, toSubtitleError, type Cue, type Engine, type FrameDescription, type MediaApi } from "./types";
+import { parseCapabilities, parseEngineInfo, parseOpenedProject, toProjectFileError, toSubtitleError, type Cue, type EffectManifest, type Engine, type FrameDescription, type MediaApi } from "./types";
 
 /** Browser backend: loads the UI-thread WebAssembly build once (no GPU code: the compositing Workers load `@app/wasm-pkg-gpu` below). Run the engine inside a Web Worker when it starts doing real work (see docs). */
 export async function createWasmEngine(opts: { spawnExportWorker: () => WorkerLike; spawnSpeechWorker: () => SpeechWorkerLike }): Promise<Engine> {
@@ -72,6 +72,7 @@ export async function createWasmEngine(opts: { spawnExportWorker: () => WorkerLi
       }
     },
     speech: createSpeechApi("web", opts.spawnSpeechWorker),
+    effects: { catalog: async () => JSON.parse(wasm.effects_catalog()) as EffectManifest[] },
     subtitles: {
       parse: async (text, fileName) => {
         try {
@@ -194,7 +195,7 @@ export async function openWasmEvaluator(projectJson: string): Promise<Evaluator>
   await wasm.default();
   const editor = new wasm.Editor(projectJson);
   return {
-    evaluate: (sequence, ticks, samples) => JSON.parse(editor.evaluate(sequence, BigInt(ticks), samples)) as FrameDescription,
+    evaluate: (sequence, ticks, samples) => attachFx(JSON.parse(editor.evaluate(sequence, BigInt(ticks), samples)) as FrameDescription),
     stretch: stretcherOf(wasm),
     denoise: denoiserOf(wasm),
     fx: fxOf(wasm),

@@ -1,7 +1,7 @@
 /** The export dialog itself (settings, progress, done, failed). Loaded on first use so it stays out of the first-load JavaScript. */
 import { LivePicture } from "./LivePicture";
 import { rememberFocus } from "../a11y/restoreFocus";
-import { h264Percent, parseH264Failure, probeExportFormats, type DesktopCodecs, type ExportFormatOption, type ExportFormats, type H264FailureCode, type H264Progress } from "@app/engine-client";
+import { h264Percent, parseH264Failure, probeExportFormats, probeTransparentExport, type DesktopCodecs, type ExportFormatOption, type ExportFormats, type H264FailureCode, type H264Progress } from "@app/engine-client";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { announce } from "../a11y/announcer";
 import { useI18n } from "../i18n";
@@ -14,7 +14,8 @@ import { getDesktop } from "../media/sources";
 import { OPENH264_HOST_URL, recordNetworkEvent } from "../privacy/networkLog";
 import { buildCrashReport } from "../errorScreen/crash";
 import { ReportActions } from "../errorScreen/ReportActions";
-import { QUALITIES, PRESET_IDS, mergePresets, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateBytes, formatBytes, formatGapSeconds, newEta, stepEta, ETA_MIN_FRACTION, formatClock, fpsSteps, loadRemembered, loadLoudness, loudnessSettings, saveLoudness, LOUDNESS_CHOICES, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionSteps, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type LoudnessChoice, type PresetId, type Source, type StartSettings } from "./model";
+import { setTransparentPreview } from "../preview/transparentPreview";
+import { QUALITIES, PRESET_IDS, mergePresets, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateBytes, formatBytes, formatGapSeconds, newEta, stepEta, ETA_MIN_FRACTION, formatClock, fpsSteps, loadRemembered, loadLoudness, loudnessSettings, saveLoudness, LOUDNESS_CHOICES, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionSteps, videoBitrate, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type LoudnessChoice, type PresetId, type Source, type StartSettings } from "./model";
 import type { ExportState } from "./useExport";
 import { QueuePanel, type QueueRow } from "./QueuePanel";
 import { ImageSetup, KindTabs, type DialogKind } from "./ImageSetup";
@@ -280,11 +281,25 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
   const [loud, setLoud] = useState<LoudnessChoice>(loadLoudness); // T1-09: not part of the preset (changing it keeps the preset and its size cap)
   const [burn, setBurn] = useState(true); // W2A-3: on by default (the cues in the picture, as before); off = a clean video plus the .srt / .vtt on the done card
 
+  // M4 T2-06: "Transparent background" keeps the picture's alpha (WebM VP9). Offered only where this browser's encoder can; the preview shows a checkerboard while it is on.
+  const [alphaOk, setAlphaOk] = useState<boolean | null>(desktop ? false : null);
+  const [transparent, setTransparent] = useState(false);
+  useEffect(() => {
+    if (desktop) return;
+    let alive = true;
+    void probeTransparentExport({ width: choice.width, height: choice.height, fps: outputFps(choice, src) }).then((ok) => alive && setAlphaOk(ok));
+    return () => { alive = false; };
+  }, [desktop, choice, src]);
+  const alpha = transparent && alphaOk === true;
+  useEffect(() => { setTransparentPreview(alpha); return () => setTransparentPreview(false); }, [alpha]);
+
   const go = () => {
     if (!format) return;
     saveRemembered(preset === "custom" ? { preset, custom } : { preset });
     saveLoudness(loud);
-    onStart({ ...buildSettings(choice, src, format), ...loudnessSettings(loud), ...(subtitles ? { burnSubtitles: burn } : {}) });
+    const base = buildSettings(choice, src, format);
+    const settings = alpha ? { ...base, container: "webm" as const, videoCodec: "vp9" as const, audioCodec: "opus" as const, videoBitrate: videoBitrate(choice, src, "vp9", "opus"), audioBitrate: 128_000, transparent: true } : base;
+    onStart({ ...settings, ...loudnessSettings(loud), ...(subtitles ? { burnSubtitles: burn } : {}) });
   };
 
   const ofps = outputFps(choice, src);
@@ -376,13 +391,17 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
                 : { value: String(f), label: String(f), title: t("export.fps.value", { fps: f }) })),
               ...(choice.fps !== null && !fpsSteps(src.fps).includes(choice.fps) ? [{ value: String(choice.fps), label: String(choice.fps), title: t("export.fps.value", { fps: choice.fps }) }] : []),
             ]} />
-          <Chips label={t("export.field.format")} testid="export-format" value={format?.id ?? ""} onChange={(v) => edit({ format: v as Choice["format"] })}
-            options={(fmts?.options ?? []).map((o) => ({ value: o.id, label: fmtName(o) }))} />
+          {!alpha && <Chips label={t("export.field.format")} testid="export-format" value={format?.id ?? ""} onChange={(v) => edit({ format: v as Choice["format"] })}
+            options={(fmts?.options ?? []).map((o) => ({ value: o.id, label: fmtName(o) }))} />}
           <Chips label={t("export.field.quality")} testid="export-quality" value={choice.quality} onChange={(v) => edit({ quality: v })}
             options={QUALITIES.map((q) => ({ value: q, label: t(`export.quality.${q}`) }))} />
           <Chips label={t("export.field.loudness")} testid="export-loudness" value={loud} onChange={(v) => setLoud(v as LoudnessChoice)}
             options={LOUDNESS_CHOICES.map((c) => ({ value: c, label: t(`export.loudness.${c}`), title: t(`export.loudness.${c}.title`) }))} />
         </div>
+        <label className="ex-toggle" data-testid="export-transparent-row" data-disabled={alphaOk === true ? undefined : "true"}>
+          <input type="checkbox" role="switch" checked={alpha} disabled={alphaOk !== true} onChange={(e) => setTransparent(e.currentTarget.checked)} data-testid="export-transparent" aria-describedby="export-transparent-hint" />
+          <span className="ex-tx"><strong>{t("export.transparent")}</strong><span id="export-transparent-hint" data-testid="export-transparent-hint">{t(alphaOk === false ? (desktop ? "export.transparent.desktop" : "export.transparent.no") : alpha ? "export.transparent.on" : "export.transparent.off")}</span></span>
+        </label>
       </details>
 
       {format && choice.capBytes !== undefined && <p className="export-note" data-testid="export-cap-note">{t("export.cap.aims", { cap: formatBytes(choice.capBytes, locale) })}</p>}

@@ -33,6 +33,9 @@ type Props = {
   /** M3 T2-05: the Voice-over sheet. */
   onRecord?(): void;
   recordOpen?: boolean;
+  /** M4 UX-2: the Effects sheet (effects, transition, colour and looks). */
+  onEffects?(): void;
+  effectsOpen?: boolean;
   onEdit(): void;
   onCanvas(): void;
   /** Whether "add as overlay" can run (a project is open). */
@@ -43,7 +46,7 @@ const send = (c: Command) => window.dispatchEvent(new CustomEvent(COMMAND_EVENT,
 
 /** The phone's bottom tool strip, CapCut style: icon above label, scrolls sideways, every target 44 px or more. With nothing selected it holds the global tools;
  *  with a clip selected it switches to that clip's tools and the first one steps back out (clears the selection). */
-export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onText, textOpen = false, onCaptions, captionsOpen = false, onAudio, audioOpen = false, onRecord, recordOpen = false, onEdit, onCanvas, canOverlay }: Props) {
+export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onText, textOpen = false, onCaptions, captionsOpen = false, onAudio, audioOpen = false, onRecord, recordOpen = false, onEffects, effectsOpen = false, onEdit, onCanvas, canOverlay }: Props) {
   const { t } = useI18n();
   const nav = useRef<HTMLElement>(null);
   useStripHeight(nav);
@@ -68,7 +71,8 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
   const sound = useMemo(() => selection.size > 0 && soundTarget(project, selection) != null, [project, selection]);
   const [audioAsk, setAudioAsk] = useState(false);
   if (audioAsk && !editOpen) setAudioAsk(false);
-  const tools = stripTools({ count: selection.size, linked, overlay: canOverlay, detach, attach, group, grouped, sound });
+  const picture = useMemo(() => !!project?.sequences[0]?.tracks.some((tr) => (tr.kind === "video" || tr.kind === "text") && tr.clips.some((c) => selection.has(c.id))), [project, selection]);
+  const tools = stripTools({ count: selection.size, linked, overlay: canOverlay, detach, attach, group, grouped, sound, picture });
   const still = selection.size > 0 && (speedTarget(project, selection)?.still ?? false);
   const act: Record<StripId, () => void> = {
     media: onMedia,
@@ -76,6 +80,7 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
     captions: () => onCaptions?.(),
     audio: () => onAudio?.(),
     record: () => onRecord?.(),
+    effects: () => { setAudioAsk(false); onEffects?.(); },
     // Edit always opens the Video tab (never whatever Speed or Crop left behind); tapping it again closes the sheet.
     edit: () => { setAudioAsk(false); if (editOpen && editTab === "video" && !audioAsk) onEdit(); else requestDetails({ tab: "video" }); },
     // Tapping Volume again closes the sheet, like Edit.
@@ -100,7 +105,7 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
     <nav ref={nav} className="tools tool-strip" aria-label={t("tools.nav")} data-mode={selection.size > 0 ? "clip" : "global"} data-testid="tool-strip">
       {tools.map((x) => (
         <button key={x.id} className={x.compact ? "tool tool-back" : "tool"} data-testid={`strip-${x.id}`}
-          aria-pressed={x.id === "media" ? mediaOpen : x.id === "text" ? textOpen : x.id === "captions" ? captionsOpen : x.id === "audio" ? audioOpen : x.id === "record" ? recordOpen : x.id === "edit" ? editOpen && editTab === "video" && !audioAsk : x.id === "volume" ? editOpen && audioAsk : x.id === "speed" ? editOpen && editTab === "speed" : x.id === "crop" ? editOpen && editTab === "crop" : undefined}
+          aria-pressed={x.id === "media" ? mediaOpen : x.id === "text" ? textOpen : x.id === "captions" ? captionsOpen : x.id === "audio" ? audioOpen : x.id === "record" ? recordOpen : x.id === "effects" ? effectsOpen : x.id === "edit" ? editOpen && editTab === "video" && !audioAsk : x.id === "volume" ? editOpen && audioAsk : x.id === "speed" ? editOpen && editTab === "speed" : x.id === "crop" ? editOpen && editTab === "crop" : undefined}
           disabled={x.id === "speed" && still} aria-label={x.short ? t(x.label) : undefined} title={x.compact ? t(x.label) : undefined} onClick={act[x.id]}>
           <Icon name={x.icon} size={24} />
           <span>{t(x.short ?? x.label)}</span>

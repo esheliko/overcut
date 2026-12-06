@@ -95,18 +95,19 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
   const { default: merged, EN_PARTS, mergeParts } = await import("../../apps/web/src/i18n/en");
   const keys = Object.keys(merged);
   // Keys added after the split (by prefix) are left out of the comparison with the pre-split file; everything else must be unchanged.
-  const ADDED_AFTER_SPLIT = ["a11y.", "guide.", "text.", "details.tab.text", "details.tab.place", "strip.text", "history.op.set_clip_text", "timeline.err.BadText", "media.proxy.", "media.quality.", "diag.e3.", "keep.unfinished.", "export.resume.", "export.queued", "export.another", "export.warn.compat", "export.warn.restarted", "export.chip.queue", "export.resumed", "export.queue.", "export.notify.", "export.kind.", "export.image.",
-    "timeline.detachAudio", "timeline.attachAudio", "timeline.say.detached", "timeline.label.detached", "timeline.say.attached", "timeline.label.attached", "timeline.why.picture", "timeline.why.detached", "timeline.why.pair", "timeline.why.media", "timeline.why.sync", "strip.attach", "cmd.clip.detachAudio", "cmd.clip.attachAudio", "formats.",
+  const ADDED_AFTER_SPLIT = ["ramp.", "history.op.set_clip_ramp", "timeline.err.BadRamp", "effects.", "nested.", "cmd.nest.", "history.op.add_sequence", "history.op.remove_sequence", "timeline.err.BadNesting", "timeline.err.SequenceInUse", "fxtool.", "cmd.fx.", "cmdk.", "cmd.view.panel.effects", "inspector.fxHint", "masks.", "history.op.add_mask", "history.op.remove_mask", "history.op.move_mask", "history.op.set_mask", "timeline.err.BadMask", "timeline.err.NoMask", "inspector.blend", "curves.", "history.op.add_effect", "history.op.remove_effect", "history.op.move_effect", "history.op.set_effect_", "history.op.set_clip_transition", "history.op.set_clip_blend", "timeline.err.BadEffect", "timeline.err.NoEffect", "a11y.", "guide.", "text.", "details.tab.text", "details.tab.place", "strip.text", "history.op.set_clip_text", "timeline.err.BadText", "media.proxy.", "media.quality.", "diag.e3.", "keep.unfinished.", "export.resume.", "export.queued", "export.another", "export.warn.compat", "export.warn.restarted", "export.chip.queue", "export.resumed", "export.queue.", "export.notify.", "export.kind.", "export.image.",
+    "timeline.detachAudio", "timeline.attachAudio", "timeline.say.detached", "timeline.label.detached", "timeline.say.attached", "timeline.label.attached", "timeline.why.picture", "timeline.why.detached", "timeline.why.pair", "timeline.why.media", "timeline.why.sync", "strip.attach", "cmd.clip.detachAudio", "cmd.clip.attachAudio", "formats.", "transitions.another", "transitions.valueOf",
     "marker.list", "marker.jumpTo", "marker.renameNamed", "marker.deleteNamed", "timeline.marker.list", "timeline.why.markers", "timeline.say.markerJumped", "timeline.say.gapSelected",
-    "strip.group", "cmd.view.panel.", "strip.ungroup", "clip.menu.", "timeline.why.few", "timeline.why.grouped", "timeline.why.ungrouped", "timeline.say.grouped", "timeline.say.ungrouped", "cmd.clip.group", "cmd.clip.ungroup",
+    "strip.group", "cmd.view.panel.", "strip.ungroup", "clip.menu.", "timeline.why.few", "timeline.why.grouped", "timeline.why.ungrouped", "timeline.say.grouped", "timeline.say.ungrouped", "cmd.clip.group", "cmd.clip.ungroup", "cmd.clip.copyEffects", "cmd.clip.pasteEffects", "palette.why.pasteEffects",
     // T2-03 editor side: classic edits (replace, extend, insert, overwrite).
     "timeline.replace", "timeline.insertAtPlayhead", "timeline.overwriteAtPlayhead", "timeline.extendEdit", "timeline.binMenu.", "timeline.drop.", "strip.replace", "strip.extend",
     "timeline.why.noMedia", "timeline.why.noTrack", "timeline.why.kind", "timeline.why.short", "timeline.why.same", "timeline.why.atEdge", "timeline.why.noOther",
     "timeline.say.replaced", "timeline.say.inserted", "timeline.say.overwritten", "timeline.say.extended", "timeline.label.replaced", "timeline.label.inserted", "timeline.label.overwritten", "timeline.label.extended",
     "cmd.edit.insert", "cmd.edit.overwrite", "cmd.edit.extend", "cmd.clip.replace",
-    "app.beta",
+    "app.beta", "transitions.", "colour.",
     "crash.save", "crash.includeNames", "crash.keep", "crash.privacy.", "crash.kept.", "crash.session",
     "freeze.", "reverse.", "loop.", "speed.cannot", "speed.noRoomOther", "speed.beyond",
+    "export.transparent", // M4 T2-06
     // M2.1 W5: plain words for every engine edit error (W5-2), Select several (W5-3).
     "timeline.err.", "timeline.multi.",
     // M3 T1-09 / T2-04: Normalize loudness, measuring, the audio meters.
@@ -151,6 +152,8 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "strip.back.short",
     // M3 T1-11: the Captions check (CAP) on /diagnostics.
     "diag.cap.",
+    // M4 lane G: the Effects check (GPU) on /diagnostics.
+    "diag.fx.",
     // M3 T2-06: chapters (the marker list's Chapters view, the done card's Save chapters).
     "export.chapters", "marker.chapters", "marker.filter", "timeline.chapter.",
     // M3 T2-05: voice-over recording.
@@ -162,7 +165,9 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     // M3 T3-06 (EX-08): Copy and the per-platform Save notes on the export's done card.
     "export.copy", "export.copied", "export.saveSheet.", "export.downloaded.",
     // M3 T3-02: shapes, lines, arrows and SVG graphics.
-    "shapes."];
+    "shapes.",
+    // M4 T2-05: the scopes panel.
+    "scopes.", "cmd.view.scopes", "cmdk.view.scopes"];
   // Copy deliberately reworded after the split (M2.1 R-03): compared with its pre-split text, so any other change still fails.
   const REWORDED_AFTER_SPLIT: Record<string, string> = { "export.preset.x": "X", "export.awake": "Editing is paused until it finishes. Keep this screen open.",
     // T3-04: local-only crash reports (copy and save) replaced the diagnostics-report wording.

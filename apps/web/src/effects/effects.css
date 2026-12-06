@@ -1,0 +1,105 @@
+/* Effects section of Details (M4 T1-01 / T1-02). Touch targets are 44 px; nothing depends on hover; a card never makes the page scroll sideways. */
+.fx { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-block: 4px; min-inline-size: 0; }
+.fx-list, .fx-presets { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.fx-card { background: var(--surface-2); border-radius: var(--radius-sm); padding: 4px 8px 8px; min-inline-size: 0; }
+.fx-card.fx-foldable { padding: 0 4px 0 0; }
+.fx-card.fx-foldable[data-open] { padding: 0 4px 8px 8px; }
+.fx-card[data-off] .fx-controls { opacity: 0.5; }
+/* FD4-15: the name keeps its whole text in a narrow column (the 1280 rail panel): with two 44 px buttons on the row it has room, and it wraps rather than cuts. */
+.fx-head { display: flex; flex-wrap: nowrap; align-items: center; gap: 0 4px; min-block-size: 44px; }
+.fx-name { flex: 1 1 5em; min-inline-size: 0; font-weight: 600; font-size: var(--text-sm); overflow-wrap: anywhere; }
+/* Lane R: the name is the fold button (the whole row is the target); on/off and remove stay on the folded row, move up / down sit under the open card's controls. */
+.fx-fold { flex: 1 1 auto; min-inline-size: 0; min-block-size: 44px; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 8px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--fg); font: inherit; text-align: start; cursor: pointer; }
+.fx-card[data-open] .fx-fold { padding-inline-start: 0; }
+.fx-fold:hover { background: var(--surface-3); }
+.fx-chev { display: inline-grid; flex: none; transform: rotate(-90deg); transition: transform 0.15s; }
+[dir="rtl"] .fx-chev { transform: rotate(90deg); }
+.fx-fold[aria-expanded="true"] .fx-chev { transform: none; }
+.fx-keyed { display: inline-grid; flex: none; color: var(--accent); }
+.fx-keyed svg { inline-size: 12px; block-size: 12px; }
+.fx-card { container-type: inline-size; }
+.fx-order { display: flex; flex-wrap: wrap; gap: 6px; margin-block-start: 4px; }
+.fx-small { padding: 0 10px; font-size: var(--text-sm); font-weight: 500; }
+@media (prefers-reduced-motion: reduce) { .fx-chev { transition: none; } }
+.fx-btn { inline-size: 44px; block-size: 44px; flex: none; display: inline-grid; place-items: center; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--fg); cursor: pointer; }
+.fx-btn:hover:not(:disabled) { background: var(--surface-3); }
+.fx-btn[aria-pressed="true"] { color: var(--accent); }
+.fx-btn:disabled { opacity: var(--disabled-opacity); cursor: default; }
+.fx-flip { display: inline-grid; transform: rotate(180deg); }
+.fx-controls { display: grid; gap: 4px; }
+/* UX-4: the label sits on its own line, so the slider gets the whole row (it was 23 px wide at 1024 and 1280). */
+.fx-field { display: grid; grid-template-columns: minmax(0, 1fr) 64px auto 44px; align-items: center; gap: 4px 8px; min-block-size: 44px; font-size: var(--text-sm); }
+.fx-field[data-animated] .fx-label::after { content: " ◆"; color: var(--accent); }
+.fx-field select { grid-column: 1 / -1; min-block-size: 44px; background: var(--surface-3); color: var(--fg); border: 0; border-radius: var(--radius-sm); padding: 0 8px; }
+.fx-check { grid-template-columns: 44px 1fr; }
+.fx-check input { inline-size: 24px; block-size: 24px; margin: 10px; }
+.fx-label { grid-column: 1 / -1; min-inline-size: 0; overflow-wrap: anywhere; }
+.fx-slider { inline-size: 100%; min-inline-size: 120px; min-block-size: 44px; accent-color: var(--accent); }
+.fx-num { inline-size: 64px; min-block-size: 44px; box-sizing: border-box; background: var(--surface-3); color: var(--fg); border: 0; border-radius: var(--radius-sm); padding: 0 4px; text-align: end; font: inherit; }
+.fx-unit { inline-size: 1.5em; color: var(--fg-muted, var(--fg)); font-size: var(--text-xs, 0.75em); }
+.fx-colour { inline-size: 44px; block-size: 44px; padding: 2px; border: 0; background: none; }
+.fx-group { display: grid; gap: 4px; }
+.fx-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.fx-main { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-block-size: 44px; padding: 0 12px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font: inherit; font-weight: 500; cursor: pointer; }
+.fx-main:hover:not(:disabled) { background: var(--surface-3); }
+.fx-main:disabled { opacity: var(--disabled-opacity); cursor: default; }
+.fx-grow { flex: 1; justify-content: flex-start; min-inline-size: 0; }
+.fx-picker { display: grid; max-block-size: 40vh; overflow-y: auto; }
+.fx-pick { inline-size: 100%; min-block-size: 44px; display: grid; gap: 2px; text-align: start; padding: 6px 12px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font: inherit; cursor: pointer; }
+.fx-pick:hover { background: var(--surface-3); }
+.fx-pick-name { font-weight: 600; font-size: var(--text-sm); }
+.fx-pick-desc { font-size: var(--text-xs, 0.75em); opacity: 0.8; }
+.fx-sub { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; border-block-start: 1px solid var(--line); padding-block-start: 8px; }
+.fx-sub h4 { margin: 0; font-size: var(--text-sm); font-weight: 600; }
+.fx-preset { display: flex; align-items: center; gap: 4px; }
+.fx-name-form { display: flex; gap: 6px; flex-wrap: wrap; }
+.fx-text { flex: 1 1 8em; min-inline-size: 0; min-block-size: 44px; box-sizing: border-box; background: var(--surface-3); color: var(--fg); border: 0; border-radius: var(--radius-sm); padding: 0 8px; font: inherit; }
+.fx-note { margin: 0; font-size: var(--text-xs, 0.8em); opacity: 0.8; }
+/* Phone (M4 UX-3): the name stays on the slider's own row, so a value never shows as an unlabeled slider when the short sheet scrolls (a 2-line row
+   lost its name above the fold). The name takes up to a third and wraps; the slider keeps the rest. */
+@media (max-width: 400px) {
+  .fx-field:not(.fx-check) { grid-template-columns: minmax(52px, 28%) minmax(0, 1fr) 48px auto 44px; gap: 2px 4px; }
+  /* A colour: name, swatch, then its opacity row (a field of its own) on the next line, full width. */
+  .fx-field:has(> .fx-field) { grid-template-columns: minmax(52px, 28%) 44px minmax(0, 1fr); }
+  .fx-field > .fx-field { grid-column: 1 / -1; }
+  .fx-field .fx-label { font-size: var(--text-xs, 0.75rem); line-height: 1.2; overflow-wrap: normal; word-break: break-word; hyphens: auto; }
+  .fx-field .fx-num { inline-size: 48px; }
+  .fx-field .fx-unit { inline-size: auto; min-inline-size: 0.8em; }
+}
+.fx-picker { gap: 10px; }
+.fx-group { display: grid; gap: 6px; }
+.fx-group-title { margin: 0; font-size: var(--text-xs, 0.75em); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7; }
+.fx-group-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.fx-field select:hover:not(:disabled) { background: var(--surface-hover); }
+.fx-field select:active:not(:disabled) { box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* Effect search (M4 UX-2): the field and the chips stay put above the scrolling list. */
+.fx-picker-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-inline-size: 0; }
+.fx-cats { max-block-size: 104px; overflow-y: auto; }
+.fx-field-colour { grid-template-columns: 44px minmax(0, 1fr); }
+.fx-field-colour[data-keyed] { grid-template-columns: 44px auto; justify-content: start; }
+.fx-pickbtn { min-inline-size: 44px; }
+.fx-pickbtn[aria-pressed="true"] { outline: 2px solid var(--accent); }
+/* UX-6: the layer over the preview while a colour is being picked */
+.pick-layer { position: absolute; inset: 0; z-index: 5; cursor: crosshair; display: grid; place-items: start center; touch-action: none; outline-offset: -3px; }
+.pick-layer:focus-visible { outline: 3px solid var(--accent); }
+.pick-hint { margin-block-start: 8px; padding: 6px 12px; border-radius: var(--radius-sm); background: rgba(0, 0, 0, 0.75); color: #fff; font-size: var(--text-sm); pointer-events: none; }
+.fx-check .fx-label { grid-column: auto; }
+/* Lane R (density at 768 and 1024): a wide panel puts a value's name on its slider's row, one row per value instead of two. A narrow one (the
+   1280 rail panel, Details) keeps UX-4's name-above layout, so the slider keeps its 120 px. */
+@container (min-inline-size: 440px) {
+  .fx-field:not(.fx-check):not(.fx-field-colour) { grid-template-columns: minmax(6em, 26%) minmax(0, 1fr) 64px auto 44px; }
+  .fx-field:not(.fx-check):not(.fx-field-colour) > .fx-label { grid-column: auto; }
+  .fx-field:not(.fx-check):not(.fx-field-colour) > select { grid-column: 2 / -1; }
+}
+
+/* Lane R (FP4-7): the catalogue is quicker to scan. A description is one line (the name says what it is; the whole sentence is in the search),
+   so a phone shows about twice as many entries, and a wide panel (768 portrait, wide Details) lays them out in two columns. */
+.fx-pick-desc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-inline-size: 0; }
+.fx-pick { min-inline-size: 0; }
+.fx-picker-wrap { container-type: inline-size; }
+@container (min-inline-size: 440px) { .fx-group-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Lane T: four tabs in a 270 px column: tighter padding so they share one row (the two-row wrap pushed "More" down on its own). */
+.fxt .segmented button { flex: 1 1 auto; padding-inline: 6px; min-inline-size: 0; }
+.fx-more { display: grid; gap: 12px; }

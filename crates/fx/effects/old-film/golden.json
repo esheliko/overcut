@@ -1,0 +1,5 @@
+{
+  "scenes": [
+    {"name": "fx_old_film", "layers": [{"input": "photo", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1, "effects": [{"id": "overcut.old-film", "params": [0.7, 0]}]}]}
+  ]
+}

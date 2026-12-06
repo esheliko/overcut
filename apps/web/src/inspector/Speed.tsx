@@ -6,6 +6,8 @@ import { announce } from "../a11y/announcer";
 import { newId } from "@app/engine-client";
 import { clipSpan, formatSpeed, FREEZE_PRESETS, freezeAtFrame, loopOps, MAX_HOLD_SECONDS, MAX_LOOPS, MAX_SPEED, MIN_SPEED, playTarget, reverseOps, speedOf, speedOps, speedTarget, SPEED_PRESETS, toRational } from "./speedModel";
 import { withKey } from "../commands/keymap";
+import { RampSection } from "../speed/RampSection";
+import { NumberField } from "./NumberField";
 import "./inspector.css";
 
 const PRESET_COMMAND: Partial<Record<number, string>> = { 0.5: "clip.speedHalf", 1: "clip.speedNormal", 2: "clip.speed2x" };
@@ -87,9 +89,9 @@ export function SpeedSection(): ReactNode {
       {/* FP-3: the three one-tap actions sit right under the presets, so a phone's half-height Edit sheet shows them without scrolling;
           their settings (hold length, times) and the speed field follow. */}
       <div className="insp-row speed-actions" role="group" aria-label={t("freeze.actions")} data-testid="speed-actions">
-        {!frozen && <button disabled={readOnly || !play?.pic} data-testid="freeze-frame" onClick={freeze}>{t("freeze.button")}</button>}
+        {!frozen && <button disabled={readOnly || !play?.pic || play?.ramped} title={play?.ramped ? t("ramp.frozen") : undefined} data-testid="freeze-frame" onClick={freeze}>{t("freeze.button")}</button>}
         {!frozen && <button aria-pressed={play?.reversed ?? false} disabled={readOnly} data-testid="reverse-toggle" onClick={reverse}>{t("reverse.button")}</button>}
-        <button disabled={readOnly} data-testid="loop-apply" onClick={loop}>{t("loop.button")}</button>
+        <button disabled={readOnly || play?.ramped} title={play?.ramped ? t("ramp.frozen") : undefined} data-testid="loop-apply" onClick={loop}>{t("loop.button")}</button>
       </div>
       {!frozen && play?.reversed && <p className="insp-help" data-testid="reverse-note">{t("reverse.silent")}</p>}
       {!frozen && <>
@@ -120,9 +122,7 @@ export function SpeedSection(): ReactNode {
       <div className="insp-row" role="group" aria-label={t("freeze.group")}>
           <label className="insp-fl">
             <span>{t("freeze.hold")}</span>
-            <input
-              type="number"
-              inputMode="decimal"
+            <NumberField
               disabled={readOnly}
               data-testid="freeze-hold"
               list="freeze-hold-presets"
@@ -130,7 +130,7 @@ export function SpeedSection(): ReactNode {
               max={MAX_HOLD_SECONDS}
               step={0.5}
               value={hold}
-              onChange={(e) => { const v = Number(e.currentTarget.value); if (v > 0 && v <= MAX_HOLD_SECONDS) setHold(v); }}
+              onCommit={(v) => { if (v > 0 && v <= MAX_HOLD_SECONDS) setHold(v); }}
             />
             <em>{t("freeze.seconds")}</em>
             <datalist id="freeze-hold-presets">{FREEZE_PRESETS.map((p) => <option key={p} value={p} />)}</datalist>
@@ -140,20 +140,19 @@ export function SpeedSection(): ReactNode {
       <div className="insp-row" role="group" aria-label={t("loop.group")}>
         <label className="insp-fl">
           <span>{t("loop.times")}</span>
-          <input
-            type="number"
-            inputMode="decimal"
+          <NumberField
             disabled={readOnly}
             data-testid="loop-times"
             min={1.1}
             max={MAX_LOOPS}
             step={1}
             value={times}
-            onChange={(e) => { const v = Number(e.currentTarget.value); if (v > 1 && v <= MAX_LOOPS) setTimes(v); }}
+            onCommit={(v) => { if (v > 1 && v <= MAX_LOOPS) setTimes(v); }}
           />
           <em>×</em>
         </label>
       </div>
+      {!frozen && <RampSection clip={target.clip} />}
       <p className="insp-help insp-warn" role="status" data-testid="speed-message">{message}</p>
     </div>
   );

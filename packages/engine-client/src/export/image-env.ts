@@ -1,7 +1,7 @@
 import type { StreamTargetChunk } from "mediabunny";
 import type { Project } from "../model.generated";
 import type { FrameDescription, MediaApi } from "../types";
-import { layerOf, type GpuLayer, type GpuRenderer } from "../render";
+import { layerOf, syntheticLayerOf, type GpuLayer, type GpuRenderer } from "../render";
 import { createTextLayers } from "../text";
 import type { DrawableFrame } from "./media";
 import type { ExportEnv } from "./pipeline";
@@ -189,6 +189,8 @@ export async function createImageEnv(input: ImageEnvInput): Promise<ImageEnv> {
             if (g) layers.push(g);
             continue;
           }
+          const synthetic = syntheticLayerOf(layer, seq); // an adjustment layer or a nested clip (M4 T2-03): no media
+          if (synthetic) { layers.push(synthetic); continue; }
           const v = videoOf(layer.media);
           if (!v) continue;
           const t = performance.now();

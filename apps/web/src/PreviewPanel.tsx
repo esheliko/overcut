@@ -7,6 +7,10 @@ import { clipCount, timelineEnd } from "./media/plan";
 import { useImportPicker } from "./media/MediaBin";
 import type { Source } from "./media/sources";
 import { setPosterSource } from "./posterSource";
+import type { ScopeFrame } from "./scopes/scopeMath";
+import { ScopesPanel } from "./scopes/ScopesPanel";
+import { setScopeSource } from "./scopes/scopeSource";
+import { useScopeCommands } from "./scopes/useScopeCommands";
 import { canvasSummary, ratioLabel } from "./canvas";
 import { canvasBackingSize } from "./preview/layout";
 import { COMMAND_EVENT, PLAY_RANGE_EVENT, type PlayRange } from "./commands/palette";
@@ -17,6 +21,8 @@ import { projectToJson } from "./preview/projectJson";
 import { acquirePreviewHost, type PlayerProxy, type PreviewHost } from "./preview/host";
 import { rateLabel, TICKS_PER_SECOND, timecodeHMS, type Rate } from "./preview/timing";
 import { TransformHandles } from "./preview/TransformHandles";
+import { MaskHandles } from "./masks/MaskHandles";
+import { useActiveMask } from "./masks/activeMask";
 import { selectedVideoClip, useTransformEdit } from "./inspector/Inspector";
 import { relativeTicks } from "./inspector/keyframeModel";
 import { useWorkerMedia } from "./preview/useWorkerMedia";
@@ -32,6 +38,8 @@ import { WaveGlyph } from "./export/WaveGlyph";
 import { useIdleHide } from "./preview/fullscreen";
 import { SafeAreaGuides } from "./preview/SafeAreaGuides";
 import { loadSafeAreas, saveSafeAreas } from "./preview/safeAreas";
+import { setLutChecker, type LutCheck } from "./luts/checker";
+import { cancelPick, finishPick, setPixelSampler, usePicking } from "./effects/eyedropper";
 
 const IDLE = { rate: { num: 30, den: 1 } as Rate, size: { width: 1920, height: 1080 }, endTicks: 60 * TICKS_PER_SECOND };
 
@@ -131,7 +139,10 @@ function HandlesLayer({ clip, rate, size, boxRef, picture, hidden, onEdit }: { c
     const id = window.setTimeout(() => setMoving(false), 220);
     return () => window.clearTimeout(id);
   }, [frame]);
+  const mask = useActiveMask();
   if (hidden || moving) return null;
+  // While the Masks section edits a mask of this clip (or an outline is being drawn), its handles replace the transform handles.
+  if (mask?.clip === clip.id && (mask.drawing || (mask.mask && clip.masks?.some((m) => m.id === mask.mask)))) return <MaskHandles clip={clip} canvas={size} rel={relativeTicks(clip, frame, rate)} picture={picture} boxRef={boxRef} active={mask} />;
   return <TransformHandles clip={clip} canvas={size} rel={relativeTicks(clip, frame, rate)} picture={picture} boxRef={boxRef} onEdit={onEdit} />;
 }
 
@@ -150,6 +161,7 @@ const onClipAt = (clip: Clip | null, frame: number, rate: Rate): boolean => {
  */
 export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, playing, onCanvas, onPlaying, pictureOf, handlesOn = true, missing, reopen, onRelink }: Props) {
   const { t } = useI18n();
+  useScopeCommands();
   const store = useStore();
   const project = useProjectStore((s) => s.project);
   const selection = useProjectStore((s) => s.selection);
@@ -235,6 +247,9 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
     hostRef.current = host;
     playerRef.current = host.player;
     setPosterSource(() => host.rpc<Blob | null>({ name: "poster" }));
+    setScopeSource(() => host.rpc<ScopeFrame | null>({ name: "scope" }));
+    setLutChecker((key, text) => host.rpc<LutCheck>({ name: "lut-check", key, text }));
+    setPixelSampler(async (u, v) => { const px = await host.rpc<number[]>({ name: "pixel", u, v }); return px.length >= 3 ? [px[0]! / 255, px[1]! / 255, px[2]! / 255] : null; });
     setHostVersion((v) => v + 1);
     void host.ready.catch(() => setProblem(noGpu.current));
     const hook = window as unknown as { __overcutPreview?: unknown };
@@ -253,7 +268,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
       /** Tests: show a lighter-copy status (progress, a copy in use) without making a real one (r17-shell.spec.ts). */
       proxyStatus: (st: Parameters<typeof setProxyStatus>[0]) => setProxyStatus(st),
     };
-    return () => { setPosterSource(null); release(); if (hostRef.current === host) { hostRef.current = null; playerRef.current = null; } };
+    return () => { setPosterSource(null); setScopeSource(null); setLutChecker(null); setPixelSampler(null); cancelPick(); release(); if (hostRef.current === host) { hostRef.current = null; playerRef.current = null; } };
   }, [emit]);
 
   // The decoders the player reads: the Worker opens its own, from the bin's files.
@@ -403,6 +418,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
     return () => window.removeEventListener(COMMAND_EVENT, on);
   }, []);
 
+  const picking = usePicking();
   const p = () => playerRef.current;
   const stepBack = useHoldRepeat((n) => playerRef.current?.step(-n)); // press and hold repeats, then speeds up (r16 PHONE-9)
   const stepForward = useHoldRepeat((n) => playerRef.current?.step(n));
@@ -430,6 +446,13 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
       }}>
         <div ref={boxRef} className={showHandles && !playing ? "canvas framed" : "canvas"} style={{ ["--ar" as string]: ar, aspectRatio: String(ar) }} data-loaded={view.has} onDoubleClick={view.has ? toggleFullscreen : undefined}>
           <canvas ref={canvasRef} className="preview-canvas" data-testid="preview-canvas" aria-label={t("preview.canvas")} role="img" />
+          {picking && (
+            <div className="pick-layer" data-testid="pick-layer" role="button" tabIndex={0} aria-label={t("effects.pick.layer")}
+              onPointerDown={(e) => { const r = e.currentTarget.getBoundingClientRect(); void finishPick((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); }}
+              onKeyDown={(e) => { if (e.key === "Escape") cancelPick(); else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); void finishPick(0.5, 0.5); } }}>
+              <span className="pick-hint">{t("effects.pick.hint")}</span>
+            </div>
+          )}
           {!view.has && (
             <div className="canvas-hint">
               <Icon name="film" size={30} />
@@ -483,6 +506,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
           </button>
         </div>
       </div>
+      <ScopesPanel />
     </section>
   );
 }

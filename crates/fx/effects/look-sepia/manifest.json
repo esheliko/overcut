@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "id": "overcut.look-sepia",
+  "version": "1.0.0",
+  "kind": "effect",
+  "name": "Sepia",
+  "category": "look",
+  "description": "An old brown print, in one tone.",
+  "params": [
+    {
+      "id": "strength",
+      "name": "Strength",
+      "type": "float",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%"
+      }
+    }
+  ]
+}

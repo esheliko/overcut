@@ -638,3 +638,143 @@ fn a_v16_file_opens_without_beats_or_voice_effects_and_the_v17_one_keeps_them() 
     let back = ProjectFile::read(&new.write().unwrap()).unwrap();
     assert_eq!(back.project(), new.project());
 }
+
+#[test]
+fn a_v17_file_opens_without_effects_and_the_v18_one_keeps_them() {
+    let old = ProjectFile::read(&container(&fixture(17), &[])).unwrap();
+    assert_eq!(old.found_version(), 17);
+    assert!(old.migrated());
+    assert!(old.project().sequences[0].tracks.iter().all(|t| t
+        .clips
+        .iter()
+        .all(|c| c.effects.is_empty() && c.transition.is_none())));
+    let json = open_json(&old.write().unwrap()).unwrap();
+    assert!(!json.contains("\"effects\"") && !json.contains("\"transition\""));
+    let new = ProjectFile::read(&container(&fixture(SCHEMA_VERSION), &[])).unwrap();
+    assert!(!new.migrated());
+    let clip = &new.project().sequences[0].tracks[1].clips[1];
+    assert_eq!(clip.effects.len(), 2);
+    assert_eq!(clip.effects[0].effect, "overcut.vignette");
+    assert!(clip.effects[0].values[1].is_animated());
+    assert!(!clip.effects[1].enabled);
+    let t = clip.transition.as_ref().unwrap();
+    assert_eq!(t.effect, "overcut.wipe");
+    assert_eq!(t.duration.ticks(), 352_800_000);
+    let back = ProjectFile::read(&new.write().unwrap()).unwrap();
+    assert_eq!(back.project(), new.project());
+}
+
+#[test]
+fn a_v18_file_opens_with_normal_blend_and_the_v19_one_keeps_its_mode() {
+    let old = ProjectFile::read(&container(&fixture(18), &[])).unwrap();
+    assert_eq!(old.found_version(), 18);
+    assert!(old.migrated());
+    assert!(old.project().sequences[0]
+        .tracks
+        .iter()
+        .all(|t| t.clips.iter().all(|c| c.blend.is_normal())));
+    assert!(!open_json(&old.write().unwrap())
+        .unwrap()
+        .contains("\"blend\""));
+    let new = ProjectFile::read(&container(&fixture(SCHEMA_VERSION), &[])).unwrap();
+    assert!(!new.migrated());
+    let multiplied = new.project().sequences[0]
+        .tracks
+        .iter()
+        .flat_map(|t| &t.clips)
+        .filter(|c| c.blend == crate::BlendMode::Multiply)
+        .count();
+    assert_eq!(multiplied, 1);
+    let lut = new.project().sequences[0]
+        .tracks
+        .iter()
+        .flat_map(|t| &t.clips)
+        .flat_map(|c| &c.effects)
+        .find_map(|e| e.lut.as_ref())
+        .unwrap();
+    assert_eq!(lut.name, "warm-film.cube");
+    let back = ProjectFile::read(&new.write().unwrap()).unwrap();
+    assert_eq!(back.project(), new.project());
+}
+
+#[test]
+fn a_v19_file_opens_without_masks_and_the_v20_one_keeps_them() {
+    let old = ProjectFile::read(&container(&fixture(19), &[])).unwrap();
+    assert_eq!(old.found_version(), 19);
+    assert!(old.migrated());
+    assert!(old.project().sequences[0]
+        .tracks
+        .iter()
+        .all(|t| t.clips.iter().all(|c| c.masks.is_empty())));
+    assert!(!open_json(&old.write().unwrap())
+        .unwrap()
+        .contains("\"masks\""));
+    let new = ProjectFile::read(&container(&fixture(20), &[])).unwrap();
+    assert_eq!(new.found_version(), 20);
+    let masks: Vec<_> = new.project().sequences[0]
+        .tracks
+        .iter()
+        .flat_map(|t| &t.clips)
+        .flat_map(|c| &c.masks)
+        .collect();
+    assert_eq!(masks.len(), 2);
+    assert!(masks[0].invert && masks[0].feather.is_animated());
+    assert!(!masks[1].enabled);
+    assert!(matches!(masks[1].shape, crate::MaskShape::Polygon { .. }));
+    let back = ProjectFile::read(&new.write().unwrap()).unwrap();
+    assert_eq!(back.project(), new.project());
+}
+
+#[test]
+fn a_v20_file_opens_without_nesting_and_the_v21_one_keeps_its_nested_clip_and_adjustment_layer() {
+    let old = ProjectFile::read(&container(&fixture(20), &[])).unwrap();
+    assert!(old.migrated());
+    let clips = |p: &crate::Project| -> Vec<crate::Clip> {
+        p.sequences
+            .iter()
+            .flat_map(|s| &s.tracks)
+            .flat_map(|t| t.clips.clone())
+            .collect()
+    };
+    assert!(clips(old.project())
+        .iter()
+        .all(|c| !c.adjustment && c.nested.is_none()));
+    let new = ProjectFile::read(&container(&fixture(21), &[])).unwrap();
+    let p = new.project();
+    assert_eq!(p.sequences.len(), 2);
+    let all = clips(p);
+    let nested = all.iter().find(|c| c.nested.is_some()).unwrap();
+    assert_eq!(nested.nested, Some(p.sequences[1].id));
+    assert_eq!(p.nest_depth(p.sequences[0].id), Some(1));
+    let adj = all.iter().find(|c| c.adjustment).unwrap();
+    assert_eq!(adj.effects.len(), 1);
+    let back = ProjectFile::read(&new.write().unwrap()).unwrap();
+    assert_eq!(back.project(), new.project());
+}
+
+#[test]
+fn a_v21_file_opens_without_ramps_and_the_v22_one_keeps_its_speed_ramp() {
+    let old = ProjectFile::read(&container(&fixture(21), &[])).unwrap();
+    assert!(old.migrated());
+    let clips = |p: &crate::Project| -> Vec<crate::Clip> {
+        p.sequences
+            .iter()
+            .flat_map(|s| &s.tracks)
+            .flat_map(|t| t.clips.clone())
+            .collect()
+    };
+    assert!(clips(old.project()).iter().all(|c| c.ramp.is_none()));
+    assert!(!open_json(&old.write().unwrap())
+        .unwrap()
+        .contains("\"ramp\""));
+    let new = ProjectFile::read(&container(&fixture(22), &[])).unwrap();
+    assert!(!new.migrated());
+    let all = clips(new.project());
+    let ramped: Vec<_> = all.iter().filter(|c| c.ramp.is_some()).collect();
+    assert_eq!(ramped.len(), 1);
+    let r = ramped[0].ramp.as_ref().unwrap();
+    assert_eq!(r.points.len(), 3);
+    assert!(r.points[0].smooth && !r.points[1].smooth);
+    let back = ProjectFile::read(&new.write().unwrap()).unwrap();
+    assert_eq!(back.project(), new.project());
+}

@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
-import type { Clip, ClipTransform, Fit, Op, Project } from "@app/engine-client";
+import { nestCommand } from "../nested/NestBar";
+import type { BlendMode, Clip, ClipTransform, Fit, Op, Project } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
 import { useProjectStore, useStore } from "../store/projectStore";
@@ -16,9 +17,17 @@ import { clipCount, timelineEnd } from "../media/plan";
 import { TICKS_PER_SECOND, timecodeHMS } from "../preview/timing";
 import { EasingMenu } from "./EasingMenu";
 import { KeyframeGraph } from "../keyframes/KeyframeGraph";
+import { EffectsSection } from "../effects/EffectsSection";
+import { MasksDetails } from "../masks/MasksDetails";
+import { ColourSection } from "../colour/ColourSection";
+import { MultiEffects } from "../effects/MultiEffects";
+import { requestEffects } from "../effects/effectsTool";
 import "./inspector.css";
 
 /** The one selected video clip, or null (nothing, several, or an audio clip). */
+/** Blend modes in the order the picker lists them (T1-07). */
+const BLEND_MODES: BlendMode[] = ["normal", "multiply", "screen", "overlay", "darken", "lighten", "add", "soft_light", "difference"];
+
 /** The diamond's tooltip; opacity's also names the keyboard command (`clip.keyframeAtPlayhead`). */
 const diamondTitle = (field: string, text: string): string => (field === "opacity" ? withKey(text, "clip.keyframeAtPlayhead") : text);
 
@@ -105,7 +114,8 @@ export function Inspector(): ReactNode {
     // Not one picture: several clips (or one sound). The words and the number are the toolbar chip's (`selectionText`), so the two always agree.
     const sounds = project?.sequences[0]?.tracks.flatMap((tr) => tr.clips.filter((c) => selection.has(c.id) && tr.kind === "audio")) ?? [];
     const allSound = sounds.length === picked.length;
-    if (picked.length > 1) return <><EmptyCard testId="insp-multi" icon="duplicate" title={selectionText(t, selectionCount(picked))} text={t(allSound ? "inspector.multiAudio" : "inspector.multiHint")} />{allSound && <AudioControls clips={sounds} />}</>;
+    const pictures = project?.sequences[0]?.tracks.filter((tr) => tr.kind === "video" || tr.kind === "text").flatMap((tr) => tr.clips.filter((c) => selection.has(c.id))) ?? [];
+    if (picked.length > 1) return <><EmptyCard testId="insp-multi" icon="duplicate" title={selectionText(t, selectionCount(picked))} text={t(allSound ? "inspector.multiAudio" : "inspector.multiHint")} />{allSound && <AudioControls clips={sounds} />}{pictures.length > 1 && <Section id="effects-multi" title={t("effects.title")} testId="insp-effects-multi" startClosed><MultiEffects clips={pictures} /></Section>}</>;
     return <><EmptyCard testId="insp-audio" icon="audio" title={t("inspector.audio")} text={t("inspector.audioHint")} /><AudioControls clips={sounds} /></>;
   }
   return <>{project ? <ProjectInfo project={project} /> : <p className="insp-empty">{t("inspector.none")}</p>}</>;
@@ -137,6 +147,8 @@ function ProjectInfo({ project }: { project: Project }) {
     <div className="insp-pick insp-nothing" data-testid="insp-nothing">
       <strong>{t(clipCount(project) === 0 ? "inspector.noneEmpty.title" : "inspector.none.title")}</strong>
       <p className="insp-empty">{t(clipCount(project) === 0 ? "inspector.noneEmpty" : "inspector.none")}</p>
+      {/* M4 UX-2: where effects, transitions and looks are (the audit's first-timers never found them from here). */}
+      {clipCount(project) > 0 && <button type="button" className="insp-info-edit insp-fx-hint" data-testid="insp-fx-hint" onClick={() => requestEffects({ tab: "effects" })}><Icon name="effects" size={16} /><span>{t("inspector.fxHint")}</span><Icon name="chevronRight" size={14} /></button>}
     </div>
     <dl className="insp-info" data-testid="insp-project-info">
       <div><dt>{t("inspector.info.canvas")}</dt><dd><button type="button" className="insp-info-edit" onClick={openCanvas} data-testid="insp-canvas-edit">{canvasSummary(seq.resolution, seq.frame_rate)}<Icon name="chevronRight" size={14} /></button></dd></div>
@@ -363,11 +375,14 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
   };
   const animatedAny = [...FIELDS, ...CROPS].some((f) => tr?.[PROPS_OF[f.key]![0]!]?.keys?.length);
   const cropKeys = CROPS.map((f) => f.key);
-  const TRANSFORM_KEYS: NumKey[] = ["position_x", "position_y", "scale_x", "rotation", "opacity"];
+  // An adjustment layer (M4 T2-03) covers the whole frame: only its opacity and blend count.
+  const adjust = !!clip.adjustment;
+  const TRANSFORM_KEYS: NumKey[] = adjust ? ["opacity"] : ["position_x", "position_y", "scale_x", "rotation", "opacity"];
   const groupOn = TRANSFORM_GROUP.every((p) => keyNear(tr?.[p], rel, tol));
   const speed = speedTarget(project, selection);
   return (
     <div className="insp insp-sections" data-testid="inspector-fields" data-anim={animatedAny || undefined}>
+      {clip.nested && <div className="insp-row"><button type="button" data-testid="insp-open-nest" onClick={() => nestCommand("open")}>{t("nested.open")}</button></div>}
       <Section
         id="transform"
         title={t("inspector.sec.transform")}
@@ -389,8 +404,14 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
         }
       >
         {TRANSFORM_KEYS.map((k) => field(byKey(k)))}
+        <label className="insp-blend">
+          <span>{t("inspector.blend")}</span>
+          <select data-testid="insp-blend" disabled={readOnly} value={clip.blend ?? "normal"} onChange={(ev) => void store.apply({ op: "set_clip_blend", clip: clip.id, blend: ev.currentTarget.value as BlendMode }, undefined, t("inspector.blend.undo"))}>
+            {BLEND_MODES.map((m) => <option key={m} value={m}>{t(`inspector.blend.${m}`)}</option>)}
+          </select>
+        </label>
       </Section>
-      <Section id="crop" title={t("inspector.more")} testId="insp-more" startClosed onReset={() => resetKeys(cropKeys, { fit: "contain", flip_h: false, flip_v: false })} resetOff={readOnly || (atDef(cropKeys) && !tr?.flip_h && !tr?.flip_v && (tr?.fit ?? "contain") === "contain")}>
+      {!adjust && <Section id="crop" title={t("inspector.more")} testId="insp-more" startClosed onReset={() => resetKeys(cropKeys, { fit: "contain", flip_h: false, flip_v: false })} resetOff={readOnly || (atDef(cropKeys) && !tr?.flip_h && !tr?.flip_v && (tr?.fit ?? "contain") === "contain")}>
         {CROPS.map(field)}
         <div className="insp-row" role="group" aria-label={t("inspector.fit")}>
           {FITS.map((f) => (
@@ -401,12 +422,21 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
           <button aria-pressed={!!tr?.flip_h} disabled={readOnly} onClick={() => edit(clip.id, toggleFlip(tr, "h"))} data-testid="insp-flip-h">{t("inspector.flipH")}</button>
           <button aria-pressed={!!tr?.flip_v} disabled={readOnly} onClick={() => edit(clip.id, toggleFlip(tr, "v"))} data-testid="insp-flip-v">{t("inspector.flipV")}</button>
         </div>
+      </Section>}
+      {/* M4 T1-01 / T1-02: the clip's effect stack, presets and transition in. Closed until opened; a closed section renders nothing. */}
+      <Section id="effects" title={(clip.effects?.length ?? 0) > 0 ? t("effects.titleN", { n: String(clip.effects?.length ?? 0) }) : t("effects.title")} testId="insp-effects" startClosed>
+          <EffectsSection clip={clip} />
+        </Section>
+      <MasksDetails clip={clip} />
+      {/* M4 T1-03 / T1-04: colour tools and the Looks browser (ordinary effects on the clip; closed until opened). */}
+      <Section id="colour" title={t("colour.title")} testId="insp-colour" startClosed>
+        <ColourSection clip={clip} />
       </Section>
       {/* M2-048 rest: the keyframe graph (value over time, bezier handles, copy / paste keys). Closed by default; closed sections cost nothing. */}
       <Section id="graph" title={t("inspector.graph")} testId="insp-graph" startClosed>
         <KeyframeGraph clip={clip} rate={rate} />
       </Section>
-      {speed && !speed.still && (
+      {speed && !speed.still && !clip.adjustment && !clip.nested && (
         <Section id="speed" title={t("details.tab.speed")} startClosed>
           <SpeedSection />
         </Section>
@@ -429,7 +459,7 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
 const openState = new Map<string, boolean>();
 
 /** A collapsible group of values: a sticky header (title, optional reset, chevron) over its fields. Closed sections are not rendered, so they cost nothing. */
-function Section({ id, title, testId, startClosed, onReset, resetOff, extra, children }: { id: string; title: string; testId?: string; startClosed?: boolean; onReset?: () => void; resetOff?: boolean; extra?: ReactNode; children: ReactNode }): ReactNode {
+export function Section({ id, title, testId, startClosed, onReset, resetOff, extra, children }: { id: string; title: string; testId?: string; startClosed?: boolean; onReset?: () => void; resetOff?: boolean; extra?: ReactNode; children: ReactNode }): ReactNode {
   const { t } = useI18n();
   const [open, setOpenState] = useState(() => openState.get(id) ?? !startClosed);
   const body = useId();

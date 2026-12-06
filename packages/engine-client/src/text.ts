@@ -5,8 +5,8 @@
  */
 
 import type { Project, TextContent } from "./model.generated";
-import type { TransformValues } from "./types";
-import { placeLayer, type GpuLayer } from "./render";
+import type { LayerFxData, TransformValues } from "./types";
+import { placeLayer, withFx, type GpuLayer } from "./render";
 
 /** The generated `TextEngine` class (crates/wasm/src/text.rs). */
 export interface RawTextEngine {
@@ -195,7 +195,7 @@ export class TextPainter {
  * A text clip's compositor layer: the bitmap placed by the clip's transform at its natural size (scale 1 = the font size the style asks
  * for; no fit), centred on the canvas plus `position`, rotated about the anchor, cropped and flipped like a picture.
  */
-export function textLayerOf(l: { props: TransformValues; opacity: number }, raster: TextRaster, canvas: { width: number; height: number }): GpuLayer {
+export function textLayerOf(l: { props: TransformValues; opacity: number; fx?: LayerFxData }, raster: TextRaster, canvas: { width: number; height: number }): GpuLayer {
   const display = { width: raster.width / raster.scale, height: raster.height / raster.scale };
   const p = placeLayer(l.props, display, canvas, true);
   // A whole-text animation (fade, slide up, pop) moves the cached bitmap as a layer: no new raster per frame.
@@ -208,7 +208,7 @@ export function textLayerOf(l: { props: TransformValues; opacity: number }, rast
     const keep = (c: number, h: number, size: number) => (2 * h >= size ? size / 2 : Math.min(Math.max(c, h), size - h));
     center = [keep(center[0], half[0], canvas.width), keep(center[1], half[1], canvas.height)];
   }
-  return {
+  return withFx({
     source: raster.key ? { rgba: raster.rgba, key: raster.key } : { rgba: raster.rgba },
     width: raster.width,
     height: raster.height,
@@ -219,7 +219,7 @@ export function textLayerOf(l: { props: TransformValues; opacity: number }, rast
     opacity: l.opacity * look.alpha,
     crop: p.crop,
     flip: p.flip,
-  };
+  }, l.fx);
 }
 
 /** Fetches fonts over HTTP from `base` (the app's `fonts/` folder). */

@@ -17,6 +17,13 @@ export interface ResolvedPreset {
   audioCodec: AudioCodecName;
   video: VideoEncoderConfig;
   audio: AudioEncoderConfig;
+  /**
+   * Transparent export (M4 T2-06). `keep`: the encoder keeps the alpha itself (`video.alpha = "keep"`, chunks carry `alphaSideData`). `side`: this
+   * browser's encoder cannot, so the colour and the alpha are two VP9 streams (`video` and `alphaVideo`, the alpha as the Y plane of a grey
+   * picture) and the muxer stores the second one as the first's alpha side data, which is exactly what a WebM VP9 alpha file is.
+   */
+  alpha?: "keep" | "side";
+  alphaVideo?: VideoEncoderConfig;
   /** Shown to the user when the choice has a catch. */
   warnings: string[];
 }
@@ -89,6 +96,7 @@ const AUTO_ORDER: Candidate[] = [
   { container: "mp4", video: "av1", audio: "opus", warning: "This MP4 uses AV1 and Opus: it plays in recent browsers but many devices cannot open it." },
 ];
 
+
 const VIDEO_NAME: Record<string, VideoCodecName> = { h264: "avc", vp9: "vp9", av1: "av1" };
 const WEBM_VIDEO: VideoCodecName[] = ["vp9", "av1"];
 
@@ -101,6 +109,7 @@ export async function resolvePreset(plan: ExportPlan, settings: ExportSettings, 
   const wantC = settings.container ?? "auto";
   const wantV = settings.videoCodec ?? "auto";
   const wantA = settings.audioCodec ?? "auto";
+  if (settings.transparent) return resolveTransparent(plan, settings, probe, level);
   const candidates = AUTO_ORDER.filter(
     (c) =>
       (wantC === "auto" || c.container === wantC) &&
@@ -130,6 +139,24 @@ export async function resolvePreset(plan: ExportPlan, settings: ExportSettings, 
   throw new ExportError("unsupported", `This browser cannot encode ${asked} at ${plan.width}x${plan.height}. Try another format or a smaller size.`);
 }
 
+/**
+ * Transparent background (M4 T2-06): only VP9 + Opus in WebM carries an alpha channel; nothing else is tried, so a file is never opaque by surprise.
+ * The encoder keeps the alpha itself where it can (`alpha: "keep"`); otherwise the alpha is a second VP9 stream (see `ResolvedPreset.alpha`).
+ */
+async function resolveTransparent(plan: ExportPlan, settings: ExportSettings, probe: CodecProbe, level: number): Promise<ResolvedPreset> {
+  const audio = audioConfig("opus", plan, settings);
+  const no = (): never => { throw new ExportError("unsupported", "This browser cannot export a transparent background (it has no VP9 encoder). Use a recent Chrome, Edge or Brave, or turn off Transparent background."); };
+  if (!(await probe.audio(audio))) return no();
+  const colour = videoConfig("vp9", plan, settings, level);
+  const keep: VideoEncoderConfig = { ...colour, alpha: "keep" };
+  if (await probe.video(keep)) return { container: "webm", videoCodec: "vp9", audioCodec: "opus", video: keep, audio, alpha: "keep", warnings: [] };
+  const plain: VideoEncoderConfig = { ...colour, alpha: "discard" };
+  // The alpha stream is flat and sharp-edged: a quarter of the colour's bitrate is plenty, and it is profile 0 (8-bit 4:2:0) whatever the colour is.
+  const alphaVideo: VideoEncoderConfig = { ...plain, bitrate: Math.max(100_000, Math.round((plain.bitrate ?? 1_000_000) / 4)) };
+  if (!(await probe.video(plain)) || !(await probe.video(alphaVideo))) return no();
+  return { container: "webm", videoCodec: "vp9", audioCodec: "opus", video: plain, alphaVideo, audio, alpha: "side", warnings: [] };
+}
+
 /** One line naming an encoder config, for failure reports: `avc1.640028 1920x1080 4000000bps variable realtime hw:no-preference`. */
 export const describeVideoConfig = (c: VideoEncoderConfig): string => `${c.codec} ${c.width}x${c.height} ${c.bitrate}bps ${c.bitrateMode ?? "?"} ${c.latencyMode ?? "?"} hw:${c.hardwareAcceleration ?? "?"}`;
 export const describeAudioConfig = (c: AudioEncoderConfig): string => `${c.codec} ${c.sampleRate}Hz x${c.numberOfChannels} ${c.bitrate ?? "?"}bps`;
@@ -138,7 +165,9 @@ export const describeAudioConfig = (c: AudioEncoderConfig): string => `${c.codec
 export const webCodecsProbe: CodecProbe = {
   video: async (c) => {
     try {
-      return (await VideoEncoder.isConfigSupported(c)).supported === true;
+      const r = await VideoEncoder.isConfigSupported(c);
+      // A browser that does not know `alpha` drops it from the answered config: that is "cannot keep alpha", not "supported".
+      return r.supported === true && (c.alpha !== "keep" || r.config?.alpha === "keep");
     } catch {
       return false;
     }

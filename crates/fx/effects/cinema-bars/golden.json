@@ -1,0 +1,5 @@
+{
+  "scenes": [
+    {"name": "fx_cinema_bars", "layers": [{"input": "photo", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1, "effects": [{"id": "overcut.cinema-bars", "params": [0.12, 0, 0.0, 0.0, 0.0, 1.0]}]}]}
+  ]
+}

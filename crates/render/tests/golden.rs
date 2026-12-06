@@ -54,6 +54,10 @@ impl Img {
             display_rotation: 0,
             crop: [0.0; 4],
             flip: [false; 2],
+            effects: &[],
+            transition: None,
+            blend: 0,
+            depth: 0,
         }
     }
 }
@@ -234,6 +238,113 @@ fn three_layers_match_golden_on_every_available_backend() {
     check_golden("three_layers", 256, 144, &scene);
 }
 
+/// T1-07: a hard-edged opaque rectangle turned by 0.6 rad and placed between pixels. Its edge pixels are covered by the shader's own
+/// geometry, so every rasterizer (Vulkan, GL, WebGL2, WebGPU) draws the same soft edge instead of its own stair-step.
+#[test]
+fn rotated_hard_edge_matches_golden_on_every_available_backend() {
+    let _gpu = gpu();
+    let (bg, white) = (
+        Img::from_fn(8, 8, |x, y| [30 + x as u8 * 8, 40 + y as u8 * 8, 70, 255]),
+        Img::from_fn(8, 8, |_, _| [255, 255, 255, 255]),
+    );
+    let scene = [
+        bg.layer([48.0, 32.0], [8.0, 8.0], 0.0, 1.0),
+        white.layer([47.3, 31.6], [5.2, 3.1], 0.6, 1.0),
+    ];
+    check_golden("rotated_hard_edge", 96, 64, &scene);
+}
+
+fn lin(c: u8) -> f64 {
+    let c = f64::from(c) / 255.0;
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn enc(l: f64) -> f64 {
+    let l = l.clamp(0.0, 1.0);
+    255.0
+        * if l <= 0.0031308 {
+            l * 12.92
+        } else {
+            1.055 * l.powf(1.0 / 2.4) - 0.055
+        }
+}
+
+/// T1-07: every blend mode against its W3C formula (linear light, opaque layers) at the centre of two full-canvas solid layers.
+#[test]
+fn blend_modes_match_their_formulas() {
+    let _gpu = gpu();
+    let Some((mut c, _)) = headless_compositor_with(wgpu::Backends::all(), None) else {
+        eprintln!("SKIPPED: no wgpu adapter");
+        return;
+    };
+    let (bc, sc) = ([200u8, 100, 50], [80u8, 160, 240]);
+    let base = Img::from_fn(8, 8, |_, _| [bc[0], bc[1], bc[2], 255]);
+    let top = Img::from_fn(8, 8, |_, _| [sc[0], sc[1], sc[2], 255]);
+    let f = |mode: u32, cb: f64, cs: f64| -> f64 {
+        match mode {
+            1 => cb * cs,
+            2 => cb + cs - cb * cs,
+            3 => {
+                // hard light with the layers swapped
+                if cb <= 0.5 {
+                    2.0 * cb * cs
+                } else {
+                    cs + (2.0 * cb - 1.0) - cs * (2.0 * cb - 1.0)
+                }
+            }
+            4 => cb.min(cs),
+            5 => cb.max(cs),
+            6 => (cb + cs).min(1.0),
+            7 => {
+                if cs <= 0.5 {
+                    cb - (1.0 - 2.0 * cs) * cb * (1.0 - cb)
+                } else {
+                    let d = if cb <= 0.25 {
+                        ((16.0 * cb - 12.0) * cb + 4.0) * cb
+                    } else {
+                        cb.sqrt()
+                    };
+                    cb + (2.0 * cs - 1.0) * (d - cb)
+                }
+            }
+            8 => (cb - cs).abs(),
+            _ => cs,
+        }
+    };
+    for mode in 1..=8u32 {
+        let mut t = top.layer([4.0, 4.0], [1.0, 1.0], 0.0, 1.0);
+        t.blend = mode;
+        let out = c.render_to_rgba8(8, 8, &[base.layer([4.0, 4.0], [1.0, 1.0], 0.0, 1.0), t]);
+        let got = px(&out, 8, 4, 4);
+        for ch in 0..3 {
+            let want = enc(f(mode, lin(bc[ch]), lin(sc[ch])));
+            assert!(
+                (f64::from(got[ch]) - want).abs() <= 2.0,
+                "mode {mode} channel {ch}: got {}, want {want:.1}",
+                got[ch]
+            );
+        }
+    }
+    // half-opaque multiply over an opaque backdrop sits halfway (linear) between the backdrop and the product
+    let mut t = top.layer([4.0, 4.0], [1.0, 1.0], 0.0, 0.5);
+    t.blend = 1;
+    let out = c.render_to_rgba8(8, 8, &[base.layer([4.0, 4.0], [1.0, 1.0], 0.0, 1.0), t]);
+    let got = px(&out, 8, 4, 4);
+    for ch in 0..3 {
+        let (b, s) = (lin(bc[ch]), lin(sc[ch]));
+        let want = enc(0.5 * b + 0.5 * b * s);
+        assert!(
+            (f64::from(got[ch]) - want).abs() <= 2.0,
+            "half multiply channel {ch}: {}, want {want:.1}",
+            got[ch]
+        );
+    }
+}
+
 #[test]
 fn colour_chart_matches_golden() {
     let _gpu = gpu();
@@ -317,6 +428,48 @@ fn opacity_zero_layer_leaves_black_and_full_opacity_is_srgb_exact() {
     );
 }
 
+/// M4 T2-06: transparent output has straight alpha, ignores the project background and leaves uncovered pixels at alpha 0.
+#[test]
+fn transparent_output_is_straight_alpha_and_ignores_the_background() {
+    let _gpu = gpu();
+    let Some((mut c, _)) = headless_compositor(wgpu::Backends::all()) else {
+        eprintln!("SKIPPED: no wgpu adapter");
+        return;
+    };
+    // A 2x2 half-transparent orange picture in the middle of a 4x4 canvas; a red flat project background that must not show.
+    let img = Img::from_fn(2, 2, |_, _| [200, 100, 50, 128]);
+    c.set_background(Background {
+        mode: BackgroundMode::Colour,
+        colour: [255, 0, 0],
+        ..Background::default()
+    });
+    c.set_transparent(true);
+    let f = c.render_to_rgba8(4, 4, &[img.layer([2.0, 2.0], [1.0, 1.0], 0.0, 1.0)]);
+    let at = |x: usize, y: usize| f[(y * 4 + x) * 4..(y * 4 + x) * 4 + 4].to_vec();
+    assert_eq!(at(0, 0), vec![0, 0, 0, 0], "outside the picture: alpha 0");
+    assert_eq!(at(3, 3), vec![0, 0, 0, 0]);
+    let m = at(1, 1);
+    assert!((i32::from(m[3]) - 128).abs() <= 2, "alpha kept: {m:?}");
+    assert!(
+        max_diff(&m[..3], &[200, 100, 50]) <= 2,
+        "colour is straight (not multiplied by alpha): {m:?}"
+    );
+    // Off again: the opaque path is back (the same scene over the red background is opaque).
+    c.set_transparent(false);
+    c.set_background(Background {
+        mode: BackgroundMode::Colour,
+        colour: [255, 0, 0],
+        ..Background::default()
+    });
+    let g = c.render_to_rgba8(4, 4, &[img.layer([2.0, 2.0], [1.0, 1.0], 0.0, 1.0)]);
+    assert_eq!(g[3], 255);
+    assert!(
+        g[0] > 240 && g[1] < 10,
+        "red background again: {:?}",
+        &g[..4]
+    );
+}
+
 // ---- YUV (video frames) ------------------------------------------------------------------------------------------------------------------------
 /// 8 BT.709 bars as a 4:2:0 frame (each bar is a flat block, so chroma subsampling is exact). Returns (y, u, v) planes for `w x h`, `w` multiple of 16.
 fn yuv_bars(w: u32, h: u32, range: YuvRange, matrix: YuvMatrix) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
@@ -376,6 +529,10 @@ fn yuv_bars_decode_to_the_original_colours_for_range_and_matrix() {
                 display_rotation: 0,
                 crop: [0.0; 4],
                 flip: [false; 2],
+                effects: &[],
+                transition: None,
+                blend: 0,
+                depth: 0,
             };
             let f = c.render_to_rgba8(w, h, &[l]);
             for (i, b) in BARS.iter().enumerate() {
@@ -416,6 +573,10 @@ fn yuv_range_flag_matters() {
             display_rotation: 0,
             crop: [0.0; 4],
             flip: [false; 2],
+            effects: &[],
+            transition: None,
+            blend: 0,
+            depth: 0,
         };
         c.render_to_rgba8(4, 4, &[l])[0]
     };
@@ -458,6 +619,10 @@ fn steady_state_frames_create_no_gpu_objects() {
             display_rotation: 0,
             crop: [0.0; 4],
             flip: [false; 2],
+            effects: &[],
+            transition: None,
+            blend: 0,
+            depth: 0,
         };
         let layers = [
             a.layer([960.0, 540.0], [1.0, 1.0], 0.0, 1.0),
@@ -602,6 +767,10 @@ fn resident_layers_and_rendering_into_a_view_match_the_uploaded_readback_exactly
                 display_rotation: 0,
                 crop: [0.0; 4],
                 flip: [false; 2],
+                effects: &[],
+                transition: None,
+                blend: 0,
+                depth: 0,
             };
             [
                 base(g, [48.0, 27.0], [1.5, 1.5], 0.0, 1.0),
@@ -1143,6 +1312,7 @@ fn a_tagged_layer_is_uploaded_once_while_unchanged_and_again_when_it_changes_or_
         let other = gradient(32, 32);
         let resident = |i: &Img, center: [f32; 2]| Layer {
             pixels: Pixels::Resident,
+            effects: &[],
             ..i.layer(center, [1.0, 1.0], 0.0, 0.8)
         };
         // Every frame: the video in slot 0 (uploaded), then the title in slot 1 (uploaded only when the slot does not hold `tag`).

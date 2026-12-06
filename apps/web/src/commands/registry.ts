@@ -42,6 +42,8 @@ export type Command =
   | { c: "beats"; act: "detect" | "clear" } | { c: "beats"; act: "cut"; every: 1 | 2 | 4 }
   /** Open the marker list (UX r17); end sound that runs past the last picture at the picture's end (UX r17 "Trim to the video"). */
   | { c: "markerList" } | { c: "fitToVideo"; all?: boolean }
+  /** Copy the selected clip's effects / paste them onto the selected clips (replacing theirs, UX-7). Handled by `EffectClipboard`. */
+  | { c: "fxClipboard"; act: "copy" | "paste" }
   /** Jump the playhead to the previous or next edit point (a clip start or end on any track) or marker (UX r16). */
   | { c: "jump"; to: "prevCut" | "nextCut" | "prevMarker" | "nextMarker" }
   /** The in/out range (M2-046): set in / out at the playhead, clear it, loop it, play it. */
@@ -60,8 +62,18 @@ export type Command =
   | { c: "export" }
   /** Open the mixer (M3 AU-02): the Audio tool's panel or sheet. Handled by the shell (App), which listens for COMMAND_EVENT. */
   | { c: "mixer" }
+  /** M4 T2-05: show or hide the video scopes (waveform, vectorscope, histogram). Handled by `scopes/useScopeCommands.ts`. */
+  | { c: "scopes" }
   /** Open a tool panel (or Details) and put focus on its first control (M3 FD-7). Handled by the shell (App), which listens for COMMAND_EVENT and the key. */
   | { c: "panel"; panel: PanelId }
+  /** M4 UX-2: open the Effects tool on a tab (`open`: with its picker open and the search focused). Handled by `effects/useEffectCommands.ts`. */
+  | { c: "effects"; tab: "effects" | "transition" | "colour" | "more"; open?: boolean }
+  /** M4 UX-2: put one catalogue effect on the selected pictures and titles (one undo step), then show its controls. */
+  | { c: "addEffect"; effect: string }
+  /** M4 T2-03: add an adjustment layer at the playhead and open its effects. Handled by `nested/useNestedCommands.ts`. */
+  | { c: "addAdjustment" }
+  /** M4 T2-03: make a nested clip of the selection, open the selected nested clip to edit it, or go back out. Handled by `nested/useNestedCommands.ts`. */
+  | { c: "nest"; act: "make" | "open" | "close" }
   /** Record a voice-over (M3 T2-05): open the Voice-over panel and start, or stop the take. Sent on by the timeline's runner to the shell (`record/events.ts`). */
   | { c: "record" }
   | { c: "scroll"; how: "pageLeft" | "pageRight" | "up" | "down" }
@@ -72,8 +84,8 @@ export type Command =
   /** Transport keys, handled by the preview panel. */
   | { c: "play" } | { c: "shuttle"; key: "J" | "K" | "L" } | { c: "seek"; frames: number } | { c: "seek"; to: "start" | "end" };
 
-/** The panels a key can open (M3 FD-7): the rail's tools in rail order, then Details. */
-export const PANELS = ["media", "audio", "text", "captions", "record", "details"] as const;
+/** The panels a key can open (M3 FD-7): the rail's tools in rail order, then Details; Effects (M4 UX-2) last, so Alt+6 stays Details. */
+export const PANELS = ["media", "audio", "text", "captions", "record", "details", "effects"] as const;
 export type PanelId = (typeof PANELS)[number];
 
 /** Where a command is live. `global` works anywhere except typing in a field; `canvas` only with the timeline canvas focused; `transport` is the player's window-level keys; `preview` only with the selected picture's frame focused on the preview. */
@@ -92,10 +104,14 @@ export interface CommandDef {
   when?: When;
   /** The preview panel still reads its keys itself (lane B owns that file), so these are listed but cannot be changed yet. */
   fixed?: boolean;
+  /** i18n key of more words the palette's search matches (not shown), e.g. "filter" for Add an effect (M4 UX-2). */
+  keywords?: string;
 }
 
-const D = (id: string, context: Context, keys: readonly string[], command: Command, extra: { when?: When; fixed?: boolean } = {}): CommandDef =>
+const D = (id: string, context: Context, keys: readonly string[], command: Command, extra: { when?: When; fixed?: boolean; keywords?: string } = {}): CommandDef =>
   ({ id, label: `cmd.${id}`, context, keys, command, ...extra });
+/** A command the palette also finds by the words of `keywords` (an i18n key). */
+const K = (id: string, keywords: string, command: Command): CommandDef => D(id, "global", [], command, { keywords });
 
 export const COMMANDS: readonly CommandDef[] = [
   /** Opens the command palette (Ctrl/Cmd+K; also a button in the top bar and a menu row). */
@@ -177,10 +193,24 @@ export const COMMANDS: readonly CommandDef[] = [
   D("clip.keyframeAtPlayhead", "global", ["Shift+D"], { c: "keyframe" }),
   D("app.export", "global", ["Mod+E"], { c: "export" }),
   D("view.mixer", "global", [], { c: "mixer" }),
+  D("view.scopes", "global", ["Alt+V"], { c: "scopes" }, { keywords: "cmdk.view.scopes" }),
   D("record.voiceOver", "global", ["Shift+R"], { c: "record" }),
   // M3 FD-7: Alt+1..Alt+6 open the panels in rail order (no preset or default binds Alt+digit; matched on the physical key too, since Option+digit
   // types another character on a Mac).
   ...PANELS.map((panel, i) => D(`view.panel.${panel}`, "global", [`Alt+${i + 1}`], { c: "panel", panel })),
+  // M4 UX-2: effects, transitions and looks from the palette (the journeys audit found 0 hits for 20 such queries).
+  K("fx.addEffect", "cmdk.fx.addEffect", { c: "effects", tab: "effects", open: true }),
+  K("fx.addTransition", "cmdk.fx.addTransition", { c: "effects", tab: "transition", open: true }),
+  K("fx.look", "cmdk.fx.look", { c: "effects", tab: "colour" }),
+  K("fx.blur", "cmdk.fx.blur", { c: "addEffect", effect: "overcut.blur-gaussian" }),
+  K("fx.chromaKey", "cmdk.fx.chromaKey", { c: "addEffect", effect: "overcut.chroma-key" }),
+  K("fx.vignette", "cmdk.fx.vignette", { c: "addEffect", effect: "overcut.vignette" }),
+  K("fx.mask", "cmdk.fx.mask", { c: "effects", tab: "more" }),
+  K("fx.ramp", "cmdk.fx.ramp", { c: "effects", tab: "more" }),
+  K("nest.addAdjustment", "cmdk.nest.addAdjustment", { c: "addAdjustment" }),
+  K("nest.make", "cmdk.nest.make", { c: "nest", act: "make" }),
+  K("nest.open", "cmdk.nest.open", { c: "nest", act: "open" }),
+  K("nest.close", "cmdk.nest.close", { c: "nest", act: "close" }),
 
   D("media.addAtPlayhead", "global", [], { c: "addMedia", overlay: false }),
   D("media.addOverlay", "global", [], { c: "addMedia", overlay: true }),
@@ -201,6 +231,8 @@ export const COMMANDS: readonly CommandDef[] = [
   D("marker.cutToBeat4", "global", [], { c: "beats", act: "cut", every: 4 }),
   D("marker.clearBeats", "global", [], { c: "beats", act: "clear" }),
   D("clip.fitToVideo", "global", [], { c: "fitToVideo" }),
+  D("clip.copyEffects", "global", [], { c: "fxClipboard", act: "copy" }),
+  D("clip.pasteEffects", "global", [], { c: "fxClipboard", act: "paste" }),
   D("range.in", "global", ["I"], { c: "range", what: "in" }),
   D("range.out", "global", ["O"], { c: "range", what: "out" }),
   D("range.play", "global", ["Alt+P"], { c: "range", what: "play" }),

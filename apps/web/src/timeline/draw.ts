@@ -91,6 +91,14 @@ function speedLabel(num: number, den: number): string {
   if (s === undefined) { s = formatSpeed(num / den); if (speedLabels.size > 200) speedLabels.clear(); speedLabels.set(key, s); }
   return s;
 }
+const fxLabels = new Map<number, string>();
+/** The effects / masks chip of a clip (lane R): "fx", "fx 3", "◐" (masked), "fx 2 ◐". Cached by counts. */
+function fxLabel(fx: number, masks: number): string {
+  const key = fx * 2 + (masks > 0 ? 1 : 0);
+  let s = fxLabels.get(key);
+  if (s === undefined) { s = [fx === 0 ? "" : fx === 1 ? "fx" : `fx ${fx}`, masks > 0 ? "◐" : ""].filter(Boolean).join(" "); fxLabels.set(key, s); }
+  return s;
+}
 const nameWidths = new Map<string, number>();
 function nameWidth(ctx: CanvasRenderingContext2D, name: string): number {
   let w = nameWidths.get(name);
@@ -336,6 +344,46 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
       ctx.beginPath(); rr(ctx, tx - 5, y + LANE - 25, tw + 10, 17, 5); ctx.fill();
       ctx.fillStyle = p.clipInk;
       ctx.fillText(text, tx, y + LANE - 22, room);
+    }
+    // Effects and masks mark (lane R): "fx", "fx 3" and a half-disc for masks, after the speed badge, so a clip with a look or a key shows it
+    // without opening it. Dimmed while every effect is switched off. Labels are cached strings: nothing allocated per frame once seen.
+    if (!audio) {
+      for (i = first; i < last; i++) {
+        const n = scene.fx[i]!, mk = scene.masks[i]!;
+        if (n === 0 && mk === 0) continue;
+        if (sel !== null && sel[i] === 2) continue;
+        const x = timeToX(v, scene.start[i]!) + 1;
+        const w = (scene.end[i]! - scene.start[i]!) * v.pps - 2;
+        let tx = (x < gut(v) ? gut(v) : x) + 14; // clear of the trim handle
+        const sn = scene.speedNum[i]!, sd = scene.speedDen[i]!;
+        if (sn !== sd) tx += nameWidth(ctx, speedLabel(sn, sd)) + 16; // after the speed badge
+        const room = x + w - tx - 6;
+        const text = fxLabel(n, mk);
+        const tw = nameWidth(ctx, text);
+        if (room < tw) continue;
+        ctx.globalAlpha = n > 0 && scene.fxOn[i] === 0 && mk === 0 ? 0.5 : 1;
+        ctx.fillStyle = p.chipBg;
+        ctx.beginPath(); rr(ctx, tx - 5, y + LANE - 25, tw + 10, 17, 5); ctx.fill();
+        ctx.fillStyle = p.clipInk;
+        ctx.fillText(text, tx, y + LANE - 22);
+        ctx.globalAlpha = 1;
+      }
+    }
+    // Transition mark (UX-7): a bow-tie across the cut where a clip's transition in plays (as wide as the transition, at least 16 px), so it shows without opening the clip.
+    if (!audio) {
+      for (i = first; i < last; i++) {
+        const tr = scene.transition[i]!;
+        if (!(tr > 0)) continue;
+        const cx = timeToX(v, scene.start[i]!) + 1;
+        const half = Math.max(8, Math.min(Math.max(8, (scene.end[i]! - scene.start[i]!) * v.pps / 2), (tr * v.pps) / 2));
+        if (cx + half < gut(v) || cx - half > W) continue;
+        const cy = y + LANE / 2;
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = p.accent;
+        ctx.beginPath(); ctx.moveTo(cx - half, cy - 11); ctx.lineTo(cx + half, cy + 11); ctx.lineTo(cx + half, cy - 11); ctx.lineTo(cx - half, cy + 11); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = p.bg; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
     }
     if (audio) drawAudioLines(ctx, scene, v, W, y, LANE, first, last, sel, ui.audio); // the volume line and the fade ramps (r16)
     ctx.globalAlpha = 1;

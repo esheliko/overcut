@@ -1,3 +1,4 @@
+import { EffectClipboard } from "./effects/EffectClipboard";
 import { LEGACY_PROJECT_ID, createEngine, newProject, summarize, summarizeExtra, type ProjectEntry, type SnapshotKind, type Engine, type EngineBackend, type EngineInfo, type Op, type Project } from "@app/engine-client";
 import { installKeepFocus } from "./a11y/keepFocus";
 import { errorText, openFailureKind } from "./openError";
@@ -55,6 +56,7 @@ import { binMeta, type BinMeta } from "./media/binView";
 import { MediaBin } from "./media/MediaBin";
 import { refusalText } from "./media/formats";
 import { OverlayPicker } from "./media/OverlayPicker";
+import { provideEffectsEngine } from "./effects/catalog";
 import { newId, offlineReason, TICKS } from "./media/plan";
 import { TICKS_PER_SECOND } from "./preview/timing";
 import { mediaToAdd } from "./timeline/addMedia";
@@ -82,6 +84,10 @@ import { VoiceOverHost, VoiceOverPanel } from "./record/VoiceOver";
 import { RECORD_EVENT } from "./record/events";
 import { pressRecord, setRecordHost } from "./record/controller";
 import { TextSection } from "./text/TextSection";
+import { EffectsTool } from "./effects/EffectsTool";
+import { EFFECTS_EVENT } from "./effects/effectsTool";
+import { useEffectCommands } from "./effects/useEffectCommands";
+import { useNestedCommands } from "./nested/useNestedCommands";
 import { splitSubtitles } from "./subtitles/subtitleModel";
 import { importSubtitleFiles } from "./subtitles/importSubtitles";
 
@@ -99,9 +105,8 @@ const TOOLS: Tool[] = [
   { id: "text", icon: "text" },
   { id: "captions", icon: "captions" },
   { id: "record", icon: "mic" }, // M3 T2-05 voice-over
-  { id: "effects", icon: "effects", soon: "M4" },
-  { id: "transitions", icon: "transitions", soon: "M4" },
-  { id: "filters", icon: "filters", soon: "M4" },
+  // M4 UX-2: one tool for effects, transitions and looks (they all change how a clip looks; Details shows the same sections).
+  { id: "effects", icon: "effects" },
   { id: "stickers", icon: "stickers", soon: "M4" },
   { id: "edit", icon: "edit" },
 ];
@@ -148,7 +153,7 @@ function Library({ tool, bin, onCollapse }: { tool: Tool; bin: BinProps; onColla
         <h2>{label}</h2>
         {tool.soon && <span className="pill">{t("panel.coming", { milestone: tool.soon })}</span>}
       </header>
-      {tool.id !== "text" && tool.id !== "audio" && tool.id !== "captions" && tool.id !== "record" && <label className="search">
+      {tool.id !== "text" && tool.id !== "audio" && tool.id !== "captions" && tool.id !== "record" && tool.id !== "effects" && <label className="search">
         <Icon name="search" size={18} />
         <input type="search" placeholder={search} aria-label={search} disabled={!!tool.soon || (tool.id === "media" && bin.items.length === 0)} value={tool.id === "media" ? query : ""} onChange={(e) => setQuery(e.target.value)} />
       </label>}
@@ -163,6 +168,8 @@ function Library({ tool, bin, onCollapse }: { tool: Tool; bin: BinProps; onColla
           <Mixer />
         ) : tool.id === "record" ? (
           <VoiceOverPanel />
+        ) : tool.id === "effects" ? (
+          <EffectsTool />
         ) : (
           <EmptyState icon={tool.icon} title={label} text={t(`tool.${tool.id}.blurb`)} />
         )}
@@ -381,7 +388,7 @@ function Editor({ store }: { store: ProjectStore }) {
     function start() {
     createEngine()
       .then(async (e) => ({ info: await e.info(), backend: e.backend, engine: e }))
-      .then(({ engine: e, ...r }) => alive && (reportAppInfo({ version: r.info.version, backend: r.backend }), setDesktop(e.desktop), setNativeMedia(e.desktop ? e.media : undefined), setEngine({ status: "ready", engine: e, ...r }), setCore(e)))
+      .then(({ engine: e, ...r }) => alive && (reportAppInfo({ version: r.info.version, backend: r.backend }), setDesktop(e.desktop), setNativeMedia(e.desktop ? e.media : undefined), setEngine({ status: "ready", engine: e, ...r }), setCore(e), provideEffectsEngine(e)))
       .catch((e: unknown) => alive && (setEngine({ status: "error", message: e instanceof Error ? e.message : String(e) }), reportFatal("engine-start", e)));
     }
     return () => { alive = false; cancelAnimationFrame(raf); window.clearTimeout(timer); };
@@ -754,7 +761,7 @@ function Editor({ store }: { store: ProjectStore }) {
   const onSave = async () => {
     if (!core || !project) return;
     try {
-      const bytes = persistence.session ? await persistence.session.exportBytes() : await core.saveProject(project);
+      const bytes = persistence.session ? await persistence.session.exportBytes() : await core.saveProject(store.getState().main ?? project); // as stored, not the nested view (M4 T2-03)
       const saved = await saveProjectBytes(bytes, projectFileName(name ?? project.name));
       if (!saved) return;
       markClean();
@@ -921,7 +928,9 @@ function Editor({ store }: { store: ProjectStore }) {
     setSheet(id === tool ? !sheet : true);
     setTool(id);
     if (id === "edit") { setEditTab("video"); if (opening) seekIntoSelection(); }
-    if (opening) setDetent("peek"); // Edit starts small so the picture and one lane stay in view; Media at a peek that ends under the ruler (transport and playhead visible, M2.1-UX-20)
+    // Edit starts small so the picture and one lane stay in view; Media at a peek that ends under the ruler (transport and playhead visible, M2.1-UX-20).
+    // Effects (M4 UX-2) is a catalogue to browse first: it opens at half, where its search, chips and a few rows show above the picture's floor.
+    if (opening) setDetent(id === "effects" ? "half" : "peek");
   };
   const closeSheet = useCallback(() => setSheet(false), []);
   const [railFocus, setRailFocus] = useState<string | null>(null); // FD-7: the rail tool that holds its one Tab stop (null: the open tool)
@@ -961,7 +970,7 @@ function Editor({ store }: { store: ProjectStore }) {
     window.addEventListener(COMMAND_EVENT, open);
     return () => { window.removeEventListener(MIXER_EVENT, open); window.removeEventListener(COMMAND_EVENT, open); };
   }, [roomy, setLibCollapsed]);
-  // Panel keys (M3 FD-7): Alt+1..Alt+6 (`view.panel.*`, remappable) and the palette open Media, Audio, Text, Captions, Voice-over or Details and put
+  // Panel keys (M3 FD-7): Alt+1..Alt+7 (`view.panel.*`, remappable) and the palette open Media, Audio, Text, Captions, Voice-over, Details or Effects and put
   // focus on the panel's first control (its header's collapse button aside), so a keyboard user does not Tab through the top bar and the rail.
   useEffect(() => {
     const focusIn = (sel: string) => setTimeout(() => {
@@ -973,7 +982,7 @@ function Editor({ store }: { store: ProjectStore }) {
       if (panel === "details" && wide) { setInspCollapsed(false); focusIn('[data-testid="panel-inspector"]'); return; }
       setTool(panel === "details" ? "edit" : panel);
       if (panel === "details") setEditTab("video");
-      if (roomy) setLibCollapsed(false); else { setSheet(true); setDetent("peek"); }
+      if (roomy) setLibCollapsed(false); else { setSheet(true); setDetent(panel === "effects" ? "half" : "peek"); }
       focusIn('[data-testid="panel-tool"]');
     };
     const onKey = (e: KeyboardEvent) => {
@@ -988,6 +997,17 @@ function Editor({ store }: { store: ProjectStore }) {
     window.addEventListener(COMMAND_EVENT, onCommand);
     return () => { window.removeEventListener("keydown", onKey); window.removeEventListener(COMMAND_EVENT, onCommand); };
   }, [wide, roomy, setInspCollapsed, setLibCollapsed]);
+  // M4 UX-2: the palette, a strip button or Details' hint ask for the Effects tool (`requestEffects`): its panel (docked) or sheet (phone).
+  useEffectCommands();
+  useNestedCommands();
+  useEffect(() => {
+    const open = () => {
+      setTool("effects");
+      if (roomy) setLibCollapsed(false); else { setSheet(true); setDetent("half"); }
+    };
+    window.addEventListener(EFFECTS_EVENT, open);
+    return () => window.removeEventListener(EFFECTS_EVENT, open);
+  }, [roomy, setLibCollapsed]);
   // Voice-over (M3 T2-05): the shortcut and the palette open the Voice-over panel (docked) or sheet (phone) and press Record (or stop the take).
   useEffect(() => {
     const go = () => {
@@ -1090,7 +1110,7 @@ function Editor({ store }: { store: ProjectStore }) {
         <h1 className="sr-only" data-testid="editor-h1">{t("editor.heading", { name: name ?? t("app.untitled") })}</h1>
         {hasProject && <TrimHint toastUp={!!toast} />}
         {hasProject && <Guide ready={!!core && persistence.ready} onImport={importFiles} />}
-        {!roomy && !showHome && <ToolStrip mediaOpen={sheet && active.id === "media"} textOpen={sheet && active.id === "text"} onText={() => pick("text")} captionsOpen={sheet && active.id === "captions"} onCaptions={() => pick("captions")} audioOpen={sheet && active.id === "audio"} onAudio={() => pick("audio")} recordOpen={sheet && active.id === "record"} onRecord={() => pick("record")} editOpen={sheet && active.id === "edit"} editTab={editTab} canOverlay={openId !== null} onMedia={() => pick("media")} onEdit={() => pick("edit")} onCanvas={() => setDialog("canvas")} />}
+        {!roomy && !showHome && <ToolStrip mediaOpen={sheet && active.id === "media"} textOpen={sheet && active.id === "text"} onText={() => pick("text")} captionsOpen={sheet && active.id === "captions"} onCaptions={() => pick("captions")} audioOpen={sheet && active.id === "audio"} onAudio={() => pick("audio")} recordOpen={sheet && active.id === "record"} onRecord={() => pick("record")} effectsOpen={sheet && active.id === "effects"} onEffects={() => pick("effects")} editOpen={sheet && active.id === "edit"} editTab={editTab} canOverlay={openId !== null} onMedia={() => pick("media")} onEdit={() => pick("edit")} onCanvas={() => setDialog("canvas")} />}
         {hasProject && <VoiceOverHost pill={!(active.id === "record" && (roomy ? !libCollapsed : sheet))} />}
         {/* FD-7: one Tab stop (the open tool, or the last one focused); arrows, Home and End move between the tools; Alt+1..6 open them from anywhere. */}
         {roomy && !railHidden && <nav className="tools" aria-label={t("tools.nav")} onKeyDown={railKeys}>
@@ -1167,6 +1187,7 @@ function Editor({ store }: { store: ProjectStore }) {
       {dialog === "shortcuts" && <Suspense fallback={null}><ShortcutsDialog onClose={() => setDialog(null)} /></Suspense>}
       {dialog === "help" && <Suspense fallback={null}><HelpPanel onClose={() => setDialog(null)} onShortcuts={() => setDialog("shortcuts")} /></Suspense>}
       {palette && <Palette onClose={() => setPalette(false)} />}
+      <EffectClipboard />
       {overlayAt !== null && <OverlayPicker items={media.items} onClose={() => setOverlayAt(null)} onPick={(id) => { const at = overlayAt; setOverlayAt(null); addMediaItem(id, true, at); }} />}
       {dialog && typeof dialog === "object" && <ConfirmDialog title={dialog.title} body={dialog.body} confirm={dialog.confirm} danger={dialog.danger} onClose={() => setDialog(null)} onConfirm={() => { const run = dialog.run; setDialog(null); void run(); }} />}
       {dragging && <div className="drop-overlay" aria-hidden="true" data-testid="drop-overlay"><Icon name="upload" size={40} /><strong>{t("media.dropNow")}</strong></div>}

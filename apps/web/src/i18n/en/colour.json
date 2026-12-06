@@ -1,0 +1,23 @@
+{
+  "colour.title": "Colour and looks",
+  "colour.tools": "Colour tools",
+  "colour.toolsLabel": "Add a colour tool",
+  "colour.onClip": "Colour tools on this clip",
+  "colour.none": "Add a tool to correct exposure, contrast, saturation, white balance and more.",
+  "colour.loading": "Loading…",
+  "colour.looks": "Looks",
+  "colour.looksLabel": "Starter looks",
+  "colour.strength": "Strength",
+  "colour.mineStrength": "Strength of {name}",
+  "colour.removeLook": "Remove the look",
+  "colour.applied": "Applied {name}",
+  "colour.full": "This clip already has the most effects it can hold.",
+  "colour.mine": "My looks",
+  "colour.mineNone": "Save the clip's effects as a look to reuse it on other clips. It stays on this device.",
+  "colour.save": "Save as my look",
+  "colour.saveName": "Name of the look",
+  "colour.saved": "Saved {name}",
+  "colour.undo.look": "apply look {name}",
+  "colour.undo.strength": "look strength",
+  "colour.undo.removeLook": "remove the look"
+}

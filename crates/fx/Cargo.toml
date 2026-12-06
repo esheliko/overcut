@@ -11,4 +11,10 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-app-model = { path = "../model" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+# The conformance gate (tests/conformance.rs): every effect's assembled WGSL must validate and translate to GLSL ES 3.00 (the WebGL2 path). Same naga as
+# wgpu 26 uses at run time, so what passes here is what the browser's WebGL2 backend compiles (ADR 0022). Not a runtime dependency of app-fx.
+naga = { version = "26", features = ["wgsl-in", "glsl-out"] }

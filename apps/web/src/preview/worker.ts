@@ -2,7 +2,8 @@
  * The preview Worker (M1-023): the Rust GPU compositor on the transferred canvas, the player loop (`Player`), decoding and audio mixing, all off the
  * UI thread. The UI thread sends commands and the audible clock; it receives the playhead, state, and mixed audio to schedule.
  */
-import { reportWorkerNetwork, openEvaluator, openMediaApi, openRenderer, layerOf, renderExportFrame, createTextLayers, openTextPainter, textLayerOf, textScale, textsOf, type DecodedFrame, type Evaluator, type FrameDescription, type GpuLayer, type GpuRenderer, type LayerSource, type MediaApi, type MediaHandle, type TextContent, type TextPainter } from "@app/engine-client";
+import { loadLutText } from "../luts/library";
+import { setLutLoader, reportWorkerNetwork, openEvaluator, openMediaApi, openRenderer, layerOf, renderExportFrame, syntheticLayerOf, createTextLayers, openTextPainter, textLayerOf, textScale, textsOf, type DecodedFrame, type Evaluator, type FrameDescription, type GpuLayer, type GpuRenderer, type LayerSource, type MediaApi, type MediaHandle, type TextContent, type TextPainter } from "@app/engine-client";
 import { epochNow, type FromPreview, type PreviewConfig, type PreviewRpc, type ToPreview } from "./protocol";
 import { Player, type AudioOut } from "./player";
 import { frameStartTicks } from "./timing";
@@ -11,6 +12,7 @@ import { createRemoteMedia, type NativeCall } from "./nativeMedia";
 import { StripManager } from "./strip/manager";
 import { ProxyManager } from "./proxy/manager";
 import { remoteNativeProxyStore, type NativeProxyCall } from "./proxy/native";
+import { computeScopes, renderDensity, vectorTint, LEVELS, VEC, type ScopeFrame } from "../scopes/scopeMath";
 import { chooseUploadPath, median, parseChoice, uploadKey, UPLOAD_PATHS, type UploadChoice, type UploadPath } from "./uploadPath";
 
 reportWorkerNetwork(); // visible network log (XT-06)
@@ -38,6 +40,7 @@ const FONTS = `${import.meta.env.BASE_URL}fonts/`;
 let texts = new Map<string, TextContent>();
 let painter: TextPainter | undefined;
 const redrawPaused = (): void => { if (player && !player.isPlaying) player.seek(player.frame); };
+setLutLoader(loadLutText, redrawPaused); // a LUT an effect names is read from the device library the first time a frame needs it (T1-08)
 // Opened once (the GPU wasm module is loaded already for the compositor); a failure leaves titles undrawn, never the preview.
 const painterReady = openTextPainter(FONTS).then((p) => { painter = p; p.onFonts = redrawPaused; redrawPaused(); return p; }, () => undefined);
 /** A title as a layer at the preview's resolution (sharp on a small canvas): the same raster and placement export uses. */
@@ -314,10 +317,21 @@ async function rpc(r: PreviewRpc): Promise<unknown> {
     case "proxy": return proxies.status();
     case "gpu": return { info: gpu?.info, alloc: gpu?.allocStats(), canvas: backing, upload, uploadState };
     case "probe": return probe(r.x, r.y);
+    case "pixel": { const d = await presented(); return probe2(d, r.u, r.v); }
     case "shot": { const d = await settledShot(); return { width: d.width, height: d.height, data: d.data }; }
     case "bench": return bench(r.width, r.height, r.frames);
     case "parity": return parity(r.frame);
     case "poster": return poster();
+    case "scope": return scopeFrame();
+    case "lut-check": {
+      try {
+        const info = gpu?.setLut(r.key, { cube: r.text });
+        if (!info) return { ok: false, error: "no preview" };
+        return { ok: true, dims: info.dims, size: info.size };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    }
     case "decode-pace": player?.setDecodePace(r.ms); return null;
     case "upload-path": upload = { path: r.path, ms: upload?.ms ?? {}, source: "default" }; return null;
   }
@@ -355,6 +369,51 @@ async function poster(): Promise<Blob | null> {
       if (blob.size <= POSTER_MAX) return blob;
     }
     return null;
+  } finally {
+    bmp.close();
+  }
+}
+
+/** Long side of the picture the scopes are made from: 256 columns is a readable waveform and ~37k pixels a frame (docs/features/scopes.md). */
+const SCOPE_LONG = 256;
+let scopeCanvas: OffscreenCanvas | undefined;
+let scopeWave: Uint8ClampedArray<ArrayBuffer> | undefined;
+let scopeVec: Uint8ClampedArray<ArrayBuffer> | undefined;
+
+/**
+ * The scopes of the frame the preview presents (T2-05): the presented canvas is copied once (`createImageBitmap`, taken right after the present),
+ * shrunk to `SCOPE_LONG` on a reused 2D canvas, and the maths and the two trace images are made here, never on the UI thread. Answers `null` when no
+ * frame is presented within a second. Only asked while the scopes panel is open: nothing runs otherwise.
+ */
+async function scopeFrame(): Promise<ScopeFrame | null> {
+  if (!player || !canvas) return null;
+  const t0 = performance.now();
+  const bmp = await new Promise<ImageBitmap | null>((resolve) => {
+    const timer = setTimeout(() => { pendingCapture = undefined; resolve(null); }, 1000);
+    pendingCapture = (p) => void p.then((b) => { clearTimeout(timer); resolve(b); }, () => { clearTimeout(timer); resolve(null); });
+    if (player && !player.isPlaying) player.seek(player.frame);
+  });
+  if (!bmp) return null;
+  try {
+    const k = Math.min(1, SCOPE_LONG / Math.max(bmp.width, bmp.height));
+    const w = Math.max(1, Math.round(bmp.width * k)), h = Math.max(1, Math.round(bmp.height * k));
+    if (!scopeCanvas || scopeCanvas.width !== w || scopeCanvas.height !== h) scopeCanvas = new OffscreenCanvas(w, h);
+    const g = scopeCanvas.getContext("2d", { willReadFrequently: true })!;
+    g.clearRect(0, 0, w, h);
+    g.imageSmoothingQuality = "medium";
+    g.drawImage(bmp, 0, 0, w, h);
+    const px = g.getImageData(0, 0, w, h).data;
+    const d = computeScopes(px, w, h);
+    if (!scopeWave || scopeWave.length !== w * LEVELS * 4) scopeWave = new Uint8ClampedArray(w * LEVELS * 4);
+    if (!scopeVec) scopeVec = new Uint8ClampedArray(VEC * VEC * 4);
+    renderDensity(d.waveform, w, LEVELS, scopeWave);
+    renderDensity(d.vector, VEC, VEC, scopeVec, vectorTint);
+    return {
+      source: { width: bmp.width, height: bmp.height },
+      waveform: { width: w, height: LEVELS, rgba: scopeWave },
+      vector: { width: VEC, height: VEC, rgba: scopeVec },
+      hist: d.hist, stats: d.stats, ms: performance.now() - t0,
+    };
   } finally {
     bmp.close();
   }
@@ -460,6 +519,13 @@ async function settledShot(): Promise<ImageData> {
 }
 
 /** Pixel of what the preview presents (test only). */
+function probe2(d: ImageData, u: number, v: number): number[] {
+  const x = Math.min(d.width - 1, Math.max(0, Math.round(u * (d.width - 1))));
+  const y = Math.min(d.height - 1, Math.max(0, Math.round(v * (d.height - 1))));
+  const i = (y * d.width + x) * 4;
+  return [d.data[i]!, d.data[i + 1]!, d.data[i + 2]!];
+}
+
 async function probe(x: number, y: number): Promise<number[]> {
   const d = await presented();
   const i = (Math.min(d.height - 1, y) * d.width + Math.min(d.width - 1, x)) * 4;
@@ -490,6 +556,8 @@ async function parity(frame: number): Promise<unknown> {
         if (x) exportLayers.push(x);
         continue;
       }
+      const synthetic = syntheticLayerOf(l, a.size);
+      if (synthetic) { layers.push(synthetic); exportLayers.push(synthetic); continue; }
       const h = handles.get(l.media);
       if (!h?.info.video) continue;
       const f = await still(h, h.frameIndexAt(l.source_time));
@@ -618,6 +686,10 @@ async function handle(m: ToPreview): Promise<void> {
     case "proxy-config":
       proxies.configure(m.modes, m.capBytes);
       return;
+    case "transparent-preview":
+      gpu?.setTransparentPreview(m.on);
+      player?.reconfigure({}); // redraw the paused frame
+      break;
     case "quality":
       if (m.full !== quality.full || m.ladder !== quality.ladder) {
         const ladderChanged = m.ladder !== quality.ladder;

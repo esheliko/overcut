@@ -14,6 +14,8 @@ Crate `app-render`. ADR 0003. Milestone M1 (M1-020/021; export path M1-022; the 
 - **Transform, crop, flip (M2-024).** `Layer::crop` (left, top, right, bottom fractions of the upright picture, on screen) and `Layer::flip` (mirror about the picture centre, applied before the crop). `center`/`scale`/`rotation` always describe the whole uncropped picture; `visible_rect` (pure, unit tested) gives the visible quad, so cropping never moves what stays. The shader maps quad corner -> cropped display position -> flip -> `texture_matrix`. Cost: two more `vec4` in the per-layer uniform and a few ALU ops in the vertex shader; no new GPU objects (steady-state allocation test unchanged).
 - **Where the clip transform becomes geometry.** `placeLayer` / `fitScale` in `packages/engine-client/src/render.ts` (pure, `tests/unit/render.test.ts`): fit contain/cover/stretch -> scale -> pivot (anchor) at canvas centre + position (canvas fractions) -> rotation about the pivot -> flip -> crop (source fractions; flip swaps the on-screen edge). `layerOf` is the one mapping the preview, thumbnails and both exporters use, so a PiP frame is identical in preview and export. The wasm `params` array is 13 numbers (centre, scale, angle, opacity, display rotation, crop x4, flip x2).
 
+- **Effects and transitions (EF-20, M4 S-EF).** `Layer::effects` (`FxUse`s from `Compositor::register_effect`) run in the layer's space before placement; `Layer::transition` blends the layer below into this one. Details, rules and tests: `docs/features/effects.md`, ADR 0022.
+
 ## Data model
 `Compositor` owns persistent per-layer-slot textures and bind groups, one dynamic-offset uniform buffer, target textures (rebuilt only when output size changes), one readback buffer.
 
