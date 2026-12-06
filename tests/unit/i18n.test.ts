@@ -95,7 +95,7 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
   const { default: merged, EN_PARTS, mergeParts } = await import("../../apps/web/src/i18n/en");
   const keys = Object.keys(merged);
   // Keys added after the split (by prefix) are left out of the comparison with the pre-split file; everything else must be unchanged.
-  const ADDED_AFTER_SPLIT = ["effects.", "fxtool.", "cmd.fx.", "cmdk.", "cmd.view.panel.effects", "inspector.fxHint", "inspector.blend", "curves.", "history.op.add_effect", "history.op.remove_effect", "history.op.move_effect", "history.op.set_effect_", "history.op.set_clip_transition", "history.op.set_clip_blend", "timeline.err.BadEffect", "timeline.err.NoEffect", "a11y.", "guide.", "text.", "details.tab.text", "details.tab.place", "strip.text", "history.op.set_clip_text", "timeline.err.BadText", "media.proxy.", "media.quality.", "diag.e3.", "keep.unfinished.", "export.resume.", "export.queued", "export.another", "export.warn.compat", "export.warn.restarted", "export.chip.queue", "export.resumed", "export.queue.", "export.notify.", "export.kind.", "export.image.",
+  const ADDED_AFTER_SPLIT = ["effects.", "fxtool.", "cmd.fx.", "cmdk.", "cmd.view.panel.effects", "inspector.fxHint", "masks.", "history.op.add_mask", "history.op.remove_mask", "history.op.move_mask", "history.op.set_mask", "timeline.err.BadMask", "timeline.err.NoMask", "inspector.blend", "curves.", "history.op.add_effect", "history.op.remove_effect", "history.op.move_effect", "history.op.set_effect_", "history.op.set_clip_transition", "history.op.set_clip_blend", "timeline.err.BadEffect", "timeline.err.NoEffect", "a11y.", "guide.", "text.", "details.tab.text", "details.tab.place", "strip.text", "history.op.set_clip_text", "timeline.err.BadText", "media.proxy.", "media.quality.", "diag.e3.", "keep.unfinished.", "export.resume.", "export.queued", "export.another", "export.warn.compat", "export.warn.restarted", "export.chip.queue", "export.resumed", "export.queue.", "export.notify.", "export.kind.", "export.image.",
     "timeline.detachAudio", "timeline.attachAudio", "timeline.say.detached", "timeline.label.detached", "timeline.say.attached", "timeline.label.attached", "timeline.why.picture", "timeline.why.detached", "timeline.why.pair", "timeline.why.media", "timeline.why.sync", "strip.attach", "cmd.clip.detachAudio", "cmd.clip.attachAudio", "formats.",
     "marker.list", "marker.jumpTo", "marker.renameNamed", "marker.deleteNamed", "timeline.marker.list", "timeline.why.markers", "timeline.say.markerJumped", "timeline.say.gapSelected",
     "strip.group", "cmd.view.panel.", "strip.ungroup", "clip.menu.", "timeline.why.few", "timeline.why.grouped", "timeline.why.ungrouped", "timeline.say.grouped", "timeline.say.ungrouped", "cmd.clip.group", "cmd.clip.ungroup",
@@ -151,6 +151,8 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "strip.back.short",
     // M3 T1-11: the Captions check (CAP) on /diagnostics.
     "diag.cap.",
+    // M4 lane G: the Effects check (GPU) on /diagnostics.
+    "diag.fx.",
     // M3 T2-06: chapters (the marker list's Chapters view, the done card's Save chapters).
     "export.chapters", "marker.chapters", "marker.filter", "timeline.chapter.",
     // M3 T2-05: voice-over recording.

@@ -234,7 +234,7 @@ export function choiceOfTransition(t: ClipTransition): TransitionChoice {
 export function groupByCategory<T extends { kind: string; category: string }>(catalog: readonly T[]): { category: string; items: T[] }[] {
   const groups = new Map<string, T[]>();
   for (const m of catalog) {
-    if (m.kind !== "effect") continue;
+    if (m.kind !== "effect" || m.category === "mask") continue; // masks are drawn by the Masks section, not picked as effects
     const list = groups.get(m.category);
     if (list) list.push(m); else groups.set(m.category, [m]);
   }

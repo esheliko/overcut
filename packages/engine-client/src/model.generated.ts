@@ -53,6 +53,8 @@ picture always with its linked sound. `None` = not grouped. Editing layer only, 
   /** Clips sharing a link edit as one (TL-05, `docs/features/timeline-ops.md`): the picture and the sound of one import. `None` = alone.
 Only the editing layer acts on it; evaluation and export ignore it. Absent in files made before linking existed. */
   link?: LinkId | null;
+  /** Masks on the clip's picture, applied after its effects (M4 T2-02, schema 20, `docs/features/masks.md`). Not written while empty. */
+  masks?: Mask[];
   media: MediaId;
   /** Plays the source window backwards (schema 7, `docs/features/speed.md`). A reversed clip stores its window mirrored: it reads source
 `[-(source_in + duration * speed), -source_in)`, so `source_in` is negative and every trim, split, roll and slip keeps the same linear
@@ -206,6 +208,39 @@ export type MarkerId = string;
 /** A plain marker (a flag on the ruler), a chapter (also exported as a chapter mark) or a beat (M3 T3-03, schema 17: put by "Detect beats"
 on a music clip's beats; a thin tick on the ruler, a snap target, what "Cut to beat" cuts on; never exported as a chapter). */
 export type MarkerKind = "marker" | "chapter" | "beat";
+
+export interface Mask {
+  /** Off = kept but not applied. Not written when on. */
+  enabled?: boolean;
+  /** Softness of the edge as a fraction of the picture's height; 0 = a hard (anti-aliased) edge. */
+  feather?: Animated;
+  height?: Animated;
+  id: MaskId;
+  /** Show the picture outside the shape instead of inside. */
+  invert?: boolean;
+  /** 0..1: how much of the mask applies (0 = none, 1 = all). */
+  opacity?: Animated;
+  /** Degrees clockwise on screen. */
+  rotation?: Animated;
+  shape: MaskShape;
+  /** Size of the shape's box, as a fraction of the picture's width / height (1 = the whole picture). */
+  width?: Animated;
+  /** Centre, as a fraction of the picture (0.5 = the middle). */
+  x?: Animated;
+  y?: Animated;
+}
+
+export type MaskId = string;
+
+/** The outline of a mask, in the mask's own box (-0.5..0.5 on both axes, scaled by `width` / `height`, turned by `rotation`, moved to `x`, `y`). */
+export type MaskShape = {
+  kind: "rectangle";
+} | {
+  kind: "ellipse";
+} | {
+  kind: "polygon";
+  points: number[][];
+};
 
 export type MediaId = string;
 

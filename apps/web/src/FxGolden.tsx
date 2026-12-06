@@ -49,7 +49,7 @@ const toBase64 = (b: Uint8Array): string => {
   return btoa(s);
 };
 
-async function run(backend: "webgl2" | "webgpu", spec: FxScenes, inputs: Record<string, FxInput>): Promise<FxRun> {
+export async function run(backend: "webgl2" | "webgpu", spec: FxScenes, inputs: Record<string, FxInput>): Promise<FxRun> {
   const out: FxRun = { catalog: [], frames: [], firstMs: 0, steadyMs: 0, errors: 0 };
   try {
     const engine = await createEngine();

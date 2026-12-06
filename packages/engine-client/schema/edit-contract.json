@@ -345,7 +345,7 @@
       "op": "set_clip_text",
       "clip": "00000000000000000000000000000064",
       "text": {
-        "text": "Hello שלום",
+        "text": "Hello \u05e9\u05dc\u05d5\u05dd",
         "font": "sans",
         "size": 0.08,
         "colour": [
@@ -562,6 +562,123 @@
       "op": "set_clip_blend",
       "clip": "00000000000000000000000000000064",
       "blend": "multiply"
+    },
+    {
+      "op": "add_mask",
+      "clip": "00000000000000000000000000000064",
+      "at": 0,
+      "mask": {
+        "id": "00000000000000000000000000000a01",
+        "shape": {
+          "kind": "polygon",
+          "points": [
+            [
+              0.0,
+              -0.5
+            ],
+            [
+              0.5,
+              0.5
+            ],
+            [
+              -0.5,
+              0.5
+            ]
+          ]
+        },
+        "invert": true,
+        "rotation": {
+          "value": 10.0
+        },
+        "feather": {
+          "value": 0.05,
+          "keys": [
+            {
+              "t": 0,
+              "v": 0.0,
+              "easing": {
+                "kind": "linear"
+              }
+            }
+          ]
+        },
+        "x": {
+          "value": 0.5
+        },
+        "y": {
+          "value": 0.5
+        },
+        "width": {
+          "value": 0.5
+        },
+        "height": {
+          "value": 0.5
+        }
+      }
+    },
+    {
+      "op": "set_mask",
+      "clip": "00000000000000000000000000000064",
+      "mask": {
+        "id": "00000000000000000000000000000a01",
+        "shape": {
+          "kind": "polygon",
+          "points": [
+            [
+              0.0,
+              -0.5
+            ],
+            [
+              0.5,
+              0.5
+            ],
+            [
+              -0.5,
+              0.5
+            ]
+          ]
+        },
+        "invert": true,
+        "rotation": {
+          "value": 10.0
+        },
+        "feather": {
+          "value": 0.05,
+          "keys": [
+            {
+              "t": 0,
+              "v": 0.0,
+              "easing": {
+                "kind": "linear"
+              }
+            }
+          ]
+        },
+        "enabled": false,
+        "x": {
+          "value": 0.5
+        },
+        "y": {
+          "value": 0.5
+        },
+        "width": {
+          "value": 0.5
+        },
+        "height": {
+          "value": 0.5
+        }
+      }
+    },
+    {
+      "op": "move_mask",
+      "clip": "00000000000000000000000000000064",
+      "mask": "00000000000000000000000000000a01",
+      "to": 1
+    },
+    {
+      "op": "remove_mask",
+      "clip": "00000000000000000000000000000064",
+      "mask": "00000000000000000000000000000a01"
     },
     {
       "op": "set_clip_transition",

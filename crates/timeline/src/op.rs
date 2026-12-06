@@ -4,8 +4,8 @@
 use app_model::{
     Background, BlendMode, Clip, ClipAudio, ClipId, ClipTransform, ClipTransition, Easing,
     EffectId, EffectInstance, GroupId, Keyframe, LinkId, LutRef, Marker, MarkerId, MarkerKind,
-    MediaId, MediaRef, Rational, Resolution, SequenceId, TextContent, Time, TimeRange, Track,
-    TrackId, TransformProp,
+    Mask, MaskId, MediaId, MediaRef, Rational, Resolution, SequenceId, TextContent, Time,
+    TimeRange, Track, TrackId, TransformProp,
 };
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -161,6 +161,24 @@ pub enum Op {
         clip: ClipId,
         transition: Option<Box<ClipTransition>>,
     },
+    /// Put a mask on a clip's picture at position `at` of its list (clamped to the end; M4 T2-02, `docs/features/masks.md`). The mask's id must be
+    /// new on that clip, the list holds at most `MAX_MASKS` (`BadMask`). Inverse: `RemoveMask`.
+    AddMask {
+        clip: ClipId,
+        at: usize,
+        mask: Box<Mask>,
+    },
+    /// Take a mask off a clip (`NoMask` when it has none by that id). Inverse: `AddMask` at the old position.
+    RemoveMask { clip: ClipId, mask: MaskId },
+    /// Move a mask to position `to` of the list (clamped). Inverse: the move back.
+    MoveMask {
+        clip: ClipId,
+        mask: MaskId,
+        to: usize,
+    },
+    /// Replace a mask by an edited copy (same id): shape, corners, switches and every animated number with its keys. One op covers a drag, a
+    /// keyframe change or a switch; a drag sends many under one `History` key. Inverse: the old mask.
+    SetMask { clip: ClipId, mask: Box<Mask> },
     /// Set how a clip's picture combines with the layers below it (M4 T1-07). Inverse: the old mode.
     SetClipBlend { clip: ClipId, blend: BlendMode },
     /// Remove the clip.

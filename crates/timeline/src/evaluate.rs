@@ -316,6 +316,49 @@ fn held_frame(c: &app_model::Clip, vt: Time, media: &[MediaRef]) -> Option<Time>
     }
 }
 
+/// The built-in effect that draws a rectangle / ellipse mask (`crates/fx/effects/mask-shape`) and the polygon one (`mask-polygon`). A clip's masks
+/// follow its own effects in the layer's chain, so their coverage multiplies the alpha the effects produced (M4 T2-02).
+pub const MASK_SHAPE_EFFECT: &str = "overcut.mask-shape";
+pub const MASK_POLYGON_EFFECT: &str = "overcut.mask-polygon";
+
+/// One mask at clip-relative `rel` as the effect that draws it. Flat values in the manifest's order (a point is two numbers):
+/// shape: `[shape, x, y, width, height, rotation, feather, invert, opacity]`; polygon: `[x, y, width, height, rotation, feather, invert, opacity,
+/// then the corners]`, padded to ten with the last corner (a repeated corner is a zero-length edge).
+fn mask_use(m: &app_model::Mask, rel: Time) -> FxUse {
+    let [x, y, w, h, rot, feather, opacity] = m.eval_into(rel);
+    let invert = f64::from(u8::from(m.invert));
+    let (effect, values) = match &m.shape {
+        app_model::MaskShape::Polygon { points } => {
+            let mut v = vec![x, y, w, h, rot, feather, invert, opacity];
+            let last = points.last().copied().unwrap_or([0.0, 0.0]);
+            for i in 0..app_model::MAX_POLYGON_POINTS {
+                let p = points.get(i).copied().unwrap_or(last);
+                v.extend_from_slice(&p);
+            }
+            (MASK_POLYGON_EFFECT, v)
+        }
+        shape => (
+            MASK_SHAPE_EFFECT,
+            vec![
+                f64::from(shape.code()),
+                x,
+                y,
+                w,
+                h,
+                rot,
+                feather,
+                invert,
+                opacity,
+            ],
+        ),
+    };
+    FxUse {
+        effect: effect.to_owned(),
+        values,
+        lut: None,
+    }
+}
+
 /// Pushes the layer of `c` at `vt` (and its `fx` entry when it has enabled effects or, as the incoming clip, a running transition).
 /// `vt` may lie past `c`'s end: that is the outgoing clip of a transition across a cut, read into its handle; `held` is the edge frame it shows
 /// once the handle runs out ([`held_frame`]).
@@ -338,7 +381,10 @@ fn push_clip_layer(
     } else {
         None
     };
-    if progress.is_some() || c.effects.iter().any(|e| e.enabled) {
+    if progress.is_some()
+        || c.effects.iter().any(|e| e.enabled)
+        || c.masks.iter().any(|m| m.enabled)
+    {
         out.fx.push(LayerFx {
             layer: out.layers.len() as u32,
             time: rel.ticks() as f64 / TICKS_PER_SECOND as f64,
@@ -355,6 +401,12 @@ fn push_clip_layer(
                         lut: e.lut.as_ref().map(|l| l.key.clone()),
                     }
                 })
+                .chain(
+                    c.masks
+                        .iter()
+                        .filter(|m| m.enabled)
+                        .map(|m| mask_use(m, rel)),
+                )
                 .collect(),
             transition: c.transition.as_ref().zip(progress).map(|(tr, progress)| {
                 let mut values = Vec::new();
@@ -664,6 +716,7 @@ mod tests {
             effects: Vec::new(),
             transition: None,
             blend: Default::default(),
+            masks: Vec::new(),
         }
     }
 

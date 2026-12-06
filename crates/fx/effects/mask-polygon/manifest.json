@@ -1,0 +1,149 @@
+{
+  "format": 1,
+  "id": "overcut.mask-polygon",
+  "version": "1.0.0",
+  "kind": "effect",
+  "name": "Mask (polygon)",
+  "category": "mask",
+  "description": "Internal: draws a clip's polygon mask (M4 T2-02), up to ten corners. Not offered in the effect picker; the Masks section writes the values.",
+  "params": [
+    {
+      "id": "centre",
+      "name": "Centre",
+      "type": "point",
+      "default": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "id": "size",
+      "name": "Size",
+      "type": "point",
+      "default": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "id": "rotation",
+      "name": "Rotation",
+      "type": "angle",
+      "default": 0
+    },
+    {
+      "id": "feather",
+      "name": "Feather",
+      "type": "float",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "step": 0.001
+    },
+    {
+      "id": "invert",
+      "name": "Invert",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "id": "opacity",
+      "name": "Opacity",
+      "type": "float",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    },
+    {
+      "id": "p0",
+      "name": "Corner 1",
+      "type": "point",
+      "default": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "p1",
+      "name": "Corner 2",
+      "type": "point",
+      "default": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "p2",
+      "name": "Corner 3",
+      "type": "point",
+      "default": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "p3",
+      "name": "Corner 4",
+      "type": "point",
+      "default": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "p4",
+      "name": "Corner 5",
+      "type": "point",
+      "default": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "p5",
+      "name": "Corner 6",
+      "type": "point",
+      "default": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "p6",
+      "name": "Corner 7",
+      "type": "point",
+      "default": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "p7",
+      "name": "Corner 8",
+      "type": "point",
+      "default": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "p8",
+      "name": "Corner 9",
+      "type": "point",
+      "default": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "p9",
+      "name": "Corner 10",
+      "type": "point",
+      "default": [
+        0,
+        0
+      ]
+    }
+  ]
+}

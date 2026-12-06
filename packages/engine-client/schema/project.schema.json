@@ -253,6 +253,13 @@
             }
           ]
         },
+        "masks": {
+          "description": "Masks on the clip's picture, applied after its effects (M4 T2-02, schema 20, `docs/features/masks.md`). Not written while empty.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Mask"
+          }
+        },
         "media": {
           "$ref": "#/$defs/MediaId"
         },
@@ -732,6 +739,126 @@
         "marker",
         "chapter",
         "beat"
+      ]
+    },
+    "Mask": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "description": "Off = kept but not applied. Not written when on.",
+          "type": "boolean"
+        },
+        "feather": {
+          "description": "Softness of the edge as a fraction of the picture's height; 0 = a hard (anti-aliased) edge.",
+          "$ref": "#/$defs/Animated"
+        },
+        "height": {
+          "$ref": "#/$defs/Animated",
+          "default": {
+            "value": 0.5
+          }
+        },
+        "id": {
+          "$ref": "#/$defs/MaskId"
+        },
+        "invert": {
+          "description": "Show the picture outside the shape instead of inside.",
+          "type": "boolean"
+        },
+        "opacity": {
+          "description": "0..1: how much of the mask applies (0 = none, 1 = all).",
+          "$ref": "#/$defs/Animated"
+        },
+        "rotation": {
+          "description": "Degrees clockwise on screen.",
+          "$ref": "#/$defs/Animated"
+        },
+        "shape": {
+          "$ref": "#/$defs/MaskShape"
+        },
+        "width": {
+          "description": "Size of the shape's box, as a fraction of the picture's width / height (1 = the whole picture).",
+          "$ref": "#/$defs/Animated",
+          "default": {
+            "value": 0.5
+          }
+        },
+        "x": {
+          "description": "Centre, as a fraction of the picture (0.5 = the middle).",
+          "$ref": "#/$defs/Animated",
+          "default": {
+            "value": 0.5
+          }
+        },
+        "y": {
+          "$ref": "#/$defs/Animated",
+          "default": {
+            "value": 0.5
+          }
+        }
+      },
+      "required": [
+        "id",
+        "shape"
+      ]
+    },
+    "MaskId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "MaskShape": {
+      "description": "The outline of a mask, in the mask's own box (-0.5..0.5 on both axes, scaled by `width` / `height`, turned by `rotation`, moved to `x`, `y`).",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "rectangle"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "ellipse"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "3..=[`MAX_POLYGON_POINTS`] corners in order (a star preset or a freehand outline). Corners are not animated; the whole shape is.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "polygon"
+            },
+            "points": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "format": "double"
+                },
+                "maxItems": 2,
+                "minItems": 2
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "points"
+          ]
+        }
       ]
     },
     "MediaId": {

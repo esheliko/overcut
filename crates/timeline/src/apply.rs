@@ -32,6 +32,10 @@ pub enum OpError {
     BadEffect,
     /// `RemoveEffect` / `MoveEffect` / `SetEffectValue` / `SetEffectEnabled` of an effect the clip does not have.
     NoEffect,
+    /// A mask that is invalid (non-finite numbers, a polygon with fewer than 3 or more than 10 corners, a duplicate id) or a list past `MAX_MASKS`.
+    BadMask,
+    /// `RemoveMask` / `MoveMask` / `SetMask` of a mask the clip does not have.
+    NoMask,
     /// `SetClipText` on a clip that is not a text clip, or a style out of range (`TextContent::validate`).
     BadText,
     /// `MoveKeyframe` onto a time that already holds another key.
@@ -253,6 +257,13 @@ fn effect_index(c: &Clip, id: app_model::EffectId) -> Result<usize, OpError> {
         .iter()
         .position(|e| e.id == id)
         .ok_or(OpError::NoEffect)
+}
+
+fn mask_index(c: &Clip, id: app_model::MaskId) -> Result<usize, OpError> {
+    c.masks
+        .iter()
+        .position(|m| m.id == id)
+        .ok_or(OpError::NoMask)
 }
 
 fn unlocked(t: &Track) -> Result<(), OpError> {
@@ -955,6 +966,59 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
                 transition: old,
             }]))
         }
+        Op::AddMask { clip, at, mask } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            mask.validate().map_err(|_| OpError::BadMask)?;
+            let c = clip_at(p, loc);
+            if c.masks.len() >= app_model::MAX_MASKS || c.masks.iter().any(|m| m.id == mask.id) {
+                return Err(OpError::BadMask);
+            }
+            let id = mask.id;
+            let t = track_mut(p, loc.seq, loc.track);
+            let ms = &mut t.clips[loc.clip].masks;
+            ms.insert(at.min(ms.len()), *mask);
+            Ok(Inverse(vec![Op::RemoveMask { clip, mask: id }]))
+        }
+        Op::RemoveMask { clip, mask } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            let at = mask_index(clip_at(p, loc), mask)?;
+            let t = track_mut(p, loc.seq, loc.track);
+            let old = t.clips[loc.clip].masks.remove(at);
+            Ok(Inverse(vec![Op::AddMask {
+                clip,
+                at,
+                mask: Box::new(old),
+            }]))
+        }
+        Op::MoveMask { clip, mask, to } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            let from = mask_index(clip_at(p, loc), mask)?;
+            let t = track_mut(p, loc.seq, loc.track);
+            let ms = &mut t.clips[loc.clip].masks;
+            let m = ms.remove(from);
+            let to = to.min(ms.len());
+            ms.insert(to, m);
+            Ok(Inverse(vec![Op::MoveMask {
+                clip,
+                mask,
+                to: from,
+            }]))
+        }
+        Op::SetMask { clip, mask } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            mask.validate().map_err(|_| OpError::BadMask)?;
+            let at = mask_index(clip_at(p, loc), mask.id)?;
+            let t = track_mut(p, loc.seq, loc.track);
+            let old = std::mem::replace(&mut t.clips[loc.clip].masks[at], *mask);
+            Ok(Inverse(vec![Op::SetMask {
+                clip,
+                mask: Box::new(old),
+            }]))
+        }
         Op::SetClipBlend { clip, blend } => {
             let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
             unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
@@ -1152,6 +1216,8 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
                     .collect(),
                 transition: None,
                 blend: c.blend,
+                // Masks continue on the right piece like effects (their animated numbers keep their curve there).
+                masks: c.masks.iter().map(|m| m.split_right(left_len)).collect(),
             };
             let undo = restore_geometry(c);
             let old_audio = c.audio;
