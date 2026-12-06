@@ -59,3 +59,6 @@ Fixed: FD4-15 (effect name no longer cut at the 1280 rail panel), FT4-9 (announc
 |---|---|---|---|---|
 | CF-1 | five lanes at 1280x800 | needs smaller lanes or Details spanning both rows: owner decision (timeline-view.md) | ui | moved -> M5 polish (see CF-1 above) |
 | FD4-6, FP4-7, FP4-8, FP4-10, FD4-14, FD4-16..19, FP4-11/12/14, FT4-15, FT4-17 | larger layout/flow rows | not cheap; need design or model work | ui | FD4-6, FP4-7, FP4-10 (empty state), timeline marks for effects/masks/keys, Colour order (FP4-5): done in lane R (docs/m4/design-round.md); the rest stay open, listed there |
+
+## Exit (2026-12-06 IST)
+Final audit #414, re-check #419 (0 P0, 0 P1), FH3-1/FH3-2 fixed #420; FH3-3..5 and the text/shape number-field commit behaviour -> M5 polish (lead decision, owner may overrule). Exit claim in docs/M4-STATUS.md. Owner: accept M4 (merge draft PR #399, merge method "merge"), device run 2 (Effects check), stray branches, `v0.3.0` tag.
