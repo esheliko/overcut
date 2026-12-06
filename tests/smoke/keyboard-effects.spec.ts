@@ -7,8 +7,7 @@ import type { Locator, Page } from "@playwright/test";
  * M4 exit criterion A11Y (docs/m4/LEDGER.md): every new M4 flow by keyboard only (the helper makes any pointer call fail the test), and axe serious/critical
  * = 0 on each new panel. Desktop 1280x800 (the phone project has no keyboard). Import with Ctrl/Cmd+I, select the clip with Alt+T then Enter, reach the Details
  * sections with Shift+Tab from the timeline, the Effects tool with Alt+7.
- *
- * TODO(L): adjustment layers and nested clips (lane L, PR #404 part 1 not on m4 yet): add and open/return by keyboard + axe on their Details tab.
+ * Adjustment layers and nested clips (lane L, lane S): add, make, open and return by keyboard, axe on the layer's Details tab and the nest bar.
  */
 const CLIP = resolve("crates/media/tests/fixtures/h264_aac.mp4"); // 160x120, 30 fps, 1 s
 const CUBE = Buffer.from("LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n");
@@ -213,4 +212,44 @@ test("transparent export: the Advanced toggle switches with Space; axe on the ex
   await axe(page, "export dialog with Transparent background", "[data-testid=export-dialog]");
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("export-dialog")).toHaveCount(0);
+});
+
+/** Runs a palette command by its words, keyboard only. */
+async function palette(page: Page, words: string, shows: RegExp): Promise<void> {
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(page.getByTestId("palette-input")).toBeFocused();
+  await page.keyboard.type(words);
+  await expect(page.getByTestId("palette").getByRole("option").first()).toContainText(shows);
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("palette")).toHaveCount(0);
+}
+
+test("adjustment layer: add with the Effects tool button by keyboard; axe on the layer's Details", async ({ page }) => {
+  await openBare(page);
+  await pickFiles(page, CLIP, "ControlOrMeta+I");
+  await expect(page.locator("#tl-summary")).toContainText("1 clip", { timeout: 30_000 });
+  await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
+  await page.keyboard.press("Alt+7"); // the Effects tool, nothing selected
+  await press(page, "fx-tool-adjust");
+  await expect.poll(async () => (await page.evaluate(() => (window as unknown as Win).__overcutStore.getState().project.sequences[0]!.tracks.flatMap((t) => t.clips).filter((c) => (c as { adjustment?: unknown }).adjustment).length))).toBe(1);
+  await axe(page, "Effects tool with an adjustment layer", "[data-testid=effects]");
+  await axe(page, "Details of an adjustment layer");
+});
+
+test("nested clip: make from the palette, open with the Details button, return with the bar; axe on each", async ({ page }) => {
+  await start(page);
+  await palette(page, "make nested", /nested clip/i);
+  await expect(page.getByTestId("tl-selected")).toContainText("1 selected");
+  await open(page, "insp-open-nest");
+  const bar = page.getByTestId("nest-bar");
+  await expect(bar).toBeVisible();
+  await axe(page, "nest bar and timeline inside a nested clip");
+  await press(page, "nest-back");
+  await expect(bar).toHaveCount(0);
+  // Focus is not lost to the body after returning: the palette still opens from here, and the nested clip stays selected.
+  await expect(page.getByTestId("tl-selected")).toContainText("1 selected");
+  await palette(page, "open nested", /open/i);
+  await expect(bar).toBeVisible();
+  await palette(page, "leave nested", /leave/i);
+  await expect(bar).toHaveCount(0);
 });
