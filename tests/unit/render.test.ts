@@ -47,8 +47,8 @@ test("present: layers are packed in order with clamped opacity and drawn at the 
     ["resize", 320, 180],
     ["begin"],
     ["bg", 0, 0, 0, 0, 50],
-    ["rgba", 16, 2, 2, [10, 20, 1.5, 2, 0.5, 1, 90, 0, 0, 0, 0, 0, 0, 0]],
-    ["external", 2, 2, [10, 20, 1.5, 2, 0.5, 0, 90, 0, 0, 0, 0, 0, 0, 0]],
+    ["rgba", 16, 2, 2, [10, 20, 1.5, 2, 0.5, 1, 90, 0, 0, 0, 0, 0, 0, 0, 0]],
+    ["external", 2, 2, [10, 20, 1.5, 2, 0.5, 0, 90, 0, 0, 0, 0, 0, 0, 0, 0]],
     ["render", 1920, 1080, 320, 180, true],
   ]);
   assert.equal(r.info.backend, "webgl2");

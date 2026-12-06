@@ -33,7 +33,8 @@ export function speedTarget(project: Project | null, selection: ReadonlySet<stri
   const link = first.link ?? null;
   if (picked.length > 1 && !(link && picked.every((c) => c.link === link))) return null;
   const group = link ? seq.tracks.flatMap((t) => t.clips).filter((c) => c.link === link) : [first];
-  const still = project.media.find((m) => m.id === first.media)?.kind === "image";
+  // a photo, an adjustment layer or a nested clip (M4 T2-03): no speed, a length
+  const still = project.media.find((m) => m.id === first.media)?.kind === "image" || !!first.adjustment || !!first.nested;
   return { clip: first, group, still };
 }
 

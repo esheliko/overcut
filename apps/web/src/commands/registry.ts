@@ -66,6 +66,8 @@ export type Command =
   | { c: "effects"; tab: "effects" | "transition" | "colour"; open?: boolean }
   /** M4 UX-2: put one catalogue effect on the selected pictures and titles (one undo step), then show its controls. */
   | { c: "addEffect"; effect: string }
+  /** M4 T2-03: add an adjustment layer at the playhead and open its effects. Handled by `nested/useNestedCommands.ts`. */
+  | { c: "addAdjustment" }
   /** Record a voice-over (M3 T2-05): open the Voice-over panel and start, or stop the take. Sent on by the timeline's runner to the shell (`record/events.ts`). */
   | { c: "record" }
   | { c: "scroll"; how: "pageLeft" | "pageRight" | "up" | "down" }
@@ -196,6 +198,7 @@ export const COMMANDS: readonly CommandDef[] = [
   K("fx.blur", "cmdk.fx.blur", { c: "addEffect", effect: "overcut.blur-gaussian" }),
   K("fx.chromaKey", "cmdk.fx.chromaKey", { c: "addEffect", effect: "overcut.chroma-key" }),
   K("fx.vignette", "cmdk.fx.vignette", { c: "addEffect", effect: "overcut.vignette" }),
+  K("nest.addAdjustment", "cmdk.nest.addAdjustment", { c: "addAdjustment" }),
 
   D("media.addAtPlayhead", "global", [], { c: "addMedia", overlay: false }),
   D("media.addOverlay", "global", [], { c: "addMedia", overlay: true }),

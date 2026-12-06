@@ -379,6 +379,7 @@ fn mask_use(m: &app_model::Mask, rel: Time) -> FxUse {
 /// Pushes the layer of `c` at `vt` (and its `fx` entry when it has enabled effects or, as the incoming clip, a running transition).
 /// `vt` may lie past `c`'s end: that is the outgoing clip of a transition across a cut, read into its handle; `held` is the edge frame it shows
 /// once the handle runs out ([`held_frame`]).
+#[allow(clippy::too_many_arguments)]
 fn push_clip_layer(
     out: &mut FrameDescription,
     track: TrackId,

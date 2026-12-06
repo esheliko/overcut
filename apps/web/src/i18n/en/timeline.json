@@ -378,6 +378,8 @@
   "timeline.err.BadEffect": "That effect or its values are not allowed",
   "timeline.err.NoEffect": "That effect is no longer on the clip",
   "timeline.err.BadMask": "That mask or its values are not allowed",
+  "timeline.err.BadNesting": "Nested clips go at most 3 levels deep and can't hold themselves",
+  "timeline.err.SequenceInUse": "That sequence is still used by a nested clip",
   "timeline.err.NoMask": "That mask is no longer on the clip",
   "timeline.err.KeyframeOccupied": "There is already a keyframe at that time",
   "timeline.err.IdInUse": "That clip already exists; try again",
