@@ -1,4 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
+import type { Clip } from "@app/engine-client";
+import type { Command } from "../commands/registry";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
 import { useRovingTabindex } from "../a11y/roving";
@@ -8,7 +10,11 @@ import { ticksPerFrame } from "../inspector/keyframeModel";
 import { ColourSection } from "../colour/ColourSection";
 import { EffectsSection } from "./EffectsSection";
 import { MultiEffects } from "./MultiEffects";
-import { useAddAdjustment } from "../nested/useNestedCommands";
+import { useAddAdjustment, useNest } from "../nested/useNestedCommands";
+import { MasksSection } from "../masks/MasksSection";
+import { RampSection } from "../speed/RampSection";
+import { COMMAND_EVENT } from "../commands/palette";
+import "./effects.css";
 import { EFFECTS_EVENT, EFFECTS_TABS, clipToOffer, takeEffectsRequest, type EffectsRequest, type EffectsTab } from "./effectsTool";
 
 /**
@@ -71,7 +77,41 @@ export function EffectsTool(): ReactNode {
         ))}
       </div>
       <div className="panel-body fxt-body" role="tabpanel" aria-label={t(`fxtool.tab.${shown}`)}>
-        {shown === "colour" ? <ColourSection clip={clip} /> : <EffectsSection key={`${shown}:${key}`} clip={clip} part={shown} open={open} focusSearch={asked?.focus} />}
+        {shown === "colour" ? <ColourSection clip={clip} /> : shown === "more" ? <MoreTools clip={clip} /> : <EffectsSection key={`${shown}:${key}`} clip={clip} part={shown} open={open} focusSearch={asked?.focus} />}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The "More" tab (lane T, FD5-4 / FP5-4 / FP5-5 / FP5-6): what used to be a palette command or a section below the fold, in the tool where
+ * someone looks for how a clip looks: copy and paste effects, make or open a nested clip, masks, and the speed ramp, each at one tap from the rail.
+ */
+function MoreTools({ clip }: { clip: Clip }): ReactNode {
+  const { t } = useI18n();
+  const nest = useNest();
+  const readOnly = useProjectStore((s) => s.readOnly);
+  const fire = (detail: Command): void => { window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail })); };
+  return (
+    <div className="fx-more" data-testid="fx-more">
+      <div className="fx-sub">
+        <h4>{t("fxtool.more.clip")}</h4>
+        <div className="fx-row">
+          <button type="button" className="fx-main" data-testid="fx-more-copy" disabled={(clip.effects?.length ?? 0) === 0} onClick={() => fire({ c: "fxClipboard", act: "copy" })}>{t("fxtool.more.copy")}</button>
+          <button type="button" className="fx-main" data-testid="fx-more-paste" disabled={readOnly} onClick={() => fire({ c: "fxClipboard", act: "paste" })}>{t("fxtool.more.paste")}</button>
+        </div>
+        <div className="fx-row">
+          <button type="button" className="fx-main" data-testid="fx-more-nest" disabled={readOnly} onClick={() => void nest("make")}>{t("fxtool.more.nest")}</button>
+          {clip.nested && <button type="button" className="fx-main" data-testid="fx-more-open-nest" onClick={() => void nest("open")}>{t("fxtool.more.openNest")}</button>}
+        </div>
+      </div>
+      <div className="fx-sub" data-testid="fx-more-masks">
+        <h4>{t("masks.title")}</h4>
+        <MasksSection clip={clip} />
+      </div>
+      <div className="fx-sub" data-testid="fx-more-ramp">
+        <h4>{t("ramp.title")}</h4>
+        <RampSection clip={clip} />
       </div>
     </div>
   );

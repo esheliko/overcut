@@ -18,8 +18,13 @@
 .scopes-empty { margin: 0; padding: 12px; color: var(--muted); font-size: var(--text-sm); text-align: center; }
 .scopes-summary { margin: 0; font-size: var(--text-xs); color: var(--muted); overflow-wrap: anywhere; }
 @media (min-width: 720px) {
-  .scopes { inset-inline: auto 12px; inset-block: auto 12px; inline-size: min(400px, calc(100vw - 24px)); border-radius: var(--radius-md); border: 1px solid var(--line-strong); padding-inline: 12px; }
+  .scopes { inset-inline: auto 12px; inset-block: 64px auto; inline-size: min(400px, calc(100vw - 24px)); max-block-size: calc(100dvh - 76px); border-radius: var(--radius-md); border: 1px solid var(--line-strong); padding-inline: 12px; }
+  .scopes[data-corner="top-left"] { inset-inline: 12px auto; }
+  .scopes[data-corner="bottom-right"] { inset-block: auto 12px; }
+  .scopes[data-corner="bottom-left"] { inset-inline: 12px auto; inset-block: auto 12px; }
+  .scopes-view { max-block-size: 24dvh; }
 }
+@media (max-width: 719.98px) { .scopes-move { display: none; } }
 @media (prefers-reduced-motion: no-preference) { .scopes { animation: scopes-in var(--dur-base, 160ms) var(--ease-out, ease-out); } }
 @keyframes scopes-in { from { opacity: 0; transform: translateY(8px); } }
 .scopes-head .icon-btn { inline-size: 44px; block-size: 44px; min-inline-size: 44px; }

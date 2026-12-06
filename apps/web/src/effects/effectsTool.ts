@@ -1,8 +1,8 @@
 /** The Effects tool (M4 UX-2): which tab to show and how to open it, asked for by the palette, the rail or the phone strip. Pure; the view is `EffectsTool.tsx`. */
 import type { Project } from "@app/engine-client";
 
-export type EffectsTab = "effects" | "transition" | "colour";
-export const EFFECTS_TABS: readonly EffectsTab[] = ["effects", "transition", "colour"];
+export type EffectsTab = "effects" | "transition" | "colour" | "more";
+export const EFFECTS_TABS: readonly EffectsTab[] = ["effects", "transition", "colour", "more"];
 
 /** Asks the shell to show the Effects tool (rail panel or phone sheet) on a tab; `open` opens its picker, `focus` puts the cursor in the picker's search. */
 export const EFFECTS_EVENT = "overcut:effects";
