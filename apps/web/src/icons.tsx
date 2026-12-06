@@ -74,6 +74,7 @@ const PATHS = {
   fullscreenExit: "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5",
   safeArea: "M3 5h18v14H3zM7 8.5h10v7H7z", // M3 T3-05: the preview's Safe areas switch (a frame inside the frame)
   overlay: "M3 5h18v14H3zM12 11.5h6.5v5H12z",
+  eyedropper: "M20 4.5a2.4 2.4 0 0 0-3.4 0L14 7.1l-1.2-1.2-1.4 1.4 1 1L4.5 16.2a2 2 0 0 0-.5 1.2V20h2.6a2 2 0 0 0 1.2-.5l7.9-7.9 1 1 1.4-1.4-1.2-1.2L20 7.9a2.4 2.4 0 0 0 0-3.4z", // UX-6: pick a colour from the picture
   speed: "M4 18a8 8 0 1 1 16 0M12 18l4-6M7 18h.01M12 10v.01M17 18h.01",
   crop: "M7 3v14h14M3 7h14v14",
   magnet: "M5 4v8a7 7 0 0 0 14 0V4h-4v8a3 3 0 0 1-6 0V4zM5 8h4M15 8h4",

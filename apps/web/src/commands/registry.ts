@@ -42,6 +42,8 @@ export type Command =
   | { c: "beats"; act: "detect" | "clear" } | { c: "beats"; act: "cut"; every: 1 | 2 | 4 }
   /** Open the marker list (UX r17); end sound that runs past the last picture at the picture's end (UX r17 "Trim to the video"). */
   | { c: "markerList" } | { c: "fitToVideo"; all?: boolean }
+  /** Copy the selected clip's effects / paste them onto the selected clips (replacing theirs, UX-7). Handled by `EffectClipboard`. */
+  | { c: "fxClipboard"; act: "copy" | "paste" }
   /** Jump the playhead to the previous or next edit point (a clip start or end on any track) or marker (UX r16). */
   | { c: "jump"; to: "prevCut" | "nextCut" | "prevMarker" | "nextMarker" }
   /** The in/out range (M2-046): set in / out at the playhead, clear it, loop it, play it. */
@@ -216,6 +218,8 @@ export const COMMANDS: readonly CommandDef[] = [
   D("marker.cutToBeat4", "global", [], { c: "beats", act: "cut", every: 4 }),
   D("marker.clearBeats", "global", [], { c: "beats", act: "clear" }),
   D("clip.fitToVideo", "global", [], { c: "fitToVideo" }),
+  D("clip.copyEffects", "global", [], { c: "fxClipboard", act: "copy" }),
+  D("clip.pasteEffects", "global", [], { c: "fxClipboard", act: "paste" }),
   D("range.in", "global", ["I"], { c: "range", what: "in" }),
   D("range.out", "global", ["O"], { c: "range", what: "out" }),
   D("range.play", "global", ["Alt+P"], { c: "range", what: "play" }),
