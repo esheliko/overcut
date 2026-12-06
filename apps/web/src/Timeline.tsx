@@ -41,6 +41,8 @@ import { chordLabel } from "./commands/registry";
 import { currentKeymap } from "./commands/keymap";
 import { buildScene, TICKS_PER_SECOND } from "./timeline/scene";
 import { nameSynthetic } from "./nested/adjustModel";
+import { NestBar, nestCommand } from "./nested/NestBar";
+import { selectedNested } from "./nested/nestModel";
 import { globalCommand, type Command } from "./timeline/shortcuts";
 import { clampPps, fitPps, formatTick, gut, ppsToSlider, shouldAutoFit, sliderToPps } from "./timeline/view";
 import { loadZoom, saveZoom, zoomStore } from "./timeline/zoomStore";
@@ -820,13 +822,14 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
         items={clipMenuItems({ clips: clipCount, anyLinked, allLocked: oneIdx.length > 0 && editable(scene, oneIdx).length === 0, still: speedTarget(project, selected)?.still ?? false, sound: muteSounds.length > 0, muted: muteSounds.length > 0 && muteSounds.every((c) => (c.audio?.volume ?? 1) === 0),
           detach: detachOps(scene, project, editable(scene, oneIdx), () => "x").why, attach: attachOps(scene, editable(scene, oneIdx), "x").why,
           group: groupOps(scene, oneIdx, "x").why, grouped: ungroupOps(scene, oneIdx).length > 0,
-          fit: (() => { const snd = oneIdx.filter((i) => scene.trackKind[scene.clipTrack[i]!] === 1 && !scene.link[i]); return snd.length ? fitToVideoPlan(scene, snd).why : undefined; })() }).map((it) => {
+          fit: (() => { const snd = oneIdx.filter((i) => scene.trackKind[scene.clipTrack[i]!] === 1 && !scene.link[i]); return snd.length ? fitToVideoPlan(scene, snd).why : undefined; })(),
+          nest: { open: !!selectedNested(project, selected) } }).map((it) => {
           const speed = it.id.startsWith("speed:") ? Number(it.id.slice(6)) : null;
-          const label = speed !== null ? formatSpeed(speed) : it.id === "split" ? t("timeline.split") : it.id === "duplicate" ? t("timeline.duplicate") : it.id === "delete" ? t("timeline.delete") : it.id === "rippleDelete" ? t("timeline.rippleDelete") : it.id === "mute" ? t(muteSounds.length > 0 && muteSounds.every((c) => (c.audio?.volume ?? 1) === 0) ? "audio.unmute" : "audio.mute") : it.id === "detachAudio" ? t("timeline.detachAudio") : it.id === "attachAudio" ? t("timeline.attachAudio") : it.id === "replace" ? t("timeline.replaceWith") : it.id === "extend" ? t("timeline.extendEdit") : it.id === "group" ? t("clip.menu.group") : it.id === "ungroup" ? t("clip.menu.ungroup") : it.id === "fitToVideo" ? t("timeline.fit.action") : t("timeline.unlink");
+          const label = speed !== null ? formatSpeed(speed) : it.id === "split" ? t("timeline.split") : it.id === "duplicate" ? t("timeline.duplicate") : it.id === "delete" ? t("timeline.delete") : it.id === "rippleDelete" ? t("timeline.rippleDelete") : it.id === "mute" ? t(muteSounds.length > 0 && muteSounds.every((c) => (c.audio?.volume ?? 1) === 0) ? "audio.unmute" : "audio.mute") : it.id === "detachAudio" ? t("timeline.detachAudio") : it.id === "attachAudio" ? t("timeline.attachAudio") : it.id === "replace" ? t("timeline.replaceWith") : it.id === "extend" ? t("timeline.extendEdit") : it.id === "group" ? t("clip.menu.group") : it.id === "ungroup" ? t("clip.menu.ungroup") : it.id === "fitToVideo" ? t("timeline.fit.action") : it.id === "nest" ? t("cmd.nest.make") : it.id === "openNest" ? t("cmd.nest.open") : t("timeline.unlink");
           const hint = it.id === "split" ? KEYS.split : it.id === "duplicate" ? KEYS.dup : it.id === "delete" ? KEYS.del : it.id === "rippleDelete" ? KEYS.rippleDel : speed === 2 ? keyHint("clip.speed2x") : speed === 0.5 ? keyHint("clip.speedHalf") : speed === 1 ? keyHint("clip.speedNormal") : it.id === "detachAudio" ? keyHint("clip.detachAudio") : it.id === "extend" ? keyHint("edit.extend") : it.id === "group" ? keyHint("clip.group") : it.id === "ungroup" ? keyHint("clip.ungroup") : "";
           const cmd: Command | null = it.id === "split" ? { c: "split" } : it.id === "duplicate" ? { c: "duplicate" } : it.id === "delete" ? { c: "delete" } : it.id === "rippleDelete" ? { c: "rippleDelete" } : it.id === "unlink" ? { c: "unlink" } : it.id === "detachAudio" ? { c: "detachAudio" } : it.id === "attachAudio" ? { c: "attachAudio" } : it.id === "replace" ? { c: "replace" } : it.id === "extend" ? { c: "extend" } : it.id === "group" ? { c: "group" } : it.id === "ungroup" ? { c: "ungroup" } : it.id === "fitToVideo" ? { c: "fitToVideo" } : null;
           return { id: it.id, section: it.id === "split" ? t("timeline.more.clip") : speed === SPEED_PRESETS[0] ? t("timeline.speed.section") : undefined, label, hint, disabled: it.disabled, reason: it.why ? t(`timeline.why.${it.why}`) : undefined,
-            testid: `tl-clip-${it.id.replace(":", "-")}`, onSelect: () => (cmd ? run(cmd) : it.id === "mute" ? toggleMute() : setSpeed(speed!)) };
+            testid: `tl-clip-${it.id.replace(":", "-")}`, onSelect: () => (cmd ? run(cmd) : it.id === "nest" || it.id === "openNest" ? nestCommand(it.id === "nest" ? "make" : "open") : it.id === "mute" ? toggleMute() : setSpeed(speed!)) };
         })} />}
       {replaceMenu && project && <ToolbarMenu name={t("timeline.replacePicker")} anchor={replaceMenu.anchor} onClose={closeReplaceMenu} testid="tl-replace-menu"
         items={(() => {
@@ -844,6 +847,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
       {markerList && scene.markers.length > 0 && <MarkerList key={listChapters ? "chapters" : "all"} markers={listMarkers} fps={fps} anchor={markerList} chapters={listChapters} onAct={markerAction} onClose={closeMarkerList}
         onJump={(m) => { const f = Math.round(m.sec * fps); onFrame(f); speak(say("timeline.say.markerJumped", { name: m.name || t("marker.unnamed"), time: timecode(f, fps) })); if (coarsePointer()) closeMarkerList(); /* W5-5: on touch the list closes after a Jump (it covers the timeline); mouse and keyboard keep it to jump on */ }} />}
       {menu && <TrackMenu scene={scene} target={menu.target} anchor={menu.anchor} onAct={trackAction} onClose={closeMenu} />}
+      <NestBar />
       <div className="tl-stage">
         {scene.clipCount === 0 && <p className="tl-empty" data-testid="tl-empty">{t(coarsePointer() ? "timeline.empty.touch" : "timeline.empty")}</p>}
         <TimelineCanvas scene={scene} fps={fps} playhead={playhead} endFrame={endFrame} playing={playing} onFrame={onFrame} summary={summary}

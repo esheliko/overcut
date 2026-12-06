@@ -52,3 +52,48 @@ test("T2-03: Details shows an adjustment layer or a nested clip like a photo: wh
   assert.equal(kind, "layer");
   assert.deepEqual(tabsOf(kind), ["video", "duration"]);
 });
+
+test("T2-03: Make nested clip moves the selection and its linked sound into a new sequence, one batch, the clip where they were", async () => {
+  const { makeNestedOps, innerTicks, outerTicks } = await import("../../apps/web/src/nested/nestModel");
+  const p = { ...project([
+    track("v1", "video", [clip("a", 0, 2 * SEC, { link: "L" }), clip("b", 2 * SEC, 2 * SEC), clip("c", 6 * SEC, SEC)]),
+    track("v2", "video", [clip("x", 3 * SEC, 2 * SEC)]),
+    track("a1", "audio", [clip("as", 0, 2 * SEC, { link: "L" })]),
+  ]), media: [] } as unknown as Project;
+  let k = 0;
+  const r = makeNestedOps(p, new Set(["a", "b"]), () => `n${++k}`, "Nested 2", (n) => `V${n}`);
+  assert.ok(!("why" in r));
+  const ops = (r.ops[0] as { op: "batch"; ops: { op: string; [k: string]: unknown }[] }).ops;
+  assert.deepEqual(ops.filter((o) => o.op === "delete").map((o) => o.clip), ["a", "b", "as"]);
+  const add = ops.find((o) => o.op === "add_sequence") as unknown as { sequence: { id: string; name: string; tracks: Track[] }; index: number };
+  assert.equal(add.index, 2);
+  assert.equal(add.sequence.name, "Nested 2");
+  assert.deepEqual(add.sequence.tracks.map((t) => [t.kind, t.name, t.clips.map((c) => [c.id, c.start / SEC])]), [["video", "v1", [["a", 0], ["b", 2]]], ["audio", "a1", [["as", 0]]]]);
+  const ins = ops[ops.length - 1] as unknown as { op: string; track: string; clip: Clip };
+  assert.equal(ins.op, "insert_clip");
+  assert.equal(ins.track, "v1", "where the clips were: that track is free there once they are gone");
+  assert.deepEqual([ins.clip.start, ins.clip.duration, ins.clip.nested, ins.clip.media], [0, 4 * SEC, add.sequence.id, NO_MEDIA]);
+  assert.equal(r.clip, ins.clip.id);
+
+  // A clip left behind on that track in the span: the nested clip goes on a new top video track.
+  const busy = makeNestedOps(p, new Set(["a", "c"]), () => `m${++k}`, "N", (n) => `V${n}`);
+  const bops = (busy as { ops: { op: "batch"; ops: { op: string; index?: number }[] }[] }).ops[0]!.ops;
+  assert.equal(bops.find((o) => o.op === "add_track")?.index, 2);
+  assert.deepEqual(makeNestedOps(p, new Set(), () => "z", "N", String), { why: "none" });
+
+  const c = clip("n", 10 * SEC, 4 * SEC, { source_in: SEC });
+  assert.equal(innerTicks(c, 12 * SEC), 3 * SEC);
+  assert.equal(outerTicks(c, 3 * SEC), 12 * SEC);
+  assert.equal(innerTicks(c, 0), SEC, "before the clip: its first frame");
+});
+
+test("T2-03: the store's nested view lists the open sequence first and keeps every sequence object", async () => {
+  const { nestView } = await import("../../apps/web/src/store/projectStore");
+  const p = project([track("v1", "video", [])]);
+  assert.equal(nestView(p, []).project, p);
+  const v = nestView(p, ["s2"]);
+  assert.deepEqual(v.project.sequences.map((s) => s.id), ["s2", "s1"]);
+  assert.equal(v.project.sequences[0], p.sequences[1]);
+  assert.deepEqual(nestView(p, ["gone"]).path, [], "a sequence that was removed (undo) closes");
+  assert.deepEqual(nestView(p, ["s1"]).path, [], "the main sequence is never a nested one");
+});
