@@ -98,3 +98,11 @@ Lane C found that a golden that raises saturation of the `photo` input differs 3
 - What is not known: why llvmpipe's result for this shader is off by 0.002 (not the filter, decode, half-float rounding or the arithmetic form, and a sub-pixel position shift does not fit either). Left open for a run on a real GPU.
 
 **Rule (until the cause is found).** A golden scene for an effect whose output is a difference of near-equal bright terms (saturation above 0, vibrance, strong cross-channel mixes) uses parameters that keep dark channels away from 0 (as lane C did), or a flat input (`tiles`) where there is no gradient to amplify. Goldens stay 8-bit PNGs from native Vulkan: when a browser disagrees by more than 2 on such a scene, check against the exact CPU maths first (the browser may be the right one). No change to the renderer.
+
+## Amendment 3: adjustment layers and nested clips (M4 T2-03, lane L)
+**Status**: accepted by the lane (the lead and the owner may overrule).
+
+Point 7 ("where effects run") gets two layer kinds without a picture of their own (`docs/features/nested.md`):
+- **Adjustment layer** (`Pixels::Accumulation`): its picture is the accumulation of everything drawn before it at its depth, copied when its turn comes. The copy runs through the layer's effect chain exactly like a clip's upright picture (so every effect, LUT and mask works unchanged), then is placed over the accumulation full-frame with the layer's opacity and blend. An adjustment layer without enabled effects is never sent (it would change nothing).
+- **Group** (a nested clip, `Pixels::Group`): every layer carries a `depth`; the layers just before a group with a greater depth are composited, innermost first, into an output-sized target of their own, which is then the group's picture for effects, masks, transition and placement. A transition's outgoing layer is the previous layer at the same depth.
+The layer ABI grows one number (depth, 15 instead of 14) and two entry points (`add_adjustment`, `add_group`); the effect format itself is unchanged. Goldens: scene layers may have `"kind": "adjust" | "group"` and `"depth"`; the five T2-03 scenes are within 1/255 on all four backends.

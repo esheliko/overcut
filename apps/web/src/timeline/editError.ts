@@ -10,7 +10,7 @@ export const EDIT_ERRORS = [
   "UnknownClip", "UnknownTrack", "UnknownMedia", "UnknownMediaId", "MediaInUse", "UnknownSequence", "BadFormat", "BadMediaRef", "BadTags",
   "BadTransform", "NoKeyframe", "BadAudio", "BadText", "BadEffect", "NoEffect", "BadMask", "NoMask", "KeyframeOccupied", "IdInUse", "TrackLocked", "KindMismatch", "Overlap", "EmptyClip", "OutOfRange",
   "BeyondMedia", "SplitOutside", "InexactSpeed", "BadSpeed", "BadTrack", "TooManyTracks", "BadTrackIndex", "NotAdjacent", "NotInGap", "NoSound",
-  "NotInSync", "UnknownMarker", "BadMarker", "TooManyMarkers", "BadRange", "BadBackground",
+  "NotInSync", "UnknownMarker", "BadMarker", "TooManyMarkers", "BadRange", "BadBackground", "BadNesting", "SequenceInUse",
 ] as const;
 const KNOWN = new Set<string>(EDIT_ERRORS);
 

@@ -40,6 +40,7 @@ import type { IconName } from "./icons";
 import { chordLabel } from "./commands/registry";
 import { currentKeymap } from "./commands/keymap";
 import { buildScene, TICKS_PER_SECOND } from "./timeline/scene";
+import { nameSynthetic } from "./nested/adjustModel";
 import { globalCommand, type Command } from "./timeline/shortcuts";
 import { clampPps, fitPps, formatTick, gut, ppsToSlider, shouldAutoFit, sliderToPps } from "./timeline/view";
 import { loadZoom, saveZoom, zoomStore } from "./timeline/zoomStore";
@@ -145,7 +146,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
   const proj = useMemo(() => ({ ready: project !== null, project, canUndo, canRedo, apply: store.apply, undo: store.undo, redo: store.redo }), [store, project, canUndo, canRedo]);
   const fallback = useMemo(() => newProject(""), []); // while the project opens the timeline is empty, not a placeholder sample (it flashed 14 fake clips and the overview bar)
   const source: Project = project ?? fallback;
-  const scene = useMemo(() => buildScene(source), [source]);
+  const scene = useMemo(() => nameSynthetic(buildScene(source), source, t), [source, t]);
   // The marker list leaves beats out (M3 T3-03); one array per scene, so the list keeps its focus across renders.
   const listMarkers = useMemo(() => scene.markers.filter((m) => !m.beat), [scene.markers]);
   const setSelected = store.setSelection;

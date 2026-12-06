@@ -57,7 +57,18 @@ export interface GpuLayer {
   effects?: readonly LayerEffect[];
   /** This layer is the incoming picture of a transition from the layer directly before it in the list (the outgoing one). */
   transition?: LayerTransition;
+  /**
+   * M4 T2-03 (`docs/features/nested.md`): `adjust` = an adjustment layer: no picture of its own (`source` is ignored); its `effects` run on
+   * everything drawn below it at its `depth`, over the whole canvas. `group` = a nested clip: its picture is the layers just before it with a
+   * greater `depth`, composited on their own, placed like a `width` x `height` picture. Absent: `source` is the picture.
+   */
+  kind?: "adjust" | "group";
+  /** How many nested clips the layer is inside (0 = the canvas itself). Default 0. */
+  depth?: number;
 }
+
+/** The `source` of a layer that has no picture of its own (`kind` adjust or group). */
+export const NO_PICTURE: LayerSource = { rgba: new Uint8Array(0) };
 
 /** One effect use: a catalogue id, its flat value list in UI units (`EffectParam` order; missing values take the defaults), clip-local seconds. */
 export interface LayerEffect {
@@ -132,6 +143,8 @@ export interface RawGpuRenderer {
   add_resident(w: number, h: number, params: Float64Array, key: number): boolean;
   uploads(): number;
   add_external(source: unknown, w: number, h: number, params: Float64Array): void;
+  add_adjustment(w: number, h: number, params: Float64Array): void;
+  add_group(w: number, h: number, params: Float64Array): void;
   prepare_effect(id: string): void;
   add_effect(id: string, params: Float64Array, n: number, time: number): void;
   set_transition(id: string, progress: number, params: Float64Array, n: number, time: number): void;
@@ -158,7 +171,7 @@ export function backgroundModeCode(background: Background | undefined, layers: r
 /** Wraps the generated class: packs layer parameters into one reused array and keeps the readback buffer. Pure glue, unit tested with a fake. */
 export function wrapRenderer(raw: RawGpuRenderer, canvas: { width: number; height: number }): GpuRenderer {
   const info = JSON.parse(raw.info()) as RendererInfo;
-  const params = new Float64Array(14);
+  const params = new Float64Array(15);
   /** Effect values, reused for every effect (the renderer reads the first `n`); 64 covers the largest manifest (16 colour parameters). */
   const values = new Float64Array(64);
   const fill = (v: readonly number[] | undefined): number => {
@@ -220,7 +233,10 @@ export function wrapRenderer(raw: RawGpuRenderer, canvas: { width: number; heigh
       params[11] = l.flip?.[0] ? 1 : 0;
       params[12] = l.flip?.[1] ? 1 : 0;
       params[13] = blendCode(l.blend);
-      if ("rgba" in l.source) {
+      params[14] = l.depth ?? 0;
+      if (l.kind === "adjust") raw.add_adjustment(l.width, l.height, params);
+      else if (l.kind === "group") raw.add_group(l.width, l.height, params);
+      else if ("rgba" in l.source) {
         const key = l.source.key ?? 0;
         if (!(key > 0 && raw.add_resident(l.width, l.height, params, key))) raw.add_rgba(l.source.rgba, l.width, l.height, params, key);
       } else raw.add_external(l.source, l.width, l.height, params);
@@ -347,7 +363,7 @@ export function placeLayer(
  * upright size when `pic` itself is a smaller stand-in (a thumbnail). Without `canvas` the layer keeps the placement the engine gave.
  */
 export function layerOf(
-  l: { transform: { center: [number, number]; scale: [number, number]; rotation: number }; props?: TransformValues; opacity: number; blend?: BlendMode; backdrop?: boolean; fx?: LayerFxData },
+  l: { transform: { center: [number, number]; scale: [number, number]; rotation: number }; props?: TransformValues; opacity: number; blend?: BlendMode; backdrop?: boolean; fx?: LayerFxData; depth?: number },
   pic: { source: LayerSource; width: number; height: number; rotation?: number; display?: { width: number; height: number } },
   canvas?: { width: number; height: number },
 ): GpuLayer {
@@ -362,6 +378,7 @@ export function layerOf(
     const out: GpuLayer = { source: pic.source, width: pic.width, height: pic.height, rotation, center: p.center, scale, angle: p.angle, opacity: l.opacity, crop: p.crop, flip: p.flip };
     if (l.blend && l.blend !== "normal") out.blend = l.blend;
     if (l.backdrop) out.backdrop = true;
+    if (l.depth) out.depth = l.depth;
     return withFx(out, l.fx);
   }
   const k = canvas ? containScale(pic, canvas) : 1;
@@ -369,7 +386,24 @@ export function layerOf(
   const out: GpuLayer = { source: pic.source, width: pic.width, height: pic.height, rotation, center: l.transform.center, scale, angle: l.transform.rotation, opacity: l.opacity };
   if (l.blend && l.blend !== "normal") out.blend = l.blend;
   if (l.backdrop) out.backdrop = true;
+  if (l.depth) out.depth = l.depth;
   return withFx(out, l.fx);
+}
+
+/**
+ * An evaluated layer that has no picture of its own (M4 T2-03): an adjustment layer (`adjust`) or a nested clip's picture (`nest`), as the
+ * compositor's layer, or `undefined` for any other layer. Both are the canvas's size; a nested clip is placed by its transform like a picture of
+ * that size. Every host maps these before looking for media to decode.
+ */
+export function syntheticLayerOf(
+  l: { adjust?: boolean; nest?: boolean; transform: { center: [number, number]; scale: [number, number]; rotation: number }; props?: TransformValues; opacity: number; blend?: BlendMode; fx?: LayerFxData; depth?: number },
+  canvas: { width: number; height: number },
+): GpuLayer | undefined {
+  if (!l.adjust && !l.nest) return undefined;
+  const pic = { source: NO_PICTURE, width: Math.max(1, Math.round(canvas.width)), height: Math.max(1, Math.round(canvas.height)), rotation: 0 };
+  const out = layerOf(l, pic, canvas);
+  out.kind = l.adjust ? "adjust" : "group";
+  return out;
 }
 
 /** The evaluated effects and transition of a layer (`FrameDescription.fx`, evaluated in Rust) -> the renderer's `effects` and `transition`. */

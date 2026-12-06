@@ -374,7 +374,9 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
   };
   const animatedAny = [...FIELDS, ...CROPS].some((f) => tr?.[PROPS_OF[f.key]![0]!]?.keys?.length);
   const cropKeys = CROPS.map((f) => f.key);
-  const TRANSFORM_KEYS: NumKey[] = ["position_x", "position_y", "scale_x", "rotation", "opacity"];
+  // An adjustment layer (M4 T2-03) covers the whole frame: only its opacity and blend count.
+  const adjust = !!clip.adjustment;
+  const TRANSFORM_KEYS: NumKey[] = adjust ? ["opacity"] : ["position_x", "position_y", "scale_x", "rotation", "opacity"];
   const groupOn = TRANSFORM_GROUP.every((p) => keyNear(tr?.[p], rel, tol));
   const speed = speedTarget(project, selection);
   return (
@@ -407,7 +409,7 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
           </select>
         </label>
       </Section>
-      <Section id="crop" title={t("inspector.more")} testId="insp-more" startClosed onReset={() => resetKeys(cropKeys, { fit: "contain", flip_h: false, flip_v: false })} resetOff={readOnly || (atDef(cropKeys) && !tr?.flip_h && !tr?.flip_v && (tr?.fit ?? "contain") === "contain")}>
+      {!adjust && <Section id="crop" title={t("inspector.more")} testId="insp-more" startClosed onReset={() => resetKeys(cropKeys, { fit: "contain", flip_h: false, flip_v: false })} resetOff={readOnly || (atDef(cropKeys) && !tr?.flip_h && !tr?.flip_v && (tr?.fit ?? "contain") === "contain")}>
         {CROPS.map(field)}
         <div className="insp-row" role="group" aria-label={t("inspector.fit")}>
           {FITS.map((f) => (
@@ -418,7 +420,7 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
           <button aria-pressed={!!tr?.flip_h} disabled={readOnly} onClick={() => edit(clip.id, toggleFlip(tr, "h"))} data-testid="insp-flip-h">{t("inspector.flipH")}</button>
           <button aria-pressed={!!tr?.flip_v} disabled={readOnly} onClick={() => edit(clip.id, toggleFlip(tr, "v"))} data-testid="insp-flip-v">{t("inspector.flipV")}</button>
         </div>
-      </Section>
+      </Section>}
       {/* M4 T1-01 / T1-02: the clip's effect stack, presets and transition in. Closed until opened; a closed section renders nothing. */}
       <Section id="effects" title={(clip.effects?.length ?? 0) > 0 ? t("effects.titleN", { n: String(clip.effects?.length ?? 0) }) : t("effects.title")} testId="insp-effects" startClosed>
           <EffectsSection clip={clip} />
@@ -432,7 +434,7 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
       <Section id="graph" title={t("inspector.graph")} testId="insp-graph" startClosed>
         <KeyframeGraph clip={clip} rate={rate} />
       </Section>
-      {speed && !speed.still && (
+      {speed && !speed.still && !clip.adjustment && !clip.nested && (
         <Section id="speed" title={t("details.tab.speed")} startClosed>
           <SpeedSection />
         </Section>

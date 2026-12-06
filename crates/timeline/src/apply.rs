@@ -36,6 +36,11 @@ pub enum OpError {
     BadMask,
     /// `RemoveMask` / `MoveMask` / `SetMask` of a mask the clip does not have.
     NoMask,
+    /// A nested clip that names a missing sequence, its own sequence or one that holds it (a cycle), or would nest deeper than
+    /// `MAX_NEST_DEPTH` (M4 T2-03); an adjustment layer with a transition.
+    BadNesting,
+    /// `RemoveSequence` of a sequence a nested clip still shows, or of the first sequence (the one the app edits and exports).
+    SequenceInUse(app_model::SequenceId),
     /// `SetClipText` on a clip that is not a text clip, or a style out of range (`TextContent::validate`).
     BadText,
     /// `MoveKeyframe` onto a time that already holds another key.
@@ -165,7 +170,13 @@ pub(crate) fn sub(a: Time, b: Time) -> Result<Time, OpError> {
 /// Checks the clip as it would stand on `track` (everything but its position among the neighbours is checked here).
 fn check_clip(p: &Project, track: &Track, c: &Clip) -> Result<(), OpError> {
     if let Some(text) = &c.text {
+        if c.adjustment || c.nested.is_some() {
+            return Err(OpError::KindMismatch);
+        }
         return check_text_clip(track, c, text);
+    }
+    if c.adjustment || c.nested.is_some() {
+        return check_layer_clip(p, track, c);
     }
     let media = p
         .media
@@ -203,6 +214,52 @@ fn check_clip(p: &Project, track: &Track, c: &Clip) -> Result<(), OpError> {
     if let Some(len) = media.duration {
         if hi > len || (c.is_freeze() && lo >= len) {
             return Err(OpError::BeyondMedia);
+        }
+    }
+    Ok(())
+}
+
+/// An adjustment layer or a nested clip (M4 T2-03): on a video track, no media, speed 1, forward, a valid transform; a nested clip names a
+/// sequence it may nest (`Project::can_nest`, checked against the track's sequence when the track is already in the project).
+fn check_layer_clip(p: &Project, track: &Track, c: &Clip) -> Result<(), OpError> {
+    if track.kind != TrackKind::Video
+        || c.media != MediaId::NONE
+        || (c.adjustment && c.nested.is_some())
+    {
+        return Err(OpError::KindMismatch);
+    }
+    if c.duration <= Time::ZERO {
+        return Err(OpError::EmptyClip);
+    }
+    if c.start < Time::ZERO || c.source_in < Time::ZERO {
+        return Err(OpError::OutOfRange);
+    }
+    if c.speed != (Rational { num: 1, den: 1 }) || c.reverse {
+        return Err(OpError::BadSpeed);
+    }
+    if c.adjustment && c.transition.is_some() {
+        return Err(OpError::BadNesting);
+    }
+    c.end().ok_or(OpError::OutOfRange)?;
+    c.source_window().ok_or(OpError::OutOfRange)?;
+    c.transform.validate().map_err(|_| OpError::BadTransform)?;
+    if !c.audio.is_in_range() {
+        return Err(OpError::BadAudio);
+    }
+    if let Some(inner) = c.nested {
+        let container = p
+            .sequences
+            .iter()
+            .find(|s| s.tracks.iter().any(|t| t.id == track.id))
+            .map(|s| s.id);
+        let ok = match container {
+            Some(seq) => p.can_nest(seq, inner),
+            None => p
+                .nest_depth(inner)
+                .is_some_and(|d| d < app_model::MAX_NEST_DEPTH),
+        };
+        if !ok {
+            return Err(OpError::BadNesting);
         }
     }
     Ok(())
@@ -567,6 +624,64 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
             let id = track.id;
             p.sequences[si].tracks.insert(index, track);
             Ok(Inverse(vec![Op::RemoveTrack { track: id }]))
+        }
+        Op::AddSequence { sequence, index } => {
+            if index == 0 || index > p.sequences.len() {
+                return Err(OpError::BadTrackIndex);
+            }
+            p.check_sequence_shell(&sequence)
+                .map_err(|_| OpError::BadFormat)?;
+            // every id in it is new, also among its own tracks, clips and markers
+            let mut ids = vec![sequence.id.0];
+            ids.extend(sequence.markers.iter().map(|m| m.id.0));
+            for t in &sequence.tracks {
+                ids.push(t.id.0);
+                ids.extend(t.clips.iter().map(|c| c.id.0));
+            }
+            for (i, id) in ids.iter().enumerate() {
+                if id_in_use(p, *id) || ids[..i].contains(id) {
+                    return Err(OpError::IdInUse(id.to_string()));
+                }
+            }
+            if sequence.tracks.len() > MAX_TRACKS {
+                return Err(OpError::TooManyTracks);
+            }
+            for t in &sequence.tracks {
+                check_track_props(t)?;
+                let mut prev_end = Time::ZERO;
+                for c in &t.clips {
+                    check_clip(p, t, c)?;
+                    if c.start < prev_end {
+                        return Err(OpError::Overlap { with: c.id });
+                    }
+                    prev_end = c.end().ok_or(OpError::OutOfRange)?;
+                }
+            }
+            // nothing nests the new sequence yet, so only the levels below it count (checked per clip above)
+            let id = sequence.id;
+            p.sequences.insert(index, *sequence);
+            Ok(Inverse(vec![Op::RemoveSequence { sequence: id }]))
+        }
+        Op::RemoveSequence { sequence } => {
+            let si = p
+                .sequences
+                .iter()
+                .position(|s| s.id == sequence)
+                .ok_or(OpError::UnknownSequence(sequence))?;
+            let nested = p
+                .sequences
+                .iter()
+                .flat_map(|s| &s.tracks)
+                .flat_map(|t| &t.clips)
+                .any(|c| c.nested == Some(sequence));
+            if si == 0 || nested {
+                return Err(OpError::SequenceInUse(sequence));
+            }
+            let removed = p.sequences.remove(si);
+            Ok(Inverse(vec![Op::AddSequence {
+                sequence: Box::new(removed),
+                index: si,
+            }]))
         }
         Op::RemoveTrack { track } => {
             let (si, ti) = find_track(p, track).ok_or(OpError::UnknownTrack(track))?;
@@ -954,6 +1069,11 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
         Op::SetClipTransition { clip, transition } => {
             let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
             unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            if transition.is_some()
+                && p.sequences[loc.seq].tracks[loc.track].clips[loc.clip].adjustment
+            {
+                return Err(OpError::BadNesting);
+            }
             if let Some(t) = &transition {
                 // Across a cut the outgoing clip is read past its end; where its media runs out, evaluation holds its edge frame (M4 UX-1), so
                 // any length works, also between two whole clips with no footage left.
@@ -1218,6 +1338,9 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
                 blend: c.blend,
                 // Masks continue on the right piece like effects (their animated numbers keep their curve there).
                 masks: c.masks.iter().map(|m| m.split_right(left_len)).collect(),
+                // An adjustment layer stays one; a nested clip's right piece reads its sequence on from the cut.
+                adjustment: c.adjustment,
+                nested: c.nested,
             };
             let undo = restore_geometry(c);
             let old_audio = c.audio;

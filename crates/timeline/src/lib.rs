@@ -28,8 +28,8 @@ pub mod subtitles;
 pub use apply::{apply, apply_all, OpError};
 pub use editor::{EditOutcome, Editor};
 pub use evaluate::{
-    duck_depth, evaluate, evaluate_into, evaluate_media_into, AudioSegment, DuckSpan,
-    FrameDescription, FxUse, LayerFx, Transform, TransitionUse, VideoLayer,
+    duck_depth, evaluate, evaluate_into, evaluate_media_into, evaluate_nested_into, AudioSegment,
+    DuckSpan, FrameDescription, FxUse, LayerFx, Transform, TransitionUse, VideoLayer,
 };
 pub use history::{journal_from_jsonl, journal_to_jsonl, replay, CoalesceKey, History};
 pub use op::{Edge, Inverse, Op, Placed};

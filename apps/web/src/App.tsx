@@ -87,6 +87,7 @@ import { TextSection } from "./text/TextSection";
 import { EffectsTool } from "./effects/EffectsTool";
 import { EFFECTS_EVENT } from "./effects/effectsTool";
 import { useEffectCommands } from "./effects/useEffectCommands";
+import { useNestedCommands } from "./nested/useNestedCommands";
 import { splitSubtitles } from "./subtitles/subtitleModel";
 import { importSubtitleFiles } from "./subtitles/importSubtitles";
 
@@ -998,6 +999,7 @@ function Editor({ store }: { store: ProjectStore }) {
   }, [wide, roomy, setInspCollapsed, setLibCollapsed]);
   // M4 UX-2: the palette, a strip button or Details' hint ask for the Effects tool (`requestEffects`): its panel (docked) or sheet (phone).
   useEffectCommands();
+  useNestedCommands();
   useEffect(() => {
     const open = () => {
       setTool("effects");

@@ -1,0 +1,13 @@
+{
+  "history.op.add_sequence": "making a nested clip",
+  "history.op.remove_sequence": "removing a nested sequence",
+  "nested.adjust.name": "Adjustment layer",
+  "nested.adjust.add": "Add adjustment layer",
+  "nested.adjust.hint": "A layer whose effects change every picture below it",
+  "nested.adjust.added": "Adjustment layer added. Its effects change every picture below it.",
+  "nested.adjust.failed": "Couldn't add an adjustment layer here",
+  "nested.clip.name": "Nested: {name}",
+  "nested.clip.unnamed": "sequence",
+  "cmd.nest.addAdjustment": "Add adjustment layer",
+  "cmdk.nest.addAdjustment": "adjustment layer whole video every clip below everything at once"
+}

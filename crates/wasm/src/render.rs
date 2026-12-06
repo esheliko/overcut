@@ -37,7 +37,10 @@ fn err(e: impl std::fmt::Display) -> String {
 struct Entry {
     w: u32,
     h: u32,
-    p: [f32; 14],
+    /// The 14 placement numbers, then the nesting depth (M4 T2-03).
+    p: [f32; 15],
+    /// 0 a picture, 1 an adjustment layer, 2 a nested clip's group (M4 T2-03).
+    kind: u8,
     /// This layer's effects: `uses[fx.0..fx.0 + fx.1]` (added right after the layer, so contiguous).
     fx: (usize, usize),
     transition: Option<FxUse>,
@@ -421,6 +424,24 @@ impl GpuRenderer {
         Ok(true)
     }
 
+    /// Next layer: an adjustment layer (M4 T2-03, `Pixels::Accumulation`): no picture of its own; its effects (added next with `add_effect`)
+    /// run on everything drawn below it at its depth (`params[14]`), over the whole output. Without effects it changes nothing.
+    pub fn add_adjustment(&mut self, w: u32, h: u32, params: &[f64]) -> Result<(), String> {
+        let mut e = entry(w, h, params)?;
+        e.kind = 1;
+        self.entries.push(e);
+        Ok(())
+    }
+
+    /// Next layer: a nested clip's picture (M4 T2-03, `Pixels::Group`): the layers added just before it with a greater depth, composited on
+    /// their own, placed with `params` like a `w` x `h` picture.
+    pub fn add_group(&mut self, w: u32, h: u32, params: &[f64]) -> Result<(), String> {
+        let mut e = entry(w, h, params)?;
+        e.kind = 2;
+        self.entries.push(e);
+        Ok(())
+    }
+
     /// Layer pictures uploaded from CPU memory so far (grows with every RGBA layer that was not resident).
     pub fn uploads(&self) -> f64 {
         self.comp.upload_count() as f64
@@ -611,7 +632,11 @@ fn build<'a>(
         v.push(Layer {
             width: e.w,
             height: e.h,
-            pixels: Pixels::Resident,
+            pixels: match e.kind {
+                1 => Pixels::Accumulation,
+                2 => Pixels::Group,
+                _ => Pixels::Resident,
+            },
             center: [e.p[0] * k, e.p[1] * k],
             scale: [e.p[2] * k, e.p[3] * k],
             rotation: e.p[4],
@@ -620,6 +645,7 @@ fn build<'a>(
             crop: [e.p[7], e.p[8], e.p[9], e.p[10]],
             flip: [e.p[11] > 0.5, e.p[12] > 0.5],
             blend: e.p[13] as u32,
+            depth: e.p[14].clamp(0.0, 255.0) as u8,
             effects: &uses[e.fx.0..e.fx.0 + e.fx.1],
             transition: e.transition,
         });
@@ -646,10 +672,10 @@ fn entry(w: u32, h: u32, p: &[f64]) -> Result<Entry, String> {
     if w == 0 || h == 0 {
         return Err("layer has no pixels".into());
     }
-    if p.len() != 14 {
-        return Err("layer params must be 14 numbers".into());
+    if p.len() != 14 && p.len() != 15 {
+        return Err("layer params must be 14 or 15 numbers".into());
     }
-    let mut a = [0f32; 14];
+    let mut a = [0f32; 15];
     for (d, s) in a.iter_mut().zip(p) {
         *d = *s as f32;
     }
@@ -657,6 +683,7 @@ fn entry(w: u32, h: u32, p: &[f64]) -> Result<Entry, String> {
         w,
         h,
         p: a,
+        kind: 0,
         fx: (0, 0),
         transition: None,
     })

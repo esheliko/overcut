@@ -8,6 +8,7 @@ import { ticksPerFrame } from "../inspector/keyframeModel";
 import { ColourSection } from "../colour/ColourSection";
 import { EffectsSection } from "./EffectsSection";
 import { MultiEffects } from "./MultiEffects";
+import { useAddAdjustment } from "../nested/useNestedCommands";
 import { EFFECTS_EVENT, EFFECTS_TABS, clipToOffer, takeEffectsRequest, type EffectsRequest, type EffectsTab } from "./effectsTool";
 
 /**
@@ -34,8 +35,11 @@ export function EffectsTool(): ReactNode {
     window.addEventListener(EFFECTS_EVENT, on);
     return () => window.removeEventListener(EFFECTS_EVENT, on);
   }, []);
-  const roving = useRovingTabindex(EFFECTS_TABS.length, { rtl: dir === "rtl", onMove: (i) => setTab(EFFECTS_TABS[i]!) });
+  const addAdjustment = useAddAdjustment();
   const clip = selectedVideoClip(project, selection);
+  // An adjustment layer (M4 T2-03) has no transition of its own: its effects reach what is below it.
+  const tabs = clip?.adjustment ? EFFECTS_TABS.filter((x) => x !== "transition") : EFFECTS_TABS;
+  const roving = useRovingTabindex(tabs.length, { rtl: dir === "rtl", onMove: (i) => setTab(tabs[i]!) });
   const seq = project?.sequences[0];
   const pictures = seq?.tracks.filter((tr) => tr.kind === "video" || tr.kind === "text").flatMap((tr) => tr.clips.filter((c) => selection.has(c.id))) ?? [];
 
@@ -49,23 +53,25 @@ export function EffectsTool(): ReactNode {
           <strong>{t("fxtool.empty.title")}</strong>
           <p>{t(offer ? "fxtool.empty" : "fxtool.empty.noClips")}</p>
           {offer && <button type="button" className="fx-main" data-testid="fx-tool-select" onClick={() => store.setSelection(new Set([offer.id]))}>{t(offer.at === "playhead" ? "fxtool.selectAtPlayhead" : "fxtool.selectFirst")}</button>}
+          {offer && <button type="button" className="fx-main" data-testid="fx-tool-adjust" onClick={() => void addAdjustment()} title={t("nested.adjust.hint")}>{t("nested.adjust.add")}</button>}
         </div>
       </div>
     );
   }
   // What opens by itself: the catalogue while the clip has no effect, the transition list while it has none (a request says otherwise).
-  const asked = req && req.tab === tab ? req : null;
-  const open = asked?.open ?? (tab === "effects" ? (clip.effects?.length ?? 0) === 0 : tab === "transition" ? !clip.transition : false);
+  const shown: EffectsTab = tabs.includes(tab) ? tab : "effects";
+  const asked = req && req.tab === shown ? req : null;
+  const open = asked?.open ?? (shown === "effects" ? (clip.effects?.length ?? 0) === 0 : shown === "transition" ? !clip.transition : false);
   const key = `${clip.id}:${asked?.n ?? 0}`;
   return (
     <div className="fxt" data-testid="fx-tool">
       <div className="segmented" role="tablist" aria-label={t("fxtool.tabs")}>
-        {EFFECTS_TABS.map((id, i) => (
-          <button key={id} type="button" role="tab" aria-selected={tab === id} data-testid={`fx-tab-${id}`} {...roving.itemProps(i)} onClick={() => setTab(id)}>{t(`fxtool.tab.${id}`)}</button>
+        {tabs.map((id, i) => (
+          <button key={id} type="button" role="tab" aria-selected={shown === id} data-testid={`fx-tab-${id}`} {...roving.itemProps(i)} onClick={() => setTab(id)}>{t(`fxtool.tab.${id}`)}</button>
         ))}
       </div>
-      <div className="panel-body fxt-body" role="tabpanel" aria-label={t(`fxtool.tab.${tab}`)}>
-        {tab === "colour" ? <ColourSection clip={clip} /> : <EffectsSection key={`${tab}:${key}`} clip={clip} part={tab} open={open} focusSearch={asked?.focus} />}
+      <div className="panel-body fxt-body" role="tabpanel" aria-label={t(`fxtool.tab.${shown}`)}>
+        {shown === "colour" ? <ColourSection clip={clip} /> : <EffectsSection key={`${shown}:${key}`} clip={clip} part={shown} open={open} focusSearch={asked?.focus} />}
       </div>
     </div>
   );
