@@ -89,7 +89,7 @@ test("import, add to the timeline, select, trim, split, move, delete, undo/redo,
   expect(await playhead(page)).toBeGreaterThan(0);
 });
 
-test("FD-7: Import is at most 8 Tabs away; Alt+1..6 open the panels with focus inside; the rail is one Tab stop with arrow keys", async ({ page }) => {
+test("FD-7: Import is at most 8 Tabs away; Alt+1..7 open the panels with focus inside; the rail is one Tab stop with arrow keys", async ({ page }) => {
   await openBare(page);
   // Skip link, Projects, the name, Commands, Theme, Menu, the rail (one stop), Import: the rail's five tools and the empty search used to add six.
   expect(await tabTo(page, page.getByTestId("import-empty"), 8)).toBeLessThanOrEqual(8);
@@ -105,6 +105,11 @@ test("FD-7: Import is at most 8 Tabs away; Alt+1..6 open the panels with focus i
     await expect(rail.getByRole("button", { name })).toHaveAttribute("aria-pressed", "true");
     await expect.poll(() => inPanel(`[data-testid="${testid}"], [data-testid="panel-tool"] [data-testid="${testid}"]`), `${key} puts focus in ${name}`).toBe(true);
   }
+  // Effects (Alt+7, M4 UX-2): its panel opens with focus inside.
+  await page.keyboard.press("Alt+T");
+  await page.keyboard.press("Alt+7");
+  await expect(rail.getByRole("button", { name: "Effects" })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => inPanel('[data-testid="panel-tool"]')).toBe(true);
   // Details (Alt+6) with a clip selected: focus in the docked Details column.
   await page.keyboard.press("Alt+T");
   await page.keyboard.press("Enter");
@@ -122,7 +127,7 @@ test("FD-7: Import is at most 8 Tabs away; Alt+1..6 open the panels with focus i
   await tabTo(page, rail.getByRole("button", { name: "Media" }), 80, "Shift+Tab");
   expect(await rail.getByRole("button").evaluateAll((bs) => bs.filter((b) => (b as HTMLElement).tabIndex === 0).length)).toBe(1);
   await page.keyboard.press("End");
-  await expect(rail.getByRole("button", { name: "Voice-over" })).toBeFocused();
+  await expect(rail.getByRole("button", { name: "Effects" })).toBeFocused(); // M4 UX-2: Effects is the rail's last tool on a wide screen
   await page.keyboard.press("ArrowDown"); // wraps
   await expect(rail.getByRole("button", { name: "Media" })).toBeFocused();
   await page.keyboard.press("ArrowDown");

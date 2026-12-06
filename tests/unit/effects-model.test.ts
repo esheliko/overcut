@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Animated, Project } from "../../packages/engine-client/src/model.generated";
 import type { EffectManifest } from "../../packages/engine-client/src/types";
-import { addToClipsOps, clearClipsOps, groupByCategory, presetToClipsOps, MAX_EFFECTS, applyPresetOps, choiceOfTransition, cutHandleTicks, defaultValues, easingOfPicker, pickerEasingOf, touchingBefore, transitionOfChoice, editedValue, keyAt, newEffect, presetOf, replaceWithPresetOps, slotsOf, toggledKey, valueAt, withKey, withoutKey } from "../../apps/web/src/effects/effectsModel";
+import { addToClipsOps, clearClipsOps, groupByCategory, presetToClipsOps, MAX_EFFECTS, applyPresetOps, choiceOfTransition, cutHandleTicks, touchingAfter, filterEffects, defaultValues, easingOfPicker, pickerEasingOf, touchingBefore, transitionOfChoice, editedValue, keyAt, newEffect, presetOf, replaceWithPresetOps, slotsOf, toggledKey, valueAt, withKey, withoutKey } from "../../apps/web/src/effects/effectsModel";
+import { clipToOffer } from "../../apps/web/src/effects/effectsTool";
 import { MAX_PRESETS, PRESETS_KEY, loadPresets, savePresets, withPreset, withoutPreset } from "../../apps/web/src/effects/presets";
 
 const manifest: EffectManifest = {
@@ -119,7 +120,7 @@ const proj = (prev: object = {}): Project => ({
   ] }] }],
 }) as unknown as Project;
 
-test("a transition across a cut is capped by the outgoing clip's handle (mirrors cut_handle in Rust)", () => {
+test("the footage a cut transition can use before the outgoing clip's edge frame is held (M4 UX-1)", () => {
   assert.equal(touchingBefore(proj(), { id: "b" })?.id, "a");
   assert.equal(touchingBefore(proj(), { id: "c" }), null, "a gap is not a cut");
   assert.equal(touchingBefore(proj(), { id: "a" }), null);
@@ -128,12 +129,14 @@ test("a transition across a cut is capped by the outgoing clip's handle (mirrors
   assert.equal(cutHandleTicks(proj({ speed: { num: 2, den: 1 } }), { id: "b" }), 3 * S, "speed 2 reads 2 s of source: 6 s left, 3 s of timeline");
   assert.equal(cutHandleTicks(proj({ speed: { num: 0, den: 1 } }), { id: "b" }), Infinity, "a freeze frame can be held");
   assert.equal(cutHandleTicks(proj(), { id: "c" }), Infinity, "no cut: nothing to cap");
+  assert.equal(touchingAfter(proj(), { id: "a" })?.id, "b", "a is the outgoing side of the cut at 1 s");
+  assert.equal(touchingAfter(proj(), { id: "b" }), null, "a gap after b");
 });
 
-test("the picker's choice becomes a stored transition within the clip and the handle, and reads back", () => {
-  const t = transitionOfChoice({ id: "overcut.wipe", version: "1.0.0", values: [45], duration: 2, easing: "ease-in-out" }, S, 7 * S);
+test("the picker's choice becomes a stored transition within the clip (no handle limit: the edge frame is held), and reads back", () => {
+  const t = transitionOfChoice({ id: "overcut.wipe", version: "1.0.0", values: [45], duration: 2, easing: "ease-in-out" }, S);
   assert.equal(t.duration, S, "cut to the clip's length");
-  assert.equal(transitionOfChoice({ id: "x", version: "1", values: [], duration: 3, easing: "linear" }, 9 * S, S / 2).duration, S / 2, "and to the handle");
+  assert.equal(transitionOfChoice({ id: "x", version: "1", values: [], duration: 3, easing: "linear" }, 9 * S).duration, 3 * S, "longer than any handle: kept (UX-1)");
   assert.deepEqual(t.values, [{ value: 45 }]);
   assert.deepEqual(choiceOfTransition(t), { id: "overcut.wipe", version: "1.0.0", values: [45], duration: 1, easing: "ease-in-out" });
   for (const e of ["linear", "ease-in", "ease-out", "ease-in-out"] as const) assert.equal(pickerEasingOf(easingOfPicker(e)), e);
@@ -158,4 +161,35 @@ test("a multi-clip batch gives every clip its own instance, skips a full stack, 
   const preset = { id: "p", name: "P", effects: [{ effect: "x.y", version: "1.0.0", values: [] }] };
   assert.equal(presetToClipsOps(clips, preset, next).length, 2);
   assert.equal(clearClipsOps(clips).length, MAX_EFFECTS);
+});
+
+test("M4 UX-2: the effect search matches every word in the name, description or category (also its shown name); a category narrows it", () => {
+  const cat = [
+    { kind: "effect", category: "key", name: "Chroma key", description: "Removes a green or blue screen" },
+    { kind: "effect", category: "blur", name: "Gaussian blur", description: "Soft blur" },
+    { kind: "effect", category: "look", name: "Teal and orange", description: "" },
+    { kind: "transition", category: "basic", name: "Dissolve", description: "Blur between" },
+  ];
+  const names = (q: string, c: string | null = null) => filterEffects(cat, c, q, (x) => (x === "blur" ? "Blur and sharpen" : x)).map((m) => m.name);
+  assert.deepEqual(names("green"), ["Chroma key"], "description");
+  assert.deepEqual(names("BLUR"), ["Gaussian blur"], "any case; transitions are not effects");
+  assert.deepEqual(names("sharpen"), ["Gaussian blur"], "the category's shown name");
+  assert.deepEqual(names("orange teal"), ["Teal and orange"], "any order");
+  assert.deepEqual(names("", "look"), ["Teal and orange"]);
+  assert.deepEqual(names("green", "look"), []);
+  assert.equal(names("").length, 3);
+});
+
+test("M4 UX-2: an empty Effects tool offers the top clip under the playhead, else the first picture", () => {
+  const p = {
+    sequences: [{ tracks: [
+      { kind: "video", clips: [{ id: "v1", start: 0, duration: 10 }, { id: "v2", start: 10, duration: 10 }] },
+      { kind: "audio", clips: [{ id: "a1", start: 0, duration: 30 }] },
+      { kind: "video", clips: [{ id: "top", start: 5, duration: 3 }] },
+    ] }],
+  } as unknown as Project;
+  assert.deepEqual(clipToOffer(p, 6), { id: "top", at: "playhead" }, "the track drawn on top wins");
+  assert.deepEqual(clipToOffer(p, 12), { id: "v2", at: "playhead" });
+  assert.deepEqual(clipToOffer(p, 25), { id: "v1", at: "first" }, "past the end: the first picture");
+  assert.equal(clipToOffer(null, 0), null);
 });
