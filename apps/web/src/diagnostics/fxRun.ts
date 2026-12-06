@@ -1,4 +1,4 @@
-import { openRenderer, type GpuLayer } from "@app/engine-client";
+import { openRenderer, type GpuLayer, type LayerEffect } from "@app/engine-client";
 import { run as renderScenes, type FxInput, type FxScenes } from "../FxGolden";
 import { FX_BAR, decodePng, maxDiff, perfStats, type GoldRun, type PerfRun } from "./fxCheck";
 
@@ -74,8 +74,14 @@ function testPicture(w: number, h: number): Uint8Array {
   return new Uint8Array(g.getImageData(0, 0, w, h).data.buffer);
 }
 
+/** What a clip with two masks adds after its effects (`mask_use` in crates/timeline/src/evaluate.rs): a feathered ellipse and a five-corner polygon. */
+const MASKS: LayerEffect[] = [
+  { id: "overcut.mask-shape", params: [1, 0.5, 0.5, 0.7, 0.6, 15, 0.08, 0, 1] },
+  { id: "overcut.mask-polygon", params: [0.5, 0.5, 0.9, 0.9, 0, 0.03, 0, 1, ...[[0, -0.5], [0.48, -0.15], [0.3, 0.5], [-0.3, 0.5], [-0.48, -0.15]].flat(), ...[[-0.48, -0.15], [-0.48, -0.15], [-0.48, -0.15], [-0.48, -0.15], [-0.48, -0.15]].flat()] },
+];
+
 /** Plays 1080p with blur, exposure (colour tools), vignette and glow stacked for `seconds`, presenting on every display frame into a canvas in `host`. */
-export async function perfRun(host: HTMLElement, seconds: number, signal: AbortSignal, onProgress: (f: number) => void, prefer: "auto" | "webgl2" = "auto"): Promise<PerfRun> {
+export async function perfRun(host: HTMLElement, seconds: number, signal: AbortSignal, onProgress: (f: number) => void, prefer: "auto" | "webgl2" = "auto", masked = false): Promise<PerfRun> {
   const W = 1920, H = 1080;
   const canvas = document.createElement("canvas");
   canvas.width = W; canvas.height = H;
@@ -94,9 +100,10 @@ export async function perfRun(host: HTMLElement, seconds: number, signal: AbortS
         { id: "overcut.colour-exposure", params: [0.3, 1] },
         { id: "overcut.vignette", params: [0.6, 0.6, 0.5] },
         { id: "overcut.glow", params: [0.8, 0.04, 0.5] },
+        ...(masked ? MASKS : []),
       ],
     }];
-    for (const e of ["overcut.blur-gaussian", "overcut.colour-exposure", "overcut.vignette", "overcut.glow"]) r.prepareEffect(e);
+    for (const e of ["overcut.blur-gaussian", "overcut.colour-exposure", "overcut.vignette", "overcut.glow", ...(masked ? ["overcut.mask-shape", "overcut.mask-polygon"] : [])]) r.prepareEffect(e);
     for (let i = 0; i < 5; i++) r.present(layers(0), seq); // pipelines compiled and the picture uploaded before timing starts
     const times: number[] = [], submit: number[] = [];
     await new Promise<void>((done) => {
@@ -115,7 +122,7 @@ export async function perfRun(host: HTMLElement, seconds: number, signal: AbortS
     const coarse = matchMedia("(pointer: coarse)").matches;
     return {
       ...perfStats(times, submit), backend: r.info.backend, adapter: r.info.adapter, accum: r.info.accum, width: W, height: H,
-      errors: r.allocStats().errors, coarse, targetFps: coarse ? FX_BAR.phoneFps : FX_BAR.laptopFps,
+      errors: r.allocStats().errors, masked, coarse, targetFps: coarse ? FX_BAR.phoneFps : FX_BAR.laptopFps,
     };
   } finally {
     r.dispose();
