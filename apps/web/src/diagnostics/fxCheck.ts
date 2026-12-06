@@ -23,6 +23,8 @@ export interface PerfRun {
   errors: number;
   targetFps: number;
   coarse: boolean;
+  /** The same stack plus a feathered ellipse mask and a polygon mask (M4 T2-02). */
+  masked: boolean;
 }
 
 /** `times`: rAF timestamps in ms (one per presented frame); `submit`: ms spent in each `present` call. */
@@ -101,13 +103,20 @@ export async function decodePng(bytes: Uint8Array): Promise<{ width: number; hei
 export interface FxDevice { ua: string; cores: number | null; webgpu: boolean }
 
 /** The plain-text report the owner pastes back. */
-export function fxReport(perf: PerfRun | null, golds: GoldRun[], d: FxDevice, app: { name: string; version: string }): string {
+export function fxReport(perf: PerfRun | null, golds: GoldRun[], d: FxDevice, app: { name: string; version: string }, masked: PerfRun | null = null): string {
   const L: string[] = [`${app.name} ${app.version} effects check`, `device: ${d.cores ?? "?"} cores, WebGPU ${d.webgpu ? "present" : "absent"}, ${d.ua}`];
   if (perf) {
     L.push(
       `PERF ${judgePerf(perf)}: ${perf.fps} fps (bar ${perf.targetFps}, ${perf.coarse ? "phone" : "laptop"}), p50 ${perf.p50} ms, p95 ${perf.p95} ms, max ${perf.max} ms, dropped ${perf.dropped}/${perf.frames}, submit p95 ${perf.submitP95} ms, GPU errors ${perf.errors}`,
       `  ${perf.width}x${perf.height}, 4 effects (blur, exposure, vignette, glow), ${perf.seconds} s, ${perf.backend} (${perf.accum}), adapter: ${perf.adapter || "unknown"}`,
     );
+  }
+  if (masked) {
+    L.push(
+      `PERF-MASKS ${judgePerf(masked)}: ${masked.fps} fps (bar ${masked.targetFps}), p50 ${masked.p50} ms, p95 ${masked.p95} ms, max ${masked.max} ms, dropped ${masked.dropped}/${masked.frames}, submit p95 ${masked.submitP95} ms, GPU errors ${masked.errors}`,
+      `  same stack plus a feathered ellipse mask and a polygon mask, ${masked.seconds} s, ${masked.backend}`,
+    );
+    if (perf && perf.fps > 0) L.push(`  masks cost: ${Math.round((1 - masked.fps / perf.fps) * 100)} % of the fps, p95 ${perf.p95} -> ${masked.p95} ms`);
   }
   for (const g of golds) {
     if (g.error) { L.push(`GOLD ${g.backend} fail: ${g.error}`); continue; }
