@@ -164,7 +164,21 @@ test("FT5-1: transition Duration and Easing are 44 px controls with a number fie
   const after = Number(await dur.inputValue());
   expect(Math.abs(after - before)).toBeLessThanOrEqual(0.6);
   await page.getByTestId("transition-duration-num").fill("0.4");
+  await page.keyboard.press("Enter"); // the field applies on Enter or blur (FH3-1), not on each input event
   await expect(dur).toHaveValue("0.4");
+  // FH3-1: typed key by key (fill() skips the keystrokes), "0.7" must stay 0.7: the value is applied on Enter or blur, not on each key.
+  const num = page.getByTestId("transition-duration-num");
+  await num.click();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type("0.7");
+  await expect(num).toHaveValue("0.7");
+  await page.keyboard.press("Enter");
+  await expect(dur).toHaveValue("0.7");
+  await num.click();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type("1.2");
+  await num.blur();
+  await expect(dur).toHaveValue("1.2");
 });
 
 test("FT4-10: Alt+T moves focus from a select to the timeline", async ({ page }, info) => {

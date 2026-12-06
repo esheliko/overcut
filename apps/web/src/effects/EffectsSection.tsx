@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { newId, type Animated, type Clip, type ClipTransition, type EffectInstance, type EffectManifest, type Op } from "@app/engine-client";
 import { useI18n } from "../i18n";
+import { NumberField } from "../inspector/NumberField";
 import { Icon } from "../icons";
 import { announce } from "../a11y/announcer";
 import { useProjectStore, useStore } from "../store/projectStore";
@@ -319,12 +320,12 @@ export function Controls({ clipId, effect, manifest, rel, tol, onClip, readOnly,
           {...press}
           onChange={(ev) => typed(slot, Number(ev.currentTarget.value) / scale)}
         />
-        <input
-          type="number" className="fx-num" data-testid={`fx-num-${effect.id}-${slot}`} aria-label={t("effects.valueOf", { name })} disabled={readOnly}
+        <NumberField
+          className="fx-num" data-testid={`fx-num-${effect.id}-${slot}`} aria-label={t("effects.valueOf", { name })} disabled={readOnly}
           min={min * scale} max={max * scale} step={Math.max(step * scale, 1e-6)}
           value={Number((v * scale).toFixed(3))}
           {...press}
-          onChange={(ev) => { const n = Number(ev.currentTarget.value); if (ev.currentTarget.value !== "" && Number.isFinite(n)) typed(slot, Math.min(max, Math.max(min, n / scale))); }}
+          onCommit={(n) => typed(slot, Math.min(max, Math.max(min, n / scale)))}
         />
         <span className="fx-unit" aria-hidden="true">{unit}</span>
         {diamond(slot, name)}

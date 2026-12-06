@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { newId, type Clip, type Mask } from "@app/engine-client";
 import { useI18n } from "../i18n";
+import { NumberField } from "../inspector/NumberField";
 import { Icon } from "../icons";
 import { announce } from "../a11y/announcer";
 import { useProjectStore, useStore } from "../store/projectStore";
@@ -90,8 +91,8 @@ export function MasksSection({ clip }: { clip: Clip }): ReactNode {
         <span className="fx-label">{name}</span>
         <input type="range" className="fx-slider" data-testid={`mask-slider-${m.id}-${k}`} aria-label={name} disabled={readOnly} min={min * scale} max={max * scale} step={Math.max(step * scale, 1e-6)} value={c * scale}
           style={{ "--p": `${max > min ? ((c - min) / (max - min)) * 100 : 0}%` } as CSSProperties} {...press} onChange={(ev) => typed(m, k, Number(ev.currentTarget.value) / scale)} />
-        <input type="number" className="fx-num" data-testid={`mask-num-${m.id}-${k}`} aria-label={t("masks.valueOf", { name })} disabled={readOnly} min={min * scale} max={max * scale} step={Math.max(step * scale, 1e-6)}
-          value={Number((v * scale).toFixed(2))} {...press} onChange={(ev) => { const n = Number(ev.currentTarget.value); if (ev.currentTarget.value !== "" && Number.isFinite(n)) typed(m, k, n / scale); }} />
+        <NumberField className="fx-num" data-testid={`mask-num-${m.id}-${k}`} aria-label={t("masks.valueOf", { name })} disabled={readOnly} min={min * scale} max={max * scale} step={Math.max(step * scale, 1e-6)}
+          value={Number((v * scale).toFixed(2))} {...press} onCommit={(n) => typed(m, k, n / scale)} />
         <span className="fx-unit" aria-hidden="true">{unit}</span>
         <button type="button" className="fx-btn fx-diamond" data-testid={`mask-key-${m.id}-${k}`} aria-pressed={on} disabled={readOnly || !onClip} aria-label={t(on ? "effects.removeKey" : "effects.addKey", { name })} title={t(on ? "effects.removeKey" : "effects.addKey", { name })} onClick={() => edit(m, withToggledKey(m, k, rel, tol))}>
           <Diamond filled={on} />
