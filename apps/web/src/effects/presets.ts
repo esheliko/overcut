@@ -55,3 +55,27 @@ function safeStorage(): Store | null {
     return null;
   }
 }
+
+/** Effects this device added last (lane R, FP4-7: the picker shows them first), newest first. Ids only; on this device only. */
+export const RECENT_KEY = "overcut.effect-recent.v1";
+export const MAX_RECENT = 6;
+
+/** The recent list with `id` moved to the front, at most `MAX_RECENT` long. */
+export function withRecent(list: readonly string[], id: string): string[] {
+  return [id, ...list.filter((x) => x !== id)].slice(0, MAX_RECENT);
+}
+
+/** The recent effect ids (a damaged store reads as empty; it never throws). */
+export function loadRecent(store: Store | null = safeStorage()): string[] {
+  try {
+    const v = JSON.parse(store?.getItem(RECENT_KEY) ?? "[]") as unknown;
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, MAX_RECENT) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Puts `id` first in the stored recent list (best effort: a refusing browser keeps the old list). */
+export function noteRecent(id: string, store: Store | null = safeStorage()): void {
+  try { store?.setItem(RECENT_KEY, JSON.stringify(withRecent(loadRecent(store), id))); } catch { /* private mode: no recents */ }
+}

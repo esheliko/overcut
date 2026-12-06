@@ -147,3 +147,11 @@ Built-ins in the same format, no model or schema change; each has golden scenes 
 - **A preset replaces** the clip's stack (one clip or many); applying it twice leaves one copy.
 - **Transition mark**: a bow-tie on the timeline at the start of a clip that has a transition in, as wide as the transition.
 - **Look thumbnails**: each starter look is rendered once per session on a scratch renderer from a small test picture (`colour/lookThumbs.ts`); no GPU means plain chips.
+
+## Lane R: design round (folding stack, timeline marks, quicker catalogue)
+Design note with before/after: `docs/m4/design-round.md`.
+- **Folding stack** (`EffectsSection`): each effect is one 44 px row (fold button with chevron, name and a diamond when a value is animated; on/off; remove). One effect is open at a time (`openId`): the last one when the panel mounts, then the one just added, tapped or first from a preset; when the open one goes (removed, pasted over) the last opens. Move up / Move down sit under the open card's controls and show only with two or more effects. Container query: at 440 px and wider a value's name sits on its slider's row. Colour tool cards in the Colour tab do not fold.
+- **Timeline marks** (`timeline/scene.ts` `fx`, `fxOn`, `masks`; `draw.ts`): a chip "fx" / "fx N" (plus "◐" with a mask) after the speed chip on every picture with effects or masks, dimmed while every effect is off. `clipKeyTimes` now counts effect values and mask numbers, so the selected clip's diamonds show their keys too.
+- **Catalogue** (`EffectPicker`): "Recently used" first when there is no search or category (`presets.ts` `RECENT_KEY` `overcut.effect-recent.v1`, newest first, six, device-local; test ids `fx-recent-<id>` so the regular entry keeps `fx-pick-<id>`); one-line descriptions (tooltip has the text); two columns at 440 px and wider.
+- **Empty states**: no Presets block while the clip has no effects and nothing is saved; the empty list says what a preset does. The Colour tab shows Looks first, then colour tools, then My looks.
+- Tests: `tests/unit/lane-r.test.ts` (key times with effects and masks, scene counts, recent list), `tests/smoke/lane-r.spec.ts` (fold, recent, presets empty state, Colour order).

@@ -96,38 +96,8 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
         <Icon name="activity" size={16} />
         <span>{t(scopes.open ? "scopes.close" : "scopes.open")}</span>
       </button>
-      <div className="fx-sub col-first">
-        <h4>{t("colour.tools")}</h4>
-        {tools.length === 0 ? <p className="fx-note">{t("colour.loading")}</p> : (
-          <ul className="col-chips" aria-label={t("colour.toolsLabel")}>
-            {tools.map((m) => (
-              <li key={m.id}>
-                <button type="button" className="fx-main col-chip" data-testid={`col-add-${m.id}`} title={m.description} disabled={readOnly || full} onClick={() => addTool(m)}>
-                  <Icon name="plus" size={14} />
-                  <span>{m.name}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {present.length === 0 ? <p className="fx-note" data-testid="col-empty">{t("colour.none")}</p> : (
-          <ul className="fx-list" aria-label={t("colour.onClip")}>
-            {present.map(({ effect: e, manifest: m }) => (
-              <li key={e.id} className="fx-card" data-testid={`col-card-${m.id}`} data-effect-id={e.id}>
-                <div className="fx-head">
-                  <span className="fx-name">{m.name}</span>
-                  <button type="button" className="fx-btn" data-testid={`col-remove-${m.id}`} disabled={readOnly} aria-label={t("effects.remove", { name: m.name })} title={t("effects.remove", { name: m.name })} onClick={() => send(removeEffectOp(clip.id, e.id), t("effects.undo.remove", { name: m.name }))}>
-                    <Icon name="trash" size={16} />
-                  </button>
-                </div>
-                <Controls clipId={clip.id} effect={e} manifest={m} rel={rel} tol={tol} onClip={onClip} readOnly={readOnly} gesture={gesture} send={send} label={t("effects.undo.change")} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      <div className="fx-sub" data-testid="col-looks">
+      {/* Lane R (FP4-5): looks first, as pictures: what most people come here for; the colour tools for fine correction follow. */}
+      <div className="fx-sub col-first" data-testid="col-looks">
         <h4>{t("colour.looks")}</h4>
         {looks.length === 0 ? <p className="fx-note">{t("colour.loading")}</p> : (
           <ul className="col-grid" aria-label={t("colour.looksLabel")}>
@@ -160,6 +130,37 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
               <Icon name="trash" size={16} />
             </button>
           </div>
+        )}
+      </div>
+
+      <div className="fx-sub" data-testid="col-tools">
+        <h4>{t("colour.tools")}</h4>
+        {tools.length === 0 ? <p className="fx-note">{t("colour.loading")}</p> : (
+          <ul className="col-chips" aria-label={t("colour.toolsLabel")}>
+            {tools.map((m) => (
+              <li key={m.id}>
+                <button type="button" className="fx-main col-chip" data-testid={`col-add-${m.id}`} title={m.description} disabled={readOnly || full} onClick={() => addTool(m)}>
+                  <Icon name="plus" size={14} />
+                  <span>{m.name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {present.length === 0 ? <p className="fx-note" data-testid="col-empty">{t("colour.none")}</p> : (
+          <ul className="fx-list" aria-label={t("colour.onClip")}>
+            {present.map(({ effect: e, manifest: m }) => (
+              <li key={e.id} className="fx-card" data-testid={`col-card-${m.id}`} data-effect-id={e.id}>
+                <div className="fx-head">
+                  <span className="fx-name">{m.name}</span>
+                  <button type="button" className="fx-btn" data-testid={`col-remove-${m.id}`} disabled={readOnly} aria-label={t("effects.remove", { name: m.name })} title={t("effects.remove", { name: m.name })} onClick={() => send(removeEffectOp(clip.id, e.id), t("effects.undo.remove", { name: m.name }))}>
+                    <Icon name="trash" size={16} />
+                  </button>
+                </div>
+                <Controls clipId={clip.id} effect={e} manifest={m} rel={rel} tol={tol} onClip={onClip} readOnly={readOnly} gesture={gesture} send={send} label={t("effects.undo.change")} />
+              </li>
+            ))}
+          </ul>
         )}
       </div>
 
