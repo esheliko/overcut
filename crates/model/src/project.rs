@@ -4,6 +4,7 @@
 use crate::audio::ClipAudio;
 use crate::effects::{BlendMode, ClipTransition, EffectInstance};
 use crate::ids::{ClipId, GroupId, LinkId, MarkerId, MediaId, ProjectId, SequenceId, TrackId};
+use crate::mask::Mask;
 use crate::text::TextContent;
 use crate::time::{Rational, Time};
 use crate::transform::ClipTransform;
@@ -13,7 +14,7 @@ use std::collections::HashSet;
 use std::fmt;
 
 /// Version of the document schema. Bump (and add a migration + fixture, M1-005) on any incompatible change.
-pub const SCHEMA_VERSION: u32 = 19;
+pub const SCHEMA_VERSION: u32 = 20;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Project {
@@ -337,6 +338,9 @@ pub struct Clip {
     /// How the clip's picture combines with the layers below it (M4 T1-07, schema 19). Absent = normal.
     #[serde(default, skip_serializing_if = "BlendMode::is_normal")]
     pub blend: BlendMode,
+    /// Masks on the clip's picture, applied after its effects (M4 T2-02, schema 20, `docs/features/masks.md`). Not written while empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub masks: Vec<Mask>,
 }
 
 /// Boxed so a `Clip` (and every `Op` carrying one) stays small: a transform is a dozen animatable numbers.
@@ -783,6 +787,7 @@ mod tests {
             effects: Vec::new(),
             transition: None,
             blend: Default::default(),
+            masks: Vec::new(),
         };
         let (c1, mut c2) = (clip(&mut ids, 0), clip(&mut ids, 3));
         // linked video + its own audio on the audio track

@@ -16,6 +16,7 @@ pub mod curve;
 pub mod effects;
 pub mod file;
 pub mod ids;
+pub mod mask;
 pub mod project;
 pub mod schema;
 pub mod shape;
@@ -36,9 +37,10 @@ pub use file::{
     FINGERPRINT_WINDOW,
 };
 pub use ids::{
-    ClipId, EffectId, GroupId, Id, IdSource, LinkId, MarkerId, MediaId, ProjectId, SeqIds,
+    ClipId, EffectId, GroupId, Id, IdSource, LinkId, MarkerId, MaskId, MediaId, ProjectId, SeqIds,
     SequenceId, TrackId,
 };
+pub use mask::{Mask, MaskShape, MAX_MASKS, MAX_POINT_RANGE, MAX_POLYGON_POINTS};
 pub use project::{
     is_track_colour, marker_props_ok, track_gain_linear, track_gain_ok, Background, BackgroundMode,
     Clip, ImageFit, Marker, MarkerKind, MediaKind, MediaRef, ModelError, Project, Resolution,
