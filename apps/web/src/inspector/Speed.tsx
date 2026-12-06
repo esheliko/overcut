@@ -7,6 +7,7 @@ import { newId } from "@app/engine-client";
 import { clipSpan, formatSpeed, FREEZE_PRESETS, freezeAtFrame, loopOps, MAX_HOLD_SECONDS, MAX_LOOPS, MAX_SPEED, MIN_SPEED, playTarget, reverseOps, speedOf, speedOps, speedTarget, SPEED_PRESETS, toRational } from "./speedModel";
 import { withKey } from "../commands/keymap";
 import { RampSection } from "../speed/RampSection";
+import { NumberField } from "./NumberField";
 import "./inspector.css";
 
 const PRESET_COMMAND: Partial<Record<number, string>> = { 0.5: "clip.speedHalf", 1: "clip.speedNormal", 2: "clip.speed2x" };
@@ -121,9 +122,7 @@ export function SpeedSection(): ReactNode {
       <div className="insp-row" role="group" aria-label={t("freeze.group")}>
           <label className="insp-fl">
             <span>{t("freeze.hold")}</span>
-            <input
-              type="number"
-              inputMode="decimal"
+            <NumberField
               disabled={readOnly}
               data-testid="freeze-hold"
               list="freeze-hold-presets"
@@ -131,7 +130,7 @@ export function SpeedSection(): ReactNode {
               max={MAX_HOLD_SECONDS}
               step={0.5}
               value={hold}
-              onChange={(e) => { const v = Number(e.currentTarget.value); if (v > 0 && v <= MAX_HOLD_SECONDS) setHold(v); }}
+              onCommit={(v) => { if (v > 0 && v <= MAX_HOLD_SECONDS) setHold(v); }}
             />
             <em>{t("freeze.seconds")}</em>
             <datalist id="freeze-hold-presets">{FREEZE_PRESETS.map((p) => <option key={p} value={p} />)}</datalist>
@@ -141,16 +140,14 @@ export function SpeedSection(): ReactNode {
       <div className="insp-row" role="group" aria-label={t("loop.group")}>
         <label className="insp-fl">
           <span>{t("loop.times")}</span>
-          <input
-            type="number"
-            inputMode="decimal"
+          <NumberField
             disabled={readOnly}
             data-testid="loop-times"
             min={1.1}
             max={MAX_LOOPS}
             step={1}
             value={times}
-            onChange={(e) => { const v = Number(e.currentTarget.value); if (v > 1 && v <= MAX_LOOPS) setTimes(v); }}
+            onCommit={(v) => { if (v > 1 && v <= MAX_LOOPS) setTimes(v); }}
           />
           <em>×</em>
         </label>

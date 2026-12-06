@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createEngine, type EffectManifest, type EffectParam } from "@app/engine-client";
 import { useI18n } from "../i18n";
+import { NumberField } from "../inspector/NumberField";
 import { Icon } from "../icons";
 import {
   DURATION_DEFAULT, DURATION_MAX, DURATION_MIN, EASINGS, categoriesOf, clampDuration, defaultValues, filterTransitions, hexToRgba, rgbToHex, sliceOf, transitionsOf, withParam,
@@ -143,8 +144,8 @@ function RangeRow({ id, label, min, max, step, value, scale = 1, unit, digits, o
     <div className="tp-row tp-range">
       <label htmlFor={id}>{label}</label>
       <input id={id} type="range" min={min * scale} max={max * scale} step={Math.max(step * scale, 1e-6)} value={shown(value)} onChange={(e) => onChange(Number(e.target.value) / scale)} data-testid={testId} />
-      <input type="number" className="tp-num" min={min * scale} max={max * scale} step={Math.max(step * scale, 1e-6)} value={shown(value)} aria-label={t("transitions.valueOf", { name: label })}
-        onChange={(e) => { const n = Number(e.target.value); if (e.target.value !== "" && Number.isFinite(n)) onChange(Math.min(max, Math.max(min, n / scale))); }} data-testid={`${testId}-num`} />
+      <NumberField className="tp-num" min={min * scale} max={max * scale} step={Math.max(step * scale, 1e-6)} value={shown(value)} aria-label={t("transitions.valueOf", { name: label })}
+        onCommit={(n) => onChange(Math.min(max, Math.max(min, n / scale)))} data-testid={`${testId}-num`} />
       <span className="tp-unit" aria-hidden="true">{unit}</span>
     </div>
   );

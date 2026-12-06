@@ -24,7 +24,7 @@
   .scopes[data-corner="bottom-left"] { inset-inline: 12px auto; inset-block: auto 12px; }
   .scopes-view { max-block-size: 24dvh; }
 }
-@media (max-width: 719.98px) { .scopes-move { display: none; } }
+@media (max-width: 719.98px) { .scopes-head .scopes-move { display: none; } }
 @media (prefers-reduced-motion: no-preference) { .scopes { animation: scopes-in var(--dur-base, 160ms) var(--ease-out, ease-out); } }
 @keyframes scopes-in { from { opacity: 0; transform: translateY(8px); } }
 .scopes-head .icon-btn { inline-size: 44px; block-size: 44px; min-inline-size: 44px; }

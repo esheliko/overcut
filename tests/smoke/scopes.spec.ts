@@ -34,6 +34,9 @@ test("scopes: open from the keyboard and the Colour section, measure, switch, cl
   expect(box!.width).toBeGreaterThan(200);
   for (const id of ["scopes-waveform", "scopes-vector", "scopes-histogram", "scopes-close"]) { const b = (await page.getByTestId(id).boundingBox())!; expect(b.height).toBeGreaterThanOrEqual(43.5); expect(b.width).toBeGreaterThanOrEqual(43.5); }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  // FH3-2: the panel can only be moved where it floats (wide screens); on a phone it is docked full width, so there is no dead Move button.
+  if (phone) await expect(page.getByTestId("scopes-move")).toBeHidden();
+  else await expect(page.getByTestId("scopes-move")).toBeVisible();
 
   // Switching scope.
   await page.getByTestId("scopes-vector").click();
