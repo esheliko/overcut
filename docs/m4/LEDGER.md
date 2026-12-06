@@ -58,4 +58,4 @@ Fixed: FD4-15 (effect name no longer cut at the 1280 rail panel), FT4-9 (announc
 | ID | What | Why not done | Lane | Status |
 |---|---|---|---|---|
 | CF-1 | five lanes at 1280x800 | needs smaller lanes or Details spanning both rows: owner decision (timeline-view.md) | ui | open, owner |
-| FD4-6, FP4-7, FP4-8, FP4-10, FD4-14, FD4-16..19, FP4-11/12/14, FT4-15, FT4-17 | larger layout/flow rows | not cheap; need design or model work | ui | open |
+| FD4-6, FP4-7, FP4-8, FP4-10, FD4-14, FD4-16..19, FP4-11/12/14, FT4-15, FT4-17 | larger layout/flow rows | not cheap; need design or model work | ui | FD4-6, FP4-7, FP4-10 (empty state), timeline marks for effects/masks/keys, Colour order (FP4-5): done in lane R (docs/m4/design-round.md); the rest stay open, listed there |

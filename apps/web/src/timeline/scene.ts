@@ -39,6 +39,10 @@ export interface Scene {
   denoise: Float32Array;
   /** Per clip: seconds of the transition into this clip (UX-7: a mark at the cut), 0 = none. */
   transition: Float64Array;
+  /** Per clip (lane R, a mark on the timeline): how many effects it has, how many of them are on (255 at most), and how many masks. */
+  fx: Uint8Array;
+  fxOn: Uint8Array;
+  masks: Uint8Array;
   /** Per track: locked (1) or not (0), and the track id. */
   trackLocked: Uint8Array;
   trackId: string[];
@@ -67,7 +71,7 @@ export interface Scene {
   linkGroups: Map<string, number[]>;
   /** Group id per clip ("" = not grouped, T2-01): grouped clips are selected, moved, trimmed and deleted together. */
   group: string[];
-  /** Clip index -> absolute times (seconds) of its transform keyframes; only clips that have some. */
+  /** Clip index -> absolute times (seconds) of its keyframes (transform, effects, masks); only clips that have some. */
   keys: Map<number, number[]>;
   /** Markers in time order (ticks exact, seconds for drawing), and the in/out range (ticks; null = the whole sequence) and whether playback loops it. */
   markers: SceneMarker[];
@@ -119,6 +123,9 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
     tFadeOut: new Float64Array(total),
     denoise: new Float32Array(total),
     transition: new Float64Array(total),
+    fx: new Uint8Array(total),
+    fxOn: new Uint8Array(total),
+    masks: new Uint8Array(total),
     trackLocked: new Uint8Array(tracks.length),
     trackId: [],
     trackMuted: new Uint8Array(tracks.length),
@@ -172,12 +179,14 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
       scene.tFadeOut[i] = c.audio?.fade_out ?? 0;
       scene.denoise[i] = c.audio?.denoise ?? 0;
       scene.transition[i] = c.transition ? c.transition.duration / TICKS_PER_SECOND : 0;
+      if (c.effects?.length) { scene.fx[i] = Math.min(255, c.effects.length); scene.fxOn[i] = Math.min(255, c.effects.filter((e) => e.enabled !== false).length); }
+      if (c.masks?.length) scene.masks[i] = Math.min(255, c.masks.filter((m) => m.enabled !== false).length);
       scene.media[i] = c.media;
       scene.link[i] = c.link ?? "";
       scene.group[i] = c.group ?? "";
       if (c.link) { const g = scene.linkGroups.get(c.link); if (g) g.push(i); else scene.linkGroups.set(c.link, [i]); }
       scene.srcIn[i] = c.source_in / TICKS_PER_SECOND;
-      if (c.transform) { const kt = clipKeyTimes(c); if (kt.length) scene.keys.set(i, kt.map((k) => k / TICKS_PER_SECOND)); }
+      if (c.transform || c.effects || c.masks) { const kt = clipKeyTimes(c); if (kt.length) scene.keys.set(i, kt.map((k) => k / TICKS_PER_SECOND)); }
       if (scene.end[i]! > scene.endSec) scene.endSec = scene.end[i]!;
       i++;
     }

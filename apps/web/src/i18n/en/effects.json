@@ -12,8 +12,6 @@
   "effects.say.removed": "{name} removed",
   "effects.preset.saved": "Preset {name} saved",
   "effects.toggle": "Turn {name} on or off",
-  "effects.up": "Move {name} up",
-  "effects.down": "Move {name} down",
   "effects.remove": "Remove {name}",
   "effects.unknown": "This effect comes from a newer OverCut. It is kept, but not drawn.",
   "effects.addKey": "Add a keyframe for {name} at the playhead",
@@ -34,7 +32,7 @@
   "effects.preset.name": "Preset name",
   "effects.preset.ok": "Save",
   "effects.preset.cancel": "Cancel",
-  "effects.preset.none": "Saved presets stay on this device.",
+  "effects.preset.none": "Save this clip's effects as a preset to put the same stack on another clip in one tap. Presets stay on this device.",
   "effects.preset.applied": "Preset {name} applied",
   "effects.preset.delete": "Delete preset {name}",
   "effects.preset.full": "Too many presets. Delete one first.",
@@ -108,5 +106,11 @@
   "fxtool.empty.noClips": "Add a video or photo to the timeline first. Then select it here to add effects, transitions and looks.",
   "fxtool.selectAtPlayhead": "Select the clip at the playhead",
   "fxtool.selectFirst": "Select the first clip",
-  "effects.multi.full": "These clips already have as many effects as they can hold."
+  "effects.multi.full": "These clips already have as many effects as they can hold.",
+  "effects.fold": "Hide the controls of {name}",
+  "effects.unfold": "Show the controls of {name}",
+  "effects.animated": "Animated",
+  "effects.upShort": "Move up",
+  "effects.downShort": "Move down",
+  "effects.recent": "Recently used"
 }
