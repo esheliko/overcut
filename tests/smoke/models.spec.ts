@@ -78,7 +78,7 @@ test("AI models: download a model on the click, see Ready, find the requests in 
   expect(state.verified.sort()).toEqual(["config.json", "onnx/encoder.bin"]);
 
   const del = row.getByTestId("model-delete");
-  expect((await del.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await expect.poll(async () => (await del.boundingBox())!.height).toBeGreaterThanOrEqual(44); // polled like the download button: the dialog may still be settling
   expect(await noSideScroll(page)).toBe(true);
   await page.keyboard.press("Escape");
 
