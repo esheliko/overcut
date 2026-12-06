@@ -62,3 +62,70 @@ test("an adjustment layer from the Effects tool and the palette changes what is 
   }
   expect(errors.filter((e) => !/favicon|Failed to load resource/.test(e))).toEqual([]);
 });
+
+type W2 = { __overcutStore: { getState(): { project: { sequences: { id: string; name: string; tracks: T[] }[] }; main: { sequences: { id: string; tracks: T[] }[] } | null; nest: string[]; selection: Set<string> }; setSelection(s: Set<string>): void } };
+interface NC extends C { nested?: string }
+
+test("Make nested clip from the palette, open it from Details, edit inside, go back, undo (T2-03)", async ({ page }, info) => {
+  const phone = info.project.name === "phone";
+  test.skip(phone, "the palette is the keyboard path; the phone runs the same commands from the clip menu");
+  const errors: string[] = [];
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  await page.goto("/?e2e=bare");
+  await page.waitForFunction(() => !!(window as unknown as { __overcut?: unknown }).__overcut, undefined, { timeout: 30_000 });
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  await page.getByTestId("media-input").setInputFiles(CLIP);
+  await expect(page.locator("#tl-summary")).toContainText("1 clip");
+  await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
+  const st = () => page.evaluate(() => { const s = (window as unknown as W2).__overcutStore.getState(); return { seqs: s.project.sequences.map((q) => ({ id: q.id, name: q.name, tracks: q.tracks.map((t) => ({ kind: t.kind, clips: t.clips as NC[] })) })), nest: [...s.nest], main: !!s.main, sel: [...s.selection] }; });
+  const pic = (await st()).seqs[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!;
+  await page.evaluate((id) => (window as unknown as W2).__overcutStore.setSelection(new Set([id])), pic.id);
+
+  const palette = async (words: string, first: string) => {
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press("Control+k");
+    await page.getByTestId("palette-input").fill(words);
+    await expect(page.getByTestId("palette").getByRole("option").first()).toContainText(first);
+    await page.getByTestId("palette-input").press("Enter");
+  };
+  await palette("nested", "Make nested clip");
+  await expect.poll(async () => (await st()).seqs.length).toBe(2);
+  let s = await st();
+  const [main, inner] = s.seqs;
+  const nestClip = main!.tracks.find((t) => t.kind === "video")!.clips[0]!;
+  expect(nestClip.nested).toBe(inner!.id);
+  expect(main!.tracks.find((t) => t.kind === "audio")!.clips).toEqual([]); // the linked sound went inside with its picture
+  expect(inner!.tracks.map((t) => [t.kind, t.clips.length])).toEqual([["video", 1], ["audio", 1]]);
+  expect(s.sel).toEqual([nestClip.id]);
+  await expect(page.locator("#tl-summary")).toContainText("1 clip");
+
+  // Open it from Details: the timeline shows what is inside, the bar says where we are.
+  await page.getByTestId("insp-open-nest").click();
+  await expect(page.getByTestId("nest-bar")).toBeVisible();
+  await expect(page.getByTestId("nest-bar")).toContainText(inner!.name);
+  s = await st();
+  expect(s.nest).toEqual([inner!.id]);
+  expect(s.seqs[0]!.id).toBe(inner!.id);
+
+  // An edit inside lands in the nested sequence and shows through the nested clip.
+  await page.evaluate((id) => (window as unknown as W2).__overcutStore.setSelection(new Set([id])), pic.id);
+  await palette("vignette", "Add a vignette");
+  await expect.poll(async () => (await page.evaluate(() => (window as unknown as W2).__overcutStore.getState().main!.sequences[1]!.tracks[0]!.clips[0] as C)).effects?.map((e) => e.effect)).toEqual(["overcut.vignette"]);
+
+  // Back out: the main sequence again, the nested clip selected.
+  await page.getByTestId("nest-back").click();
+  await expect(page.getByTestId("nest-bar")).toHaveCount(0);
+  s = await st();
+  expect(s.seqs[0]!.id).toBe(main!.id);
+  expect(s.sel).toEqual([nestClip.id]);
+  await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true");
+
+  // Undo the vignette, then the nesting: the picture and its sound are back where they were.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+z");
+  await expect.poll(async () => (await st()).seqs.length).toBe(1);
+  s = await st();
+  expect(s.seqs[0]!.tracks.map((t) => t.clips.map((c) => c.id))).toEqual([[pic.id], [expect.any(String)]]);
+  expect(errors.filter((e) => !/favicon|Failed to load resource/.test(e))).toEqual([]);
+});

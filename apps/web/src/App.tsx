@@ -761,7 +761,7 @@ function Editor({ store }: { store: ProjectStore }) {
   const onSave = async () => {
     if (!core || !project) return;
     try {
-      const bytes = persistence.session ? await persistence.session.exportBytes() : await core.saveProject(project);
+      const bytes = persistence.session ? await persistence.session.exportBytes() : await core.saveProject(store.getState().main ?? project); // as stored, not the nested view (M4 T2-03)
       const saved = await saveProjectBytes(bytes, projectFileName(name ?? project.name));
       if (!saved) return;
       markClean();

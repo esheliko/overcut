@@ -5,7 +5,7 @@ import type { SoundWhy } from "./detach";
 import type { GroupWhy } from "./edit";
 import type { FitWhy } from "./fitMusic";
 
-export type ClipMenuId = "split" | "duplicate" | "delete" | "rippleDelete" | "unlink" | "detachAudio" | "attachAudio" | "group" | "ungroup" | "mute" | "replace" | "extend" | "fitToVideo" | `speed:${number}`;
+export type ClipMenuId = "split" | "duplicate" | "delete" | "rippleDelete" | "unlink" | "detachAudio" | "attachAudio" | "group" | "ungroup" | "mute" | "replace" | "extend" | "fitToVideo" | "nest" | "openNest" | `speed:${number}`;
 /** Why a row is unavailable: an i18n key suffix (`timeline.why.<reason>`). */
 export type ClipMenuWhy = "select" | "linked" | "one" | "still" | "locked" | "silent" | "ungrouped" | SoundWhy | GroupWhy | FitWhy;
 export interface ClipMenuItem { id: ClipMenuId; section?: "clip" | "speed"; disabled: boolean; why?: ClipMenuWhy }
@@ -30,6 +30,8 @@ export interface ClipMenuState {
   grouped?: boolean;
   /** Why "Trim to the video" cannot run for the selected sounds (`fitToVideoPlan`), null when it can; absent = no sound selected, not offered (UX r17). */
   fit?: FitWhy | null;
+  /** M4 T2-03: "Make nested clip" is offered (absent = not); `open`: the selection is one nested clip ("Open nested clip"). */
+  nest?: { open: boolean };
 }
 
 export function clipMenuItems(s: ClipMenuState): ClipMenuItem[] {
@@ -45,6 +47,7 @@ export function clipMenuItems(s: ClipMenuState): ClipMenuItem[] {
     ...(s.group === undefined ? [] : [{ id: "group" as const, disabled: none || s.group !== null, why: none ? "select" as const : s.group ?? undefined }]),
     ...(s.grouped === undefined ? [] : [{ id: "ungroup" as const, disabled: none || !s.grouped, why: none ? "select" as const : !s.grouped ? "ungrouped" as const : undefined }]),
     ...(s.fit === undefined ? [] : [{ id: "fitToVideo" as const, disabled: s.fit !== null, why: s.fit ?? undefined }]),
+    ...(s.nest === undefined ? [] : [...(s.nest.open ? [{ id: "openNest" as const, disabled: false }] : []), edit("nest")]),
     { id: "mute", disabled: none || !s.sound || s.allLocked, why: none ? "select" : !s.sound ? "silent" : s.allLocked ? "locked" : undefined },
     ...SPEED_PRESETS.map((x): ClipMenuItem => ({ id: `speed:${x}`, section: "speed", disabled: speedWhy !== undefined, why: speedWhy })),
   ];
