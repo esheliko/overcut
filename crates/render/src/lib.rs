@@ -385,6 +385,12 @@ pub struct Compositor {
     blend_pipe: wgpu::RenderPipeline,
     present_bgl: wgpu::BindGroupLayout,
     present_pipe: wgpu::RenderPipeline,
+    /// Present with straight alpha (transparent export, `set_transparent`).
+    present_straight_pipe: wgpu::RenderPipeline,
+    transparent: bool,
+    /// Preview of a transparent export: layers over a grey checkerboard, project background ignored (`set_transparent_preview`).
+    present_checker_pipe: wgpu::RenderPipeline,
+    checker: bool,
     sampler: wgpu::Sampler,
     _dummy_tex: wgpu::Texture,
     dummy_view: wgpu::TextureView,
@@ -582,6 +588,22 @@ impl Compositor {
             OUTPUT_FORMAT,
             None,
         );
+        let present_straight_pipe = mk(
+            "present straight",
+            &present_bgl,
+            "vs_full",
+            "fs_present_straight",
+            OUTPUT_FORMAT,
+            None,
+        );
+        let present_checker_pipe = mk(
+            "present checker",
+            &present_bgl,
+            "vs_full",
+            "fs_present_checker",
+            OUTPUT_FORMAT,
+            None,
+        );
         let bg_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("backdrop"),
             entries: &[
@@ -666,6 +688,10 @@ impl Compositor {
             blend_pipe,
             present_bgl,
             present_pipe,
+            present_straight_pipe,
+            transparent: false,
+            present_checker_pipe,
+            checker: false,
             sampler,
             _dummy_tex: dummy_tex,
             dummy_view,
@@ -707,7 +733,31 @@ impl Compositor {
     /// What is drawn behind the layers from now on (until set again): black, a flat colour, or the bottom layer blurred (TL-19,
     /// `docs/features/background.md`). Preview and export call it before every frame, so both draw the same pixels.
     pub fn set_background(&mut self, background: Background) {
-        self.background = background;
+        // Transparent output ignores the project background (it would have to be drawn behind the layers).
+        self.background = if self.transparent || self.checker {
+            Background::default()
+        } else {
+            background
+        };
+    }
+
+    /// Transparent output (M4 T2-06, EX-06): the project background is ignored (nothing is drawn behind the layers) and the frame comes out with
+    /// STRAIGHT alpha (colour not multiplied by alpha), sRGB, so an encoder with an alpha channel keeps what the layers leave uncovered. Sticks
+    /// until set again. Call it before `render`.
+    pub fn set_transparent(&mut self, on: bool) {
+        self.transparent = on;
+        if on {
+            self.background = Background::default();
+        }
+    }
+
+    /// Preview of a transparent export (M4 T2-06): the project background is ignored and what the layers leave uncovered shows as a grey
+    /// checkerboard (opaque output, for the preview canvas). Sticks until set again.
+    pub fn set_transparent_preview(&mut self, on: bool) {
+        self.checker = on;
+        if on {
+            self.background = Background::default();
+        }
     }
 
     /// True when the background is a blurred image (T3-02): the host passes the image as the bottom layer, and the compositor blurs it into the
@@ -1548,6 +1598,7 @@ impl Compositor {
         }
         {
             let clear = match self.background.mode {
+                _ if self.transparent || self.checker => wgpu::Color::TRANSPARENT,
                 BackgroundMode::Colour => {
                     let [r, g, b] = self
                         .background
@@ -1648,14 +1699,24 @@ impl Compositor {
                     view: view.unwrap_or(&t.out_view),
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        load: wgpu::LoadOp::Clear(if self.transparent {
+                            wgpu::Color::TRANSPARENT
+                        } else {
+                            wgpu::Color::BLACK
+                        }),
                         store: wgpu::StoreOp::Store,
                     },
                     depth_slice: None,
                 })],
                 ..Default::default()
             });
-            pass.set_pipeline(&self.present_pipe);
+            pass.set_pipeline(if self.checker {
+                &self.present_checker_pipe
+            } else if self.transparent {
+                &self.present_straight_pipe
+            } else {
+                &self.present_pipe
+            });
             pass.set_bind_group(0, &t.present_group, &[]);
             pass.draw(0..3, 0..1);
         }

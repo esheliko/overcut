@@ -427,6 +427,48 @@ fn opacity_zero_layer_leaves_black_and_full_opacity_is_srgb_exact() {
     );
 }
 
+/// M4 T2-06: transparent output has straight alpha, ignores the project background and leaves uncovered pixels at alpha 0.
+#[test]
+fn transparent_output_is_straight_alpha_and_ignores_the_background() {
+    let _gpu = gpu();
+    let Some((mut c, _)) = headless_compositor(wgpu::Backends::all()) else {
+        eprintln!("SKIPPED: no wgpu adapter");
+        return;
+    };
+    // A 2x2 half-transparent orange picture in the middle of a 4x4 canvas; a red flat project background that must not show.
+    let img = Img::from_fn(2, 2, |_, _| [200, 100, 50, 128]);
+    c.set_background(Background {
+        mode: BackgroundMode::Colour,
+        colour: [255, 0, 0],
+        ..Background::default()
+    });
+    c.set_transparent(true);
+    let f = c.render_to_rgba8(4, 4, &[img.layer([2.0, 2.0], [1.0, 1.0], 0.0, 1.0)]);
+    let at = |x: usize, y: usize| f[(y * 4 + x) * 4..(y * 4 + x) * 4 + 4].to_vec();
+    assert_eq!(at(0, 0), vec![0, 0, 0, 0], "outside the picture: alpha 0");
+    assert_eq!(at(3, 3), vec![0, 0, 0, 0]);
+    let m = at(1, 1);
+    assert!((i32::from(m[3]) - 128).abs() <= 2, "alpha kept: {m:?}");
+    assert!(
+        max_diff(&m[..3], &[200, 100, 50]) <= 2,
+        "colour is straight (not multiplied by alpha): {m:?}"
+    );
+    // Off again: the opaque path is back (the same scene over the red background is opaque).
+    c.set_transparent(false);
+    c.set_background(Background {
+        mode: BackgroundMode::Colour,
+        colour: [255, 0, 0],
+        ..Background::default()
+    });
+    let g = c.render_to_rgba8(4, 4, &[img.layer([2.0, 2.0], [1.0, 1.0], 0.0, 1.0)]);
+    assert_eq!(g[3], 255);
+    assert!(
+        g[0] > 240 && g[1] < 10,
+        "red background again: {:?}",
+        &g[..4]
+    );
+}
+
 // ---- YUV (video frames) ------------------------------------------------------------------------------------------------------------------------
 /// 8 BT.709 bars as a 4:2:0 frame (each bar is a flat block, so chroma subsampling is exact). Returns (y, u, v) planes for `w x h`, `w` multiple of 16.
 fn yuv_bars(w: u32, h: u32, range: YuvRange, matrix: YuvMatrix) -> (Vec<u8>, Vec<u8>, Vec<u8>) {

@@ -351,6 +351,16 @@ impl GpuRenderer {
         Ok(())
     }
 
+    /// Transparent output for the frames rendered next (M4 T2-06): no background, straight alpha out of `read_rgba8` / `render`. Sticks until set again.
+    pub fn set_transparent(&mut self, on: bool) {
+        self.comp.set_transparent(on);
+    }
+
+    /// Preview of a transparent export (M4 T2-06): no background, uncovered pixels as a grey checkerboard (opaque output). Sticks until set again.
+    pub fn set_transparent_preview(&mut self, on: bool) {
+        self.comp.set_transparent_preview(on);
+    }
+
     /// The project background for the frames rendered next (TL-19): `mode` 0 = black, 1 = flat colour (`r`, `g`, `b`, sRGB 0..=255), 2 = the bottom
     /// layer blurred (`blur` 0..=100), 3 = the bottom layer is the image background (T3-02), blurred into the backdrop and not drawn itself (an image
     /// that fills or fits is an ordinary bottom layer over black: mode 0). Call it every frame, before `render`: it sticks until set again, so preview

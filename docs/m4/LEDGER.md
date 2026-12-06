@@ -26,7 +26,7 @@ The ONE list of open M4 items. Only the lead edits it. States: `open`, `proposed
 | T2-03 | Nested clips, adjustment layers | TL-17 | model | open |
 | T2-04 | Effects (starter pack 30) | EF-08 | fx | open |
 | T2-05 | Scopes: waveform, vectorscope, histogram | PV-04 | ui | open |
-| T2-06 | Transparent export (WebM alpha; ProRes 4444 only if ADR 0004 allows) | EX-06 | export | open |
+| T2-06 | Transparent export (WebM alpha; ProRes 4444 only if ADR 0004 allows) | EX-06 | export | in PR (lane N): WebM VP9 alpha on web (native `alpha: "keep"` or a two-stream fallback), switch in Export > Advanced, preview checkerboard; ProRes 4444 moved -> later (no bundled encoder, no alpha on the desktop encode path, licence review: lead decision pending); alpha PNG/APNG/WebP and desktop WebM moved -> later |
 | T3-01 | Stabilization | EF-06 | fx | open (moves to a later milestone if time runs out) |
 | T3-02 | Motion tracking, mask track-with-object | EF-07 | fx | open (same) |
 | T3-03 | Speed ramps with bezier curves | TL-11 | timeline | open (same) |

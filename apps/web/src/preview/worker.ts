@@ -684,6 +684,10 @@ async function handle(m: ToPreview): Promise<void> {
     case "proxy-config":
       proxies.configure(m.modes, m.capBytes);
       return;
+    case "transparent-preview":
+      gpu?.setTransparentPreview(m.on);
+      player?.reconfigure({}); // redraw the paused frame
+      break;
     case "quality":
       if (m.full !== quality.full || m.ladder !== quality.ladder) {
         const ladderChanged = m.ladder !== quality.ladder;
