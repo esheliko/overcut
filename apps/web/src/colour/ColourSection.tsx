@@ -176,7 +176,7 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
         )}
         {mineActive && mineOn && (
           <div className="fx-field col-strength" data-testid="col-mine-strength">
-            <span className="fx-label">{t("colour.strength")}</span>
+            <span className="fx-label" title={t("colour.mineStrength", { name: mineActive.name })}>{t("colour.mineStrength", { name: mineActive.name })}</span>
             <input
               type="range" className="fx-slider" data-testid="col-mine-strength-slider" aria-label={t("colour.mineStrength", { name: mineActive.name })} disabled={readOnly}
               min={0} max={100} step={1} value={Math.round(mineOn.strength * 100)}
