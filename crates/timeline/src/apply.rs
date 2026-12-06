@@ -34,6 +34,8 @@ pub enum OpError {
     NoEffect,
     /// A mask that is invalid (non-finite numbers, a polygon with fewer than 3 or more than 10 corners, a duplicate id) or a list past `MAX_MASKS`.
     BadMask,
+    /// `SetClipRamp` with a ramp that is not 2 to 4 ordered points, or on a clip a ramp does not fit (a freeze frame, a title, a layer).
+    BadRamp,
     /// `RemoveMask` / `MoveMask` / `SetMask` of a mask the clip does not have.
     NoMask,
     /// A nested clip that names a missing sequence, its own sequence or one that holds it (a cycle), or would nest deeper than
@@ -193,6 +195,11 @@ fn check_clip(p: &Project, track: &Track, c: &Clip) -> Result<(), OpError> {
     if c.is_freeze() && (c.reverse || track.kind != TrackKind::Video) {
         return Err(OpError::BadSpeed);
     }
+    if let Some(r) = &c.ramp {
+        if r.validate().is_err() || c.is_freeze() || c.is_synthetic() {
+            return Err(OpError::BadRamp);
+        }
+    }
     let (lo, hi) = c.source_window().ok_or(OpError::OutOfRange)?;
     if lo < Time::ZERO {
         return Err(OpError::OutOfRange);
@@ -234,7 +241,7 @@ fn check_layer_clip(p: &Project, track: &Track, c: &Clip) -> Result<(), OpError>
     if c.start < Time::ZERO || c.source_in < Time::ZERO {
         return Err(OpError::OutOfRange);
     }
-    if c.speed != (Rational { num: 1, den: 1 }) || c.reverse {
+    if c.speed != (Rational { num: 1, den: 1 }) || c.reverse || c.ramp.is_some() {
         return Err(OpError::BadSpeed);
     }
     if c.adjustment && c.transition.is_some() {
@@ -276,7 +283,7 @@ fn check_text_clip(track: &Track, c: &Clip, text: &app_model::TextContent) -> Re
     if c.start < Time::ZERO || c.source_in < Time::ZERO {
         return Err(OpError::OutOfRange);
     }
-    if c.speed != (Rational { num: 1, den: 1 }) || c.reverse {
+    if c.speed != (Rational { num: 1, den: 1 }) || c.reverse || c.ramp.is_some() {
         return Err(OpError::BadSpeed);
     }
     c.end().ok_or(OpError::OutOfRange)?;
@@ -1146,6 +1153,19 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
             let old = std::mem::replace(&mut t.clips[loc.clip].blend, blend);
             Ok(Inverse(vec![Op::SetClipBlend { clip, blend: old }]))
         }
+        Op::SetClipRamp { clip, ramp } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            let c = &p.sequences[loc.seq].tracks[loc.track].clips[loc.clip];
+            if let Some(r) = &ramp {
+                if r.validate().is_err() || c.is_freeze() || c.is_synthetic() {
+                    return Err(OpError::BadRamp);
+                }
+            }
+            let t = track_mut(p, loc.seq, loc.track);
+            let old = std::mem::replace(&mut t.clips[loc.clip].ramp, ramp);
+            Ok(Inverse(vec![Op::SetClipRamp { clip, ramp: old }]))
+        }
         Op::SetClipText { clip, text } => {
             let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
             unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
@@ -1341,6 +1361,8 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
                 // An adjustment layer stays one; a nested clip's right piece reads its sequence on from the cut.
                 adjustment: c.adjustment,
                 nested: c.nested,
+                // The shape stretches over each piece (`docs/features/speed-ramps.md`); a trim or split never changes what the ramp is.
+                ramp: c.ramp.clone(),
             };
             let undo = restore_geometry(c);
             let old_audio = c.audio;

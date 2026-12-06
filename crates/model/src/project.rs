@@ -5,6 +5,7 @@ use crate::audio::ClipAudio;
 use crate::effects::{BlendMode, ClipTransition, EffectInstance};
 use crate::ids::{ClipId, GroupId, LinkId, MarkerId, MediaId, ProjectId, SequenceId, TrackId};
 use crate::mask::Mask;
+use crate::ramp::SpeedRamp;
 use crate::text::TextContent;
 use crate::time::{Rational, Time};
 use crate::transform::ClipTransform;
@@ -14,7 +15,7 @@ use std::collections::HashSet;
 use std::fmt;
 
 /// Version of the document schema. Bump (and add a migration + fixture, M1-005) on any incompatible change.
-pub const SCHEMA_VERSION: u32 = 21;
+pub const SCHEMA_VERSION: u32 = 22;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Project {
@@ -349,6 +350,10 @@ pub struct Clip {
     /// `source_in` on; `media` is `MediaId::NONE`. Effects, masks, transform and blend apply to it as one picture. Absent on every other clip.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nested: Option<SequenceId>,
+    /// A speed ramp (M4 T3-03, schema 22, `docs/features/speed-ramps.md`): the pace over the clip's own time. The clip keeps its length and
+    /// its source window; the ramp only spreads the window unevenly. Media clips with a speed above 0 only; silent while set. Absent = constant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ramp: Option<Box<SpeedRamp>>,
 }
 
 /// Deepest nesting: a sequence may hold a nested clip whose sequence holds one, and so on, this many levels below the top (M4 T2-03).
@@ -411,8 +416,15 @@ impl Clip {
     /// `-(source_in + floor(delta * speed)) - 1` reversed (so the first tick shows the last source tick of the window), `source_in` frozen.
     /// Exact integer maths; `None` on overflow.
     pub fn source_at(&self, delta: i64) -> Option<Time> {
-        let n = i128::from(delta) * i128::from(self.speed.num);
-        let off = i64::try_from(n.div_euclid(i128::from(self.speed.den.max(1)))).ok()?;
+        let off = match &self.ramp {
+            Some(r) if self.speed.num > 0 => {
+                r.source_offset(delta, self.duration.ticks(), self.source_len()?.ticks())?
+            }
+            _ => {
+                let n = i128::from(delta) * i128::from(self.speed.num);
+                i64::try_from(n.div_euclid(i128::from(self.speed.den.max(1)))).ok()?
+            }
+        };
         let fwd = self.source_in.ticks().checked_add(off)?;
         Some(Time::from_ticks(if self.reverse {
             fwd.checked_neg()?.checked_sub(1)?
@@ -823,6 +835,11 @@ impl Project {
         if c.is_freeze() && c.reverse {
             return bad("a freeze frame cannot be reversed");
         }
+        if let Some(r) = &c.ramp {
+            if r.validate().is_err() || c.is_freeze() || c.is_synthetic() {
+                return bad("a speed ramp needs 2 to 4 ordered points on a clip that plays media");
+            }
+        }
         match c.source_window() {
             Some((lo, _)) if lo >= Time::ZERO => {}
             _ => return bad("the source window must not start before the media"),
@@ -864,7 +881,7 @@ impl Project {
         if c.duration <= Time::ZERO || c.start < Time::ZERO {
             return bad("duration must be positive and start not negative");
         }
-        if c.source_in < Time::ZERO || c.speed != unit_speed() || c.reverse {
+        if c.source_in < Time::ZERO || c.speed != unit_speed() || c.reverse || c.ramp.is_some() {
             return bad("an adjustment layer or nested clip plays forward at speed 1");
         }
         if c.adjustment && c.transition.is_some() {
@@ -899,7 +916,7 @@ impl Project {
         if c.duration <= Time::ZERO || c.start < Time::ZERO {
             return bad("duration must be positive and start not negative");
         }
-        if c.source_in < Time::ZERO || c.speed != unit_speed() || c.reverse {
+        if c.source_in < Time::ZERO || c.speed != unit_speed() || c.reverse || c.ramp.is_some() {
             return bad("a text clip has no source: speed 1, forward");
         }
         if let Err(why) = text.validate() {
@@ -962,6 +979,7 @@ mod tests {
             masks: Vec::new(),
             adjustment: false,
             nested: None,
+            ramp: None,
         };
         let (c1, mut c2) = (clip(&mut ids, 0), clip(&mut ids, 3));
         // linked video + its own audio on the audio track

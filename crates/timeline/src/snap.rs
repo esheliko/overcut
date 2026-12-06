@@ -247,6 +247,7 @@ mod tests {
                         masks: Vec::new(),
                         adjustment: false,
                         nested: None,
+                        ramp: None,
                     })
                     .collect(),
             })

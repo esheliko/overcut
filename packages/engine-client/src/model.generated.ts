@@ -62,6 +62,9 @@ Only the editing layer acts on it; evaluation and export ignore it. Absent in fi
   /** A nested clip (M4 T2-03, schema 21): its picture and sound are the sequence with this id (one of the project's other sequences), read from
 `source_in` on; `media` is `MediaId::NONE`. Effects, masks, transform and blend apply to it as one picture. Absent on every other clip. */
   nested?: SequenceId | null;
+  /** A speed ramp (M4 T3-03, schema 22, `docs/features/speed-ramps.md`): the pace over the clip's own time. The clip keeps its length and
+its source window; the ramp only spreads the window unevenly. Media clips with a speed above 0 only; silent while set. Absent = constant. */
+  ramp?: SpeedRamp | null;
   /** Plays the source window backwards (schema 7, `docs/features/speed.md`). A reversed clip stores its window mirrored: it reads source
 `[-(source_in + duration * speed), -source_in)`, so `source_in` is negative and every trim, split, roll and slip keeps the same linear
 rule as a forward clip. Its sound is silent. Not written when false. */
@@ -292,6 +295,15 @@ export interface Project {
 
 export type ProjectId = string;
 
+export interface RampPoint {
+  /** Where in the clip, in thousandths of its length (first point 0, last 1000, strictly increasing). */
+  at: number;
+  /** The pace eases (a cubic, flat at both ends) to the next point instead of changing in a straight line. Always false on the last point. */
+  smooth?: boolean;
+  /** Relative pace at this point, thousandths (`MIN_RAMP_SPEED..=MAX_RAMP_SPEED`). */
+  speed: number;
+}
+
 /** An exact fraction (frame rates, speeds). `den` is always positive and the fraction is reduced. */
 export interface Rational {
   den: number;
@@ -351,6 +363,10 @@ export interface ShapeStroke {
   colour: number[];
   /** Fraction of the canvas height, `0..=0.2`; centred on the edge. */
   width: number;
+}
+
+export interface SpeedRamp {
+  points: RampPoint[];
 }
 
 export type TextAlign = "left" | "center" | "right";

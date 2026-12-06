@@ -1,6 +1,6 @@
 import type { SpeechApi } from "./speech";
 import type { ExportApi } from "./export/types";
-import type { Animated, AudioFx, VoiceFx, Background, BlendMode, Clip, ClipAudio, ClipId, ClipTransition, ClipTransform, Easing, EffectId, EffectInstance, Fit, GroupId, Keyframe, LinkId, LutRef, Marker, MarkerId, MarkerKind, Mask, MaskId, MediaId, MediaRef, Project, Rational, Resolution, Sequence, SequenceId, TextContent, Time, TimeRange, Track, TrackDuck, TrackId } from "./model.generated";
+import type { Animated, AudioFx, VoiceFx, Background, BlendMode, Clip, ClipAudio, ClipId, ClipTransition, ClipTransform, Easing, EffectId, EffectInstance, Fit, GroupId, Keyframe, LinkId, LutRef, Marker, MarkerId, MarkerKind, Mask, MaskId, MediaId, MediaRef, Project, Rational, Resolution, Sequence, SequenceId, SpeedRamp, TextContent, Time, TimeRange, Track, TrackDuck, TrackId } from "./model.generated";
 import type { Capabilities } from "./capabilities";
 import type { EditPatch } from "./patch";
 import type { ProxyPlanner } from "./proxy";
@@ -360,6 +360,7 @@ export type Op =
   | { op: "set_effect_enabled"; clip: ClipId; effect: EffectId; enabled: boolean }
   | { op: "set_effect_lut"; clip: ClipId; effect: EffectId; lut: LutRef | null }
   | { op: "set_clip_blend"; clip: ClipId; blend: BlendMode }
+  | { op: "set_clip_ramp"; clip: ClipId; ramp?: SpeedRamp }
   | { op: "add_mask"; clip: ClipId; at: number; mask: Mask }
   | { op: "remove_mask"; clip: ClipId; mask: MaskId }
   | { op: "move_mask"; clip: ClipId; mask: MaskId; to: number }
@@ -692,7 +693,7 @@ export interface Recovery {
   validLog: string;
 }
 
-export const EXPECTED_ABI = 18;
+export const EXPECTED_ABI = 19;
 
 export function parseEngineInfo(json: string): EngineInfo {
   const v: unknown = JSON.parse(json);

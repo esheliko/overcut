@@ -18,6 +18,7 @@ pub mod file;
 pub mod ids;
 pub mod mask;
 pub mod project;
+pub mod ramp;
 pub mod schema;
 pub mod shape;
 pub mod text;
@@ -47,6 +48,10 @@ pub use project::{
     Sequence, TimeRange, Track, TrackKind, MAX_BLUR, MAX_MARKERS, MAX_MARKER_NAME, MAX_NEST_DEPTH,
     MAX_TRACK_GAIN_DB, MAX_TRACK_HEIGHT, MAX_TRACK_NAME, MIN_TRACK_GAIN_DB, MIN_TRACK_HEIGHT,
     SCHEMA_VERSION,
+};
+pub use ramp::{
+    RampPoint, SpeedRamp, MAX_RAMP_POINTS, MAX_RAMP_SPEED, MIN_RAMP_POINTS, MIN_RAMP_SPEED,
+    RAMP_AT_ONE,
 };
 pub use shape::{check_svg, svg_aspect, Shape, ShapeKind, ShapeStroke, MAX_SVG_BYTES};
 pub use text::{
