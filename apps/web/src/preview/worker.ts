@@ -317,6 +317,7 @@ async function rpc(r: PreviewRpc): Promise<unknown> {
     case "proxy": return proxies.status();
     case "gpu": return { info: gpu?.info, alloc: gpu?.allocStats(), canvas: backing, upload, uploadState };
     case "probe": return probe(r.x, r.y);
+    case "pixel": { const d = await presented(); return probe2(d, r.u, r.v); }
     case "shot": { const d = await settledShot(); return { width: d.width, height: d.height, data: d.data }; }
     case "bench": return bench(r.width, r.height, r.frames);
     case "parity": return parity(r.frame);
@@ -518,6 +519,13 @@ async function settledShot(): Promise<ImageData> {
 }
 
 /** Pixel of what the preview presents (test only). */
+function probe2(d: ImageData, u: number, v: number): number[] {
+  const x = Math.min(d.width - 1, Math.max(0, Math.round(u * (d.width - 1))));
+  const y = Math.min(d.height - 1, Math.max(0, Math.round(v * (d.height - 1))));
+  const i = (y * d.width + x) * 4;
+  return [d.data[i]!, d.data[i + 1]!, d.data[i + 2]!];
+}
+
 async function probe(x: number, y: number): Promise<number[]> {
   const d = await presented();
   const i = (Math.min(d.height - 1, y) * d.width + Math.min(d.width - 1, x)) * 4;

@@ -11,13 +11,14 @@
 .fx-btn:disabled { opacity: var(--disabled-opacity); cursor: default; }
 .fx-flip { display: inline-grid; transform: rotate(180deg); }
 .fx-controls { display: grid; gap: 4px; }
-.fx-field { display: grid; grid-template-columns: minmax(64px, 28%) minmax(0, 1fr) 64px auto 44px; align-items: center; gap: 4px 8px; min-block-size: 44px; font-size: var(--text-sm); }
+/* UX-4: the label sits on its own line, so the slider gets the whole row (it was 23 px wide at 1024 and 1280). */
+.fx-field { display: grid; grid-template-columns: minmax(0, 1fr) 64px auto 44px; align-items: center; gap: 4px 8px; min-block-size: 44px; font-size: var(--text-sm); }
 .fx-field[data-animated] .fx-label::after { content: " ◆"; color: var(--accent); }
-.fx-field select { grid-column: 2 / -1; min-block-size: 44px; background: var(--surface-3); color: var(--fg); border: 0; border-radius: var(--radius-sm); padding: 0 8px; }
+.fx-field select { grid-column: 1 / -1; min-block-size: 44px; background: var(--surface-3); color: var(--fg); border: 0; border-radius: var(--radius-sm); padding: 0 8px; }
 .fx-check { grid-template-columns: 44px 1fr; }
 .fx-check input { inline-size: 24px; block-size: 24px; margin: 10px; }
-.fx-label { min-inline-size: 0; overflow-wrap: anywhere; }
-.fx-slider { inline-size: 100%; min-inline-size: 0; min-block-size: 44px; accent-color: var(--accent); }
+.fx-label { grid-column: 1 / -1; min-inline-size: 0; overflow-wrap: anywhere; }
+.fx-slider { inline-size: 100%; min-inline-size: 120px; min-block-size: 44px; accent-color: var(--accent); }
 .fx-num { inline-size: 64px; min-block-size: 44px; box-sizing: border-box; background: var(--surface-3); color: var(--fg); border: 0; border-radius: var(--radius-sm); padding: 0 4px; text-align: end; font: inherit; }
 .fx-unit { inline-size: 1.5em; color: var(--fg-muted, var(--fg)); font-size: var(--text-xs, 0.75em); }
 .fx-colour { inline-size: 44px; block-size: 44px; padding: 2px; border: 0; background: none; }
@@ -59,3 +60,12 @@
 /* Effect search (M4 UX-2): the field and the chips stay put above the scrolling list. */
 .fx-picker-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-inline-size: 0; }
 .fx-cats { max-block-size: 104px; overflow-y: auto; }
+.fx-field-colour { grid-template-columns: 44px minmax(0, 1fr); }
+.fx-field-colour[data-keyed] { grid-template-columns: 44px auto; justify-content: start; }
+.fx-pickbtn { min-inline-size: 44px; }
+.fx-pickbtn[aria-pressed="true"] { outline: 2px solid var(--accent); }
+/* UX-6: the layer over the preview while a colour is being picked */
+.pick-layer { position: absolute; inset: 0; z-index: 5; cursor: crosshair; display: grid; place-items: start center; touch-action: none; outline-offset: -3px; }
+.pick-layer:focus-visible { outline: 3px solid var(--accent); }
+.pick-hint { margin-block-start: 8px; padding: 6px 12px; border-radius: var(--radius-sm); background: rgba(0, 0, 0, 0.75); color: #fff; font-size: var(--text-sm); pointer-events: none; }
+.fx-check .fx-label { grid-column: auto; }

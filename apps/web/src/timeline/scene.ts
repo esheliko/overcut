@@ -37,6 +37,8 @@ export interface Scene {
   tFadeOut: Float64Array;
   /** Per clip: noise reduction `0..=1` (M3 T1-08): not drawn, carried so a volume or fade drag keeps it. */
   denoise: Float32Array;
+  /** Per clip: seconds of the transition into this clip (UX-7: a mark at the cut), 0 = none. */
+  transition: Float64Array;
   /** Per track: locked (1) or not (0), and the track id. */
   trackLocked: Uint8Array;
   trackId: string[];
@@ -116,6 +118,7 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
     tFadeIn: new Float64Array(total),
     tFadeOut: new Float64Array(total),
     denoise: new Float32Array(total),
+    transition: new Float64Array(total),
     trackLocked: new Uint8Array(tracks.length),
     trackId: [],
     trackMuted: new Uint8Array(tracks.length),
@@ -168,6 +171,7 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
       scene.tFadeIn[i] = c.audio?.fade_in ?? 0;
       scene.tFadeOut[i] = c.audio?.fade_out ?? 0;
       scene.denoise[i] = c.audio?.denoise ?? 0;
+      scene.transition[i] = c.transition ? c.transition.duration / TICKS_PER_SECOND : 0;
       scene.media[i] = c.media;
       scene.link[i] = c.link ?? "";
       scene.group[i] = c.group ?? "";

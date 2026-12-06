@@ -259,9 +259,14 @@ export function addToClipsOps(clips: readonly Pick<Clip, "id" | "effects">[], m:
   return clips.filter((c) => (c.effects?.length ?? 0) < MAX_EFFECTS).map((c) => addEffectOp(c.id, newEffect(m, newId())));
 }
 
-/** One batch that puts the preset on every clip (after each clip's own stack). */
+/** One batch that gives every clip the preset's stack in place of its own (UX-7: applying twice must not pile the stack up twice). */
 export function presetToClipsOps(clips: readonly Pick<Clip, "id" | "effects">[], preset: Preset, newId: () => string): Op[] {
-  return clips.flatMap((c) => applyPresetOps(c, preset, newId));
+  return clips.flatMap((c) => replaceWithPresetOps(c, preset, newId));
+}
+
+/** The effects "Copy effects" holds: a preset-shaped copy of the clip's stack (keyframes included), or null when the clip has none. */
+export function copiedEffects(clip: Pick<Clip, "effects">): Preset | null {
+  return (clip.effects?.length ?? 0) === 0 ? null : presetOf(clip, "copied", "copied");
 }
 
 /** One batch that takes every effect off every clip. */
