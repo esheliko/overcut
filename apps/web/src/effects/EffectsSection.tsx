@@ -72,6 +72,7 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
     if (!next) return void announce(t("effects.preset.full"), "polite");
     setPresets(next);
     if (!savePresets(next)) announce(t("effects.preset.notSaved"), "polite");
+    else announce(t("effects.preset.saved", { name: trimmed }), "polite");
     setNaming(null);
   };
   const dropPreset = (id: string) => {
@@ -88,8 +89,11 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
   const tKey = useRef<number | undefined>(undefined);
   const setTransition = (next: ClipTransition | null, key?: number) => send({ op: "set_clip_transition", clip: clip.id, transition: next }, t("effects.undo.transition"), key);
   const chose = (c: TransitionChoice) => {
+    const first = tKey.current === undefined;
     tKey.current ??= newGestureKey(); // one picking session (a slider drag, several taps in a row) is one undo step
-    setTransition(transitionOfChoice(c, clip.duration), tKey.current);
+    const tr = transitionOfChoice(c, clip.duration);
+    setTransition(tr, tKey.current);
+    if (first && tr) announce(t("effects.say.transition", { name: catalog.find((m) => m.id === tr.effect)?.name ?? tr.effect }), "polite");
   };
   const transitionName = transition ? catalog.find((m) => m.id === transition.effect)?.name ?? transition.effect : null;
 
@@ -104,7 +108,7 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
             <li key={e.id} className="fx-card" data-testid={`fx-card-${i}`} data-effect-id={e.id} data-off={!on || undefined}>
               <div className="fx-head">
                 <span className="fx-name" data-testid={`fx-name-${i}`}>{m?.name ?? e.effect}</span>
-                <button type="button" className="fx-btn" aria-pressed={on} data-testid={`fx-on-${i}`} disabled={readOnly} aria-label={t("effects.toggle", { name: m?.name ?? e.effect })} title={t("effects.toggle", { name: m?.name ?? e.effect })} onClick={() => send(enableEffectOp(clip.id, e.id, !on), t("effects.undo.toggle"))}>
+                <button type="button" className="fx-btn" aria-pressed={on} data-testid={`fx-on-${i}`} disabled={readOnly} aria-label={t("effects.toggle", { name: m?.name ?? e.effect })} title={t("effects.toggle", { name: m?.name ?? e.effect })} onClick={() => { send(enableEffectOp(clip.id, e.id, !on), t("effects.undo.toggle")); announce(t(on ? "effects.say.off" : "effects.say.on", { name: m?.name ?? e.effect }), "polite"); }}>
                   <Icon name={on ? "check" : "minus"} size={16} />
                 </button>
                 <button type="button" className="fx-btn" data-testid={`fx-up-${i}`} disabled={readOnly || i === 0} aria-label={t("effects.up", { name: m?.name ?? e.effect })} title={t("effects.up", { name: m?.name ?? e.effect })} onClick={() => send(moveEffectOp(clip.id, e.id, i - 1), t("effects.undo.move"))}>
@@ -113,7 +117,7 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
                 <button type="button" className="fx-btn" data-testid={`fx-down-${i}`} disabled={readOnly || i === effects.length - 1} aria-label={t("effects.down", { name: m?.name ?? e.effect })} title={t("effects.down", { name: m?.name ?? e.effect })} onClick={() => send(moveEffectOp(clip.id, e.id, i + 1), t("effects.undo.move"))}>
                   <Icon name="chevronDown" size={16} />
                 </button>
-                <button type="button" className="fx-btn" data-testid={`fx-remove-${i}`} disabled={readOnly} aria-label={t("effects.remove", { name: m?.name ?? e.effect })} title={t("effects.remove", { name: m?.name ?? e.effect })} onClick={() => send(removeEffectOp(clip.id, e.id), t("effects.undo.remove", { name: m?.name ?? e.effect }))}>
+                <button type="button" className="fx-btn" data-testid={`fx-remove-${i}`} disabled={readOnly} aria-label={t("effects.remove", { name: m?.name ?? e.effect })} title={t("effects.remove", { name: m?.name ?? e.effect })} onClick={() => { send(removeEffectOp(clip.id, e.id), t("effects.undo.remove", { name: m?.name ?? e.effect })); announce(t("effects.say.removed", { name: m?.name ?? e.effect }), "polite"); }}>
                   <Icon name="trash" size={16} />
                 </button>
               </div>

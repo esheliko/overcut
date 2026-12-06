@@ -62,6 +62,8 @@ export type Command =
   | { c: "export" }
   /** Open the mixer (M3 AU-02): the Audio tool's panel or sheet. Handled by the shell (App), which listens for COMMAND_EVENT. */
   | { c: "mixer" }
+  /** M4 T2-05: show or hide the video scopes (waveform, vectorscope, histogram). Handled by `scopes/useScopeCommands.ts`. */
+  | { c: "scopes" }
   /** Open a tool panel (or Details) and put focus on its first control (M3 FD-7). Handled by the shell (App), which listens for COMMAND_EVENT and the key. */
   | { c: "panel"; panel: PanelId }
   /** M4 UX-2: open the Effects tool on a tab (`open`: with its picker open and the search focused). Handled by `effects/useEffectCommands.ts`. */
@@ -189,6 +191,7 @@ export const COMMANDS: readonly CommandDef[] = [
   D("clip.keyframeAtPlayhead", "global", ["Shift+D"], { c: "keyframe" }),
   D("app.export", "global", ["Mod+E"], { c: "export" }),
   D("view.mixer", "global", [], { c: "mixer" }),
+  D("view.scopes", "global", ["Alt+V"], { c: "scopes" }, { keywords: "cmdk.view.scopes" }),
   D("record.voiceOver", "global", ["Shift+R"], { c: "record" }),
   // M3 FD-7: Alt+1..Alt+6 open the panels in rail order (no preset or default binds Alt+digit; matched on the physical key too, since Option+digit
   // types another character on a Mac).

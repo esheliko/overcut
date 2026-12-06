@@ -108,6 +108,8 @@ declare module "@app/wasm-pkg-gpu" {
     alloc_stats(): string;
     resize(w: number, h: number): void;
     begin(): void;
+    set_transparent(on: boolean): void;
+    set_transparent_preview(on: boolean): void;
     set_background(mode: number, r: number, g: number, b: number, blur: number): void;
     add_rgba(rgba: Uint8Array, w: number, h: number, params: Float64Array, key: number): void;
     add_resident(w: number, h: number, params: Float64Array, key: number): boolean;

@@ -39,7 +39,9 @@ export type PreviewRpc =
   /** Test and import: reads a LUT file's text with the compositor's parser and keeps it under `key`. Answers `{ ok, dims, size }` or `{ ok: false, error }`. */
   | { name: "lut-check"; key: string; text: string }
   /** The picture at the playhead as a small JPEG for the project card (`docs/features/projects.md`); `null` when it is black or cannot be had. */
-  | { name: "poster" };
+  | { name: "poster" }
+  /** The scopes of the presented frame (T2-05, `scopes/scopeMath.ts`): `ScopeFrame`, or `null` when no frame is presented within a second. Only while the panel is open. */
+  | { name: "scope" };
 
 /** What the Worker plays: the shared project's JSON (empty = the idle, black timeline) and the sequence settings. */
 export interface PreviewConfig {
@@ -68,6 +70,8 @@ export type ToPreview =
   | { type: "proxy-retry"; id: string }
   /** Preview quality (`quality.ts`, `ladder.ts`): `full` = paused frames and stills from the original; `ladder` = adapt playback pictures to the device. */
   | { type: "quality"; full: boolean; ladder: boolean }
+  /** Preview of a transparent export (`transparentPreview.ts`): no project background, a checkerboard where nothing is drawn. */
+  | { type: "transparent-preview"; on: boolean }
   | { type: "unmedia"; id: string }
   /** A filmstrip thumbnail the timeline made (upright, transferred): kept as a scrub stand-in for media `media` at `seconds`. */
   | { type: "thumb"; media: string; seconds: number; bitmap: ImageBitmap }

@@ -26,7 +26,7 @@ The ONE list of open M4 items. Only the lead edits it. States: `open`, `proposed
 | T2-03 | Nested clips, adjustment layers | TL-17 | model | open |
 | T2-04 | Effects (starter pack 30) | EF-08 | fx | open |
 | T2-05 | Scopes: waveform, vectorscope, histogram | PV-04 | ui | open |
-| T2-06 | Transparent export (WebM alpha; ProRes 4444 only if ADR 0004 allows) | EX-06 | export | open |
+| T2-06 | Transparent export (WebM alpha; ProRes 4444 only if ADR 0004 allows) | EX-06 | export | in PR (lane N): WebM VP9 alpha on web (native `alpha: "keep"` or a two-stream fallback), switch in Export > Advanced, preview checkerboard; ProRes 4444 moved -> later (no bundled encoder, no alpha on the desktop encode path, licence review: lead decision pending); alpha PNG/APNG/WebP and desktop WebM moved -> later |
 | T3-01 | Stabilization | EF-06 | fx | open (moves to a later milestone if time runs out) |
 | T3-02 | Motion tracking, mask track-with-object | EF-07 | fx | open (same) |
 | T3-03 | Speed ramps with bezier curves | TL-11 | timeline | open (same) |
@@ -44,7 +44,7 @@ The ONE list of open M4 items. Only the lead edits it. States: `open`, `proposed
 | UX-5 | T-6 keyboard focus drops after adding an effect/look/preset/chroma key (78 Tabs back); 23 key presses to reach the panel | FT4-6 | ui | open (lane J) |
 | UX-6 | T-7 chroma key: eyedropper, a default that fully keys pure green, label for the overlay/PiP icon | FD4-3/FT4-12/FP4-9 | fx+ui | open (lane J) |
 | UX-7 | Copy/paste effects between clips; preset apply appends twice; mark at a cut with a transition; look thumbnails; Colour and looks section stays open per clip | FD4-12/FT4-11, FD4-11, FD4-8/FT4-7/FP4-4, FD4-10/FP4-5 | ui | open (lane J) |
-| UX-8 | Remaining P2/P3 of docs/m4/journeys-*.md | persona files | ui | open (after UX-1..7; polish round at wave end) |
+| UX-8 | Remaining P2/P3 of docs/m4/journeys-*.md | persona files | ui | partly done (lane P: FD4-15, FT4-9, FT4-10, FD4-13); rest listed below |
 | G-01 | Plan text: M4 ships a starter pack; the 40/60/50 counts are reached by 1.0 | kickoff | docs | open |
 | CF-1 | FD-5 five lanes at 1280x800 (earlier attempt broke ux-r15-c and export-parity) | M3 | ui | open |
 | CF-2 | C-09, W1-04, S6-4, S6-6, C3-6, C3-8, C3-9, M3 P3 polish set | M3-STATUS section 3 | various | open (carried in from M3) |
@@ -52,3 +52,10 @@ The ONE list of open M4 items. Only the lead edits it. States: `open`, `proposed
 
 ## Lead handoff
 **Updated 2026-12-05 IST** (lead 3). Done: wave 1, #387, #390, #391, #389 (schema 19), baseline audit #394 (0 P0, 12 P1 -> themes UX-1..7). Running: lane E (blend shader, AA edges, LUT UI), lane G (Effects check on device). Next: lane I (UX-1..3, Opus high) now; lane J (UX-4..7) when G merges; then masks (T2-02, schema 20) after E, nested/adjustment (T2-03), scopes (T2-05), transparent export (T2-06). Owner asks open: none (device steps follow lane G). Owner-only: `v0.3.0` tag, device run 1, delete stray branches W1-3/W1-4 (claude/cut-transitions, claude/colour-panel).
+
+### Lane P (UX-8 polish round, 2026-12-06)
+Fixed: FD4-15 (effect name no longer cut at the 1280 rail panel), FT4-9 (announcements for on/off, remove, transition chosen, preset saved), FT4-10 (Alt chords work from a select), FD4-13 (second Strength slider names the look). Already fixed by lanes I/J (checked on m4): FT4-13 (no overlap at 768), FP4-15, FT4-16, FT4-14/FP4-13 effect rows (44 px boxes), UX-5/6/7 rows.
+| ID | What | Why not done | Lane | Status |
+|---|---|---|---|---|
+| CF-1 | five lanes at 1280x800 | needs smaller lanes or Details spanning both rows: owner decision (timeline-view.md) | ui | open, owner |
+| FD4-6, FP4-7, FP4-8, FP4-10, FD4-14, FD4-16..19, FP4-11/12/14, FT4-15, FT4-17 | larger layout/flow rows | not cheap; need design or model work | ui | open |

@@ -133,6 +133,28 @@ fn fs_present(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
     return vec4(encode_srgb(c.rgb), 1.0);
 }
 
+/// Transparent output (M4 T2-06): the accumulation is premultiplied linear light; the file wants STRAIGHT alpha (colour not multiplied by alpha), sRGB encoded.
+/// Pixels with no coverage are fully transparent black.
+@fragment
+fn fs_present_straight(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
+    let c = textureLoad(acc, vec2<i32>(p.xy), 0);
+    if (c.a <= 0.0) { return vec4(0.0); }
+    let a = clamp(c.a, 0.0, 1.0);
+    return vec4(encode_srgb(clamp(c.rgb / a, vec3(0.0), vec3(1.0))), a);
+}
+
+/// Preview of a transparent export (M4 T2-06): the same straight colour over a grey checkerboard, so what the file will keep shows as the usual "nothing here".
+@fragment
+fn fs_present_checker(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
+    let c = textureLoad(acc, vec2<i32>(p.xy), 0);
+    let a = clamp(c.a, 0.0, 1.0);
+    var s = vec3(0.0);
+    if (a > 0.0) { s = encode_srgb(clamp(c.rgb / a, vec3(0.0), vec3(1.0))); }
+    let cell = vec2<i32>(floor(p.xy / 12.0));
+    let g = select(0.62, 0.80, ((cell.x + cell.y) & 1) == 0);
+    return vec4(s * a + vec3(g) * (1.0 - a), 1.0);
+}
+
 // Background pass (TL-19): `fs_blur` is one direction of a separable 9-tap Gaussian over a small render target; `fs_copy` draws that target stretched over the
 // whole canvas (bilinear). Both read `bgp`: dir = tap step in uv units (x or y), size = the target's size in pixels (uv = pixel / size).
 struct BgParams { dir: vec2<f32>, size: vec2<f32> };

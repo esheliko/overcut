@@ -107,6 +107,7 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "app.beta", "transitions.", "colour.",
     "crash.save", "crash.includeNames", "crash.keep", "crash.privacy.", "crash.kept.", "crash.session",
     "freeze.", "reverse.", "loop.", "speed.cannot", "speed.noRoomOther", "speed.beyond",
+    "export.transparent", // M4 T2-06
     // M2.1 W5: plain words for every engine edit error (W5-2), Select several (W5-3).
     "timeline.err.", "timeline.multi.",
     // M3 T1-09 / T2-04: Normalize loudness, measuring, the audio meters.
@@ -164,7 +165,9 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     // M3 T3-06 (EX-08): Copy and the per-platform Save notes on the export's done card.
     "export.copy", "export.copied", "export.saveSheet.", "export.downloaded.",
     // M3 T3-02: shapes, lines, arrows and SVG graphics.
-    "shapes."];
+    "shapes.",
+    // M4 T2-05: the scopes panel.
+    "scopes.", "cmd.view.scopes", "cmdk.view.scopes"];
   // Copy deliberately reworded after the split (M2.1 R-03): compared with its pre-split text, so any other change still fails.
   const REWORDED_AFTER_SPLIT: Record<string, string> = { "export.preset.x": "X", "export.awake": "Editing is paused until it finishes. Keep this screen open.",
     // T3-04: local-only crash reports (copy and save) replaced the diagnostics-report wording.

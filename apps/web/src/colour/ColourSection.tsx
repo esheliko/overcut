@@ -11,6 +11,7 @@ import { Controls } from "../effects/EffectsSection";
 import { MAX_EFFECTS, addEffectOp, newEffect, presetOf, removeEffectOp, type Preset } from "../effects/effectsModel";
 import { loadPresets, savePresets, withPreset, withoutPreset } from "../effects/presets";
 import { LOOK_TAG, applyLookOps, colourOnClip, colourTools, lookOnClip, lookStrengthOp, myLooks, removeLookOps, savedLookOps, starterLooks, strengthOf } from "./colourModel";
+import { toggleScopes, useScopeView } from "../scopes/scopeSource";
 import { firstControlOf, useFocusAfter } from "../effects/focusAfter";
 import { lookThumbs } from "./lookThumbs";
 import "./colour.css";
@@ -23,6 +24,7 @@ import "./colour.css";
 export function ColourSection({ clip }: { clip: Clip }): ReactNode {
   const { t } = useI18n();
   const store = useStore();
+  const scopes = useScopeView();
   const catalog = useEffectCatalog();
   const readOnly = useProjectStore((s) => s.readOnly);
   const playhead = useProjectStore((s) => s.playhead);
@@ -90,6 +92,10 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
 
   return (
     <div className="col" data-testid="colour" ref={root}>
+      <button type="button" className="fx-main col-scopes" aria-pressed={scopes.open} data-testid="col-scopes" title={t("scopes.hint")} onClick={toggleScopes}>
+        <Icon name="activity" size={16} />
+        <span>{t(scopes.open ? "scopes.close" : "scopes.open")}</span>
+      </button>
       <div className="fx-sub col-first">
         <h4>{t("colour.tools")}</h4>
         {tools.length === 0 ? <p className="fx-note">{t("colour.loading")}</p> : (
@@ -170,7 +176,7 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
         )}
         {mineActive && mineOn && (
           <div className="fx-field col-strength" data-testid="col-mine-strength">
-            <span className="fx-label">{t("colour.strength")}</span>
+            <span className="fx-label" title={t("colour.mineStrength", { name: mineActive.name })}>{t("colour.mineStrength", { name: mineActive.name })}</span>
             <input
               type="range" className="fx-slider" data-testid="col-mine-strength-slider" aria-label={t("colour.mineStrength", { name: mineActive.name })} disabled={readOnly}
               min={0} max={100} step={1} value={Math.round(mineOn.strength * 100)}

@@ -14,6 +14,8 @@ function fakeRaw() {
     alloc_stats: () => JSON.stringify({ textures: 1, buffers: 2, bind_groups: 3, errors: 0 }),
     resize: (w, h) => calls.push(["resize", w, h]),
     begin: () => { calls.push(["begin"]); slot = 0; },
+    set_transparent_preview: (on) => calls.push(["checker", on]),
+    set_transparent: (on) => calls.push(["transparent", on]),
     set_background: (...a) => calls.push(["bg", ...a]),
     // Slot model of the compositor: a keyed picture stays resident in its slot until anything else is written there (M3 W1-05).
     add_rgba: (rgba, w, h, p, key) => { calls.push(["rgba", rgba.length, w, h, [...p]]); slots[slot++] = key > 0 ? `${key}:${w}x${h}` : ""; uploads++; },
