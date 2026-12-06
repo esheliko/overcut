@@ -9,7 +9,6 @@ import type { Locator, Page } from "@playwright/test";
  * sections with Shift+Tab from the timeline, the Effects tool with Alt+7.
  *
  * TODO(L): adjustment layers and nested clips (lane L, PR #404 part 1 not on m4 yet): add and open/return by keyboard + axe on their Details tab.
- * TODO(N): the transparent-export toggle in the export dialog (lane N, not on m4 yet): switch it with Space, axe on the dialog.
  */
 const CLIP = resolve("crates/media/tests/fixtures/h264_aac.mp4"); // 160x120, 30 fps, 1 s
 const CUBE = Buffer.from("LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n");
@@ -191,4 +190,27 @@ test("scopes: Alt+V opens, switch scope with the keyboard, Escape closes and giv
   await expect(page.getByTestId("scopes")).toHaveAttribute("data-kind", "vector");
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("scopes")).toHaveCount(0);
+});
+
+test("transparent export: the Advanced toggle switches with Space; axe on the export dialog", async ({ page }) => {
+  await openBare(page);
+  await pickFiles(page, resolve("crates/media/tests/fixtures/vp9_opus.webm"), "ControlOrMeta+I");
+  await expect(page.locator("#tl-summary")).toContainText("1 clip", { timeout: 30_000 });
+  await tabTo(page, page.getByTestId("export-open"), 80, "Shift+Tab");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("export-dialog")).toBeVisible();
+  await tabTo(page, page.getByTestId("export-adv").locator("summary"), 30);
+  await page.keyboard.press("Enter"); // opens Advanced
+  const toggle = page.getByTestId("export-transparent");
+  // Where the browser cannot encode WebM with alpha the switch is disabled and says why (the hint): nothing to press, but the dialog is still scanned.
+  await expect(page.getByTestId("export-transparent-hint")).not.toBeEmpty();
+  if (await toggle.isEnabled()) {
+    await tabTo(page, toggle, 30);
+    const before = await toggle.isChecked();
+    await page.keyboard.press("Space");
+    await expect(toggle).toBeChecked({ checked: !before });
+  }
+  await axe(page, "export dialog with Transparent background", "[data-testid=export-dialog]");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("export-dialog")).toHaveCount(0);
 });
