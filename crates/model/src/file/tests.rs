@@ -710,7 +710,7 @@ fn a_v19_file_opens_without_masks_and_the_v20_one_keeps_them() {
         .unwrap()
         .contains("\"masks\""));
     let new = ProjectFile::read(&container(&fixture(20), &[])).unwrap();
-    assert!(!new.migrated());
+    assert_eq!(new.found_version(), 20);
     let masks: Vec<_> = new.project().sequences[0]
         .tracks
         .iter()
@@ -721,6 +721,34 @@ fn a_v19_file_opens_without_masks_and_the_v20_one_keeps_them() {
     assert!(masks[0].invert && masks[0].feather.is_animated());
     assert!(!masks[1].enabled);
     assert!(matches!(masks[1].shape, crate::MaskShape::Polygon { .. }));
+    let back = ProjectFile::read(&new.write().unwrap()).unwrap();
+    assert_eq!(back.project(), new.project());
+}
+
+#[test]
+fn a_v20_file_opens_without_nesting_and_the_v21_one_keeps_its_nested_clip_and_adjustment_layer() {
+    let old = ProjectFile::read(&container(&fixture(20), &[])).unwrap();
+    assert!(old.migrated());
+    let clips = |p: &crate::Project| -> Vec<crate::Clip> {
+        p.sequences
+            .iter()
+            .flat_map(|s| &s.tracks)
+            .flat_map(|t| t.clips.clone())
+            .collect()
+    };
+    assert!(clips(old.project())
+        .iter()
+        .all(|c| !c.adjustment && c.nested.is_none()));
+    let new = ProjectFile::read(&container(&fixture(21), &[])).unwrap();
+    assert!(!new.migrated());
+    let p = new.project();
+    assert_eq!(p.sequences.len(), 2);
+    let all = clips(p);
+    let nested = all.iter().find(|c| c.nested.is_some()).unwrap();
+    assert_eq!(nested.nested, Some(p.sequences[1].id));
+    assert_eq!(p.nest_depth(p.sequences[0].id), Some(1));
+    let adj = all.iter().find(|c| c.adjustment).unwrap();
+    assert_eq!(adj.effects.len(), 1);
     let back = ProjectFile::read(&new.write().unwrap()).unwrap();
     assert_eq!(back.project(), new.project());
 }

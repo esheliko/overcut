@@ -1,6 +1,6 @@
 import type { SpeechApi } from "./speech";
 import type { ExportApi } from "./export/types";
-import type { Animated, AudioFx, VoiceFx, Background, BlendMode, Clip, ClipAudio, ClipId, ClipTransition, ClipTransform, Easing, EffectId, EffectInstance, Fit, GroupId, Keyframe, LinkId, LutRef, Marker, MarkerId, MarkerKind, Mask, MaskId, MediaId, MediaRef, Project, Rational, Resolution, SequenceId, TextContent, Time, TimeRange, Track, TrackDuck, TrackId } from "./model.generated";
+import type { Animated, AudioFx, VoiceFx, Background, BlendMode, Clip, ClipAudio, ClipId, ClipTransition, ClipTransform, Easing, EffectId, EffectInstance, Fit, GroupId, Keyframe, LinkId, LutRef, Marker, MarkerId, MarkerKind, Mask, MaskId, MediaId, MediaRef, Project, Rational, Resolution, Sequence, SequenceId, TextContent, Time, TimeRange, Track, TrackDuck, TrackId } from "./model.generated";
 import type { Capabilities } from "./capabilities";
 import type { EditPatch } from "./patch";
 import type { ProxyPlanner } from "./proxy";
@@ -406,6 +406,10 @@ export type Op =
   | { op: "add_track"; sequence: SequenceId; track: Track; index: number }
   /** Remove a track and its clips (undo restores both). A locked track is refused. */
   | { op: "remove_track"; track: TrackId }
+  /** Add a whole sequence at `index` (>= 1; the first stays the edited and exported one): the content of a nested clip (M4 T2-03). Every id new. */
+  | { op: "add_sequence"; sequence: Sequence; index: number }
+  /** Remove a sequence (refused for the first one and while a nested clip shows it). Undo puts it back whole. */
+  | { op: "remove_sequence"; sequence: SequenceId }
   /** Move a track to stack position `index` (in the order after it is lifted out; `tracks.length - 1` = top). */
   | { op: "move_track"; track: TrackId; index: number }
   /** Change track properties; fields left out stay as they are (`TrackProps`). Valid on a locked track. */
@@ -569,6 +573,12 @@ export interface VideoLayer {
   length?: number;
   /** Effects and transition at this frame (M4 T1-01), moved here from `FrameDescription.fx` by `attachFx`. Absent on a plain layer. */
   fx?: LayerFxData;
+  /** M4 T2-03: an adjustment layer: no picture of its own (`media` is the nil id); its effects run on everything below it at its `depth`. */
+  adjust?: boolean;
+  /** M4 T2-03: a nested clip's picture: the layers just before it with a greater `depth` composited on their own, placed like a clip. */
+  nest?: boolean;
+  /** M4 T2-03: how many nested clips the layer is inside. Absent = 0. */
+  depth?: number;
 }
 
 /** What `evaluate` says a layer carries besides its picture: enabled effects in order (flat values in UI units, keyframes evaluated) and the running transition. */
@@ -682,7 +692,7 @@ export interface Recovery {
   validLog: string;
 }
 
-export const EXPECTED_ABI = 17;
+export const EXPECTED_ABI = 18;
 
 export function parseEngineInfo(json: string): EngineInfo {
   const v: unknown = JSON.parse(json);

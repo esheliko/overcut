@@ -4,7 +4,7 @@
 use app_model::{
     Background, BlendMode, Clip, ClipAudio, ClipId, ClipTransform, ClipTransition, Easing,
     EffectId, EffectInstance, GroupId, Keyframe, LinkId, LutRef, Marker, MarkerId, MarkerKind,
-    Mask, MaskId, MediaId, MediaRef, Rational, Resolution, SequenceId, TextContent, Time,
+    Mask, MaskId, MediaId, MediaRef, Rational, Resolution, Sequence, SequenceId, TextContent, Time,
     TimeRange, Track, TrackId, TransformProp,
 };
 use serde::{Deserialize, Deserializer, Serialize};
@@ -217,6 +217,16 @@ pub enum Op {
         track: Track,
         index: usize,
     },
+    /// Add a whole sequence at `index` in the project's list (M4 T2-03: the content of a nested clip). `index` >= 1: the first sequence stays
+    /// the one the app edits and exports (`BadTrackIndex`). Every id in it must be new (`IdInUse`); its format and markers are checked
+    /// (`BadFormat`) and its clips like `InsertClip`. Inverse: `RemoveSequence`.
+    AddSequence {
+        sequence: Box<Sequence>,
+        index: usize,
+    },
+    /// Remove a sequence with everything in it. Refused (`SequenceInUse`) for the first sequence and while a nested clip shows it. Inverse:
+    /// `AddSequence` with all of it.
+    RemoveSequence { sequence: SequenceId },
     /// Remove a track and the clips on it (undo puts it all back). A locked track cannot be removed.
     RemoveTrack { track: TrackId },
     /// Move a track to stack position `index` in the order after it is lifted out (so `tracks.len() - 1` = top). Video draws bottom-to-top.

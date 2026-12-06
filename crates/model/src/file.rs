@@ -95,7 +95,7 @@ pub type Migration = fn(Value) -> Result<Value, FileError>;
 pub const MIGRATIONS: &[Migration] = &[
     v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8, v8_to_v9, v9_to_v10,
     v10_to_v11, v11_to_v12, v12_to_v13, v13_to_v14, v14_to_v15, v15_to_v16, v16_to_v17, v17_to_v18,
-    v18_to_v19, v19_to_v20,
+    v18_to_v19, v19_to_v20, v20_to_v21,
 ];
 
 /// 1 -> 2 (M2-002): tracks gained `hidden`, `solo`, `height` and `colour`, all optional with the M1 behaviour as default, so the
@@ -228,6 +228,13 @@ fn v18_to_v19(mut doc: Value) -> Result<Value, FileError> {
 /// draw a masked picture whole.
 fn v19_to_v20(mut doc: Value) -> Result<Value, FileError> {
     doc["schema_version"] = Value::from(20);
+    Ok(doc)
+}
+
+/// 20 -> 21 (M4 T2-03): a clip may be an `adjustment` layer or `nested` (showing another sequence of the project), neither possible before, so
+/// only the version changes; an older app must not open a file and draw those clips as missing media.
+fn v20_to_v21(mut doc: Value) -> Result<Value, FileError> {
+    doc["schema_version"] = Value::from(21);
     Ok(doc)
 }
 

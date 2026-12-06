@@ -250,6 +250,50 @@
       "track": "00000000000000000000000000000070"
     },
     {
+      "op": "add_sequence",
+      "sequence": {
+        "id": "00000000000000000000000000000080",
+        "name": "Nested 1",
+        "frame_rate": {
+          "num": 30,
+          "den": 1
+        },
+        "resolution": {
+          "width": 1920,
+          "height": 1080
+        },
+        "sample_rate": 48000,
+        "tracks": [
+          {
+            "id": "00000000000000000000000000000081",
+            "kind": "video",
+            "name": "V1",
+            "muted": false,
+            "locked": false,
+            "clips": [
+              {
+                "id": "00000000000000000000000000000082",
+                "media": "00000000000000000000000000000000",
+                "start": 0,
+                "source_in": 0,
+                "duration": 705600000,
+                "speed": {
+                  "num": 1,
+                  "den": 1
+                },
+                "adjustment": true
+              }
+            ]
+          }
+        ]
+      },
+      "index": 1
+    },
+    {
+      "op": "remove_sequence",
+      "sequence": "00000000000000000000000000000080"
+    },
+    {
       "op": "move_track",
       "track": "00000000000000000000000000000003",
       "index": 2

@@ -1,7 +1,7 @@
 //! `Editor`: a project plus its history behind a JSON-string API. This is what `crates/wasm` and the Tauri shell expose,
 //! so both platforms share one tested implementation and bindings stay logic-free.
 
-use crate::evaluate::{evaluate_into, FrameDescription};
+use crate::evaluate::{evaluate_nested_into, FrameDescription};
 use crate::history::{journal_to_jsonl, History};
 use crate::op::Op;
 use crate::patch::{apply_patch, diff, EditPatch};
@@ -228,7 +228,13 @@ impl Editor {
             .iter()
             .find(|s| s.id.0 == id)
             .ok_or("unknown sequence")?;
-        evaluate_into(seq, Time::from_ticks(ticks), audio_samples, &mut self.frame);
+        evaluate_nested_into(
+            &self.project.sequences,
+            seq,
+            Time::from_ticks(ticks),
+            audio_samples,
+            &mut self.frame,
+        );
         serde_json::to_string(&self.frame).map_err(|e| e.to_string())
     }
 

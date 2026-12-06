@@ -14,7 +14,7 @@ use std::collections::HashSet;
 use std::fmt;
 
 /// Version of the document schema. Bump (and add a migration + fixture, M1-005) on any incompatible change.
-pub const SCHEMA_VERSION: u32 = 20;
+pub const SCHEMA_VERSION: u32 = 21;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Project {
@@ -341,7 +341,18 @@ pub struct Clip {
     /// Masks on the clip's picture, applied after its effects (M4 T2-02, schema 20, `docs/features/masks.md`). Not written while empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub masks: Vec<Mask>,
+    /// An adjustment layer (M4 T2-03, schema 21, `docs/features/nested.md`): a clip on a video track with no media (`MediaId::NONE`) whose effects,
+    /// masks, opacity and blend apply to everything drawn below it on the canvas for its time range. Not written when false.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub adjustment: bool,
+    /// A nested clip (M4 T2-03, schema 21): its picture and sound are the sequence with this id (one of the project's other sequences), read from
+    /// `source_in` on; `media` is `MediaId::NONE`. Effects, masks, transform and blend apply to it as one picture. Absent on every other clip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nested: Option<SequenceId>,
 }
+
+/// Deepest nesting: a sequence may hold a nested clip whose sequence holds one, and so on, this many levels below the top (M4 T2-03).
+pub const MAX_NEST_DEPTH: usize = 3;
 
 /// Boxed so a `Clip` (and every `Op` carrying one) stays small: a transform is a dozen animatable numbers.
 #[allow(clippy::borrowed_box)]
@@ -362,6 +373,11 @@ impl Clip {
     /// A text clip (it has `text` and no media).
     pub fn is_text(&self) -> bool {
         self.text.is_some()
+    }
+
+    /// A clip whose picture is not a media file: a title, an adjustment layer or a nested sequence.
+    pub fn is_synthetic(&self) -> bool {
+        self.text.is_some() || self.adjustment || self.nested.is_some()
     }
 
     /// A freeze frame: speed 0, the picture at `source_in` held for the whole clip.
@@ -609,6 +625,119 @@ impl Project {
                 }
             }
         }
+        self.validate_nesting()
+    }
+
+    /// The sequence with this id.
+    pub fn sequence(&self, id: SequenceId) -> Option<&Sequence> {
+        self.sequences.iter().find(|s| s.id == id)
+    }
+
+    /// How many levels of nested clips lie below `seq` (0 = none), or `None` when a nested clip leads back to a sequence already on the path (a
+    /// cycle) or names a sequence the project does not have. Stops counting past `MAX_NEST_DEPTH + 1`.
+    pub fn nest_depth(&self, seq: SequenceId) -> Option<usize> {
+        let mut path = Vec::new();
+        self.nest_depth_from(seq, &mut path)
+    }
+
+    fn nest_depth_from(&self, seq: SequenceId, path: &mut Vec<SequenceId>) -> Option<usize> {
+        if path.contains(&seq) {
+            return None;
+        }
+        let s = self.sequence(seq)?;
+        if path.len() > MAX_NEST_DEPTH {
+            return Some(0); // already too deep: the caller reports it
+        }
+        path.push(seq);
+        let mut deepest = 0;
+        for c in s.tracks.iter().flat_map(|t| &t.clips) {
+            if let Some(inner) = c.nested {
+                deepest = deepest.max(1 + self.nest_depth_from(inner, path)?);
+            }
+        }
+        path.pop();
+        Some(deepest)
+    }
+
+    /// Whether a nested clip naming `inner` may go into `container`: `inner` exists, is not `container` and does not hold it at any depth (no
+    /// cycle), and the deepest chain of nested clips through the new one stays within `MAX_NEST_DEPTH` (counting the levels above `container`).
+    pub fn can_nest(&self, container: SequenceId, inner: SequenceId) -> bool {
+        let Some(below) = self.nest_depth(inner) else {
+            return false;
+        };
+        inner != container
+            && !self.holds(inner, container, 0)
+            && self.levels_above(container, 0) + 1 + below <= MAX_NEST_DEPTH
+    }
+
+    /// True when `seq` has a nested clip that leads to `target` (directly or deeper).
+    fn holds(&self, seq: SequenceId, target: SequenceId, depth: usize) -> bool {
+        if depth > MAX_NEST_DEPTH + 1 {
+            return false;
+        }
+        self.sequence(seq).is_some_and(|s| {
+            s.tracks
+                .iter()
+                .flat_map(|t| &t.clips)
+                .filter_map(|c| c.nested)
+                .any(|n| n == target || self.holds(n, target, depth + 1))
+        })
+    }
+
+    /// The longest chain of nested clips from any sequence down to `seq` (0 when no clip nests it).
+    fn levels_above(&self, seq: SequenceId, depth: usize) -> usize {
+        if depth > MAX_NEST_DEPTH + 1 {
+            return depth;
+        }
+        self.sequences
+            .iter()
+            .filter(|s| {
+                s.tracks
+                    .iter()
+                    .flat_map(|t| &t.clips)
+                    .any(|c| c.nested == Some(seq))
+            })
+            .map(|s| 1 + self.levels_above(s.id, depth + 1))
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// The checks of [`Project::validate`] on one sequence's own fields (format, markers, range, background), not its tracks: for an op that
+    /// adds a whole sequence.
+    pub fn check_sequence_shell(&self, s: &Sequence) -> Result<(), ModelError> {
+        if s.frame_rate.num <= 0
+            || s.frame_rate.den <= 0
+            || s.sample_rate == 0
+            || s.resolution.width == 0
+            || s.resolution.height == 0
+        {
+            return Err(ModelError::BadSequence {
+                sequence: s.id,
+                why: "frame rate, sample rate and size must be positive",
+            });
+        }
+        self.validate_markers(s)
+    }
+
+    /// Nested clips name another sequence of the project, never lead back to themselves, and go at most `MAX_NEST_DEPTH` levels deep.
+    fn validate_nesting(&self) -> Result<(), ModelError> {
+        for s in &self.sequences {
+            match self.nest_depth(s.id) {
+                None => {
+                    return Err(ModelError::BadSequence {
+                        sequence: s.id,
+                        why: "a nested clip names a missing sequence or leads back to its own",
+                    })
+                }
+                Some(d) if d > MAX_NEST_DEPTH => {
+                    return Err(ModelError::BadSequence {
+                        sequence: s.id,
+                        why: "nested clips go deeper than 3 levels",
+                    })
+                }
+                Some(_) => {}
+            }
+        }
         Ok(())
     }
 
@@ -662,7 +791,16 @@ impl Project {
 
     fn validate_clip(&self, t: &Track, c: &Clip, prev_end: Time) -> Result<(), ModelError> {
         if let Some(text) = &c.text {
+            if c.adjustment || c.nested.is_some() {
+                return Err(ModelError::BadClip {
+                    clip: c.id,
+                    why: "a clip is one of: media, text, adjustment layer, nested sequence",
+                });
+            }
             return self.validate_text_clip(t, c, text, prev_end);
+        }
+        if c.adjustment || c.nested.is_some() {
+            return self.validate_layer_clip(t, c, prev_end);
         }
         let media =
             self.media
@@ -711,6 +849,40 @@ impl Project {
         } else {
             Err(ModelError::KindMismatch { clip: c.id })
         }
+    }
+
+    /// An adjustment layer or a nested clip: on a video track, no media, forward at speed 1. An adjustment layer has no transition (it is not a
+    /// picture to blend from or into).
+    fn validate_layer_clip(&self, t: &Track, c: &Clip, prev_end: Time) -> Result<(), ModelError> {
+        let bad = |why| Err(ModelError::BadClip { clip: c.id, why });
+        if t.kind != TrackKind::Video || c.media != MediaId::NONE {
+            return Err(ModelError::KindMismatch { clip: c.id });
+        }
+        if c.adjustment && c.nested.is_some() {
+            return bad("a clip is one of: media, text, adjustment layer, nested sequence");
+        }
+        if c.duration <= Time::ZERO || c.start < Time::ZERO {
+            return bad("duration must be positive and start not negative");
+        }
+        if c.source_in < Time::ZERO || c.speed != unit_speed() || c.reverse {
+            return bad("an adjustment layer or nested clip plays forward at speed 1");
+        }
+        if c.adjustment && c.transition.is_some() {
+            return bad("an adjustment layer has no transition");
+        }
+        if c.transform.validate().is_err() {
+            return bad("transform has a value that is not finite or out of range");
+        }
+        if !c.audio.is_in_range() {
+            return bad("volume or fade is not finite or out of range");
+        }
+        if c.start < prev_end {
+            return Err(ModelError::Overlap {
+                track: t.id,
+                clip: c.id,
+            });
+        }
+        Ok(())
     }
 
     fn validate_text_clip(
@@ -788,6 +960,8 @@ mod tests {
             transition: None,
             blend: Default::default(),
             masks: Vec::new(),
+            adjustment: false,
+            nested: None,
         };
         let (c1, mut c2) = (clip(&mut ids, 0), clip(&mut ids, 3));
         // linked video + its own audio on the audio track

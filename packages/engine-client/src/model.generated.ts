@@ -38,6 +38,9 @@ premultiplied result, with the standard compositing formula (W3C Compositing 1):
 export type BlendMode = "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "soft_light" | "difference" | "add";
 
 export interface Clip {
+  /** An adjustment layer (M4 T2-03, schema 21, `docs/features/nested.md`): a clip on a video track with no media (`MediaId::NONE`) whose effects,
+masks, opacity and blend apply to everything drawn below it on the canvas for its time range. Not written when false. */
+  adjustment?: boolean;
   /** Volume and fades (round 16, schema 6). The plain clip is the default and is not written. */
   audio?: ClipAudio;
   /** How the clip's picture combines with the layers below it (M4 T1-07, schema 19). Absent = normal. */
@@ -56,6 +59,9 @@ Only the editing layer acts on it; evaluation and export ignore it. Absent in fi
   /** Masks on the clip's picture, applied after its effects (M4 T2-02, schema 20, `docs/features/masks.md`). Not written while empty. */
   masks?: Mask[];
   media: MediaId;
+  /** A nested clip (M4 T2-03, schema 21): its picture and sound are the sequence with this id (one of the project's other sequences), read from
+`source_in` on; `media` is `MediaId::NONE`. Effects, masks, transform and blend apply to it as one picture. Absent on every other clip. */
+  nested?: SequenceId | null;
   /** Plays the source window backwards (schema 7, `docs/features/speed.md`). A reversed clip stores its window mirrored: it reads source
 `[-(source_in + duration * speed), -source_in)`, so `source_in` is negative and every trim, split, roll and slip keeps the same linear
 rule as a forward clip. Its sound is silent. Not written when false. */
