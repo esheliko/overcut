@@ -12,6 +12,7 @@ import { createRemoteMedia, type NativeCall } from "./nativeMedia";
 import { StripManager } from "./strip/manager";
 import { ProxyManager } from "./proxy/manager";
 import { remoteNativeProxyStore, type NativeProxyCall } from "./proxy/native";
+import { computeScopes, renderDensity, vectorTint, LEVELS, VEC, type ScopeFrame } from "../scopes/scopeMath";
 import { chooseUploadPath, median, parseChoice, uploadKey, UPLOAD_PATHS, type UploadChoice, type UploadPath } from "./uploadPath";
 
 reportWorkerNetwork(); // visible network log (XT-06)
@@ -321,6 +322,7 @@ async function rpc(r: PreviewRpc): Promise<unknown> {
     case "bench": return bench(r.width, r.height, r.frames);
     case "parity": return parity(r.frame);
     case "poster": return poster();
+    case "scope": return scopeFrame();
     case "lut-check": {
       try {
         const info = gpu?.setLut(r.key, { cube: r.text });
@@ -367,6 +369,51 @@ async function poster(): Promise<Blob | null> {
       if (blob.size <= POSTER_MAX) return blob;
     }
     return null;
+  } finally {
+    bmp.close();
+  }
+}
+
+/** Long side of the picture the scopes are made from: 256 columns is a readable waveform and ~37k pixels a frame (docs/features/scopes.md). */
+const SCOPE_LONG = 256;
+let scopeCanvas: OffscreenCanvas | undefined;
+let scopeWave: Uint8ClampedArray<ArrayBuffer> | undefined;
+let scopeVec: Uint8ClampedArray<ArrayBuffer> | undefined;
+
+/**
+ * The scopes of the frame the preview presents (T2-05): the presented canvas is copied once (`createImageBitmap`, taken right after the present),
+ * shrunk to `SCOPE_LONG` on a reused 2D canvas, and the maths and the two trace images are made here, never on the UI thread. Answers `null` when no
+ * frame is presented within a second. Only asked while the scopes panel is open: nothing runs otherwise.
+ */
+async function scopeFrame(): Promise<ScopeFrame | null> {
+  if (!player || !canvas) return null;
+  const t0 = performance.now();
+  const bmp = await new Promise<ImageBitmap | null>((resolve) => {
+    const timer = setTimeout(() => { pendingCapture = undefined; resolve(null); }, 1000);
+    pendingCapture = (p) => void p.then((b) => { clearTimeout(timer); resolve(b); }, () => { clearTimeout(timer); resolve(null); });
+    if (player && !player.isPlaying) player.seek(player.frame);
+  });
+  if (!bmp) return null;
+  try {
+    const k = Math.min(1, SCOPE_LONG / Math.max(bmp.width, bmp.height));
+    const w = Math.max(1, Math.round(bmp.width * k)), h = Math.max(1, Math.round(bmp.height * k));
+    if (!scopeCanvas || scopeCanvas.width !== w || scopeCanvas.height !== h) scopeCanvas = new OffscreenCanvas(w, h);
+    const g = scopeCanvas.getContext("2d", { willReadFrequently: true })!;
+    g.clearRect(0, 0, w, h);
+    g.imageSmoothingQuality = "medium";
+    g.drawImage(bmp, 0, 0, w, h);
+    const px = g.getImageData(0, 0, w, h).data;
+    const d = computeScopes(px, w, h);
+    if (!scopeWave || scopeWave.length !== w * LEVELS * 4) scopeWave = new Uint8ClampedArray(w * LEVELS * 4);
+    if (!scopeVec) scopeVec = new Uint8ClampedArray(VEC * VEC * 4);
+    renderDensity(d.waveform, w, LEVELS, scopeWave);
+    renderDensity(d.vector, VEC, VEC, scopeVec, vectorTint);
+    return {
+      source: { width: bmp.width, height: bmp.height },
+      waveform: { width: w, height: LEVELS, rgba: scopeWave },
+      vector: { width: VEC, height: VEC, rgba: scopeVec },
+      hist: d.hist, stats: d.stats, ms: performance.now() - t0,
+    };
   } finally {
     bmp.close();
   }
