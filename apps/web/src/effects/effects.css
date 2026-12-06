@@ -2,13 +2,25 @@
 .fx { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-block: 4px; min-inline-size: 0; }
 .fx-list, .fx-presets { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .fx-card { background: var(--surface-2); border-radius: var(--radius-sm); padding: 4px 8px 8px; min-inline-size: 0; }
+.fx-card.fx-foldable { padding: 0 4px 0 0; }
+.fx-card.fx-foldable[data-open] { padding: 0 4px 8px 8px; }
 .fx-card[data-off] .fx-controls { opacity: 0.5; }
-/* FD4-15: in a narrow column (the 1280 rail panel) the four 44 px buttons left the name 60 px and cut it to "Chro...": the buttons wrap under the name instead, which keeps its whole text. */
-.fx-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; min-block-size: 44px; }
+/* FD4-15: the name keeps its whole text in a narrow column (the 1280 rail panel): with two 44 px buttons on the row it has room, and it wraps rather than cuts. */
+.fx-head { display: flex; flex-wrap: nowrap; align-items: center; gap: 0 4px; min-block-size: 44px; }
 .fx-name { flex: 1 1 5em; min-inline-size: 0; font-weight: 600; font-size: var(--text-sm); overflow-wrap: anywhere; }
-.fx-name + .fx-btn { margin-inline-start: auto; }
+/* Lane R: the name is the fold button (the whole row is the target); on/off and remove stay on the folded row, move up / down sit under the open card's controls. */
+.fx-fold { flex: 1 1 auto; min-inline-size: 0; min-block-size: 44px; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 8px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--fg); font: inherit; text-align: start; cursor: pointer; }
+.fx-card[data-open] .fx-fold { padding-inline-start: 0; }
+.fx-fold:hover { background: var(--surface-3); }
+.fx-chev { display: inline-grid; flex: none; transform: rotate(-90deg); transition: transform 0.15s; }
+[dir="rtl"] .fx-chev { transform: rotate(90deg); }
+.fx-fold[aria-expanded="true"] .fx-chev { transform: none; }
+.fx-keyed { display: inline-grid; flex: none; color: var(--accent); }
+.fx-keyed svg { inline-size: 12px; block-size: 12px; }
 .fx-card { container-type: inline-size; }
-@container (max-inline-size: 270px) { .fx-name { flex-basis: 100%; } }
+.fx-order { display: flex; flex-wrap: wrap; gap: 6px; margin-block-start: 4px; }
+.fx-small { padding: 0 10px; font-size: var(--text-sm); font-weight: 500; }
+@media (prefers-reduced-motion: reduce) { .fx-chev { transition: none; } }
 .fx-btn { inline-size: 44px; block-size: 44px; flex: none; display: inline-grid; place-items: center; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--fg); cursor: pointer; }
 .fx-btn:hover:not(:disabled) { background: var(--surface-3); }
 .fx-btn[aria-pressed="true"] { color: var(--accent); }
@@ -73,3 +85,17 @@
 .pick-layer:focus-visible { outline: 3px solid var(--accent); }
 .pick-hint { margin-block-start: 8px; padding: 6px 12px; border-radius: var(--radius-sm); background: rgba(0, 0, 0, 0.75); color: #fff; font-size: var(--text-sm); pointer-events: none; }
 .fx-check .fx-label { grid-column: auto; }
+/* Lane R (density at 768 and 1024): a wide panel puts a value's name on its slider's row, one row per value instead of two. A narrow one (the
+   1280 rail panel, Details) keeps UX-4's name-above layout, so the slider keeps its 120 px. */
+@container (min-inline-size: 440px) {
+  .fx-field:not(.fx-check):not(.fx-field-colour) { grid-template-columns: minmax(6em, 26%) minmax(0, 1fr) 64px auto 44px; }
+  .fx-field:not(.fx-check):not(.fx-field-colour) > .fx-label { grid-column: auto; }
+  .fx-field:not(.fx-check):not(.fx-field-colour) > select { grid-column: 2 / -1; }
+}
+
+/* Lane R (FP4-7): the catalogue is quicker to scan. A description is one line (the name says what it is; the whole sentence is in the search),
+   so a phone shows about twice as many entries, and a wide panel (768 portrait, wide Details) lays them out in two columns. */
+.fx-pick-desc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-inline-size: 0; }
+.fx-pick { min-inline-size: 0; }
+.fx-picker-wrap { container-type: inline-size; }
+@container (min-inline-size: 440px) { .fx-group-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
