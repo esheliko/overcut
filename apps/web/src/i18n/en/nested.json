@@ -1,0 +1,6 @@
+{
+  "history.op.add_sequence": "making a nested clip",
+  "history.op.remove_sequence": "removing a nested sequence",
+  "timeline.err.BadNesting": "Nested clips go at most 3 levels deep and can't hold themselves",
+  "timeline.err.SequenceInUse": "That sequence is still used by a nested clip"
+}

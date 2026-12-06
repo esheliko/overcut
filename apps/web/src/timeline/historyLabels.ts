@@ -35,7 +35,7 @@ export const OP_LABELS: Readonly<Record<Exclude<Op["op"], "batch">, string>> = {
   set_range: "history.op.set_range", set_clip: "history.op.set_clip", set_clip_speed: "history.op.set_clip_speed", set_clip_reverse: "history.op.set_clip_speed",
   set_media: "history.op.media", set_media_tags: "history.op.media", add_media: "history.op.add_media", remove_media: "history.op.media", replace_media: "history.op.replace_media",
   set_sequence_format: "history.op.canvas", set_canvas: "history.op.canvas", set_background: "history.op.background",
-  add_track: "history.op.add_track", remove_track: "history.op.remove_track", move_track: "history.op.track", set_track_props: "history.op.track",
+  add_track: "history.op.add_track", remove_track: "history.op.remove_track", add_sequence: "history.op.add_sequence", remove_sequence: "history.op.remove_sequence", move_track: "history.op.track", set_track_props: "history.op.track",
   ripple_trim: "history.op.trim", roll: "history.op.trim", slip: "history.op.trim", slide: "history.op.move", ripple_delete: "history.op.delete", close_gap: "history.op.close_gap",
   insert_edit: "history.op.insert_clip", overwrite_edit: "history.op.insert_clip", extend_edit: "history.op.trim", reorder: "history.op.move",
   detach_audio: "history.op.detach_audio", attach_audio: "history.op.attach_audio", set_group: "history.op.group", group: "history.op.group", ungroup: "history.op.ungroup",

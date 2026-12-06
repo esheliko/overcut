@@ -10,9 +10,9 @@ export interface FxSceneLayer {
   /** Default: the scene's centre, scale 1. */
   center?: [number, number];
   scale?: [number, number];
-  /** Radians clockwise. */
-  rotation: number;
-  opacity: number;
+  /** Radians clockwise; default 0. Opacity default 1. */
+  rotation?: number;
+  opacity?: number;
   /** A blend mode name (T1-07); absent = normal. */
   blend?: BlendMode;
   /** `lut`: a key of {@link FxScenes.luts}. */
@@ -74,8 +74,8 @@ export async function run(backend: "webgl2" | "webgpu", spec: FxScenes, inputs: 
         scale: l.scale ?? [1, 1],
         ...(l.kind ? { kind: l.kind } : {}),
         ...(l.depth ? { depth: l.depth } : {}),
-        angle: l.rotation,
-        opacity: l.opacity,
+        angle: l.rotation ?? 0,
+        opacity: l.opacity ?? 1,
         ...(l.blend ? { blend: l.blend } : {}),
         effects: l.effects,
         transition: l.transition,

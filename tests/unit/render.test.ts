@@ -20,6 +20,8 @@ function fakeRaw() {
     add_resident: (w, h, _p, key) => { const hit = slots[slot] === `${key}:${w}x${h}`; if (hit) { calls.push(["resident", key]); slot++; } return hit; },
     uploads: () => uploads,
     add_external: (_s, w, h, p) => { calls.push(["external", w, h, [...p]]); slots[slot++] = ""; },
+    add_adjustment: (w, h, p) => { calls.push(["adjust", w, h, [...p]]); slots[slot++] = ""; },
+    add_group: (w, h, p) => { calls.push(["group", w, h, [...p]]); slots[slot++] = ""; },
     prepare_effect: (id) => calls.push(["prepare", id]),
     add_effect: (id, p, n, time) => calls.push(["effect", id, [...p.subarray(0, n)], time]),
     set_transition: (id, progress, p, n, time) => calls.push(["transition", id, progress, [...p.subarray(0, n)], time]),
