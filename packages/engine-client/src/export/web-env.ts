@@ -136,6 +136,7 @@ export async function createWebEnv(input: WebEnvInput): Promise<WebEnv> {
   try {
     renderer = await input.openRenderer(canvas);
     renderer.resize(plan.width, plan.height);
+    renderer.setTransparent(settings.transparent === true);
   } catch (e) {
     dispose();
     throw new ExportError("unsupported", `This device cannot composite video on the GPU (${e instanceof Error ? e.message : String(e)}).`);
@@ -145,7 +146,8 @@ export async function createWebEnv(input: WebEnvInput): Promise<WebEnv> {
     dispose();
   };
   const seq = plan.sequence.resolution;
-  let capture = settings.capture ?? DEFAULT_CAPTURE;
+  // A transparent export always reads the straight-alpha pixels back: a canvas snapshot is premultiplied and the browser may flatten it.
+  let capture = settings.transparent ? "readback" : settings.capture ?? DEFAULT_CAPTURE;
   const spent = { decode: 0, composite: 0 };
 
   const ext = preset.container;
@@ -157,7 +159,7 @@ export async function createWebEnv(input: WebEnvInput): Promise<WebEnv> {
   let journal: Journal | undefined;
   let restarted: string | undefined;
   try {
-    if (input.jobs) {
+    if (input.jobs && !settings.transparent) { // the chunk log has no room for the alpha side data: transparent jobs are not stored
       const codecs = `${preset.video.codec} + ${preset.audio.codec}`;
       const jobs = input.jobs;
       const samples = await sampleSources(settings.sources);
@@ -208,11 +210,11 @@ export async function createWebEnv(input: WebEnvInput): Promise<WebEnv> {
         const t = performance.now();
         const times = outputFrameTimes(plan, index);
         try {
-          return await renderExportFrame(renderer, canvas, capture, layers, seq, times, desc.background);
+          return await renderExportFrame(renderer, canvas, capture, layers, seq, times, desc.background, preset.alpha === "side");
         } catch (e) {
           if (capture !== "canvas") throw e;
           capture = "readback"; // this browser cannot snapshot the canvas as a VideoFrame: the readback route always works
-          return await renderExportFrame(renderer, canvas, capture, layers, seq, times, desc.background);
+          return await renderExportFrame(renderer, canvas, capture, layers, seq, times, desc.background, preset.alpha === "side");
         } finally {
           spent.composite += performance.now() - t;
         }
