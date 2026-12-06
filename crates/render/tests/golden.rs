@@ -443,7 +443,7 @@ fn transparent_output_is_straight_alpha_and_ignores_the_background() {
         ..Background::default()
     });
     c.set_transparent(true);
-    let f = c.render_to_rgba8(4, 4, &[img.layer([2.0, 2.0], [2.0, 2.0], 0.0, 1.0)]);
+    let f = c.render_to_rgba8(4, 4, &[img.layer([2.0, 2.0], [1.0, 1.0], 0.0, 1.0)]);
     let at = |x: usize, y: usize| f[(y * 4 + x) * 4..(y * 4 + x) * 4 + 4].to_vec();
     assert_eq!(at(0, 0), vec![0, 0, 0, 0], "outside the picture: alpha 0");
     assert_eq!(at(3, 3), vec![0, 0, 0, 0]);
@@ -460,7 +460,7 @@ fn transparent_output_is_straight_alpha_and_ignores_the_background() {
         colour: [255, 0, 0],
         ..Background::default()
     });
-    let g = c.render_to_rgba8(4, 4, &[img.layer([2.0, 2.0], [2.0, 2.0], 0.0, 1.0)]);
+    let g = c.render_to_rgba8(4, 4, &[img.layer([2.0, 2.0], [1.0, 1.0], 0.0, 1.0)]);
     assert_eq!(g[3], 255);
     assert!(
         g[0] > 240 && g[1] < 10,
