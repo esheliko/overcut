@@ -44,6 +44,9 @@ test("effects: add from the catalogue, edit a value, key it, reorder, switch off
   await page.getByTestId("fx-pick-overcut.vignette").click();
   await expect(page.getByTestId("fx-card-0")).toBeVisible();
   await expect(page.getByTestId("fx-name-0")).toHaveText("Vignette");
+  // FD4-15: the name is never cut ("Chro..."): its text fits its box at every width, and the four buttons stay on one row at least 44 px high.
+  expect(await page.getByTestId("fx-name-0").evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  expect((await page.getByTestId("fx-on-0").boundingBox())!.height).toBeGreaterThanOrEqual(44);
   let fx = await stack(page);
   expect(fx).toHaveLength(1);
   expect(fx[0]!.effect).toBe("overcut.vignette");
@@ -122,6 +125,17 @@ test("a transition across a cut on one track is kept at the picker's length (M4 
   // The second half is 0.5 s long and so is the handle: the transition takes the whole clip and nothing needs holding.
   await expect.poll(() => page.evaluate(() => (window as unknown as Win).__overcutStore.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[1]!.transition?.duration ?? 0)).toBe(352_800_000);
   await expect(page.getByTestId("fx-transition-handle")).toHaveCount(0);
+});
+
+test("FT4-10: Alt+T moves focus from a select to the timeline", async ({ page }, info) => {
+  const phone = info.project.name === "phone";
+  test.skip(phone, "the Blend select sits in the desktop Details panel");
+  await openClip(page, phone);
+  const sel = page.getByTestId("insp-blend");
+  await sel.focus();
+  await expect(sel).toBeFocused();
+  await page.keyboard.press("Alt+T");
+  await expect(page.getByTestId("timeline-canvas")).toBeFocused();
 });
 
 test("several clips selected: one effect goes on all of them in one undo step; the picker is grouped by category", async ({ page }, info) => {

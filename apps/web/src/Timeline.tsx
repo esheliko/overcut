@@ -699,7 +699,8 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
       if (e.defaultPrevented) return;
       const cmd = globalCommand(e);
       // P-03: the palette's chord (a modifier chord that types nothing) works from a field too: it is the way out to every command.
-      if (typing(e.target) && cmd?.c !== "palette") return;
+      // FT4-10: a select types nothing, so an Alt chord (Alt+T, Alt+1..) still moves focus out of it.
+      if (typing(e.target) && cmd?.c !== "palette" && !(e.altKey && e.target instanceof HTMLSelectElement)) return;
       if (!cmd || (e.repeat && cmd.c !== "undo" && cmd.c !== "redo")) return;
       e.preventDefault();
       run(cmd);

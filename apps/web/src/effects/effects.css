@@ -3,8 +3,12 @@
 .fx-list, .fx-presets { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .fx-card { background: var(--surface-2); border-radius: var(--radius-sm); padding: 4px 8px 8px; min-inline-size: 0; }
 .fx-card[data-off] .fx-controls { opacity: 0.5; }
-.fx-head { display: flex; align-items: center; gap: 4px; min-block-size: 44px; }
-.fx-name { flex: 1; min-inline-size: 0; font-weight: 600; font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* FD4-15: in a narrow column (the 1280 rail panel) the four 44 px buttons left the name 60 px and cut it to "Chro...": the buttons wrap under the name instead, which keeps its whole text. */
+.fx-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; min-block-size: 44px; }
+.fx-name { flex: 1 1 5em; min-inline-size: 0; font-weight: 600; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.fx-name + .fx-btn { margin-inline-start: auto; }
+.fx-card { container-type: inline-size; }
+@container (max-inline-size: 270px) { .fx-name { flex-basis: 100%; } }
 .fx-btn { inline-size: 44px; block-size: 44px; flex: none; display: inline-grid; place-items: center; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--fg); cursor: pointer; }
 .fx-btn:hover:not(:disabled) { background: var(--surface-3); }
 .fx-btn[aria-pressed="true"] { color: var(--accent); }
