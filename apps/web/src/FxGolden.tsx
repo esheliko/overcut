@@ -2,12 +2,14 @@
  *  `GpuRenderer` with `add_effect` / `set_transition`) on a chosen backend and reads the frames back, so `tests/smoke/fx-golden.spec.ts` can compare
  *  them with the same PNG goldens the native test uses (`crates/render/tests/golden/fx_*.png`). Not linked from the UI. */
 import { useEffect, useState } from "react";
-import { createEngine, openRenderer, type BlendMode, type GpuLayer } from "@app/engine-client";
+import { createEngine, NO_PICTURE, openRenderer, type BlendMode, type GpuLayer } from "@app/engine-client";
 
 export interface FxSceneLayer {
-  input: string;
-  center: [number, number];
-  scale: [number, number];
+  /** Absent for `kind` adjust / group (M4 T2-03: no picture of their own; the scene's size). */
+  input?: string;
+  /** Default: the scene's centre, scale 1. */
+  center?: [number, number];
+  scale?: [number, number];
   /** Radians clockwise. */
   rotation: number;
   opacity: number;
@@ -16,6 +18,8 @@ export interface FxSceneLayer {
   /** `lut`: a key of {@link FxScenes.luts}. */
   effects?: { id: string; params?: number[]; lut?: string }[];
   transition?: { id: string; progress: number; params?: number[] };
+  kind?: "adjust" | "group";
+  depth?: number;
 }
 export interface FxScenes {
   width: number;
@@ -62,12 +66,14 @@ export async function run(backend: "webgl2" | "webgpu", spec: FxScenes, inputs: 
     const pics = Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, { ...v, rgba: fromBase64(v.base64) }]));
     const layersOf = (s: FxScenes["scenes"][number]): GpuLayer[] =>
       s.layers.map((l) => ({
-        source: { rgba: pics[l.input]!.rgba },
-        width: pics[l.input]!.width,
-        height: pics[l.input]!.height,
+        source: l.input ? { rgba: pics[l.input]!.rgba } : NO_PICTURE,
+        width: l.input ? pics[l.input]!.width : spec.width,
+        height: l.input ? pics[l.input]!.height : spec.height,
         rotation: 0,
-        center: l.center,
-        scale: l.scale,
+        center: l.center ?? [spec.width / 2, spec.height / 2],
+        scale: l.scale ?? [1, 1],
+        ...(l.kind ? { kind: l.kind } : {}),
+        ...(l.depth ? { depth: l.depth } : {}),
         angle: l.rotation,
         opacity: l.opacity,
         ...(l.blend ? { blend: l.blend } : {}),

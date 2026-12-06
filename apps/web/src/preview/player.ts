@@ -5,7 +5,7 @@
  * the layers to the compositor. A frame that cannot be ready in time is skipped, never waited for.
  * Everything platform-specific (clock, audio output, renderer, media) is injected, so the logic runs under fake clocks in unit tests.
  */
-import { ClipStretchCache, needsClipProcessing, layerOf, ReverseReader, reverseChunk, type ReverseStats, type AudioSegment, type DecodedFrame, type FrameDescription, type FrameStream, type LayerSource, type MediaHandle, type Stretcher, type Denoiser, type FxProcessor, type DuckSpan } from "@app/engine-client";
+import { ClipStretchCache, needsClipProcessing, layerOf, syntheticLayerOf, ReverseReader, reverseChunk, type ReverseStats, type AudioSegment, type DecodedFrame, type FrameDescription, type FrameStream, type LayerSource, type MediaHandle, type Stretcher, type Denoiser, type FxProcessor, type DuckSpan } from "@app/engine-client";
 import { limit, mixSegment, mixStretched, sampleAtTicks, sourceSamplesFor, trackPeakSlot, type TrackPeaks } from "./audioMix";
 import type { RenderLayer, Renderer } from "./renderer";
 import { FrameCache, type Thumb } from "./scrubCache";
@@ -582,6 +582,8 @@ export class Player {
     try {
       for (const l of desc.layers) {
         if (l.text) { const g = this.d.text?.(l); if (g) layers.push(g); continue; } // a title: no media to decode
+        const synthetic = syntheticLayerOf(l, this.d.size); // an adjustment layer or a nested clip (M4 T2-03): no media either
+        if (synthetic) { layers.push(synthetic); continue; }
         // T2-04: a reversed clip under forward play (or a forward clip under reverse play) reads backwards: chunked decode + reverse cache.
         // A freeze frame holds one decoded picture. Both read the proxy when the ladder picked it (ADR 0016: short GOP, cheap run-ups).
         const backward = reverse !== !!l.reverse;
@@ -699,6 +701,8 @@ export class Player {
     try {
       for (const l of desc.layers) {
         if (l.text) { const g = this.d.text?.(l); if (g) slots.push({ text: g }); continue; }
+        const synthetic = syntheticLayerOf(l, this.d.size);
+        if (synthetic) { slots.push({ text: synthetic }); continue; }
         const media = this.d.media(l.media);
         if (!media?.info.video) continue;
         const idx = media.frameIndexAt(l.source_time);

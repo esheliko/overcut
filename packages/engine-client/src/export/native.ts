@@ -1,6 +1,6 @@
 import type { Project } from "../model.generated";
 import type { GpuLayer, GpuRenderer } from "../render";
-import { layerOf } from "../render";
+import { layerOf, syntheticLayerOf } from "../render";
 import { createTextLayers } from "../text";
 import type { FrameDescription, MediaApi } from "../types";
 import { AudioMixer } from "./audio-mix";
@@ -210,6 +210,8 @@ export async function createNativeEnv(
         const layers: GpuLayer[] = [];
         for (const layer of desc.layers) {
           if (layer.text) { const g = await texts.layer(layer, seq, plan); if (g) layers.push(g); continue; } // a title (M3 T1-03): the preview's raster
+          const synthetic = syntheticLayerOf(layer, seq); // an adjustment layer or a nested clip (M4 T2-03): no media
+          if (synthetic) { layers.push(synthetic); continue; }
           const v = videoOf(layer.media);
           if (!v) continue;
           const frame = await v.frame(layer.source_time);
