@@ -14,6 +14,8 @@ export function useFocusAfter(root: RefObject<HTMLElement | null>): (selector: s
     const hit = el.querySelector<HTMLElement>(w.selector);
     if (hit && !(hit as HTMLInputElement).disabled) {
       hit.focus({ preventScroll: false });
+      // The focus scroll leaves a control that is only partly under the sticky tabs where it is: put its whole row (name, number) first, under the tabs.
+      (hit.closest(".fx-field") ?? hit).scrollIntoView?.({ block: "start" });
       want.current = null;
     } else if (++w.tries > 6) want.current = null;
   });

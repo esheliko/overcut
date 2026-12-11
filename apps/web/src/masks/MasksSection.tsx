@@ -14,6 +14,7 @@ import {
   setMaskOp, shapeOf, withCorner, withNumber, withToggledKey, withoutCorner, type MaskPreset, type NumKey,
 } from "./maskModel";
 import "../effects/effects.css";
+import { useReveal } from "../effects/revealHook";
 import "./masks.css";
 
 function Diamond({ filled }: { filled: boolean }): ReactNode {
@@ -54,7 +55,9 @@ export function MasksSection({ clip }: { clip: Clip }): ReactNode {
     if (mine?.mask && !masks.some((m) => m.id === mine.mask)) patchActiveMask({ mask: masks[0]?.id ?? null, corner: null });
   }, [mine, masks]);
 
-  const send = (op: Parameters<typeof store.apply>[0], undo: string, key?: number) => void store.apply(op, key, undo);
+  const reveal = useReveal();
+  // M4 UX rethink: a mask changed on a clip the playhead is not over moves the playhead into it, so the preview (and its handles) show the mask.
+  const send = (op: Parameters<typeof store.apply>[0], undo: string, key?: number) => void Promise.resolve(store.apply(op, key, undo)).then(() => reveal(clip));
   const label = t("masks.undo.change");
   const add = (p: MaskPreset) => {
     const m = newMask(newId(), shapeOf(p));

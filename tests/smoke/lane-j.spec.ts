@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openFx } from "./fx-open";
 import { resolve } from "node:path";
 
 /**
@@ -39,7 +40,7 @@ async function open(page: Page, phone: boolean): Promise<void> {
 test("effects: sliders are wide, focus lands on the new effect, a preset replaces the stack, copy and paste move it", async ({ page }, info) => {
   const phone = info.project.name === "phone";
   await open(page, phone);
-  await page.getByTestId("insp-effects").evaluate((el) => (el as HTMLElement).click());
+  await openFx(page, "effects");
   await page.getByTestId("fx-add").click();
   await page.getByTestId("fx-pick-overcut.vignette").click();
   await expect(page.getByTestId("fx-card-0")).toBeVisible();
@@ -72,7 +73,7 @@ test("effects: sliders are wide, focus lands on the new effect, a preset replace
 test("chroma key: starts on pure green, no opacity, the eyedropper picks from the picture in one undo step", async ({ page }, info) => {
   const phone = info.project.name === "phone";
   await open(page, phone);
-  await page.getByTestId("insp-effects").evaluate((el) => (el as HTMLElement).click());
+  await openFx(page, "effects");
   await page.getByTestId("fx-add").click();
   await page.getByTestId("fx-pick-overcut.chroma-key").click();
   const [fx] = await clipFx(page, 0);
@@ -97,7 +98,7 @@ test("chroma key: starts on pure green, no opacity, the eyedropper picks from th
 test("colour and looks: the section stays open on the next clip and looks show a picture", async ({ page }, info) => {
   const phone = info.project.name === "phone";
   await open(page, phone);
-  await page.getByTestId("insp-colour").evaluate((el) => (el as HTMLElement).click());
+  await openFx(page, "colour");
   await expect(page.getByTestId("colour")).toBeVisible();
   await select(page, 1);
   await expect(page.getByTestId("colour")).toBeVisible();

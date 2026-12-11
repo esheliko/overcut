@@ -1,6 +1,4 @@
 {
-  "masks.title": "Masks",
-  "masks.titleN": "Masks ({n})",
   "masks.listLabel": "Masks on this clip",
   "masks.empty": "No masks yet. A mask hides part of the picture: add a shape and move it on the preview.",
   "masks.hint": "Masks work on the picture before it is placed. Several masks together show only where all of them let the picture through.",

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openFx } from "./fx-open";
 import { resolve } from "node:path";
 
 /**
@@ -23,7 +24,7 @@ async function open(page: Page, phone: boolean): Promise<void> {
 
 test("effects: one row per effect, one open at a time; recently used first; presets explain themselves", async ({ page }, info) => {
   await open(page, info.project.name === "phone");
-  await page.getByTestId("insp-effects").evaluate((el) => (el as HTMLElement).click());
+  await openFx(page, "effects");
   await expect(page.getByTestId("fx-empty")).toBeVisible();
   await expect(page.getByTestId("fx-presets")).toHaveCount(0); // nothing to save, nothing saved
 
@@ -59,7 +60,7 @@ test("effects: one row per effect, one open at a time; recently used first; pres
 
 test("colour: looks come before the colour tools", async ({ page }, info) => {
   await open(page, info.project.name === "phone");
-  await page.getByTestId("insp-colour").evaluate((el) => (el as HTMLElement).click());
+  await openFx(page, "colour");
   await expect(page.getByTestId("col-looks")).toBeVisible();
   const order = await page.evaluate(() => {
     const looks = document.querySelector("[data-testid=col-looks]")!, tools = document.querySelector("[data-testid=col-tools]")!;

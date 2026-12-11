@@ -1,8 +1,9 @@
 import { expect, test } from "@playwright/test";
+import { openFx } from "./fx-open";
 import { resolve } from "node:path";
 
 /**
- * Scopes (M4 T2-05, docs/features/scopes.md): off by default; Alt+V (and the Colour section's button) opens the panel; it measures the presented
+ * Scopes (M4 T2-05, docs/features/scopes.md): off by default; Alt+V (and the Colour tab's button) opens them at the top of the Effects tool; it measures the presented
  * frame (a text summary, a trace per scope), follows a colour change, switches scope, costs nothing while closed, and Escape closes it and gives
  * focus back. No sideways scroll with it open.
  */
@@ -34,9 +35,9 @@ test("scopes: open from the keyboard and the Colour section, measure, switch, cl
   expect(box!.width).toBeGreaterThan(200);
   for (const id of ["scopes-waveform", "scopes-vector", "scopes-histogram", "scopes-close"]) { const b = (await page.getByTestId(id).boundingBox())!; expect(b.height).toBeGreaterThanOrEqual(43.5); expect(b.width).toBeGreaterThanOrEqual(43.5); }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  // FH3-2: the panel can only be moved where it floats (wide screens); on a phone it is docked full width, so there is no dead Move button.
-  if (phone) await expect(page.getByTestId("scopes-move")).toBeHidden();
-  else await expect(page.getByTestId("scopes-move")).toBeVisible();
+  // M4 UX rethink: the scopes sit in the Effects tool (its panel or phone sheet), never floating over the timeline, so there is nothing to move.
+  await expect(page.getByTestId("fx-tool").getByTestId("scopes")).toHaveCount(1);
+  await expect(page.getByTestId("scopes-move")).toHaveCount(0);
 
   // Switching scope.
   await page.getByTestId("scopes-vector").click();
@@ -56,7 +57,7 @@ test("scopes: open from the keyboard and the Colour section, measure, switch, cl
   });
   // The Colour section's button opens it too (the palette command is the same one).
   if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
-  await page.getByTestId("insp-colour").click();
+  await openFx(page, "colour");
   await page.getByTestId("col-scopes").click();
   await expect(page.getByTestId("scopes")).toBeVisible();
   await expect(page.getByTestId("col-scopes")).toHaveAttribute("aria-pressed", "true");

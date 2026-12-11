@@ -8,8 +8,6 @@ test("transition picker: 20 cards, search, categories, parameters, keyboard, no 
   await page.goto("/#transitions");
   const picker = page.getByTestId("transition-picker");
   await expect(picker.locator(".tp-card")).toHaveCount(20, { timeout: 30_000 });
-  /** FP5-2 (lane T): on a phone the cards fold away after a pick; "Choose another transition" brings them back. */
-  const reopen = async () => { const b = page.getByTestId("transition-another"); if (await b.count()) await b.click(); };
   const choice = async () => JSON.parse((await page.getByTestId("transition-choice").textContent()) || "null") as { id: string; values: number[]; duration: number; easing: string } | null;
 
   // Grouped by category: one heading per category.
@@ -31,13 +29,11 @@ test("transition picker: 20 cards, search, categories, parameters, keyboard, no 
   expect(await choice()).toMatchObject({ duration: 2, easing: "linear" });
 
   // Controls come from the manifest: slide has a direction choice.
-  await reopen();
   await page.getByTestId("transition-slide").click();
   await page.getByTestId("tparam-direction").selectOption("3");
   expect(await choice()).toMatchObject({ id: "overcut.slide", values: [3], duration: 2, easing: "linear" });
 
   // Keyboard: Tab reaches a card and Enter picks it.
-  await reopen();
   await page.getByTestId("transition-search").focus();
   await page.getByTestId("transition-cat-all").focus();
   await page.getByTestId("transition-cut").focus();

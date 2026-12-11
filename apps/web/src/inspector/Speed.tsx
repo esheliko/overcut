@@ -94,6 +94,9 @@ export function SpeedSection(): ReactNode {
         <button disabled={readOnly || play?.ramped} title={play?.ramped ? t("ramp.frozen") : undefined} data-testid="loop-apply" onClick={loop}>{t("loop.button")}</button>
       </div>
       {!frozen && play?.reversed && <p className="insp-help" data-testid="reverse-note">{t("reverse.silent")}</p>}
+      {/* M4 UX rethink (FP5-11, FD5-4): the ramp presets come right after the one-tap actions (FP-3 keeps those above the fold), before the
+          Speed field and the hold/loop settings (they were under all of those, two swipes down; and a copy sat in the Effects tool's More tab). */}
+      {!frozen && <RampSection clip={target.clip} />}
       {!frozen && <>
       <div className="insp-field">
         <label className="insp-fl">
@@ -152,7 +155,6 @@ export function SpeedSection(): ReactNode {
           <em>×</em>
         </label>
       </div>
-      {!frozen && <RampSection clip={target.clip} />}
       <p className="insp-help insp-warn" role="status" data-testid="speed-message">{message}</p>
     </div>
   );

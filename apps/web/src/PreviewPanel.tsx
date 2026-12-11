@@ -8,7 +8,6 @@ import { useImportPicker } from "./media/MediaBin";
 import type { Source } from "./media/sources";
 import { setPosterSource } from "./posterSource";
 import type { ScopeFrame } from "./scopes/scopeMath";
-import { ScopesPanel } from "./scopes/ScopesPanel";
 import { setScopeSource } from "./scopes/scopeSource";
 import { useScopeCommands } from "./scopes/useScopeCommands";
 import { canvasSummary, ratioLabel } from "./canvas";
@@ -506,7 +505,6 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
           </button>
         </div>
       </div>
-      <ScopesPanel />
     </section>
   );
 }

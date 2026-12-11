@@ -17,11 +17,8 @@ import { clipCount, timelineEnd } from "../media/plan";
 import { TICKS_PER_SECOND, timecodeHMS } from "../preview/timing";
 import { EasingMenu } from "./EasingMenu";
 import { KeyframeGraph } from "../keyframes/KeyframeGraph";
-import { EffectsSection } from "../effects/EffectsSection";
-import { MasksDetails } from "../masks/MasksDetails";
-import { ColourSection } from "../colour/ColourSection";
-import { MultiEffects } from "../effects/MultiEffects";
 import { requestEffects } from "../effects/effectsTool";
+import { useEffectCatalog } from "../effects/catalog";
 import "./inspector.css";
 
 /** The one selected video clip, or null (nothing, several, or an audio clip). */
@@ -115,7 +112,7 @@ export function Inspector(): ReactNode {
     const sounds = project?.sequences[0]?.tracks.flatMap((tr) => tr.clips.filter((c) => selection.has(c.id) && tr.kind === "audio")) ?? [];
     const allSound = sounds.length === picked.length;
     const pictures = project?.sequences[0]?.tracks.filter((tr) => tr.kind === "video" || tr.kind === "text").flatMap((tr) => tr.clips.filter((c) => selection.has(c.id))) ?? [];
-    if (picked.length > 1) return <><EmptyCard testId="insp-multi" icon="duplicate" title={selectionText(t, selectionCount(picked))} text={t(allSound ? "inspector.multiAudio" : "inspector.multiHint")} />{allSound && <AudioControls clips={sounds} />}{pictures.length > 1 && <Section id="effects-multi" title={t("effects.title")} testId="insp-effects-multi" startClosed><MultiEffects clips={pictures} /></Section>}</>;
+    if (picked.length > 1) return <><EmptyCard testId="insp-multi" icon="duplicate" title={selectionText(t, selectionCount(picked))} text={t(allSound ? "inspector.multiAudio" : "inspector.multiHint")} />{allSound && <AudioControls clips={sounds} />}{pictures.length > 1 && <FxLink />}</>;
     return <><EmptyCard testId="insp-audio" icon="audio" title={t("inspector.audio")} text={t("inspector.audioHint")} /><AudioControls clips={sounds} /></>;
   }
   return <>{project ? <ProjectInfo project={project} /> : <p className="insp-empty">{t("inspector.none")}</p>}</>;
@@ -423,15 +420,8 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
           <button aria-pressed={!!tr?.flip_v} disabled={readOnly} onClick={() => edit(clip.id, toggleFlip(tr, "v"))} data-testid="insp-flip-v">{t("inspector.flipV")}</button>
         </div>
       </Section>}
-      {/* M4 T1-01 / T1-02: the clip's effect stack, presets and transition in. Closed until opened; a closed section renders nothing. */}
-      <Section id="effects" title={(clip.effects?.length ?? 0) > 0 ? t("effects.titleN", { n: String(clip.effects?.length ?? 0) }) : t("effects.title")} testId="insp-effects" startClosed>
-          <EffectsSection clip={clip} />
-        </Section>
-      <MasksDetails clip={clip} />
-      {/* M4 T1-03 / T1-04: colour tools and the Looks browser (ordinary effects on the clip; closed until opened). */}
-      <Section id="colour" title={t("colour.title")} testId="insp-colour" startClosed>
-        <ColourSection clip={clip} />
-      </Section>
+      {/* M4 UX rethink: effects, transition, colour and masks are edited in one place, the Effects tool; Details says what the clip has and leads there. */}
+      <FxLink clip={clip} />
       {/* M2-048 rest: the keyframe graph (value over time, bezier handles, copy / paste keys). Closed by default; closed sections cost nothing. */}
       <Section id="graph" title={t("inspector.graph")} testId="insp-graph" startClosed>
         <KeyframeGraph clip={clip} rate={rate} />
@@ -452,6 +442,31 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * One row for how the clip looks (M4 UX rethink, `docs/m4/ux-rethink.md`): what it has ("2 effects · Dissolve in · 1 mask") and a way to the
+ * Effects tool, which is the only place they are edited. It replaced three collapsed sections (Effects, Masks, Colour) that repeated the tool.
+ */
+function FxLink({ clip }: { clip?: Clip }): ReactNode {
+  const { t } = useI18n();
+  const catalog = useEffectCatalog();
+  const parts: string[] = [];
+  const n = clip?.effects?.length ?? 0;
+  if (n > 0) parts.push(n === 1 ? t("fxtool.summary.effect") : t("fxtool.summary.effects", { n: String(n) }));
+  if (clip?.transition) parts.push(t("fxtool.summary.transition", { name: catalog.find((m) => m.id === clip.transition!.effect)?.name ?? "" }).trim());
+  const m = clip?.masks?.length ?? 0;
+  if (m > 0) parts.push(m === 1 ? t("fxtool.summary.mask") : t("fxtool.summary.masks", { n: String(m) }));
+  return (
+    <button type="button" className="insp-fx-link" data-testid="insp-fx-link" onClick={() => requestEffects({ tab: "effects" })}>
+      <Icon name="effects" size={18} />
+      <span className="insp-fx-text">
+        <span>{t("fxtool.summary")}</span>
+        {clip && <small data-testid="insp-fx-summary">{parts.length ? parts.join(" · ") : t("fxtool.summary.none")}</small>}
+      </span>
+      <Icon name="chevronRight" size={16} />
+    </button>
   );
 }
 

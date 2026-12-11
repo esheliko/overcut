@@ -929,8 +929,9 @@ function Editor({ store }: { store: ProjectStore }) {
     setTool(id);
     if (id === "edit") { setEditTab("video"); if (opening) seekIntoSelection(); }
     // Edit starts small so the picture and one lane stay in view; Media at a peek that ends under the ruler (transport and playhead visible, M2.1-UX-20).
-    // Effects (M4 UX-2) is a catalogue to browse first: it opens at half, where its search, chips and a few rows show above the picture's floor.
-    if (opening) setDetent(id === "effects" ? "half" : "peek");
+    // Effects too (M4 UX rethink; it opened at half, where the timeline toolbar and its Undo step aside, so a look could not be undone while trying
+    // looks; its tabs are now the sheet's header, so the peek goes to the clip). A drag up shows more of the catalogue.
+    if (opening) setDetent("peek");
   };
   const closeSheet = useCallback(() => setSheet(false), []);
   const [railFocus, setRailFocus] = useState<string | null>(null); // FD-7: the rail tool that holds its one Tab stop (null: the open tool)
@@ -982,7 +983,7 @@ function Editor({ store }: { store: ProjectStore }) {
       if (panel === "details" && wide) { setInspCollapsed(false); focusIn('[data-testid="panel-inspector"]'); return; }
       setTool(panel === "details" ? "edit" : panel);
       if (panel === "details") setEditTab("video");
-      if (roomy) setLibCollapsed(false); else { setSheet(true); setDetent(panel === "effects" ? "half" : "peek"); }
+      if (roomy) setLibCollapsed(false); else { setSheet(true); setDetent("peek"); }
       focusIn('[data-testid="panel-tool"]');
     };
     const onKey = (e: KeyboardEvent) => {
@@ -1003,7 +1004,7 @@ function Editor({ store }: { store: ProjectStore }) {
   useEffect(() => {
     const open = () => {
       setTool("effects");
-      if (roomy) setLibCollapsed(false); else { setSheet(true); setDetent("half"); }
+      if (roomy) setLibCollapsed(false); else { setSheet(true); setDetent("peek"); } // M4 UX rethink: like every tool, so Undo stays in view
     };
     window.addEventListener(EFFECTS_EVENT, open);
     return () => window.removeEventListener(EFFECTS_EVENT, open);

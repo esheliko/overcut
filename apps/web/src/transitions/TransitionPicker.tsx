@@ -24,8 +24,6 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
   const [values, setValues] = useState<number[]>(initial?.values ?? []);
   const [duration, setDuration] = useState(initial?.duration ?? DURATION_DEFAULT);
   const [easing, setEasing] = useState<Easing>(initial?.easing ?? "ease-in-out");
-  /** FP5-2: on a phone the card list folds away once a card is picked, so Duration and Easing are on screen instead of 1000 px below. */
-  const [listOpen, setListOpen] = useState(true);
   const search = useRef<HTMLInputElement>(null);
   useEffect(() => { if (focusSearch && loaded) search.current?.focus(); }, [focusSearch, loaded]);
 
@@ -43,7 +41,7 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
   const catName = (c: string) => t(`transitions.cat.${c}`);
 
   const emit = (m: EffectManifest, v: number[], d: number, e: Easing) => onChange({ id: m.id, version: m.version, values: v, duration: d, easing: e });
-  const pick = (m: EffectManifest) => { const v = defaultValues(m); if (isNarrow()) setListOpen(false); setId(m.id); setValues(v); emit(m, v, duration, easing); };
+  const pick = (m: EffectManifest) => { const v = defaultValues(m); setId(m.id); setValues(v); emit(m, v, duration, easing); };
   const setParam = (i: number, next: number[]) => { if (!chosen) return; const v = withParam(chosen, values, i, next); setValues(v); emit(chosen, v, duration, easing); };
   const setDur = (s: number) => { const d = clampDuration(s); setDuration(d); if (chosen) emit(chosen, values, d, easing); };
   const setEase = (e: Easing) => { setEasing(e); if (chosen) emit(chosen, values, duration, e); };
@@ -52,7 +50,21 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
   if (!loaded) return <p className="tp-empty" role="status" data-testid="transition-picker">{t("transitions.loading")}</p>;
   return (
     <section className="tp" data-testid="transition-picker" aria-label={t("transitions.title")}>
-      {listOpen ? <>
+      {/* M4 UX rethink (was FP5-2's fold): the chosen transition's Duration, Ease and settings come first, the cards to change it follow, so
+          the settings are never under the list and there is no "Choose another" or "Close the list" step. */}
+      {chosen && (
+        <div className="tp-opts" data-testid="transition-options">
+          {chosen.description && <p className="tp-empty">{chosen.description}</p>}
+          <RangeRow id="tp-duration" label={t("transitions.duration")} min={DURATION_MIN} max={DURATION_MAX} step={0.1} value={duration} unit="s" digits={1} onChange={setDur} testId="transition-duration" />
+          <div className="tp-row tp-wide">
+            <label htmlFor="tp-easing">{t("transitions.easing")}</label>
+            <select id="tp-easing" value={easing} onChange={(e) => setEase(e.target.value as Easing)} data-testid="transition-easing">
+              {EASINGS.map((e) => <option key={e} value={e}>{t(`transitions.ease.${e}`)}</option>)}
+            </select>
+          </div>
+          {chosen.params.map((p, i) => <ParamRow key={`${chosen.id}.${p.id}`} p={p} v={sliceOf(chosen, values, i)} set={(n) => setParam(i, n)} />)}
+        </div>
+      )}
       <label className="tp-search">
         <Icon name="search" />
         <input ref={search} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("transitions.search")} aria-label={t("transitions.search")} data-testid="transition-search" />
@@ -79,21 +91,6 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
           ))}
         </div>
       )}
-      </> : (
-        <button type="button" className="tp-another" onClick={() => setListOpen(true)} data-testid="transition-another">{t("transitions.another")}</button>
-      )}
-      <div className="tp-opts">
-        {chosen ? <h3>{chosen.name}</h3> : <p className="tp-empty">{t("transitions.choose")}</p>}
-        {chosen && chosen.description && <p className="tp-empty">{chosen.description}</p>}
-        <RangeRow id="tp-duration" label={t("transitions.duration")} min={DURATION_MIN} max={DURATION_MAX} step={0.1} value={duration} unit="s" digits={1} onChange={setDur} testId="transition-duration" />
-        <div className="tp-row tp-wide">
-          <label htmlFor="tp-easing">{t("transitions.easing")}</label>
-          <select id="tp-easing" value={easing} onChange={(e) => setEase(e.target.value as Easing)} data-testid="transition-easing">
-            {EASINGS.map((e) => <option key={e} value={e}>{t(`transitions.ease.${e}`)}</option>)}
-          </select>
-        </div>
-        {chosen && chosen.params.map((p, i) => <ParamRow key={`${chosen.id}.${p.id}`} p={p} v={sliceOf(chosen, values, i)} set={(n) => setParam(i, n)} />)}
-      </div>
     </section>
   );
 }
@@ -130,8 +127,6 @@ function ParamRow({ p, v, set }: { p: EffectParam; v: number[]; set(next: number
   if (p.type === "choice") return <div className="tp-row tp-wide"><label htmlFor={id}>{p.name}</label>{control}</div>;
   return <div className="tp-row"><label htmlFor={id}>{p.name}</label>{control}{out !== null ? <output htmlFor={id}>{out}</output> : <span />}</div>;
 }
-
-const isNarrow = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 600px)").matches;
 
 /**
  * FT5-1 (lane T): a labelled slider with its number field, the same shape as an effect parameter (lane J, UX-4): the name on its own line, the

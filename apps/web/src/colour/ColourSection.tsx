@@ -14,6 +14,7 @@ import { LOOK_TAG, applyLookOps, colourOnClip, colourTools, lookOnClip, lookStre
 import { toggleScopes, useScopeView } from "../scopes/scopeSource";
 import { firstControlOf, useFocusAfter } from "../effects/focusAfter";
 import { lookThumbs } from "./lookThumbs";
+import { useReveal } from "../effects/revealHook";
 import "./colour.css";
 
 /**
@@ -43,7 +44,9 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
   const tol = rate ? ticksPerFrame(rate) / 2 : 1;
   const rel = rate ? relativeTicks(clip, playhead, rate) : 0;
   const onClip = rel >= 0 && rel < clip.duration;
-  const send = (op: Parameters<typeof store.apply>[0], undo: string, key?: number) => void store.apply(op, key, undo);
+  const reveal = useReveal();
+  // M4 UX rethink: a change brings the clip under the playhead, so the preview shows the look being picked.
+  const send = (op: Parameters<typeof store.apply>[0], undo: string, key?: number) => void Promise.resolve(store.apply(op, key, undo)).then(() => reveal(clip));
   useEffect(() => {
     if (looks.length === 0) return;
     let live = true;
@@ -53,6 +56,7 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
   const full = (clip.effects?.length ?? 0) >= MAX_EFFECTS;
   const active = lookOnClip(clip, looks);
   const present = colourOnClip(clip, tools);
+  const lookName = active ? looks.find((m) => m.id === active.effect.effect)?.name ?? "" : "";
 
   const addTool = (m: EffectManifest) => {
     const e = newEffect(m, newId());
@@ -96,26 +100,15 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
         <Icon name="activity" size={16} />
         <span>{t(scopes.open ? "scopes.close" : "scopes.open")}</span>
       </button>
-      {/* Lane R (FP4-5): looks first, as pictures: what most people come here for; the colour tools for fine correction follow. */}
-      <div className="fx-sub col-first" data-testid="col-looks">
-        <h4>{t("colour.looks")}</h4>
-        {looks.length === 0 ? <p className="fx-note">{t("colour.loading")}</p> : (
-          <ul className="col-grid" aria-label={t("colour.looksLabel")}>
-            {looks.map((m) => (
-              <li key={m.id}>
-                <button type="button" className="fx-main col-look" data-testid={`col-look-${m.id}`} aria-pressed={active?.effect.effect === m.id} title={m.description} disabled={readOnly} onClick={() => chooseLook(m)}>
-                  {thumbs.get(m.id) && <img className="col-look-thumb" src={thumbs.get(m.id)} alt="" width={72} height={40} draggable={false} />}
-                  <span className="col-look-name">{m.name}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+      {/* M4 UX rethink: what the clip has comes first (the look's strength, the colour tools and their sliders), what can be added follows. The
+          strength slider used to sit under all 20 looks, and a tool's sliders under its eight chips. */}
+      {(active || present.length > 0) && <div className="fx-sub col-on" data-testid="col-on">
+        <h4>{t("colour.onThisClip")}</h4>
         {active && (
           <div className="fx-field col-strength" data-testid="col-strength">
-            <span className="fx-label">{t("colour.strength")}</span>
+            <span className="fx-label">{t("colour.mineStrength", { name: lookName })}</span>
             <input
-              type="range" className="fx-slider" data-testid="col-strength-slider" aria-label={t("colour.strength")} disabled={readOnly}
+              type="range" className="fx-slider" data-testid="col-strength-slider" aria-label={t("colour.mineStrength", { name: lookName })} disabled={readOnly}
               min={0} max={100} step={1} value={Math.round(strength * 100)}
               style={{ "--p": `${strength * 100}%` } as CSSProperties}
               onPointerDown={() => { gesture.current = newGestureKey(); }}
@@ -130,6 +123,37 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
               <Icon name="trash" size={16} />
             </button>
           </div>
+        )}
+        {present.length > 0 && (
+          <ul className="fx-list" aria-label={t("colour.onClip")}>
+            {present.map(({ effect: e, manifest: m }) => (
+              <li key={e.id} className="fx-card" data-testid={`col-card-${m.id}`} data-effect-id={e.id}>
+                <div className="fx-head">
+                  <span className="fx-name">{m.name}</span>
+                  <button type="button" className="fx-btn" data-testid={`col-remove-${m.id}`} disabled={readOnly} aria-label={t("effects.remove", { name: m.name })} title={t("effects.remove", { name: m.name })} onClick={() => send(removeEffectOp(clip.id, e.id), t("effects.undo.remove", { name: m.name }))}>
+                    <Icon name="trash" size={16} />
+                  </button>
+                </div>
+                <Controls clipId={clip.id} effect={e} manifest={m} rel={rel} tol={tol} onClip={onClip} readOnly={readOnly} gesture={gesture} send={send} label={t("effects.undo.change")} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>}
+      {/* Lane R (FP4-5): looks before the tools, as pictures: what most people come here for; the colour tools for fine correction follow. */}
+      <div className="fx-sub col-first" data-testid="col-looks">
+        <h4>{t("colour.looks")}</h4>
+        {looks.length === 0 ? <p className="fx-note">{t("colour.loading")}</p> : (
+          <ul className="col-grid" aria-label={t("colour.looksLabel")}>
+            {looks.map((m) => (
+              <li key={m.id}>
+                <button type="button" className="fx-main col-look" data-testid={`col-look-${m.id}`} aria-pressed={active?.effect.effect === m.id} title={m.description} disabled={readOnly} onClick={() => chooseLook(m)}>
+                  {thumbs.get(m.id) && <img className="col-look-thumb" src={thumbs.get(m.id)} alt="" width={72} height={40} draggable={false} />}
+                  <span className="col-look-name">{m.name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
 
@@ -147,21 +171,7 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
             ))}
           </ul>
         )}
-        {present.length === 0 ? <p className="fx-note" data-testid="col-empty">{t("colour.none")}</p> : (
-          <ul className="fx-list" aria-label={t("colour.onClip")}>
-            {present.map(({ effect: e, manifest: m }) => (
-              <li key={e.id} className="fx-card" data-testid={`col-card-${m.id}`} data-effect-id={e.id}>
-                <div className="fx-head">
-                  <span className="fx-name">{m.name}</span>
-                  <button type="button" className="fx-btn" data-testid={`col-remove-${m.id}`} disabled={readOnly} aria-label={t("effects.remove", { name: m.name })} title={t("effects.remove", { name: m.name })} onClick={() => send(removeEffectOp(clip.id, e.id), t("effects.undo.remove", { name: m.name }))}>
-                    <Icon name="trash" size={16} />
-                  </button>
-                </div>
-                <Controls clipId={clip.id} effect={e} manifest={m} rel={rel} tol={tol} onClip={onClip} readOnly={readOnly} gesture={gesture} send={send} label={t("effects.undo.change")} />
-              </li>
-            ))}
-          </ul>
-        )}
+        {present.length === 0 && <p className="fx-note" data-testid="col-empty">{t("colour.none")}</p>}
       </div>
 
       <div className="fx-sub" data-testid="col-mine">
