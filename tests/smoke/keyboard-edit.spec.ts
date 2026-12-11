@@ -98,7 +98,7 @@ test("FD-7: Import is at most 8 Tabs away; Alt+1..7 open the panels with focus i
   const rail = page.getByRole("navigation", { name: "Tools" });
   const inPanel = (sel: string) => page.evaluate((sel) => !!document.activeElement?.closest(sel), sel);
   // From the timeline, each key opens its panel and focus lands in it (the audit counted 60 Shift+Tabs from the timeline to the Audio rail button).
-  for (const [key, name, testid] of [["Alt+2", "Audio", "mixer"], ["Alt+3", "Text", "text-tool"], ["Alt+4", "Captions", "captions-run"], ["Alt+5", "Voice-over", "panel-tool"]] as const) {
+  for (const [key, name, testid] of [["Alt+2", "Audio", "audio-tool"], ["Alt+3", "Text", "text-tool"], ["Alt+4", "Captions", "captions-run"], ["Alt+5", "Audio", "panel-tool"]] as const) { // full UX pass: Audio leads with Add music; Voice-over (Alt+5) opens inside Audio, which stays pressed
     await page.keyboard.press("Alt+T");
     await expect(page.getByTestId("timeline-canvas")).toBeFocused();
     await page.keyboard.press(key);

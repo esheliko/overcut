@@ -33,6 +33,7 @@ import { ToolbarMenu } from "./timeline/ToolbarMenu";
 import { ToolButton } from "./layout/ToolButton";
 import { requestDetails } from "./layout/toolStrip";
 import { dropNotice, postNotice } from "./layout/notices";
+import { loopStore } from "./preview/loopStore";
 import { snapStore } from "./timeline/snapStore";
 import { magneticStore } from "./timeline/magneticStore";
 import { multiSelectStore } from "./timeline/multiSelectStore";
@@ -212,7 +213,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
   fitRun.current = () => { if (fitNow) applyFit(fitNow); };
   useEffect(() => {
     if (!fitText) return;
-    postNotice({ key: "fit", text: fitText, ms: ACTION_TOAST_MS, testid: "tl-fit-toast", onEnd: () => setFitOffer(null),
+    postNotice({ key: "fit", text: fitText, ms: ACTION_TOAST_MS, testid: "tl-fit-toast", optional: true, onEnd: () => setFitOffer(null),
       action: { label: t("timeline.fit.action"), testid: "tl-fit-action", run: () => fitRun.current() } });
   }, [fitText, t]);
   useEffect(() => { if (!fitOffer) dropNotice("fit"); }, [fitOffer]);
@@ -720,6 +721,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
   const snapOn = useSyncExternalStore(snapStore.subscribe, snapStore.get, snapStore.get); // the More menu's switch rows (phones) read these
   const rippleOn = useSyncExternalStore(magneticStore.subscribe, magneticStore.get, magneticStore.get);
   const multiOn = useSyncExternalStore(multiSelectStore.subscribe, multiSelectStore.get, multiSelectStore.get);
+  const loopOn = useSyncExternalStore(loopStore.subscribe, loopStore.get, loopStore.get); // the phone player bar has no Loop button (full UX pass)
   const still = !none && (speedTarget(project, selected)?.still ?? false);
   const speedWhy = none ? t("timeline.why.select") : still ? t("timeline.why.still") : undefined;
   const oneIdx = indicesOf(scene, selected);
@@ -811,6 +813,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
               { id: "zin", label: t("timeline.zoomIn"), hint: "+", onSelect: () => zoomStore.set(clampPps(zoomStore.get() * 1.25), "user") },
               { id: "zout", label: t("timeline.zoomOut"), hint: "-", onSelect: () => zoomStore.set(clampPps(zoomStore.get() / 1.25), "user") },
             ] : []),
+            ...(narrowBar() || landscapePhone() ? [{ id: "loop", label: t("preview.loop"), toggle: true, checked: loopOn, testid: "tl-loop-row", onSelect: () => window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: { c: "preview", what: "loop" } })) }] : []),
             { id: "history", disabled: off, label: t("timeline.history"), testid: "tl-history", onSelect: () => setDialog("history") },
           ]} />}
       {dialog === "history" && <Suspense fallback={null}><HistoryDialog onClose={closeDialog} onJumped={(what) => { speak(say("history.jumped", { what })); onNotice(t("history.jumped", { what })); }} /></Suspense>}

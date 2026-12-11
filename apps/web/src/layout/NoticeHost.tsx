@@ -12,6 +12,8 @@ import { useProjectStore } from "../store/projectStore";
 import { findSlot, meets, notices, type Rect } from "./notices";
 
 const WAIT_MS = 1500;
+/** The compact notice's widths, tried in turn when the full notice finds no free slot (0: as wide as its one line). */
+const COMPACT_WIDTHS = [0, 320, 260] as const;
 const CONTROLS = "button, input, select, textarea, a[href], [role=slider], [role=tab], .tl-sel, .chip";
 const rect = (r: DOMRect): Rect => ({ x: r.left, y: r.top, w: r.width, h: r.height });
 const shown = (el: Element | null): Rect | null => {
@@ -112,10 +114,20 @@ export function NoticeHost({ place }: { place: boolean }) {
     // Touch: the notice row, in its compact one-row form (set before measuring: it changes the notice's size); no room there, the free-slot search.
     let at: { x: number; y: number } | null = null;
     if (place && n && touchRow()) { el.dataset.slot = "row"; at = rowSlot(el, tracks); }
-    if (!at) { delete el.dataset.slot; at = place && n ? noticeSlot(el, tracks) : null; }
+    if (!at) { delete el.dataset.slot; el.style.removeProperty("max-inline-size"); at = place && n ? noticeSlot(el, tracks) : null; }
+    // Full UX pass (2026-12-11): no room for the full notice (a desktop timeline full of lanes put it over More and the selection count, a phone's over
+    // Undo): try the compact one-row form, then narrower (two lines), before giving up on a free slot. It sits in a toolbar gap at the buttons' height.
+    for (const max of COMPACT_WIDTHS) {
+      if (at || !place || !n) break;
+      el.dataset.slot = "row";
+      if (max) el.style.setProperty("max-inline-size", `${max}px`);
+      at = noticeSlot(el, tracks);
+    }
+    if (!at) { delete el.dataset.slot; el.style.removeProperty("max-inline-size"); }
     // No free slot yet (the layout is still settling under a first clip): the notice waits, unseen, up to WAIT_MS, then takes the default spot.
     if (place && n && !at && performance.now() - shownAt.current < WAIT_MS) { el.dataset.wait = ""; return; }
     delete el.dataset.wait;
+    if (place && n && !at && n.optional) { el.dataset.wait = ""; queueMicrotask(() => notices.drop(n.key)); return; } // an offer with no free slot is not drawn over controls
     if (!at) { delete el.dataset.placed; el.style.removeProperty("--notice-x"); el.style.removeProperty("--notice-y"); return; }
     el.dataset.placed = "";
     el.style.setProperty("--notice-x", `${at.x + el.offsetWidth / 2}px`); // the toast is centred on its x (translate -50%)

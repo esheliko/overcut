@@ -31,9 +31,10 @@ async function open(page: Page) {
   await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
 }
 
-/** The Voice-over tool: the desktop rail's button or the phone strip's (the strip opens it as a sheet). */
+/** The Voice-over tool: since the full UX pass it opens from Audio (the desktop rail's Audio, or the phone strip's, a sheet), then its Voice-over button. */
 async function openVoiceOver(page: Page) {
-  await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Voice-over" }).click();
+  await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Audio", exact: true }).click();
+  await page.getByTestId("audio-voiceover").click();
   await expect(page.getByTestId("voiceover")).toBeVisible();
 }
 

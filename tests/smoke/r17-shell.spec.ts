@@ -56,10 +56,8 @@ test("UX-1: Play, Pause, a lighter copy in progress and one in use never move th
   await expect(page.getByTestId("proxy-hint")).toBeVisible();
   await same("lighter copy 40%");
   await setProxy(page, [item("ready", "proxy", 1)]);
-  await expect(page.getByTestId("quality-full")).toBeVisible();
-  await same("lighter copy in use (Full quality switch)");
-  const pill = await box(page, "[data-testid=quality-full]");
-  expect(pill.height).toBeGreaterThanOrEqual(43.5); // still a 44 px target
+  await expect(page.getByTestId("quality-full")).toHaveCount(0); // full UX pass: "Full-quality stills" is an app-menu switch, not a player-bar chip
+  await same("lighter copy in use");
   await setProxy(page, null);
   await same("status gone");
 });
