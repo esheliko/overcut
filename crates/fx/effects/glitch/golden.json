@@ -1,5 +1,5 @@
 {
   "scenes": [
-    {"name":"fx_glitch","layers":[{"input":"photo","center":[80,45],"scale":[1.25,1.25],"rotation":0,"opacity":1},{"input":"badge","center":[80,45],"scale":[1.25,1.25],"rotation":0,"opacity":1,"transition":{"id":"overcut.glitch","progress":0.5,"params":[0.6,18]}}]}
+    {"name":"fx_glitch","layers":[{"input":"photo","center":[80,45],"scale":[1.25,1.25],"rotation":0,"opacity":1},{"input":"photo","center":[80,45],"scale":[2.5,2.5],"rotation":0,"opacity":1,"transition":{"id":"overcut.glitch","progress":0.5,"params":[0.6,18]}}]}
   ]
 }

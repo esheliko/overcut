@@ -27,6 +27,9 @@ export default function FxCheck({ app }: { app: { name: string; version: string 
   const ctl = useRef<AbortController | null>(null);
   const host = useRef<HTMLDivElement>(null);
   const text = useRef<HTMLTextAreaElement>(null);
+  // The engine's name and version arrive after the page opens; a run started before that must still report them, so read the latest at the end.
+  const appNow = useRef(app);
+  useEffect(() => { appNow.current = app; }, [app]);
   useEffect(() => () => ctl.current?.abort(), []);
 
   const start = async () => {
@@ -49,7 +52,7 @@ export default function FxCheck({ app }: { app: { name: string; version: string 
         if (!live()) return;
       }
       const d = { ua: navigator.userAgent, cores: navigator.hardwareConcurrency || null, webgpu: "gpu" in navigator };
-      const report = fxReport(perf, golds, d, app, masked);
+      const report = fxReport(perf, golds, d, appNow.current, masked);
       if (hook) hook.last = { perf, masked, golds, report };
       setState({ kind: "done", perf, masked, golds, report });
     } catch (e) {
