@@ -293,7 +293,7 @@ function AppMenu({ compact, theme, save, project }: { compact: boolean; theme: {
                 </>
               )}
               <ScrubPrepItem />
-              <FullQualityItem />
+              <FullQualityItem whenUsed />
             </>
           )}
           <button className="menu-row" role="menuitem" data-testid="menu-palette" onClick={opening(project.onPalette)}><Icon name="search" size={16} className="menu-ic" /><span>{t("palette.open")}</span>{!compact && <kbd className="menu-hint">{paletteKey()}</kbd>}</button>

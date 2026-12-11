@@ -6,6 +6,7 @@ import { Icon } from "./icons";
 import { useInstall } from "./install";
 import { loadScrubPrep, saveScrubPrep } from "./preview/strip/setting";
 import { loadFullQuality, saveFullQuality } from "./preview/quality";
+import { useProxyStatus } from "./media/proxy-state";
 import { ACCENTS, ACCENT_SWATCH, applyAccent, loadAccent, saveAccent, type Accent } from "./theme/theme";
 
 /** A group of colour swatches (menuitemradio: it lives inside the app menu, whose only allowed children are menu items and groups) (44 px targets). The choice is stored on this device only. */
@@ -91,11 +92,15 @@ export function ScrubPrepItem() {
 }
 
 /** "Full-quality stills" (PV-02): paused frames from the original file instead of the lighter copy. It was a "Full quality" chip in the player bar
- *  (it changed width and wrapped over five rounds, B-08 / UX-31); the full UX pass (2026-12-11) moved it here, next to the other preview setting. */
-export function FullQualityItem() {
+ *  (it changed width and wrapped over five rounds, B-08 / UX-31); the full UX pass (2026-12-11) moved it here, next to the other preview setting.
+ *  `whenUsed`: the short phone menu lists it only while a lighter copy is in use, so the menu still fits in 60% of a 640 px screen. */
+export function FullQualityItem({ whenUsed = false }: { whenUsed?: boolean }) {
   const { t } = useI18n();
   const [on, setOn] = useState(loadFullQuality);
   const hintId = useId();
+  const status = useProxyStatus();
+  // The short phone menu shows it only while a lighter copy is in use (as the old chip did); elsewhere it has no effect.
+  if (whenUsed && !status?.items.some((i) => i.source === "proxy")) return null;
   return (
     <button className="menu-row menu-switch" role="menuitemcheckbox" aria-checked={on} aria-describedby={hintId} data-testid="menu-quality-full" onClick={() => { const v = !on; setOn(v); saveFullQuality(v); }}>
       <Icon name="film" size={16} className="menu-ic" />

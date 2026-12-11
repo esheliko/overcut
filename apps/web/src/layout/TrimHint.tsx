@@ -4,7 +4,7 @@ import type { Project } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
 import { useProjectStore } from "../store/projectStore";
-import { setHintBelow } from "../timeline/hintSlot";
+import { setHintBelow, setHintFoot } from "../timeline/hintSlot";
 import { noticeSlot, rowSlot, touchRow } from "./NoticeHost";
 
 /** The hint's height: one row with its 44 px close button. */
@@ -74,6 +74,7 @@ export function TrimHint({ toastUp }: { toastUp: boolean }) {
       }
       setAt((o) => (o && next && o.x === next.x && o.y === next.y && o.w === next.w && o.slot === next.slot ? o : next));
       setHintBelow(next?.slot === "below" ? HINT_H + 8 : 0);
+      setHintFoot(next?.slot === "row" ? Math.max(0, Math.ceil(r.bottom - next.y) + 4) : 0);
     };
     place();
     const raf = requestAnimationFrame(place); // once more with its own size (its slot form changes it)
@@ -84,7 +85,7 @@ export function TrimHint({ toastUp }: { toastUp: boolean }) {
     addEventListener("resize", place);
     // Waiting for a place (a phone sheet up, the layout settling): look again now and then; nothing else tells it the sheet went away.
     const iv = setInterval(() => { if (ref.current?.dataset.slot === "none") place(); }, 300);
-    return () => { cancelAnimationFrame(raf); clearInterval(iv); ro?.disconnect(); removeEventListener("resize", place); setHintBelow(0); };
+    return () => { cancelAnimationFrame(raf); clearInterval(iv); ro?.disconnect(); removeEventListener("resize", place); setHintBelow(0); setHintFoot(0); };
   }, [shown, tracks, toastUp]);
   const onScreen = shown && !!at && at.slot !== "none" && !toastUp;
   // Seen once it stayed on screen for a moment (full UX pass: with the one-row player a first frame could give it a slot that the next layout took

@@ -33,7 +33,7 @@ with a centred playhead, bottom tool bar; Audio holds Sounds, Extract and Voiceo
    free audio track; Voice-over opens the recorder), then the mixer under "Track levels". Voice-over left the rail and the phone strip (Audio stays
    highlighted while the recorder is open; Shift+R and the palette still open it).
 4. **Meters show while sound moves them** (P4): the row fades in while playing; on a phone only the bars (the numbers stay for screen readers).
-5. **Full-quality stills** is a switch in the app menu (View, next to Smooth scrubbing), not a chip (P5).
+5. **Full-quality stills** is a switch in the app menu (View, next to Smooth scrubbing), not a chip (P5). The short phone menu lists it only while a lighter copy is in use, as the chip did, so the menu still fits in 60% of a 640 px screen.
 6. **Sheet close button** no longer lies on a control (P6): those first rows end before it.
 
 Kept on purpose: the media card's "Smooth editing copy" switch (taking it away when the copy is ready would change the card's height, M2.1-UX-22);

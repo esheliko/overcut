@@ -10,7 +10,7 @@ import { formatSpeed } from "../inspector/speedModel";
 import { CUE_MS } from "./commitCue";
 import { mainTrack } from "./ripple";
 import { pictureGaps } from "./gaps";
-import { hintBelow } from "./hintSlot";
+import { hintBelow, hintFoot } from "./hintSlot";
 import { drawAudioHandles, drawAudioLines, newAudioPreview, type AudioPreview } from "./audioDraw";
 import { drawFilmstrip, drawWaveform, type MediaLayer } from "./media-layer";
 
@@ -478,7 +478,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
   if (scene.clipCount > 0) {
     let used = 0;
     for (let t = 0; t < scene.trackCount && used < 3; t++) if (scene.trackFirst[t] !== scene.trackFirst[t + 1]) used++;
-    const zy = RULER + scene.trackCount * LANE - v.scrollY + 10 + hintBelow(), zh = Math.min(H - zy - 10, 84); // the first-run hint, when it is there, keeps its row above
+    const zy = RULER + scene.trackCount * LANE - v.scrollY + 10 + hintBelow(), zh = Math.min(H - zy - 10 - hintFoot(), 84); // the first-run hint, when it is there, keeps its row above
     // M2.1-UX-34 (a): with the centred playhead (phone) the zone starts right of the line, so neither the line nor the empty lead before 0 cuts it.
     const zx = v.centre ? Math.max(gut(v), centreX(v)) + 12 : gut(v) + 12, zw = W - zx - 12;
     if (used <= 2 && zh >= 44 && zw >= 96) {
