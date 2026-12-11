@@ -14,10 +14,10 @@ test("first import: rail shows only working tools, the zoom fits the clip, undo 
   // No dead promises: only tools that work (Media, and Edit for the clip transform from M2) in the rail; the Details panel is docked on wide screens.
   const rail = page.getByRole("navigation", { name: "Tools" }).getByRole("button");
   if (phone) {
-    await expect(rail).toHaveCount(10); // nothing selected: the global tools (Media, Audio, Text, Effects (M4 UX-2), Captions, Voice-over, Overlay, Split, Canvas, Edit)
+    await expect(rail).toHaveCount(9); // nothing selected: the global tools (Media, Audio, Text, Effects (M4 UX-2), Captions, Overlay (Voice-over is inside Audio since the full UX pass), Split, Canvas, Edit)
     await expect(rail.first()).toHaveText("Media");
     await expect(rail.last()).toHaveText("Edit");
-  } else await expect(rail).toHaveText(["Media", "Audio", "Text", "Captions", "Voice-over", "Effects"]); // Details is docked on a wide screen: the rail switches Media, Audio (the mixer), Text and Captions (M3), Effects (M4 UX-2)
+  } else await expect(rail).toHaveText(["Media", "Audio", "Text", "Captions", "Effects"]); // full UX pass: Voice-over opens from Audio. // Details is docked on a wide screen: the rail switches Media, Audio (the mixer), Text and Captions (M3), Effects (M4 UX-2)
   await expect(page.getByTestId("panel-inspector")).toHaveCount(phone ? 0 : 1);
 
   // The shape control is the project's canvas (not just the preview), and says what it is.

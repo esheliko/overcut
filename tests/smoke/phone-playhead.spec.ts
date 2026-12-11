@@ -52,7 +52,7 @@ for (const [name, device] of [["iPhone 13", strip(devices["iPhone 13"])], ["Pixe
       await settled();
 
       // Play for 2 s: time moves, the line does not (the content scrolls).
-      await page.getByRole("button", { name: "Back to start", exact: true }).click(); // 10 s of clip: start from 0 so 2 s of play never reaches the end
+      await page.keyboard.press("Home"); // (the phone bar has no Back to start since the full UX pass) 10 s of clip: start from 0 so 2 s of play never reaches the end
       await expect.poll(frame).toBe(0);
       expect(Math.abs((await head()) - x0)).toBeLessThanOrEqual(1); // a seek moves the content, not the line
       const f2 = await frame();

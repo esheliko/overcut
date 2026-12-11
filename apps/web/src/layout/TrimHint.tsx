@@ -25,6 +25,8 @@ const trimmed = (before: string, now: string): boolean => {
 const clipCount = (p: Project | null | undefined): number => (p?.sequences ?? []).reduce((n, s) => n + s.tracks.reduce((m, t) => m + t.clips.length, 0), 0);
 
 const seen = (): boolean => { try { return localStorage.getItem(TRIM_HINT_KEY) === "1"; } catch { return true; } }; // no storage: never nag on every visit
+/** How long the hint must stay on screen before it counts as seen. */
+const SEEN_AFTER_MS = 1000;
 const markSeen = (): void => { try { localStorage.setItem(TRIM_HINT_KEY, "1"); } catch { /* private mode */ } };
 
 /**
@@ -85,7 +87,9 @@ export function TrimHint({ toastUp }: { toastUp: boolean }) {
     return () => { cancelAnimationFrame(raf); clearInterval(iv); ro?.disconnect(); removeEventListener("resize", place); setHintBelow(0); };
   }, [shown, tracks, toastUp]);
   const onScreen = shown && !!at && at.slot !== "none" && !toastUp;
-  useEffect(() => { if (onScreen) markSeen(); }, [onScreen]);
+  // Seen once it stayed on screen for a moment (full UX pass: with the one-row player a first frame could give it a slot that the next layout took
+  // away, and it was marked seen without anyone seeing it).
+  useEffect(() => { if (!onScreen) return; const h = setTimeout(markSeen, SEEN_AFTER_MS); return () => clearTimeout(h); }, [onScreen]);
   if (!shown) return null;
   return (
     <div className="toast-hint" role="note" data-testid="trim-hint" ref={ref} data-slot={at?.slot ?? "none"} hidden={!shown || toastUp || !at} style={at ? { left: at.x, top: at.y, maxInlineSize: at.w } : undefined}>

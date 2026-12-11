@@ -3,6 +3,8 @@
   "tool.media.blurb": "Your videos, photos and audio. Files stay on this device.",
   "tool.audio.label": "Audio",
   "tool.audio.blurb": "Music, sound effects and voice-over.",
+  "audiotool.music": "Add music",
+  "audiotool.levels": "Track levels",
   "tool.text.label": "Text",
   "tool.text.blurb": "Titles and styled text with animation.",
   "tool.captions.label": "Captions",

@@ -6,7 +6,8 @@ import { detentHeights, keepAbove, mediaDetentHeights } from "../../apps/web/src
 const ids = (o: { count: number; linked: boolean; overlay: boolean }) => stripTools(o).map((t) => t.id);
 
 test("nothing selected: the global tools, Media and Edit always there", () => {
-  assert.deepEqual(ids({ count: 0, linked: false, overlay: true }), ["media", "audio", "text", "effects", "captions", "record", "overlay", "split", "canvas", "edit"]);
+  assert.deepEqual(ids({ count: 0, linked: false, overlay: true }), ["media", "audio", "text", "effects", "captions", "overlay", "split", "canvas", "edit"]);
+  assert.ok(!ids({ count: 0, linked: false, overlay: true }).includes("record")); // full UX pass: Voice-over opens from Audio
   assert.ok(!ids({ count: 0, linked: false, overlay: false }).includes("overlay"));
 });
 

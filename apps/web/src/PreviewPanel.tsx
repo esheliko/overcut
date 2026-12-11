@@ -1,5 +1,5 @@
 import { sequenceHasPicture, type Engine, type Project } from "@app/engine-client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { announce } from "./a11y/announcer";
 import { useI18n } from "./i18n";
 import { Icon } from "./icons";
@@ -37,6 +37,7 @@ import { WaveGlyph } from "./export/WaveGlyph";
 import { useIdleHide } from "./preview/fullscreen";
 import { SafeAreaGuides } from "./preview/SafeAreaGuides";
 import { loadSafeAreas, saveSafeAreas } from "./preview/safeAreas";
+import { loopStore } from "./preview/loopStore";
 import { setLutChecker, type LutCheck } from "./luts/checker";
 import { cancelPick, finishPick, setPixelSampler, usePicking } from "./effects/eyedropper";
 
@@ -185,7 +186,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
   }, [prepOn]);
   const stageRef = useRef<HTMLElement>(null);
   const [fs, setFs] = useState<"off" | "native" | "overlay">("off");
-  const [loop, setLoop] = useState(false);
+  const loop = useSyncExternalStore(loopStore.subscribe, loopStore.get, loopStore.get);
   const [safe, setSafe] = useState(loadSafeAreas); // M3 T3-05: the safe-area guides, a per-device switch
   const loopRef = useRef(false);
   loopRef.current = loop;
@@ -397,7 +398,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
     if (!phone && el.requestFullscreen && document.fullscreenEnabled) el.requestFullscreen().catch(() => setFs("overlay"));
     else setFs("overlay");
   }, []);
-  const toggleLoop = useCallback(() => { const next = !loopRef.current; setLoop(next); announce(t(next ? "preview.loop.on" : "preview.loop.off")); }, [t]);
+  const toggleLoop = useCallback(() => { const next = !loopRef.current; loopStore.set(next); announce(t(next ? "preview.loop.on" : "preview.loop.off")); }, [t]);
   const doPreview = (what: "fullscreen" | "loop") => (what === "fullscreen" ? toggleFullscreen() : toggleLoop());
   const doPreviewRef = useRef(doPreview);
   doPreviewRef.current = doPreview;

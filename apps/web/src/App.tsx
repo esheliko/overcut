@@ -37,7 +37,8 @@ import { useScrollCue } from "./inspector/scrollCue";
 import { AudioSection } from "./inspector/AudioSection";
 import { soundTarget } from "./inspector/audioModel";
 import { Timeline } from "./Timeline";
-import { AccentPicker, InstallItem, ScrubPrepItem } from "./AppearanceInstall";
+import { AudioTool } from "./audio/AudioTool";
+import { AccentPicker, FullQualityItem, InstallItem, ScrubPrepItem } from "./AppearanceInstall";
 import { CANVAS_EVENT } from "./inspector/Inspector";
 import { THEME_PREFS, applyTheme, loadPref, savePref, watchSystem, type ThemePref } from "./theme/theme";
 import { ThemeMenu, themeIcon } from "./ThemeMenu";
@@ -79,7 +80,7 @@ import { useLanesCut } from "./layout/useLanesCut";
 import { useMediaBin, type BinItem } from "./media/useMediaBin";
 import { TextTool } from "./text/TextTool";
 import { AutoCaptions } from "./captions/AutoCaptions";
-import { Mixer, MIXER_EVENT } from "./mixer/Mixer";
+import { MIXER_EVENT } from "./mixer/Mixer";
 import { VoiceOverHost, VoiceOverPanel } from "./record/VoiceOver";
 import { RECORD_EVENT } from "./record/events";
 import { pressRecord, setRecordHost } from "./record/controller";
@@ -93,7 +94,7 @@ import { importSubtitleFiles } from "./subtitles/importSubtitles";
 
 type EngineState = { status: "loading" } | { status: "ready"; info: EngineInfo; backend: EngineBackend; engine: Engine } | { status: "error"; message: string };
 
-type Tool = { id: string; icon: IconName; soon?: string };
+type Tool = { id: string; icon: IconName; soon?: string; /** Not a rail entry of its own: opened from another tool (Voice-over from Audio). */ inside?: string };
 /** M1 ships Media only. Tools with a `soon` milestone, and the Details panel, are kept in the code for the milestone that builds them but are not shown:
  *  a first-time user must not click into empty promises. Flip `DETAILS_READY` when Details has real controls. */
 const DETAILS_READY = true;
@@ -104,7 +105,7 @@ const TOOLS: Tool[] = [
   { id: "audio", icon: "audio" },
   { id: "text", icon: "text" },
   { id: "captions", icon: "captions" },
-  { id: "record", icon: "mic" }, // M3 T2-05 voice-over
+  { id: "record", icon: "mic", inside: "audio" }, // M3 T2-05 voice-over; since the full UX pass it opens from Audio (CapCut keeps Voiceover under Audio)
   // M4 UX-2: one tool for effects, transitions and looks (they all change how a clip looks; Details shows the same sections).
   { id: "effects", icon: "effects" },
   { id: "stickers", icon: "stickers", soon: "M4" },
@@ -142,7 +143,7 @@ function CollapseButton({ panel, onClick }: { panel: string; onClick(): void }) 
   return <button className="icon-btn panel-collapse" aria-label={t("panel.collapse", { panel })} title={t("panel.collapse", { panel })} onClick={onClick} data-testid="panel-collapse"><Icon name={dir === "rtl" ? "chevronRight" : "chevronLeft"} size={18} /></button>;
 }
 
-function Library({ tool, bin, onCollapse }: { tool: Tool; bin: BinProps; onCollapse(): void }) {
+function Library({ tool, bin, onCollapse, onTool }: { tool: Tool; bin: BinProps; onCollapse(): void; onTool(id: string): void }) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
   const label = t(`tool.${tool.id}.label`);
@@ -165,7 +166,7 @@ function Library({ tool, bin, onCollapse }: { tool: Tool; bin: BinProps; onColla
         ) : tool.id === "captions" ? (
           <AutoCaptions fileOf={bin.onPreview} />
         ) : tool.id === "audio" ? (
-          <Mixer />
+          <AudioTool onImport={bin.onImport} onVoiceOver={() => onTool("record")} />
         ) : tool.id === "record" ? (
           <VoiceOverPanel />
         ) : tool.id === "effects" ? (
@@ -292,6 +293,7 @@ function AppMenu({ compact, theme, save, project }: { compact: boolean; theme: {
                 </>
               )}
               <ScrubPrepItem />
+              <FullQualityItem />
             </>
           )}
           <button className="menu-row" role="menuitem" data-testid="menu-palette" onClick={opening(project.onPalette)}><Icon name="search" size={16} className="menu-ic" /><span>{t("palette.open")}</span>{!compact && <kbd className="menu-hint">{paletteKey()}</kbd>}</button>
@@ -307,7 +309,7 @@ function AppMenu({ compact, theme, save, project }: { compact: boolean; theme: {
           <button className="menu-row" role="menuitem" data-testid="menu-versions" onClick={opening(project.onVersions)}><Icon name="history" size={16} className="menu-ic" /><span>{t("menu.versions")}</span></button>
           {/* r15 (customer: "the menu is too long and cluttered, especially View"): the accent swatches live beside the theme (the theme popover, or the
               phone theme rows above), so View keeps one switch with a one-line hint. */}
-          {!compact && <><div className="menu-group" role="presentation">{t("menu.group.view")}</div><ScrubPrepItem /></>}
+          {!compact && <><div className="menu-group" role="presentation">{t("menu.group.view")}</div><ScrubPrepItem /><FullQualityItem /></>}
           {!compact && <div className="menu-group" role="presentation">{t("menu.group.help")}</div>}
           <button className="menu-row" role="menuitem" data-testid="menu-help" onClick={opening(project.onHelp)}><Icon name="info" size={16} className="menu-ic" /><span>{t("menu.help")}</span>{!compact && <kbd className="menu-hint">?</kbd>}</button>
           {!(compact && matchMedia("(pointer: coarse)").matches) && <button className="menu-row" role="menuitem" data-testid="menu-shortcuts" onClick={opening(project.onShortcuts)}><Icon name="keyboard" size={16} className="menu-ic" /><span>{t("menu.shortcuts")}</span></button>} {/* a touch phone: Help > Keyboard > Change keys… (T3-07; the menu fits 60% of a 640 px screen) */}
@@ -1055,8 +1057,8 @@ function Editor({ store }: { store: ProjectStore }) {
   const activeId = wide && tool === "edit" ? "media" : tool;
   const active = TOOLS.find((x) => x.id === activeId && shown(x)) ?? TOOLS[0]!;
   const activeLabel = t(`tool.${active.id}.label`);
-  const rail = TOOLS.filter((x) => shown(x) && !(wide && x.id === "edit"));
-  const railStop = rail.some((x) => x.id === railFocus) ? railFocus! : activeId;
+  const rail = TOOLS.filter((x) => shown(x) && !x.inside && !(wide && x.id === "edit"));
+  const railStop = rail.some((x) => x.id === railFocus) ? railFocus! : (active.inside ?? activeId);
   const railKeys = (e: ReactKeyboardEvent<HTMLElement>) => {
     const btns = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("button.tool")];
     const i = btns.indexOf(document.activeElement as HTMLButtonElement);
@@ -1111,12 +1113,12 @@ function Editor({ store }: { store: ProjectStore }) {
         <h1 className="sr-only" data-testid="editor-h1">{t("editor.heading", { name: name ?? t("app.untitled") })}</h1>
         {hasProject && <TrimHint toastUp={!!toast} />}
         {hasProject && <Guide ready={!!core && persistence.ready} onImport={importFiles} />}
-        {!roomy && !showHome && <ToolStrip mediaOpen={sheet && active.id === "media"} textOpen={sheet && active.id === "text"} onText={() => pick("text")} captionsOpen={sheet && active.id === "captions"} onCaptions={() => pick("captions")} audioOpen={sheet && active.id === "audio"} onAudio={() => pick("audio")} recordOpen={sheet && active.id === "record"} onRecord={() => pick("record")} effectsOpen={sheet && active.id === "effects"} onEffects={() => pick("effects")} editOpen={sheet && active.id === "edit"} editTab={editTab} canOverlay={openId !== null} onMedia={() => pick("media")} onEdit={() => pick("edit")} onCanvas={() => setDialog("canvas")} />}
+        {!roomy && !showHome && <ToolStrip mediaOpen={sheet && active.id === "media"} textOpen={sheet && active.id === "text"} onText={() => pick("text")} captionsOpen={sheet && active.id === "captions"} onCaptions={() => pick("captions")} audioOpen={sheet && (active.id === "audio" || active.id === "record")} onAudio={() => pick("audio")} recordOpen={sheet && active.id === "record"} onRecord={() => pick("record")} effectsOpen={sheet && active.id === "effects"} onEffects={() => pick("effects")} editOpen={sheet && active.id === "edit"} editTab={editTab} canOverlay={openId !== null} onMedia={() => pick("media")} onEdit={() => pick("edit")} onCanvas={() => setDialog("canvas")} />}
         {hasProject && <VoiceOverHost pill={!(active.id === "record" && (roomy ? !libCollapsed : sheet))} />}
         {/* FD-7: one Tab stop (the open tool, or the last one focused); arrows, Home and End move between the tools; Alt+1..6 open them from anywhere. */}
         {roomy && !railHidden && <nav className="tools" aria-label={t("tools.nav")} onKeyDown={railKeys}>
           {rail.map((x) => (
-            <button key={x.id} className="tool" aria-pressed={activeId === x.id && (roomy || sheet)} tabIndex={x.id === railStop ? 0 : -1} onFocus={() => setRailFocus(x.id)} aria-keyshortcuts={currentKeymap().get(`view.panel.${x.id === "edit" ? "details" : x.id}`)?.[0]} onClick={() => pick(x.id)}>
+            <button key={x.id} className="tool" aria-pressed={(activeId === x.id || active.inside === x.id) && (roomy || sheet)} tabIndex={x.id === railStop ? 0 : -1} onFocus={() => setRailFocus(x.id)} aria-keyshortcuts={currentKeymap().get(`view.panel.${x.id === "edit" ? "details" : x.id}`)?.[0]} onClick={() => pick(x.id)}>
               <Icon name={x.icon} size={24} />
               <span>{t(`tool.${x.id}.label`)}</span>
             </button>
@@ -1128,7 +1130,7 @@ function Editor({ store }: { store: ProjectStore }) {
           {!roomy && sheet && <SheetHandle detent={detent} onDetent={setDetent} onClose={closeSheet} media={active.id === "media"} />}
           <button className="sheet-close icon-btn" aria-label={t("panel.close")} onClick={() => setSheet(false)}><Icon name="close" size={18} /></button>
           {roomy && libCollapsed && <button className="icon-btn panel-expand" aria-label={t("panel.expand", { panel: activeLabel })} title={t("panel.expand", { panel: activeLabel })} onClick={() => setLibCollapsed(false)} data-testid="panel-expand"><Icon name="chevronRight" size={18} /></button>}
-          {active.id === "edit" ? <Details /> : <Library tool={active} bin={binProps} onCollapse={() => setLibCollapsed(true)} />}
+          {active.id === "edit" ? <Details /> : <Library tool={active} bin={binProps} onCollapse={() => setLibCollapsed(true)} onTool={setTool} />}
         </section>
 
         {openId !== null ? <PreviewPanel missing={missingMedia} reopen={reopenIds} onRelink={binProps.onRelink} handlesOn engine={core} fileOf={media.fileOf} readyIds={media.readyIds} hasMedia={media.items.length > 0} onImport={binProps.onImport} playing={playing} onCanvas={() => setDialog("canvas")} onPlaying={setPlaying} pictureOf={(id) => { const m = media.items.find((x) => x.id === id); return m?.width && m?.height ? { width: m.width, height: m.height } : undefined; }} /> : <section className="stage" aria-label={t("preview.label")} data-testid="panel-preview"><div className="stage-view"><div className="canvas" style={{ aspectRatio: "1.78" }} /></div><div className="player-bar" /></section>}

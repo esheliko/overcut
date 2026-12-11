@@ -117,7 +117,7 @@ const lines = (page: Page, sel: string) => page.locator(sel).first().evaluate((e
   return { lines: tops.size, clipped: el.scrollWidth > el.clientWidth + 1 };
 });
 
-test("UX-31: the lighter-copy progress and 'Full quality' stay on one line at 1024, 1280 and 1440, and the row does not move", async ({ browser }, info) => {
+test("UX-31: the lighter-copy progress stays on one line at 1024, 1280 and 1440, and the row does not move (Full quality is a menu switch since the full UX pass)", async ({ browser }, info) => {
   test.skip(info.project.name !== "desktop", "desktop and tablet widths");
   test.setTimeout(120_000);
   for (const [w, h] of [[1024, 768], [1280, 800], [1440, 900]] as const) {
@@ -130,16 +130,7 @@ test("UX-31: the lighter-copy progress and 'Full quality' stay on one line at 10
     await expect(page.getByTestId("proxy-hint")).toBeVisible();
     expect((await lines(page, "[data-testid=proxy-hint]")).lines, `${w}: progress on one line`).toBeLessThanOrEqual(1);
     await setProxy(page, [item("ready", "proxy", 1)]);
-    const full = page.getByTestId("quality-full");
-    await expect(full).toBeVisible();
-    const l = await lines(page, "[data-testid=quality-full]");
-    expect(l.lines, `${w}: "Full quality" on one line (or its ring alone)`).toBeLessThanOrEqual(1);
-    expect(l.clipped, `${w}: "Full quality" not cut off`).toBe(false);
-    expect(await full.getAttribute("title")).toBeTruthy();
-    expect(((await full.textContent()) ?? "").trim(), `${w}: the words stay its accessible name`).toBe("Full quality");
-    const fb = (await full.boundingBox())!;
-    expect(fb.height).toBeGreaterThanOrEqual(43.5);
-    expect(fb.height).toBeLessThanOrEqual(48);
+    await expect(page.getByTestId("quality-full")).toHaveCount(0); // full UX pass: "Full-quality stills" is a switch in the app menu (menu-quality-full)
     expect(Math.abs((await chip()) - x0), `${w}: the shape chip stays put`).toBeLessThanOrEqual(0.5);
     expect(Math.abs((await tl()) - t0), `${w}: the timeline stays put`).toBeLessThanOrEqual(0.5);
     await page.context().close();
@@ -180,7 +171,7 @@ test("UX-32: landscape 844 x 390 with Edit open: every player button is 44 px an
   await page.getByRole("button", { name: "Edit", exact: true }).first().click();
   await page.waitForTimeout(600);
   const boxes = await page.locator(".player-bar button").evaluateAll((els) => els.map((e) => { const b = e.getBoundingClientRect(); return { n: e.getAttribute("aria-label") ?? "", x: b.x, y: b.y, width: b.width, height: b.height }; }).filter((b) => b.width > 0));
-  expect(boxes.length).toBeGreaterThanOrEqual(8);
+  expect(boxes.length).toBeGreaterThanOrEqual(5); // full UX pass: a phone bar is step, Play, step and Full screen (Loop is in More), and the shape
   for (const b of boxes) { expect(b.width, b.n).toBeGreaterThanOrEqual(43.5); expect(b.height, b.n).toBeGreaterThanOrEqual(43.5); }
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) expect(meets(boxes[i]!, boxes[j]!), `${boxes[i]!.n} over ${boxes[j]!.n}`).toBe(false);
   await page.context().close();

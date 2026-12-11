@@ -95,7 +95,7 @@
   "media.proxy.cleared": "Smooth editing copies cleared.",
   "media.quality.lighter": "Lighter preview",
   "media.quality.lighter.tip": "Playing lighter pictures so the sound and motion stay smooth on this device. Paused frames and export use full quality.",
-  "media.quality.full": "Full quality",
+  "media.quality.full.menu": "Full-quality stills",
   "media.quality.full.tip": "Show paused frames from the original file at full quality (slower to jump around). Playback is not affected.",
   "collect.menu": "Collect media…",
   "collect.title": "Collect media",

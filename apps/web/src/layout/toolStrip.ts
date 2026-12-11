@@ -54,7 +54,8 @@ const T: Record<StripId, StripTool> = {
 /** `sound`: one clip with sound is selected (a sound, or a picture with its linked sound): Volume follows Delete (M3 B-01, BP-3). */
 /** `picture`: the selection holds a picture or a title (M4 UX-2: Effects is offered for those; absent = true). */
 export function stripTools(sel: { count: number; linked: boolean; overlay: boolean; detach?: boolean; attach?: boolean; group?: boolean; grouped?: boolean; sound?: boolean; picture?: boolean }): StripTool[] {
-  if (sel.count === 0) return [T.media, T.audio, T.text, T.effects, T.captions, T.record, ...(sel.overlay ? [T.overlay] : []), T.split, T.canvas, T.edit];
+  // Full UX pass: Voice-over opens from Audio (its first two buttons are Add music and Voice-over), like CapCut; one entry fewer to scroll past.
+  if (sel.count === 0) return [T.media, T.audio, T.text, T.effects, T.captions, ...(sel.overlay ? [T.overlay] : []), T.split, T.canvas, T.edit];
   // Most-used first (UX r15 PHONE-6): Split and Delete are in the first visible slots; Back is a compact chevron, not a full slot.
   // M4 UX-2: Effects right after the edits, in the first screenful at 360 px.
   return [T.back, T.split, T.delete, ...(sel.sound ? [T.volume] : []), ...(sel.picture !== false ? [T.effects] : []), T.speed, T.edit, T.crop, T.duplicate, T.replace, T.extend, ...((sel.detach ?? sel.linked) ? [T.detach] : []), ...(sel.attach ? [T.attach] : []), ...(sel.group ? [T.group] : []), ...(sel.grouped ? [T.ungroup] : []), T.keyframe];
