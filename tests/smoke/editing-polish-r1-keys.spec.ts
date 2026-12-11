@@ -148,6 +148,7 @@ test("a held frame-step button repeats steadily: about 10 frames per second at f
   await page.waitForTimeout(3300 - (Date.now() - t0));
   const at33 = await frame(page);
   await page.mouse.up();
+  await page.waitForTimeout(150); // a tick already queued when the button was let go may still land
   // 1.5 s: the press (1) + about 11 repeats in the slow phase (400 ms wait, then 10 per second); slack for a busy machine.
   expect(at15, "first 1.5 s").toBeGreaterThanOrEqual(6);
   expect(at15, "first 1.5 s").toBeLessThanOrEqual(16);

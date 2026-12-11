@@ -18,8 +18,8 @@ Rules kept: `docs/features/ux-decisions.md` D-01..D-08. Shader and golden files 
 ## Metrics (actions per task; CapCut is an estimate)
 | Task | Baseline | CapCut | Target | After |
 |---|---|---|---|---|
-| Trim 2.0 s off a clip's start, exactly (phone) | 2, but lands at 1.93 s | 2 | 2, exact (snap) | |
-| Split a clip and delete the second half (phone) | 8-9 (split failed once) | 5 | 4 | |
+| Trim 2.0 s off a clip's start, exactly (phone) | 2, but lands at 1.93 s | 2 | 2, exact (snap) | R1: playhead at 2 s, drag the edge near it: exactly 6.000 s left (before: 5.967 s); the bubble reads "6.0 s · −2.0 s" |
+| Split a clip and delete the second half (phone) | 8-9 (split failed once) | 5 | 4 | R1: 4 (select, scrub, Split, Delete). Before, the same 4 taps refused the split and then deleted the wrong clip |
 | Cut out a 0.5 s "um" (phone) | about 17 | about 6 | 6 | |
 | Trim to an exact frame (phone / desktop) | 2 tries / 4 tries, failed by drag | zoom + drag | first try | |
 | Music that ends with the video, quieter, faded (phone) | 13, overshot 0.9 s | 8-10 | 7 | |
@@ -27,7 +27,7 @@ Rules kept: `docs/features/ux-decisions.md` D-01..D-08. Shader and golden files 
 | Transition between two clips (phone) | 9-10 | 4 | 3 | |
 | Warm look on a clip (phone) | 14 | 6-8 | 4 | |
 | Export at 1080p (phone) | about 11 | 3 | 3 | |
-| Split with Ctrl+B / step a frame with an arrow, clip selected (desktop) | fails / selects the next clip | works | works | |
+| Split with Ctrl+B / step a frame with an arrow, clip selected (desktop) | fails / selects the next clip | works | works | R1: works (2 frames for 2 presses; Ctrl+B and C split) |
 
 ## Themes (severity is the highest of its sources)
 | ID | Sev | Theme | Sources | Round |
@@ -67,5 +67,29 @@ Everything else in the three audits (P2/P3) is tracked by its source id and fold
   a duration chip, Fill/Fit, Overlay opens the picker, export resolution in view.
 - **Round 4** (EP-20..EP-22) and a fresh audit by new personas that did not see the earlier rounds.
 
+## Round 1: the edit itself (EP-1..EP-11)
+| ID | Before | Now |
+|---|---|---|
+| EP-1 | Touch: a selected clip's trim zone reached 23 px inside it; the volume line and the fade dots took drags under a finger. | The zone reaches 16 px inside (28 out, still 44 px); under a finger the volume line is no drag target (the Volume tool sets it) and a trim handle beats a fade dot. A mouse keeps both. |
+| EP-2 | Left/Right selected the next clip once a clip was selected. | Left/Right always step a frame (Shift: a second); next / previous clip is Ctrl/Cmd+Left/Right. |
+| EP-3 | A trim snapped to frames only. | A trim also snaps to the playhead, other clips' edges (the end of the video for a song), markers and 0:00, with the guide line and the haptic tick a move already had. A ripple trim ignores the clips it carries along. |
+| EP-4 | The trim bubble read "00:01:28". | It reads "6.0 s · −2.0 s": the new length and what came off. (The picture already showed the frame under the edge; the audit's "cutting blind" was a script artefact.) |
+| EP-5 | Split acted only on the selection; with the playhead in another clip it refused ("Nothing to split here") and the left piece stayed selected. | With the selection elsewhere it splits the main track's clip under the playhead and its sound; the right-hand pieces become the selection. |
+| EP-6 | The phone strip kept its scroll when the selection came or went. | It starts at its first tool on every change of mode. |
+| EP-7 | The first-run trim hint swallowed taps and clicks on the lane or ruler under it. | Its words let taps through; only its close button takes one. (It is shown once ever; "it comes back" in the audits was each script's fresh browser.) |
+| EP-8 | The timecode was text; a held frame step sped up to about 120 frames a second. | Tap or click the timecode to type a time (Premiere style: 1012 = 00:00:10:12); a held step runs at 10 then at most 30 frames a second. |
+| EP-9 | Only S split; W inserted a whole clip; `?` opened How to. | S, Ctrl/Cmd+B and C split; Q / W trim to the playhead (W insert stays in the Final Cut preset); `?` opens Keyboard; the palette finds "shortcuts". |
+| EP-10 | Typing into a number field appended ("20" became 200 %). | Every number field selects its text on focus. |
+| EP-11 | The media card's right-click menu was clipped to a 1 px sliver. | It opens on top of everything, inside the window. |
+
+| | 360x640 | 1280x800 |
+|---|---|---|
+| Trim to the playhead, before | ![](img/ep-r1-trim-before-360x640.png) | ![](img/ep-r1-trim-before-1280x800.png) |
+| Trim to the playhead, after | ![](img/ep-r1-trim-after-360x640.png) | ![](img/ep-r1-trim-after-1280x800.png) |
+| Split with clip 1 selected and the playhead in clip 2, before / after | ![](img/ep-r1-split-before-360x640.png) | ![](img/ep-r1-split-after-360x640.png) |
+
+Tests: `tests/unit/editing-polish-r1.test.ts`, `tests/unit/editing-polish-r1-keys.test.ts`, `tests/smoke/editing-polish-r1-keys.spec.ts`; stale specs updated with the reason in each.
+
 ## Log
 - 2026-12-12 00:00-00:50 IST: research, three persona audits (above), this plan.
+- 2026-12-12 01:00-02:20 IST: round 1 built and checked against the baseline build with the same steps.

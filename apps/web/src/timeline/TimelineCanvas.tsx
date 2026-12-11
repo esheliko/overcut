@@ -27,6 +27,7 @@ import type { Tool } from "./ripple";
 import { centreScroll, centreTime, centreX, clamp, clampPps, clampScroll, decayVelocity, fitPps, GUTTER_COMPACT, GUTTER_WIDE, gut, LANE, RULER, timeToX, viewForRange, wantsCentre, wheelZoomFactor, xToTime, zoomAt, zoomCentre, zoomKeeping, type View } from "./view";
 import { zoomStore } from "./zoomStore";
 import { trimEdgeFrame, trimPreview } from "./trimPreview";
+import { trimBubbleText } from "./trimText";
 import { gapAt, gapSelection, liveGap } from "./gaps";
 import { mainTrack } from "./ripple";
 import { magneticStore } from "./magneticStore";
@@ -601,6 +602,9 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
       snapped.current = g.guide ?? null;
     } else if (g.k === "trim") {
       o.trimClip = g.clip; o.trimEnd = g.edge === "end"; o.trimSec = g.value / TICKS_PER_SECOND;
+      o.guideSec = g.guide != null ? g.guide / TICKS_PER_SECOND : null; // EP-3: the line it snapped to (playhead, an edge, the video's end)
+      if (g.guide != null && g.guide !== snapped.current) haptic();
+      snapped.current = g.guide ?? null;
       const sc = live.current.scene;
       if (sc.trackKind[sc.clipTrack[g.clip]!] === 0) trimTo = trimEdgeFrame(g.edge === "end" ? "end" : "start", o.trimSec, sc.start[g.clip]!, sc.end[g.clip]!, live.current.fps); // the picture under the dragged edge (DESK-15, PHONE-8)
     } else if (g.k === "tool") {
@@ -625,7 +629,10 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     if (g.k === "move" && g.sel.length > 0) sec = live.current.scene.start[g.sel[0]!]! + g.delta / TICKS_PER_SECOND;
     else if (g.k === "trim") sec = g.value / TICKS_PER_SECOND;
     else if (g.k === "scrub") sec = fr.current / fps;
-    bubble.current = sec >= 0 ? { sec, text: timecode(Math.round(sec * fps), fps) } : null;
+    // EP-4: a trim reads as what a person is doing to the clip: its new length and how much came off or went on ("6.0 s · −2.0 s"), not a frame timecode.
+    const tsc = live.current.scene;
+    const trimText = g.k === "trim" ? trimBubbleText(g.edge === "end" ? sec - tsc.start[g.clip]! : tsc.end[g.clip]! - sec, (g.value - g.orig) / TICKS_PER_SECOND * (g.edge === "end" ? 1 : -1), fps) : null;
+    bubble.current = sec >= 0 ? { sec, text: trimText ?? timecode(Math.round(sec * fps), fps) } : null;
     // FD-2: while playing, the preview keeps playing (a trim drag no longer stops playback): showing the edge's frame would mean seeking, which pauses.
     // The edge's time is still in the bubble, and the trim lands without a stop (PV-06). Paused, the preview shows the frame under the edge as before.
     const shown = live.current.playing ? null : trimTo;

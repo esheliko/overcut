@@ -12,7 +12,7 @@ import { useI18n } from "./i18n";
 import { Icon } from "./icons";
 import { FPS, timecode } from "./timecode";
 import { copyClips, duplicateAt, planPlacement, selectedTrack, type Held } from "./timeline/clipboard";
-import { clampN, closeStartGap, deleteOps, expandLinks, groupReps, linkedTrimOps, mirrorTrims, type Say, editable, indicesOf, moveOps, moveRoom, newClipId, snapDelta, splitOps, splittable, trimRange, trimTarget, linkOps, unlinkOps, groupOps, ungroupOps } from "./timeline/edit";
+import { clampN, closeStartGap, deleteOps, expandLinks, groupReps, linkedTrimOps, mirrorTrims, type Say, editable, indicesOf, moveOps, moveRoom, newClipId, snapDelta, splitFallback, splitOps, splittable, trimRange, trimTarget, linkOps, unlinkOps, groupOps, ungroupOps } from "./timeline/edit";
 import { closeGapOps, mainTrack, laneStep, magneticTrimOps, newLaneKind, onMagnetic, rollCuts, rollRangeAll, rollOps, rippleDeleteOps, slideOps, slideRange, slipOps, slipRange, snapTo, TOOLS, type Tool } from "./timeline/ripple";
 import { clipboardState } from "./commands/availability";
 import { openMixer } from "./mixer/mixerModel";
@@ -348,14 +348,21 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
       case "palette": window.dispatchEvent(new Event(PALETTE_EVENT)); break;
       case "undo": case "redo": undoRedo(cmd.c); break;
       case "split": {
-        const hit = splittable(sc, tick, picked.length ? picked : null);
+        let hit = splittable(sc, tick, picked.length ? picked : null);
+        // EP-5: the selection is elsewhere but the playhead is inside a clip: split what is under the playhead (the main track's clip and its sound),
+        // as a person means it; the old refusal blamed the playhead ("Nothing to split here").
+        if (hit.length === 0 && picked.length) hit = splitFallback(sc, tick);
         if (hit.length === 0) {
           const s = locked ?? say("timeline.say.nothingToSplit");
           speak(s);
           if (!locked) onNotice(t(s.key, s.values)); // not only for screen readers: a sighted user must see why nothing happened
           break;
         }
-        commit(splitOps(sc, hit, tick, newClipId), say("timeline.say.split", { count: hit.length, time: timecode(f) }));
+        const ops = splitOps(sc, hit, tick, newClipId);
+        // EP-5: the right-hand pieces (they start at the playhead, "the half under the playhead") become the selection: "split, Delete" drops the rest
+        // of the clip, and a later split further on acts on the piece the playhead is in (the left piece stayed selected and the next split was refused).
+        const right = new Set(ops.flatMap((o) => (o.op === "split" ? [o.new_id] : [])));
+        commit(ops, say("timeline.say.split", { count: hit.length, time: timecode(f) }), () => setSelected(right));
         break;
       }
       case "delete": {
