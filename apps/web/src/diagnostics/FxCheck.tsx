@@ -45,8 +45,7 @@ export default function FxCheck({ app }: { app: { name: string; version: string 
       const g = await loadGoldens();
       const golds: GoldRun[] = [];
       for (const b of ["webgpu", "webgl2"] as const) {
-        if (b === "webgpu" && !("gpu" in navigator)) { golds.push({ backend: b, adapter: "", accum: "", scenes: [], errors: 0, firstMs: 0, steadyMs: 0, error: t("diag.fx.noWebgpu") }); continue; }
-        golds.push(await goldRun(b, g));
+        golds.push(await goldRun(b, g, t("diag.fx.noWebgpu")));
         if (!live()) return;
       }
       const d = { ua: navigator.userAgent, cores: navigator.hardwareConcurrency || null, webgpu: "gpu" in navigator };
@@ -68,7 +67,7 @@ export default function FxCheck({ app }: { app: { name: string; version: string 
   };
 
   const running = state.kind === "running";
-  const tone = (v: "pass" | "fail") => (v === "pass" ? "good" : "bad");
+  const tone = (v: "pass" | "fail" | "skip") => (v === "pass" ? "good" : v === "fail" ? "bad" : undefined);
   return (
     <section aria-labelledby="diag-fx" className="diag-card" data-testid="fx">
       <h2 id="diag-fx">{t("diag.fx.heading")}</h2>
@@ -109,8 +108,8 @@ export default function FxCheck({ app }: { app: { name: string; version: string 
                 <div className="diag-row" role="row" key={g.backend}>
                   <dt role="rowheader">{t("diag.fx.gold", { backend: g.backend })}</dt>
                   <dd role="cell" data-tone={tone(judgeGold(g))} data-testid={`fx-gold-${g.backend}`} data-verdict={judgeGold(g)}>
-                    <strong>{t(`diag.fx.${judgeGold(g)}`)}</strong> · {g.error ? g.error : t("diag.fx.goldLine", { n: g.scenes.length, worst: w ? `${w.name} ${w.max}` : "-", tol: FX_BAR.tolerance })}
-                    {!g.error && <> · {g.adapter || t("diag.fx.unknownGpu")}</>}
+                    <strong>{t(`diag.fx.${judgeGold(g)}`)}</strong> · {g.skipped ?? g.error ?? t("diag.fx.goldLine", { n: g.scenes.length, worst: w ? `${w.name} ${w.max}` : "-", tol: FX_BAR.tolerance })}
+                    {!g.error && !g.skipped && <> · {g.adapter || t("diag.fx.unknownGpu")}</>}
                   </dd>
                 </div>
               );

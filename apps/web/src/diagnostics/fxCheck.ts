@@ -45,6 +45,8 @@ export function perfStats(times: readonly number[], submit: readonly number[]): 
 }
 
 export type Verdict = "pass" | "fail";
+/** A golden backend's verdict: "skip" when the device has no adapter for it (nothing to judge), never for a run that started and failed. */
+export type GoldVerdict = Verdict | "skip";
 export const judgePerf = (r: Pick<PerfRun, "fps" | "targetFps" | "errors">): Verdict => (r.errors === 0 && r.fps >= r.targetFps * FX_BAR.slack ? "pass" : "fail");
 
 export interface GoldScene { name: string; max: number }
@@ -58,9 +60,15 @@ export interface GoldRun {
   steadyMs: number;
   /** Set when the backend could not run at all. */
   error?: string;
+  /** Set when the device has no adapter for this backend (e.g. a phone whose GPU Chrome keeps off WebGPU): reported, not a failure. */
+  skipped?: string;
 }
 export const worstScene = (g: GoldRun): GoldScene | null => g.scenes.reduce<GoldScene | null>((w, s) => (!w || s.max > w.max ? s : w), null);
-export const judgeGold = (g: GoldRun): Verdict => (!g.error && g.errors === 0 && g.scenes.length > 0 && g.scenes.every((s) => s.max <= FX_BAR.tolerance) ? "pass" : "fail");
+export const judgeGold = (g: GoldRun): GoldVerdict =>
+  g.skipped ? "skip" : !g.error && g.errors === 0 && g.scenes.length > 0 && g.scenes.every((s) => s.max <= FX_BAR.tolerance) ? "pass" : "fail";
+
+/** True for the engine's "no adapter" errors (wgpu: "No suitable graphics adapter found; ... webgpu found no adapters"): the backend never started. */
+export const isNoAdapter = (error: string): boolean => /no suitable graphics adapter|found no adapters|no adapter/i.test(error);
 
 /** Largest per-channel difference between two RGBA8 buffers; a size mismatch is 255. */
 export function maxDiff(a: Uint8Array, b: Uint8Array): number {
@@ -119,6 +127,7 @@ export function fxReport(perf: PerfRun | null, golds: GoldRun[], d: FxDevice, ap
     if (perf && perf.fps > 0) L.push(`  masks cost: ${Math.round((1 - masked.fps / perf.fps) * 100)} % of the fps, p95 ${perf.p95} -> ${masked.p95} ms`);
   }
   for (const g of golds) {
+    if (g.skipped) { L.push(`GOLD ${g.backend} skip: ${g.skipped}`); continue; }
     if (g.error) { L.push(`GOLD ${g.backend} fail: ${g.error}`); continue; }
     const w = worstScene(g);
     const over = g.scenes.filter((s) => s.max > FX_BAR.tolerance);
