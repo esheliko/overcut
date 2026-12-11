@@ -10,8 +10,8 @@ moment) and a graph with 2 to 4 points. Constant speed, reverse, freeze and loop
 - Points: 2 to 4. The first is at the clip's start and the last at its end; middle points sit between their neighbours. Each point has a pace
   relative to the clip's average (0.01x to 8x; 1x = average) and, except the last, **Ease to next** (the pace follows a smooth cubic to the next
   point) or a straight line.
-- Where: Details > Speed tab (and the Speed section of the Video tab), right under the constant-speed presets (M4 UX rethink: it was under
-  Freeze, Loop and the Speed field, and a copy sat in the Effects tool's More tab; palette "ramp" opens Speed). Preset buttons, then the graph
+- Where: Details > Speed tab (and the Speed section of the Video tab), right after the presets and the Freeze / Backwards / Loop row, above the Speed
+  field (M4 UX rethink: it was under the Speed field and the hold/loop settings, and a copy sat in the Effects tool's More tab; palette "ramp" opens Speed). Preset buttons, then the graph
   (pace on a log scale, a dashed line at the average), then one row per point (position %, pace x, ease, remove), Add point, Remove ramp.
 - Mouse/touch: drag a point (one undo step per drag). Keyboard: focus a point, arrows move it (Shift = bigger steps), Delete removes a middle
   point; the number fields do the same. Every control is a native button or number field, 44 px.

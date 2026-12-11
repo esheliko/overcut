@@ -4,7 +4,7 @@ import { openFx } from "./fx-open";
 
 /**
  * M4 UX rethink (`docs/m4/ux-rethink.md`): one home for how a clip looks (the Effects tool: Effects, Transition, Colour, Mask; Details keeps one row
- * that leads there; the speed ramp heads Speed), edits move the playhead into the clip they change, what is applied comes before the catalogue,
+ * that leads there; the speed ramp follows Speed's one-tap actions), edits move the playhead into the clip they change, what is applied comes before the catalogue,
  * one value row with a full-width slider, and the scopes sit in the Effects tool instead of over the timeline or the phone sheet.
  */
 const CLIP = resolve("crates/media/tests/fixtures/h264_aac.mp4"); // 160x120, 30 fps, 1 s
@@ -118,7 +118,7 @@ test("applied first: a look's strength and the colour tools on the clip come bef
   expect(await noSideScroll(page)).toBe(true);
 });
 
-test("the speed ramp heads the Speed tab, and the palette's 'ramp' and 'mask' go to Speed and to the Mask tab", async ({ page }, info) => {
+test("the speed ramp follows the one-tap actions in Speed, and the palette's 'ramp' and 'mask' go to Speed and to the Mask tab", async ({ page }, info) => {
   const phone = info.project.name === "phone";
   await start(page, phone);
   await select(page, 0);
@@ -131,7 +131,8 @@ test("the speed ramp heads the Speed tab, and the palette's 'ramp' and 'mask' go
     await expect(page.getByTestId(where)).toBeAttached();
   }
   const y = async (id: string) => (await page.getByTestId(id).boundingBox())!.y;
-  expect(await y("ramp-preset-easeIn")).toBeLessThan(await y("freeze-frame"));
+  expect(await y("ramp-preset-easeIn")).toBeGreaterThan(await y("freeze-frame")); // FP-3: the one-tap actions stay above the fold
+  expect(await y("ramp-preset-easeIn")).toBeLessThan(await y("speed-field"));
   await expect(page.getByTestId("ramp-section")).toHaveCount(1);
 });
 

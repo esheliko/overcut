@@ -86,9 +86,6 @@ export function SpeedSection(): ReactNode {
         ))}
       </div>
       )}
-      {/* M4 UX rethink (FP5-11, FD5-4): constant speed and a ramp are the two ways to set a pace, so the ramp presets sit right under the speed
-          presets (they were under Freeze, Loop and the Speed field, two swipes down; and a copy of them sat in the Effects tool's More tab). */}
-      {!frozen && <RampSection clip={target.clip} />}
       {/* FP-3: the three one-tap actions sit right under the presets, so a phone's half-height Edit sheet shows them without scrolling;
           their settings (hold length, times) and the speed field follow. */}
       <div className="insp-row speed-actions" role="group" aria-label={t("freeze.actions")} data-testid="speed-actions">
@@ -97,6 +94,9 @@ export function SpeedSection(): ReactNode {
         <button disabled={readOnly || play?.ramped} title={play?.ramped ? t("ramp.frozen") : undefined} data-testid="loop-apply" onClick={loop}>{t("loop.button")}</button>
       </div>
       {!frozen && play?.reversed && <p className="insp-help" data-testid="reverse-note">{t("reverse.silent")}</p>}
+      {/* M4 UX rethink (FP5-11, FD5-4): the ramp presets come right after the one-tap actions (FP-3 keeps those above the fold), before the
+          Speed field and the hold/loop settings (they were under all of those, two swipes down; and a copy sat in the Effects tool's More tab). */}
+      {!frozen && <RampSection clip={target.clip} />}
       {!frozen && <>
       <div className="insp-field">
         <label className="insp-fl">

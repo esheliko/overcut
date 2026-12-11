@@ -15,13 +15,14 @@ Rules kept: `docs/features/ux-decisions.md` D-01..D-08 are untouched (D-06: the 
 | R4 | Phone sliders had about 89 px of travel (number box over the track). | FP5-1 |
 | R5 | Scopes floated: over the timeline on desktop (400x327), over the whole Effects sheet on a phone, with a Move button that did nothing there; they did not refresh after an edit while paused. | FD5-1, FD5-2, FP5-3, FH3-2 |
 | R6 | The phone sheet spent its small peek on a title row, and opening Effects at "half" hid the timeline toolbar (Undo). | 360x640 audit |
-| R7 | Speed ramp presets were at the bottom of the Speed tab under freeze/backwards/loop. | FP5-11 |
+| R7 | Speed ramp presets were at the bottom of the Speed tab, under freeze/backwards/loop, the Speed field and the hold/loop settings. | FP5-11 |
 
 ## What changed
 
 1. **One home.** The Effects tool has four tabs: Effects, Transition, Colour, Mask. Details keeps one row, "Effects, transition, colour and masks",
    with what the clip has ("2 effects · Dissolve in · 1 mask"); it opens the tool. "More" is gone: Copy and Paste are icons beside Add effect,
-   Make nested clip stays in the timeline's clip menu (More, where the other clip actions are) and the palette, the speed ramp lives in Speed.
+   Make nested clip stays in the timeline's clip menu (More, where the other clip actions are) and the palette, the speed ramp sits in Speed right after Freeze / Backwards / Loop
+   (FP-3 keeps those three above the fold), above the Speed field.
    Palette: "mask" opens the Mask tab, "ramp" opens Speed.
 2. **See what you change.** Adding or changing an effect, look, colour tool, mask or transition on a clip the playhead is not over moves the
    playhead into it (`effects/reveal.ts`): just past the transition for a look, mid-transition for a transition. A playhead already on the clip stays.
