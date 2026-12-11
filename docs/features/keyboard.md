@@ -18,11 +18,11 @@ Key bindings themselves live in [shortcuts.md](shortcuts.md) (registry, presets,
 | Import media | Tab to "Import media" (8 Tabs from load, FD-7) or `Alt+1`, Enter, pick files (focus lands on the new card); or `Ctrl/Cmd+I` anywhere outside a field | keyboard-edit, all |
 | Open a panel | `Alt+1` Media, `Alt+2` Audio, `Alt+3` Text, `Alt+4` Captions, `Alt+5` Voice-over, `Alt+6` Details, `Alt+7` Effects (M4): focus lands in the panel. The rail is one Tab stop; arrows move along it (FD-7) | keyboard-edit |
 | Add to timeline | On a media card: Enter (Shift+Enter as overlay) | keyboard-edit |
-| Select a clip | `Alt+T`, Enter picks the clip under the playhead; arrows move the selection | keyboard-edit |
-| Trim | `[` / `]` to the playhead; `Alt+,` / `Alt+.` end by a frame; `Alt+Shift+,` / `Alt+Shift+.` start | keyboard-edit |
-| Split / move / delete | `S`; `,` / `.` nudge a frame, `Alt+Up/Down` lane, `Mod+Alt+Left/Right` hop; Delete (Shift+Delete ripple) | keyboard-edit |
+| Select a clip | `Alt+T`, Enter picks the clip under the playhead; `Mod+Left/Right` select the previous / next clip (plain arrows always step the playhead, EP-2) | keyboard-edit |
+| Trim | `Q` / `W` or `[` / `]` to the playhead (W is insert only in the Final Cut preset); `Alt+,` / `Alt+.` end by a frame; `Alt+Shift+,` / `Alt+Shift+.` start | keyboard-edit |
+| Split / move / delete | `S`, `Mod+B` or `C`; `,` / `.` nudge a frame, `Alt+Up/Down` lane, `Mod+Alt+Left/Right` hop; Delete (Shift+Delete ripple) | keyboard-edit |
 | Undo / redo | `Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z` | keyboard-edit |
-| Play / pause / seek | Space; Home/End; `Alt+Shift+Left/Right` 30 frames (plain arrows step a frame with nothing selected) | keyboard-edit |
+| Play / pause / seek | Space; Home/End; `Alt+Shift+Left/Right` 30 frames (plain arrows step a frame, Shift+arrows a second, selection or not) | keyboard-edit |
 | Details: transform | Shift+Tab from the timeline into Details; type in the number fields; sliders take arrows | keyboard-inspector |
 | Keyframes | The field's diamond (Enter), or `Shift+D` (opacity) at the playhead | keyboard-inspector |
 | Speed / volume / fades | Details tabs are one Tab stop: arrows to Speed or Audio, Tab to the preset / field | keyboard-inspector |

@@ -242,7 +242,8 @@ test("shortcuts: undo/redo/split/delete anywhere, selection keys only on the can
   assert.equal(globalCommand(key({ key: "s", ctrlKey: true })), null, "Ctrl+S is not split");
   assert.deepEqual(globalCommand(key({ key: "Delete" })), { c: "delete" });
   assert.deepEqual(globalCommand(key({ key: "Backspace" })), { c: "delete" });
-  assert.deepEqual(canvasCommand(key({ key: "ArrowRight" }), true), { c: "go", dir: "right" });
+  assert.deepEqual(canvasCommand(key({ key: "ArrowRight" }), true), { c: "step", frames: 1 }, "EP-2 (stale: this used to select the next clip): with a selection plain arrows still step a frame");
+  assert.deepEqual(canvasCommand(key({ key: "ArrowRight", ctrlKey: true }), true), { c: "go", dir: "right" });
   assert.deepEqual(canvasCommand(key({ key: "ArrowRight" }), false), { c: "step", frames: 1 }, "without a selection arrows move the playhead (stale: this used to be a null here and a switch in the canvas; the registry now owns it)");
   assert.deepEqual(canvasCommand(key({ key: "ArrowRight", altKey: true }), true), { c: "playhead", frames: 1 });
   assert.deepEqual(canvasCommand(key({ key: ",", code: "Comma" }), true), { c: "nudge", frames: -1 });

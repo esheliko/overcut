@@ -1149,3 +1149,11 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
   .tools:not(.tool-strip) { gap: 0; padding-block: 4px; }
   .tools:not(.tool-strip) > .tool { min-height: 50px; padding-block: 3px; gap: 2px; line-height: 1.15; }
 }
+
+/* EP-8: the player's time is a button; click or tap swaps it for a field of the same size with its text selected (the inline size comes from the button). */
+.tc-btn, .tc-field { font: inherit; font-variant-numeric: inherit; font-feature-settings: inherit; color: inherit; direction: ltr; }
+.tc-btn { background: none; border: 0; border-radius: var(--radius-sm, 6px); padding: 0 6px; margin-inline-start: -6px; min-block-size: var(--target); cursor: pointer; white-space: nowrap; }
+.tc-btn:hover { background: var(--surface-3); }
+.tc-btn:active { background: var(--surface-3); scale: 0.96; }
+.tc-field { box-sizing: border-box; padding: 0 6px; background: var(--surface, var(--bg)); border: 1px solid var(--accent); border-radius: var(--radius-sm, 6px); text-align: start; }
+.tc-field[aria-invalid="true"] { border-color: var(--danger); }

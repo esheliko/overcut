@@ -239,12 +239,12 @@ test("timeline editing: select, split, delete, undo and redo go through the engi
   await page.keyboard.press("Control+z");
   await page.keyboard.press("Control+z");
   await expect(undo).toBeDisabled();
-  // Keyboard: Enter picks the clip at the playhead, arrows walk the selection, comma nudges a frame, Delete removes, Ctrl+Z restores.
+  // Keyboard: Enter picks the clip at the playhead, Ctrl/Cmd+arrows walk the selection, comma nudges a frame, Delete removes, Ctrl+Z restores.
   await canvas.focus();
   await page.keyboard.press("Escape");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("tl-selected")).toHaveText("1 selected");
-  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ControlOrMeta+ArrowRight"); // EP-2: plain arrows step the playhead even with a selection; Ctrl/Cmd+arrow walks the selection
   await expect(live).toContainText("Clip 1");
   await page.keyboard.press("Period");
   await expect(live).toContainText("1 frame later");

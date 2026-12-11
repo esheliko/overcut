@@ -102,6 +102,12 @@ test("help: ? opens it, type to search, Enter opens the article, the Keyboard ta
   const panel = page.getByRole("dialog", { name: "Help" });
   await expect(panel).toBeVisible();
   await expect(page.getByTestId("help-search")).toBeFocused();
+  await expect(page.getByTestId("help-tab-keys")).toHaveAttribute("aria-selected", "true"); // EP-9: ? opens Help on the Keyboard tab
+  await page.keyboard.press("Tab"); // the selected tab is the one tab stop of the list; Home picks the first (Articles)
+  await page.keyboard.press("Home");
+  await expect(page.getByTestId("help-tab-articles")).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.getByTestId("help-search")).toBeFocused();
   await page.keyboard.type("caption");
   const item = page.getByTestId("help-article-captions");
   await tabTo(page, page.getByTestId("help-tab-articles"), 5);
