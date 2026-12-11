@@ -45,7 +45,7 @@ export function TrimHint({ toastUp }: { toastUp: boolean }) {
   useEffect(() => {
     const prev = was.current?.id === id && id !== "" ? was.current : null; // another project opened (or the first load): its clips were not just added
     was.current = { id, count, shape };
-    if (shown) { if (prev && trimmed(prev.shape, shape)) setShown(false); return; } // a trim or a split: the hint did its job (more clips landing is not one)
+    if (shown) { if (prev && trimmed(prev.shape, shape)) { markSeen(); setShown(false); } return; } // a trim or a split: the hint did its job (more clips landing is not one)
     if (prev && prev.count === 0 && count > 0 && !seen()) setShown(true);
   }, [id, count, shape, shown]);
   const [at, setAt] = useState<{ x: number; y: number; w: number; slot: "below" | "row" | "free" | "none" } | null>(null);
@@ -89,13 +89,13 @@ export function TrimHint({ toastUp }: { toastUp: boolean }) {
   }, [shown, tracks, toastUp]);
   const onScreen = shown && !!at && at.slot !== "none" && !toastUp;
   // Seen once it stayed on screen for a moment (full UX pass: with the one-row player a first frame could give it a slot that the next layout took
-  // away, and it was marked seen without anyone seeing it).
+  // away, and it was marked seen without anyone seeing it). Close, a trim or a split mark it seen at once: the person saw it and acted.
   useEffect(() => { if (!onScreen) return; const h = setTimeout(markSeen, SEEN_AFTER_MS); return () => clearTimeout(h); }, [onScreen]);
   if (!shown) return null;
   return (
     <div className="toast-hint" role="note" data-testid="trim-hint" ref={ref} data-slot={at?.slot ?? "none"} hidden={!shown || toastUp || !at} style={at ? { left: at.x, top: at.y, maxInlineSize: at.w } : undefined}>
       <span>{t("hint.trim")}</span>
-      <button type="button" className="icon-btn" aria-label={t("hint.close")} title={t("hint.close")} data-testid="trim-hint-close" onClick={() => setShown(false)}><Icon name="close" size={16} /></button>
+      <button type="button" className="icon-btn" aria-label={t("hint.close")} title={t("hint.close")} data-testid="trim-hint-close" onClick={() => { markSeen(); setShown(false); }}><Icon name="close" size={16} /></button>
     </div>
   );
 }
