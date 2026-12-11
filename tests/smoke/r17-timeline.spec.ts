@@ -131,7 +131,9 @@ test("'Trim to the video' is also in the audio clip's menu and the palette; Dele
 for (const device of ["phone", "tablet"] as const) {
   test.describe(device, () => {
     if (device === "tablet") test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true });
-    test(`touch: the selected clip trims from 20 px inside AND 20 px outside its end at a cut (UX-9, ${device})`, async ({ page }) => {
+    // Editing polish EP-1: the touch zone reaches 16 px inside (it was 23: a scroll that began 20 px inside a selected clip trimmed it), so the
+    // inside grab is now 14 px; outside stays 20.
+    test(`touch: the selected clip trims from 14 px inside AND 20 px outside its end at a cut (UX-9, ${device})`, async ({ page }) => {
       test.setTimeout(120_000);
       test.skip(device === "phone" ? !isPhone() : isPhone(), "one run per device");
       await ready(page);
@@ -158,7 +160,7 @@ for (const device of ["phone", "tablet"] as const) {
         return a === (await cv(page).getAttribute("data-scrollx")) && e.x > b.x + 40 && e.x < b.x + b.width - 40;
       };
       await expect.poll(settled).toBe(true);
-      for (const dx of [-20, 20]) {
+      for (const dx of [-14, 20]) {
         await select(page, [first.id]);
         await expect.poll(settled).toBe(true);
         const e = await at(page, 3, 0);
