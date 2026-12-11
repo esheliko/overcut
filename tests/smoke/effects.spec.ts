@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openFx } from "./fx-open";
 import { resolve } from "node:path";
 
 /**
@@ -35,7 +36,7 @@ test("effects: add from the catalogue, edit a value, key it, reorder, switch off
   const errors: string[] = [];
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   await openClip(page, phone);
-  await page.getByTestId("insp-effects").click();
+  await openFx(page, "effects");
   await expect(page.getByTestId("fx-empty")).toBeVisible();
   expect(await stack(page)).toEqual([]); // a plain clip writes nothing
 
@@ -96,7 +97,7 @@ test("effects: add from the catalogue, edit a value, key it, reorder, switch off
 
   // A transition in, from the picker: chosen, then removed.
   const tr = () => page.evaluate(() => (window as unknown as Win).__overcutStore.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!.transition ?? null);
-  await page.getByTestId("fx-transition-choose").click();
+  await openFx(page, "transition"); // M4 UX rethink: its own tab, the list always open
   await page.getByTestId("transition-wipe").click();
   await expect.poll(async () => (await tr())?.effect).toBe("overcut.wipe");
   await page.getByTestId("fx-transition-remove").click();
@@ -119,15 +120,14 @@ test("a transition across a cut on one track is kept at the picker's length (M4 
   expect(ids).toBeTruthy();
   if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
   // The phone sheet is still settling after the split: click through the DOM instead of waiting for it to hold still.
-  await page.getByTestId("insp-effects").evaluate((el) => (el as HTMLElement).click());
-  await page.getByTestId("fx-transition-choose").evaluate((el) => (el as HTMLElement).click());
+  await openFx(page, "transition");
   await page.getByTestId("transition-wipe").evaluate((el) => (el as HTMLElement).click());
   // The second half is 0.5 s long and so is the handle: the transition takes the whole clip and nothing needs holding.
   await expect.poll(() => page.evaluate(() => (window as unknown as Win).__overcutStore.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[1]!.transition?.duration ?? 0)).toBe(352_800_000);
   await expect(page.getByTestId("fx-transition-handle")).toHaveCount(0);
 });
 
-test("FT5-1: transition Duration and Easing are 44 px controls with a number field; a small drag does not jump (and the phone list folds)", async ({ page }, info) => {
+test("FT5-1: transition Duration and Easing are 44 px controls with a number field; a small drag does not jump (settings above the list)", async ({ page }, info) => {
   const phone = info.project.name === "phone";
   const vp = /^(\d+)x(\d+)$/.exec(process.env.SHOT_VP ?? ""); // before/after screenshots at the sizes of the brief
   if (vp) await page.setViewportSize({ width: Number(vp[1]), height: Number(vp[2]) });
@@ -139,15 +139,14 @@ test("FT5-1: transition Duration and Easing are 44 px controls with a number fie
     s.setSelection(new Set(["0000000000000000000000000000aa01"]));
   });
   const edit = page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" });
-  if (!(await page.getByTestId("insp-effects").isVisible()) && (await edit.count()) > 0) await edit.click(); // below the desktop layout the Details column is a sheet (openClip already opened it on a phone)
-  await page.getByTestId("insp-effects").evaluate((el) => (el as HTMLElement).click());
-  await page.getByTestId("fx-transition-choose").evaluate((el) => (el as HTMLElement).click());
+  if (!(await page.getByTestId("insp-fx-link").isVisible()) && (await edit.count()) > 0) await edit.click(); // below the desktop layout the Details column is a sheet (openClip already opened it on a phone)
+  await openFx(page, "transition");
   await page.getByTestId("transition-wipe").evaluate((el) => (el as HTMLElement).click());
   const dur = page.getByTestId("transition-duration");
   await dur.evaluate((el) => el.scrollIntoView({ block: "center" })); // not scrollIntoViewIfNeeded: the phone sheet never holds still for its stability check
   if (process.env.SHOT_DIR) { const v = page.viewportSize()!; await page.screenshot({ path: `${process.env.SHOT_DIR}-${v.width}x${v.height}.png` }); }
-  if (phone) await expect(page.getByTestId("transition-another")).toBeVisible(); // FP5-2: the cards fold away, the options are in reach
-  else await expect(page.getByTestId("transition-another")).toHaveCount(0);
+  // M4 UX rethink (was FP5-2's fold on phones): the chosen transition's settings sit above the cards at every size, so nothing folds.
+  expect((await page.getByTestId("transition-options").boundingBox())!.y).toBeLessThan((await page.getByTestId("transition-wipe").boundingBox())!.y);
   for (const id of ["transition-duration", "transition-easing"]) {
     const box = (await page.getByTestId(id).boundingBox())!;
     expect(box.height, id).toBeGreaterThanOrEqual(44);
@@ -203,7 +202,7 @@ test("several clips selected: one effect goes on all of them in one undo step; t
     return [c.id, "0000000000000000000000000000aa02"];
   });
   if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
-  await page.getByTestId("insp-effects-multi").evaluate((el) => (el as HTMLElement).click());
+  await page.getByTestId("insp-fx-link").evaluate((el) => (el as HTMLElement).click()); // M4 UX rethink: Details leads to the Effects tool
   await page.getByTestId("fxm-add").evaluate((el) => (el as HTMLElement).click());
   await expect(page.getByTestId("fx-group-colour")).toBeAttached();
   await expect(page.getByTestId("fx-group-look")).toBeAttached();

@@ -1,5 +1,4 @@
 {
-  "colour.title": "Colour and looks",
   "colour.tools": "Colour tools",
   "colour.toolsLabel": "Add a colour tool",
   "colour.onClip": "Colour tools on this clip",
@@ -7,7 +6,6 @@
   "colour.loading": "Loading…",
   "colour.looks": "Looks",
   "colour.looksLabel": "Starter looks",
-  "colour.strength": "Strength",
   "colour.mineStrength": "Strength of {name}",
   "colour.removeLook": "Remove the look",
   "colour.applied": "Applied {name}",
@@ -19,5 +17,6 @@
   "colour.saved": "Saved {name}",
   "colour.undo.look": "apply look {name}",
   "colour.undo.strength": "look strength",
-  "colour.undo.removeLook": "remove the look"
+  "colour.undo.removeLook": "remove the look",
+  "colour.onThisClip": "On this clip"
 }

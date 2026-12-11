@@ -27,16 +27,27 @@
 .fx-btn:disabled { opacity: var(--disabled-opacity); cursor: default; }
 .fx-flip { display: inline-grid; transform: rotate(180deg); }
 .fx-controls { display: grid; gap: 4px; }
-/* UX-4: the label sits on its own line, so the slider gets the whole row (it was 23 px wide at 1024 and 1280). */
-.fx-field { display: grid; grid-template-columns: minmax(0, 1fr) 64px auto 44px; align-items: center; gap: 4px 8px; min-block-size: 44px; font-size: var(--text-sm); }
+/* M4 UX rethink: one value row everywhere (effects, looks' strength, transitions, every width): the name, the typed number, its unit and the
+   keyframe diamond (or remove) on one line, the slider across the whole width under them. It replaces three layouts (name above at 300 px, name
+   beside at 440 px, name in a 28 % column on phones) and gives a phone slider ~300 px of travel instead of ~89 (FP5-1, FD4-7). The diamond stays
+   right after the number (D-06). */
+.fx-field { display: grid; grid-template-columns: minmax(0, 1fr) auto auto 44px; grid-template-areas: "label num unit key" "slider slider slider slider"; align-items: center; gap: 0 4px; min-block-size: 44px; font-size: var(--text-sm); }
+.fx-field > .fx-label { grid-area: label; }
+.fx-field > .fx-slider { grid-area: slider; }
+.fx-field > .fx-num, .fx-field > .col-pct { grid-area: num; }
+.fx-field > .fx-unit:not(.col-pct) { grid-area: unit; }
+.fx-field > .fx-btn { grid-area: key; }
+.fx-field:has(> select) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "label" "select"; }
+.fx-field > select { grid-area: select; }
 .fx-field[data-animated] .fx-label::after { content: " ◆"; color: var(--accent); }
 .fx-field select { grid-column: 1 / -1; min-block-size: 44px; background: var(--surface-3); color: var(--fg); border: 0; border-radius: var(--radius-sm); padding: 0 8px; }
 .fx-check { grid-template-columns: 44px 1fr; }
 .fx-check input { inline-size: 24px; block-size: 24px; margin: 10px; }
-.fx-label { grid-column: 1 / -1; min-inline-size: 0; overflow-wrap: anywhere; }
-.fx-slider { inline-size: 100%; min-inline-size: 120px; min-block-size: 44px; accent-color: var(--accent); }
-.fx-num { inline-size: 64px; min-block-size: 44px; box-sizing: border-box; background: var(--surface-3); color: var(--fg); border: 0; border-radius: var(--radius-sm); padding: 0 4px; text-align: end; font: inherit; }
-.fx-unit { inline-size: 1.5em; color: var(--fg-muted, var(--fg)); font-size: var(--text-xs, 0.75em); }
+.fx-label { min-inline-size: 0; overflow-wrap: anywhere; }
+.fx-slider { inline-size: 100%; min-inline-size: 0; min-block-size: 44px; margin: 0; accent-color: var(--accent); }
+.fx-num { inline-size: 56px; min-block-size: 36px; box-sizing: border-box; background: var(--surface-3); color: var(--fg); border: 0; border-radius: var(--radius-sm); padding: 0 6px; text-align: end; font: inherit; font-variant-numeric: tabular-nums; }
+.fx-unit { min-inline-size: 1em; color: var(--muted); font-size: var(--text-xs, 0.75em); }
+.col-pct { min-inline-size: 3em; text-align: end; color: var(--fg); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .fx-colour { inline-size: 44px; block-size: 44px; padding: 2px; border: 0; background: none; }
 .fx-group { display: grid; gap: 4px; }
 .fx-row { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -55,17 +66,11 @@
 .fx-name-form { display: flex; gap: 6px; flex-wrap: wrap; }
 .fx-text { flex: 1 1 8em; min-inline-size: 0; min-block-size: 44px; box-sizing: border-box; background: var(--surface-3); color: var(--fg); border: 0; border-radius: var(--radius-sm); padding: 0 8px; font: inherit; }
 .fx-note { margin: 0; font-size: var(--text-xs, 0.8em); opacity: 0.8; }
-/* Phone (M4 UX-3): the name stays on the slider's own row, so a value never shows as an unlabeled slider when the short sheet scrolls (a 2-line row
-   lost its name above the fold). The name takes up to a third and wraps; the slider keeps the rest. */
-@media (max-width: 400px) {
-  .fx-field:not(.fx-check) { grid-template-columns: minmax(52px, 28%) minmax(0, 1fr) 48px auto 44px; gap: 2px 4px; }
-  /* A colour: name, swatch, then its opacity row (a field of its own) on the next line, full width. */
-  .fx-field:has(> .fx-field) { grid-template-columns: minmax(52px, 28%) 44px minmax(0, 1fr); }
-  .fx-field > .fx-field { grid-column: 1 / -1; }
-  .fx-field .fx-label { font-size: var(--text-xs, 0.75rem); line-height: 1.2; overflow-wrap: normal; word-break: break-word; hyphens: auto; }
-  .fx-field .fx-num { inline-size: 48px; }
-  .fx-field .fx-unit { inline-size: auto; min-inline-size: 0.8em; }
-}
+/* A colour: name and swatch (and its pick button) on one line, its opacity (a value row of its own) under them. */
+.fx-field-colour { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "label swatch pick" "alpha alpha alpha"; }
+.fx-field-colour > .fx-colour { grid-area: swatch; }
+.fx-field-colour > .fx-pickbtn { grid-area: pick; }
+.fx-field-colour > .fx-field { grid-area: alpha; }
 .fx-picker { gap: 10px; }
 .fx-group { display: grid; gap: 6px; }
 .fx-group-title { margin: 0; font-size: var(--text-xs, 0.75em); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7; }
@@ -76,22 +81,14 @@
 /* Effect search (M4 UX-2): the field and the chips stay put above the scrolling list. */
 .fx-picker-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-inline-size: 0; }
 .fx-cats { max-block-size: 104px; overflow-y: auto; }
-.fx-field-colour { grid-template-columns: 44px minmax(0, 1fr); }
-.fx-field-colour[data-keyed] { grid-template-columns: 44px auto; justify-content: start; }
 .fx-pickbtn { min-inline-size: 44px; }
 .fx-pickbtn[aria-pressed="true"] { outline: 2px solid var(--accent); }
 /* UX-6: the layer over the preview while a colour is being picked */
 .pick-layer { position: absolute; inset: 0; z-index: 5; cursor: crosshair; display: grid; place-items: start center; touch-action: none; outline-offset: -3px; }
 .pick-layer:focus-visible { outline: 3px solid var(--accent); }
 .pick-hint { margin-block-start: 8px; padding: 6px 12px; border-radius: var(--radius-sm); background: rgba(0, 0, 0, 0.75); color: #fff; font-size: var(--text-sm); pointer-events: none; }
-.fx-check .fx-label { grid-column: auto; }
-/* Lane R (density at 768 and 1024): a wide panel puts a value's name on its slider's row, one row per value instead of two. A narrow one (the
-   1280 rail panel, Details) keeps UX-4's name-above layout, so the slider keeps its 120 px. */
-@container (min-inline-size: 440px) {
-  .fx-field:not(.fx-check):not(.fx-field-colour) { grid-template-columns: minmax(6em, 26%) minmax(0, 1fr) 64px auto 44px; }
-  .fx-field:not(.fx-check):not(.fx-field-colour) > .fx-label { grid-column: auto; }
-  .fx-field:not(.fx-check):not(.fx-field-colour) > select { grid-column: 2 / -1; }
-}
+.fx-check { grid-template-columns: 44px minmax(0, 1fr); grid-template-areas: none; }
+.fx-check .fx-label { grid-area: auto; }
 
 /* Lane R (FP4-7): the catalogue is quicker to scan. A description is one line (the name says what it is; the whole sentence is in the search),
    so a phone shows about twice as many entries, and a wide panel (768 portrait, wide Details) lays them out in two columns. */
@@ -100,6 +97,33 @@
 .fx-picker-wrap { container-type: inline-size; }
 @container (min-inline-size: 440px) { .fx-group-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
-/* Lane T: four tabs in a 270 px column: tighter padding so they share one row (the two-row wrap pushed "More" down on its own). */
+.fxt-top { position: sticky; inset-block-start: 0; z-index: 3; background: var(--surface); }
+.fxt-body :focus, .fxt-body .fx-field { scroll-margin-block-start: 72px; } /* a control focused by code (the new effect's first slider, a look's strength) and its name row are not left under the sticky tabs */
+/* Four tabs in a 270 px column: tighter padding so they share one row. */
 .fxt .segmented button { flex: 1 1 auto; padding-inline: 6px; min-inline-size: 0; }
-.fx-more { display: grid; gap: 12px; }
+/* FH3-3: in the 300 px tablet-landscape panel the fourth tab wrapped to a row of its own; a narrow tool keeps the four on one row. */
+.fxt { container: fxt / inline-size; }
+@container fxt (max-inline-size: 320px) {
+  .fxt .segmented { flex-wrap: nowrap; }
+  .fxt .segmented button { padding-inline: 2px; font-size: var(--text-sm); }
+}
+/* M4 UX rethink: on a phone the tab row is the sheet's header (the "Effects" title is for screen readers only), beside the close button, so the
+   first view of the sheet goes to the clip, not to a title row and a tab row. Wider screens keep the panel title like every other tool. */
+@container editor (max-width: 719px) {
+  .library[data-tool="effects"] > .panel-head { position: absolute; inline-size: 1px; block-size: 1px; min-block-size: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .library[data-tool="effects"] .fxt-top > .segmented { margin-block-start: 0; margin-inline-end: calc(var(--target, 44px) + var(--space-2)); }
+  /* The phone sheet is shorter than the scopes card: only the tab row sticks, the scopes scroll away with the tab's content. */
+  .fxt-top { display: contents; }
+  /* The sticky row hides what scrolls under it across the sheet's whole width (the margins and the close button's corner too): ::before is
+     the full-width surface band, ::after the tab track that used to be the row's own background. */
+  .fxt-top > .segmented { position: sticky; inset-block-start: 0; z-index: 2; background: none; } /* under the sheet's close button (z 3) */
+  .fxt-top > .segmented::before, .fxt-top > .segmented::after { content: ""; position: absolute; z-index: -1; pointer-events: none; }
+  .fxt-top > .segmented::before { inset: -4px calc(-1 * (var(--target, 44px) + var(--space-2) + var(--panel-pad))) -8px calc(-1 * var(--panel-pad)); background: var(--surface); }
+  .fxt-top > .segmented::after { inset: 0; border-radius: inherit; background: var(--surface-2); }
+}
+/* Effects: Add effect takes the row, Copy and Paste sit beside it as icons (their names are the tooltip and the accessible name). */
+.fx-addrow { flex-wrap: nowrap; }
+.fx-addrow .fx-main:not(.fx-grow) { inline-size: 44px; padding: 0; }
+/* Transition: what is set (name, remove) in one row above its settings and the cards. */
+.fx-trans-now { display: flex; align-items: center; gap: 4px; min-block-size: 44px; padding-inline-start: 8px; border-radius: var(--radius-sm); background: var(--accent-soft); }
+.fx-trans-name { flex: 1 1 auto; min-inline-size: 0; margin: 0; font-weight: 600; font-size: var(--text-sm); }

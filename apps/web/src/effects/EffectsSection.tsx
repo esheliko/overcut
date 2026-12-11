@@ -21,6 +21,9 @@ import { LutPicker } from "../luts/LutPicker";
 import { loadPresets, savePresets, withPreset, withoutPreset } from "./presets";
 import { firstControlOf, useFocusAfter } from "./focusAfter";
 import { startPick, cancelPick, usePicking, useCanPick } from "./eyedropper";
+import { useReveal } from "./revealHook";
+import { COMMAND_EVENT } from "../commands/palette";
+import { clipboardState } from "../commands/availability";
 import "./effects.css";
 
 const TICKS_PER_SECOND = 705_600_000;
@@ -60,7 +63,11 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
   const rel = rate ? relativeTicks(clip, playhead, rate) : 0;
   const onClip = rel >= 0 && rel < clip.duration;
   const label = t("effects.undo.change");
-  const send = (op: Parameters<typeof store.apply>[0], undo: string, key?: number) => void store.apply(op, key, undo);
+  const reveal = useReveal();
+  // M4 UX rethink: every change here also brings the clip under the playhead, so the preview shows it (a transition: half way through it).
+  const send = (op: Parameters<typeof store.apply>[0], undo: string, key?: number) => void Promise.resolve(store.apply(op, key, undo)).then(() => reveal(clip, part === "transition" ? "transition" : "look"));
+  const [, setHeld] = useState(0); // Paste wakes up once Copy has something (the clipboard is not React state)
+  const fire = (act: "copy" | "paste") => { window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: { c: "fxClipboard", act } })); setHeld((n) => n + 1); if (act === "paste") reveal(clip); };
   const add = (m: EffectManifest) => {
     setPicking(false);
     const e = newEffect(m, newId());
@@ -89,7 +96,6 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
   const project = useProjectStore((s) => s.project);
   const cut = touchingBefore(project, clip) !== null;
   const handle = cutHandleTicks(project, clip);
-  const [choosing, setChoosing] = useState(part === "transition" && !!open);
   const next = cut ? null : touchingAfter(project, clip);
   const tKey = useRef<number | undefined>(undefined);
   const setTransition = (next: ClipTransition | null, key?: number) => send({ op: "set_clip_transition", clip: clip.id, transition: next }, t("effects.undo.transition"), key);
@@ -163,10 +169,17 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
         })}
       </ul>
       {effects.length === 0 && !picking && <p className="fx-note" data-testid="fx-empty">{t("effects.empty")}</p>}
-      <div className="fx-row">
-        <button type="button" className="fx-main" data-testid="fx-add" aria-expanded={picking} disabled={readOnly || effects.length >= MAX_EFFECTS || catalog.length === 0} onClick={() => setPicking((p) => !p)}>
+      <div className="fx-row fx-addrow">
+        <button type="button" className="fx-main fx-grow" data-testid="fx-add" aria-expanded={picking} disabled={readOnly || effects.length >= MAX_EFFECTS || catalog.length === 0} onClick={() => setPicking((p) => !p)}>
           <Icon name="plus" size={16} />
           <span>{t("effects.add")}</span>
+        </button>
+        {/* M4 UX rethink: copy and paste sit with the stack they copy (they were in a "More" tab, and before that palette-only, FP5-6). */}
+        <button type="button" className="fx-main" data-testid="fx-copy" disabled={effects.length === 0} aria-label={t("fxtool.more.copy")} title={t("fxtool.more.copy")} onClick={() => fire("copy")}>
+          <Icon name="copy" size={18} />
+        </button>
+        <button type="button" className="fx-main" data-testid="fx-paste" disabled={readOnly || !clipboardState.effects} aria-label={t("fxtool.more.paste")} title={t("fxtool.more.paste")} onClick={() => fire("paste")}>
+          <Icon name="paste" size={18} />
         </button>
       </div>
       {picking && <EffectPicker catalog={catalog} onPick={add} focusSearch={focusSearch} />}
@@ -195,33 +208,23 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
       </div>}
       </>}
       {part !== "effects" && catalog.some((m) => m.kind === "transition") && (
-        <div className="fx-sub" data-testid="fx-transition">
-          <h4>{t("effects.transition")}</h4>
-          {transition && (
-            <p className="fx-note" data-testid="fx-transition-current">
-              {t("effects.transition.current", { name: transitionName ?? "", seconds: (transition.duration / TICKS_PER_SECOND).toFixed(1) })}
-            </p>
-          )}
-          <div className="fx-row">
-            <button type="button" className="fx-main" data-testid="fx-transition-choose" aria-expanded={choosing} disabled={readOnly} onClick={() => { tKey.current = undefined; setChoosing((c) => !c); }}>
-              {t(choosing ? "effects.transition.done" : transition ? "effects.transition.change" : "effects.transition.choose")}
-            </button>
-            {transition && (
-              <button type="button" className="fx-main" data-testid="fx-transition-remove" disabled={readOnly} onClick={() => { setChoosing(false); setTransition(null); }}>
-                {t("effects.transition.remove")}
-              </button>
-            )}
-          </div>
-          {choosing && <TransitionPicker catalog={[...catalog]} initial={transition ? choiceOfTransition(transition) : undefined} onChange={chose} focusSearch={focusSearch} />}
-          {cut && (transition || choosing) && <p className="fx-note">{t("effects.transition.hintCut")}</p>}
-          {/* UX-1: past the outgoing clip's footage its last frame is held, so any length works; say so instead of refusing. */}
-          {cut && transition && handle < transition.duration && <p className="fx-note" data-testid="fx-transition-handle">{t(handle === 0 ? "effects.transition.held" : "effects.transition.handle", { seconds: (handle / TICKS_PER_SECOND).toFixed(1) })}</p>}
-          {/* The first clip of a cut has nothing to come from: point at the clip after it, where the transition belongs. */}
+        <div className="fx-sub fx-trans" data-testid="fx-transition">
+          {/* M4 UX rethink: what is set comes first (its name, Duration, Ease, Remove), the list to change it follows, always open: no "Choose",
+              "Close the list" or fold to learn, and Duration is never below 20 cards. The first clip of a cut points at the clip after it, and keeps the list (a fade in from nothing). */}
           {!cut && next && <>
             <p className="fx-note" data-testid="fx-transition-first">{t("effects.transition.first")}</p>
             <div className="fx-row"><button type="button" className="fx-main" data-testid="fx-transition-next" onClick={() => store.setSelection(new Set([next.id]))}>{t("effects.transition.selectNext")}</button></div>
           </>}
-          {!cut && !next && (transition || choosing) && <p className="fx-note">{t("effects.transition.hint")}</p>}
+          {transition ? (
+            <div className="fx-trans-now">
+              <p className="fx-trans-name" data-testid="fx-transition-current">{t("effects.transition.current", { name: transitionName ?? "", seconds: (transition.duration / TICKS_PER_SECOND).toFixed(1) })}</p>
+              <button type="button" className="fx-btn" data-testid="fx-transition-remove" disabled={readOnly} aria-label={t("effects.transition.remove")} title={t("effects.transition.remove")} onClick={() => { tKey.current = undefined; setTransition(null); }}>
+                <Icon name="trash" size={16} />
+              </button>
+            </div>
+          ) : !next || cut ? <p className="fx-note" data-testid="fx-transition-none">{t(cut ? "effects.transition.pick" : "effects.transition.hint")}</p> : null}
+          {cut && transition && handle < transition.duration && <p className="fx-note" data-testid="fx-transition-handle">{t(handle === 0 ? "effects.transition.held" : "effects.transition.handle", { seconds: (handle / TICKS_PER_SECOND).toFixed(1) })}</p>}
+          {!readOnly && <TransitionPicker key={transition ? "set" : "none"} catalog={[...catalog]} initial={transition ? choiceOfTransition(transition) : undefined} onChange={chose} focusSearch={focusSearch} />}
         </div>
       )}
     </div>

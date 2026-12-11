@@ -5,8 +5,8 @@ import type { Locator, Page } from "@playwright/test";
 
 /**
  * M4 exit criterion A11Y (docs/m4/LEDGER.md): every new M4 flow by keyboard only (the helper makes any pointer call fail the test), and axe serious/critical
- * = 0 on each new panel. Desktop 1280x800 (the phone project has no keyboard). Import with Ctrl/Cmd+I, select the clip with Alt+T then Enter, reach the Details
- * sections with Shift+Tab from the timeline, the Effects tool with Alt+7.
+ * = 0 on each new panel. Desktop 1280x800 (the phone project has no keyboard). Import with Ctrl/Cmd+I, select the clip with Alt+T then Enter, reach the Effects tool
+ * (effects, colour, masks: M4 UX rethink) with Alt+7 and the arrow keys.
  * Adjustment layers and nested clips (lane L, lane S): add, make, open and return by keyboard, axe on the layer's Details tab and the nest bar.
  */
 const CLIP = resolve("crates/media/tests/fixtures/h264_aac.mp4"); // 160x120, 30 fps, 1 s
@@ -51,10 +51,20 @@ async function reach(page: Page, target: Locator, max = 80): Promise<void> {
   try { await tabTo(page, target, 40, "Shift+Tab"); } catch { await tabTo(page, target, max + 40); }
 }
 const press = async (page: Page, id: string, key = "Enter", max = 80): Promise<void> => { await reach(page, page.getByTestId(id), max); await page.keyboard.press(key); };
+/** M4 UX rethink: effects, colour and masks live in the Effects tool only. Alt+7 opens it, the arrow keys pick the tab. */
+async function fxTab(page: Page, tab: "effects" | "transition" | "colour" | "mask"): Promise<void> {
+  await page.keyboard.press("Alt+7");
+  await expect(page.getByTestId("fx-tool")).toBeVisible();
+  await reach(page, page.getByTestId("fx-tab-effects"));
+  for (let i = 0; i < ["effects", "transition", "colour", "mask"].indexOf(tab); i++) await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId(`fx-tab-${tab}`)).toHaveAttribute("aria-selected", "true");
+  // Alt+7 opens the catalogue on the Effects tab; close it so each test starts from the plain stack.
+  if (tab === "effects" && (await page.getByTestId("fx-add").getAttribute("aria-expanded")) === "true") await press(page, "fx-add");
+}
 
 test("effects: add, edit, key, reorder, remove, preset, by keyboard; axe on the panel and the picker", async ({ page }) => {
   await start(page);
-  await open(page, "insp-effects");
+  await fxTab(page, "effects");
   await expect(page.getByTestId("fx-empty")).toBeVisible();
   await axe(page, "Details > Effects (empty)", "[data-testid=effects]");
   await press(page, "fx-add");
@@ -102,7 +112,7 @@ test("effects: add, edit, key, reorder, remove, preset, by keyboard; axe on the 
 
 test("colour: a look, its strength, a saved look, a colour tweak and a curve by keyboard; axe on the Colour section", async ({ page }) => {
   await start(page);
-  await open(page, "insp-colour");
+  await fxTab(page, "colour");
   await expect(page.getByTestId("colour")).toBeVisible();
   await axe(page, "Details > Colour and looks", "[data-testid=colour]");
   await press(page, "col-look-overcut.look-noir", "Enter", 120);
@@ -120,7 +130,7 @@ test("colour: a look, its strength, a saved look, a colour tweak and a curve by 
   await expect.poll(async () => (await stack(page)).some((e) => e.effect === "overcut.colour-exposure")).toBe(true);
   await press(page, "col-add-overcut.curves", "Enter", 120);
   const handle = page.getByTestId("curves-editor").getByTestId("curves-handle-1");
-  await tabTo(page, handle, 30);
+  await reach(page, handle); // the curve's card sits under "On this clip", above the looks
   await page.keyboard.press("ArrowUp");
   await expect(page.getByTestId("curves-reset")).toBeEnabled();
   await axe(page, "Colour section with a look, saved looks and a curve", "[data-testid=colour]");
@@ -148,7 +158,7 @@ test("transition on a cut and blend mode by keyboard; axe on the transition pick
 
 test("LUT: Import by keyboard applies the file; axe on the LUT card", async ({ page }) => {
   await start(page);
-  await open(page, "insp-effects");
+  await fxTab(page, "effects");
   await press(page, "fx-add");
   await press(page, "fx-pick-overcut.lut");
   const [fx] = await stack(page);
@@ -160,7 +170,7 @@ test("LUT: Import by keyboard applies the file; axe on the LUT card", async ({ p
 
 test("masks: create a mask, move it and change a value by keyboard; axe on the Masks section", async ({ page }) => {
   await start(page);
-  await open(page, "insp-masks");
+  await fxTab(page, "mask");
   await expect(page.getByTestId("mask-empty")).toBeVisible();
   await axe(page, "Details > Masks (empty)", "[data-testid=masks]");
   await press(page, "mask-add");

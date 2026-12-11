@@ -1,4 +1,4 @@
-/** The palette's effect commands (M4 UX-2): open the Effects tool on a tab, or put one effect on the selected pictures and titles. */
+/** The palette's effect commands (M4 UX-2): open the Effects tool on a tab (or Speed for a ramp), or put one effect on the selected pictures and titles. */
 import { useEffect } from "react";
 import { newId } from "@app/engine-client";
 import { COMMAND_EVENT } from "../commands/palette";
@@ -9,6 +9,7 @@ import { useStore } from "../store/projectStore";
 import { catalogNow } from "./catalog";
 import { addToClipsOps } from "./effectsModel";
 import { requestEffects } from "./effectsTool";
+import { requestDetails } from "../layout/toolStrip";
 
 export function useEffectCommands(): void {
   const { t } = useI18n();
@@ -17,6 +18,7 @@ export function useEffectCommands(): void {
     const on = (e: Event) => {
       const c = (e as CustomEvent<Command>).detail;
       if (c?.c === "effects") return void requestEffects({ tab: c.tab, open: c.open, focus: c.open });
+      if (c?.c === "ramp") return void requestDetails({ tab: "speed" }); // the ramp presets head the Speed tab (M4 UX rethink)
       if (c?.c !== "addEffect") return;
       const m = catalogNow().find((x) => x.id === c.effect);
       const { project, selection } = store.getState();

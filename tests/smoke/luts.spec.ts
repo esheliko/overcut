@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openFx } from "./fx-open";
 import { resolve } from "node:path";
 
 /**
@@ -51,7 +52,7 @@ test("LUT: import a .cube, the clip keeps a reference, the preview changes; a ba
   await expect.poll(async () => (await clip(page)).blend).toBeUndefined();
 
   // The LUT effect, imported from a file.
-  await page.getByTestId("insp-effects").click();
+  await openFx(page, "effects");
   await page.getByTestId("fx-add").click();
   await page.getByTestId("fx-pick-overcut.lut").click();
   const fx = (await clip(page)).effects![0]!;

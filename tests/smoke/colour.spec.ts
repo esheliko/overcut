@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openFx } from "./fx-open";
 import { resolve } from "node:path";
 
 /**
@@ -28,7 +29,7 @@ test("colour: add a tool, apply a look, change its strength, swap it, save my lo
     s.setSelection(new Set([s.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!.id]));
   });
   if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
-  await page.getByTestId("insp-colour").click();
+  await openFx(page, "colour");
   await expect(page.getByTestId("col-empty")).toBeVisible();
   expect(await stack(page)).toEqual([]);
 

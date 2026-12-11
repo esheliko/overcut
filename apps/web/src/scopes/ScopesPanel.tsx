@@ -16,26 +16,33 @@ const PRIMARIES: readonly { id: string; rgb: readonly [number, number, number] }
 ];
 
 /**
- * The scopes panel (M4 T2-05, `docs/features/scopes.md`): a docked card on wide screens and a bottom sheet on phones, off by default. While it is
- * open it asks the preview Worker for the scopes of the presented frame (`scopeSource.ts`), at most 15 times a second; closed, nothing runs.
+ * The scopes (M4 T2-05, `docs/features/scopes.md`), off by default. M4 UX rethink: they sit at the top of the Effects tool (rail panel or phone
+ * sheet), above the colour controls they judge, instead of a card floating over the timeline, Details or the whole phone sheet (FD5-2, FP5-3,
+ * FH3-2), so a slider and its scope are always seen together and nothing is covered. While open they ask the preview Worker for the scopes of the
+ * presented frame (`scopeSource.ts`), at most 15 times a second; closed, nothing runs.
  */
 export function ScopesPanel(): ReactNode {
   const view = useScopeView();
+  const { t } = useI18n();
+  // The card is drawn again when the Effects tool changes what it shows (a new selection, a tab): only a real close says so and gives focus back.
+  useEffect(() => {
+    if (view.open || !shown) return;
+    shown = false;
+    announce(t("scopes.closed"), "polite");
+    if (before && document.contains(before)) before.focus({ preventScroll: true });
+    before = null;
+  }, [view.open, t]);
   return view.open ? <Open kind={view.kind} /> : null;
 }
-
-/** FD5-2 / FT5-12 (lane T): on a wide screen the panel floats in a corner and a button moves it round, so a colour change and its scope can be seen together. */
-type Corner = "top-right" | "top-left" | "bottom-right" | "bottom-left";
-const NEXT: Record<Corner, Corner> = { "top-right": "bottom-right", "bottom-right": "bottom-left", "bottom-left": "top-left", "top-left": "top-right" };
-const CORNER_KEY = "overcut.scopes.corner";
-const readCorner = (): Corner => { try { const c = sessionStorage.getItem(CORNER_KEY); if (c && c in NEXT) return c as Corner; } catch { /* no storage */ } return "top-right"; };
+/** Whether the open scopes have been announced (and focused) already, and where focus was before they opened. */
+let shown = false;
+let before: HTMLElement | null = null;
 
 function Open({ kind }: { kind: ScopeKind }): ReactNode {
   const { t } = useI18n();
   const [frame, setFrame] = useState<ScopeFrame | null>(null);
   const [asked, setAsked] = useState(false);
   const rootRef = useRef<HTMLElement>(null);
-  const [corner, setCorner] = useState<Corner>(readCorner);
   const project = useProjectStore((s) => s.project);
   const playhead = useProjectStore((s) => s.playhead);
   const dirty = useRef(0);
@@ -62,20 +69,22 @@ function Open({ kind }: { kind: ScopeKind }): ReactNode {
     pump.current();
     return () => { alive = false; if (timer) clearTimeout(timer); pump.current = () => undefined; };
   }, []);
-  useEffect(() => { pump.current(); }, [project, playhead]);
+  // FD5-1: the preview draws a change a moment after the project changes, so a paused change asks again once it has settled.
+  useEffect(() => { pump.current(); const later = setTimeout(() => pump.current(), 350); return () => clearTimeout(later); }, [project, playhead]);
 
-  // Keyboard: Escape closes; focus starts on the active scope button and goes back where it was.
+  // Keyboard: Escape closes; focus starts on the active scope button when they open and goes back where it was when they close.
   useEffect(() => {
-    const prev = document.activeElement as HTMLElement | null;
+    if (shown) return;
+    shown = true;
+    before = document.activeElement as HTMLElement | null;
     announce(t("scopes.opened"), "polite");
     rootRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
-    return () => { announce(t("scopes.closed"), "polite"); if (prev && document.contains(prev)) prev.focus({ preventScroll: true }); };
   }, [t]);
   const onKey = (e: React.KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setScopesOpen(false); } };
 
   const sum = frame ? summarise(frame.stats) : null;
   return (
-    <section ref={rootRef} className="scopes" role="region" aria-label={t("scopes.title")} data-testid="scopes" data-kind={kind} data-corner={corner} onKeyDown={onKey}>
+    <section ref={rootRef} className="scopes" role="region" aria-label={t("scopes.title")} data-testid="scopes" data-kind={kind} onKeyDown={onKey}>
       <header className="scopes-head">
         <h3>{t("scopes.title")}</h3>
         <div className="scopes-kinds" role="group" aria-label={t("scopes.kind")}>
@@ -83,7 +92,6 @@ function Open({ kind }: { kind: ScopeKind }): ReactNode {
             <button key={k} type="button" className="scopes-kind" aria-pressed={kind === k} data-testid={`scopes-${k}`} onClick={() => setScopeKind(k)}>{t(`scopes.${k}`)}</button>
           ))}
         </div>
-        <button type="button" className="icon-btn scopes-move" aria-label={t("scopes.move", { where: t(`scopes.corner.${NEXT[corner]}`) })} title={t("scopes.move", { where: t(`scopes.corner.${NEXT[corner]}`) })} data-testid="scopes-move" onClick={() => { const c = NEXT[corner]; setCorner(c); try { sessionStorage.setItem(CORNER_KEY, c); } catch { /* private mode: it just resets next time */ } }}><Icon name="move" size={20} /></button>
         <button type="button" className="icon-btn" aria-label={t("scopes.close")} title={t("scopes.close.hint")} data-testid="scopes-close" onClick={() => setScopesOpen(false)}><Icon name="close" size={20} /></button>
       </header>
       <div className="scopes-view" data-testid="scopes-view" role="img" aria-label={t(`scopes.${kind}.label`)}>

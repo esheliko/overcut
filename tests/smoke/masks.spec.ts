@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openFx } from "./fx-open";
 import { resolve } from "node:path";
 
 /**
@@ -35,7 +36,7 @@ test("masks: add shapes, edit numbers, drag and key the handles, reorder, invert
   await openClip(page, phone);
   // The sheet and sections settle after the selection: click through the DOM where a 44 px target may be mid-slide.
   const click = (id: string) => page.getByTestId(id).evaluate((el) => (el as HTMLElement).click());
-  await click("insp-masks");
+  await openFx(page, "mask");
   await expect(page.getByTestId("mask-empty")).toBeVisible();
   expect(await masks(page)).toEqual([]); // a plain clip writes nothing
 
@@ -110,7 +111,7 @@ test("masks: a freehand outline is drawn by tapping the preview and needs three 
   const phone = info.project.name === "phone";
   await openClip(page, phone);
   const click = (id: string) => page.getByTestId(id).evaluate((el) => (el as HTMLElement).click());
-  await click("insp-masks");
+  await openFx(page, "mask");
   await click("mask-add");
   await click("mask-add-freehand");
   await expect(page.getByTestId("mask-drawing")).toBeVisible();
