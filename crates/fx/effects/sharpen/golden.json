@@ -1,6 +1,6 @@
 {
   "scenes": [
     {"name": "fx_sharpen", "layers": [{"input": "photo", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1, "effects": [{"id": "overcut.sharpen", "params": [1.5, 0.006]}]}]},
-    {"name": "fx_sharpen_tiles", "layers": [{"input": "tiles", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1, "effects": [{"id": "overcut.sharpen", "params": [1.0, 0.01]}]}]}
+    {"name": "fx_sharpen_tiles", "layers": [{"input": "tiles", "center": [80, 45], "scale": [1, 1], "rotation": 0, "opacity": 1, "effects": [{"id": "overcut.sharpen", "params": [0.6, 0.013888888888888889]}]}]}
   ]
 }

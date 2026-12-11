@@ -1,6 +1,6 @@
 import { openRenderer, type GpuLayer, type LayerEffect } from "@app/engine-client";
 import { run as renderScenes, type FxInput, type FxScenes } from "../FxGolden";
-import { FX_BAR, decodePng, maxDiff, perfStats, type GoldRun, type PerfRun } from "./fxCheck";
+import { FX_BAR, decodePng, isNoAdapter, maxDiff, perfStats, type GoldRun, type PerfRun } from "./fxCheck";
 
 /** The goldens, exactly the files the native and the browser golden tests read (crates/fx/effects/<name>/golden.json and golden/, crates/render/tests/golden/fx_*). */
 const sceneFiles = import.meta.glob<string>("../../../../crates/fx/effects/*/golden.json", { query: "?raw", import: "default" });
@@ -49,15 +49,25 @@ export async function loadGoldens() {
 }
 
 /** Every golden scene on one backend, max per-channel difference against the shared PNG (the same `run` as tests/smoke/fx-golden.spec.ts). */
-export async function goldRun(backend: "webgl2" | "webgpu", g: Awaited<ReturnType<typeof loadGoldens>>): Promise<GoldRun> {
+export async function goldRun(backend: "webgl2" | "webgpu", g: Awaited<ReturnType<typeof loadGoldens>>, noAdapter: string): Promise<GoldRun> {
+  const empty: GoldRun = { backend, adapter: "", accum: "", scenes: [], errors: 0, firstMs: 0, steadyMs: 0 };
+  // A browser can have WebGPU and still no adapter for this GPU (Chrome on some phones): that backend is skipped, not failed.
+  if (backend === "webgpu" && !(await webgpuAdapter())) return { ...empty, skipped: noAdapter };
   const r = await renderScenes(backend, { width: g.width, height: g.height, scenes: g.scenes, luts: g.luts }, g.inputs);
   const out: GoldRun = { backend: r.info?.backend ?? backend, adapter: r.info?.adapter ?? "", accum: r.info?.accum ?? "", scenes: [], errors: r.errors, firstMs: r.firstMs, steadyMs: r.steadyMs };
-  if (r.error) return { ...out, error: r.error };
+  if (r.error) return backend === "webgpu" && isNoAdapter(r.error) ? { ...empty, skipped: noAdapter } : { ...out, error: r.error };
   for (const f of r.frames) {
     const want = await decodePng(await bytes(g.expected[f.name]!));
     out.scenes.push({ name: f.name, max: maxDiff(Uint8Array.from(atob(f.base64), (c) => c.charCodeAt(0)), want.rgba) });
   }
   return out;
+}
+
+/** Whether the browser offers a WebGPU adapter at all (none: no `navigator.gpu`, or `requestAdapter` gives null or throws). */
+async function webgpuAdapter(): Promise<boolean> {
+  const gpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
+  if (!gpu) return false;
+  try { return (await gpu.requestAdapter()) != null; } catch { return false; }
 }
 
 /** A busy 1080p picture (gradient, grid, bright discs and fine noise), so blur, glow and vignette all have something to do. */
