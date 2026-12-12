@@ -11,8 +11,9 @@ import { headerPart, type HeaderPart } from "./header";
 import { frameTick, markerAt, moveMarkerPlan } from "./markers";
 import { reorderTrack, rowAt, toggleTrack } from "./tracks";
 import { TICKS_PER_SECOND as TPS, type Scene } from "./scene";
-import { cutAt, leavesHole, liftCloseOps, magneticTrimOps, onMagnetic, rippleRange, rippleTrimOps, rollCuts, rollOps, rollRangeAll, slideOps, slideRange, slipOps, slipRange, snapTo, type Range, type Tool } from "./ripple";
+import { cutAt, leavesHole, mainTrack, liftCloseOps, magneticTrimOps, onMagnetic, rippleRange, rippleTrimOps, rollCuts, rollOps, rollRangeAll, slideOps, slideRange, slipOps, slipRange, snapTo, type Range, type Tool } from "./ripple";
 import { gut, laneH, laneTop, RULER, rowAtY, xToTime, type View } from "./view";
+import { slotAt, slotLayout } from "./touch";
 
 export type PointerKind = "mouse" | "touch" | "pen";
 export interface PEvent { x: number; y: number; kind: PointerKind; shift: boolean; /** Ctrl or Cmd. */ additive: boolean; /** Alt (Option): the edit tools without a mode switch. */ alt?: boolean }
@@ -71,7 +72,9 @@ const NONE: Effects = {};
 export const SLOP = 6;
 /** A finger wobbles more than a mouse: a touch must travel this far before a press becomes a drag (a pick-up), so a tap never nudges a clip. */
 export const TOUCH_SLOP = 8;
-const slopOf = (e: PEvent): number => (e.kind === "touch" ? TOUCH_SLOP : SLOP);
+/** A pen is a precise pointer (M5 lane C): it needs less travel than a mouse to start a drag. */
+export const PEN_SLOP = 3;
+const slopOf = (e: PEvent): number => (e.kind === "touch" ? TOUCH_SLOP : e.kind === "pen" ? PEN_SLOP : SLOP);
 
 export type Gesture =
   | { k: "idle" }
@@ -82,6 +85,8 @@ export type Gesture =
   | { k: "move"; sx: number; sel: number[]; room: { left: number; right: number }; delta: number; track: number; from: number; mv: LaneMove | null; to: number[] | null; plan?: LanePlan | null;
       /** Clips jumped over (reorder): > 0 to the right, < 0 to the left. */ hop?: number;
       /** Tick the selection snapped to or landed against: the painter draws a guide line there. */ guide?: number | null }
+  /** M5 lane C (B0-15, CapCut): a touch long press on a main-track clip then a drag collapses the main track to equal slots; `from` -> `to` are positions on that track, `x` the finger. */
+  | { k: "reorder"; sel: number[]; lead: number; from: number; to: number; count: number; x: number; y: number }
   | { k: "trim"; sx: number; clip: number; edge: Edge; orig: number; value: number; /** Tick the edge snapped to (EP-3): the painter draws a guide line there. */ guide?: number | null; /** Pressed on a cut's transition button (O19, mouse): a click opens it, a drag still trims. */ join?: number }
   /** An edit-tool drag (TL-04): ripple trim of `edge`, roll of the cut `cuts`, slip or slide of `clip`. `delta` is in timeline ticks, snapped to frames inside [lo, hi]. */
   | { k: "tool"; tool: "ripple" | "roll" | "slip" | "slide"; sx: number; clip: number; edge: Edge | null; cuts: [number, number][]; lo: number; hi: number; delta: number;
@@ -259,6 +264,11 @@ export function pointerMove(c: Ctx, g: Gesture, e: PEvent): R {
       const flags = new Uint8Array(scene.clipCount);
       for (const i of sel) flags[i] = 1;
       const from = scene.clipTrack[sel[0]!]!;
+      const main = mainTrack(scene), onMain = sel.filter((i) => scene.clipTrack[i] === main);
+      if (g.lifted && onMain.length === 1 && main >= 0 && scene.trackFirst[main + 1]! - scene.trackFirst[main]! > 1) { // a long-press carry on the main track: the collapsed reorder strip
+        const lead = onMain[0]!, pos = lead - scene.trackFirst[main]!;
+        return pointerMove(c, { k: "reorder", sel: [lead, ...sel.filter((i) => i !== lead)], lead, from: pos, to: pos, count: scene.trackFirst[main + 1]! - scene.trackFirst[main]!, x: e.x, y: e.y }, e);
+      }
       return pointerMove(c, { k: "move", sx: g.sx, sel, room: moveRoom(scene, sel, flags), delta: 0, track: from, from, mv: null, to: null }, e);
     }
     case "move": {
@@ -295,6 +305,8 @@ export function pointerMove(c: Ctx, g: Gesture, e: PEvent): R {
       const s = snapEdge(scene, mates, trimTarget(scene, g.clip, g.edge, desired), r.min, r.max, c.playhead ?? null, reach);
       return { g: { ...g, value: s.value, guide: s.guide }, fx: NONE };
     }
+    case "reorder":
+      return { g: { ...g, x: e.x, y: e.y, to: slotAt(slotLayout(view, g.count), e.x) }, fx: NONE };
     case "tool": {
       const dx = ((e.x - g.sx) / view.pps) * TPS;
       const d = snapTo(scene, g.tool === "slip" ? -dx : dx, { lo: g.lo, hi: g.hi } as Range);
@@ -376,6 +388,13 @@ export function pointerUp(c: Ctx, g: Gesture, e: PEvent): R {
     case "audio": {
       const ops = g.moved ? audioDragOps(scene, g) : null;
       return { g: IDLE, fx: ops ? { ops, say: audioSay(scene, g) } : NONE };
+    }
+    case "reorder": {
+      const n = g.to - g.from;
+      if (n === 0) return { g: IDLE, fx: NONE };
+      const ops = hopOps(scene, g.sel, n);
+      if (ops.length === 0) return { g: IDLE, fx: { say: { key: "timeline.say.reorderRefused" }, visible: true } };
+      return { g: IDLE, fx: { ops, say: { key: "timeline.say.moved", values: { count: groupReps(scene, g.sel).length, name: scene.name[g.lead]! } } } };
     }
     case "tool": {
       // A slip dragged the way the footage has run out (e.g. the right half of a split, dragged later) clamps to 0: say so instead of doing nothing.
