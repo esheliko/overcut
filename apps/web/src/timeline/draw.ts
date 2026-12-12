@@ -134,7 +134,7 @@ function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: n
 }
 const HANDLE = "#fff", GRIP = "rgba(0,0,0,0.5)";
 /** Trim handle drawn width, and the clip width from which the duration chip shows (and the room it takes). */
-const HANDLE_W = 10, DUR_MIN_W = 150, DUR_W = 52;
+const HANDLE_W = 10, HANDLE_W_TOUCH = 16, DUR_MIN_W = 150, DUR_W = 52;
 const durLabels = new Map<number, string>();
 /** "4s", "1:05" for a clip's length, cached by tenth of a second. */
 function durLabel(sec: number): string {
@@ -207,6 +207,7 @@ function markerNameWidth(ctx: CanvasRenderingContext2D, name: string): number {
  *  own layer (`drawPlayheadStrip`), so playback moves it without repainting clips, ruler and thumbnails. `playheadSec` only keeps ruler labels clear of its head. */
 export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: View, playheadSec: number, dpr: number, p: Palette, stats: DrawStats, ui: Overlay = NO_UI, media?: MediaLayer) {
   const W = v.width, H = v.height;
+  const labIn = ui.joins === 2 ? HANDLE_W_TOUCH + 4 : 14; // a clip's name starts clear of its trim handle (wider on touch, N3)
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   media?.setStyle(p, dpr);
   media?.beginFrame(v, performance.now());
@@ -314,7 +315,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
     for (i = first; i < last; i++) {
       const x = timeToX(v, scene.start[i]!) + 1, w = (scene.end[i]! - scene.start[i]!) * v.pps - 2;
       if (w < nameMin || (sel !== null && sel[i] === 2)) continue;
-      const tx = (x < gut(v) ? gut(v) : x) + 14; // clear of the trim handle
+      const tx = (x < gut(v) ? gut(v) : x) + labIn; // clear of the trim handle
       const room = x + w - tx - (w >= DUR_MIN_W ? DUR_W : 0) - 4;
       if (room <= 24) continue;
       rr(ctx, tx - 5, y + nameY, nameWidth(ctx, fitName(ctx, scene.name[i]!, room)) + 10, 17, 5);
@@ -325,7 +326,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
     for (i = first; i < last; i++) {
       const x = timeToX(v, scene.start[i]!) + 1, w = (scene.end[i]! - scene.start[i]!) * v.pps - 2;
       if (w < nameMin || (sel !== null && sel[i] === 2)) continue;
-      const tx = (x < gut(v) ? gut(v) : x) + 14; // clear of the trim handle
+      const tx = (x < gut(v) ? gut(v) : x) + labIn; // clear of the trim handle
       const room = x + w - tx - (w >= DUR_MIN_W ? DUR_W : 0) - 4;
       if (room <= 24) continue;
       ctx.fillText(fitName(ctx, scene.name[i]!, room), tx, y + nameY + 3);
@@ -337,7 +338,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
       if (sn === sd) continue;
       const x = timeToX(v, scene.start[i]!) + 1;
       const w = (scene.end[i]! - scene.start[i]!) * v.pps - 2;
-      const tx = (x < gut(v) ? gut(v) : x) + 14; // clear of the trim handle
+      const tx = (x < gut(v) ? gut(v) : x) + labIn; // clear of the trim handle
       const room = x + w - tx - 6;
       if (room < 30 || (sel !== null && sel[i] === 2)) continue;
       const text = speedLabel(sn, sd);
@@ -356,7 +357,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
         if (sel !== null && sel[i] === 2) continue;
         const x = timeToX(v, scene.start[i]!) + 1;
         const w = (scene.end[i]! - scene.start[i]!) * v.pps - 2;
-        let tx = (x < gut(v) ? gut(v) : x) + 14; // clear of the trim handle
+        let tx = (x < gut(v) ? gut(v) : x) + labIn; // clear of the trim handle
         const sn = scene.speedNum[i]!, sd = scene.speedDen[i]!;
         if (sn !== sd) tx += nameWidth(ctx, speedLabel(sn, sd)) + 16; // after the speed badge
         const room = x + w - tx - 6;
@@ -434,11 +435,14 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
         }
         ctx.strokeStyle = p.accent; ctx.lineWidth = 3; ctx.stroke();
         if (handles) {
+          // Audit 6 (N3: "the trim handle is a thin bar of about 6 px; by thumb I scrub instead"): on touch the drawn handle is 16 px, CapCut's size, so the
+          // 44 px grab zone (hit.ts) has a mark a thumb can aim at; the mouse keeps 10 px.
+          const hw = ui.joins === 2 ? HANDLE_W_TOUCH : HANDLE_W, minW = hw * 3;
           ctx.beginPath();
           for (i = first; i < last; i++) {
             if (sel[i] !== 1) continue;
             const x = timeToX(v, scene.start[i]!) + 1, w = (scene.end[i]! - scene.start[i]!) * v.pps - 2;
-            if (w >= 30) { rr(ctx, x + 1, y + 3, HANDLE_W, h - 7, 4); rr(ctx, x + w - 1 - HANDLE_W, y + 3, HANDLE_W, h - 7, 4); }
+            if (w >= minW) { rr(ctx, x + 1, y + 3, hw, h - 7, 4); rr(ctx, x + w - 1 - hw, y + 3, hw, h - 7, 4); }
           }
           ctx.fillStyle = HANDLE; ctx.fill();
           ctx.beginPath();
@@ -446,7 +450,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
           for (i = first; i < last; i++) {
             if (sel[i] !== 1) continue;
             const x = timeToX(v, scene.start[i]!) + 1, w = (scene.end[i]! - scene.start[i]!) * v.pps - 2;
-            if (w >= 30) { ctx.rect(x + 1 + (HANDLE_W - 2) / 2, gy, 2, gh); ctx.rect(x + w - 1 - HANDLE_W + (HANDLE_W - 2) / 2, gy, 2, gh); }
+            if (w >= minW) { ctx.rect(x + 1 + (hw - 2) / 2, gy, 2, gh); ctx.rect(x + w - 1 - hw + (hw - 2) / 2, gy, 2, gh); }
           }
           ctx.fillStyle = GRIP; ctx.fill();
         }

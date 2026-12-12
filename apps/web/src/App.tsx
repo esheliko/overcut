@@ -632,7 +632,20 @@ function Editor({ store }: { store: ProjectStore }) {
       void store.apply({ op: "set_media_tags", media: id, tags: [...tags] }, undefined, t("media.tags.undoLabel", { name }));
     },
     onImport: (s) => void importFiles(s),
-    onAdd: (id) => void media.addToTimeline(id).then((ok) => ok && announce(t("media.added"))),
+    // Audit 6 (K6: "the + on its card appends to the END of V1, not at the playhead at 2:00"): a card's + goes in at the playhead, at the nearest cut
+    // on the main track (the same place a drop there takes, round 4), like CapCut's add; at the end only when the playhead is past the last clip.
+    onAdd: (id) => {
+      const r = store.getState().project?.sequences[0]?.frame_rate;
+      const tick = r ? Math.round((store.getState().playhead * TICKS_PER_SECOND * r.den) / r.num) : 0;
+      const before = new Set(store.getState().project?.sequences[0]?.tracks.flatMap((tr) => tr.clips.map((c) => c.id)) ?? []);
+      void media.addToTimeline(id, tick, undefined, true).then((ok) => {
+        if (!ok) return;
+        announce(t("media.added"));
+        // The playhead goes to the end of what was added, so three taps on "+" still play in the order tapped (DESK-1: they butt together).
+        const added = store.getState().project?.sequences[0]?.tracks.flatMap((tr) => tr.clips).find((c) => c.media === id && !before.has(c.id));
+        if (added && r) store.setPlayhead(Math.round(((added.start + added.duration) * r.num) / (TICKS_PER_SECOND * r.den)));
+      });
+    },
     onAddOverlay: (id) => addOverlayOf(id),
     onRemove: media.remove,
     onPreview: media.fileOf,
