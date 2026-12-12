@@ -19,6 +19,10 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+
+# Desktop only: the engine commands, dialogs, model downloads and native captions (`src/commands.rs`). The Android and iOS apps run
+# the wasm engine in the webview (ADR 0023), so their library links none of this.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 # Native open / save / folder dialogs, used from Rust only (no JavaScript permission is granted).
 tauri-plugin-dialog = "2"
 app-audio = { path = "../../../crates/audio" }
