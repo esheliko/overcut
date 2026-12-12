@@ -175,6 +175,9 @@ test("L6: with the effect list open, the button says it hides the list (it said 
   if (phone) await page.getByTestId("strip-effects").click();
   else await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Effects" }).click();
   const add = page.getByTestId("fx-add"), wrap = page.getByTestId("fx-picker-wrap");
+  // M4 drawer rethink: a phone sheet with no effect yet opens on the catalogue without the "Hide the list" row (the sheet's close does that), so
+  // the phone checks the wording once the clip has an effect.
+  if (phone) { await expect(add).toBeHidden(); await page.getByTestId("fx-pick-overcut.vignette").click(); await expect(add).toHaveText("Add effect"); }
   if ((await add.getAttribute("aria-expanded")) !== "true") await add.click();
   await expect(wrap).toHaveCount(1);
   await expect(add).toHaveText("Hide the list");

@@ -118,7 +118,7 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
   const transitionName = transition ? catalog.find((m) => m.id === transition.effect)?.name ?? transition.effect : null;
 
   return (
-    <div className="fx" data-testid="effects" ref={root}>
+    <div className="fx" data-testid="effects" ref={root} data-bare={effects.length === 0 && picking && !clipboardState.effects ? "" : undefined}>
       {part !== "transition" && <>
       <ul className="fx-list" aria-label={t("effects.listLabel")}>
         {effects.map((e, i) => {
