@@ -512,11 +512,16 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
       ctx.setLineDash([]); ctx.globalAlpha = 1;
       ctx.fillStyle = p.muted; ctx.font = FONT; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       const cx = zx + zw / 2, cy = zy + zh / 2;
-      const label = ctx.measureText("Drop media here").width + 40 <= zw ? "Drop media here" : "Drop here";
-      ctx.fillText(label, cx + 8, cy);
-      ctx.strokeStyle = p.muted; ctx.lineWidth = 1.5;
-      const tw = ctx.measureText(label).width, px = cx - tw / 2 - 4;
-      ctx.beginPath(); ctx.moveTo(px - 5, cy); ctx.lineTo(px + 5, cy); ctx.moveTo(px, cy - 5); ctx.lineTo(px, cy + 5); ctx.stroke();
+      // M5 B0-22: nothing can be dropped on a touch-only device (no mouse that hovers): the zone says what to do there. The label has its own "+", so the drawn one is left out there.
+      const touchOnly = typeof matchMedia === "function" && matchMedia("(hover: none) and (pointer: coarse)").matches && matchMedia("(any-hover: none)").matches;
+      const [long, short] = touchOnly ? ["Tap + to add media", "Tap + to add"] : ["Drop media here", "Drop here"];
+      const label = ctx.measureText(long).width + 40 <= zw ? long : short;
+      ctx.fillText(label, touchOnly ? cx : cx + 8, cy);
+      if (!touchOnly) {
+        ctx.strokeStyle = p.muted; ctx.lineWidth = 1.5;
+        const tw = ctx.measureText(label).width, px = cx - tw / 2 - 4;
+        ctx.beginPath(); ctx.moveTo(px - 5, cy); ctx.lineTo(px + 5, cy); ctx.moveTo(px, cy - 5); ctx.lineTo(px, cy + 5); ctx.stroke();
+      }
       ctx.restore();
     }
   }
