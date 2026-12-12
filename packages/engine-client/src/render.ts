@@ -168,6 +168,24 @@ export function backgroundModeCode(background: Background | undefined, layers: r
   return mode === "colour" ? 1 : mode === "blur" ? 2 : 0;
 }
 
+/**
+ * Where a `seq`-sized frame sits on an `out`-sized output: the sequence fitted inside the output and centred (letterbox or pillarbox), as the
+ * sequence-pixel size of the whole output (`width` x `height`) and the shift (`dx`, `dy`, sequence pixels) that centres the sequence in it. The
+ * compositor maps sequence pixels to output pixels by `out.width / width` from the top-left corner, so without this a 16:9 project exported at
+ * 1080x1920 drew at the top of the frame (M4 sim8 N1). Shapes within 1% of each other keep the plain width mapping (a preview canvas rounded to
+ * whole pixels), so no hairline of background shows at an edge.
+ */
+export function frameOn(seq: { width: number; height: number }, out: { width: number; height: number }): { width: number; height: number; dx: number; dy: number } {
+  if (!(seq.width > 0 && seq.height > 0 && out.width > 0 && out.height > 0)) return { width: seq.width, height: seq.height, dx: 0, dy: 0 };
+  const kx = out.width / seq.width;
+  const ky = out.height / seq.height;
+  if (Math.abs(kx - ky) <= 0.01 * Math.max(kx, ky)) return { width: seq.width, height: seq.height, dx: 0, dy: 0 };
+  const k = Math.min(kx, ky);
+  const width = out.width / k;
+  const height = out.height / k;
+  return { width, height, dx: (width - seq.width) / 2, dy: (height - seq.height) / 2 };
+}
+
 /** Wraps the generated class: packs layer parameters into one reused array and keeps the readback buffer. Pure glue, unit tested with a fake. */
 export function wrapRenderer(raw: RawGpuRenderer, canvas: { width: number; height: number }): GpuRenderer {
   const info = JSON.parse(raw.info()) as RendererInfo;
@@ -211,15 +229,15 @@ export function wrapRenderer(raw: RawGpuRenderer, canvas: { width: number; heigh
     return p;
   };
   const lutKeys = (layers: readonly GpuLayer[]): string[] => layers.flatMap((l) => (l.effects ?? []).flatMap((e) => (e.lut && !held.has(e.lut) ? [e.lut] : [])));
-  const add = (layers: readonly GpuLayer[], background?: Background): void => {
+  const add = (layers: readonly GpuLayer[], background: Background | undefined, at: { dx: number; dy: number }): void => {
     raw.begin();
     if (checker !== sentChecker) raw.set_transparent_preview((sentChecker = checker));
     if (transparent !== sentTransparent) raw.set_transparent((sentTransparent = transparent));
     const [r, g, b] = background?.colour ?? [0, 0, 0];
     raw.set_background(backgroundModeCode(background, layers), r ?? 0, g ?? 0, b ?? 0, background?.blur ?? 50);
     for (const l of layers) {
-      params[0] = l.center[0];
-      params[1] = l.center[1];
+      params[0] = l.center[0] + at.dx;
+      params[1] = l.center[1] + at.dy;
       params[2] = l.scale[0];
       params[3] = l.scale[1];
       params[4] = l.angle;
@@ -261,16 +279,18 @@ export function wrapRenderer(raw: RawGpuRenderer, canvas: { width: number; heigh
       raw.resize(canvas.width, canvas.height);
     },
     present(layers, seq, background) {
-      add(layers, background);
-      raw.render(seq.width, seq.height, canvas.width, canvas.height, true);
+      const f = frameOn(seq, canvas);
+      add(layers, background, f);
+      raw.render(f.width, f.height, canvas.width, canvas.height, true);
     },
     async readback(layers, seq, out, background) {
       const wait = lutKeys(layers);
       if (wait.length) await Promise.all(wait.map(fetchLut)); // an exported frame never misses its LUT because the library was slow
-      add(layers, background);
+      const f = frameOn(seq, out);
+      add(layers, background, f);
       const n = out.width * out.height * 4;
       if (buf.length !== n) buf = new Uint8Array(n);
-      await raw.read_rgba8(seq.width, seq.height, out.width, out.height, buf);
+      await raw.read_rgba8(f.width, f.height, out.width, out.height, buf);
       return buf;
     },
     setTransparentPreview: (on) => {

@@ -44,14 +44,30 @@ test("Trim to the video: one batched trim_out ends the song at the picture's end
 });
 
 test("the offer: only clips that are new since the project opened, and only once", () => {
-  const seen = new Set<string>();
+  const seen = { ids: new Set<string>(), offered: new Set<string>() };
   const p = songOverClip();
   const song = p.sequences[0]!.tracks[1]!.clips.pop()!;
-  assert.deepEqual(newOverrun(buildScene(p), seen), []); // the project as it opened: remembered, no offer
+  assert.deepEqual(newOverrun(buildScene(p), seen, true), []); // the project as it opened: remembered, no offer
   p.sequences[0]!.tracks[1]!.clips.push(song);
   const sc = buildScene(p);
   assert.deepEqual(newOverrun(sc, seen).map((i) => sc.id[i]), [id("m1")]);
   assert.deepEqual(newOverrun(sc, seen), []); // asked once
+  // Sim8 D5: the same song split (new clip ids) is the same situation: not offered again.
+  const q = structuredClone(p);
+  q.sequences[0]!.tracks[1]!.clips = [clip("m2", "mu", 0, 10), clip("m3", "mu", 10, 20)];
+  assert.deepEqual(newOverrun(buildScene(q), seen), []);
+});
+
+test("the offer (sim8 D5): not for the first import into an empty project, nor for a camera clip's own sound", () => {
+  // Videos and a song imported together into an empty project: the app laid it out, nobody edited: quiet.
+  const empty = { ids: new Set<string>(), offered: new Set<string>() };
+  assert.deepEqual(newOverrun(buildScene(songOverClip()), empty, true), []);
+  // A camera file whose (unlinked) sound runs 0.3 s past its picture: its own sound, never offered.
+  const cam = songOverClip();
+  cam.sequences[0]!.tracks[1]!.clips = [clip("a1", "mv", 0, 5.3)];
+  assert.deepEqual(newOverrun(buildScene(cam), { ids: new Set(), offered: new Set() }), []);
+  // Music added later to an existing edit: offered.
+  assert.deepEqual(newOverrun(buildScene(songOverClip()), { ids: new Set([id("v1")]), offered: new Set() }).length, 1);
 });
 
 const view = (pps: number): View => ({ width: 1000, height: 400, pps, scrollX: 0, scrollY: 0, compact: false }) as View;

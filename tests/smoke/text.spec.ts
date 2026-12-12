@@ -232,3 +232,36 @@ test("text: Add text puts focus in the words; colour by hex field and swatches (
   if (process.env.TEXT_SHOTS) await page.screenshot({ path: `${process.env.TEXT_SHOTS}/text-colour-${phone ? "360x640" : "1280x800"}.png` });
   expect(errors).toEqual([]);
 });
+
+test("text: double-click a title on the picture edits its words, even with the video under it selected; typing never edits the timeline (sim8 M1)", async ({ page }) => {
+  test.setTimeout(90_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await open(page);
+  const strip = page.getByTestId("strip-text");
+  if (await strip.isVisible()) await strip.click();
+  else await page.getByRole("navigation", { name: /tools/i }).getByRole("button", { name: "Text" }).click();
+  await page.getByTestId("text-add").click();
+  await expect(page.locator("#tl-summary")).toContainText("2 clips");
+  const state = () => page.evaluate(() => {
+    const s = (window as unknown as { __overcutStore: { getState(): { selection: Set<string>; project: { sequences: { tracks: { kind: string; clips: { id: string; start: number; duration: number; text?: { text: string } }[] }[] }[] } } } }).__overcutStore.getState();
+    const tracks = s.project.sequences[0]!.tracks;
+    return { sel: [...s.selection], title: tracks.find((t) => t.kind === "text")!.clips[0]!, video: tracks.find((t) => t.kind === "video")!.clips[0]!, layout: JSON.stringify(tracks.map((t) => t.clips.map((c) => [c.start, c.duration]))) };
+  });
+  const before = await state();
+  // The person picks the video clip (its frame now covers the whole picture), then double-clicks the title's words in the middle of the picture.
+  await page.evaluate((id) => (window as unknown as { __overcutStore: { setSelection(s: Set<string>): void } }).__overcutStore.setSelection(new Set([id])), before.video.id);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  const box = (await page.locator(".canvas").boundingBox())!;
+  await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+  await expect.poll(async () => (await state()).sel.join()).toBe(before.title.id);
+  await expect(page.getByTestId("text-words")).toBeFocused();
+  await page.keyboard.type("Fresh bakes", { delay: 20 });
+  await expect.poll(async () => (await state()).title.text?.text).toBe("Fresh bakes");
+  // None of those letters reached the timeline (s = split, r = loop, l = play...): same clips, same places, no full screen.
+  const after = await state();
+  expect(after.layout).toBe(before.layout);
+  expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(false);
+  await expect(page.locator(".stage")).not.toHaveAttribute("data-fs", /.+/);
+  expect(errors).toEqual([]);
+});

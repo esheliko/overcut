@@ -44,7 +44,10 @@ const scene = (page: Page) => page.evaluate(([RULER, LANE]) => {
 
 async function firstImport(page: Page, label: string) {
   await ready(page);
-  await page.getByTestId("media-input").setInputFiles([{ name: "tall.png", mimeType: "image/png", buffer: await portrait(page) }, { name: "song.wav", mimeType: "audio/wav", buffer: song() }]);
+  // Sim8 D5: music imported WITH the first pictures is not offered a trim (nobody edited yet); music added to the edit right after is: both notices then queue.
+  await page.getByTestId("media-input").setInputFiles([{ name: "tall.png", mimeType: "image/png", buffer: await portrait(page) }]);
+  await expect(page.getByTestId("canvas-toast")).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId("media-input").setInputFiles([{ name: "song.wav", mimeType: "audio/wav", buffer: song() }]);
   const seen: string[] = [];
   const until = Date.now() + 16_000;
   while (Date.now() < until) {
