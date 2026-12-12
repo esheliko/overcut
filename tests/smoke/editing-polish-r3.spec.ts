@@ -65,7 +65,7 @@ test("EP-18: Fit, Fill and Stretch sit at the top of Details (they were in the c
   expect(fit).toBe("cover");
 });
 
-test("EP-19: the export sheet shows size and frame rate on its first screen, above the destinations", async ({ page }, info) => {
+test("EP-19: the export sheet shows size and frame rate outside Advanced, right under the destinations (lane L: tiles lead so WhatsApp is on the first screen)", async ({ page }, info) => {
   test.setTimeout(90_000);
   await boot(page, phoneOf(info));
   await page.getByTestId("export-open").click();
@@ -74,9 +74,11 @@ test("EP-19: the export sheet shows size and frame rate on its first screen, abo
     const row = page.getByTestId(id);
     await expect(row).toBeVisible(); // not inside the closed Advanced section
     expect(await row.evaluate((el) => !el.closest("details"))).toBe(true);
-    const box = (await row.boundingBox())!;
-    expect(box.y + box.height, `${id} above the fold`).toBeLessThanOrEqual(page.viewportSize()!.height);
   }
+  // Lane L (N5): the destinations lead; size and frame rate follow them directly (no longer on the first screen of a short phone, but one short scroll away).
+  const tiles = (await page.locator(".export-presets").boundingBox())!;
+  const size = (await page.getByTestId("export-resolution").boundingBox())!;
+  expect(size.y).toBeGreaterThan(tiles.y);
 });
 
 type W15 = { __overcutStore: { getState(): { project: { sequences: { tracks: { kind: string; clips: { id: string; transition?: { effect: string } }[] }[] }[] }; selection: Set<string> }; setSelection(s: Set<string>): void } };

@@ -47,6 +47,22 @@ test("EP-3: snapEdge pulls a trimmed edge onto the playhead or another clip's ed
   assert.equal(snapEdge(sc, [m], sec(10.1), 0, sec(30), null, 0).guide, null);
 });
 
+test("lane L (M6): with no edge, marker or playhead in reach a trimmed edge lands on a whole second (on the frame grid); edges win; off when snapping is off", () => {
+  const sc = buildScene(project());
+  const m = sc.id.indexOf(id("m1"));
+  const ft = sc.frameTicks;
+  // 20.05 s with nothing near: 20 s exactly (a whole second is a whole number of frames at 30 fps)
+  assert.deepEqual(snapEdge(sc, [m], sec(20.05), 0, sec(30), null, sec(0.1)), { value: sec(20), guide: sec(20) });
+  assert.equal(sec(20) % ft, 0);
+  // out of reach of the second: unchanged
+  assert.equal(snapEdge(sc, [m], sec(20.3), 0, sec(30), null, sec(0.1)).guide, null);
+  // the playhead 0.04 s away beats the second
+  assert.deepEqual(snapEdge(sc, [m], sec(20.02), 0, sec(30), sec(20.06), sec(0.1)), { value: sec(20.06), guide: sec(20.06) });
+  // outside the trim range: skipped; snapping off: unchanged
+  assert.equal(snapEdge(sc, [m], sec(20.05), 0, sec(19), null, sec(0.1)).guide, null);
+  assert.equal(snapEdge(sc, [m], sec(20.05), 0, sec(30), null, 0).guide, null);
+});
+
 test("EP-3: a trim drag snaps to the playhead and to the end of the video, and carries the guide for the painter", () => {
   const p = project(), v = view(40);
   const c = ctxOf(p, v, ["m1"], sec(7));
@@ -62,9 +78,9 @@ test("EP-3: a trim drag snaps to the playhead and to the end of the video, and c
   // 4 px short of the playhead (7 s): snaps there
   const mv2 = pointerMove(c, down.g, to(7 - 4 / 40));
   assert.ok(mv2.g.k === "trim" && mv2.g.value === sec(7) && mv2.g.guide === sec(7), JSON.stringify(mv2.g));
-  // far from anything: no guide
-  const mv3 = pointerMove(c, down.g, to(20));
-  assert.ok(mv3.g.k === "trim" && mv3.g.value === sec(20) && mv3.g.guide == null);
+  // far from anything, a whole second included (lane L: 20 s itself is now a snap point; 20.4 s is 16 px away): no guide
+  const mv3 = pointerMove(c, down.g, to(20.4));
+  assert.ok(mv3.g.k === "trim" && Math.abs(mv3.g.value - sec(20.4)) < sc.frameTicks && mv3.g.guide == null);
 });
 
 test("EP-4: the trim bubble says the new length and the change in seconds", () => {
@@ -108,4 +124,34 @@ test("EP-1: under a finger the volume line is no drag target and a trim handle b
     return;
   }
   assert.fail("no fade handle found at the corner");
+});
+
+test("lane L (M12): a speed change plans the same scaling for the overlays and titles over the clip, and for nothing else", async () => {
+  const { speedFollowPlan } = await import("../../apps/web/src/timeline/speedFollow");
+  const p = (speedNum: number, clipDur: number, ovStart: number, ovDur: number) => ({
+    sequences: [{ id: "s", tracks: [
+      { id: "v1", kind: "video", name: "V1", muted: false, locked: false, clips: [{ id: "c", media: "m", start: 0, source_in: 0, duration: sec(clipDur), speed: { num: speedNum, den: 1 }, link: "L" }, { id: "after", media: "m", start: sec(clipDur), source_in: 0, duration: sec(2) }] },
+      { id: "v2", kind: "video", name: "V2", muted: false, locked: false, clips: [{ id: "ov", media: "m", start: sec(ovStart), source_in: 0, duration: sec(ovDur) }] },
+      { id: "t1", kind: "text", name: "T1", muted: false, locked: false, clips: [{ id: "title", media: "", start: sec(2), source_in: 0, duration: sec(2), text: {} }] },
+      { id: "a1", kind: "audio", name: "A1", muted: false, locked: false, clips: [{ id: "snd", media: "m", start: 0, source_in: 0, duration: sec(clipDur), link: "L" }, { id: "music", media: "m", start: sec(1), source_in: 0, duration: sec(3) }] },
+    ] }],
+    media: [],
+  }) as never;
+  const ft = TICKS / 30;
+  // 8 s clip played at 2x becomes 4 s: the overlay at 2..4 s (length 2) becomes 1..2 s (length 1), the title likewise; the linked sound and the music are left alone
+  const plan = speedFollowPlan(p(1, 8, 2, 2), p(2, 4, 2, 2), ft)!;
+  assert.equal(plan.clip, "c");
+  assert.equal(plan.count, 2);
+  const byClip = (id: string) => plan.ops.filter((o) => (o as { clip: string }).clip === id);
+  assert.deepEqual(byClip("ov"), [{ op: "trim_out", clip: "ov", end: sec(3) }, { op: "move", clip: "ov", track: "v2", start: sec(1) }]); // shorter: cut, then move
+  assert.deepEqual(byClip("title"), [{ op: "trim_out", clip: "title", end: sec(3) }, { op: "move", clip: "title", track: "t1", start: sec(1) }]);
+  assert.equal(byClip("snd").length + byClip("music").length + byClip("after").length, 0);
+  // half speed doubles it: move first, then extend
+  const slow = speedFollowPlan(p(2, 4, 1, 1), p(1, 8, 1, 1), ft)!;
+  assert.deepEqual(slow.ops.filter((o) => (o as { clip: string }).clip === "ov"), [{ op: "move", clip: "ov", track: "v2", start: sec(2) }, { op: "trim_out", clip: "ov", end: sec(4) }]);
+  // no speed change (same speed, other edit) or an overlay outside the clip: nothing to offer
+  assert.equal(speedFollowPlan(p(1, 8, 2, 2), p(1, 8, 3, 2), ft), null);
+  const outside = speedFollowPlan(p(1, 8, 9, 1), p(2, 4, 9, 1), ft)!; // the overlay at 9 s is past the clip's old end (8 s): only the title over it moves
+  assert.equal(outside.count, 1);
+  assert.ok(outside.ops.every((o) => (o as { clip: string }).clip === "title"));
 });

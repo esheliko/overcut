@@ -53,3 +53,18 @@ export function opsLabelKey(ops: Op | readonly Op[]): string {
   if (!main || main.op === "batch") return "history.op.other";
   return OP_LABELS[main.op];
 }
+
+/** FU-9 (lane L): the history step names in this device's local storage, one small record per project (names are short; a failed write is ignored). */
+const LABELS_KEY = "overcut.history.";
+export const localLabelStorage = (store: Pick<Storage, "getItem" | "setItem"> | undefined = typeof localStorage === "undefined" ? undefined : localStorage) => ({
+  load(id: string): { undo: (string | null)[]; redo: (string | null)[] } | null {
+    try {
+      const v = JSON.parse(store?.getItem(LABELS_KEY + id) ?? "null") as { undo?: unknown; redo?: unknown } | null;
+      const ok = (a: unknown): a is (string | null)[] => Array.isArray(a) && a.every((x) => x === null || typeof x === "string");
+      return v && ok(v.undo) && ok(v.redo) ? { undo: v.undo, redo: v.redo } : null;
+    } catch { return null; }
+  },
+  save(id: string, v: { undo: (string | null)[]; redo: (string | null)[] }): void {
+    try { store?.setItem(LABELS_KEY + id, JSON.stringify({ undo: v.undo.slice(-500), redo: v.redo.slice(-500) })); } catch { /* quota: unnamed steps */ }
+  },
+});

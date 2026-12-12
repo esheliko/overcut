@@ -61,6 +61,7 @@ import { OverlayPicker } from "./media/OverlayPicker";
 import { provideEffectsEngine } from "./effects/catalog";
 import { newId, offlineReason, TICKS } from "./media/plan";
 import { TICKS_PER_SECOND } from "./preview/timing";
+import { localLabelStorage } from "./timeline/historyLabels";
 import { mediaToAdd } from "./timeline/addMedia";
 import { buildScene } from "./timeline/scene";
 import { addTrack } from "./timeline/tracks";
@@ -456,8 +457,8 @@ function Editor({ store }: { store: ProjectStore }) {
   // A recovered session already has undo history (the replayed edits); "undo recovery" (epoch > 0) starts a fresh one.
   const replayed = useRef(0);
   replayed.current = persistence.recovered?.replayed ?? 0;
-  const restored = useRef({ canUndo: false, canRedo: false }); // what the replayed log left in the history (BL-7)
-  restored.current = { canUndo: persistence.recovered?.canUndo ?? false, canRedo: persistence.recovered?.canRedo ?? false };
+  const restored = useRef<{ canUndo: boolean; canRedo: boolean; undoSteps?: number; redoSteps?: number }>({ canUndo: false, canRedo: false }); // what the replayed log left in the history (BL-7)
+  restored.current = { canUndo: persistence.recovered?.canUndo ?? false, canRedo: persistence.recovered?.canRedo ?? false, undoSteps: persistence.recovered?.undoSteps, redoSteps: persistence.recovered?.redoSteps };
   // Help (M3 T3-07): its key (`app.help`, "?" by default, remappable) anywhere in the editor except while typing in a field, and the palette's row.
   // The timeline's global key handler also resolves the key (and marks it handled), so `defaultPrevented` is not checked here.
   useEffect(() => {
@@ -473,7 +474,7 @@ function Editor({ store }: { store: ProjectStore }) {
     window.addEventListener(COMMAND_EVENT, onCommand);
     return () => { window.removeEventListener("keydown", onKey); window.removeEventListener(COMMAND_EVENT, onCommand); };
   }, []);
-  useEffect(() => { void store.attach(editing, persistence.epoch === 0 && replayed.current > 0 ? restored.current : {}); }, [store, editing, persistence.epoch]); // epoch: undo recovery replaced the project
+  useEffect(() => { store.setLabelStorage(localLabelStorage()); void store.attach(editing, persistence.epoch === 0 && replayed.current > 0 ? restored.current : {}); }, [store, editing, persistence.epoch]); // epoch: undo recovery replaced the project
   const project = useProjectStore((s) => s.project);
 
   // ---- media import (M1-032) ----

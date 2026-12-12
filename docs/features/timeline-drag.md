@@ -39,3 +39,6 @@ Pure parts in `timeline/touch.ts` (tests `tests/unit/pen-palm.test.ts`, `reorder
 - **Move earlier / Move later** (More list and the clip menu; same op and shortcut as `clip.hopBack` / `clip.hopForward`): the selection swaps with its neighbour, ONE linked `reorder` op = one undo step. A row is disabled, with a reason, when there is no neighbour to swap with.
 - **Collapsed reorder strip** (long-press carry): slots are never narrower than 44 px; with many clips the strip is wider than the screen and scrolls under the finger when it is held near either side (edge auto-scroll, `scrollStrip`).
 - A mouse press on the edge of an **unselected clip narrower than 24 px** (`PICK_MIN_W`) selects it; its edges trim once it is selected.
+
+## Whole-second trim snap (M5 lane L, M6)
+With snapping on, a trimmed edge with no clip edge, marker, in/out point or playhead in reach lands on the nearest whole second (the nearest frame to it, so 29.97 fps stays on the frame grid); the guide line shows it. Edges and the playhead win over a second. `arrange.ts` `snapEdge`; test in `editing-polish-r1.test.ts`.
