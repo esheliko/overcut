@@ -179,7 +179,7 @@ export interface Overlay {
   /** Audit 3 (O19): the transition buttons on the main track's cuts: 0 = not drawn (tests, read-only), 1 = mouse size, 2 = touch size. */
   joins: 0 | 1 | 2;
   /** M5 lane C (B0-15): the main track collapsed to equal slots while a clip is carried to a new place: `from` is the carried slot, `to` where it would land, `x` the finger. Null = none. */
-  reorder: { track: number; clips: number[]; from: number; to: number; x: number } | null;
+  reorder: { track: number; clips: number[]; from: number; to: number; x: number; off?: number } | null;
   /** M5 lane C (MB-08): a clip edge the pen hovers over (the trim handle it would grab): clip index (-1 none) and which edge. One record, mutated. */
   hover: { clip: number; end: boolean };
 }
@@ -235,6 +235,21 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
   for (let t = Math.max(1, firstTrack); t <= lastTrack; t++) {
     if (scene.trackKind[t] !== 1 || scene.trackKind[t - 1] === 1) continue;
     ctx.fillStyle = p.lineStrong; ctx.fillRect(0, laneY(v, t) - 2, W, 2);
+  }
+  // A8: with the centred playhead the view may scroll before 0:00; that lead is a plain, hatched "before the start" band with a firm line at 0:00, so it reads as
+  // intentional and not as a broken timeline.
+  if (v.centre && v.scrollX < 0) {
+    const x0 = gut(v), x1 = Math.min(W, gut(v) - v.scrollX), top = RULER, bot = Math.min(H, laneY(v, lastTrack) + laneH(v, lastTrack));
+    if (x1 > x0 && bot > top) {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(x0, top, x1 - x0, bot - top); ctx.clip();
+      ctx.fillStyle = p.surface; ctx.globalAlpha = 0.72; ctx.fillRect(x0, top, x1 - x0, bot - top);
+      ctx.globalAlpha = 0.35; ctx.strokeStyle = p.line; ctx.lineWidth = 1; ctx.beginPath();
+      for (let x = x0 - (bot - top); x < x1; x += 10) { ctx.moveTo(x, bot); ctx.lineTo(x + (bot - top), top); }
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = p.lineStrong; ctx.fillRect(x1 - 1, top, 1, bot - top);
+    }
   }
   // Lane separators; a lane without clips gets a faint dashed outline (it takes drops and pastes).
   ctx.fillStyle = p.line;
@@ -405,7 +420,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
         ctx.beginPath(); ctx.moveTo(x - a, cy - a); ctx.lineTo(x + a, cy + a); ctx.lineTo(x + a, cy - a); ctx.lineTo(x - a, cy + a); ctx.closePath(); ctx.stroke();
       });
     }
-    if (audio && !thin) drawAudioLines(ctx, scene, v, W, y, h, first, last, sel, ui.audio); // the volume line and the fade ramps (r16); a thin lane has no room for them (the Volume tool has)
+    if (audio) drawAudioLines(ctx, scene, v, W, y, h, first, last, sel, ui.audio, thin); // the volume line and the fade ramps (r16); a thin lane squeezes them in without handles (the Volume tool sets them)
     ctx.globalAlpha = 1;
     // Pass 4: a locked lane is veiled (dimmed like a muted one); selection (r14): a 3 px accent border all round and white trim handles at both ends (the grab zone is wider than the
     // drawn handle: 16 px mouse, 44 px touch, see hit.ts). One path per layer for every selected clip of the lane, so "select all" on a busy timeline costs a handful of draw calls.
@@ -832,7 +847,7 @@ export function drawBubble(ctx: CanvasRenderingContext2D, v: View, dpr: number, 
 const slotView: View = { pps: 1, scrollX: 0, scrollY: 0, width: 0, height: 0 };
 /** The collapsed main track while a clip is carried to a new place (B0-15): equal slots across the lane, the carried one lifted under the finger, a dashed slot where it will land. */
 function drawReorder(ctx: CanvasRenderingContext2D, scene: Scene, v: View, p: Palette, r: NonNullable<Overlay["reorder"]>, media: MediaLayer | undefined, W: number) {
-  const y = laneY(v, r.track), h = laneH(v, r.track), s = slotLayout(v, r.clips.length);
+  const y = laneY(v, r.track), h = laneH(v, r.track), s = slotLayout(v, r.clips.length, r.off ?? 0);
   ctx.save();
   ctx.beginPath(); ctx.rect(gut(v), y, W - gut(v), h); ctx.clip();
   ctx.fillStyle = p.bg; ctx.fillRect(gut(v), y, W - gut(v), h - 1);

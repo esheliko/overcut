@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { flagsOf } from "../../apps/web/src/timeline/edit";
 import { fixtureProject } from "../../apps/web/src/timeline/fixture";
-import { longPress, pointerDown, pointerMove, pointerUp, type Ctx, type PEvent } from "../../apps/web/src/timeline/interact";
+import { longPress, pointerDown, pointerMove, pointerUp, type Ctx, type Gesture, type PEvent } from "../../apps/web/src/timeline/interact";
 import { buildScene } from "../../apps/web/src/timeline/scene";
 import { slotAt, slotLayout } from "../../apps/web/src/timeline/touch";
 import { LANE, RULER, timeToX, type View } from "../../apps/web/src/timeline/view";
@@ -51,4 +51,19 @@ test("dropping on its own slot does nothing; a plain (mouse) drag never collapse
   const mouse = pointerDown(ctx([2]), { x: timeToX(view, scene.start[2]! + 0.5), y: row, kind: "mouse", shift: false, additive: false });
   const m = pointerMove(ctx([2]), mouse.g, { x: timeToX(view, scene.start[2]! + 2), y: row, kind: "mouse", shift: false, additive: false });
   assert.equal(m.g.k, "move");
+});
+
+test("FU-1: with many clips the strip keeps 44 px slots, scrolls under the finger, and a drop on a far slot picks it", async () => {
+  const { scrollStrip } = await import("../../apps/web/src/timeline/interact");
+  const many = slotLayout(view, 20);
+  assert.equal(many.w, 44, "never narrower than a finger");
+  assert.ok(many.max > 0, "the strip is wider than the screen");
+  assert.equal(slotLayout(view, 20, 99999).x0, slotLayout(view, 20, many.max).x0, "the scroll is clamped");
+  assert.equal(slotAt(slotLayout(view, 20, many.max), view.width - 1), 19, "scrolled to the end, the last slot is under the right edge");
+  const g: Gesture = { k: "reorder", sel: [1], lead: 1, from: 1, to: 1, count: 20, x: 350, y: 0 };
+  const g2 = scrollStrip(g, 120, view);
+  assert.equal(g2.k === "reorder" && g2.off, 120);
+  const g3 = scrollStrip(g2, 99999, view);
+  assert.equal(g3.k === "reorder" && g3.off, many.max, "clamped to the end");
+  assert.equal(scrollStrip(g, -50, view).k === "reorder" && (scrollStrip(g, -50, view) as { off: number }).off, 0, "never before the first slot");
 });
