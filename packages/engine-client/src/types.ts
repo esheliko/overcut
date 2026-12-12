@@ -514,6 +514,8 @@ export interface Editing {
   apply(ops: Op | Op[], coalesce?: number): Promise<EditOutcome>;
   undo(): Promise<EditOutcome>;
   redo(): Promise<EditOutcome>;
+  /** Keeps at most `limit` undo steps (0 = unlimited), dropping the oldest now; resolves to how many were dropped. The document, journal and redo are untouched. Set after `open`/`recover` (memory policy). */
+  setUndoLimit(limit: number): Promise<number>;
   /** The current project document. */
   project(): Promise<Project>;
   /** Every applied op as JSON Lines (the raw op journal; autosave uses `takeLog`). */

@@ -21,6 +21,7 @@ export function createTauriEngine(spawnSpeechWorker: () => SpeechWorkerLike): En
     apply: (opsJson, coalesce) => invoke<string>("editor_apply", { opJson: opsJson, coalesce: coalesce ?? null }),
     undo: () => invoke<string>("editor_undo"),
     redo: () => invoke<string>("editor_redo"),
+    setUndoLimit: (limit) => invoke<number>("editor_set_undo_limit", { limit }),
     project: () => invoke<string>("editor_project"),
     journal: () => invoke<string>("editor_journal"),
     // Tauri serializes JSON numbers: ticks are safe integers (checked in createEditing), so Number is exact.

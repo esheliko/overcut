@@ -197,4 +197,6 @@ Measured 2026-12-12, **container only** (headless Chromium, software decode, 108
 |---|---|---|
 | high (before = the old fixed cap) | 12 frames, 94.9 MB | 33 MB |
 | low (after) | 4 frames, 31.6 MB | 34.2 MB |
+Undo history: ~113 bytes per op serialized, 1000 simple steps well under 1 MB (Rust test `undo_step_cost_is_small_enough_to_report`); caps 300 / 1000 / unlimited steps per tier, journal never trimmed.
+
 The 5 min 1080p phone journey (peak process memory, wasm heap) needs the S24 / 4 GB emulator device run; the frame cache was the largest rebuildable RAM holder in the container (the page JS heap is small because frames live in the Worker). Not measured yet: wasm heap and undo history (state, never shed).

@@ -41,6 +41,8 @@ declare module "@app/wasm-pkg" {
     apply(opJson: string, coalesce?: number): string;
     undo(): string;
     redo(): string;
+    /** Keep at most `limit` undo steps (0 = unlimited); returns how many were dropped. */
+    set_undo_limit(limit: number): number;
     project(): string;
     journal(): string;
     /** `FrameDescription` JSON; `ticks` is a BigInt (i64 in Rust). */

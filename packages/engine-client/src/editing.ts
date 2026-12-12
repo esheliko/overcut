@@ -9,6 +9,8 @@ export interface RawEditing {
   apply(opsJson: string, coalesce: number | undefined): Promise<string> | string;
   undo(): Promise<string> | string;
   redo(): Promise<string> | string;
+  /** Keep at most `limit` undo steps (0 = unlimited); resolves to how many were dropped. */
+  setUndoLimit(limit: number): Promise<number> | number;
   project(): Promise<string> | string;
   journal(): Promise<string> | string;
   /** `ticks` is an exact integer (i64 on the engine side). */
@@ -55,6 +57,10 @@ export function createEditing(raw: RawEditing): Editing {
     apply: (ops: Op | Op[], coalesce?: number) => call(async () => parseEditOutcome(await raw.apply(JSON.stringify(ops), checkKey(coalesce)))),
     undo: () => call(async () => parseEditOutcome(await raw.undo())),
     redo: () => call(async () => parseEditOutcome(await raw.redo())),
+    setUndoLimit: (limit: number) => call(async () => {
+      if (!Number.isInteger(limit) || limit < 0 || limit > 0xffff_ffff) throw new Error("undo limit must be an integer in 0..2^32-1");
+      return Number(await raw.setUndoLimit(limit));
+    }),
     project: () => call(async () => JSON.parse(await raw.project()) as Project),
     journal: () => call(async () => raw.journal()),
     evaluate: (sequence: string, ticks: number, audioSamples = 0) =>

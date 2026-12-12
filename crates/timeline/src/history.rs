@@ -42,6 +42,33 @@ impl History {
         }
     }
 
+    /// Change the undo limit (0 = unlimited). Steps beyond it are dropped now, oldest first; returns how many were dropped.
+    /// The journal is never trimmed, so recovery and replay are unaffected (memory policy, `docs/features/memory.md`).
+    pub fn set_limit(&mut self, limit: usize) -> usize {
+        self.limit = limit;
+        let extra = if limit > 0 {
+            self.undo.len().saturating_sub(limit)
+        } else {
+            0
+        };
+        self.undo.drain(..extra);
+        extra
+    }
+
+    /// Undo and redo steps held, and the ops in them (forward + inverse), for the memory report.
+    pub fn held(&self) -> (usize, usize, usize) {
+        let ops = |v: &[Step]| {
+            v.iter()
+                .map(|s| s.forward.len() + s.inverse.len())
+                .sum::<usize>()
+        };
+        (
+            self.undo.len(),
+            self.redo.len(),
+            ops(&self.undo) + ops(&self.redo),
+        )
+    }
+
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
