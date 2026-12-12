@@ -42,3 +42,24 @@ test("EP-17: Details shows the clip's length; a tap on it types an exact length 
   await page.getByRole("button", { name: /^Undo/ }).first().click();
   await expect(len).toHaveText("3 s");
 });
+
+test("EP-18: Fit, Fill and Stretch sit at the top of Details (they were in the closed Crop & flip section); Fill is one tap", async ({ page }, info) => {
+  const phone = phoneOf(info);
+  test.setTimeout(90_000);
+  await boot(page, phone);
+  await page.evaluate(() => {
+    const s = (window as unknown as { __overcutStore: { getState(): { project: { sequences: { tracks: { kind: string; clips: { id: string }[] }[] }[] } }; setSelection(s: Set<string>): void } }).__overcutStore;
+    s.setSelection(new Set([s.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!.id]));
+  });
+  if (phone) await page.getByTestId("strip-edit").click();
+  const fill = page.getByTestId("insp-fit-cover");
+  await expect(fill).toBeVisible(); // no section to open first
+  await expect(page.getByTestId("insp-fit-contain")).toHaveAttribute("aria-pressed", "true");
+  await fill.click();
+  await expect(fill).toHaveAttribute("aria-pressed", "true");
+  const fit = await page.evaluate(() => {
+    const s = (window as unknown as { __overcutStore: { getState(): { project: { sequences: { tracks: { kind: string; clips: { transform?: { fit?: string } }[] }[] }[] } } } }).__overcutStore;
+    return s.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!.transform?.fit;
+  });
+  expect(fit).toBe("cover");
+});

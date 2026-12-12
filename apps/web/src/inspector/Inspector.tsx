@@ -382,6 +382,14 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
     <div className="insp insp-sections" data-testid="inspector-fields" data-anim={animatedAny || undefined}>
       {clip.nested && <div className="insp-row"><button type="button" data-testid="insp-open-nest" onClick={() => nestCommand("open")}>{t("nested.open")}</button></div>}
       <LengthRow ticks={clip.duration} disabled={readOnly} />
+      {/* EP-18: Fit / Fill / Stretch at the top (they were in the closed "Crop & flip" section): after a change of shape, Fill is one tap, not Scale 317 worked out by hand. */}
+      {!adjust && (
+        <div className="insp-row insp-fitrow" role="group" aria-label={t("inspector.fit")}>
+          {FITS.map((f) => (
+            <button key={f} aria-pressed={(tr?.fit ?? "contain") === f} disabled={readOnly} onClick={() => edit(clip.id, setFit(tr, f))} data-testid={`insp-fit-${f}`}>{t(`inspector.fit.${f}`)}</button>
+          ))}
+        </div>
+      )}
       <Section
         id="transform"
         title={t("inspector.sec.transform")}
@@ -412,11 +420,6 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
       </Section>
       {!adjust && <Section id="crop" title={t("inspector.more")} testId="insp-more" startClosed onReset={() => resetKeys(cropKeys, { fit: "contain", flip_h: false, flip_v: false })} resetOff={readOnly || (atDef(cropKeys) && !tr?.flip_h && !tr?.flip_v && (tr?.fit ?? "contain") === "contain")}>
         {CROPS.map(field)}
-        <div className="insp-row" role="group" aria-label={t("inspector.fit")}>
-          {FITS.map((f) => (
-            <button key={f} aria-pressed={(tr?.fit ?? "contain") === f} disabled={readOnly} onClick={() => edit(clip.id, setFit(tr, f))} data-testid={`insp-fit-${f}`}>{t(`inspector.fit.${f}`)}</button>
-          ))}
-        </div>
         <div className="insp-row">
           <button aria-pressed={!!tr?.flip_h} disabled={readOnly} onClick={() => edit(clip.id, toggleFlip(tr, "h"))} data-testid="insp-flip-h">{t("inspector.flipH")}</button>
           <button aria-pressed={!!tr?.flip_v} disabled={readOnly} onClick={() => edit(clip.id, toggleFlip(tr, "v"))} data-testid="insp-flip-v">{t("inspector.flipV")}</button>
