@@ -1,5 +1,5 @@
 import { sequenceHasPicture, type Engine, type Project } from "@app/engine-client";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { announce } from "./a11y/announcer";
 import { useI18n } from "./i18n";
 import { Icon } from "./icons";
@@ -18,7 +18,8 @@ import { resolveKey } from "./commands/registry";
 import { setPlaybackBusy } from "./media/pace";
 import { projectToJson } from "./preview/projectJson";
 import { acquirePreviewHost, type PlayerProxy, type PreviewHost } from "./preview/host";
-import { rateLabel, TICKS_PER_SECOND, timecodeHMS, type Rate } from "./preview/timing";
+import { nominalFps, rateLabel, TICKS_PER_SECOND, timecodeHMS, type Rate } from "./preview/timing";
+import { parseTypedTime } from "./timecode";
 import { TransformHandles } from "./preview/TransformHandles";
 import { MaskHandles } from "./masks/MaskHandles";
 import { useActiveMask } from "./masks/activeMask";
@@ -83,12 +84,18 @@ interface Props {
   onRelink?(id: string): void;
 }
 
-/** The playhead time. Not a React subscription: a tick writes the text node directly (P-3: playback was ~29 React commits/s for this one string). It re-renders only when the rate or the length change. */
-function Timecode({ rate, endFrame, label }: { rate: Rate; endFrame: number; label: string }) {
+/** The playhead time. Not a React subscription: a tick writes the text node directly (P-3: playback was ~29 React commits/s for this one string). It re-renders only when the rate or the length change.
+ *  EP-8: it is a button; click or tap swaps it, in place and at the same size, for a time field with its text selected. Enter jumps the playhead, Escape or leaving the field cancels. */
+function Timecode({ rate, endFrame, label, fieldLabel, onSeek }: { rate: Rate; endFrame: number; label: string; fieldLabel: string; onSeek(frame: number): void }) {
   const store = useStore();
+  const { t } = useI18n();
   const now = useRef<HTMLSpanElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
   const rateRef = useRef(rate);
   rateRef.current = rate;
+  const [edit, setEdit] = useState<null | { w: number; h: number }>(null);
+  const [bad, setBad] = useState(false);
+  const hintId = useId(), nowId = useId(), goId = useId(), totalId = useId();
   useEffect(() => {
     let shown = Number.NaN;
     const show = () => {
@@ -99,9 +106,37 @@ function Timecode({ rate, endFrame, label }: { rate: Rate; endFrame: number; lab
     };
     show();
     return store.subscribe(show);
-  }, [store, rate]);
+  }, [store, rate, edit]);
+  const finish = (go: boolean, text: string) => {
+    if (go) {
+      const f = parseTypedTime(text, nominalFps(rate));
+      if (f === null) { setBad(true); return; }
+      onSeek(Math.min(endFrame, f));
+    }
+    setBad(false);
+    setEdit(null);
+    if (go) requestAnimationFrame(() => btn.current?.focus({ preventScroll: true }));
+  };
+  if (edit) {
+    return (
+      <div className="tc" data-testid="timecode">
+        <input className="tc-field" autoFocus type="text" inputMode="numeric" enterKeyHint="go" autoComplete="off" autoCorrect="off" spellCheck={false} dir="ltr"
+          aria-label={fieldLabel} aria-describedby={hintId} aria-invalid={bad || undefined} title={t("player.goToHint")} data-testid="timecode-field" style={{ inlineSize: edit.w, blockSize: edit.h }}
+          defaultValue={timecodeHMS(store.getState().playhead, rate)} onFocus={(e) => e.currentTarget.select()} onBlur={() => finish(false, "")}
+          onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); finish(true, e.currentTarget.value); } else if (e.key === "Escape") { e.preventDefault(); finish(false, ""); requestAnimationFrame(() => btn.current?.focus({ preventScroll: true })); } else if (bad) setBad(false); }} />
+        <span id={hintId} className="sr-only">{t("player.goToHint")}</span>
+      </div>
+    );
+  }
   return (
-    <div className="tc" aria-label={label} data-testid="timecode"><span ref={now}>{timecodeHMS(store.getState().playhead, rate)}</span><span className="tc-total"> / {timecodeHMS(endFrame, rate)}</span></div>
+    <div className="tc" data-testid="timecode">
+      <button ref={btn} type="button" className="tc-btn" aria-labelledby={`${goId} ${nowId} ${totalId}`} aria-describedby={hintId} title={t("player.goToHint")} data-testid="timecode-button"
+        onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setEdit({ w: Math.ceil(r.width), h: Math.ceil(r.height) }); }}>
+        <span id={nowId} ref={now}>{timecodeHMS(store.getState().playhead, rate)}</span><span id={totalId} className="tc-total"> / {timecodeHMS(endFrame, rate)}</span>
+      </button>
+      <span id={goId} className="sr-only">{label}</span>
+      <span id={hintId} className="sr-only">{t("player.goToHint")}</span>
+    </div>
   );
 }
 
@@ -481,7 +516,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
       </div>
       {problem && <p className="preview-problem" role="alert" data-testid="preview-problem">{problem}</p>}
       <div className="player-bar">
-        <Timecode rate={rate} endFrame={endFrame} label={t("player.time")} />
+        <Timecode rate={rate} endFrame={endFrame} label={t("player.goTo")} fieldLabel={t("player.time")} onSeek={(f) => playerRef.current?.seek(f)} />
         <div className="transport" role="toolbar" aria-label={t("player.toolbar")}>
           <button className="icon-btn" aria-label={t("player.start")} title={tip(t("player.start"), "Home")} onClick={() => p()?.seek(0)}><Icon name="back" size={20} /></button>
           <button className="icon-btn step-hold" aria-label={t("player.stepBack")} title={tip(t("player.stepBack"), ",")} data-testid="step-back" {...stepBack}><Icon name="stepBack" size={20} /></button>

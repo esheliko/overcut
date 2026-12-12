@@ -101,6 +101,10 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
     replace: () => send({ c: "replace" }),
     extend: () => send({ c: "extend" }),
   };
+  // EP-6: a new set of tools starts at its first tool. The strip kept its old scroll when the selection came or went, so after a deselect Media,
+  // Audio and Text were off-screen to the left (and the Back button after a select); people tapped the wrong tool.
+  const mode = selection.size > 0 ? "clip" : "global";
+  useLayoutEffect(() => { const el = nav.current; if (el) el.scrollLeft = 0; }, [mode]);
   return (
     <nav ref={nav} className="tools tool-strip" aria-label={t("tools.nav")} data-mode={selection.size > 0 ? "clip" : "global"} data-testid="tool-strip">
       {tools.map((x) => (

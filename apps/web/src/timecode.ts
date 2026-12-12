@@ -44,3 +44,27 @@ export function parseTimecode(text: string, fps = FPS): number | null {
   const hh = n.length === 4 ? n[0]! : 0;
   return ((hh * 60 + mm) * 60 + ss) * fps + ff;
 }
+
+/**
+ * A time typed into the player's "Go to time" field (EP-8), the way Premiere reads it. Digits fill from the right in pairs: frames, seconds,
+ * minutes, hours, so "5" is frame 5, "100" is 1 s 0 frames, "1012" and "10:12" are 00:00:10:12, "10000" is 1 min. With colons (or `.`, `;`, `,`) each group is
+ * one field, any size ("1:90" is 1 s 90 frames = 4 s). A field that overflows carries into the next one (90 frames at 30 fps is 3 s).
+ * At most 8 digits, 4 groups; null for anything else (letters, a minus, empty). Whole frames only (ADR 0010).
+ */
+export function parseTypedTime(text: string, fps = FPS): number | null {
+  const raw = text.trim();
+  if (!/^[\d:.;,]+$/.test(raw) || !/\d/.test(raw)) return null;
+  const sep = /[:.;,]/.test(raw);
+  let fields: number[]; // frames first
+  if (sep) {
+    const groups = raw.split(/[:.;,]/);
+    if (groups.length > 4 || groups.some((g) => g.length > 4)) return null; // "" groups ("1::2", trailing ":") read as 0
+    fields = groups.map((g) => (g === "" ? 0 : Number(g))).reverse();
+  } else {
+    if (raw.length > 8) return null;
+    fields = [];
+    for (let i = raw.length; i > 0; i -= 2) fields.push(Number(raw.slice(Math.max(0, i - 2), i)));
+  }
+  const [ff = 0, ss = 0, mm = 0, hh = 0] = fields;
+  return ((hh * 60 + mm) * 60 + ss) * fps + ff;
+}

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 import { rememberFocus } from "../a11y/restoreFocus";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
@@ -26,11 +27,12 @@ export interface MenuItem {
   onSelect(): void;
 }
 
-type Props = { name: string; items: readonly MenuItem[]; anchor: DOMRect; onClose(): void; testid?: string };
+/** `portal`: render the menu on the page body instead of inside its parent. A panel that clips or contains its children (the Media panel) would otherwise cut a fixed menu to a sliver (EP-11). */
+type Props = { name: string; items: readonly MenuItem[]; anchor: DOMRect; onClose(): void; testid?: string; portal?: boolean };
 
 /** A toolbar menu (tool picker, "More"): a popover under its button on wide screens, a bottom sheet on phones. Every row is a 44 px button;
  *  arrows, Home and End move, Escape closes and hands focus back, and a disabled row says why instead of silently doing nothing. */
-export function ToolbarMenu({ name, items, anchor, onClose, testid }: Props) {
+export function ToolbarMenu({ name, items, anchor, onClose, testid, portal }: Props) {
   const { t } = useI18n();
   const box = useRef<HTMLDivElement>(null);
   const sheet = typeof window !== "undefined" && window.innerWidth <= 480;
@@ -73,7 +75,7 @@ export function ToolbarMenu({ name, items, anchor, onClose, testid }: Props) {
   const shown = items.filter((i) => !i.hidden);
   const radio = items.some((i) => i.checked !== undefined && !i.toggle);
   let section: string | undefined;
-  return (
+  const menu = (
     <div ref={box} className={sheet ? "menu-pop tl-menu tl-sheet" : "menu-pop tl-menu"} role="menu" aria-label={name} data-testid={testid ?? "toolbar-menu"} onKeyDown={onKey}
       style={sheet ? undefined : { left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, visibility: pos ? "visible" : "hidden" }}>
       {sheet && <div className="tl-sheet-title">{name}<button className="icon-btn" role="menuitem" aria-label={t("timeline.close")} onClick={close}><Icon name="close" size={18} /></button></div>}
@@ -96,4 +98,5 @@ export function ToolbarMenu({ name, items, anchor, onClose, testid }: Props) {
       })}
     </div>
   );
+  return portal && typeof document !== "undefined" ? createPortal(menu, document.body) : menu;
 }

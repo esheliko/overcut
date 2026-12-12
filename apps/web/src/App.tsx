@@ -353,7 +353,7 @@ function Editor({ store }: { store: ProjectStore }) {
   const [inspCollapsed, setInspCollapsed] = useCollapsed("inspector");
   const workspaceRef = useRef<HTMLElement>(null);
   const [name, setName] = useState<string | null>(null); // null = the localized default name
-  const [dialog, setDialog] = useState<null | "canvas" | "privacy" | "collect" | "versions" | "shortcuts" | "help" | { title: string; body: string; confirm: string; danger: boolean; run(): Promise<void> }>(null);
+  const [dialog, setDialog] = useState<null | "canvas" | "privacy" | "collect" | "versions" | "shortcuts" | "help" | "helpKeys" | { title: string; body: string; confirm: string; danger: boolean; run(): Promise<void> }>(null);
   useEffect(() => { const open = (): void => setDialog("canvas"); window.addEventListener(CANVAS_EVENT, open); return () => window.removeEventListener(CANVAS_EVENT, open); }, []); // the Details panel's Canvas / Background rows (r15)
   const [offlineHidden, setOfflineHidden] = useState(false); // the "files are missing" note was dismissed for this project (it is shown whenever media is not on this device)
   const [playing, setPlaying] = useState(false);
@@ -449,12 +449,13 @@ function Editor({ store }: { store: ProjectStore }) {
   // The timeline's global key handler also resolves the key (and marks it handled), so `defaultPrevented` is not checked here.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (resolveKey(e, "global", currentKeymap())?.command.c !== "help" || e.repeat) return;
+      const hit = resolveKey(e, "global", currentKeymap())?.command;
+      if (hit?.c !== "help" || e.repeat) return;
       if (isTyping(e.target)) return;
       e.preventDefault();
-      setDialog((d) => d ?? "help");
+      setDialog((d) => d ?? (hit.tab === "keys" ? "helpKeys" : "help"));
     };
-    const onCommand = (e: Event) => { if ((e as CustomEvent<Command>).detail?.c === "help") setDialog((d) => d ?? "help"); };
+    const onCommand = (e: Event) => { const c = (e as CustomEvent<Command>).detail; if (c?.c === "help") setDialog((d) => d ?? (c.tab === "keys" ? "helpKeys" : "help")); };
     window.addEventListener("keydown", onKey);
     window.addEventListener(COMMAND_EVENT, onCommand);
     return () => { window.removeEventListener("keydown", onKey); window.removeEventListener(COMMAND_EVENT, onCommand); };
@@ -1188,7 +1189,7 @@ function Editor({ store }: { store: ProjectStore }) {
       {dialog === "collect" && project && <CollectDialog project={project} fileOf={media.fileOf} onApply={async (ops, label) => { if (ops.length) await store.apply(ops, undefined, label); }} onClose={() => setDialog(null)} />}
       {dialog === "canvas" && project?.sequences[0] && <CanvasDialog sequence={project.sequences[0]} media={project.media} hasPicture={hasPicture(project)} onApply={applyCanvas} onClose={() => setDialog(null)} />}
       {dialog === "shortcuts" && <Suspense fallback={null}><ShortcutsDialog onClose={() => setDialog(null)} /></Suspense>}
-      {dialog === "help" && <Suspense fallback={null}><HelpPanel onClose={() => setDialog(null)} onShortcuts={() => setDialog("shortcuts")} /></Suspense>}
+      {(dialog === "help" || dialog === "helpKeys") && <Suspense fallback={null}><HelpPanel initialTab={dialog === "helpKeys" ? "keys" : "articles"} onClose={() => setDialog(null)} onShortcuts={() => setDialog("shortcuts")} /></Suspense>}
       {palette && <Palette onClose={() => setPalette(false)} />}
       <EffectClipboard />
       {overlayAt !== null && <OverlayPicker items={media.items} onClose={() => setOverlayAt(null)} onPick={(id) => { const at = overlayAt; setOverlayAt(null); addMediaItem(id, true, at); }} />}

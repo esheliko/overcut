@@ -81,7 +81,7 @@ export const HANDLE_INSIDE = 12;
 /** Touch (UX r17 B-7, C-7): the selected clip's trim zone is 44 px, mostly INSIDE the clip (23 in, 21 out), also at a cut, where the unselected
  *  neighbour's body gives way. A thumb on the edge lands on the clip, and a grab 20 px either side of it still trims. Only selected clips have
  *  handles on touch, so the body of a clip that is not selected never trims; a drag further in moves or pans as before. */
-export const HANDLE_INSIDE_TOUCH = 23;
+export const HANDLE_INSIDE_TOUCH = 16; // EP-1: was 23; a scroll that began 20 px inside a selected clip's edge trimmed it (the drawn handle is 10 px)
 
 /** Trim handle under (x, y) among the clips flagged in `selected`, or null. The zone straddles the edge: at most `HANDLE_INSIDE` px (and a
  *  third of the clip) inside, the rest outside, so it is always `zone` px wide and a narrow clip keeps a body to grab. Where the edge touches

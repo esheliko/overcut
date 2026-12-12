@@ -556,7 +556,7 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
       <ProxyStorageLine />
       <StorageLine refresh={items.map((i) => `${i.id}${i.keeping === undefined ? "" : "*"}`).join(",")} />
       {previewItem && onPreview && <PreviewDialog item={previewItem} load={onPreview} onClose={() => setPreviewing(null)} />}
-      {menuItem && <ToolbarMenu name={t("timeline.binMenu.name")} anchor={menu!.anchor} onClose={() => setMenu(null)} testid="bin-menu" items={menuRows} />}
+      {menuItem && <ToolbarMenu name={t("timeline.binMenu.name")} anchor={menu!.anchor} onClose={() => setMenu(null)} testid="bin-menu" items={menuRows} portal />}
       {editItem && meta.has(editItem.id) && <TagsDialog item={editItem} tags={meta.get(editItem.id)!.tags} onTags={onTags} onClose={() => setEditing(null)} />}
     </div>
   );

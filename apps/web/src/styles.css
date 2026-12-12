@@ -1105,6 +1105,9 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
    the ruler or a clip; one line, small, a 44 px close; hidden while a toast, a saved-work note or a phone sheet is up (one notice at a time). */
 .toast-hint { position: fixed; z-index: var(--z-sticky); translate: -50% 0; display: flex; align-items: center; gap: var(--space-1); inline-size: max-content; padding: 0 0 0 var(--space-3); border-radius: var(--radius-md); outline: 1px solid var(--line); outline-offset: -1px; /* M2.1-UX-39: an inset line, so the box is the 44 px row of its close button */ background: var(--surface-3); color: var(--fg); box-shadow: var(--elev-1); font-size: var(--text-sm); } /* left / top / max size: TrimHint measures the empty space under the lanes */
 .toast-hint[hidden] { display: none; }
+/* EP-7: the hint's words let a tap or click through to the timeline under them (a seek on the ruler landed on the hint and did nothing); only its close button takes one. */
+.toast-hint { pointer-events: none; }
+.toast-hint > button { pointer-events: auto; }
 .toast-hint[data-slot="none"] { visibility: hidden; } /* no free place yet: it waits (not marked seen) */
 .toast-hint > span { min-inline-size: 0; }
 .toast-hint .icon-btn { flex: none; min-inline-size: var(--target); min-block-size: var(--target); }
@@ -1149,3 +1152,11 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
   .tools:not(.tool-strip) { gap: 0; padding-block: 4px; }
   .tools:not(.tool-strip) > .tool { min-height: 50px; padding-block: 3px; gap: 2px; line-height: 1.15; }
 }
+
+/* EP-8: the player's time is a button; click or tap swaps it for a field of the same size with its text selected (the inline size comes from the button). */
+.tc-btn, .tc-field { font: inherit; font-variant-numeric: inherit; font-feature-settings: inherit; color: inherit; direction: ltr; }
+.tc-btn { background: none; border: 0; border-radius: var(--radius-sm, 6px); padding: 0 6px; margin-inline-start: -6px; min-block-size: var(--target); cursor: pointer; white-space: nowrap; }
+.tc-btn:hover { background: var(--surface-3); }
+.tc-btn:active { background: var(--surface-3); scale: 0.96; }
+.tc-field { box-sizing: border-box; padding: 0 6px; background: var(--surface, var(--bg)); border: 1px solid var(--accent); border-radius: var(--radius-sm, 6px); text-align: start; }
+.tc-field[aria-invalid="true"] { border-color: var(--danger); }

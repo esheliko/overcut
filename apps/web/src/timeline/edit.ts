@@ -400,6 +400,17 @@ export function splittable(scene: Scene, tick: number, candidates: readonly numb
   return out;
 }
 
+/** What a split cuts when the selection is not under the playhead (EP-5): the main track's clip there with its linked sound, or else every clip there. */
+export function splitFallback(scene: Scene, tick: number): number[] {
+  const all = splittable(scene, tick, null);
+  let main = -1;
+  for (let t = 0; t < scene.trackCount; t++) if (scene.trackKind[t] === 0 && (main < 0 || scene.trackModel[t]! < scene.trackModel[main]!)) main = t;
+  const base = all.find((i) => scene.clipTrack[i] === main);
+  if (base === undefined) return all;
+  const mates = new Set([base, ...partnersOf(scene, base)]);
+  return all.filter((i) => mates.has(i));
+}
+
 /** Splits; the right pieces of clips that were linked to each other (and are all split here) share one new link, so the pairs stay linked pairwise. */
 export function splitOps(scene: Scene, clips: readonly number[], tick: number, newId: () => string): Op[] {
   const count = new Map<string, number>();

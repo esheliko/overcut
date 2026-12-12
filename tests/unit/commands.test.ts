@@ -25,10 +25,13 @@ test("the default keys resolve exactly as the shortcuts did before the registry"
   assert.equal(id({ key: "s", ctrlKey: true }, "global"), null);
   assert.equal(id({ key: "c", ctrlKey: true, shiftKey: true }, "global"), null);
   assert.equal(id({ key: "c", ctrlKey: true, altKey: true }, "global"), null);
-  assert.equal(id({ key: "c" }, "global"), null);
+  assert.equal(id({ key: "c" }, "global"), "edit.split", "EP-9: C is the razor, as in Premiere");
   assert.equal(id({ key: "Backspace" }, "global"), "edit.delete");
-  assert.equal(id({ key: "ArrowRight" }, "canvas", true), "select.right");
-  assert.equal(id({ key: "ArrowRight", shiftKey: true }, "canvas", true), "select.right");
+  // EP-2 (stale: plain arrows used to select the next clip while a clip was selected): they step the playhead, selection or not; Ctrl/Cmd+arrow selects.
+  assert.equal(id({ key: "ArrowRight" }, "canvas", true), "view.stepForward");
+  assert.equal(id({ key: "ArrowRight", shiftKey: true }, "canvas", true), "view.secondForward");
+  assert.equal(id({ key: "ArrowRight", ctrlKey: true }, "canvas", true), "select.right");
+  assert.equal(id({ key: "ArrowLeft", metaKey: true }, "canvas", true), "select.left");
   assert.equal(id({ key: "ArrowRight" }, "canvas", false), "view.stepForward");
   assert.equal(id({ key: "ArrowRight", shiftKey: true }, "canvas", false), "view.secondForward");
   assert.equal(id({ key: "ArrowRight", altKey: true }, "canvas", true), "playhead.forward");
@@ -73,7 +76,7 @@ test("remap: bind, conflict detection, replace and reset", () => {
   assert.deepEqual(conflictsFor("clip.nudgeBack", "Comma", defaults).map((d) => d.id), []);
   // a global key does compete with a canvas one
   assert.deepEqual(conflictsFor("edit.split", "Escape", defaults).map((d) => d.id), ["select.clear"]);
-  assert.deepEqual(buildKeymap(reset(free, "edit.split")).get("edit.split"), ["S"]);
+  assert.deepEqual(buildKeymap(reset(free, "edit.split")).get("edit.split"), ["S", "Mod+B", "C"]); // EP-9: the default split keys
   // transport keys are fixed until the preview panel reads the registry
   assert.deepEqual(buildKeymap({ preset: "default", overrides: { "transport.play": ["Q"] } }).get("transport.play"), ["Space"]);
 });
@@ -100,7 +103,7 @@ test("picture nudge (preview context): arrows 1 px, Shift 10 px, remappable, no 
   assert.equal(id({ key: "ArrowLeft" }, "preview"), "picture.nudgeLeft");
   assert.equal(id({ key: "ArrowDown", shiftKey: true }, "preview"), "picture.nudgeDown10");
   assert.equal(id({ key: "ArrowUp", altKey: true }, "preview"), null, "Alt+arrows are not a nudge");
-  assert.equal(id({ key: "ArrowLeft" }, "canvas", true), "select.left", "the timeline keeps its arrows");
+  assert.equal(id({ key: "ArrowLeft" }, "canvas", true), "view.stepBack", "the timeline keeps its arrows (EP-2: they step the playhead even with a selection)");
   assert.deepEqual(findConflicts(defaults), []);
   const moved = bind(DEFAULT_SETTINGS, "picture.nudgeLeft", "J");
   assert.equal(resolveKey(key({ key: "j" }), "preview", buildKeymap(moved))?.id, "picture.nudgeLeft");
