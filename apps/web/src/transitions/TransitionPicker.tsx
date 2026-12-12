@@ -34,7 +34,9 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
     if (!el || !top || typeof ResizeObserver !== "function") return;
     const bar = getComputedStyle(top).display === "contents" ? (top.firstElementChild as HTMLElement | null) : top;
     if (!bar) return;
-    const set = () => { el.style.insetBlockStart = `${bar.offsetHeight + (bar === top ? 0 : 8)}px`; };
+    // M4 sim 9 (N1): on a laptop the tab row sits OUTSIDE the scrolling body, so the Duration row sticks at 0; an offset there left a band
+    // between the tabs and Duration through which half a slider showed. Only a tab row inside the same scroller (the phone sheet) pushes it down.
+    const set = () => { const sc = scrollerOf(el, true); el.style.insetBlockStart = sc && sc.contains(bar) ? `${bar.offsetHeight + (bar === top ? 0 : 8)}px` : `${-(sc ? parseFloat(getComputedStyle(sc).paddingTop) || 0 : 0)}px`; };
     set();
     const ro = new ResizeObserver(set);
     ro.observe(bar);
@@ -63,11 +65,33 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
     const a = anchor.current;
     if (!a) return;
     if (performance.now() > a.until || !a.el.isConnected) { anchor.current = null; return; }
-    const d = a.el.getBoundingClientRect().top - a.top;
-    if (Math.abs(d) < 1) return;
-    let sc: HTMLElement | null = a.el.parentElement;
-    while (sc && !(sc.scrollHeight > sc.clientHeight && /(auto|scroll)/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
-    if (sc) sc.scrollTop += d;
+    const sc = scrollerOf(a.el);
+    if (!sc) return;
+    // M4 sim 9 (N1, T5): the picked card must stay in sight and never under the sticky tabs or Duration row. When the whole transition block
+    // (where it goes, what is set, Remove, Duration) fits above the card, show it from its top: nothing is clipped half way. Otherwise hold the
+    // card where it was clicked, clamped below the sticky rows.
+    const box = sc.getBoundingClientRect();
+    const y = (r: DOMRect) => r.top - box.top + sc.scrollTop; // content coordinates
+    const card = a.el.getBoundingClientRect();
+    const cardTop = y(card), cardBottom = cardTop + card.height;
+    const tabs = sc.querySelector<HTMLElement>(".fxt-top > .segmented");
+    const tabsH = tabs && getComputedStyle(tabs).position === "sticky" ? tabs.offsetHeight + 8 : 0;
+    const stickH = stick.current?.offsetHeight ?? 0;
+    const block = a.el.closest<HTMLElement>(".fx-trans") ?? a.el.closest<HTMLElement>(".tp");
+    const blockTop = block ? Math.max(0, y(block.getBoundingClientRect()) - tabsH - 4) : 0;
+    // Second choice: the card's group from its heading, right under the sticky rows (the settings above are scrolled away whole, not cut).
+    const group = a.el.closest<HTMLElement>(".tp-group");
+    const groupTop = group ? y(group.getBoundingClientRect()) - tabsH - stickH - 4 : null;
+    const fits = (s: number) => cardTop - s >= tabsH + stickH && cardBottom - s <= sc.clientHeight - 4;
+    let want: number;
+    if (fits(blockTop)) want = blockTop;
+    else if (groupTop !== null && fits(groupTop)) want = groupTop;
+    else {
+      want = sc.scrollTop + (card.top - a.top);
+      want = Math.min(want, cardTop - tabsH - stickH - 8);
+      want = Math.max(want, cardBottom - sc.clientHeight + 8);
+    }
+    if (Math.abs(want - sc.scrollTop) >= 1) sc.scrollTop = want;
   });
   const pick = (m: EffectManifest, el?: HTMLElement) => {
     if (el) anchor.current = { el, top: el.getBoundingClientRect().top, until: performance.now() + 800 };
@@ -196,10 +220,17 @@ function RangeRow({ id, label, min, max, step, value, scale = 1, unit, digits, o
   return (
     <div className="tp-row tp-range">
       <label htmlFor={id}>{label}</label>
-      <input id={id} type="range" min={min * scale} max={max * scale} step={Math.max(step * scale, 1e-6)} value={shown(value)} onChange={(e) => onChange(Number(e.target.value) / scale)} data-testid={testId} />
+      <input id={id} type="range" aria-label={label} min={min * scale} max={max * scale} step={Math.max(step * scale, 1e-6)} value={shown(value)} onChange={(e) => onChange(Number(e.target.value) / scale)} data-testid={testId} />
       <NumberField className="tp-num" min={min * scale} max={max * scale} step={Math.max(step * scale, 1e-6)} value={shown(value)} aria-label={t("transitions.valueOf", { name: label })}
         onCommit={(n) => onChange(Math.min(max, Math.max(min, n / scale)))} data-testid={`${testId}-num`} />
       <span className="tp-unit" aria-hidden="true">{unit}</span>
     </div>
   );
+}
+
+/** The nearest ancestor that scrolls vertically (the Effects body on a laptop, the sheet on a phone). */
+function scrollerOf(el: HTMLElement, styleOnly = false): HTMLElement | null {
+  let sc: HTMLElement | null = el.parentElement;
+  while (sc && !((styleOnly || sc.scrollHeight > sc.clientHeight) && /(auto|scroll)/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+  return sc;
 }

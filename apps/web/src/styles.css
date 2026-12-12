@@ -318,6 +318,10 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
   .library[data-collapsed="true"], .inspector[data-collapsed="true"] { align-items: center; padding-block-start: 8px; }
   .panel-expand { display: none; }
   .library[data-collapsed="true"] > .panel-expand, .inspector[data-collapsed="true"] > .panel-expand { display: inline-grid; }
+  /* M4 sim 9 (P2): a folded panel's strip says which panel it opens ("Details" written down the strip, under the arrow), not a bare arrow. */
+  .panel-expand { grid-auto-flow: row; justify-items: center; align-content: start; gap: 6px; block-size: auto; min-block-size: var(--target, 44px); padding-block: 10px; }
+  .panel-expand-label { writing-mode: vertical-rl; font-size: var(--text-xs, 0.75rem); font-weight: 600; letter-spacing: 0.04em; color: var(--muted); white-space: nowrap; }
+  .panel-expand:hover .panel-expand-label, .panel-expand:focus-visible .panel-expand-label { color: var(--fg); }
 }
 @media (pointer: coarse) {
   /* Touch: a 44 px grab area, and the preview's bottom row sits above it so the transport buttons stay clear */

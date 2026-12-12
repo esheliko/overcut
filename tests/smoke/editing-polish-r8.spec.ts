@@ -77,7 +77,7 @@ test("M5: a title's Box drops its outline", async ({ page }, info) => {
   await expect(stroke).toHaveAttribute("aria-pressed", "false");
 });
 
-test("M7: a picked transition card stays under the pointer while its settings appear above the list", async ({ page }, info) => {
+test("M7: a picked transition card stays in view, whole and under the Duration bar, while its settings appear above the list", async ({ page }, info) => {
   test.skip(phoneOf(info), "the laptop's Details panel; the phone sheet scrolls the same list");
   await boot(page, false, [A_FILE, B_FILE]);
   await sel(page, [(await lane(page, "video"))[1]!.id]);
@@ -91,5 +91,11 @@ test("M7: a picked transition card stays under the pointer while its settings ap
   await expect(card).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("transition-options")).toBeVisible();
   await page.waitForTimeout(300);
-  expect(Math.abs((await card.boundingBox())!.y - before)).toBeLessThan(3);
+  // Sim 9 (N1): the picked card stays in view, whole, below the sticky Duration bar (never under it), and does not jump away: it may move a
+  // little so the settings above it are not cut in half, but less than its own height.
+  const after = (await card.boundingBox())!;
+  const bar = (await page.getByTestId("transition-duration").boundingBox())!;
+  expect(after.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
+  expect(after.y + after.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+  expect(Math.abs(after.y - before)).toBeLessThan(after.height);
 });

@@ -65,6 +65,9 @@ pub struct GpuRenderer {
     luts: Vec<(String, LutHandle, u8)>,
     layer_buf: Vec<Layer<'static>>,
     readback: Vec<u8>,
+    /// Set when the GPU device is lost (driver reset, GPU process crash; not our own `destroy` on drop). A lost WebGPU device turns every later
+    /// call into a silent no-op, so the preview would freeze on its last picture: `render` reports it instead, and the preview restarts on WebGL2.
+    lost: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 async fn open(
@@ -191,6 +194,16 @@ impl GpuRenderer {
                         view_formats: vec![],
                     };
                     surface.configure(&device, &config);
+                    let lost = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                    let flag = lost.clone();
+                    device.set_device_lost_callback(move |reason, message| {
+                        if reason != wgpu::DeviceLostReason::Destroyed {
+                            flag.store(true, std::sync::atomic::Ordering::Relaxed);
+                            web_sys::console::error_1(&JsValue::from_str(&format!(
+                                "wgpu: GPU device lost ({reason:?}): {message}"
+                            )));
+                        }
+                    });
                     let accum = AccumFormat::for_adapter(&adapter);
                     return Ok(GpuRenderer {
                         _instance: instance,
@@ -206,6 +219,7 @@ impl GpuRenderer {
                         luts: Vec::new(),
                         layer_buf: Vec::new(),
                         readback: Vec::new(),
+                        lost,
                     });
                 }
                 Err(e) => last = e,
@@ -533,6 +547,9 @@ impl GpuRenderer {
         present: bool,
     ) -> Result<(), String> {
         let _ = seq_h;
+        if self.lost.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(String::from("GPU device lost"));
+        }
         if present {
             self.resize(out_w, out_h);
         }
