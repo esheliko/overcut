@@ -29,27 +29,34 @@ The ONE list of open M5 items. Only the lead edits it. States: `open`, `proposed
 | ID | What | Source | Lane | State |
 |---|---|---|---|---|
 | J-0 | Baseline journey audit: every M1-M4 flow at 360x640, 390x844, 768x1024 (touch) and 1280x800; findings P0-P3 in `docs/m5/journeys-baseline.md` | /lead step 0.4 | 0 | done #440 (0 P0, 9 P1, 14 P2, 5 P3) |
-| MB-01 | Android app: `tauri android init` committed, APK built in CI (debug + release, self-signed), runs the web engine in the WebView | ROADMAP M5 | D | open |
-| MB-02 | iOS app: `tauri ios init` committed, simulator build in macOS CI | ROADMAP M5 | E | open |
-| MB-03 | Install size < 80 MB (models excluded), CI check on APK and app | ROADMAP M5 exit | D, E | open |
+| MB-01 | Android app: `tauri android init` committed, APK built in CI (debug + release, self-signed), runs the web engine in the WebView | ROADMAP M5 | D | in PR #447 (shell half: desktop-only Rust behind cfg(desktop), platform.ts gives phones wasm + OPFS); APK build waits on the owner OK for the workflow |
+| MB-02 | iOS app: `tauri ios init` committed, simulator build in macOS CI | ROADMAP M5 | E | lane D (simulator build drafted in the same workflow, on hold) |
+| MB-03 | Install size < 80 MB (models excluded), CI check on APK and app | ROADMAP M5 exit | D, E | lane D (size check in the workflow; web build ~15 MB zipped) |
 | MB-04 | OS doors in the phone apps: share sheet, save to gallery / Photos, open-with `.overcut`, camera-roll picker | ROADMAP M5, EX-08, UX-12 | D, E | open |
-| MB-05 | XT-07 updates: web "new version ready" prompt; desktop updater (signing key is an owner secret); phone apps: store or an opt-in release check | XT-07 | F | open |
-| MB-12 | No network before the person asks: the captions/models flow tried huggingface.co twice before Download was pressed (B0-23); model download UX on phones: size, Wi-Fi hint, ask once (B0-7) | J-0 | F | open |
-| MB-06 | Background export rules on phones (EX-03): what pauses or continues when the app is hidden, resume, finished notice, keep-awake | ROADMAP M5 | B | open |
-| MB-07 | Memory on 3-4 GB devices: per-tier caps for caches, decoders, proxies and undo; drop caches under pressure or when hidden | ROADMAP M5 | A | open |
-| MB-08 | Stylus precision and palm rejection | M2-049 (moved from M2.1, owner 2026-11-30) | C | open |
-| MB-09 | UX-02 touch polish; phone layouts for every M1-M4 flow (from J-0) | ROADMAP M5 | C, wave 3 | open |
-| MB-10 | UX-12: drag media to and from other apps; handoff between devices via file | UX-12 | B | open |
-| MB-11 | ADR 0023 mobile shell | lead | lead | in this PR |
-| BL-1 | Tool sheets on phones: the first row of tiles shows on open; long sheets (Colour, Transition, Volume, Text, Speed ramp) split into tabs; the timeline and picture keep a usable size (B0-1, 2, 3, 10, 13, 16, 17, 18, 26) | J-0 | wave 3 | open |
+| MB-05 | XT-07 updates: web "new version ready" prompt; desktop updater (signing key is an owner secret); phone apps: store or an opt-in release check | XT-07 | F | web done #445 (update line, never during export, saves first); desktop updater -> FU-4; phone apps -> FU-5 |
+| MB-12 | No network before the person asks: the captions/models flow tried huggingface.co twice before Download was pressed (B0-23); model download UX on phones: size, Wi-Fi hint, ask once (B0-7) | J-0 | F | done #445 (B0-23 did not reproduce on current code; a smoke spec now fails on any request before Download; Wi-Fi hint and ask-once on cellular) |
+| MB-06 | Background export rules on phones (EX-03): what pauses or continues when the app is hidden, resume, finished notice, keep-awake | ROADMAP M5 | B | done #439 (resume from the last segment after a background interruption, one plain line, opt-in finished notice) |
+| MB-07 | Memory on 3-4 GB devices: per-tier caps for caches, decoders, proxies and undo; drop caches under pressure or when hidden | ROADMAP M5 | A | done #437, #444 (caps per tier, shed when hidden or under pressure, undo cap, idle decoders closed); phone peak -> FU-6 |
+| MB-08 | Stylus precision and palm rejection | M2-049 (moved from M2.1, owner 2026-11-30) | C | done #443 (pen precision and hover, palm rejection by pen proximity and contact size) |
+| MB-09 | UX-02 touch polish; phone layouts for every M1-M4 flow (from J-0) | ROADMAP M5 | C, wave 3 | C done #443; the rest is BL-1..BL-8 |
+| MB-10 | UX-12: drag media to and from other apps; handoff between devices via file | UX-12 | B | done #439 (drag out of a finished export and bin cards; .overcut round trip documented) |
+| MB-11 | ADR 0023 mobile shell | lead | lead | done #435 (proposed; lane D confirms) |
+| BL-1 | Tool sheets on phones: the first row of tiles shows on open; long sheets (Colour, Transition, Volume, Text, Speed ramp) split into tabs; the timeline and picture keep a usable size (B0-1, 2, 3, 10, 13, 16, 17, 18, 26) | J-0 | wave 3 | in lane G (Opus high, finish 02:00 IST) |
 | BL-2 | Notices: short-lived, never over the timeline or across screens (B0-4, B0-28) | J-0 | wave 3 | open |
-| BL-3 | Trim assist with the centre playhead, reorder collapse, 44 px track-header targets (B0-5, B0-15, B0-20) | J-0 | C | in lane C |
+| BL-3 | Trim assist with the centre playhead, reorder collapse, 44 px track-header targets (B0-5, B0-15, B0-20) | J-0 | C | done #443 |
 | BL-4 | Music longer than the video is trimmed to it on import (B0-6) | J-0 | wave 3 | open |
 | BL-5 | Tablet: selecting a clip opens its panel, a wider panel, cleaner media cards, touch empty-state text (B0-8, B0-11, B0-22, B0-27) | J-0 | wave 3 | open |
 | BL-6 | Landscape phone layout (B0-9) | J-0 | wave 3 | open |
 | BL-7 | History after reload (Undo off, Redo on) (B0-19); Delete looks disabled while enabled (B0-14) | J-0 | wave 3 | open |
 | BL-8 | First run: sample on the empty state (B0-21); Import subtitles in the Captions sheet (B0-24); export preview in the real aspect (B0-25) | J-0 | wave 3 | open |
-| BL-9 | Export says "keep this page open" (B0-12) | J-0 | B | in lane B (MB-06) |
+| BL-9 | Export says "keep this page open" (B0-12) | J-0 | B | done #439 |
+| FU-1 | Edge auto-scroll while dragging a reorder slot with many clips | lane C | wave 3 | open |
+| FU-2 | Pen hover on trim handles, quick Mute/Solo on the header if the menu is slow: check on a real device | lane C | device run | open |
+| FU-3 | edit-during-play smoke failed twice in a row on m5 (phone underruns): watch, fix if it repeats | lane B | wave 3 | open |
+| FU-4 | Desktop updater (tauri-plugin-updater) after lane D, with the owner's signing key secret | lane F | after D | open |
+| FU-5 | Update notes for the APK page or stores once the phone apps ship | lane F | D, E | open |
+| FU-6 | Device run 1 checks: 5 min 1080p edit + export peak memory (S24, 4 GB emulator); a real background freeze mid-export; a real drag-out to the desktop; captions flow makes no request before Download | lanes A, B, F | device run | open |
+| FU-7 | DEPLOYING.md rows for the web updater | lane F, issue #446 | process | open (process-request #446) |
 | CI-01 | RGB parade (PV-04) | M4 T2-05 | wave 3 | open |
 | CI-02 | LUT: DOMAIN other than 0..1; remove a LUT from the library | M4 T1-08 | wave 3 | open |
 | CI-03 | Sound during speed ramps (muted today) | M4 T3-03 | wave 3 | open |
@@ -63,5 +70,9 @@ The ONE list of open M5 items. Only the lead edits it. States: `open`, `proposed
 ## Out of M5
 EF-06 stabilization and EF-07 tracking (M6, M4 lead decision). ProRes 4444 and alpha PNG/APNG/WebP (later, ADR 0004 has no encoder). Store listings need the name check first (ADR 0012).
 
+## Wave 1 (2026-12-12 IST)
+Merged into m5: #437, #444 (A memory), #439 (B background export, share, drag out), #443 (C stylus, palm, trim and reorder), #445 (F updates, no network before Download), #440 (baseline audit), #442 and #448 (m4 synced: process tooling, polish rounds 12-13, tsconfig by glob).
+Metrics (`node scripts/process-metrics.mjs --base m5 --since 2026-12-12T13:00:00Z`, 15:15 IST): 11 PRs, 2.6 pushes/PR, 2.2 verify runs/PR, 3 red (0.27/PR), 1 stall over 30 min (#448's figure counts m4 commits; no lane waited). Main cost: #439, 8 pushes from tests/tsconfig.json conflicts (L-04 seen 3, new L-13).
+
 ## Lead handoff
-**2026-12-12 15:50 IST** (lead 1). m5 cut from m4; kickoff #435 and baseline audit #440 merged. Wave 1 running: A (memory), B (background export, share), C (touch, stylus, trim assist), finish 23:00 IST. Next: wave 2 D (Android), E (iOS), F (updates + MB-12). Owner asks open: mobile CI workflows, stores.
+**2026-12-12 17:30 IST** (lead 1). Wave 1 done. Running: D (phone shells, PR #447; workflow and DEPLOYING rows wait for the owner), G (phone sheets, BL-1, Opus). Next when a slot frees: lane H (BL-2 notices, BL-6 landscape, BL-5 tablet; layout files after G), lane I (BL-4 music trim, BL-7 history, BL-8 first run, CI-01..04 carry-ins). Owner asks open: mobile CI workflows, stores. Briefs: /mnt/project-files/m5/briefs/.
