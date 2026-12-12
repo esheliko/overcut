@@ -79,6 +79,7 @@ async function step(name, fn) {
 const shot = (name) => { try { writeFileSync(`${OUT}/${name}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 << 20 })); } catch { /* best effort */ } };
 
 let page;
+const needPage = () => { if (!page) throw new Error('skipped: the app never came up'); };
 const store = '(window.__overcutStore.getState())';
 const summary = `(document.querySelector('#tl-summary')?.textContent ?? '')`;
 const videoClips = `(${store}.project.sequences[0].tracks.filter((t) => t.kind === 'video').flatMap((t) => t.clips))`;
@@ -96,11 +97,11 @@ await step('install the APK and launch it', async () => {
   adb('push', CLIP, `${EXT}/clip.mp4`); adb('push', CLIP2, `${EXT}/other.mp4`);
   sh(`am start -n ${PKG}/.MainActivity`);
   let pid = '';
-  for (let i = 0; i < 60 && !pid; i++) { pid = sh(`pidof ${PKG}`).trim().split(/\s+/)[0] ?? ''; if (!pid) await sleep(500); }
-  if (!pid) throw new Error('the app did not start');
+  for (let i = 0; i < 60 && !pid; i++) { pid = sh(`pidof ${PKG} || true`).trim().split(/\s+/)[0] ?? ''; if (!pid) await sleep(500); }
+  if (!pid) { try { writeFileSync(`${OUT}/logcat.txt`, adb('logcat', '-d', '-t', '400')); } catch { /* none */ } throw new Error('the app did not start (see logcat.txt)'); }
   let sock = '';
   for (let i = 0; i < 40 && !sock; i++) { sock = (sh('cat /proc/net/unix').match(/@(webview_devtools_remote_\d+)/g) ?? []).find((s) => s.endsWith(pid)) ?? ''; if (!sock) await sleep(500); }
-  if (!sock) throw new Error(`no WebView DevTools socket for pid ${pid}: is overcut_devtools read by MainActivity?`);
+  if (!sock) { try { writeFileSync(`${OUT}/logcat.txt`, adb('logcat', '-d', '-t', '400')); } catch { /* none */ } throw new Error(`no WebView DevTools socket for pid ${pid}: is overcut_devtools read by MainActivity?`); }
   adb('forward', `tcp:${PORT}`, `localabstract:${sock.slice(1)}`);
   let target;
   for (let i = 0; i < 60 && !target; i++) {
@@ -123,6 +124,7 @@ await step('install the APK and launch it', async () => {
 });
 
 await step('open-with an mp4 imports it (MB-04 door)', async () => {
+  needPage();
   // Keep a project file of the empty project for the last step.
   facts.emptyProjectBytes = await page.ev(`window.__overcut.engine.saveProject(${store}.project).then((b) => b.length)`);
   const b64 = await page.ev(`window.__overcut.engine.saveProject(${store}.project).then((b) => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); })`);
