@@ -10,7 +10,8 @@ Changes rules and mechanisms, nothing else. Short and cold: start, decide, merge
 ## Read only this (not DEPLOYING.md whole, not CLAUDE.md beyond the top)
 1. Open requests: `mcp__github__list_issues` (`labels: ["process-request"]`, `state: OPEN`). Read bodies only for those.
 2. `process/rules.json` (the rules; the single source) and the head of `process/CHANGELOG.md` (last ~5 entries, any `Status: pending` past its review date).
-3. Anything the owner pasted. Read other files only for the change at hand, with `offset`/`limit`.
+3. **Review first (the loop that improves the loop):** `node scripts/lessons.mjs --review` (repeats to encode, the cap) and `node scripts/process-metrics.mjs --base <active branch> --since <last process session>`. Set `Status` on every CHANGELOG entry past its review date from those numbers; each `ESCALATE` line and each `missed` change joins this batch. If the same target in `process/lessons.md` "Is it working?" was missed twice, the batch changes the mechanism itself.
+4. Anything the owner pasted. Read other files only for the change at hand, with `offset`/`limit`.
 
 ## Do
 1. **Propose one batch** to the owner in the reply format (`🔴 NEEDS YOU:` first line): what you will change, per request, with your recommendation. Merge requests that touch the same files; drop or push back on requests that add always-loaded text without removing some (budget: `process/rules.json` `budget`).
