@@ -119,7 +119,7 @@ export function AudioSection(): ReactNode {
           </button>
         </div>
       )}
-      {/* M3 FP-4: a phone sheet puts both fades side by side (inspector.css), so they show at its peek without a drag; elsewhere one per row. */}
+      {/* One row per fade everywhere (audit 6, N14; the phone's side-by-side halves cut the names). */}
       <div className="insp-fades" data-testid="audio-fades">{rows.slice(1).map(renderRow)}</div>
       {muted ? <p className="insp-help" data-testid="audio-muted-note">{t("audio.muted")}</p> : <p className="insp-help">{t("audio.fadeHint")}</p>}
       {/* Lower under voices sits after the fades: Volume and both fades are the first things anyone sets on music (G17). */}

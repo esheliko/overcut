@@ -95,5 +95,6 @@ test("EP-8: typed times read like Premiere (digits fill from the right), with co
   assert.equal(parseTypedTime("1:90", f), 30 + 90);
   assert.equal(parseTypedTime(" 1.12 ", f), 42, "a dot works like a colon");
   assert.equal(parseTypedTime("1012", 24), 10 * 24 + 12, "uses the project's frame rate");
-  for (const bad of ["", " ", ":", "ab", "-5", "1.5s", "123456789", "1:2:3:4:5", "1e3"]) assert.equal(parseTypedTime(bad, f), null, JSON.stringify(bad));
+  assert.equal(parseTypedTime("1.5s", f), 45, "a unit means seconds (round 11, audit 6 N9; was refused)");
+  for (const bad of ["", " ", ":", "ab", "-5", "123456789", "1:2:3:4:5", "1e3"]) assert.equal(parseTypedTime(bad, f), null, JSON.stringify(bad));
 });

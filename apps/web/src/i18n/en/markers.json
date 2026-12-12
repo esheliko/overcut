@@ -13,7 +13,7 @@
   "timeline.why.sound": "Select a clip with sound (music) first",
   "timeline.why.beats": "Detect beats first",
   "timeline.say.beats.finding": "Finding the beats…",
-  "timeline.say.beats.found": "{count} beats at {bpm} BPM",
+  "timeline.say.beats.found": "{count} beats at {bpm} BPM, marked on the ruler. To cut to them, select your clips, then More › Cut to beat.",
   "timeline.say.beats.none": "No steady beat in this clip",
   "timeline.say.beats.failed": "Beat detection did not work: {message}",
   "timeline.say.beats.offline": "The clip's file is not available",

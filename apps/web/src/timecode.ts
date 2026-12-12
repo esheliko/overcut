@@ -73,6 +73,8 @@ export function parseTiming(text: string, fps = FPS): number | null {
  */
 export function parseTypedTime(text: string, fps = FPS): number | null {
   const raw = text.trim();
+  // Audit 6 (N9): "12s", "12 s", "1.5 sec" are seconds (bare digits stay timecode digit entry, Premiere's "1200" = 12 s; Daniel relies on it).
+  if (/^\d+([.,]\d+)?\s*s(ec(ond)?s?)?$/i.test(raw)) return parseSeconds(raw, fps);
   if (!/^[\d:.;,]+$/.test(raw) || !/\d/.test(raw)) return null;
   const sep = /[:.;,]/.test(raw);
   let fields: number[]; // frames first

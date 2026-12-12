@@ -45,7 +45,9 @@ export function TextSection(): ReactNode {
       const el = wordsRef.current;
       if (!want || !el || el.disabled) return;
       el.focus({ preventScroll: false });
-      if (want.select) el.select(); else el.setSelectionRange(el.value.length, el.value.length);
+      // Audit 6 (K10): a two-line template ("Alex Rivera / Presenter") selects only its first line, so typing a name keeps the role line under it.
+      const nl = el.value.indexOf("\n");
+      if (want.select) { if (nl > 0) el.setSelectionRange(0, nl); else el.select(); } else el.setSelectionRange(el.value.length, el.value.length);
     };
     take();
     window.addEventListener(WORDS_FOCUS_EVENT, take);
