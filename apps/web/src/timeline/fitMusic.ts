@@ -84,3 +84,6 @@ export function importFitPlan(scene: Scene, only: readonly number[], find: (id: 
   }
   return { ...plan, ops: batchOp(ops) };
 }
+
+/** A take from the Voice-over panel ("Voice-over 3.wav"): recorded on purpose at a place, so it is never cut to the video on its own. */
+export const isVoiceOverName = (name: string): boolean => /^Voice-over \d+\.wav$/i.test(name);

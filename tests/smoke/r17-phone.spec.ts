@@ -259,7 +259,11 @@ test("UX-13: a selected gap is named in Details, and its Close gap closes it", a
   await expect(page.locator("#tl-summary")).toContainText("1 clip", { timeout: 30_000 });
   await page.getByTestId("media-input").setInputFiles({ name: "song.wav", mimeType: "audio/wav", buffer: song() });
   await expect(page.locator("#tl-summary")).toContainText("2 clips", { timeout: 30_000 });
+  // M5 BL-4: the import cut the song to the picture; Undo puts the whole song back so the black tail is there to work with.
+  await expect(page.getByTestId("tl-fit-done")).toBeVisible({ timeout: 20_000 });
+  await page.keyboard.press("ControlOrMeta+Z");
   await page.keyboard.press("Escape");
+  await page.keyboard.press("0"); // Fit: the trim had zoomed to the 3 s picture, the black after it is off the view
   const c = page.getByTestId("timeline-canvas"), b = (await c.boundingBox())!;
   const [g, pps, sx] = await Promise.all(["data-gutter", "data-pps", "data-scrollx"].map(async (k) => Number(await c.getAttribute(k))));
   await page.mouse.click(b.x + g! + 4 * pps! - sx!, b.y + 30 + 30); // the black after the picture, on the main track

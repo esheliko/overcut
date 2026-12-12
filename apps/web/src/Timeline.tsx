@@ -21,7 +21,7 @@ import { COMMAND_EVENT, EXPORT_EVENT, PALETTE_EVENT, PLAY_RANGE_EVENT } from "./
 import { requestRecord } from "./record/events";
 import { selectionText } from "./inspector/detailsModel"; // the same words and number as the Details header
 import { closeSelectedGapOps, gapSelection } from "./timeline/gaps";
-import { fitSeconds, fitToVideoPlan, importFitPlan, newOverrun, pictureEndTicks, type FitPlan } from "./timeline/fitMusic";
+import { fitSeconds, fitToVideoPlan, importFitPlan, isVoiceOverName, newOverrun, pictureEndTicks, type FitPlan } from "./timeline/fitMusic";
 import { opsLabelKey, SAY_LABELS } from "./timeline/historyLabels";
 import { ACTION_TOAST_MS } from "./projectConfirm";
 import "./timeline/r17.css";
@@ -209,7 +209,8 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
     if (!project) return;
     const s = seenClips.current;
     if (!s || s.project !== project.id) { const ids = new Set<string>(); newOverrun(scene, ids); seenClips.current = { project: project.id, ids }; return; }
-    const over = newOverrun(scene, s.ids);
+    const mediaName = (clip: string): string | undefined => { for (const sq of project.sequences) for (const tr of sq.tracks) { const c = tr.clips.find((x) => x.id === clip); if (c) return project.media.find((m) => m.id === c.media)?.name; } return undefined; };
+    const over = newOverrun(scene, s.ids).filter((i) => !isVoiceOverName(mediaName(scene.id[i]!) ?? "")); // a voice-over take stays where it was recorded
     if (over.length === 0) return;
     const find = (id: string) => { for (const sq of project.sequences) for (const tr of sq.tracks) { const c = tr.clips.find((x) => x.id === id); if (c) return c; } return undefined; };
     const plan = importFitPlan(scene, over, find);
