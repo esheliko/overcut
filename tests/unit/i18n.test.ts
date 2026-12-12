@@ -108,6 +108,7 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "crash.save", "crash.includeNames", "crash.keep", "crash.privacy.", "crash.kept.", "crash.session",
     "freeze.", "reverse.", "loop.", "speed.cannot", "speed.noRoomOther", "speed.beyond",
     "export.transparent", // M4 T2-06
+    "inspector.length", // editing polish EP-17
     // M2.1 W5: plain words for every engine edit error (W5-2), Select several (W5-3).
     "timeline.err.", "timeline.multi.",
     // M3 T1-09 / T2-04: Normalize loudness, measuring, the audio meters.
