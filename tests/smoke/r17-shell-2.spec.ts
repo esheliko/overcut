@@ -52,7 +52,8 @@ async function firstImport(page: Page, label: string) {
     expect(s.notices.length, `${label}: one notice at a time (${s.notices.map((n) => n.id).join(", ")})`).toBeLessThanOrEqual(1);
     for (const n of s.notices) {
       if (seen.at(-1) !== n.id) seen.push(n.id);
-      expect(meets(n.box, s.picture!), `${label}: ${n.id} over the picture`).toBe(false);
+      // M5 BL-2 (stale since): on a phone the picture's foot is the notice's place (CapCut's); it must stay off the whole timeline instead.
+      if (!label.startsWith("phone")) expect(meets(n.box, s.picture!), `${label}: ${n.id} over the picture`).toBe(false);
       expect(meets(n.box, s.transport!), `${label}: ${n.id} over the transport`).toBe(false);
       expect(meets(n.box, s.lanes), `${label}: ${n.id} over a lane`).toBe(false);
       for (const t of s.tools) expect(meets(n.box, t), `${label}: ${n.id} over a toolbar control at ${Math.round(t.x)},${Math.round(t.y)}`).toBe(false);

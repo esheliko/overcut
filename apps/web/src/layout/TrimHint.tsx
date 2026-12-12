@@ -5,7 +5,7 @@ import { useI18n } from "../i18n";
 import { Icon } from "../icons";
 import { useProjectStore } from "../store/projectStore";
 import { setHintBelow, setHintFoot } from "../timeline/hintSlot";
-import { noticeSlot, rowSlot, touchRow } from "./NoticeHost";
+import { noticeSlot, phoneShell, pictureSlot, rowSlot, touchRow } from "./NoticeHost";
 
 /** The hint's height: one row with its 44 px close button. */
 const HINT_H = 44;
@@ -27,6 +27,8 @@ const clipCount = (p: Project | null | undefined): number => (p?.sequences ?? []
 const seen = (): boolean => { try { return localStorage.getItem(TRIM_HINT_KEY) === "1"; } catch { return true; } }; // no storage: never nag on every visit
 /** How long the hint must stay on screen before it counts as seen. */
 const SEEN_AFTER_MS = 1000;
+/** How long the hint stays on screen. */
+const HINT_MS = 3000;
 const markSeen = (): void => { try { localStorage.setItem(TRIM_HINT_KEY, "1"); } catch { /* private mode */ } };
 
 /**
@@ -61,6 +63,14 @@ export function TrimHint({ toastUp }: { toastUp: boolean }) {
       const w = r.width - g - 16;
       const el = ref.current;
       const ready = !!el && el.offsetWidth > 0;
+      // M5 BL-2: on a phone the hint goes on the picture's foot like every notice (never on the lanes); no room there, it waits.
+      if (phoneShell()) {
+        const p = ready ? pictureSlot(el!) : null;
+        const nx: typeof at = p ? { x: p.x + el!.offsetWidth / 2, y: p.y, w: Math.min(r.width - 16, 360), slot: "row" } : { x: r.left + r.width / 2, y: r.top, w, slot: "none" };
+        setAt((o) => (o && o.x === nx.x && o.y === nx.y && o.w === nx.w && o.slot === nx.slot ? o : nx));
+        setHintBelow(0); setHintFoot(0);
+        return;
+      }
       const row = ready ? rowSlot(el!, tracks) : null;
       const top = r.top + RULER + lanesSpan(tracks, r.height) + 8;
       let next: typeof at = null;
@@ -91,6 +101,8 @@ export function TrimHint({ toastUp }: { toastUp: boolean }) {
   // Seen once it stayed on screen for a moment (full UX pass: with the one-row player a first frame could give it a slot that the next layout took
   // away, and it was marked seen without anyone seeing it). Close, a trim or a split mark it seen at once: the person saw it and acted.
   useEffect(() => { if (!onScreen) return; const h = setTimeout(markSeen, SEEN_AFTER_MS); return () => clearTimeout(h); }, [onScreen]);
+  // M5 BL-2 (B0-28): shown once per install for about 3 s, then it goes by itself.
+  useEffect(() => { if (!onScreen) return; const h = setTimeout(() => { markSeen(); setShown(false); }, HINT_MS); return () => clearTimeout(h); }, [onScreen]);
   if (!shown) return null;
   return (
     <div className="toast-hint" role="note" data-testid="trim-hint" ref={ref} data-slot={at?.slot ?? "none"} hidden={!shown || toastUp || !at} style={at ? { left: at.x, top: at.y, maxInlineSize: at.w } : undefined}>
