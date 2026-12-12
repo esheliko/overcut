@@ -196,13 +196,13 @@
   .insp-sec .insp-fieldreset { order: 6; }
   .insp-sec .insp-note { order: 7; }
   .insp-sec .insp-sub { flex-basis: 100%; }
-  /* The same one row for Volume and the fades (G17: "fades are at the bottom, I scroll"): about 40 px a value instead of 76. */
-  [data-testid="audio-section"] .insp-field { flex-wrap: wrap; align-items: center; column-gap: 4px; min-block-size: 40px; }
-  [data-testid="audio-section"] .insp-fl { display: contents; }
-  [data-testid="audio-section"] .insp-fl > span { order: 1; flex: 0 0 64px; }
-  [data-testid="audio-section"] .insp-field input.insp-slider { order: 2; flex: 1 1 0; inline-size: auto; min-inline-size: 40px; }
-  [data-testid="audio-section"] .insp-fl input { order: 3; flex: 0 0 48px; inline-size: 48px; min-block-size: 36px; }
-  [data-testid="audio-section"] .insp-fl > em { order: 4; flex: none; }
+  /* The same one row for Volume and the fades (G17: "fades are at the bottom, I scroll") and the title's numbers (O12): about 40 px a value instead of 76. */
+  :is([data-testid="audio-section"], .text-sec) .insp-field { flex-wrap: wrap; align-items: center; column-gap: 4px; min-block-size: 40px; }
+  :is([data-testid="audio-section"], .text-sec) .insp-fl { display: contents; }
+  :is([data-testid="audio-section"], .text-sec) .insp-fl > span { order: 1; flex: 0 0 64px; }
+  :is([data-testid="audio-section"], .text-sec) .insp-field input.insp-slider { order: 2; flex: 1 1 0; inline-size: auto; min-inline-size: 40px; }
+  :is([data-testid="audio-section"], .text-sec) .insp-fl input { order: 3; flex: 0 0 48px; inline-size: 48px; min-block-size: 36px; }
+  :is([data-testid="audio-section"], .text-sec) .insp-fl > em { order: 4; flex: none; }
   [data-testid="audio-section"] .insp-fieldreset { order: 6; inline-size: 32px; min-inline-size: 32px; block-size: 32px; }
   [data-testid="audio-section"] .insp-note { order: 7; }
 }

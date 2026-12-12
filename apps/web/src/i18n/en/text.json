@@ -1,6 +1,6 @@
 {
   "text.add": "Add text",
-  "text.add.hint": "Adds a title at the playhead on a text track. Type your words in Details.",
+  "text.add.hint": "Adds a title at the playhead, with its words ready to type over.",
   "text.restyle": "Restyle the selected text",
   "text.restyle.hint": "A style restyles the selected text. Add text adds a new title.",
   "text.default": "Your text",

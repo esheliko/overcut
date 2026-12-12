@@ -1,9 +1,10 @@
 import { LengthRow } from "../inspector/LengthRow";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Op, TextContent } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { useProjectStore, useStore } from "../store/projectStore";
 import { newGestureKey } from "../inspector/transformModel";
+import { touchSlide } from "../inspector/touchSlide";
 import { editText, fieldsOf, hexOf, LINE_RANGE, selectedTextClip, SIZE_RANGE, SPACING_RANGE, STROKE_RANGE, WRAP_RANGE, type TextEdit } from "./textModel";
 import { subtitleTrackOf, trackStyleOf } from "../subtitles/subtitleModel";
 import { CueTimes } from "../subtitles/CueTimes";
@@ -34,6 +35,7 @@ export function TextSection(): ReactNode {
   const [draft, setDraft] = useState<{ clip: string; text: string } | null>(null);
   // W1A-2 / W2A-4: a title just added or a cue just imported: focus its words (selected when they are the placeholder), so typing starts at once.
   const wordsRef = useRef<HTMLTextAreaElement | null>(null);
+  const slide = useRef<Parameters<typeof touchSlide>[0]["current"]>(null); // a touch drag along a slider track (touchSlide.ts)
   const clipId = clip?.text ? clip.id : null;
   useEffect(() => {
     if (!clipId) return;
@@ -69,13 +71,21 @@ export function TextSection(): ReactNode {
     const op: Op = { op: "set_subtitle_style", track: subTrack.id, style: trackStyleOf(applyCaptionStyle(content, preset)) };
     void store.apply(op, undefined, t("subtitles.style.undo")).then(() => setFailed(false), () => setFailed(true));
   };
+  // Audit 3 (O12: "the size is a typed number with no slider"): each number has a slider too, like Details; a drag is one undo step.
   const num = (id: string, label: string, value: number, range: { min: number; max: number }, k: "size" | "spacing" | "line" | "wrap", unit = "%") => (
-    <label className="insp-field text-num" key={id}>
-      <span>{label}</span>
-      <input type="number" inputMode="decimal" min={range.min} max={range.max} step={1} value={value} disabled={readOnly} data-testid={`text-${id}`}
-        onFocus={end} onBlur={end} onChange={(e) => { const v = e.currentTarget.valueAsNumber; if (Number.isFinite(v)) apply({ k, v }); }} />
-      <em>{unit}</em>
-    </label>
+    <div className="insp-field text-num" key={id} {...(readOnly ? {} : touchSlide(slide, { begin: end, set: (v) => apply({ k, v }), end }))}>
+      <label className="insp-fl">
+        <span>{label}</span>
+        <input type="number" inputMode="decimal" min={range.min} max={range.max} step={1} value={value} disabled={readOnly} data-testid={`text-${id}`}
+          onFocus={end} onBlur={end} onChange={(e) => { const v = e.currentTarget.valueAsNumber; if (Number.isFinite(v)) apply({ k, v }); }} />
+        <em>{unit}</em>
+      </label>
+      <input type="range" className="insp-slider" data-testid={`text-slider-${id}`} aria-label={label} disabled={readOnly} min={range.min} max={range.max} step={1}
+        value={Math.min(range.max, Math.max(range.min, value))}
+        style={{ "--p": `${range.max > range.min ? ((Math.min(range.max, Math.max(range.min, value)) - range.min) / (range.max - range.min)) * 100 : 0}%` } as CSSProperties}
+        onPointerDown={end} onPointerUp={end} onPointerCancel={end} onKeyDown={end} onKeyUp={end}
+        onChange={(e) => apply({ k, v: Number(e.currentTarget.value) })} />
+    </div>
   );
   const words = draft?.clip === clip.id ? draft.text : content.text;
   return (
