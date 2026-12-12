@@ -345,7 +345,7 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
           <p><strong>{gaps.count === 1 && gaps.music ? t("export.gap.tail", { seconds: formatGapSeconds(gaps.seconds) }) : t("export.gap.title", { count: gaps.count, seconds: formatGapSeconds(gaps.seconds) })}</strong></p>
           <div className="ex-alert-acts">
             {gaps.music && onFitMusic && <button type="button" className="export-secondary ex-alert-btn" onClick={onFitMusic} data-testid="export-fit-music">{t("export.gap.fitMusic")}</button>}
-            <button type="button" className="export-secondary ex-alert-btn" onClick={onShowGap} data-testid="export-show-gap">{t("export.gap.show")}</button>
+            <button type="button" className="export-secondary ex-alert-btn" onClick={onShowGap} data-testid="export-show-gap">{t(gaps.count === 1 && gaps.music ? "export.gap.showTail" : "export.gap.show")}</button>
           </div>
         </div>
       )}

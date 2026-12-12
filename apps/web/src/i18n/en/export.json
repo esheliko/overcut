@@ -85,6 +85,7 @@
   "export.gap.title": "Your video has {count, plural, one {# gap} other {# gaps}} ({seconds} s) that will be black",
   "export.gap.tail": "The sound runs {seconds} s past your last clip, so the end is black",
   "export.gap.show": "Show first gap",
+  "export.gap.showTail": "Show it",
   "export.gap.fitMusic": "Trim to the video",
   "export.gap.fitted": "Music trimmed to the end of the video",
   "export.gap.shown": "Moved to the first gap.",

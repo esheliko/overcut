@@ -196,6 +196,15 @@
   .insp-sec .insp-fieldreset { order: 6; }
   .insp-sec .insp-note { order: 7; }
   .insp-sec .insp-sub { flex-basis: 100%; }
+  /* The same one row for Volume and the fades (G17: "fades are at the bottom, I scroll"): about 40 px a value instead of 76. */
+  [data-testid="audio-section"] .insp-field { flex-wrap: wrap; align-items: center; column-gap: 4px; min-block-size: 40px; }
+  [data-testid="audio-section"] .insp-fl { display: contents; }
+  [data-testid="audio-section"] .insp-fl > span { order: 1; flex: 0 0 64px; }
+  [data-testid="audio-section"] .insp-field input.insp-slider { order: 2; flex: 1 1 0; inline-size: auto; min-inline-size: 40px; }
+  [data-testid="audio-section"] .insp-fl input { order: 3; flex: 0 0 48px; inline-size: 48px; min-block-size: 36px; }
+  [data-testid="audio-section"] .insp-fl > em { order: 4; flex: none; }
+  [data-testid="audio-section"] .insp-fieldreset { order: 6; inline-size: 32px; min-inline-size: 32px; block-size: 32px; }
+  [data-testid="audio-section"] .insp-note { order: 7; }
 }
 .insp-sec-key { color: var(--muted); }
 .insp-sec-key[aria-pressed="true"] { color: var(--accent); background: var(--surface-3); }
@@ -264,6 +273,7 @@
   .library[data-detent] .insp-fades .insp-fieldreset[data-default] { display: none; }
   /* Mute under the three values, so Volume and both fades fit the peek; on a tablet's docked Details too (M3 FP-7: Fade out was cut by its edge). */
   [data-testid="audio-section"] > .insp-row { order: 1; }
+  [data-testid="audio-section"] > .insp-row.insp-endvid { order: 0; } /* End with the video stays between Volume and the fades (G17/O18) */
   [data-testid="audio-section"] > .insp-help { order: 2; }
   [data-testid="audio-section"] > .insp-denoise { order: 3; } /* Reduce noise (T1-08): switch, Strength and hint stay one block, after Mute */
   [data-testid="audio-section"] > .insp-fx { order: 4; } /* Sound preset (T2-03) after Reduce noise */

@@ -110,6 +110,18 @@ export function AudioSection(): ReactNode {
         </button>
       </div>
       {renderRow(rows[0]!)}
+      {/* Audit 3 (O18, G17): music that runs past the video is cut to it before its fades, so Fade out lands where the video ends. */}
+      {track && overrun > 0.05 && (
+        <div className="insp-row insp-endvid">
+          <button type="button" disabled={readOnly} data-testid="audio-end-with-video" onClick={endWithVideo}>
+            <Icon name="cut" size={16} /> {t("audio.endWithVideo", { seconds: overrun >= 9.95 ? String(Math.round(overrun)) : String(Math.ceil(overrun * 10) / 10) })}
+          </button>
+        </div>
+      )}
+      {/* M3 FP-4: a phone sheet puts both fades side by side (inspector.css), so they show at its peek without a drag; elsewhere one per row. */}
+      <div className="insp-fades" data-testid="audio-fades">{rows.slice(1).map(renderRow)}</div>
+      {muted ? <p className="insp-help" data-testid="audio-muted-note">{t("audio.muted")}</p> : <p className="insp-help">{t("audio.fadeHint")}</p>}
+      {/* Lower under voices sits after the fades: Volume and both fades are the first things anyone sets on music (G17). */}
       {track && (
         <div className="insp-denoise" data-testid="audio-duck-group">
           <div className="insp-row">
@@ -118,16 +130,8 @@ export function AudioSection(): ReactNode {
             </button>
           </div>
           <p className="insp-help" data-testid="audio-duck-hint">{t("audio.duck.hint", { name: track.name })}</p>
-          {overrun > 0.05 && (
-            <button type="button" disabled={readOnly} data-testid="audio-end-with-video" onClick={endWithVideo}>
-              <Icon name="cut" size={16} /> {t("audio.endWithVideo", { seconds: overrun >= 9.95 ? String(Math.round(overrun)) : String(Math.ceil(overrun * 10) / 10) })}
-            </button>
-          )}
         </div>
       )}
-      {/* M3 FP-4: a phone sheet puts both fades side by side (inspector.css), so they show at its peek without a drag; elsewhere one per row. */}
-      <div className="insp-fades" data-testid="audio-fades">{rows.slice(1).map(renderRow)}</div>
-      {muted ? <p className="insp-help" data-testid="audio-muted-note">{t("audio.muted")}</p> : <p className="insp-help">{t("audio.fadeHint")}</p>}
       <div className="insp-denoise" data-testid="audio-denoise-group">
       <div className="insp-row">
         <button type="button" aria-pressed={cleaning} disabled={readOnly} data-testid="audio-denoise-switch" onClick={toggleDenoise}>
