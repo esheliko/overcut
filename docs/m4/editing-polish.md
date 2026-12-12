@@ -365,3 +365,20 @@ Open, in the order we would take them (ids point into the audit reports):
 - 2026-12-12 14:15-15:00 IST: PR 432 (round 11) merged; round 12 (K2, K1/K5, K4, K6, N3).
 - 2026-12-12 14:30-15:20 IST: PR 432 and PR 433 (round 12) merged; final audit 7 (Avi p390, Maya 1280x800): no P0; round 13 stopped by the owner, kept as a bundle; backlog above.
 - 2026-12-12 15:15-15:30 IST: round 13 (A4/M3, M1, A2) shipped as one PR, then closed.
+
+## Sim 8 (2026-12-12, after Eshel's own test): what shipped and the backlog
+Five personas drove the real build with canvas-pixel checks (reports and shots: project files `m4/sim8/`): Rivka (63, first time, 360x640), Noam (16, CapCut user, 390x844), Dave (47, first time, 1280x800), Maya (29, Canva/iMovie), Shira (38, Premiere/DaVinci).
+Shipped in PR 459: transitions show at once (playhead to mid-transition, cut button, Space, Enter+Delete, plain words), the Effects drawer rethink (laptop 380 px + Details folded, tiles, Popular first; phone tile strip), visible effect defaults, WebGPU start-up falls back to WebGL2, 9:16 export centred, double-click a title to edit it, the "sound runs past" notice only after the person's own edit.
+
+Backlog (open):
+- P1 N5: the transition button on a cut hides beside a selected clip and is ~22 px (keep it visible, 44 px hit area).
+- P1 N6: new projects default to 16:9 with no shape question; 9:16 sits off the end of the phone toolbar.
+- P1 N7: a rotated portrait clip's move/resize box is a small landscape box.
+- P1 R3: looks are under four tall sliders in Colour (Effects now opens on Popular looks, so this is partly met).
+- P1 R4: export opens on Resolution/Frame rate; "Where is it going?" (WhatsApp, TikTok) is below the fold. R5: the WhatsApp preset made 16.5 MB ("under 16 MB").
+- P1 D4: a 16:9 project exported 9:16 gets bars (centred now); reframing to fill is not built.
+- P1 M2: transitions cannot be dragged onto a cut. M3: effects cannot be browsed with nothing selected. M5: search "film" lists Flicker first.
+- P1 S4: the transition on the timeline has no draggable edges or duration label. S5: no shortcut for the default transition.
+- P1 phone: a picked effect's controls still list vertically in the sheet (Vignette card ~550 px tall); a CapCut-style one-slider row is next.
+- Risk: on a real GPU, if WebGPU's VideoFrame copy fails mid-session wgpu panics the preview worker (needs a JS-side copy or a wgpu patch). The WebGPU preview with real video frames is unverified in CI (SwiftShader cannot import a VideoFrame).
+- P2: no hover preview for effects; no tooltip on the cut icon; look thumbnails use a stock image; Strobe shows nothing on most paused frames (by nature); scopes are small in the left panel; blur radius in %; typed transition duration clamps to 3 s silently; Ctrl+K stays the palette (Eshel's rule); tiles and chips cut at the phone's bottom edge; no "apply to all" for transitions; Fit timeline not fitting; no visible "saved" sign; Mask tab 40 px wide at 320 px.
