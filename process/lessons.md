@@ -40,9 +40,9 @@ Why: three M4 lanes rediscovered this one after another (C fixed #380 in a secon
 Check: escalate: the golden harness should print the channel and frame on a mismatch.
 
 ### L-04 · tests, i18n, shared-files · Seen 2 (lanes B, C)
-Rule: A new `tests/` folder must be listed in `tests/tsconfig.json`; new strings go in `en.ts` and `i18n.test.ts`. These are shared registration files: the brief names one owner per wave.
-Why: lane B edited 4 shared files despite "new files only"; lane C fixed the tsconfig list again later.
-Check: `process/worker-brief.md` field "Shared registration files" (this ledger's PR).
+Rule: New strings go in `en.ts` and `i18n.test.ts`: shared registration files, so the brief names one owner per wave. `tests/tsconfig.json` needs no edit for a new `apps/web/src` module any more; a smoke spec importing app code adds it to `tests/smoke/tsconfig.json`.
+Why: lane B edited 4 shared files despite "new files only"; lane C fixed the tsconfig list again later; the last 8 PRs touching `tests/tsconfig.json` all only added includes.
+Check: `process/worker-brief.md` field "Shared registration files"; tsconfig part encoded 2026-12-12 (unit tests include `apps/web/src` by glob, smoke split out because worker files load the WebWorker lib).
 
 ### L-05 · git, branches · Seen 2 (claude/cut-transitions, claude/colour-panel)
 Rule: Push only to the branch you were handed; check `git branch --show-current` before the first push.
