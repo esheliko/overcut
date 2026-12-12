@@ -17,6 +17,8 @@ export interface Scene {
   /** Seconds covered by the last clip end (0 when empty). */
   endSec: number;
   trackKind: Uint8Array; // 0 video, 1 audio
+  /** 1 on a title track (kind "text"): it draws as a picture lane, but only titles go on it and titles go nowhere else (audit 5, S3). */
+  trackText: Uint8Array;
   trackName: string[];
   /** Clips of track t are indices [trackFirst[t], trackFirst[t + 1]) of the arrays below, sorted by start. */
   trackFirst: Uint32Array;
@@ -31,6 +33,8 @@ export interface Scene {
   speedNum: Float64Array;
   speedDen: Float64Array;
   mediaDur: Float64Array;
+  /** Per clip: 1 = no source time to run out of (a picture, a title, an adjustment layer): its start trims earlier freely (audit 4, M2). */
+  timeless: Uint8Array;
   /** Per clip: volume (linear, 1 = as recorded) and fade in / out in ticks (clip volume and fades, round 16). Only audio-track clips draw them. */
   volume: Float64Array;
   tFadeIn: Float64Array;
@@ -106,6 +110,7 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
     clipCount: total,
     endSec: 0,
     trackKind: new Uint8Array(tracks.length),
+    trackText: new Uint8Array(tracks.length),
     trackName: [],
     trackFirst: new Uint32Array(tracks.length + 1),
     start: new Float64Array(total),
@@ -118,6 +123,7 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
     speedNum: new Float64Array(total),
     speedDen: new Float64Array(total),
     mediaDur: new Float64Array(total),
+    timeless: new Uint8Array(total),
     volume: new Float64Array(total),
     tFadeIn: new Float64Array(total),
     tFadeOut: new Float64Array(total),
@@ -152,6 +158,7 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
   let i = 0;
   tracks.forEach((t, ti) => {
     scene.trackKind[ti] = t.kind === "audio" ? 1 : 0;
+    scene.trackText[ti] = t.kind === "text" ? 1 : 0;
     scene.trackName.push(t.name);
     scene.trackId.push(t.id);
     scene.trackLocked[ti] = t.locked ? 1 : 0;
@@ -174,6 +181,7 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
       scene.speedNum[i] = c.speed?.num ?? 1;
       scene.speedDen[i] = c.speed?.den ?? 1;
       scene.mediaDur[i] = mediaLen.get(c.media) ?? 0;
+      scene.timeless[i] = c.text || c.adjustment || mediaById.get(c.media)?.kind === "image" ? 1 : 0;
       scene.volume[i] = c.audio?.volume ?? 1;
       scene.tFadeIn[i] = c.audio?.fade_in ?? 0;
       scene.tFadeOut[i] = c.audio?.fade_out ?? 0;

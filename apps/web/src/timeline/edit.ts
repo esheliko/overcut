@@ -154,7 +154,9 @@ export function laneChanger(scene: Scene, sel: readonly number[], track: number)
   const dest: number[] = [];
   for (const i of movers) {
     const to = kindRow(scene, kind, kindOrdinal(scene, scene.clipTrack[i]!) + d);
-    if (to < 0) return null;
+    // Audit 5 (S3): a title track draws like a picture lane but takes only titles (the engine refuses anything else, with a message about sound tracks):
+    // no lane change, so the lane is not lit as a drop and the clip slides in its own lane.
+    if (to < 0 || scene.trackText[to] !== scene.trackText[scene.clipTrack[i]!]) return null;
     dest.push(to);
   }
   return { movers, dest };
@@ -279,7 +281,8 @@ function ownTrimRange(scene: Scene, i: number, edge: Edge): { min: number; max: 
   const num = scene.speedNum[i]! || 1, den = scene.speedDen[i]! || 1;
   if (edge === "start") {
     const prevEnd = i > lo ? scene.tStart[i - 1]! + scene.tDur[i - 1]! : 0;
-    const reveal = Math.floor((scene.tSrcIn[i]! * den) / num); // timeline ticks of source available before the clip
+    // Timeline ticks of source available before the clip; a picture or a title has no limit (audit 4, M2: a logo could not start earlier).
+    const reveal = scene.timeless[i] ? Infinity : Math.floor((scene.tSrcIn[i]! * den) / num);
     return { min: Math.max(prevEnd, s - reveal), max: e - ft, at: s };
   }
   const nextStart = i + 1 < hi ? scene.tStart[i + 1]! : Infinity;

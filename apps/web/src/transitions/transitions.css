@@ -32,3 +32,8 @@
 .tp-unit { color: var(--muted); font-size: var(--text-xs, 0.75em); }
 .tp-wide { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .tp-wide > select { inline-size: 100%; min-inline-size: 0; }
+/* Audit 5 (D4): the Duration row sticks to the top of the scrolling panel, on one line (name, slider, number), over the cards. */
+.tp-stick { position: sticky; inset-block-start: 0; z-index: 2; margin: -12px -12px 0; padding: 4px 12px; background: var(--surface, var(--bg)); border-block-end: 1px solid var(--line); }
+.tp-stick .tp-range { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "label slider num unit"; gap: 0 8px; }
+/* A narrow side panel (a laptop's 270 px Effects column) keeps the two-row layout: one row would leave the slider under 100 px. */
+@container fxt (max-inline-size: 320px) { .tp-stick .tp-range { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "label num unit" "slider slider slider"; gap: 0 4px; } }

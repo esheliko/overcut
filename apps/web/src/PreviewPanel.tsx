@@ -22,6 +22,7 @@ import { acquirePreviewHost, type PlayerProxy, type PreviewHost } from "./previe
 import { nominalFps, rateLabel, TICKS_PER_SECOND, timecodeHMS, type Rate } from "./preview/timing";
 import { parseTypedTime } from "./timecode";
 import { TransformHandles } from "./preview/TransformHandles";
+import { useTextBlock } from "./text/useTextBlock";
 import { MaskHandles } from "./masks/MaskHandles";
 import { useActiveMask } from "./masks/activeMask";
 import { selectedVideoClip, useTransformEdit } from "./inspector/Inspector";
@@ -176,10 +177,11 @@ function HandlesLayer({ clip, rate, size, boxRef, picture, hidden, onEdit }: { c
     return () => window.clearTimeout(id);
   }, [frame]);
   const mask = useActiveMask();
+  const block = useTextBlock(clip.text, size);
   if (hidden || moving) return null;
   // While the Masks section edits a mask of this clip (or an outline is being drawn), its handles replace the transform handles.
   if (mask?.clip === clip.id && (mask.drawing || (mask.mask && clip.masks?.some((m) => m.id === mask.mask)))) return <MaskHandles clip={clip} canvas={size} rel={relativeTicks(clip, frame, rate)} picture={picture} boxRef={boxRef} active={mask} />;
-  return <TransformHandles clip={clip} canvas={size} rel={relativeTicks(clip, frame, rate)} picture={picture} boxRef={boxRef} onEdit={onEdit} />;
+  return <TransformHandles clip={clip} canvas={size} rel={relativeTicks(clip, frame, rate)} picture={picture} block={block} boxRef={boxRef} onEdit={onEdit} />;
 }
 
 /** Whether the playhead is on `clip` (a boolean selector: the panel re-renders when it flips, not on every tick). */

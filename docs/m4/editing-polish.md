@@ -167,15 +167,114 @@ tests (`tests/unit/editing-polish-r4.test.ts`, `export-dialog`, `ux-r17-export`)
 |---|---|
 | L1, L2, L3, L4, L5, L6, R1, R2, R4, R5, R6, R7, R13, R14, R25 | Fixed in round 4 (above). |
 | L22, R15 | Not a defect: on touch the header is the compact kind, one target of the whole header (>= 44 px) that opens the track menu with Mute and Solo; the 24 px buttons the audits measured are the keyboard's focus targets laid over the painted switches (pointer events off). |
-| R24, L17 | Exists, hard to find: "lower the music under voices" is the mixer's music mark (Audio > Track levels). Next round: offer it on the music clip's own Volume. |
-| L7, L8, L10, L16, R16, R19, R20 | Room: half sheets and a short timeline on small screens (EP-14 rest). Next round. |
+| R24, L17 | Fixed in round 5: a music clip's Volume has "Lower under voices" (the track's duck, the mixer's switch), one undo step. |
+| R19, R16, L10 | Fixed in round 5: the "+ Video / + Audio" row is in the timeline's scroll range (it was cut off and out of reach at 1280x800); the lanes' foot fades while more is below. |
+| L7, L8, L16, R20 | Room in small sheets (EP-14 rest): open. |
 | L9 | By design (centre playhead, CapCut's model, round 2); the lead before 0:00 is half the width. Keep, re-check with the next persona. |
-| L11, L12 | Plain drag on a clip scrolls (EP-1 decision: touch never edits by accident); long press picks it up. Next: a hint on the first plain drag of a clip. |
-| L13, L14, R18 | Notices over the timeline on the phone: next round (EP-6 rest), with R23 ("Go to clip" bar). |
+| L11, L12 | Fixed in round 5: dragging a clip that is already picked still scrolls (EP-1) and says once "To move a clip, hold it for a moment, then drag"; a long press lifts it (drawn as its ghost). |
+| L13, L14, R18 | Fixed in round 5: with a phone sheet up, or no free slot, a notice goes on the picture's foot (CapCut's place) at once, instead of waiting 1.5 s and then covering the ruler and the clip; the ruler is never a notice slot. R23 ("Go to clip" bar) stays open. |
 | L15, R12, R17, R26, R27, R28, R29, R30 | Wording and discoverability: next round. |
 | L18, R10, R11, R3, R9 | Text defaults, overlay size, card buttons over the picture, Instagram 4:5 tile, pick order: EP-21 / EP-22 (round 5). |
 | R8 | Fixed after round 4: Captions says "First time only: it downloads the speech model once (152 MB). After that it works offline." before the tap, and hides it once the model is in (captions.spec step). |
 | L19, L20, L21, L23, R21, R22 | P3 / speed: logged; R21 (export time) is the test machine's software encoder. |
+
+### Audit 3 (Omer: p390 Shorts; Grace: 1280x800 promo), every complaint
+Reports: docs/m4/editing-polish/omer.md, grace.md (on the round 5 build). Round 6 tests: tests/smoke/editing-polish-r6.spec.ts, tests/unit/editing-polish-r6.test.ts (each smoke test fails on the round 5 build).
+| ID | Status |
+|---|---|
+| O1 | Fixed: a phone's first import opens at least 24 px a second (an 8 s clip about 190 px); a phone's Fit fits the picture, not a song running on (a desktop Fit keeps the whole project). |
+| G2, O13 (part) | Fixed: the Length dialog opens with the cursor in Length (typing 3, Enter works; the phone keyboard opens). Set per field stays. |
+| O5, G19 | Fixed: Split with nothing selected cuts the main track's clip under the playhead and its sound; music and titles stay whole (doc: timeline-ops.md). |
+| O17, G16 | Fixed: a music clip running past the video shows "End with the video (N s past it)" in its Volume, the timeline's own Trim to the video. |
+| G15, O16 (wording) | Fixed: "Lower under voices" explains itself without "Track levels" jargon. |
+| G1, G10 (corners) | Fixed: an overlay has four one-tap corner places in Transform (small, whole, a margin from both edges). G10's sign of Position Y: open (a data convention; needs the owner). |
+| G7 | Fixed: the black after the last picture is "After the video · N s", sound only, with Trim to the video. |
+| O25 | Fixed: the first export of a tall project starts on TikTok / Shorts; a remembered choice wins. |
+| G3, O11, O10, G11, G14, G17, O18, G5, O26 | Room (EP-14): open, the next round's main theme (sheets and Details too long, timeline too short). |
+| O3, O4, O6, O7 | Precision on a phone (scrub overshoot, Go to time digits, trim at low zoom): open. |
+| O12, O14, O15, O30, G8, G9 | Text (keyboard on add, size slider, readable default, emoji): open, with EP-21. |
+| O19, O20, O21, G12, G13 | Transitions and looks discoverability ("+" on cuts, thumbnails, Colour from the clip): open, EP-20 / EP-22. |
+| O2, O8, O9, O22, O23, O24, O27, O28, O29, G4, G6, G18, G20-G30 | P2/P3 polish: logged, open. |
+
+Round 7 (room and reach) closed, each with a smoke test that fails on the round 6 build (tests/smoke/editing-polish-r7.spec.ts):
+| ID | Status |
+|---|---|
+| G11 | Fixed: on a laptop each Details value is one row (name, slider, number, unit, key, reset), about 32 px instead of 54: Transform, Opacity and Blend fit 1280x800. |
+| G17, O18 | Fixed: music's Volume, End with the video and both fades come first (one row each on a laptop); Lower under voices after them. |
+| O26 | Fixed: at 360 px the three export kinds share one row and the black-after-the-video warning has its two buttons on one row ("Show it"). |
+| O10, O9 | Fixed: a picked ramp scrolls its graph into view, its end points sit wholly on screen, touch words on a phone; why Freeze frame and Loop are off is said. |
+| O19 | Fixed: each bare cut of the main track has a small transition button (CapCut's square): a tap opens the Transition tab for the clip after the cut; a mouse drag there still trims. |
+| O12 (part) | Fixed: Add text puts the cursor in the words (selected); Size, Spacing, Line and Width have sliders. Pinch / drag of the words on the picture: open. |
+| O3 | Fixed: a finger drag on the clips follows the finger 1:1 from its first pixel (8 px were dropped); only a flick (300 px/s) coasts. |
+
+### Audit 4 (Yael: p360 TikTok montage; Marcus: 1280x800 bakery ad), every complaint
+Reports: docs/m4/editing-polish/yael.md, marcus.md (on the round 7 build). Round 8 tests: tests/smoke/editing-polish-r8.spec.ts, tests/unit/editing-polish-r8.test.ts, Rust tests in crates/timeline and crates/text.
+| ID | Status |
+|---|---|
+| M2 | Fixed (P1, a bug): a picture, a title or an adjustment layer has no source time, so its start trims earlier freely (engine `trim_in` and ripple trim keep its source point; UI range unbounded; a drag of its left edge earlier moves its start with ripple on too, found by the verification walk). A logo added 4 frames late stayed late. |
+| Y4 | Fixed (P1): a title never breaks a word in half; a word wider than its box overflows it (only a run wider than twice the picture is cut). |
+| M5 | Fixed: turning a title's Box on drops the outline and makes a 75% box. |
+| M4 | Fixed: the title's value names are 96 px wide ("Letter spacing" reads whole). Marcus's missing names did not reproduce on the round 7 build. |
+| Y11 | Fixed: after End with the video the row stays, greyed "Ends with the video", so nothing jumps up under the next tap. |
+| Y3 | Eased: the cut button's touch target is 26 px (was 32), so taps beside it select the clip. It hides beside a selected clip, as in CapCut (that clip's trim handle is there). |
+| M8 | Fixed: Lower under voices says Off / On in words, On in the accent colour; its help has no track names. |
+| Y1, M3 | Fixed in round 9 (the owner picked thin side lanes, like CapCut): see below. |
+| M1 | Open: titles are always bold (every bundled font is a bold cut); a Regular weight needs new fonts. |
+| M7, Y2 (part) | Fixed: picking a transition keeps the picked card where it was under the pointer (the list no longer reflows away). Y18 (the sheet's height): open. |
+| M6 | Fixed: the cut button's tooltip says what a click does; a search for crossfade or cross fade finds Dissolve. |
+| Y18 | Checked on the round 8 build: every phone tool sheet (Volume, Effects, Speed, Edit, Crop, Text) opens at the same height (its handle at y 399 at 360x640); the jump Yael saw was the transition list growing after a pick (M7). A fixed panel with a taller timeline is the room question (Y1/M3). |
+| Y8, N3 | As designed (round 6, O1): a phone's Fit fits the picture to the half right of the centred playhead, so the whole edit is in view; the empty half left of 0 s is the centred playhead, as in CapCut. |
+| N2 | Open (P2): a word wider than the picture (a big title) is cut at the frame with no warning; a warning needs the engine's text measure (a new Engine call), left for the text theme (EP-21). |
+| Y5-Y7, Y9, Y10, Y12-Y17, Y19-Y28, M9-M26 | P2/P3: logged in the reports, open. |
+
+Verification walk on the round 8 build (docs/m4/editing-polish/verify-r8.md): M4, M5, M6, M7, M8, Y11 fixed; Y4 fixed (a run wider than twice the picture is still cut); M2 was partly fixed (the left-edge drag with ripple on), now fixed; Y3 eased by design. No new P0/P1; new P2s: N2 (a title placed near the frame edge is clipped at 22%), N3 (Fit on a phone, as Y8).
+
+## Round 9: thin side lanes (the owner's pick, 2026-12-12 11:13 IST)
+Y1 and M3 (audit 4): with a title, an overlay and music the lanes scrolled inside the timeline and the music lane was out of sight. The owner chose
+"Thin side lanes, like CapCut" over a taller timeline or keeping the scroll.
+- Once the lanes do not fit under the ruler at 60 px each, every lane but the main track is 26 px (view.ts `THIN`, `layoutLanes`); while they fit,
+  nothing changes (a laptop or a phone with two or three lanes keeps full lanes with filmstrips). On a 360x640 phone four lanes now fit (138 of 139 px).
+- A thin lane draws the clip's name (centred) and its waveform, no filmstrip, speed or fx badges; a thin sound lane has no volume line or fade
+  handles (the Volume tool has them). Its header is the kind pill alone on a phone, one row with the switches on a laptop.
+- Lane geometry is one table (`View.lanes`, read through `laneTop` / `laneH` / `laneAt`): hit tests, header drags, marquee rows, drop rows, the
+  Mute/Solo buttons, notices, the trim hint and the cut-off fade all follow it. The canvas exposes it as `data-lanes` (a test hook).
+- Touch: a thin lane is 26 px tall, so a selected clip's trim handle also takes a finger up to 9 px above or below the lane (a 44 px target).
+- Tests: tests/unit/editing-polish-r9.test.ts, tests/smoke/editing-polish-r9.spec.ts (both fail on the round 8 build).
+- Screenshots (before / after, 360x640 and 1280x800): /mnt/project-files/m4/editing-polish/r9/shots/.
+
+| | Round 9, now |
+|---|---|
+| 360x640, four lanes | ![](img/ep-r9-lanes-360x640.png) |
+| 1280x800, five lanes | ![](img/ep-r9-lanes-1280x800.png) |
+
+## Audit 5 (Dana: p390 travel reel; Sam: iPad portrait 768x1024 class video) and round 10
+Reports: docs/m4/editing-polish/dana.md, sam.md (on the round 9 build): 51 complaints, 8 P1. Round 10 tests: tests/unit/editing-polish-r10.test.ts,
+tests/smoke/editing-polish-r10.spec.ts (each smoke step fails on the round 9 build).
+| ID | Status |
+|---|---|
+| D1 | Fixed (P1): a trim grabbed inside the phone's edge zone raced away (a 12 px drag cut 2.6 s). The zone now starts 16 px past where the finger pressed and ramps from there: the same drag trims exactly 0.5 s at 24 px/s. |
+| D2, N2 | Fixed (P1): a title whose widest word is wider than the picture says so under Size, with "Fit to the picture" (one tap, sets the size that fits). Measured in the UI with the engine's own font files (text/textFit.ts). |
+| D3 | Fixed (P1): on a phone, a half or full tool sheet hides the overview strip, so the timeline keeps its lanes (T1, V1 and A1 in view at 390x844). |
+| D4 | Fixed (P1): after a pick, Duration sticks under the Effects tabs while the cards scroll; opening the picker by touch no longer focuses the search (no keyboard over the list). |
+| S2 | Fixed (P1): the "Name · Role" lower third starts with two lines (name, role). |
+| S3 | Fixed (P1): a picture dragged to the title lane (or a title to a picture lane) is no longer lit as a drop and slides in its own lane, instead of failing with a message about sound tracks. |
+| S5 | Fixed: on a tablet the text values read name and number on one row, slider under them (the number no longer sits on the knob). |
+| S15 | Fixed: a thin lane shows a clip's name from 40 px wide (a 3 s title at 17 px/s said nothing). |
+| D8, S17 | Eased: a clip too narrow to show its name (under 56 px) has no transition squares beside it; zoom in or use the Effects tool. |
+| S1 | Fixed (P1): a title's frame in the preview hugs its words (wrapped as the engine wraps them, plus the box's padding), measured in the UI with the engine's fonts (`textBlock`); the frame stays at least 44 px to grab. |
+| N1 (verify) | Fixed (P1): a template that slides or fades in was invisible on its first frame, so adding one at the playhead showed nothing; the playhead now steps to where the entrance ends. |
+| N3 (verify) | Fixed: the "wider than the picture" note sat over the Size row (it borrowed a sticky hint style); it is now in the flow under Size. |
+| S4, S14 | Open (P1/P2): lane naming and order with two overlays (V4, T1, V2), and a 214 px timeline on an iPad portrait: a lane-model question for the owner. |
+| D18, S16 | Open: Mute/Solo are 24 px in the header column; 44 px needs a wider column or a long-press menu. |
+| M1, S6 | Open: titles are always bold (every bundled font is a bold cut). |
+| D5-D7, D9-D17, D19-D24, S7-S13, S18-S27 | P2/P3: logged in the reports, open. |
+
+| | Round 10, now |
+|---|---|
+| 360x640, a title wider than the picture | ![](img/ep-r10-too-wide-360x640.png) |
+| 1280x800, the same | ![](img/ep-r10-too-wide-1280x800.png) |
+| 360x640, Duration stays in sight over the cards | ![](img/ep-r10-duration-360x640.png) |
+| 1280x800, a lower third: visible at once, its frame on the words | ![](img/ep-r10-lower-third-1280x800.png) |
 
 ## Log
 - 2026-12-12 00:00-00:50 IST: research, three persona audits (above), this plan.
@@ -183,3 +282,11 @@ tests (`tests/unit/editing-polish-r4.test.ts`, `export-dialog`, `ux-r17-export`)
 - 2026-12-12 02:20-03:50 IST: round 2 checked (full smoke), round 3 built while PR 427 waits for the owner's OK.
 - 2026-12-12 03:50-04:10 IST: audit 2 (Lior, Ruth) on the round 3 build.
 - 2026-12-12 04:10-05:40 IST: round 4 built; each fix checked against the round 3 build with the same test.
+- 2026-12-12 05:40-06:40 IST: R8 and round 5 (notices, Lower under voices, hold hint, add-track row); each fix fails on the round 4 build and passes now (tests/smoke/editing-polish-r5.spec.ts). Audit 3 (fresh personas) on the round 5 build.
+- 2026-12-12 06:40-07:20 IST: round 6 from audit 3 (O1, G2, O5, O17, G15, G1, G7, O25); each smoke test fails on the round 5 build.
+- 2026-12-12 07:55-08:35 IST: round 7 (room and reach: G11, G17/O18, O26, O10/O9, O19, O12, O3); each test fails on the round 6 build.
+- 2026-12-12 08:35-08:45 IST: audit 4 (Yael p360, Marcus 1280x800) on the round 7 build: 54 complaints, 7 P1.
+- 2026-12-12 08:45-09:10 IST: round 8 (M2, Y4, M5, M4, Y11, Y3, M8, M7, M6); Y1/M3 and M1 left for the owner.
+- 2026-12-12 09:10-09:50 IST: full smoke on the round 8 build (621 passed, 7 known container failures/flakes), verification walk by fresh personas, M2 left-edge drag fixed.
+- 2026-12-12 11:13-11:42 IST: round 9, thin side lanes (the owner's pick on the timeline-room card); 66 timeline smoke files on the round 9 build: 413 passed, none failed.
+- 2026-12-12 11:50-12:50 IST: audit 5 (Dana p390, Sam iPad portrait) on the round 9 build: 51 complaints, 8 P1; round 10 fixes D1-D4, S2, S3, S5, S15, D8/S17; verification walk (verify-r10.md): 6 fixed, 3 partly (S2, S3, S15), new N1 and N3 fixed with S1; each smoke step fails on the round 9 build.

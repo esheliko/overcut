@@ -47,6 +47,10 @@ export function TextTool(): ReactNode {
     const { ops, clip } = addTextOps(p, at, textTicks(rate), content, newId, (n) => t("text.track", { n: String(n) }), transform);
     await store.apply(ops, undefined, t("text.add"));
     store.setSelection(new Set([clip]));
+    // Verify r10 (N1): a template that slides or fades in is invisible on its first frame, so a title added at the playhead showed nothing at all.
+    // The playhead steps to where its entrance ends, so the settled title is what the person sees and edits.
+    const inTicks = content.motion?.in?.duration ?? 0;
+    if (inTicks > 0) store.setPlayhead(st.playhead + Math.ceil((inTicks * rate.num) / (TICKS * rate.den)));
     announce(t("text.added"));
     requestWordsFocus(clip, true); // W1A-2: the placeholder is selected, so typing replaces it
     requestDetails({ tab: "text" });

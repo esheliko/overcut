@@ -9,9 +9,14 @@ export const GUTTER = 48;
 export const GUTTER_WIDE = 172;
 export const GUTTER_COMPACT = 44; // EP-14: was 60 (17 % of a 360 px phone); the header is the 44 px target that opens the track menu
 export const RULER = 30;
-/** Lane height (r14: was 52). One height for every track: per-kind heights would put hit-testing, drag rows and scrolling on a cumulative table (see docs/m2/ux-r14-a-look.md). */
+/** Lane height (r14: was 52): every lane while they all fit, and the main track always. */
 export const LANE = 60;
+/** A side lane's height once the lanes no longer fit (editing polish round 9, the owner's pick of 2026-12-12: "Thin side lanes, like CapCut"): titles, music, sound and
+ *  overlays get a short lane with the clip's name and its waveform, the main track keeps LANE, so 4 lanes fit even a 360x640 phone's timeline (139 px under the ruler) without scrolling. */
+export const THIN = 26;
 export const END_PAD = 96;
+/** The least zoom a first import opens at on a phone (centred playhead): an 8 s clip about 190 px wide, near CapCut's opening scale (audit 3, O1). */
+export const AUTO_MIN_PPS = 24;
 
 export interface View {
   /** Pixels per second. */
@@ -28,6 +33,9 @@ export interface View {
   /** Centre-playhead mode (phone portrait, T2-05): the playhead stays at `centreX` and the content scrolls under it. `scrollX` may then go negative (half a viewport
    *  of lead before tick 0) and is derived from the playhead except while the person scrolls, when the playhead is derived from it. */
   centre?: boolean;
+  /** Lane tops in content px (0 = just under the ruler), one per track plus the end: set by `layoutLanes` once the lanes do not fit at LANE each.
+   *  Absent = every lane LANE tall. Read through `laneTop` / `laneH` / `laneAt`, never as `t * LANE`. */
+  lanes?: Float64Array;
 }
 
 export const gut = (v: View) => v.gutter ?? GUTTER;
@@ -52,8 +60,56 @@ export function maxScrollX(v: View, lengthSec: number) {
   if (v.centre) return Math.max(minScrollX(v), centreScroll(v, lengthSec));
   return Math.max(0, lengthSec * v.pps + END_PAD - (v.width - gut(v)));
 }
+/** Top of lane `t` in content px (under the ruler, before the vertical scroll). Past the last lane it goes on at LANE per row (drop rows, the add-track row). */
+export function laneTop(v: View, t: number): number {
+  const l = v.lanes;
+  if (!l) return t * LANE;
+  const n = l.length - 1;
+  return t <= 0 ? t * LANE : t >= n ? l[n]! + (t - n) * LANE : l[t]!;
+}
+/** Height of lane `t` in px. */
+export const laneH = (v: View, t: number): number => laneTop(v, t + 1) - laneTop(v, t);
+/** Screen y (canvas px) of lane `t`'s top. */
+export const laneY = (v: View, t: number): number => RULER + laneTop(v, t) - v.scrollY;
+/** Whether lane `t` is a thin one (no filmstrip, volume line or fade handles: those need the full height). */
+export const isThin = (v: View, t: number): boolean => laneH(v, t) < LANE;
+/** The row at content y `yc` (floor: negative above the first lane, >= trackCount below the last, LANE per row out there). */
+export function laneAt(v: View, yc: number): number {
+  const l = v.lanes;
+  if (!l || yc < 0) return Math.floor(yc / LANE);
+  const n = l.length - 1;
+  if (yc >= l[n]!) return n + Math.floor((yc - l[n]!) / LANE);
+  let t = 0;
+  while (t < n - 1 && l[t + 1]! <= yc) t++;
+  return t;
+}
+/** The row under canvas y `y`. */
+export const rowAtY = (v: View, y: number): number => laneAt(v, y - RULER + v.scrollY);
+/** Mutates `v`: thin side lanes when `trackCount` lanes of LANE do not fit the canvas under the ruler and there is a main track (`main`, the tall one); otherwise none.
+ *  Reuses `v.lanes` when its length matches, so a frame allocates nothing. Returns whether the layout changed. */
+export function layoutLanes(v: View, trackCount: number, main: number): boolean {
+  const thin = main >= 0 && trackCount > 1 && trackCount * LANE > v.height - RULER;
+  if (!thin) { const had = v.lanes !== undefined; v.lanes = undefined; return had; }
+  let l = v.lanes, changed = false;
+  if (!l || l.length !== trackCount + 1) { l = v.lanes = new Float64Array(trackCount + 1); changed = true; }
+  let y = 0;
+  for (let t = 0; t < trackCount; t++) {
+    if (l[t] !== y) { l[t] = y; changed = true; }
+    y += t === main ? LANE : THIN;
+  }
+  if (l[trackCount] !== y) { l[trackCount] = y; changed = true; }
+  return changed;
+}
+
+/** How tall `tracks` lanes are in a canvas `canvasH` px tall, by the same rule as `layoutLanes` (for the shell around the canvas: notices, hints, the cut-off fade). */
+export const lanesSpan = (tracks: number, canvasH: number): number => (tracks > 1 && tracks * LANE > canvasH - RULER ? LANE + (tracks - 1) * THIN : tracks * LANE);
+
+/** The "+ Video" / "+ Audio" row under the last track (wide headers only, `addTrackRect`): 10 + 44 + 10 px. */
+export const ADD_ROW = 64;
+/** How tall the lanes' content is: the tracks, and the add-track row under them where it is drawn (audit 2, R19: it was cut off and out of reach). */
+export const contentHeight = (v: View, trackCount: number): number => laneTop(v, trackCount) + (v.compact ? 0 : ADD_ROW);
 export function maxScrollY(v: View, trackCount: number) {
-  return Math.max(0, trackCount * LANE - (v.height - RULER));
+  return Math.max(0, contentHeight(v, trackCount) - (v.height - RULER));
 }
 
 /** Mutates `v`: keeps scroll inside the content. */

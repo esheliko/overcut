@@ -1385,7 +1385,13 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
             let c = clip_at(p, loc);
             let end = c.end().ok_or(OpError::OutOfRange)?;
             let moved = sub(start, c.start)?;
-            let source_in = add(c.source_in, scaled(moved, c.speed)?)?;
+            // A picture, a title or an adjustment layer has no source time to run out of (editing polish audit 4, M2: a logo or a title
+            // could not start earlier than where it was added): its start moves freely and its source point stays where it is.
+            let source_in = if timeless(p, c) {
+                c.source_in
+            } else {
+                add(c.source_in, scaled(moved, c.speed)?)?
+            };
             set_clip_checked(p, loc, start, source_in, sub(end, start)?, None)
         }
         Op::TrimOut { clip, end } => {
@@ -1445,6 +1451,15 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
 }
 
 /// Shared tail of trims and `SetClip`: check the new geometry, then write it.
+/// A clip with no source time to run out of: a picture, a title or an adjustment layer. Trimming its start keeps its source point.
+pub(crate) fn timeless(p: &Project, c: &Clip) -> bool {
+    c.text.is_some()
+        || c.adjustment
+        || p.media
+            .iter()
+            .any(|m| m.id == c.media && m.kind == MediaKind::Image)
+}
+
 fn set_clip_checked(
     p: &mut Project,
     loc: Loc,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createEngine, type EffectManifest, type EffectParam } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { NumberField } from "../inspector/NumberField";
@@ -25,6 +25,21 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
   const [duration, setDuration] = useState(initial?.duration ?? DURATION_DEFAULT);
   const [easing, setEasing] = useState<Easing>(initial?.easing ?? "ease-in-out");
   const search = useRef<HTMLInputElement>(null);
+  const stick = useRef<HTMLDivElement>(null);
+  // The Duration row sticks under the Effects tool's own sticky tab row (whose height differs between a phone sheet and a side panel).
+  const hasChoice = id !== null;
+  useLayoutEffect(() => {
+    const el = stick.current;
+    const top = el?.closest(".fxt")?.querySelector<HTMLElement>(".fxt-top");
+    if (!el || !top || typeof ResizeObserver !== "function") return;
+    const bar = getComputedStyle(top).display === "contents" ? (top.firstElementChild as HTMLElement | null) : top;
+    if (!bar) return;
+    const set = () => { el.style.insetBlockStart = `${bar.offsetHeight + (bar === top ? 0 : 8)}px`; };
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(bar);
+    return () => ro.disconnect();
+  }, [hasChoice]);
   useEffect(() => { if (focusSearch && loaded) search.current?.focus(); }, [focusSearch, loaded]);
 
   useEffect(() => {
@@ -41,7 +56,26 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
   const catName = (c: string) => t(`transitions.cat.${c}`);
 
   const emit = (m: EffectManifest, v: number[], d: number, e: Easing) => onChange({ id: m.id, version: m.version, values: v, duration: d, easing: e });
-  const pick = (m: EffectManifest) => { const v = defaultValues(m); setId(m.id); setValues(v); emit(m, v, duration, easing); };
+  // Audit 4 (M7, Y2): a pick adds its settings above the list, and the list moved under the pointer (the next click took "Dip to colour").
+  // The picked card is held where it was: for a moment after the pick every layout change above it is scrolled away.
+  const anchor = useRef<{ el: HTMLElement; top: number; until: number } | null>(null);
+  useLayoutEffect(() => {
+    const a = anchor.current;
+    if (!a) return;
+    if (performance.now() > a.until || !a.el.isConnected) { anchor.current = null; return; }
+    const d = a.el.getBoundingClientRect().top - a.top;
+    if (Math.abs(d) < 1) return;
+    let sc: HTMLElement | null = a.el.parentElement;
+    while (sc && !(sc.scrollHeight > sc.clientHeight && /(auto|scroll)/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+    if (sc) sc.scrollTop += d;
+  });
+  const pick = (m: EffectManifest, el?: HTMLElement) => {
+    if (el) anchor.current = { el, top: el.getBoundingClientRect().top, until: performance.now() + 800 };
+    const v = defaultValues(m); setId(m.id); setValues(v); emit(m, v, duration, easing);
+  };
+  // A removed transition (the parent's Remove) leaves no card chosen.
+  const has = initial !== undefined;
+  useEffect(() => { if (!has) setId(null); }, [has]);
   const setParam = (i: number, next: number[]) => { if (!chosen) return; const v = withParam(chosen, values, i, next); setValues(v); emit(chosen, v, duration, easing); };
   const setDur = (s: number) => { const d = clampDuration(s); setDuration(d); if (chosen) emit(chosen, values, d, easing); };
   const setEase = (e: Easing) => { setEasing(e); if (chosen) emit(chosen, values, duration, e); };
@@ -52,10 +86,11 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
     <section className="tp" data-testid="transition-picker" aria-label={t("transitions.title")}>
       {/* M4 UX rethink (was FP5-2's fold): the chosen transition's Duration, Ease and settings come first, the cards to change it follow, so
           the settings are never under the list and there is no "Choose another" or "Close the list" step. */}
+      {/* Audit 5 (D4): Duration stays in sight (stuck to the top of the panel) while the person scrolls the cards to try another. */}
+      {chosen && <div ref={stick} className="tp-stick" data-testid="transition-stick"><RangeRow id="tp-duration" label={t("transitions.duration")} min={DURATION_MIN} max={DURATION_MAX} step={0.1} value={duration} unit="s" digits={1} onChange={setDur} testId="transition-duration" /></div>}
       {chosen && (
         <div className="tp-opts" data-testid="transition-options">
           {chosen.description && <p className="tp-empty">{chosen.description}</p>}
-          <RangeRow id="tp-duration" label={t("transitions.duration")} min={DURATION_MIN} max={DURATION_MAX} step={0.1} value={duration} unit="s" digits={1} onChange={setDur} testId="transition-duration" />
           <div className="tp-row tp-wide">
             <label htmlFor="tp-easing">{t("transitions.easing")}</label>
             <select id="tp-easing" value={easing} onChange={(e) => setEase(e.target.value as Easing)} data-testid="transition-easing">
@@ -81,7 +116,7 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
               <ul className="tp-grid">
                 {shown.filter((m) => m.category === c).map((m) => (
                   <li key={m.id}>
-                    <button type="button" className="tp-card" aria-pressed={m.id === id} title={m.description} onClick={() => pick(m)} data-testid={`transition-${m.id.replace(/^[^.]*\./, "")}`}>
+                    <button type="button" className="tp-card" aria-pressed={m.id === id} title={m.description} onClick={(e) => pick(m, e.currentTarget)} data-testid={`transition-${m.id.replace(/^[^.]*\./, "")}`}>
                       <b>{m.name}</b>
                     </button>
                   </li>

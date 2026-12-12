@@ -5,9 +5,9 @@ import { Icon } from "../icons";
 import { onThemeChange } from "../theme/tokens";
 import { DARK, PICKUP_MS, drawBubble, drawPlayheadStrip, drawTimeline, HEAD_W, newOverlay, paletteFromCss, type Bubble, type DrawStats, type Overlay, type Palette } from "./draw";
 import { describeClip, flagsOf, indicesOf, nearestClip, neighbour, type Say } from "./edit";
-import { handleAt, hitTest, trackAtY } from "./hit";
+import { handleAt, hitTest, joinAt, trackAtY } from "./hit";
 import { audioHit } from "./audioEdit";
-import { headerPart, IND, SW, switchX, type Toggle } from "./header";
+import { headerPart, IND, SW, swTop, switchX, type Toggle } from "./header";
 import { TrackSwitches } from "./TrackSwitches";
 import { toggleTrack } from "./tracks";
 import { BIN_DRAG_SOUND, BIN_DRAG_TYPE } from "../media/sources";
@@ -25,15 +25,17 @@ import { CUE_MS, onCue } from "./commitCue";
 import { haptic } from "./haptics";
 import { TICKS_PER_SECOND, type Scene } from "./scene";
 import type { Tool } from "./ripple";
-import { centreScroll, centreTime, centreX, clamp, clampPps, clampScroll, decayVelocity, fitPps, GUTTER_COMPACT, GUTTER_WIDE, gut, LANE, RULER, timeToX, viewForRange, wantsCentre, wheelZoomFactor, xToTime, zoomAt, zoomCentre, zoomKeeping, type View } from "./view";
+import { centreScroll, centreTime, centreX, clamp, clampPps, clampScroll, contentHeight, decayVelocity, fitPps, GUTTER_COMPACT, GUTTER_WIDE, gut, LANE, laneH, laneTop, laneY, layoutLanes, RULER, timeToX, viewForRange, wantsCentre, wheelZoomFactor, xToTime, zoomAt, zoomCentre, zoomKeeping, type View } from "./view";
 import { zoomStore } from "./zoomStore";
 import { trimEdgeFrame, trimPreview } from "./trimPreview";
 import { trimBubbleText } from "./trimText";
 import { gapAt, gapSelection, liveGap } from "./gaps";
 import { mainTrack } from "./ripple";
+import { fitSeconds } from "./fitMusic";
 import { magneticStore } from "./magneticStore";
 import { multiSelectStore } from "./multiSelectStore";
 import { timecode } from "../timecode";
+import { postNotice } from "../layout/notices";
 
 export type CanvasHandle = { view: View; invalidate: () => void; draw: () => void; stats: DrawStats; el: HTMLCanvasElement; /** Called after a frame whose zoom, scroll or width changed (the overview bar follows it). */ onView?: () => void;
   /** The person scrolled the view (overview bar): in centre mode the next frame moves the playhead to the time under the centre line instead of re-centring on it. */ scrolled: () => void };
@@ -85,6 +87,8 @@ type Props = {
 
 const TAP_SLOP = 8;
 const FLING_STALE_MS = 50;
+/** The release speed (px per ms) a pan must have to coast on: 0.3 = 300 px/s, a flick. It was 0.05, so a slow, precise drag coasted past its moment (O3). */
+const FLING_MIN = 0.3;
 /** Cursor for a gesture in progress (T-05): a carried clip is grabbed, an edge or the ruler scrub is a horizontal drag, a marquee crosses. */
 const cursorFor = (g: Gesture): string => g.k === "move" || g.k === "tdrag" || (g.k === "marker" && g.moved) ? "grabbing" : g.k === "tool" ? toolCursor(g.tool) : g.k === "audio" ? (g.part === "vol" ? "ns-resize" : "ew-resize") : g.k === "trim" || g.k === "scrub" ? "ew-resize" : g.k === "marquee" ? "crosshair" : "";
 
@@ -102,8 +106,15 @@ function mainDropTick(sc: Scene, row: number, tick: number): number {
   return mainInsert(clips, tick).at;
 }
 
+/** Set once the "hold to move" hint was shown, or a long press picked a clip up: the person knows (L11). */
+export const HOLD_HINT_KEY = "overcut.hint.hold";
+
+/** O19: the cuts' transition buttons are drawn at touch size under a finger-first pointer. */
+const withJoins = (o: Overlay): Overlay => { o.joins = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? 2 : 1; return o; };
+
 export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, endFrame, playing, onFrame, summary, selected = NO_SEL, onSelect, onEdit, onCommand, onAnnounce, onNotice, onReady, media, onDropMedia, onTrackMenu, onMarkerMenu, onClipMenu, onGapMenu, tool = "select", onLane }: Props) {
   const { t } = useI18n();
+  const say = t; // the words, inside handlers where `t` names a track
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<View>({ pps: zoomStore.get(), scrollX: 0, scrollY: 0, width: 300, height: 150 });
   const dpr = useRef(1);
@@ -120,7 +131,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   const hcv = useRef<HTMLCanvasElement>(null); // the playhead: a thin strip painted once and moved with a CSS transform (it never repaints while panning, zooming or playing)
   const hclip = useRef<HTMLDivElement>(null); // clips the strip at the track-header column
   const sw = useRef<HTMLDivElement>(null); // B-03: the focusable Mute / Solo buttons over the painted switches (TrackSwitches.tsx)
-  const swLast = useRef({ y: NaN, g: NaN, h: NaN, c: false, n: -1, f: null as Element | null, s: null as Scene | null });
+  const swLast = useRef({ y: NaN, g: NaN, h: NaN, c: false, n: -1, f: null as Element | null, s: null as Scene | null, l: NaN });
   const dropHint = useRef<HTMLDivElement>(null); // drag-to-replace hint (T2-03): text set directly during the drag, no re-render per dragover
   const chip = useRef<HTMLButtonElement>(null); // "back to the playhead": shown at the edge the playhead is beyond (r16 PHONE-5)
   const chipSide = useRef<"" | "left" | "right">("");
@@ -129,7 +140,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   const phRaf = useRef(0);
   const layer = useRef({ valid: false, canvas: null as HTMLCanvasElement | null, s0: 0, w: 0, scene: null as unknown, pps: 0, vw: 0, h: 0, sy: 0, dpr: 0, pal: null as Palette | null, sel: 0, media: 0, ui: null as unknown }); // W5-7 playback layer
   const drawCount = useRef({ full: 0, layer: 0, blit: 0, fullMs: 0, blitMs: 0 });
-  const ui = useRef<Overlay>(newOverlay());
+  const ui = useRef<Overlay>(withJoins(newOverlay()));
   const flags = useRef<Uint8Array>(new Uint8Array(0));
   const gest = useRef<Gesture>(IDLE);
   const resetPreview = () => {
@@ -186,7 +197,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     const sig = g && main >= 0 ? `${g.start.toFixed(3)}-${g.end.toFixed(3)}` : "";
     if (c.dataset.gap !== sig) c.dataset.gap = sig; // test hook: the selected gap in seconds
     if (!g || main < 0) return;
-    const y = RULER + main * LANE - v.scrollY, x0 = Math.max(gut(v), timeToX(v, g.start)), x1 = Math.min(v.width, timeToX(v, g.end));
+    const y = laneY(v, main), x0 = Math.max(gut(v), timeToX(v, g.start)), x1 = Math.min(v.width, timeToX(v, g.end));
     if (x1 <= x0 || y + LANE < RULER || y > v.height) return;
     ctx.setTransform(dpr.current, 0, 0, dpr.current, 0, 0);
     ctx.save();
@@ -262,8 +273,9 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     const el = sw.current;
     if (!el) return;
     const v = view.current, g = gut(v), c = !!v.compact, f = el.contains(document.activeElement) ? document.activeElement : null, last = swLast.current, sc = live.current.scene;
-    if (last.y === v.scrollY && last.g === g && last.h === v.height && last.c === c && last.n === el.childElementCount && last.f === f && last.s === sc) return;
-    Object.assign(last, { y: v.scrollY, g, h: v.height, c, n: el.childElementCount, f, s: sc });
+    const lanes = laneTop(v, sc.trackCount); // thin side lanes (round 9) move the rows: their total changes with the layout
+    if (last.y === v.scrollY && last.g === g && last.h === v.height && last.c === c && last.n === el.childElementCount && last.f === f && last.s === sc && last.l === lanes) return;
+    Object.assign(last, { y: v.scrollY, g, h: v.height, c, n: el.childElementCount, f, s: sc, l: lanes });
     el.style.setProperty("--sw-g", `${g}px`);
     el.style.setProperty("--sw-ruler", `${RULER}px`);
     el.style.setProperty("--sw-y", `${-v.scrollY}px`);
@@ -271,8 +283,9 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     el.style.setProperty("--sw-mx", `${c ? IND.x0 : switchX(0, g)}px`);
     el.style.setProperty("--sw-sx", `${c ? IND.x0 + 26 : switchX(1, g)}px`);
     for (const b of el.querySelectorAll<HTMLElement>("button[data-row]")) {
-      const y = Number(b.dataset.row) * LANE - v.scrollY;
-      b.style.opacity = y >= 0 && y + LANE <= v.height - RULER && (!c || b === f) ? "1" : "0";
+      const r = Number(b.dataset.row), y = laneTop(v, r) - v.scrollY, h = laneH(v, r);
+      b.style.top = `calc(${laneTop(v, r) - 1 + (c ? 6 : swTop(h))}px + var(--sw-y, 0px))`; // round 9: rows follow the thin side lanes; --sw-y scrolls them
+      b.style.opacity = y >= 0 && y + h <= v.height - RULER && (!c || b === f) ? "1" : "0";
     }
   };
   const draw = useCallback(() => {
@@ -282,12 +295,14 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     const ctx = c?.getContext("2d", { alpha: false });
     if (!c || !ctx) return;
     const l = live.current;
+    if (layoutLanes(view.current, l.scene.trackCount, mainTrack(l.scene))) c.dataset.lanes = view.current.lanes ? Array.from(view.current.lanes).join(",") : ""; // round 9: thin side lanes once they do not fit (test hook: the lane tops)
     if (view.current.centre) followCentre();
     clampScroll(view.current, lengthSec(), l.scene.trackCount);
     syncSwitches();
     c.dataset.pps = view.current.pps.toFixed(view.current.pps < 10 ? 3 : 1); // test hook: the current zoom
     c.dataset.gutter = String(gut(view.current)); // test hook: width of the track-header column
     c.dataset.scrollx = String(Math.round(view.current.scrollX)); // test hook: horizontal scroll (edge auto-scroll)
+    c.dataset.scrolly = String(Math.round(view.current.scrollY)); // test hook: vertical scroll (the add-track row in reach, R19)
     // Test/diagnostic hook: how much real media has landed (smoke asserts imported clips leave the placeholder state).
     if (media) { c.dataset.waveTiles = String(media.waveforms.stats.tilesRendered); c.dataset.thumbs = String(media.thumbs.stats.generated + media.thumbs.stats.fromCache); }
     const t0 = performance.now(), dc = drawCount.current;
@@ -336,9 +351,9 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     if (l.selected.size === 0) return;
     const j = indicesOf(l.scene, l.selected)[0];
     if (j === undefined) return;
-    const y = RULER + l.scene.clipTrack[j]! * LANE - v.scrollY;
+    const t = l.scene.clipTrack[j]!, y = laneY(v, t), h = laneH(v, t);
     if (y < RULER) v.scrollY += y - RULER;
-    else if (y + LANE > v.height) v.scrollY += y + LANE - v.height;
+    else if (y + h > v.height) v.scrollY += y + h - v.height;
     v.scrollY = Math.max(0, v.scrollY);
   };
   // Size the backing store to the element at the real device pixel ratio.
@@ -456,7 +471,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
         zoomAt(v, v.pps * wheelZoomFactor(dy, e.ctrlKey && !e.metaKey), x);
         zoomStore.set(v.pps, "user");
       } else {
-        const vertical = !e.shiftKey && live.current.scene.trackCount * LANE > v.height - RULER && Math.abs(dy) > Math.abs(dx);
+        const vertical = !e.shiftKey && contentHeight(v, live.current.scene.trackCount) > v.height - RULER && Math.abs(dy) > Math.abs(dx);
         if (vertical) v.scrollY += dy;
         else { v.scrollX += e.shiftKey ? dy || dx : dx || dy; scrollFree.current = true; }
       }
@@ -469,7 +484,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   // Pointers. Editing gestures (select, move, trim, marquee, tap) run through the pure state machine in interact.ts; the canvas keeps
   // panning (touch drag), momentum, pinch-zoom and ruler scrubbing. A mouse drag on empty track space is a marquee; a tap seeks and deselects.
   const ptr = useRef(new Map<number, { x: number; y: number }>());
-  const gesture = useRef({ mode: "none" as "none" | "scrub" | "pan" | "pinch" | "edit", sx: 0, sy: 0, moved: false, vx: 0, vy: 0, lastT: 0, dist: 0, cx: 0, fling: 0, cx0: 0, t0: 0 });
+  const gesture = useRef({ mode: "none" as "none" | "scrub" | "pan" | "pinch" | "edit", onPicked: false, sx: 0, sy: 0, moved: false, vx: 0, vy: 0, lastT: 0, dist: 0, cx: 0, fling: 0, cx0: 0, t0: 0 });
   const local = (e: { clientX: number; clientY: number }) => { const r = canvas.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   const seekAt = (x: number) => {
     const l = live.current;
@@ -487,7 +502,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     const ft = TICKS_PER_SECOND / l.fps;
     // A new track: the strip at the very top of the first (picture) lane, or the empty area under the last track.
     const sc = l.scene, v = view.current;
-    const bottom = RULER + sc.trackCount * LANE - v.scrollY;
+    const bottom = laneY(v, sc.trackCount);
     const zone: "top" | "bottom" | undefined = y >= bottom && y > RULER ? "bottom" : row === 0 && v.scrollY === 0 && sc.trackKind[0] === 0 && y < RULER + NEW_TRACK_STRIP ? "top" : undefined;
     return { ...snapDrop(l.scene, raw, Math.round((fr.current / l.fps) * TICKS_PER_SECOND), (snapPx() / view.current.pps) * TICKS_PER_SECOND, ft), row: zone ? -1 : row, zone };
   };
@@ -553,15 +568,15 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   }, []);
   /** A focused Mute / Solo button brings its lane into view (the lanes scroll inside the canvas, not the page). */
   const focusRow = useCallback((t: number) => {
-    const v = view.current, y = t * LANE - v.scrollY, room = v.height - RULER;
+    const v = view.current, y = laneTop(v, t) - v.scrollY, h = laneH(v, t), room = v.height - RULER;
     if (y < 0) v.scrollY += y;
-    else if (y + LANE > room) v.scrollY += y + LANE - room;
+    else if (y + h > room) v.scrollY += y + h - room;
     invalidate();
   }, [invalidate]);
   /** The header of row `t` in viewport pixels (menu anchor). */
   const headerRect = (t: number) => {
     const r = canvas.current!.getBoundingClientRect(), v = view.current;
-    return new DOMRect(r.left, r.top + RULER + t * LANE - v.scrollY, gut(v), LANE);
+    return new DOMRect(r.left, r.top + laneY(v, t), gut(v), laneH(v, t));
   };
   /** The flag of marker `id` in viewport pixels (menu anchor). */
   const markerRect = (id: string) => {
@@ -575,6 +590,13 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     if (fx.seek !== undefined) l.onFrame(clamp(Math.round(fx.seek * l.fps), 0, l.endFrame));
     if (fx.menu !== undefined) l.onTrackMenu?.(fx.menu, headerRect(fx.menu));
     if (fx.markerMenu !== undefined) l.onMarkerMenu?.(fx.markerMenu, markerRect(fx.markerMenu));
+    if (fx.transition !== undefined) { // Audit 3 (O19): a cut's transition button picks the clip after the cut and opens the Transition tab
+      const id = l.scene.id[fx.transition];
+      if (id) {
+        setSelection(new Set([id]));
+        requestAnimationFrame(() => window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: { c: "effects", tab: "transition", open: true } })));
+      }
+    }
     if (fx.addTrack) l.onCommand?.({ c: "addTrack", kind: fx.addTrack });
     if (fx.ops) l.onEdit?.(fx.ops, fx.say ?? { key: "timeline.say.edited" });
     else if (fx.say) { l.onAnnounce?.(fx.say); if (fx.visible) l.onNotice?.(fx.say); }
@@ -703,6 +725,8 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     }
     g.sx = p.x; g.sy = p.y; g.moved = false; g.vx = 0; g.vy = 0; g.lastT = e.timeStamp;
     const r = pointerDown(ctxNow(), pev(e, p));
+    // Audit 2 (L11): a finger dragging a clip that is already picked scrolls (EP-1: touch never edits by accident); say once how to move it.
+    g.onPicked = e.pointerType === "touch" && r.g.k === "press" && r.g.then === "pan" && r.g.tapClip >= 0 && live.current.selected.has(live.current.scene.id[r.g.tapClip]!);
     if (view.current.centre && r.g.k === "scrub") { g.mode = "pan"; c.dataset.pointer = ""; c.focus({ preventScroll: true }); return; } // centre mode: dragging the ruler scrolls (scrubs) like the lanes; a tap does not jump
     g.mode = r.g.k === "scrub" ? "scrub" : r.g.k === "pan" ? "pan" : r.g.k === "idle" ? "none" : "edit";
     run(r);
@@ -715,7 +739,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
       hold.current = window.setTimeout(() => {
         hold.current = 0;
         const lp = longPress(ctxNow(), gest.current);
-        if (lp) { run(lp); haptic(); } else if (onGap) gapHeld();
+        if (lp) { run(lp); haptic(); try { localStorage.setItem(HOLD_HINT_KEY, "1"); } catch { /* private mode */ } } else if (onGap) gapHeld();
       }, PICKUP_MS);
     } else if (onGap) hold.current = window.setTimeout(() => { hold.current = 0; gapHeld(); }, PICKUP_MS);
     c.dataset.pointer = ""; // focus by pointer: no focus frame (keyboard focus shows it, see .tl-canvas:focus-visible)
@@ -741,9 +765,13 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
         const p = local(e);
         const sc = live.current.scene, v = view.current;
         const t = trackAtY(sc, v, p.y);
-        const part = t >= 0 && p.x < gut(v) ? headerPart(v, p.x, p.y - RULER + v.scrollY - t * LANE, sc.trackKind[t]!) : null;
+        const part = t >= 0 && p.x < gut(v) ? headerPart(v, p.x, p.y - RULER + v.scrollY - laneTop(v, t), sc.trackKind[t]!, laneH(v, t)) : null;
         const ah = !part && t >= 0 ? audioHit(sc, v, flags.current, p.x, p.y, false) : null; // the volume line and fade handles of a selected sound
         if (ah && !(ah.part === "vol" && handleAt(sc, v, flags.current, p.x, p.y, false, true))) { setCursor(ah.part === "vol" ? "ns-resize" : "ew-resize"); return; } // r17 C-2: the edge zone wins over the line
+        // Audit 4 (M6: "a 16 px square with no word on it"): over a cut's transition button the tooltip says what a click does.
+        const jn = !part && live.current.tool === "select" ? joinAt(sc, v, flags.current, p.x, p.y, false) : -1;
+        const tip = jn < 0 ? "" : say(sc.transition[jn]! > 0 ? "timeline.join.change" : "timeline.join.add");
+        if (canvas.current && canvas.current.title !== tip) canvas.current.title = tip;
         const body = !part && t >= 0 && p.x >= gut(v) && !handleAt(sc, v, flags.current, p.x, p.y, false, true) && hitTest(sc, v, p.x, p.y, 0).kind === "clip";
         setCursor(part ? (part === "name" ? "grab" : "pointer") : p.y < RULER && p.x >= gut(v) ? "pointer" : handleAt(sc, v, flags.current, p.x, p.y, false, true) ? (live.current.tool !== "select" ? toolCursor(live.current.tool) : "ew-resize") : live.current.tool !== "select" ? (hitTest(sc, v, p.x, p.y, 0).kind === "clip" ? toolCursor(live.current.tool) : "crosshair") : body ? "grab" : "");
       }
@@ -792,8 +820,18 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
       const r = pointerMove(ctxNow(), gest.current, pe);
       run(r);
       kickEdge(pe);
-      if (r.g.k === "pan") { g.mode = "pan"; g.moved = true; g.vx = 0; g.vy = 0; g.lastT = e.timeStamp; }
+      if (r.g.k === "pan") {
+        g.mode = "pan"; g.moved = true; g.vx = 0; g.vy = 0; g.lastT = e.timeStamp; if (g.onPicked) holdHint();
+        // Audit 3 (O3: "it swallows the first 10 px"): the travel before the drag became a pan is applied too, so the content stays under the finger 1:1.
+        panPend.current.dx -= p.x - g.sx; panPend.current.dy -= p.y - g.sy;
+        invalidate();
+      }
     }
+  };
+  /** Once ever (L11): "Hold a clip, then drag to move it", the first time a picked clip is dragged and the timeline scrolls instead. */
+  const holdHint = () => {
+    try { if (localStorage.getItem(HOLD_HINT_KEY) === "1") return; localStorage.setItem(HOLD_HINT_KEY, "1"); } catch { return; }
+    postNotice({ key: "hold-hint", text: t("timeline.holdHint"), ms: 4000, testid: "hold-hint" });
   };
   const onUp = (e: React.PointerEvent) => {
     stopHold();
@@ -811,7 +849,8 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
       gapSelection.set(gap); // a tap on the hatched black of the main track picks that gap (T2-06); any other tap on empty space lets it go
     } else if (g.mode === "pan" && ptr.current.size === 0) {
       // A finger that stopped before it lifted (no move for 50 ms) does not fling: its velocity is stale, and with the centred playhead a fling would scrub past the frame it chose.
-      if (g.moved && e.timeStamp - g.lastT < FLING_STALE_MS && Math.hypot(g.vx, g.vy) > 0.05) {
+      // Audit 3 (O3: "it overshoots"): only a flick coasts (FLING_MIN px/ms); a slow drag to a moment stops where the finger lifts.
+      if (g.moved && e.timeStamp - g.lastT < FLING_STALE_MS && Math.hypot(g.vx, g.vy) > FLING_MIN) {
         let last = performance.now();
         const step = (now: number) => {
           const dt = now - last; last = now;
@@ -841,8 +880,8 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     const x0 = timeToX(v, l.scene.start[j]!), x1 = timeToX(v, l.scene.end[j]!);
     if (x0 < gut(v)) v.scrollX += x0 - gut(v) - 24;
     else if (x1 > v.width) v.scrollX += Math.min(x1 - v.width + 24, x0 - gut(v) - 24);
-    const y = RULER + l.scene.clipTrack[j]! * LANE - v.scrollY;
-    if (y < RULER) v.scrollY += y - RULER; else if (y + LANE > v.height) v.scrollY += y + LANE - v.height;
+    const tj = l.scene.clipTrack[j]!, y = laneY(v, tj), h = laneH(v, tj);
+    if (y < RULER) v.scrollY += y - RULER; else if (y + h > v.height) v.scrollY += y + h - v.height;
     l.onAnnounce?.(describeClip(l.scene, j));
     invalidate();
   };
@@ -896,7 +935,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
             if (nv) { v.pps = nv.pps; v.scrollX = nv.scrollX; zoomStore.set(v.pps, "user"); invalidate(); l.onAnnounce?.({ key: "timeline.say.zoomedSelection" }); }
             break;
           }
-          zoomStore.set(cmd.how === "fit" ? fitPps(v, lengthSec()) : clampPps(cmd.how === "in" ? v.pps * 1.25 : v.pps / 1.25), cmd.how === "fit" ? "fit" : "user");
+          zoomStore.set(cmd.how === "fit" ? fitPps(v, v.centre ? fitSeconds(l.scene, lengthSec()) : lengthSec()) : clampPps(cmd.how === "in" ? v.pps * 1.25 : v.pps / 1.25), cmd.how === "fit" ? "fit" : "user");
           break;
         }
         case "scroll": {
@@ -981,8 +1020,8 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
             if (sel.length === 0) return;
             e.preventDefault();
             const r = canvas.current!.getBoundingClientRect(), v = view.current, sc = live.current.scene, j = sel[0]!;
-            const x = Math.max(gut(v), timeToX(v, sc.start[j]!)), y = RULER + sc.clipTrack[j]! * LANE - v.scrollY;
-            live.current.onClipMenu?.(new DOMRect(r.left + x + 8, r.top + y + LANE / 2, 1, 1));
+            const x = Math.max(gut(v), timeToX(v, sc.start[j]!)), y = laneY(v, sc.clipTrack[j]!);
+            live.current.onClipMenu?.(new DOMRect(r.left + x + 8, r.top + y + laneH(v, sc.clipTrack[j]!) / 2, 1, 1));
             return;
           }
           onKey(e);

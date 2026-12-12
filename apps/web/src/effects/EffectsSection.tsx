@@ -237,7 +237,7 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
             </div>
           ) : <p className="fx-note" data-testid="fx-transition-none">{t(into ? "effects.transition.pickNext" : cut ? "effects.transition.pick" : next ? "effects.transition.fromNothing" : "effects.transition.hint")}</p>}
           {cut && transition && handle < transition.duration && <p className="fx-note" data-testid="fx-transition-handle">{t(handle === 0 ? "effects.transition.held" : "effects.transition.handle", { seconds: (handle / TICKS_PER_SECOND).toFixed(1) })}</p>}
-          {!readOnly && <TransitionPicker key={`${target.id}-${transition ? "set" : "none"}`} catalog={[...catalog]} initial={transition ? choiceOfTransition(transition) : undefined} onChange={chose} focusSearch={focusSearch} />}
+          {!readOnly && <TransitionPicker key={target.id} catalog={[...catalog]} initial={transition ? choiceOfTransition(transition) : undefined} onChange={chose} focusSearch={focusSearch} />}
         </div>
       )}
     </div>

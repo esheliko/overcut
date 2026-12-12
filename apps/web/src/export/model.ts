@@ -329,6 +329,11 @@ export function loadRemembered(store: Pick<Storage, "getItem"> | undefined = saf
   return { preset: "original" };
 }
 
+/** Whether a choice was ever saved on this device: a first export of a tall project starts on the TikTok / Shorts tile (audit 3, O25). */
+export function hasRemembered(store: Pick<Storage, "getItem"> | undefined = safeStorage()): boolean {
+  try { return !!store?.getItem(KEY); } catch { return false; }
+}
+
 export function saveRemembered(r: Remembered, store: Pick<Storage, "setItem"> | undefined = safeStorage()): void {
   try { store?.setItem(KEY, JSON.stringify(r)); } catch { /* private mode: the choice lasts this session */ }
 }

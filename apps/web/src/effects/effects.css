@@ -98,6 +98,7 @@
 @container (min-inline-size: 440px) { .fx-group-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 .fxt-top { position: sticky; inset-block-start: 0; z-index: 3; background: var(--surface); }
+.panel-body.fxt-body { overflow: visible; } /* audit 5 (D4): the panel scrolls, not this body (it is never shorter than its content), so sticky rows inside stick to the panel */
 .fxt-body :focus, .fxt-body .fx-field, .fxt-body .col-top { scroll-margin-block-start: 72px; } /* a control focused by code (the new effect's first slider, a look's strength) and its name row are not left under the sticky tabs */
 /* Four tabs in a 270 px column: tighter padding so they share one row. */
 .fxt .segmented button { flex: 1 1 auto; padding-inline: 6px; min-inline-size: 0; }

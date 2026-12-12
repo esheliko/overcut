@@ -21,7 +21,7 @@ import { COMMAND_EVENT, EXPORT_EVENT, PALETTE_EVENT, PLAY_RANGE_EVENT } from "./
 import { requestRecord } from "./record/events";
 import { selectionText } from "./inspector/detailsModel"; // the same words and number as the Details header
 import { closeSelectedGapOps, gapSelection } from "./timeline/gaps";
-import { fitToVideoPlan, newOverrun, overrunLabel, pictureEndTicks, type FitPlan } from "./timeline/fitMusic";
+import { fitSeconds, fitToVideoPlan, newOverrun, overrunLabel, pictureEndTicks, type FitPlan } from "./timeline/fitMusic";
 import { opsLabelKey, SAY_LABELS } from "./timeline/historyLabels";
 import { ACTION_TOAST_MS } from "./projectConfirm";
 import "./timeline/r17.css";
@@ -46,7 +46,7 @@ import { nameSynthetic } from "./nested/adjustModel";
 import { NestBar, nestCommand } from "./nested/NestBar";
 import { selectedNested } from "./nested/nestModel";
 import { globalCommand, type Command } from "./timeline/shortcuts";
-import { clampPps, fitPps, formatTick, gut, ppsToSlider, shouldAutoFit, sliderToPps } from "./timeline/view";
+import { AUTO_MIN_PPS, clampPps, fitPps, formatTick, gut, ppsToSlider, shouldAutoFit, sliderToPps } from "./timeline/view";
 import { loadZoom, saveZoom, zoomStore } from "./timeline/zoomStore";
 import { clipMenuItems } from "./timeline/clipMenu";
 import { extendOps, placeOps, replaceOps, sourceOf, targetClip } from "./timeline/classicEdits";
@@ -236,7 +236,16 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
   const lengthSec = Math.max(endFrame / fps, scene.endSec);
   const lengthRef = useRef(lengthSec);
   lengthRef.current = lengthSec;
-  const fitTo = useCallback((source: "fit" | "auto") => { if (canvasHandle.current) zoomStore.set(fitPps(canvasHandle.current.view, lengthRef.current), source); }, []);
+  const sceneRef = useRef(scene);
+  sceneRef.current = scene;
+  // On a phone Fit fits the picture (O1). A first import on a phone (the centred playhead shows half a screen of it at 0:00) never goes below a comfortable
+  // AUTO_MIN_PPS, the scale CapCut opens at: an 8 s clip is a thumb's width, not 66 px; Fit by hand still shows everything.
+  const fitTo = useCallback((source: "fit" | "auto") => {
+    const h = canvasHandle.current;
+    if (!h) return;
+    const pps = fitPps(h.view, h.view.centre ? fitSeconds(sceneRef.current, lengthRef.current) : lengthRef.current); // a desktop Fit shows the whole project
+    zoomStore.set(source === "auto" && h.view.centre ? Math.max(pps, AUTO_MIN_PPS) : pps, source);
+  }, []);
   const fit = useCallback(() => fitTo("fit"), [fitTo]);
   const getHandle = useCallback(() => canvasHandle.current, []);
   const ready = useCallback((h: CanvasHandle) => { canvasHandle.current = h; onReady?.(h); }, [onReady]);
@@ -353,7 +362,9 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
       case "palette": window.dispatchEvent(new Event(PALETTE_EVENT)); break;
       case "undo": case "redo": undoRedo(cmd.c); break;
       case "split": {
-        let hit = splittable(sc, tick, picked.length ? picked : null);
+        // Audit 3 (O5): with nothing selected, Split cuts the picture under the playhead and its sound, CapCut's way; the music and titles above stay
+        // whole ("it cut the song too"). Only when the main track has nothing there does it cut whatever is under the playhead (splitFallback).
+        let hit = picked.length ? splittable(sc, tick, picked) : splitFallback(sc, tick);
         // EP-5: the selection is elsewhere but the playhead is inside a clip: split what is under the playhead (the main track's clip and its sound),
         // as a person means it; the old refusal blamed the playhead ("Nothing to split here").
         if (hit.length === 0 && picked.length) hit = splitFallback(sc, tick);

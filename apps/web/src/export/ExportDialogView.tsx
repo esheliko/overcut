@@ -15,7 +15,7 @@ import { OPENH264_HOST_URL, recordNetworkEvent } from "../privacy/networkLog";
 import { buildCrashReport } from "../errorScreen/crash";
 import { ReportActions } from "../errorScreen/ReportActions";
 import { setTransparentPreview } from "../preview/transparentPreview";
-import { QUALITIES, PRESET_IDS, mergePresets, presetKey, presetOrder, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateBytes, formatBytes, formatGapSeconds, newEta, stepEta, ETA_MIN_FRACTION, formatClock, fpsSteps, loadRemembered, loadLoudness, loudnessSettings, saveLoudness, LOUDNESS_CHOICES, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionSteps, videoBitrate, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type LoudnessChoice, type PresetId, type Source, type StartSettings } from "./model";
+import { QUALITIES, PRESET_IDS, mergePresets, presetKey, presetOrder, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateBytes, formatBytes, formatGapSeconds, newEta, stepEta, ETA_MIN_FRACTION, formatClock, fpsSteps, hasRemembered, loadRemembered, loadLoudness, loudnessSettings, saveLoudness, LOUDNESS_CHOICES, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionSteps, videoBitrate, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type LoudnessChoice, type PresetId, type Source, type StartSettings } from "./model";
 import type { ExportState } from "./useExport";
 import { QueuePanel, type QueueRow } from "./QueuePanel";
 import { ImageSetup, KindTabs, type DialogKind } from "./ImageSetup";
@@ -233,7 +233,9 @@ function ResumeCard({ offer }: { offer: ResumeOffer }) {
 // ---- 1. settings ----
 function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtitles, onStart }: { src: Source; shot: string | null; locale: string; gaps: DialogGaps; offline: DialogOffline; onShowGap(): void; onFitMusic?(): void; subtitles: boolean; onStart(s: StartSettings): void }) {
   const { t } = useI18n();
-  const remembered = useMemo(() => loadRemembered(), []);
+  // Audit 3 (O25): nothing chosen yet on this device and a tall project: start on TikTok / Shorts (Full HD), what a phone video is made for,
+  // not "Original" (a 720p file nobody picked). A remembered choice still wins.
+  const remembered = useMemo(() => (!hasRemembered() && src.height > src.width ? { preset: "vertical" as const } : loadRemembered()) as ReturnType<typeof loadRemembered>, []); // once, when the dialog opens
   const [preset, setPreset] = useState<PresetId | "custom">(() => (remembered.preset === "custom" && !usableCustom(remembered.custom, src) ? "original" : remembered.preset));
   const [custom, setCustom] = useState<Choice>(() => usableCustom(remembered.custom, src) ?? presetChoice("original", src));
   const choice = preset === "custom" ? custom : presetChoice(preset, src);
@@ -343,7 +345,7 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
           <p><strong>{gaps.count === 1 && gaps.music ? t("export.gap.tail", { seconds: formatGapSeconds(gaps.seconds) }) : t("export.gap.title", { count: gaps.count, seconds: formatGapSeconds(gaps.seconds) })}</strong></p>
           <div className="ex-alert-acts">
             {gaps.music && onFitMusic && <button type="button" className="export-secondary ex-alert-btn" onClick={onFitMusic} data-testid="export-fit-music">{t("export.gap.fitMusic")}</button>}
-            <button type="button" className="export-secondary ex-alert-btn" onClick={onShowGap} data-testid="export-show-gap">{t("export.gap.show")}</button>
+            <button type="button" className="export-secondary ex-alert-btn" onClick={onShowGap} data-testid="export-show-gap">{t(gaps.count === 1 && gaps.music ? "export.gap.showTail" : "export.gap.show")}</button>
           </div>
         </div>
       )}

@@ -8,11 +8,14 @@
 .insp-row { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
 .insp-row button { flex: 1 1 0; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font-weight: 500; }
 .insp-row button[aria-pressed="true"] { background: var(--surface-3); box-shadow: inset 0 0 0 2px var(--accent); }
+/* Audit 4 (M8: "no visible on/off state"): a switch-like button says On or Off in words, On in the accent colour. */
+.insp-onoff { margin-inline-start: 6px; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: var(--text-sm); }
+.insp-onoff[data-on] { background: var(--accent); color: var(--accent-ink); }
 .insp-row button:disabled { opacity: var(--disabled-opacity); }
 
 /* On-canvas transform handles (preview/TransformHandles.tsx): the box is the clip's visible rectangle, rotated with it. */
 .th { position: absolute; z-index: 3; pointer-events: none; box-shadow: 0 0 0 1.5px var(--accent); }
-.th-body { position: absolute; inset: 0; pointer-events: auto; cursor: move; touch-action: none; }
+.th-body { position: absolute; inset: min(0px, calc(50% - 22px)); pointer-events: auto; cursor: move; touch-action: none; } /* at least 44 px to grab, so a small title frame (it hugs the words now) is still easy to drag */
 .th-h, .th-rot { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; pointer-events: auto; touch-action: none; display: grid; place-items: center; }
 .th-h::after, .th-rot::after { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--fg); box-shadow: 0 0 0 2px var(--accent); }
 .th-nw { left: 0; top: 0; cursor: nwse-resize; } .th-ne { left: 100%; top: 0; cursor: nesw-resize; }
@@ -184,6 +187,28 @@
   .insp-sec-b { gap: 2px; padding-block: 0 8px; }
   .insp-sec-t { min-block-size: 36px; }
   .insp-sec .insp-sub { min-block-size: 28px; }
+  /* Audit 3 (G11: "a tiny window, I scroll for Scale, Opacity, Blend"): with a mouse too, one row per value, label | slider | number | diamond,
+     CapCut desktop's layout (touch had it already): about 32 px a value instead of 54, so Transform, Opacity and Blend fit a 1280x800 panel. */
+  .insp-sec .insp-field { flex-wrap: wrap; align-items: center; column-gap: 4px; padding-inline: 4px 0; }
+  .insp-sec .insp-fl { display: contents; }
+  .insp-sec .insp-fl > .insp-name { order: 1; flex: 0 0 66px; min-inline-size: 0; }
+  .insp-sec .insp-field input.insp-slider { order: 2; flex: 1 1 0; inline-size: auto; min-inline-size: 40px; }
+  .insp-sec .insp-fl input { order: 3; flex: 0 0 50px; inline-size: 50px; }
+  .insp-sec .insp-fl > em { order: 4; flex: none; inline-size: 1em; }
+  .insp-sec .insp-diamond { order: 5; }
+  .insp-sec .insp-fieldreset { order: 6; }
+  .insp-sec .insp-note { order: 7; }
+  .insp-sec .insp-sub { flex-basis: 100%; }
+  /* The same one row for Volume and the fades (G17: "fades are at the bottom, I scroll") and the title's numbers (O12): about 40 px a value instead of 76. */
+  :is([data-testid="audio-section"], .text-sec) .insp-field { flex-wrap: wrap; align-items: center; column-gap: 4px; min-block-size: 40px; }
+  :is([data-testid="audio-section"], .text-sec) .insp-fl { display: contents; }
+  :is([data-testid="audio-section"], .text-sec) .insp-fl > span { order: 1; flex: 0 0 64px; }
+  .text-sec .insp-fl > span { flex-basis: 96px; } /* "Letter spacing", "Line spacing" read whole */
+  :is([data-testid="audio-section"], .text-sec) .insp-field input.insp-slider { order: 2; flex: 1 1 0; inline-size: auto; min-inline-size: 40px; }
+  :is([data-testid="audio-section"], .text-sec) .insp-fl input { order: 3; flex: 0 0 48px; inline-size: 48px; min-block-size: 36px; }
+  :is([data-testid="audio-section"], .text-sec) .insp-fl > em { order: 4; flex: none; }
+  [data-testid="audio-section"] .insp-fieldreset { order: 6; inline-size: 32px; min-inline-size: 32px; block-size: 32px; }
+  [data-testid="audio-section"] .insp-note { order: 7; }
 }
 .insp-sec-key { color: var(--muted); }
 .insp-sec-key[aria-pressed="true"] { color: var(--accent); background: var(--surface-3); }
@@ -252,6 +277,7 @@
   .library[data-detent] .insp-fades .insp-fieldreset[data-default] { display: none; }
   /* Mute under the three values, so Volume and both fades fit the peek; on a tablet's docked Details too (M3 FP-7: Fade out was cut by its edge). */
   [data-testid="audio-section"] > .insp-row { order: 1; }
+  [data-testid="audio-section"] > .insp-row.insp-endvid { order: 0; } /* End with the video stays between Volume and the fades (G17/O18) */
   [data-testid="audio-section"] > .insp-help { order: 2; }
   [data-testid="audio-section"] > .insp-denoise { order: 3; } /* Reduce noise (T1-08): switch, Strength and hint stay one block, after Mute */
   [data-testid="audio-section"] > .insp-fx { order: 4; } /* Sound preset (T2-03) after Reduce noise */
@@ -302,3 +328,14 @@
 .insp-toprow > .insp-fitrow button { padding-inline: 6px; min-inline-size: 0; }
 .insp-toprow > .insp-len-bare { flex: 0 0 auto; margin-inline-start: auto; min-block-size: 44px; display: inline-flex; align-items: center; gap: 4px; }
 @media (pointer: fine) { .insp-toprow > .insp-fitrow button, .insp-toprow > .insp-len-bare { min-height: 36px; min-block-size: 36px; } } /* a mouse needs no 44 px row (WCAG 2.5.8 asks 24): Transform stays whole at 1280x800 */
+
+/* Audit 3 (G1): one-tap corner places for an overlay. Each button draws the canvas with a small filled box in its corner. */
+.insp-corners { display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
+.insp-corners > button { inline-size: var(--target, 44px); block-size: var(--target, 44px); padding: 0; position: relative; flex: none; }
+.insp-corner-mark { position: absolute; inset: 12px 9px; border: 1.5px solid currentColor; border-radius: 3px; opacity: 0.8; }
+.insp-corner-mark::after { content: ""; position: absolute; inline-size: 9px; block-size: 7px; border-radius: 1px; background: var(--accent); }
+.insp-corner-mark-tl::after { top: 2px; left: 2px; }
+.insp-corner-mark-tr::after { top: 2px; right: 2px; }
+.insp-corner-mark-bl::after { bottom: 2px; left: 2px; }
+.insp-corner-mark-br::after { bottom: 2px; right: 2px; }
+.insp-corner-label { color: var(--muted); font-size: var(--text-sm); margin-inline-start: var(--space-1); }

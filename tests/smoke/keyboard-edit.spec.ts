@@ -151,7 +151,8 @@ test("P-03: Ctrl/Cmd+K opens the palette right after focus leaves a Details fiel
   await page.keyboard.press("Enter");
   const size = page.getByTestId("text-size");
   await tabTo(page, size, 20);
-  await page.keyboard.press("Tab"); // the next stop is the text's colour well, an <input type=color>: it used to swallow every global key
+  await page.keyboard.press("Tab"); // Size's slider (editing polish O12)
+  await page.keyboard.press("Tab"); // then the text's colour well, an <input type=color>: it used to swallow every global key
   expect(await page.evaluate(() => (document.activeElement as HTMLInputElement | null)?.type)).toBe("color");
   await page.keyboard.press("ControlOrMeta+K");
   await expect(page.getByTestId("palette-input")).toBeFocused();

@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import type { Clip, SpeedRamp } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { useProjectStore, useStore } from "../store/projectStore";
@@ -12,6 +12,7 @@ const LOG = Math.log(MAX_PACE / MIN_PACE);
 const yOf = (speed: number): number => 1 - Math.log(speed / MIN_PACE) / LOG;
 const speedOfY = (f: number): number => MIN_PACE * Math.exp((1 - f) * LOG);
 const fmt = (speed: number): string => `${Number((speed / 1000).toFixed(2))}×`;
+const coarse = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 let session = 9000; // one undo step per drag or per run of arrow keys (store.apply coalesces by key)
 
 /** The curve of a clip's speed over its own time (T3-03): presets, a graph with 2 to 4 points to drag (or arrow-key, or type below), and
@@ -26,6 +27,13 @@ export function RampSection({ clip }: { clip: Clip }): ReactNode {
   const [message, setMessage] = useState("");
   const key = useRef(0);
   const box = useRef<HTMLDivElement>(null);
+  // Audit 3 (O10): a preset picked low in a phone sheet drew its graph under the fold; the graph scrolls into view once it is there.
+  const reveal = useRef(false);
+  useEffect(() => {
+    if (!reveal.current || !box.current) return;
+    reveal.current = false;
+    box.current.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  });
   const target = speedTarget(project, selection);
   if (!target || target.still) return null;
   const committed = clip.ramp ?? null;
@@ -44,6 +52,7 @@ export function RampSection({ clip }: { clip: Clip }): ReactNode {
   };
   const choose = (id: string): void => {
     const pre = RAMP_PRESETS.find((x) => x.id === id);
+    if (pre) reveal.current = !committed;
     if (pre) void commit({ points: pre.points.map((x) => ({ ...x })) }, t("ramp.announcePreset", { name: t(`ramp.preset.${id}`) }));
   };
   const edit = (next: SpeedRamp | null): void => { if (next) void commit(next, t("ramp.announceEdit")); };
@@ -120,7 +129,7 @@ export function RampSection({ clip }: { clip: Clip }): ReactNode {
             <span className="ramp-axis ramp-axis-top">{fmt(MAX_PACE)}</span>
             <span className="ramp-axis ramp-axis-bottom">{fmt(MIN_PACE)}</span>
           </div>
-          <p className="insp-help" data-testid="ramp-keys">{t("ramp.keys")}</p>
+          <p className="insp-help" data-testid="ramp-keys">{t(coarse() ? "ramp.touch" : "ramp.keys")}</p>
           <ul className="ramp-rows" aria-label={t("ramp.rows")}>
             {ramp.points.map((q, i) => {
               const end = i === 0 || i === ramp.points.length - 1;

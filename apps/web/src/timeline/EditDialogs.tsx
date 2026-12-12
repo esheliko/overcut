@@ -20,6 +20,8 @@ function Sheet({ title, testid, onClose, children }: { title: string; testid: st
     const d = ref.current;
     const back = rememberFocus(); // the button that opened the sheet (the More menu hands focus on to it)
     if (d && !d.open) d.showModal();
+    // Audit 3 (G2): the field the person came to type in has the focus, not Close (typing "3" and Enter did nothing). On a phone the keyboard opens.
+    d?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     return () => { if (d?.open) d.close(); back(); };
   }, []);
   return (
@@ -107,7 +109,7 @@ export function TimingDialog({ scene, clip, fps, magnetic = false, onApply, onCl
             <label htmlFor={"timing-" + f}>{t(FIELD_KEY[f])}</label>
             <input id={"timing-" + f} data-testid={"timing-" + f} type="text" inputMode="text" autoComplete="off" spellCheck={false} aria-invalid={error?.field === f}
               aria-describedby={error?.field === f ? "timing-error" : undefined} value={draft[f] ?? shown[f]} onChange={(e) => { setDraft((d) => ({ ...d, [f]: e.target.value })); if (error?.field === f) setError(null); }}
-              onFocus={(e) => e.currentTarget.select()} />
+              onFocus={(e) => e.currentTarget.select()} data-autofocus={f === "duration" || undefined} />
             <button type="submit" className="timing-set" data-testid={"timing-set-" + f}>{t("timing.set")}</button>
           </form>
         ))}

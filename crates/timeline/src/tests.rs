@@ -1761,6 +1761,26 @@ fn trim_in_moves_the_source_point_with_the_edge() {
     assert_eq!((c.start, c.source_in, c.duration), (t(23), t(13), t(7)));
 }
 
+/// Editing polish audit 4 (M2): a picture has no source time to run out of, so its start moves earlier freely (it kept 4 frames late before).
+#[test]
+fn trim_in_moves_a_picture_start_earlier_without_a_source_limit() {
+    let (mut p, mut ids) = base();
+    let m_image = p.media[2].id;
+    let pic = clip(&mut ids, m_image, 4, 0, 10);
+    let id = pic.id;
+    p.sequences[0].tracks[0].clips = vec![pic];
+    apply(
+        &mut p,
+        Op::TrimIn {
+            clip: id,
+            start: t(0),
+        },
+    )
+    .unwrap();
+    let c = &p.sequences[0].tracks[0].clips[0];
+    assert_eq!((c.start, c.source_in, c.duration), (t(0), t(0), t(14)));
+}
+
 /// Issue #106: an imported video clip and its linked sound clip both start at 0; a left-edge drag sends `trim_in` for each.
 /// Both must keep the new start (the engine side of that gesture is exact).
 #[test]

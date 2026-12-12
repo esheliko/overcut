@@ -1,9 +1,11 @@
 import { LengthRow } from "../inspector/LengthRow";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Op, TextContent } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { useProjectStore, useStore } from "../store/projectStore";
 import { newGestureKey } from "../inspector/transformModel";
+import { touchSlide } from "../inspector/touchSlide";
+import { canvasMeasure, fitOf, loadMeasureFont } from "./textFit";
 import { editText, fieldsOf, hexOf, LINE_RANGE, selectedTextClip, SIZE_RANGE, SPACING_RANGE, STROKE_RANGE, WRAP_RANGE, type TextEdit } from "./textModel";
 import { subtitleTrackOf, trackStyleOf } from "../subtitles/subtitleModel";
 import { CueTimes } from "../subtitles/CueTimes";
@@ -34,6 +36,7 @@ export function TextSection(): ReactNode {
   const [draft, setDraft] = useState<{ clip: string; text: string } | null>(null);
   // W1A-2 / W2A-4: a title just added or a cue just imported: focus its words (selected when they are the placeholder), so typing starts at once.
   const wordsRef = useRef<HTMLTextAreaElement | null>(null);
+  const slide = useRef<Parameters<typeof touchSlide>[0]["current"]>(null); // a touch drag along a slider track (touchSlide.ts)
   const clipId = clip?.text ? clip.id : null;
   useEffect(() => {
     if (!clipId) return;
@@ -69,13 +72,21 @@ export function TextSection(): ReactNode {
     const op: Op = { op: "set_subtitle_style", track: subTrack.id, style: trackStyleOf(applyCaptionStyle(content, preset)) };
     void store.apply(op, undefined, t("subtitles.style.undo")).then(() => setFailed(false), () => setFailed(true));
   };
+  // Audit 3 (O12: "the size is a typed number with no slider"): each number has a slider too, like Details; a drag is one undo step.
   const num = (id: string, label: string, value: number, range: { min: number; max: number }, k: "size" | "spacing" | "line" | "wrap", unit = "%") => (
-    <label className="insp-field text-num" key={id}>
-      <span>{label}</span>
-      <input type="number" inputMode="decimal" min={range.min} max={range.max} step={1} value={value} disabled={readOnly} data-testid={`text-${id}`}
-        onFocus={end} onBlur={end} onChange={(e) => { const v = e.currentTarget.valueAsNumber; if (Number.isFinite(v)) apply({ k, v }); }} />
-      <em>{unit}</em>
-    </label>
+    <div className="insp-field text-num" key={id} {...(readOnly ? {} : touchSlide(slide, { begin: end, set: (v) => apply({ k, v }), end }))}>
+      <label className="insp-fl">
+        <span>{label}</span>
+        <input type="number" inputMode="decimal" min={range.min} max={range.max} step={1} value={value} disabled={readOnly} data-testid={`text-${id}`}
+          onFocus={end} onBlur={end} onChange={(e) => { const v = e.currentTarget.valueAsNumber; if (Number.isFinite(v)) apply({ k, v }); }} />
+        <em>{unit}</em>
+      </label>
+      <input type="range" className="insp-slider" data-testid={`text-slider-${id}`} aria-label={label} disabled={readOnly} min={range.min} max={range.max} step={1}
+        value={Math.min(range.max, Math.max(range.min, value))}
+        style={{ "--p": `${range.max > range.min ? ((Math.min(range.max, Math.max(range.min, value)) - range.min) / (range.max - range.min)) * 100 : 0}%` } as CSSProperties}
+        onPointerDown={end} onPointerUp={end} onPointerCancel={end} onKeyDown={end} onKeyUp={end}
+        onChange={(e) => apply({ k, v: Number(e.currentTarget.value) })} />
+    </div>
   );
   const words = draft?.clip === clip.id ? draft.text : content.text;
   return (
@@ -93,6 +104,7 @@ export function TextSection(): ReactNode {
         {FONTS.map((x) => <button key={x} aria-pressed={(content.font ?? "sans") === x} disabled={readOnly} data-testid={`text-font-${x}`} className={`text-font-${x}`} onClick={() => apply({ k: "font", v: x }, false)}>{t(`text.font.${x}`)}</button>)}
       </div>
       {num("size", t("text.size"), f.size, SIZE_RANGE, "size")}
+      <TooWide content={content} res={project?.sequences[0]?.resolution} readOnly={readOnly} onFit={(v) => apply({ k: "size", v }, false)} />
       <ColourField label={t("text.colour")} value={hexOf(content.colour)} disabled={readOnly} testid="text-colour" onEnd={end} onPick={(v) => apply({ k: "colour", v })} />
       <div className="insp-row" role="group" aria-label={t("text.align")}>
         {ALIGNS.map((x) => <button key={x} aria-pressed={(content.align ?? "center") === x} disabled={readOnly} data-testid={`text-align-${x}`} onClick={() => apply({ k: "align", v: x }, false)}>{t(`text.align.${x}`)}</button>)}
@@ -127,5 +139,29 @@ export function TextSection(): ReactNode {
       <SavedStyles />
       {failed && <p className="insp-empty" role="status">{t("text.failed")}</p>}
     </div>
+  );
+}
+
+/** Audit 5 (D2, N2): says when the widest word of the title runs off the picture (it is cut at the frame), with a one-tap fit. Measured with the engine's
+ *  own font files (textFit.ts); nothing shows until the font is in, or where it cannot load. */
+function TooWide({ content, res, readOnly, onFit }: { content: TextContent; res: { width: number; height: number } | undefined; readOnly: boolean; onFit(pct: number): void }): ReactNode {
+  const { t } = useI18n();
+  const [fit, setFit] = useState<{ ratio: number; fitPct: number } | null>(null);
+  const font = content.font ?? "sans", w = res?.width ?? 0, h = res?.height ?? 0;
+  useEffect(() => {
+    let live = true;
+    if (!w || !h) { setFit(null); return; }
+    void loadMeasureFont(font, `${import.meta.env.BASE_URL}fonts/`).then((ok) => {
+      const m = ok ? canvasMeasure(font) : null;
+      if (live) setFit(m ? fitOf(content, w, h, m) : null);
+    });
+    return () => { live = false; };
+  }, [content, font, w, h]);
+  if (!fit || fit.ratio <= 1.0) return null;
+  return (
+    <p className="text-too-wide" role="status" data-testid="text-too-wide">
+      <span>{t("text.tooWide")}</span>
+      <button type="button" disabled={readOnly} data-testid="text-fit" onClick={() => onFit(fit.fitPct)}>{t("text.fitWidth")}</button>
+    </p>
   );
 }
