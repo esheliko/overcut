@@ -218,7 +218,7 @@ Reports: docs/m4/editing-polish/yael.md, marcus.md (on the round 7 build). Round
 | Y11 | Fixed: after End with the video the row stays, greyed "Ends with the video", so nothing jumps up under the next tap. |
 | Y3 | Eased: the cut button's touch target is 26 px (was 32), so taps beside it select the clip. It hides beside a selected clip, as in CapCut (that clip's trim handle is there). |
 | M8 | Fixed: Lower under voices says Off / On in words, On in the accent colour; its help has no track names. |
-| Y1, M3 | Timeline room with 4-5 lanes: open, needs the owner (thin secondary lanes like CapCut, or a timeline that grows with lanes; M2.1-UX-2 chose a fixed preview). |
+| Y1, M3 | Fixed in round 9 (the owner picked thin side lanes, like CapCut): see below. |
 | M1 | Open: titles are always bold (every bundled font is a bold cut); a Regular weight needs new fonts. |
 | M7, Y2 (part) | Fixed: picking a transition keeps the picked card where it was under the pointer (the list no longer reflows away). Y18 (the sheet's height): open. |
 | M6 | Fixed: the cut button's tooltip says what a click does; a search for crossfade or cross fade finds Dissolve. |
@@ -228,6 +228,19 @@ Reports: docs/m4/editing-polish/yael.md, marcus.md (on the round 7 build). Round
 | Y5-Y7, Y9, Y10, Y12-Y17, Y19-Y28, M9-M26 | P2/P3: logged in the reports, open. |
 
 Verification walk on the round 8 build (docs/m4/editing-polish/verify-r8.md): M4, M5, M6, M7, M8, Y11 fixed; Y4 fixed (a run wider than twice the picture is still cut); M2 was partly fixed (the left-edge drag with ripple on), now fixed; Y3 eased by design. No new P0/P1; new P2s: N2 (a title placed near the frame edge is clipped at 22%), N3 (Fit on a phone, as Y8).
+
+## Round 9: thin side lanes (the owner's pick, 2026-12-12 11:13 IST)
+Y1 and M3 (audit 4): with a title, an overlay and music the lanes scrolled inside the timeline and the music lane was out of sight. The owner chose
+"Thin side lanes, like CapCut" over a taller timeline or keeping the scroll.
+- Once the lanes do not fit under the ruler at 60 px each, every lane but the main track is 26 px (view.ts `THIN`, `layoutLanes`); while they fit,
+  nothing changes (a laptop or a phone with two or three lanes keeps full lanes with filmstrips). On a 360x640 phone four lanes now fit (138 of 139 px).
+- A thin lane draws the clip's name (centred) and its waveform, no filmstrip, speed or fx badges; a thin sound lane has no volume line or fade
+  handles (the Volume tool has them). Its header is the kind pill alone on a phone, one row with the switches on a laptop.
+- Lane geometry is one table (`View.lanes`, read through `laneTop` / `laneH` / `laneAt`): hit tests, header drags, marquee rows, drop rows, the
+  Mute/Solo buttons, notices, the trim hint and the cut-off fade all follow it. The canvas exposes it as `data-lanes` (a test hook).
+- Touch: a thin lane is 26 px tall, so a selected clip's trim handle also takes a finger up to 9 px above or below the lane (a 44 px target).
+- Tests: tests/unit/editing-polish-r9.test.ts, tests/smoke/editing-polish-r9.spec.ts (both fail on the round 8 build).
+- Screenshots (before / after, 360x640 and 1280x800): /mnt/project-files/m4/editing-polish/r9/shots/.
 
 ## Log
 - 2026-12-12 00:00-00:50 IST: research, three persona audits (above), this plan.
@@ -241,3 +254,4 @@ Verification walk on the round 8 build (docs/m4/editing-polish/verify-r8.md): M4
 - 2026-12-12 08:35-08:45 IST: audit 4 (Yael p360, Marcus 1280x800) on the round 7 build: 54 complaints, 7 P1.
 - 2026-12-12 08:45-09:10 IST: round 8 (M2, Y4, M5, M4, Y11, Y3, M8, M7, M6); Y1/M3 and M1 left for the owner.
 - 2026-12-12 09:10-09:50 IST: full smoke on the round 8 build (621 passed, 7 known container failures/flakes), verification walk by fresh personas, M2 left-edge drag fixed.
+- 2026-12-12 11:13-11:42 IST: round 9, thin side lanes (the owner's pick on the timeline-room card); 66 timeline smoke files on the round 9 build: 413 passed, none failed.

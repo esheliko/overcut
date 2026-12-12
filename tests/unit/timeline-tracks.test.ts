@@ -80,8 +80,8 @@ test("reordering stays within a kind and uses the model index of the row it take
   assert.deepEqual(r.ops, [{ op: "move_track", track: scene.trackId[1], index: 2 }]);
   assert.deepEqual(r.say, { key: "timeline.say.track.moved", values: { name: "V1", pos: 1, count: 2 } });
   assert.deepEqual(reorderTrack(scene, 3, 2)!.ops, [{ op: "move_track", track: scene.trackId[3], index: 1 }]);
-  assert.equal(rowAt(scene, 1, RULER + 3 * LANE, 0, RULER, LANE), 1, "dragged far down: clamped into the video rows");
-  assert.equal(rowAt(scene, 2, 0, 0, RULER, LANE), 2);
+  assert.equal(rowAt(scene, 1, 3), 1, "dragged far down: clamped into the video rows");
+  assert.equal(rowAt(scene, 2, -1), 2);
 });
 
 test("header parts: audio has four switches, video only lock and hide (same slots), the whole compact header is one target", () => {

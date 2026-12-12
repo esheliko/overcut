@@ -7,7 +7,7 @@
  * Fails soft: no measurement, the CSS default place.
  */
 import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from "react";
-import { RULER, LANE } from "../timeline/view";
+import { RULER, lanesSpan } from "../timeline/view";
 import { useProjectStore } from "../store/projectStore";
 import { findSlot, meets, notices, type Rect } from "./notices";
 
@@ -32,7 +32,7 @@ const sheetTopOf = (ws: HTMLElement): number | null => {
 function blockers(ws: HTMLElement, el: HTMLElement, tracks: number): { lanes: Rect; controls: Rect[] } | null {
   const cv = shown(ws.querySelector('[data-testid="timeline-canvas"]'));
   if (!cv) return null;
-  const lanesTop = cv.y + RULER, lanesEnd = Math.min(cv.y + cv.h, lanesTop + tracks * LANE);
+  const lanesTop = cv.y + RULER, lanesEnd = Math.min(cv.y + cv.h, lanesTop + lanesSpan(tracks, cv.h));
   const controls: Rect[] = [];
   for (const c of ws.querySelectorAll(CONTROLS)) { if (el.contains(c) || c.tagName === "CANVAS") continue; const r = shown(c); if (r) controls.push(r); }
   return { lanes: { x: cv.x, y: lanesTop, w: cv.w, h: Math.max(0, lanesEnd - lanesTop) }, controls };
@@ -93,7 +93,7 @@ export function noticeSlot(el: HTMLElement, tracks: number, picture = true): { x
   if (!tl || !cv) return null;
   const w = el.offsetWidth, h = el.offsetHeight;
   if (!w || !h) return null;
-  const lanesTop = cv.y + RULER, lanesEnd = Math.min(cv.y + cv.h, lanesTop + tracks * LANE);
+  const lanesTop = cv.y + RULER, lanesEnd = Math.min(cv.y + cv.h, lanesTop + lanesSpan(tracks, cv.h));
   const lanes: Rect = { x: cv.x, y: lanesTop, w: cv.w, h: Math.max(0, lanesEnd - lanesTop) };
   const obstacles: Rect[] = [lanes];
   for (const sel of [".stage-view", ".player-bar", ".tl-overview:not([hidden])"]) { const r = shown(ws.querySelector(sel)); if (r) obstacles.push(r); }

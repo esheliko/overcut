@@ -1,7 +1,7 @@
 /** Pure hit-testing for the canvas timeline; reused by M1-034 editing. No DOM. */
 import { firstEndingAfter, type Scene } from "./scene";
 import { mainTrack } from "./ripple";
-import { gut, LANE, RULER, xToTime, type View } from "./view";
+import { gut, laneH, laneTop, laneY, LANE, RULER, rowAtY, xToTime, type View } from "./view";
 
 export type Hit =
   | { kind: "ruler"; time: number }
@@ -14,7 +14,7 @@ export type Hit =
 export function addTrackRect(scene: Scene, v: View, kind: "video" | "audio"): { x: number; y: number; w: number; h: number } | null {
   if (v.compact) return null;
   const w = Math.floor((gut(v) - 28) / 2);
-  return { x: 10 + (kind === "audio" ? w + 8 : 0), y: RULER + scene.trackCount * LANE - v.scrollY + 10, w, h: 44 };
+  return { x: 10 + (kind === "audio" ? w + 8 : 0), y: RULER + laneTop(v, scene.trackCount) - v.scrollY + 10, w, h: 44 };
 }
 /** Which add-track button (x, y) is on, or null. */
 export function addTrackAt(scene: Scene, v: View, x: number, y: number): "video" | "audio" | null {
@@ -28,7 +28,7 @@ export function addTrackAt(scene: Scene, v: View, x: number, y: number): "video"
 /** Track row under a canvas y, or -1. */
 export function trackAtY(scene: Scene, v: View, y: number): number {
   if (y < RULER) return -1;
-  const t = Math.floor((y - RULER + v.scrollY) / LANE);
+  const t = rowAtY(v, y);
   return t >= 0 && t < scene.trackCount ? t : -1;
 }
 
@@ -91,6 +91,19 @@ export const HANDLE_INSIDE_TOUCH = 16; // EP-1: was 23; a scroll that began 20 p
 export function handleAt(scene: Scene, v: View, selected: Uint8Array, x: number, y: number, touch: boolean, any = false): { clip: number; edge: "start" | "end" } | null {
   const track = trackAtY(scene, v, y);
   if (track < 0 || x < gut(v)) return null;
+  const here = handleOn(scene, v, selected, x, track, touch, any);
+  if (here || !touch) return here;
+  // A thin side lane (round 9) is 26 px tall: a finger a little above or below a selected clip's edge there still takes its handle, so the target stays 44 px tall.
+  for (const t of [track - 1, track + 1]) {
+    if (t < 0 || t >= scene.trackCount || laneH(v, t) >= HANDLE_TOUCH) continue;
+    const reach = (HANDLE_TOUCH - laneH(v, t)) / 2, top = laneY(v, t);
+    if (y < top - reach || y > top + laneH(v, t) + reach) continue;
+    const near = handleOn(scene, v, selected, x, t, touch, false);
+    if (near) return near;
+  }
+  return null;
+}
+function handleOn(scene: Scene, v: View, selected: Uint8Array, x: number, track: number, touch: boolean, any: boolean): { clip: number; edge: "start" | "end" } | null {
   const zone = touch ? HANDLE_TOUCH : HANDLE_MOUSE;
   const lo = scene.trackFirst[track]!, hi = scene.trackFirst[track + 1]!;
   const t = xToTime(v, x), reach = zone / v.pps;
@@ -139,7 +152,7 @@ export function eachJoin(scene: Scene, v: View, selected: Uint8Array | null, tou
 export function joinAt(scene: Scene, v: View, selected: Uint8Array | null, x: number, y: number, touch: boolean): number {
   const t = mainTrack(scene);
   if (t < 0 || trackAtY(scene, v, y) !== t) return -1;
-  const cy = RULER + t * LANE - v.scrollY + LANE / 2, half = touch ? JOIN_HALF_TOUCH : JOIN_HALF_MOUSE;
+  const cy = laneY(v, t) + LANE / 2, half = touch ? JOIN_HALF_TOUCH : JOIN_HALF_MOUSE;
   if (Math.abs(y - cy) > half) return -1;
   let best = -1, bestD = Infinity;
   eachJoin(scene, v, selected, touch, x + half + 1, (right, bx) => { const d = Math.abs(x - bx); if (d <= half && d < bestD) { best = right; bestD = d; } });

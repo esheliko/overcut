@@ -7,7 +7,7 @@ import { DARK, PICKUP_MS, drawBubble, drawPlayheadStrip, drawTimeline, HEAD_W, n
 import { describeClip, flagsOf, indicesOf, nearestClip, neighbour, type Say } from "./edit";
 import { handleAt, hitTest, joinAt, trackAtY } from "./hit";
 import { audioHit } from "./audioEdit";
-import { headerPart, IND, SW, switchX, type Toggle } from "./header";
+import { headerPart, IND, SW, swTop, switchX, type Toggle } from "./header";
 import { TrackSwitches } from "./TrackSwitches";
 import { toggleTrack } from "./tracks";
 import { BIN_DRAG_SOUND, BIN_DRAG_TYPE } from "../media/sources";
@@ -25,7 +25,7 @@ import { CUE_MS, onCue } from "./commitCue";
 import { haptic } from "./haptics";
 import { TICKS_PER_SECOND, type Scene } from "./scene";
 import type { Tool } from "./ripple";
-import { centreScroll, centreTime, centreX, clamp, clampPps, clampScroll, contentHeight, decayVelocity, fitPps, GUTTER_COMPACT, GUTTER_WIDE, gut, LANE, RULER, timeToX, viewForRange, wantsCentre, wheelZoomFactor, xToTime, zoomAt, zoomCentre, zoomKeeping, type View } from "./view";
+import { centreScroll, centreTime, centreX, clamp, clampPps, clampScroll, contentHeight, decayVelocity, fitPps, GUTTER_COMPACT, GUTTER_WIDE, gut, LANE, laneH, laneTop, laneY, layoutLanes, RULER, timeToX, viewForRange, wantsCentre, wheelZoomFactor, xToTime, zoomAt, zoomCentre, zoomKeeping, type View } from "./view";
 import { zoomStore } from "./zoomStore";
 import { trimEdgeFrame, trimPreview } from "./trimPreview";
 import { trimBubbleText } from "./trimText";
@@ -131,7 +131,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   const hcv = useRef<HTMLCanvasElement>(null); // the playhead: a thin strip painted once and moved with a CSS transform (it never repaints while panning, zooming or playing)
   const hclip = useRef<HTMLDivElement>(null); // clips the strip at the track-header column
   const sw = useRef<HTMLDivElement>(null); // B-03: the focusable Mute / Solo buttons over the painted switches (TrackSwitches.tsx)
-  const swLast = useRef({ y: NaN, g: NaN, h: NaN, c: false, n: -1, f: null as Element | null, s: null as Scene | null });
+  const swLast = useRef({ y: NaN, g: NaN, h: NaN, c: false, n: -1, f: null as Element | null, s: null as Scene | null, l: NaN });
   const dropHint = useRef<HTMLDivElement>(null); // drag-to-replace hint (T2-03): text set directly during the drag, no re-render per dragover
   const chip = useRef<HTMLButtonElement>(null); // "back to the playhead": shown at the edge the playhead is beyond (r16 PHONE-5)
   const chipSide = useRef<"" | "left" | "right">("");
@@ -197,7 +197,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     const sig = g && main >= 0 ? `${g.start.toFixed(3)}-${g.end.toFixed(3)}` : "";
     if (c.dataset.gap !== sig) c.dataset.gap = sig; // test hook: the selected gap in seconds
     if (!g || main < 0) return;
-    const y = RULER + main * LANE - v.scrollY, x0 = Math.max(gut(v), timeToX(v, g.start)), x1 = Math.min(v.width, timeToX(v, g.end));
+    const y = laneY(v, main), x0 = Math.max(gut(v), timeToX(v, g.start)), x1 = Math.min(v.width, timeToX(v, g.end));
     if (x1 <= x0 || y + LANE < RULER || y > v.height) return;
     ctx.setTransform(dpr.current, 0, 0, dpr.current, 0, 0);
     ctx.save();
@@ -273,8 +273,9 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     const el = sw.current;
     if (!el) return;
     const v = view.current, g = gut(v), c = !!v.compact, f = el.contains(document.activeElement) ? document.activeElement : null, last = swLast.current, sc = live.current.scene;
-    if (last.y === v.scrollY && last.g === g && last.h === v.height && last.c === c && last.n === el.childElementCount && last.f === f && last.s === sc) return;
-    Object.assign(last, { y: v.scrollY, g, h: v.height, c, n: el.childElementCount, f, s: sc });
+    const lanes = laneTop(v, sc.trackCount); // thin side lanes (round 9) move the rows: their total changes with the layout
+    if (last.y === v.scrollY && last.g === g && last.h === v.height && last.c === c && last.n === el.childElementCount && last.f === f && last.s === sc && last.l === lanes) return;
+    Object.assign(last, { y: v.scrollY, g, h: v.height, c, n: el.childElementCount, f, s: sc, l: lanes });
     el.style.setProperty("--sw-g", `${g}px`);
     el.style.setProperty("--sw-ruler", `${RULER}px`);
     el.style.setProperty("--sw-y", `${-v.scrollY}px`);
@@ -282,8 +283,9 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     el.style.setProperty("--sw-mx", `${c ? IND.x0 : switchX(0, g)}px`);
     el.style.setProperty("--sw-sx", `${c ? IND.x0 + 26 : switchX(1, g)}px`);
     for (const b of el.querySelectorAll<HTMLElement>("button[data-row]")) {
-      const y = Number(b.dataset.row) * LANE - v.scrollY;
-      b.style.opacity = y >= 0 && y + LANE <= v.height - RULER && (!c || b === f) ? "1" : "0";
+      const r = Number(b.dataset.row), y = laneTop(v, r) - v.scrollY, h = laneH(v, r);
+      b.style.top = `calc(${laneTop(v, r) - 1 + (c ? 6 : swTop(h))}px + var(--sw-y, 0px))`; // round 9: rows follow the thin side lanes; --sw-y scrolls them
+      b.style.opacity = y >= 0 && y + h <= v.height - RULER && (!c || b === f) ? "1" : "0";
     }
   };
   const draw = useCallback(() => {
@@ -293,6 +295,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     const ctx = c?.getContext("2d", { alpha: false });
     if (!c || !ctx) return;
     const l = live.current;
+    if (layoutLanes(view.current, l.scene.trackCount, mainTrack(l.scene))) c.dataset.lanes = view.current.lanes ? Array.from(view.current.lanes).join(",") : ""; // round 9: thin side lanes once they do not fit (test hook: the lane tops)
     if (view.current.centre) followCentre();
     clampScroll(view.current, lengthSec(), l.scene.trackCount);
     syncSwitches();
@@ -348,9 +351,9 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     if (l.selected.size === 0) return;
     const j = indicesOf(l.scene, l.selected)[0];
     if (j === undefined) return;
-    const y = RULER + l.scene.clipTrack[j]! * LANE - v.scrollY;
+    const t = l.scene.clipTrack[j]!, y = laneY(v, t), h = laneH(v, t);
     if (y < RULER) v.scrollY += y - RULER;
-    else if (y + LANE > v.height) v.scrollY += y + LANE - v.height;
+    else if (y + h > v.height) v.scrollY += y + h - v.height;
     v.scrollY = Math.max(0, v.scrollY);
   };
   // Size the backing store to the element at the real device pixel ratio.
@@ -499,7 +502,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     const ft = TICKS_PER_SECOND / l.fps;
     // A new track: the strip at the very top of the first (picture) lane, or the empty area under the last track.
     const sc = l.scene, v = view.current;
-    const bottom = RULER + sc.trackCount * LANE - v.scrollY;
+    const bottom = laneY(v, sc.trackCount);
     const zone: "top" | "bottom" | undefined = y >= bottom && y > RULER ? "bottom" : row === 0 && v.scrollY === 0 && sc.trackKind[0] === 0 && y < RULER + NEW_TRACK_STRIP ? "top" : undefined;
     return { ...snapDrop(l.scene, raw, Math.round((fr.current / l.fps) * TICKS_PER_SECOND), (snapPx() / view.current.pps) * TICKS_PER_SECOND, ft), row: zone ? -1 : row, zone };
   };
@@ -565,15 +568,15 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   }, []);
   /** A focused Mute / Solo button brings its lane into view (the lanes scroll inside the canvas, not the page). */
   const focusRow = useCallback((t: number) => {
-    const v = view.current, y = t * LANE - v.scrollY, room = v.height - RULER;
+    const v = view.current, y = laneTop(v, t) - v.scrollY, h = laneH(v, t), room = v.height - RULER;
     if (y < 0) v.scrollY += y;
-    else if (y + LANE > room) v.scrollY += y + LANE - room;
+    else if (y + h > room) v.scrollY += y + h - room;
     invalidate();
   }, [invalidate]);
   /** The header of row `t` in viewport pixels (menu anchor). */
   const headerRect = (t: number) => {
     const r = canvas.current!.getBoundingClientRect(), v = view.current;
-    return new DOMRect(r.left, r.top + RULER + t * LANE - v.scrollY, gut(v), LANE);
+    return new DOMRect(r.left, r.top + laneY(v, t), gut(v), laneH(v, t));
   };
   /** The flag of marker `id` in viewport pixels (menu anchor). */
   const markerRect = (id: string) => {
@@ -762,7 +765,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
         const p = local(e);
         const sc = live.current.scene, v = view.current;
         const t = trackAtY(sc, v, p.y);
-        const part = t >= 0 && p.x < gut(v) ? headerPart(v, p.x, p.y - RULER + v.scrollY - t * LANE, sc.trackKind[t]!) : null;
+        const part = t >= 0 && p.x < gut(v) ? headerPart(v, p.x, p.y - RULER + v.scrollY - laneTop(v, t), sc.trackKind[t]!, laneH(v, t)) : null;
         const ah = !part && t >= 0 ? audioHit(sc, v, flags.current, p.x, p.y, false) : null; // the volume line and fade handles of a selected sound
         if (ah && !(ah.part === "vol" && handleAt(sc, v, flags.current, p.x, p.y, false, true))) { setCursor(ah.part === "vol" ? "ns-resize" : "ew-resize"); return; } // r17 C-2: the edge zone wins over the line
         // Audit 4 (M6: "a 16 px square with no word on it"): over a cut's transition button the tooltip says what a click does.
@@ -877,8 +880,8 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     const x0 = timeToX(v, l.scene.start[j]!), x1 = timeToX(v, l.scene.end[j]!);
     if (x0 < gut(v)) v.scrollX += x0 - gut(v) - 24;
     else if (x1 > v.width) v.scrollX += Math.min(x1 - v.width + 24, x0 - gut(v) - 24);
-    const y = RULER + l.scene.clipTrack[j]! * LANE - v.scrollY;
-    if (y < RULER) v.scrollY += y - RULER; else if (y + LANE > v.height) v.scrollY += y + LANE - v.height;
+    const tj = l.scene.clipTrack[j]!, y = laneY(v, tj), h = laneH(v, tj);
+    if (y < RULER) v.scrollY += y - RULER; else if (y + h > v.height) v.scrollY += y + h - v.height;
     l.onAnnounce?.(describeClip(l.scene, j));
     invalidate();
   };
@@ -1017,8 +1020,8 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
             if (sel.length === 0) return;
             e.preventDefault();
             const r = canvas.current!.getBoundingClientRect(), v = view.current, sc = live.current.scene, j = sel[0]!;
-            const x = Math.max(gut(v), timeToX(v, sc.start[j]!)), y = RULER + sc.clipTrack[j]! * LANE - v.scrollY;
-            live.current.onClipMenu?.(new DOMRect(r.left + x + 8, r.top + y + LANE / 2, 1, 1));
+            const x = Math.max(gut(v), timeToX(v, sc.start[j]!)), y = laneY(v, sc.clipTrack[j]!);
+            live.current.onClipMenu?.(new DOMRect(r.left + x + 8, r.top + y + laneH(v, sc.clipTrack[j]!) / 2, 1, 1));
             return;
           }
           onKey(e);
