@@ -15,6 +15,7 @@ import { PersistenceNotes, usePersistence, useUnfinishedCopies } from "./persist
 import { useBackClose } from "./layout/backStack";
 import { useKeyboardInset } from "./layout/useKeyboardInset";
 import { NoticeHost } from "./layout/NoticeHost";
+import { tileGate } from "./effects/tileThumbs";
 import { dropNotice, notices, postNotice } from "./layout/notices";
 import { Home } from "./Home";
 import { capturePoster } from "./posterSource";
@@ -370,6 +371,7 @@ function Editor({ store }: { store: ProjectStore }) {
   useEffect(() => { const open = (): void => setDialog("canvas"); window.addEventListener(CANVAS_EVENT, open); return () => window.removeEventListener(CANVAS_EVENT, open); }, []); // the Details panel's Canvas / Background rows (r15)
   const [offlineHidden, setOfflineHidden] = useState(false); // the "files are missing" note was dismissed for this project (it is shown whenever media is not on this device)
   const [playing, setPlaying] = useState(false);
+  useEffect(() => { tileGate.paused = playing; }, [playing]); // M5A-20: effect and look tiles wait while the picture plays
   const [palette, setPalette] = useState(false); // the command palette (Ctrl/Cmd+K, the top-bar button, the app menu)
   useEffect(() => { const open = () => setPalette(true); window.addEventListener(PALETTE_EVENT, open); return () => window.removeEventListener(PALETTE_EVENT, open); }, []);
   // M2.1-UX-30: the app's toasts go through the one notice queue (layout/notices.ts), with the canvas offer, "Trim to the video" and the export note.

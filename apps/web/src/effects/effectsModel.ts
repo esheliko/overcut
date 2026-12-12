@@ -300,3 +300,23 @@ export function pickerGroups<T extends { id: string; kind: string; category: str
   const taken = new Set(popular.map((m) => m.id));
   return [...head, ...byRank(groupByCategory(catalog.filter((m) => !taken.has(m.id))))];
 }
+
+/** Lane R (M5A-2): the clips "Apply to all" reaches: every picture clip on a video track (titles and adjustment layers keep their own look). */
+export function pictureClips(project: Project | null): Clip[] {
+  return (project?.sequences[0]?.tracks ?? []).filter((tr) => tr.kind === "video").flatMap((tr) => tr.clips.filter((c) => !c.text && !c.adjustment));
+}
+
+/** One batch that copies one effect (values and keyframes as they are) onto every other clip that has room, each with its own instance id. */
+export function effectToClipsOps(clips: readonly Pick<Clip, "id" | "effects">[], from: { id: string; effect: EffectInstance }, newId: () => string): Op[] {
+  return clips.filter((c) => c.id !== from.id && (c.effects?.length ?? 0) < MAX_EFFECTS).map((c) => addEffectOp(c.id, { ...structuredClone(from.effect), id: newId() }));
+}
+
+/** The clips that start at a cut (a clip right after another on its track): where "Apply to all cuts" puts the transition. */
+export function cutClips(project: Project | null): Clip[] {
+  return pictureClips(project).filter((c) => touchingBefore(project, c) !== null);
+}
+
+/** One batch that gives every cut the chosen transition (its length kept within the clip it leads into). */
+export function transitionToCutsOps(project: Project | null, choice: TransitionChoice): Op[] {
+  return cutClips(project).map((c): Op => ({ op: "set_clip_transition", clip: c.id, transition: transitionOfChoice(choice, c.duration) }));
+}

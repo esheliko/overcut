@@ -1,18 +1,9 @@
-import { openRenderer, type EffectManifest } from "@app/engine-client";
-import { defaultValues } from "../effects/effectsModel";
-import { previewBackend } from "../preview/gpuChoice";
-
 /**
- * UX-7: a small picture per starter look, so looks can be compared by eye instead of one tap at a time (FD4-10 / FP4-5). One shared test picture
- * (sky, skin, grass, sand) goes through each look at full strength on a scratch renderer that is never shown, once per session, when the Looks
- * list is first open. Fails soft: no GPU, a refusal or a look that errors just means a plain chip (the caller shows no picture).
+ * UX-7: the stock test picture (sky, skin, grass, sand) the look and effect tiles are drawn from when the clip has no poster to use (M5A-20 draws
+ * them from the clip's own picture: `../effects/tileThumbs.ts`).
  */
-const W = 72;
-const H = 40;
-let cache: Promise<Map<string, string>> | null = null;
-
-/** The test picture, RGBA8 sRGB. */
-export function testPicture(): Uint8Array {
+/** The test picture, RGBA8 sRGB, `W` x `H`. */
+export function testPicture(W: number, H: number): Uint8Array {
   const px = new Uint8Array(W * H * 4);
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
@@ -27,33 +18,4 @@ export function testPicture(): Uint8Array {
     }
   }
   return px;
-}
-
-async function render(looks: readonly EffectManifest[]): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
-  const r = await openRenderer(new OffscreenCanvas(W, H), previewBackend()); // WebGL2 once WebGPU failed on this device
-  try {
-    r.resize(W, H);
-    const rgba = testPicture();
-    const seq = { width: W, height: H };
-    const flat = document.createElement("canvas");
-    flat.width = W;
-    flat.height = H;
-    const g = flat.getContext("2d");
-    if (!g) return out;
-    for (const m of looks) {
-      const bytes = await r.readback([{ source: { rgba }, width: W, height: H, rotation: 0, center: [W / 2, H / 2], scale: [1, 1], angle: 0, opacity: 1, effects: [{ id: m.id, params: defaultValues(m) }] }], seq, seq);
-      g.putImageData(new ImageData(new Uint8ClampedArray(bytes.slice(0, W * H * 4)), W, H), 0, 0);
-      out.set(m.id, flat.toDataURL("image/jpeg", 0.7));
-    }
-  } finally {
-    r.dispose();
-  }
-  return out;
-}
-
-/** Thumbnails by look id (an empty map when anything fails). Shared by every caller. */
-export function lookThumbs(looks: readonly EffectManifest[]): Promise<Map<string, string>> {
-  if (!cache) cache = render(looks).catch(() => new Map<string, string>());
-  return cache;
 }

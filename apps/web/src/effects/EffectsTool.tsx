@@ -43,6 +43,8 @@ export function EffectsTool(): ReactNode {
   const addAdjustment = useAddAdjustment();
   // A new tab starts at its top (the panel, not the tab, is what scrolls).
   useEffect(() => { top.current?.closest(".panel-body")?.scrollTo?.({ top: 0 }); }, [tab]);
+  // M5A-3: a narrow panel scrolls its tab row sideways; the picked tab is brought into view.
+  useEffect(() => { top.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.scrollIntoView?.({ inline: "nearest", block: "nearest" }); }, [tab]);
   const clip = selectedVideoClip(project, selection);
   // An adjustment layer (M4 T2-03) has no transition of its own: its effects reach what is below it.
   const tabs = clip?.adjustment ? EFFECTS_TABS.filter((x) => x !== "transition") : EFFECTS_TABS;

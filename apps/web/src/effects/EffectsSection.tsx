@@ -10,7 +10,7 @@ import { relativeTicks, ticksPerFrame } from "../inspector/keyframeModel";
 import { useEffectCatalog } from "./catalog";
 import {
   MAX_EFFECTS, addEffectOp, colourHex, editedValue, enableEffectOp, keyAt, moveEffectOp, newEffect, parseColour, presetOf, replaceWithPresetOps,
-  removeEffectOp, setValueOp, slotsOf, toggledKey, valueAt, choiceOfTransition, cutHandleTicks, touchingAfter, touchingBefore, transitionOfChoice, type Preset,
+  removeEffectOp, setValueOp, slotsOf, toggledKey, valueAt, choiceOfTransition, cutClips, cutHandleTicks, effectToClipsOps, pictureClips, transitionToCutsOps, touchingAfter, touchingBefore, transitionOfChoice, type Preset,
 } from "./effectsModel";
 import { CurvesEditor } from "./CurvesEditor";
 import { CURVES_EFFECT } from "./curvesModel";
@@ -22,6 +22,7 @@ import { loadPresets, savePresets, withPreset, withoutPreset } from "./presets";
 import { firstControlOf, useFocusAfter } from "./focusAfter";
 import { startPick, cancelPick, usePicking, useCanPick } from "./eyedropper";
 import { useReveal } from "./revealHook";
+import { applyToAll } from "./applyAll";
 import { COMMAND_EVENT } from "../commands/palette";
 import { clipboardState } from "../commands/availability";
 import "./effects.css";
@@ -115,6 +116,20 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
     setTransition(tr, tKey.current);
     if (first && tr) announce(t("effects.say.transition", { name: catalog.find((m) => m.id === tr.effect)?.name ?? tr.effect }), "polite");
   };
+  /** M5A-12: the chosen transition on every cut of the video; M5A-2: an effect on every clip. One undo step each, with a note that carries Undo. */
+  const cutsOthers = cutClips(project).filter((c) => c.id !== target.id).length;
+  const transitionToAll = () => {
+    if (!transition) return;
+    const ops = transitionToCutsOps(project, choiceOfTransition(transition));
+    const n = ops.length;
+    void applyToAll(store, ops, n, t(n === 1 ? "effects.all.cutsDone.one" : "effects.all.cutsDone", { n }), t("effects.all.undoCuts"), t("effects.all.undo"), t("effects.all.none")).then(() => reveal(target, "transition"));
+  };
+  const allClips = pictureClips(project);
+  const effectToAll = (e: EffectInstance, name: string) => {
+    const ops = effectToClipsOps(allClips, { id: clip.id, effect: e }, newId);
+    const n = ops.length;
+    void applyToAll(store, ops, n, t(n === 1 ? "effects.all.effectDone.one" : "effects.all.effectDone", { name, n }), t("effects.all.undoEffect"), t("effects.all.undo"), t("effects.all.none"));
+  };
   const transitionName = transition ? catalog.find((m) => m.id === transition.effect)?.name ?? transition.effect : null;
 
   return (
@@ -160,6 +175,12 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
                 ) : (
                   <p className="fx-note" data-testid={`fx-unknown-${i}`}>{t("effects.unknown")}</p>
                 )}
+                {allClips.length > 1 && (
+                  <button type="button" className="fx-main fx-all" data-testid={`fx-all-${i}`} disabled={readOnly} title={t("effects.all.hint")} onClick={() => effectToAll(e, name)}>
+                    <Icon name="copy" size={16} />
+                    <span>{t("effects.all.clips")}</span>
+                  </button>
+                )}
                 {effects.length > 1 && (
                   <div className="fx-order">
                     <button type="button" className="fx-main fx-small" data-testid={`fx-up-${i}`} disabled={readOnly || i === 0} onClick={() => send(moveEffectOp(clip.id, e.id, i - 1), t("effects.undo.move"))}>
@@ -193,7 +214,7 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
           <Icon name="paste" size={18} />
         </button>
       </div>
-      {picking && <EffectPicker catalog={catalog} onPick={add} focusSearch={focusSearch} />}
+      {picking && <EffectPicker catalog={catalog} onPick={add} focusSearch={focusSearch} media={project?.media.find((x) => x.id === clip.media) ?? null} />}
       {/* FP4-10 (lane R): nothing to save and nothing saved: no Presets block at all. Otherwise the empty list says what a preset is for. */}
       {(effects.length > 0 || ownPresets.length > 0) && <div className="fx-sub" data-testid="fx-presets">
         <h4>{t("effects.presets")}</h4>
@@ -236,6 +257,12 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
               </button>
             </div>
           ) : <p className="fx-note" data-testid="fx-transition-none">{t(into ? "effects.transition.pickNext" : cut ? "effects.transition.pick" : next ? "effects.transition.fromNothing" : "effects.transition.hint")}</p>}
+          {transition && cutsOthers > 0 && !readOnly && (
+            <button type="button" className="fx-main fx-all" data-testid="fx-transition-all" title={t("effects.all.hintCuts")} onClick={transitionToAll}>
+              <Icon name="copy" size={16} />
+              <span>{t("effects.all.cuts")}</span>
+            </button>
+          )}
           {cut && transition && handle < transition.duration && <p className="fx-note" data-testid="fx-transition-handle">{t(handle === 0 ? "effects.transition.held" : "effects.transition.handle", { seconds: (handle / TICKS_PER_SECOND).toFixed(1) })}</p>}
           {!readOnly && <TransitionPicker key={target.id} catalog={[...catalog]} initial={transition ? choiceOfTransition(transition) : undefined} onChange={chose} focusSearch={focusSearch} />}
         </div>
