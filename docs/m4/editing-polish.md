@@ -65,7 +65,7 @@ Everything else in the three audits (P2/P3) is tracked by its source id and fold
   with room, zoom under the fingers.
 - **Round 3, one tap to the common result** (EP-15..EP-19): a "+" on every cut with previews, looks with Warm/Cool and before/after,
   a duration chip, Fill/Fit, Overlay opens the picker, export resolution in view.
-- **Round 4** (EP-20..EP-22) and a fresh audit by new personas that did not see the earlier rounds.
+- **Audit 2** by new personas (Lior, Ruth) on rounds 1-3, then **round 4** on what they hit first (below); EP-20..EP-22 move to round 5.
 
 ## Round 1: the edit itself (EP-1..EP-11)
 | ID | Before | Now |
@@ -130,7 +130,56 @@ Left for later: a "+" on each cut in the timeline (it would sit on the trim hand
 
 Tests: `tests/unit/editing-polish-r3.test.ts`, `tests/smoke/editing-polish-r3.spec.ts`. Specs updated, with the reason in each: the first clip's transition (effects-find, keyboard-effects, ftu-m4), Brightness in Adjust instead of the Exposure chip (colour, ux-rethink, keyboard-effects, ftu-m4), closing the Alt+V sheet before using the strip (scopes), export chips (keyboard-export).
 
+## Audit 2: new personas on rounds 1-3 (2026-12-12 04:00 IST)
+Two personas who had not seen the earlier rounds walked their own journeys on the round 3 build (frozen copy), Playwright with real CDP touch:
+**Lior** (24, posts daily on TikTok from a 360x640 phone, CapCut every day): [editing-polish/lior.md](editing-polish/lior.md), 23 complaints;
+**Ruth** (52, a baker, edits on an iPad 768x1024 and a laptop 1280x800, first video editor): [editing-polish/ruth.md](editing-polish/ruth.md), 30 complaints.
+Each complaint is closed below with what was checked; the open ones are carried to the next round with their ids.
+
+## Round 4: what the new personas hit first
+Every fix has a smoke step that fails on the round 3 build and passes now (`tests/smoke/editing-polish-r4.spec.ts`, desktop and phone), plus unit
+tests (`tests/unit/editing-polish-r4.test.ts`, `export-dialog`, `ux-r17-export`).
+
+| ID | Before | Now |
+|---|---|---|
+| R6 | Typing `-38` into Position Y gave 38: the field threw the lone "-" away; on iOS the decimal keypad has no minus at all. | What is typed stays until the field is left (a clamp, undo or scrub still shows the real value); fields that can go negative use the plain number keyboard. |
+| R4 | In the timing dialog `3` meant frame 3 ("a bare number is frames"), and a length read `00:03:00`, like three minutes. | A plain number is seconds (`3`, `2.5`, `2,5`, `3 s`); the length reads `3 s`; timecodes still work. |
+| R5 | A typed shorter length left a black hole behind the clip with the magnet on (a dragged edge closed it). | With the magnetic track on, a typed length or end is the same ripple trim as a dragged edge; the clips after it (and their sound) follow. |
+| R7 | A card dropped at 10 s on V1 went to the end of the video while the guide line said 10 s. | A picture dropped on the main track goes in before the first clip whose middle is after the drop (CapCut's insert), one undo step, its sound along; the guide shows that point. |
+| L2-L4, R2 | A 720x1280 phone clip exported 720p from every tile ("YouTube 1080p" too); after tapping 1080p nothing was lit and every tile still said 720x1280; no TikTok tile in sight. | The Full HD tiles (YouTube, TikTok / Reels / Shorts, Facebook, X) make a 480p-1080p project Full HD and say "made larger from your 720x1280 project"; Original and Small never enlarge. A tall project lists TikTok / Reels / Shorts right after Original. A size or frame rate chip lights the tile it matches; otherwise the last tile stays lit with "Your choice: 1080x1920 · 60 fps". An Advanced change unlights it as before. |
+| L5 | Music 1 s longer than the video: "Your video has 1 gap (1 s) that will be black" and "Export anyway", right after import. | "The sound runs 1 s past your last clip, so the end is black", with Trim to the video, and the button is plain Export. A real gap between clips still says gap and "Export anyway". |
+| R13 | "Sound runs 3.1 s past the video" stayed up after a photo made the video longer than the music. | The offer leaves as soon as it is no longer true. |
+| R1 | A title photo picked first made the project 4:3 (iPad) and the export 1440x1080. | In a batch with a video, the first video sets the canvas; the notice names it. A batch of photos still takes the first photo's shape. |
+| R14 | After a reload some thumbnails were broken pictures (3 of 3 reloads with a photo). | Fixed: the poster URL was revoked before React put it on the card (the "was it used" check ran before the batched update). 3 of 3 reloads clean, and no poster is read again on every edit. |
+| L1 | "I grab the end of the clip and nothing happens." Measured: a selected clip's end near the phone's right edge, dragged 40 px left, trimmed 2 s only when grabbed 8-14 px inside; from the edge to 26 px outside it trimmed 1 s, 0.1 s or nothing, as the timeline scrolled away under the finger. | Edge auto-scroll starts only once the drag heads toward that edge. Every grab from 14 px inside to 26 px outside trims exactly 2 s. |
+| L6 | Effects opened with the list already open below the fold; "Add effect" then CLOSED it, so the tap seemed to do nothing. | While the list is open the button says "Hide the list" (chevron up); closed, it says "Add effect". |
+| R25 | iPad portrait: Play sat 15 px over Loop. | At a narrow stage both sides keep their width: Play 530-574, Loop 578-622. |
+
+| | Now |
+|---|---|
+| 360x640, Export after tapping 1080p on a phone's 720x1280 clip | ![](img/ep-r4-export-360x640.png) |
+| 1280x800, the same | ![](img/ep-r4-export-1280x800.png) |
+| 360x640, Timing: Length in seconds (a photo picked before the video: the canvas came from the video) | ![](img/ep-r4-timing-360x640.png) |
+| 1280x800, the same | ![](img/ep-r4-timing-1280x800.png) |
+
+### Audit 2, every complaint
+| ID | Status |
+|---|---|
+| L1, L2, L3, L4, L5, L6, R1, R2, R4, R5, R6, R7, R13, R14, R25 | Fixed in round 4 (above). |
+| L22, R15 | Not a defect: on touch the header is the compact kind, one target of the whole header (>= 44 px) that opens the track menu with Mute and Solo; the 24 px buttons the audits measured are the keyboard's focus targets laid over the painted switches (pointer events off). |
+| R24, L17 | Exists, hard to find: "lower the music under voices" is the mixer's music mark (Audio > Track levels). Next round: offer it on the music clip's own Volume. |
+| L7, L8, L10, L16, R16, R19, R20 | Room: half sheets and a short timeline on small screens (EP-14 rest). Next round. |
+| L9 | By design (centre playhead, CapCut's model, round 2); the lead before 0:00 is half the width. Keep, re-check with the next persona. |
+| L11, L12 | Plain drag on a clip scrolls (EP-1 decision: touch never edits by accident); long press picks it up. Next: a hint on the first plain drag of a clip. |
+| L13, L14, R18 | Notices over the timeline on the phone: next round (EP-6 rest), with R23 ("Go to clip" bar). |
+| L15, R12, R17, R26, R27, R28, R29, R30 | Wording and discoverability: next round. |
+| L18, R10, R11, R3, R9 | Text defaults, overlay size, card buttons over the picture, Instagram 4:5 tile, pick order: EP-21 / EP-22 (round 5). |
+| R8 | Captions download size and plain model names said before the tap: next round. |
+| L19, L20, L21, L23, R21, R22 | P3 / speed: logged; R21 (export time) is the test machine's software encoder. |
+
 ## Log
 - 2026-12-12 00:00-00:50 IST: research, three persona audits (above), this plan.
 - 2026-12-12 01:00-02:20 IST: round 1 built and checked against the baseline build with the same steps.
 - 2026-12-12 02:20-03:50 IST: round 2 checked (full smoke), round 3 built while PR 427 waits for the owner's OK.
+- 2026-12-12 03:50-04:10 IST: audit 2 (Lior, Ruth) on the round 3 build.
+- 2026-12-12 04:10-05:40 IST: round 4 built; each fix checked against the round 3 build with the same test.
