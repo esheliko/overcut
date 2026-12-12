@@ -98,7 +98,7 @@
 @container (min-inline-size: 440px) { .fx-group-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 .fxt-top { position: sticky; inset-block-start: 0; z-index: 3; background: var(--surface); }
-.fxt-body :focus, .fxt-body .fx-field { scroll-margin-block-start: 72px; } /* a control focused by code (the new effect's first slider, a look's strength) and its name row are not left under the sticky tabs */
+.fxt-body :focus, .fxt-body .fx-field, .fxt-body .col-top { scroll-margin-block-start: 72px; } /* a control focused by code (the new effect's first slider, a look's strength) and its name row are not left under the sticky tabs */
 /* Four tabs in a 270 px column: tighter padding so they share one row. */
 .fxt .segmented button { flex: 1 1 auto; padding-inline: 6px; min-inline-size: 0; }
 /* FH3-3: in the 300 px tablet-landscape panel the fourth tab wrapped to a row of its own; a narrow tool keeps the four on one row. */

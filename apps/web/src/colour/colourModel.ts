@@ -95,3 +95,45 @@ export function scaledPreset(preset: Preset, strength: number, catalog: readonly
 /** Ops that replace the clip's stack with saved look `preset` at `strength`. */
 export const savedLookOps = (clip: Pick<Clip, "id" | "effects">, preset: Preset, strength: number, catalog: readonly EffectManifest[], newId: () => string): Op[] =>
   replaceWithPresetOps(clip, scaledPreset(preset, strength, catalog), newId);
+
+/**
+ * EP-16: the four corrections people reach for most, as sliders always at the top of Colour (CapCut's Adjust): each moves the first value of
+ * an ordinary colour tool, added on the first move. `span` is the slider's reach either side of 0 (Exposure's manifest allows 4 stops; a
+ * "Brightness" slider that far is unusable, so it reaches 1.5). The rest of each tool (gamma, pivot, vibrance, tint) is one tap away.
+ */
+export const QUICK_TOOLS: readonly { id: string; label: string; span: number }[] = [
+  { id: "overcut.colour-exposure", label: "colour.quick.brightness", span: 1.5 },
+  { id: "overcut.colour-contrast", label: "colour.quick.contrast", span: 1 },
+  { id: "overcut.colour-saturation", label: "colour.quick.saturation", span: 1 },
+  { id: "overcut.colour-temperature", label: "colour.quick.warmth", span: 1 },
+];
+export const isQuickTool = (id: string): boolean => QUICK_TOOLS.some((q) => q.id === id);
+
+/** The quick slider's position, -100..100, for a tool's first value (absent tool = 0). */
+export const quickPos = (value: number, span: number): number => Math.round(Math.max(-1, Math.min(1, value / span)) * 100);
+
+/** One quick slider move: sets the tool's first value, or adds the tool with it (`have` = its instance on the clip, or the one this gesture added). */
+export function quickOp(clip: Pick<Clip, "id">, m: EffectManifest, have: EffectInstance | { id: string } | null, pos: number, span: number, id: string): Op {
+  const value = Math.round((Math.max(-100, Math.min(100, pos)) / 100) * span * 1000) / 1000;
+  if (have) return setValueOp(clip.id, have.id, 0, { value });
+  const e = newEffect(m, id);
+  return addEffectOp(clip.id, { ...e, values: [{ value }, ...(e.values ?? []).slice(1)] });
+}
+
+/** EP-16: starter looks grouped as people ask for them ("warmer", "colder", "black and white"), instead of alphabetical. */
+export const LOOK_GROUPS = ["warm", "cool", "mono", "film", "bright"] as const;
+export type LookGroup = (typeof LOOK_GROUPS)[number];
+const GROUP_OF: Record<string, LookGroup> = {
+  "overcut.look-warm-film": "warm", "overcut.look-golden-hour": "warm", "overcut.look-sunset-glow": "warm", "overcut.look-autumn": "warm", "overcut.look-dusty-rose": "warm",
+  "overcut.look-cool-night": "cool", "overcut.look-cold-steel": "cool", "overcut.look-moody-green": "cool", "overcut.look-neon-night": "cool",
+  "overcut.look-noir": "mono", "overcut.look-silver": "mono", "overcut.look-sepia": "mono",
+  "overcut.look-teal-orange": "film", "overcut.look-faded-vintage": "film", "overcut.look-matte": "film", "overcut.look-bleach-bypass": "film", "overcut.look-cross-process": "film",
+  "overcut.look-vivid-pop": "bright", "overcut.look-clean-bright": "bright", "overcut.look-pastel-dream": "bright",
+};
+/** A look's group; a look this list does not know (a new one) goes with Film. */
+export const lookGroup = (id: string): LookGroup => GROUP_OF[id] ?? "film";
+/** Looks in group order (Warm first), the catalogue order kept inside a group; `only` keeps one group. */
+export function groupedLooks(looks: readonly EffectManifest[], only: LookGroup | null = null): EffectManifest[] {
+  const rank = (m: EffectManifest) => LOOK_GROUPS.indexOf(lookGroup(m.id));
+  return looks.map((m, i) => ({ m, i })).filter(({ m }) => only === null || lookGroup(m.id) === only).sort((a, b) => rank(a.m) - rank(b.m) || a.i - b.i).map(({ m }) => m);
+}

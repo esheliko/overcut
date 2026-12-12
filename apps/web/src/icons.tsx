@@ -61,6 +61,7 @@ const PATHS = {
   shield: "M12 3l8 3v6c0 4.7-3.4 7.6-8 9-4.6-1.4-8-4.3-8-9V6z",
   activity: "M3 12h4l3-8 4 16 3-8h4",
   chevronDown: "M6 9l6 6 6-6",
+  compare: "M4 5h16v14H4z M12 2v20 M14 9l3 3-3 3",
   chevronLeft: "M15 6l-6 6 6 6",
   chevronRight: "M9 6l6 6-6 6",
   warn: "M12 3.5l9.5 16.5h-19zM12 10v4.5M12 17.2v.3",

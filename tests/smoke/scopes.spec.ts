@@ -56,6 +56,8 @@ test("scopes: open from the keyboard and the Colour section, measure, switch, cl
     s.setSelection(new Set([s.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!.id]));
   });
   // The Colour section's button opens it too (the palette command is the same one).
+  // Phone (EP-12): the Effects sheet that Alt+V opened lies over the tool strip until it is closed.
+  if (phone) await page.getByRole("button", { name: "Close panel" }).click();
   if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
   await openFx(page, "colour");
   await page.getByTestId("col-scopes").click();

@@ -106,6 +106,30 @@ Tests: `tests/unit/editing-polish-r1.test.ts`, `tests/unit/editing-polish-r1-key
 
 Tests: `tests/unit/editing-polish-r2.test.ts`. Specs updated, with the reason in each: the shape chip to `tests/smoke/canvas-open.ts` (13 specs), sheets opening at half (m3-phone-layout, r17-phone, r17-panels), the phone player row (ux-pass, r17-shell), and Volume closing via the sheet's close button (audio-reach).
 
+## Round 3: one tap to the common result (EP-15..EP-19)
+| ID | Before | Now |
+|---|---|---|
+| EP-15 | Select clip 1, Transition: a note said transitions go on the next clip and offered "Select the next clip"; the list put a fade in from nothing at the start of the video. | The first clip of a cut works on the cut after it, as in CapCut: pick Dissolve and it plays from clip 1 into clip 2, and clip 1 stays selected. "At this clip's start" (one tap) keeps the fade in from nothing. |
+| EP-16 | Colour opened on Show scopes; Exposure, Contrast, Saturation and Temperature were "+" chips under 20 alphabetical looks; no way to see the clip without its grade. | Colour opens on **Adjust**: Brightness, Contrast, Saturation and Warmth as sliders centred on 0 (the first move adds the tool; its other values open under More). **Compare** (hold) shows the clip without its effects and looks, with "Before" on the picture; the project is not touched. Looks group as Warm, Cool, Black & white, Film, Bright, with a chip row to keep one group. |
+| EP-17 | No clip length to read or type; "Start and length" was 8th in More. | Details opens with the clip's (or title's) **Length**; a tap opens the exact start/end/length dialog (one undo step). |
+| EP-18 (part) | Fit / Fill / Stretch were inside the closed "Crop & flip" section. | They sit at the top of Details, under Length: Fill is one tap after a shape change. |
+| EP-19 (part) | Export size and frame rate were under "Advanced". | They are on the first screen of Export, above the destinations. |
+
+Also fixed: since round 2 the phone tool strip lies under the sheet, and React handing focus back to a strip button (when a clip got selected from the Effects sheet) made the sheet close under the person's finger. The covered strip is now inert.
+
+| | Before | After |
+|---|---|---|
+| 360x640, Colour (before, after, Compare held) | ![](img/ep-r3-colour-360x640.png) | |
+| 1280x800, Colour (before, after with Warmth and the Cool group) | ![](img/ep-r3-colour-1280x800.png) | |
+| 360x640, Length in Details | ![](img/ep-r3-length-360x640.png) | |
+| 360x640, Fill at the top | ![](img/ep-r3-fill-360x640.png) | |
+| 360x640, Export first screen | ![](img/ep-r3-export-360x640.png) | |
+
+Left for later: a "+" on each cut in the timeline (it would sit on the trim handles; needs its own design), Overlay opening the picker, a 1080p export from a 720p project, look thumbnails from the clip's own frame.
+
+Tests: `tests/unit/editing-polish-r3.test.ts`, `tests/smoke/editing-polish-r3.spec.ts`. Specs updated, with the reason in each: the first clip's transition (effects-find, keyboard-effects, ftu-m4), Brightness in Adjust instead of the Exposure chip (colour, ux-rethink, keyboard-effects, ftu-m4), closing the Alt+V sheet before using the strip (scopes), export chips (keyboard-export).
+
 ## Log
 - 2026-12-12 00:00-00:50 IST: research, three persona audits (above), this plan.
 - 2026-12-12 01:00-02:20 IST: round 1 built and checked against the baseline build with the same steps.
+- 2026-12-12 02:20-03:50 IST: round 2 checked (full smoke), round 3 built while PR 427 waits for the owner's OK.

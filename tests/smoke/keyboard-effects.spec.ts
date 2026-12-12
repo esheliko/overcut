@@ -126,7 +126,7 @@ test("colour: a look, its strength, a saved look, a colour tweak and a curve by 
   await page.keyboard.type("Kbd look");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("col-mine-Kbd look")).toBeVisible();
-  await press(page, "col-add-overcut.colour-exposure", "Enter", 120);
+  await press(page, "col-quick-overcut.colour-exposure", "ArrowRight", 120); // EP-16: Brightness in Adjust
   await expect.poll(async () => (await stack(page)).some((e) => e.effect === "overcut.colour-exposure")).toBe(true);
   await press(page, "col-add-overcut.curves", "Enter", 120);
   const handle = page.getByTestId("curves-editor").getByTestId("curves-handle-1");

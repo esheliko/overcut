@@ -115,3 +115,61 @@ test("EP-15: select the first clip, Transition: it plays across the cut after it
   await expect(page.getByTestId("fx-transition-current")).toBeVisible();
   await expect(page.getByTestId("fx-transition-into")).toHaveCount(0);
 });
+
+const COLOURFUL = resolve("crates/media/tests/fixtures/h264_aac.mp4"); // 160x120, 1 s, a colour pattern
+type Shot = { width: number; height: number; data: Uint8ClampedArray };
+/** Mean colour spread (max - min channel) of the preview's current frame: near 0 for black and white. */
+const previewSpread = (page: Page) => page.evaluate(async () => {
+  const s = await (window as unknown as { __overcutPreview: { shot(): Promise<Shot> } }).__overcutPreview.shot();
+  let sum = 0;
+  for (let i = 0; i < s.data.length; i += 4) sum += Math.max(s.data[i]!, s.data[i + 1]!, s.data[i + 2]!) - Math.min(s.data[i]!, s.data[i + 1]!, s.data[i + 2]!);
+  return sum / (s.data.length / 4);
+});
+type W16 = { __overcutStore: { getState(): { project: { sequences: { tracks: { kind: string; clips: { id: string; effects?: { effect: string; values: { value: number }[] }[] }[] }[] }[] } }; setSelection(s: Set<string>): void } };
+const fx16 = (page: Page) => page.evaluate(() => (window as unknown as W16).__overcutStore.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!.effects ?? []);
+
+test("EP-16: Colour opens on Adjust (Warmth one move away), looks filter by Warm / Cool / B&W, and holding Compare shows the clip before", async ({ page }, info) => {
+  const phone = phoneOf(info);
+  test.setTimeout(90_000);
+  await page.goto("/?e2e=bare");
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" }).click();
+  await page.getByTestId("media-input").setInputFiles(COLOURFUL);
+  await expect(page.locator("#tl-summary")).toContainText("1 clip", { timeout: 30_000 });
+  await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
+  if (phone && (await page.getByRole("button", { name: "Close panel" }).isVisible())) await page.getByRole("button", { name: "Close panel" }).click();
+  await page.evaluate(() => { const s = (window as unknown as W16).__overcutStore; s.setSelection(new Set([s.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!.id])); });
+  await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Effects", exact: true }).click();
+  await page.getByTestId("fx-tab-colour").click();
+
+  // Adjust is the first thing in Colour, in view; Warmth adds Temperature and tint with its first value set.
+  const warmth = page.getByTestId("col-quick-overcut.colour-temperature");
+  await expect(page.getByTestId("col-adjust")).toBeInViewport();
+  await expect(page.getByTestId("col-compare")).toBeDisabled(); // nothing to compare yet
+  await warmth.press("ArrowRight");
+  await warmth.press("ArrowRight");
+  await expect.poll(async () => (await fx16(page)).map((e) => [e.effect, e.values[0]!.value])).toEqual([["overcut.colour-temperature", 0.02]]);
+  await expect(page.getByTestId("col-add-overcut.colour-temperature")).toHaveCount(0); // not a chip as well
+  if (phone) expect((await page.getByTestId("col-quick-more-overcut.colour-temperature").boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+  // Black & white keeps the three mono looks; Noir drains the colour from the preview.
+  await page.getByTestId("col-group-mono").click();
+  await expect(page.locator(".col-grid .col-look")).toHaveCount(3);
+  const before = await previewSpread(page);
+  expect(before).toBeGreaterThan(40);
+  await page.getByTestId("col-look-overcut.look-noir").click();
+  await expect.poll(() => previewSpread(page), { timeout: 10_000 }).toBeLessThan(before / 4);
+
+  // Hold Compare: "Before" on the picture, the colour comes back; let go: Noir again. The project never changed.
+  const compare = page.getByTestId("col-compare");
+  await compare.scrollIntoViewIfNeeded();
+  const box = (await compare.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(page.getByTestId("compare-badge")).toBeVisible();
+  await expect.poll(() => previewSpread(page), { timeout: 10_000 }).toBeGreaterThan(before * 0.8);
+  expect((await fx16(page)).map((e) => e.effect)).toEqual(["overcut.colour-temperature", "overcut.look-noir"]);
+  await page.mouse.up();
+  await expect(page.getByTestId("compare-badge")).toHaveCount(0);
+  await expect.poll(() => previewSpread(page), { timeout: 10_000 }).toBeLessThan(before / 4);
+});

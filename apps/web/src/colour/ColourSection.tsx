@@ -10,7 +10,8 @@ import { useEffectCatalog } from "../effects/catalog";
 import { Controls } from "../effects/EffectsSection";
 import { MAX_EFFECTS, addEffectOp, newEffect, presetOf, removeEffectOp, type Preset } from "../effects/effectsModel";
 import { loadPresets, savePresets, withPreset, withoutPreset } from "../effects/presets";
-import { LOOK_TAG, applyLookOps, colourOnClip, colourTools, lookOnClip, lookStrengthOp, myLooks, removeLookOps, savedLookOps, starterLooks, strengthOf } from "./colourModel";
+import { LOOK_GROUPS, LOOK_TAG, QUICK_TOOLS, applyLookOps, colourOnClip, colourTools, groupedLooks, isQuickTool, lookOnClip, lookStrengthOp, myLooks, quickOp, quickPos, removeLookOps, savedLookOps, starterLooks, strengthOf, type LookGroup } from "./colourModel";
+import { setCompare, useCompare } from "./compare";
 import { toggleScopes, useScopeView } from "../scopes/scopeSource";
 import { firstControlOf, useFocusAfter } from "../effects/focusAfter";
 import { lookThumbs } from "./lookThumbs";
@@ -38,8 +39,17 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
   const [naming, setNaming] = useState<string | null>(null);
   /** The saved look last applied on this clip, with its strength 0..1 (W2-5); the slider re-applies it scaled. */
   const [mineOn, setMineOn] = useState<{ id: string; clip: string; strength: number } | null>(null);
-  const tools = colourTools(catalog);
+  const allTools = colourTools(catalog);
+  const tools = allTools.filter((m) => !isQuickTool(m.id)); // EP-16: the quick four are sliders in Adjust, not chips
   const looks = starterLooks(catalog);
+  const [group, setGroup] = useState<LookGroup | null>(null);
+  const shownLooks = groupedLooks(looks, group);
+  const [moreOf, setMoreOf] = useState<string | null>(null);
+  const added = useRef(new Map<string, string>()); // quick tool -> the effect its slider added during this gesture
+  const endGesture = () => { gesture.current = undefined; added.current.clear(); };
+  const comparing = useCompare() === clip.id;
+  useEffect(() => () => setCompare(null), [clip.id]);
+  const hasFx = (clip.effects?.length ?? 0) > 0;
   const mine = myLooks(presets);
   const tol = rate ? ticksPerFrame(rate) / 2 : 1;
   const rel = rate ? relativeTicks(clip, playhead, rate) : 0;
@@ -55,7 +65,18 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
   }, [looks.length]);
   const full = (clip.effects?.length ?? 0) >= MAX_EFFECTS;
   const active = lookOnClip(clip, looks);
-  const present = colourOnClip(clip, tools);
+  const onClipTools = colourOnClip(clip, allTools);
+  const present = onClipTools.filter(({ manifest: m }) => !isQuickTool(m.id));
+  const quick = QUICK_TOOLS.map((q) => ({ ...q, manifest: allTools.find((m) => m.id === q.id), have: onClipTools.find(({ manifest: m }) => m.id === q.id)?.effect ?? null }))
+    .filter((q): q is typeof q & { manifest: EffectManifest } => !!q.manifest);
+  const moveQuick = (q: (typeof quick)[number], pos: number) => {
+    gesture.current ??= newGestureKey();
+    const was = q.have ?? (added.current.has(q.id) ? { id: added.current.get(q.id)! } : null);
+    if (!was && full) return void announce(t("colour.full"), "polite");
+    const id = newId();
+    if (!was) added.current.set(q.id, id);
+    send(quickOp(clip, q.manifest, was, pos, q.span, id), t("colour.undo.quick", { name: t(q.label) }), gesture.current);
+  };
   const lookName = active ? looks.find((m) => m.id === active.effect.effect)?.name ?? "" : "";
 
   const addTool = (m: EffectManifest) => {
@@ -96,10 +117,65 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
 
   return (
     <div className="col" data-testid="colour" ref={root}>
-      <button type="button" className="fx-main col-scopes" aria-pressed={scopes.open} data-testid="col-scopes" title={t("scopes.hint")} onClick={toggleScopes}>
-        <Icon name="activity" size={16} />
-        <span>{t(scopes.open ? "scopes.close" : "scopes.open")}</span>
-      </button>
+      {/* EP-16: the four corrections people reach for (CapCut's Adjust), always here as sliders; each tool's other values open under More. */}
+      <div className="fx-sub col-adjust" data-testid="col-adjust">
+        <div className="col-top">
+          <h4>{t("colour.quick")}</h4>
+          {/* EP-16 before/after: hold to see the clip without its effects and looks (the preview shows "Before"); let go to see them again. */}
+          <button
+            type="button" className="fx-main col-compare" data-testid="col-compare" aria-pressed={comparing} disabled={!hasFx} title={t("colour.compare.hint")} aria-label={t("colour.compare.hint")}
+            onPointerDown={(e) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture?.(e.pointerId); setCompare(clip.id); }}
+            onPointerUp={() => setCompare(null)} onPointerCancel={() => setCompare(null)} onLostPointerCapture={() => setCompare(null)}
+            onKeyDown={(e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); setCompare(clip.id); } }}
+            onKeyUp={(e) => { if (e.key === " " || e.key === "Enter") setCompare(null); }}
+            onBlur={() => setCompare(null)} onContextMenu={(e) => e.preventDefault()}
+          >
+            <Icon name="compare" size={16} />
+            <span>{t("colour.compare")}</span>
+          </button>
+          <button type="button" className="fx-btn col-scopes" aria-pressed={scopes.open} data-testid="col-scopes" aria-label={t(scopes.open ? "scopes.close" : "scopes.open")} title={t(scopes.open ? "scopes.close" : "scopes.open")} onClick={toggleScopes}>
+            <Icon name="activity" size={16} />
+          </button>
+        </div>
+        {quick.length === 0 && <p className="fx-note">{t("colour.loading")}</p>}
+        {quick.map((q) => {
+          const keyed = (q.have?.values?.[0]?.keys?.length ?? 0) > 0;
+          const pos = quickPos(q.have?.values?.[0]?.value ?? 0, q.span);
+          const open = moreOf === q.id && !!q.have;
+          const name = t(q.label);
+          return (
+            <div key={q.id} className="col-quick" data-testid={`col-quick-row-${q.id}`} data-on={!!q.have || undefined}>
+              <div className="fx-field col-quick-field">
+                <span className="fx-label">{name}</span>
+                <input
+                  type="range" className="fx-slider col-quick-slider" data-testid={`col-quick-${q.id}`} aria-label={name} disabled={readOnly || keyed}
+                  title={keyed ? t("colour.quick.keyed") : undefined}
+                  min={-100} max={100} step={1} value={pos}
+                  style={{ "--lo": `${Math.min(50, (pos + 100) / 2)}%`, "--hi": `${Math.max(50, (pos + 100) / 2)}%` } as CSSProperties}
+                  onPointerDown={() => { gesture.current = newGestureKey(); }}
+                  onPointerUp={endGesture} onKeyUp={endGesture} onBlur={endGesture}
+                  onChange={(ev) => moveQuick(q, Number(ev.currentTarget.value))}
+                />
+                <span className="fx-unit col-pct" aria-hidden="true">{pos > 0 ? `+${pos}` : pos}</span>
+                <button type="button" className="fx-btn" data-testid={`col-quick-more-${q.id}`} disabled={!q.have} aria-expanded={open} aria-label={t("colour.quick.more", { name })} title={t("colour.quick.more", { name })} onClick={() => setMoreOf(open ? null : q.id)}>
+                  <Icon name="chevronDown" size={16} />
+                </button>
+              </div>
+              {open && q.have && (
+                <div className="fx-card col-quick-more" data-testid={`col-card-${q.id}`} data-effect-id={q.have.id}>
+                  <div className="fx-head">
+                    <span className="fx-name">{q.manifest.name}</span>
+                    <button type="button" className="fx-btn" data-testid={`col-remove-${q.id}`} disabled={readOnly} aria-label={t("effects.remove", { name: q.manifest.name })} title={t("effects.remove", { name: q.manifest.name })} onClick={() => { setMoreOf(null); send(removeEffectOp(clip.id, q.have!.id), t("effects.undo.remove", { name: q.manifest.name })); }}>
+                      <Icon name="trash" size={16} />
+                    </button>
+                  </div>
+                  <Controls clipId={clip.id} effect={q.have} manifest={q.manifest} rel={rel} tol={tol} onClip={onClip} readOnly={readOnly} gesture={gesture} send={send} label={t("effects.undo.change")} />
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
       {/* M4 UX rethink: what the clip has comes first (the look's strength, the colour tools and their sliders), what can be added follows. The
           strength slider used to sit under all 20 looks, and a tool's sliders under its eight chips. */}
       {(active || present.length > 0) && <div className="fx-sub col-on" data-testid="col-on">
@@ -143,9 +219,16 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
       {/* Lane R (FP4-5): looks before the tools, as pictures: what most people come here for; the colour tools for fine correction follow. */}
       <div className="fx-sub col-first" data-testid="col-looks">
         <h4>{t("colour.looks")}</h4>
+        {looks.length > 0 && (
+          <div className="col-groups" role="group" aria-label={t("colour.group.label")} data-testid="col-look-groups">
+            {[null, ...LOOK_GROUPS].map((g) => (
+              <button key={g ?? "all"} type="button" className="col-group" data-testid={`col-group-${g ?? "all"}`} aria-pressed={group === g} onClick={() => setGroup(g)}>{t(`colour.group.${g ?? "all"}`)}</button>
+            ))}
+          </div>
+        )}
         {looks.length === 0 ? <p className="fx-note">{t("colour.loading")}</p> : (
           <ul className="col-grid" aria-label={t("colour.looksLabel")}>
-            {looks.map((m) => (
+            {shownLooks.map((m) => (
               <li key={m.id}>
                 <button type="button" className="fx-main col-look" data-testid={`col-look-${m.id}`} aria-pressed={active?.effect.effect === m.id} title={m.description} disabled={readOnly} onClick={() => chooseLook(m)}>
                   {thumbs.get(m.id) && <img className="col-look-thumb" src={thumbs.get(m.id)} alt="" width={72} height={40} draggable={false} />}

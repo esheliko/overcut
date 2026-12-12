@@ -75,7 +75,7 @@ test("FTU (M4): import, add a transition, a look and a colour tweak, export in u
   await click(page, "fx-tab-colour");
   await click(page, "col-look-overcut.look-noir");
   await expect.poll(async () => (await videoClips(page))[1]!.effects?.map((e) => e.effect)).toEqual(["overcut.look-noir"]);
-  await click(page, "col-add-overcut.colour-exposure");
+  await page.getByTestId("col-quick-overcut.colour-exposure").press("ArrowRight"); // EP-16: Brightness in Adjust adds Exposure
   await expect.poll(async () => (await videoClips(page))[1]!.effects?.map((e) => e.effect)).toEqual(["overcut.look-noir", "overcut.colour-exposure"]);
   mark("look");
 
