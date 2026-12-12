@@ -38,6 +38,7 @@ class Cdp {
   open() {
     return new Promise((ok, no) => {
       this.ws = new WebSocket(this.url);
+      this.ws.onclose = () => { this.closed = true; for (const w of this.wait.values()) w.no(new Error('the devtools socket closed (the page or the app went away)')); this.wait.clear(); };
       this.ws.onopen = ok; this.ws.onerror = () => no(new Error('devtools socket failed'));
       this.ws.onmessage = (m) => { const d = JSON.parse(m.data); const w = d.id && this.wait.get(d.id); if (w) { this.wait.delete(d.id); if (d.error) w.no(new Error(d.error.message)); else w.ok(d.result); } };
     });
