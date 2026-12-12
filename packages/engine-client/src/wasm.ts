@@ -5,7 +5,6 @@ import { createExportApi, type WorkerLike } from "./export/job";
 import { opfsJobStore } from "./export/job-store";
 import { opfsStorage } from "./export/storage";
 import { createWebMedia, type WasmMediaClass } from "./decode/media";
-import type { GpuRenderer as GpuRendererClass } from "@app/wasm-pkg-gpu";
 import type { Denoiser, FxProcessor, Stretcher } from "./audio-stretch";
 import type { TextModule } from "./text";
 import { attachFx, wrapRenderer, type GpuRenderer } from "./render";
@@ -206,10 +205,14 @@ export async function openWasmEvaluator(projectJson: string): Promise<Evaluator>
 
 /**
  * WebGPU is only trusted after it has done the two things the app depends on on a scratch canvas: import a WebCodecs `VideoFrame` into a layer and
- * read the composited frame back (browsers differ here, and a preview that silently shows black is worse than WebGL2). Costs a few ms once.
+ * read the composited frame back (browsers differ here, and a preview that silently shows black is worse than WebGL2). Runs only inside the probe
+ * Worker (`webgpu-probe-entry.ts`): a browser that refuses the import (headless Chromium with a software adapter: "Failed to copy content from video
+ * element") makes wgpu panic, which leaves this WebAssembly instance trapping on every later call.
  */
-async function webgpuWorks(wasm: { GpuRenderer: typeof GpuRendererClass }): Promise<boolean> {
-  if (typeof VideoFrame === "undefined") return false;
+export async function webgpuSelfTest(): Promise<boolean> {
+  if (typeof VideoFrame === "undefined" || typeof OffscreenCanvas === "undefined") return false;
+  const wasm = await import("@app/wasm-pkg-gpu");
+  await wasm.default();
   let r: GpuRenderer | undefined;
   let frame: VideoFrame | undefined;
   try {
@@ -235,6 +238,40 @@ async function webgpuWorks(wasm: { GpuRenderer: typeof GpuRendererClass }): Prom
   }
 }
 
+/** How long the self-test may take before WebGL2 is used instead (a panic inside an async wgpu call can leave its promise unsettled). */
+const PROBE_TIMEOUT_MS = 15_000;
+let probed: Promise<boolean> | null = null;
+
+/**
+ * {@link webgpuSelfTest} in a short-lived Worker, once per JavaScript realm. Anything that goes wrong there (a panic, an uncaught error, no answer)
+ * means "use WebGL2"; the caller's own WebAssembly instance is never touched by the test.
+ */
+function webgpuWorks(): Promise<boolean> {
+  if (typeof Worker === "undefined" || typeof VideoFrame === "undefined" || !("gpu" in navigator)) return Promise.resolve(false);
+  probed ??= new Promise<boolean>((resolve) => {
+    let w: Worker;
+    try {
+      w = new Worker(new URL("./webgpu-probe-entry.ts", import.meta.url), { type: "module", name: "webgpu-probe" });
+    } catch {
+      resolve(false);
+      return;
+    }
+    const done = (ok: boolean): void => {
+      clearTimeout(timer);
+      w.terminate();
+      resolve(ok);
+    };
+    const timer = setTimeout(() => done(false), PROBE_TIMEOUT_MS);
+    w.onmessage = (e: MessageEvent) => done(e.data === true);
+    w.onerror = (e) => {
+      e.preventDefault();
+      done(false);
+    };
+    w.onmessageerror = () => done(false);
+  });
+  return probed;
+}
+
 /**
  * The GPU compositor on `canvas` (an `OffscreenCanvas` in a Worker): `prefer` "auto" (WebGPU when its self-test passes, else WebGL2), "webgpu" or
  * "webgl2" (both forced, no test). Rejects with a plain message when no GPU backend can be set up.
@@ -242,7 +279,7 @@ async function webgpuWorks(wasm: { GpuRenderer: typeof GpuRendererClass }): Prom
 export async function openWasmRenderer(canvas: OffscreenCanvas, prefer: "auto" | "webgpu" | "webgl2" = "auto"): Promise<GpuRenderer> {
   const wasm = await import("@app/wasm-pkg-gpu");
   await wasm.default();
-  const backend = prefer === "auto" ? ((await webgpuWorks(wasm)) ? "webgpu" : "webgl2") : prefer;
+  const backend = prefer === "auto" ? ((await webgpuWorks()) ? "webgpu" : "webgl2") : prefer;
   return wrapRenderer(await wasm.GpuRenderer.create(canvas, backend), canvas);
 }
 
