@@ -65,7 +65,7 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
   const label = t("effects.undo.change");
   const reveal = useReveal();
   // M4 UX rethink: every change here also brings the clip under the playhead, so the preview shows it (a transition: half way through it).
-  const send = (op: Parameters<typeof store.apply>[0], undo: string, key?: number) => void Promise.resolve(store.apply(op, key, undo)).then(() => reveal(clip, part === "transition" ? "transition" : "look"));
+  const send = (op: Parameters<typeof store.apply>[0], undo: string, key?: number, at: Clip = clip) => void Promise.resolve(store.apply(op, key, undo)).then(() => reveal(at, part === "transition" ? "transition" : "look"));
   const [, setHeld] = useState(0); // Paste wakes up once Copy has something (the clipboard is not React state)
   const fire = (act: "copy" | "paste") => { window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: { c: "fxClipboard", act } })); setHeld((n) => n + 1); if (act === "paste") reveal(clip); };
   const add = (m: EffectManifest) => {
@@ -92,17 +92,26 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
     savePresets(next);
   };
   const ownPresets = presets.filter((p) => !p.tag); // saved looks (tag "look") belong to the Colour section
-  const transition = clip.transition ?? null;
   const project = useProjectStore((s) => s.project);
-  const cut = touchingBefore(project, clip) !== null;
-  const handle = cutHandleTicks(project, clip);
-  const next = cut ? null : touchingAfter(project, clip);
+  const ownCut = touchingBefore(project, clip) !== null;
+  const next = ownCut ? null : touchingAfter(project, clip);
+  // EP-15: the first clip of a cut (nothing right before it, a clip right after) picks the transition across the cut after it, as a
+  // CapCut user expects from "select clip 1, Transition". "At the start of this clip" keeps the fade in from nothing; it is the
+  // default only when the clip already has one.
+  const [atStart, setAtStart] = useState(() => !!clip.transition);
+  const [shownId, setShownId] = useState(clip.id);
+  if (shownId !== clip.id) { setShownId(clip.id); setAtStart(!!clip.transition); }
+  const into = next && !atStart ? next : null;
+  const target = into ?? clip;
+  const transition = target.transition ?? null;
+  const cut = into !== null || ownCut;
+  const handle = cutHandleTicks(project, target);
   const tKey = useRef<number | undefined>(undefined);
-  const setTransition = (next: ClipTransition | null, key?: number) => send({ op: "set_clip_transition", clip: clip.id, transition: next }, t("effects.undo.transition"), key);
+  const setTransition = (tr: ClipTransition | null, key?: number) => send({ op: "set_clip_transition", clip: target.id, transition: tr }, t("effects.undo.transition"), key, target);
   const chose = (c: TransitionChoice) => {
     const first = tKey.current === undefined;
     tKey.current ??= newGestureKey(); // one picking session (a slider drag, several taps in a row) is one undo step
-    const tr = transitionOfChoice(c, clip.duration);
+    const tr = transitionOfChoice(c, target.duration);
     setTransition(tr, tKey.current);
     if (first && tr) announce(t("effects.say.transition", { name: catalog.find((m) => m.id === tr.effect)?.name ?? tr.effect }), "polite");
   };
@@ -210,11 +219,13 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
       {part !== "effects" && catalog.some((m) => m.kind === "transition") && (
         <div className="fx-sub fx-trans" data-testid="fx-transition">
           {/* M4 UX rethink: what is set comes first (its name, Duration, Ease, Remove), the list to change it follows, always open: no "Choose",
-              "Close the list" or fold to learn, and Duration is never below 20 cards. The first clip of a cut points at the clip after it, and keeps the list (a fade in from nothing). */}
-          {!cut && next && <>
-            <p className="fx-note" data-testid="fx-transition-first">{t("effects.transition.first")}</p>
-            <div className="fx-row"><button type="button" className="fx-main" data-testid="fx-transition-next" onClick={() => store.setSelection(new Set([next.id]))}>{t("effects.transition.selectNext")}</button></div>
-          </>}
+              "Close the list" or fold to learn, and Duration is never below 20 cards. The first clip of a cut works on the cut after it, or (one tap) on its own start: a fade in from nothing (EP-15). */}
+          {next && (
+            <div className="fx-trans-at" role="group" aria-label={t("effects.transition.at")} data-testid="fx-transition-first">
+              <button type="button" className="fx-chip" aria-pressed={!atStart} data-testid="fx-transition-into" onClick={() => { tKey.current = undefined; setAtStart(false); }}>{t("effects.transition.atNext")}</button>
+              <button type="button" className="fx-chip" aria-pressed={atStart} data-testid="fx-transition-start" onClick={() => { tKey.current = undefined; setAtStart(true); }}>{t("effects.transition.atStart")}</button>
+            </div>
+          )}
           {transition ? (
             <div className="fx-trans-now">
               <p className="fx-trans-name" data-testid="fx-transition-current">{t("effects.transition.current", { name: transitionName ?? "", seconds: (transition.duration / TICKS_PER_SECOND).toFixed(1) })}</p>
@@ -222,9 +233,9 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
                 <Icon name="trash" size={16} />
               </button>
             </div>
-          ) : !next || cut ? <p className="fx-note" data-testid="fx-transition-none">{t(cut ? "effects.transition.pick" : "effects.transition.hint")}</p> : null}
+          ) : <p className="fx-note" data-testid="fx-transition-none">{t(into ? "effects.transition.pickNext" : cut ? "effects.transition.pick" : next ? "effects.transition.fromNothing" : "effects.transition.hint")}</p>}
           {cut && transition && handle < transition.duration && <p className="fx-note" data-testid="fx-transition-handle">{t(handle === 0 ? "effects.transition.held" : "effects.transition.handle", { seconds: (handle / TICKS_PER_SECOND).toFixed(1) })}</p>}
-          {!readOnly && <TransitionPicker key={transition ? "set" : "none"} catalog={[...catalog]} initial={transition ? choiceOfTransition(transition) : undefined} onChange={chose} focusSearch={focusSearch} />}
+          {!readOnly && <TransitionPicker key={`${target.id}-${transition ? "set" : "none"}`} catalog={[...catalog]} initial={transition ? choiceOfTransition(transition) : undefined} onChange={chose} focusSearch={focusSearch} />}
         </div>
       )}
     </div>

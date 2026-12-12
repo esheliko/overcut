@@ -12,7 +12,7 @@ const CLIP = resolve("crates/media/tests/fixtures/h264_aac.mp4"); // 160x120, 30
 const FTU_MS = 180_000;
 test.use({ serviceWorkers: "block" });
 
-type Win = { __overcutStore: { getState(): { project: { sequences: { tracks: { kind: string; clips: { id: string; effects?: { effect: string }[]; transition?: { effect: string } }[] }[] }[] } } } };
+type Win = { __overcutStore: { getState(): { project: { sequences: { tracks: { kind: string; clips: { id: string; effects?: { effect: string }[]; transition?: { effect: string } }[] }[] }[] } }; setSelection(s: Set<string>): void } };
 const videoClips = (page: Page) => page.evaluate(() => (window as unknown as Win).__overcutStore.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips);
 const click = (page: Page, id: string) => page.getByTestId(id).first().evaluate((el) => (el as HTMLElement).click()); // a phone sheet may still be settling
 
@@ -64,14 +64,14 @@ test("FTU (M4): import, add a transition, a look and a colour tweak, export in u
   if (phone) await page.getByTestId("strip-effects").click();
   else await page.getByRole("navigation", { name: /tools/i }).getByRole("button", { name: "Effects", exact: true }).click();
   await click(page, "fx-tool-select");
-  await click(page, "fx-tab-transition");
-  await click(page, "fx-transition-next");
+  await click(page, "fx-tab-transition"); // EP-15: on the first clip, the tab works on the cut after it
   await expect(page.getByTestId("transition-picker")).toBeAttached();
   await click(page, "transition-dissolve");
   await expect.poll(async () => (await videoClips(page))[1]!.transition?.effect).toBe("overcut.dissolve");
   mark("transition");
 
-  // A look and a colour tweak on the second clip (the one the picker left selected).
+  // A look and a colour tweak on the second clip: the user selects it (the transition left the first one selected).
+  await page.evaluate((id) => { const s = (window as unknown as Win).__overcutStore; s.setSelection(new Set([id])); }, b!.id);
   await click(page, "fx-tab-colour");
   await click(page, "col-look-overcut.look-noir");
   await expect.poll(async () => (await videoClips(page))[1]!.effects?.map((e) => e.effect)).toEqual(["overcut.look-noir"]);

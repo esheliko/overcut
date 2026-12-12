@@ -127,3 +127,7 @@
 /* Transition: what is set (name, remove) in one row above its settings and the cards. */
 .fx-trans-now { display: flex; align-items: center; gap: 4px; min-block-size: 44px; padding-inline-start: 8px; border-radius: var(--radius-sm); background: var(--accent-soft); }
 .fx-trans-name { flex: 1 1 auto; min-inline-size: 0; margin: 0; font-weight: 600; font-size: var(--text-sm); }
+/* EP-15: the first clip of a cut chooses where its transition plays, the cut after it (the default) or its own start. */
+.fx-trans-at { display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.fx-trans-at .fx-chip { flex: 1 1 0; min-inline-size: 0; min-block-size: 44px; padding: 4px 8px; border: 0; border-radius: calc(var(--radius-sm) - 2px); background: transparent; color: var(--muted); font: inherit; font-size: var(--text-sm); }
+.fx-trans-at .fx-chip[aria-pressed="true"] { background: var(--surface-3); color: var(--fg); font-weight: 600; }

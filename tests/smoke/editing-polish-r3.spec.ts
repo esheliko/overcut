@@ -77,3 +77,41 @@ test("EP-19: the export sheet shows size and frame rate on its first screen, abo
     expect(box.y + box.height, `${id} above the fold`).toBeLessThanOrEqual(page.viewportSize()!.height);
   }
 });
+
+type W15 = { __overcutStore: { getState(): { project: { sequences: { tracks: { kind: string; clips: { id: string; transition?: { effect: string } }[] }[] }[] }; selection: Set<string> }; setSelection(s: Set<string>): void } };
+const vclips = (page: Page) => page.evaluate(() => (window as unknown as W15).__overcutStore.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips);
+
+test("EP-15: select the first clip, Transition: it plays across the cut after it; one tap puts it at the clip's own start instead", async ({ page }, info) => {
+  const phone = phoneOf(info);
+  test.setTimeout(90_000);
+  await page.goto("/?e2e=bare");
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" }).click();
+  await page.getByTestId("media-input").setInputFiles([CLIP, CLIP]);
+  await expect(page.locator("#tl-summary")).toContainText("2 clips", { timeout: 30_000 });
+  await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
+  if (phone && (await page.getByRole("button", { name: "Close panel" }).isVisible())) await page.getByRole("button", { name: "Close panel" }).click();
+  const [a, b] = await vclips(page);
+  await page.evaluate((id) => (window as unknown as W15).__overcutStore.setSelection(new Set([id])), a!.id);
+  await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Effects", exact: true }).click();
+  await page.getByTestId("fx-tab-transition").click();
+  await expect(page.getByTestId("fx-transition-into")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("fx-transition-none")).toContainText("into the next one");
+  if (phone) expect((await page.getByTestId("fx-transition-into").boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await page.getByTestId("transition-dissolve").click();
+  await expect.poll(async () => (await vclips(page))[1]!.transition?.effect).toBe("overcut.dissolve");
+  expect((await vclips(page))[0]!.transition).toBeUndefined();
+  await expect(page.getByTestId("fx-transition-current")).toBeVisible();
+  // The first clip stays selected (no jump to the second one).
+  expect(await page.evaluate(() => [...(window as unknown as W15).__overcutStore.getState().selection])).toEqual([a!.id]);
+  // "At this clip's start": a fade in from nothing on the first clip; the cut keeps its dissolve.
+  await page.getByTestId("fx-transition-start").click();
+  await expect(page.getByTestId("fx-transition-none")).toContainText("fades in from nothing");
+  await page.getByTestId("transition-dissolve").click();
+  await expect.poll(async () => (await vclips(page))[0]!.transition?.effect).toBe("overcut.dissolve");
+  expect((await vclips(page))[1]!.transition?.effect).toBe("overcut.dissolve");
+  // The second clip's own Transition tab shows the same dissolve (one transition per cut, wherever it was picked).
+  await page.evaluate((id) => (window as unknown as W15).__overcutStore.setSelection(new Set([id])), b!.id);
+  await expect(page.getByTestId("fx-transition-current")).toBeVisible();
+  await expect(page.getByTestId("fx-transition-into")).toHaveCount(0);
+});
