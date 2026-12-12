@@ -29,3 +29,10 @@ test("M5: turning a title's box on drops its outline and makes a solid caption b
   const restroked = editText(boxed, { k: "stroke", on: true });
   assert.ok(restroked.stroke && restroked.background); // both, when the person asks for both
 });
+
+test("M6: searching transitions for crossfade or cross fade finds Dissolve", async () => {
+  const { filterTransitions } = await import("../../apps/web/src/transitions/model");
+  const list = [{ id: "overcut.dissolve", name: "Dissolve", category: "basic", description: "A smooth cross-fade between the two clips.", kind: "transition" }] as never[];
+  for (const q of ["crossfade", "cross fade", "Cross-Fade"]) assert.equal(filterTransitions(list, null, q).length, 1, q);
+  assert.equal(filterTransitions(list, null, "whip").length, 0);
+});

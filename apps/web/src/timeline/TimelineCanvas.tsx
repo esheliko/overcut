@@ -5,7 +5,7 @@ import { Icon } from "../icons";
 import { onThemeChange } from "../theme/tokens";
 import { DARK, PICKUP_MS, drawBubble, drawPlayheadStrip, drawTimeline, HEAD_W, newOverlay, paletteFromCss, type Bubble, type DrawStats, type Overlay, type Palette } from "./draw";
 import { describeClip, flagsOf, indicesOf, nearestClip, neighbour, type Say } from "./edit";
-import { handleAt, hitTest, trackAtY } from "./hit";
+import { handleAt, hitTest, joinAt, trackAtY } from "./hit";
 import { audioHit } from "./audioEdit";
 import { headerPart, IND, SW, switchX, type Toggle } from "./header";
 import { TrackSwitches } from "./TrackSwitches";
@@ -114,6 +114,7 @@ const withJoins = (o: Overlay): Overlay => { o.joins = typeof matchMedia === "fu
 
 export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, endFrame, playing, onFrame, summary, selected = NO_SEL, onSelect, onEdit, onCommand, onAnnounce, onNotice, onReady, media, onDropMedia, onTrackMenu, onMarkerMenu, onClipMenu, onGapMenu, tool = "select", onLane }: Props) {
   const { t } = useI18n();
+  const say = t; // the words, inside handlers where `t` names a track
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<View>({ pps: zoomStore.get(), scrollX: 0, scrollY: 0, width: 300, height: 150 });
   const dpr = useRef(1);
@@ -764,6 +765,10 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
         const part = t >= 0 && p.x < gut(v) ? headerPart(v, p.x, p.y - RULER + v.scrollY - t * LANE, sc.trackKind[t]!) : null;
         const ah = !part && t >= 0 ? audioHit(sc, v, flags.current, p.x, p.y, false) : null; // the volume line and fade handles of a selected sound
         if (ah && !(ah.part === "vol" && handleAt(sc, v, flags.current, p.x, p.y, false, true))) { setCursor(ah.part === "vol" ? "ns-resize" : "ew-resize"); return; } // r17 C-2: the edge zone wins over the line
+        // Audit 4 (M6: "a 16 px square with no word on it"): over a cut's transition button the tooltip says what a click does.
+        const jn = !part && live.current.tool === "select" ? joinAt(sc, v, flags.current, p.x, p.y, false) : -1;
+        const tip = jn < 0 ? "" : say(sc.transition[jn]! > 0 ? "timeline.join.change" : "timeline.join.add");
+        if (canvas.current && canvas.current.title !== tip) canvas.current.title = tip;
         const body = !part && t >= 0 && p.x >= gut(v) && !handleAt(sc, v, flags.current, p.x, p.y, false, true) && hitTest(sc, v, p.x, p.y, 0).kind === "clip";
         setCursor(part ? (part === "name" ? "grab" : "pointer") : p.y < RULER && p.x >= gut(v) ? "pointer" : handleAt(sc, v, flags.current, p.x, p.y, false, true) ? (live.current.tool !== "select" ? toolCursor(live.current.tool) : "ew-resize") : live.current.tool !== "select" ? (hitTest(sc, v, p.x, p.y, 0).kind === "clip" ? toolCursor(live.current.tool) : "crosshair") : body ? "grab" : "");
       }

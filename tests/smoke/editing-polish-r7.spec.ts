@@ -73,6 +73,10 @@ test("O19: a tap on the button at a cut of the main track opens the Transition t
   const c0 = (await lane(page, "video"))[0]!;
   if (phone) await page.evaluate((f) => (window as unknown as { __overcutStore: { setPlayhead(f: number): void } }).__overcutStore.setPlayhead(f), Math.round(sec(c0.start + c0.duration) * 30) - 10);
   const p = await cutPoint(page);
+  if (!phone) { // audit 4 (M6): the button says what a click does
+    await page.mouse.move(p.x, p.y);
+    await expect(page.getByTestId("timeline-canvas")).toHaveAttribute("title", /Add a transition/);
+  }
   if (phone) await page.touchscreen.tap(p.x, p.y); else await page.mouse.click(p.x, p.y);
   const second = (await lane(page, "video"))[1]!.id;
   await expect.poll(async () => page.evaluate(() => [...(window as unknown as { __overcutStore: { getState(): { selection: Set<string> } } }).__overcutStore.getState().selection])).toContain(second);
