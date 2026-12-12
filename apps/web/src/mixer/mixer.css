@@ -6,7 +6,8 @@
 .mx-strip:not([data-live]):not(.mx-master) { opacity: 0.72; } /* muted, or silenced by another track's solo */
 .mx-head { display: flex; align-items: center; gap: 4px; min-block-size: 44px; }
 .mx-name { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.mx-sw { inline-size: 44px; min-inline-size: 44px; block-size: 44px; padding: 0; border: 0; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--muted); font: inherit; font-weight: 700; }
+.mx-holds { font-weight: 500; color: var(--muted); }
+.mx-sw { inline-size: auto; min-inline-size: 44px; padding-inline: 8px; block-size: 44px; padding-block: 0; border: 0; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--muted); font: inherit; font-size: var(--text-sm); font-weight: 600; }
 .mx-sw[aria-pressed="true"][data-part="mute"] { background: var(--danger, #e5484d); color: #fff; }
 .mx-sw[aria-pressed="true"][data-part="solo"] { background: #d9a400; color: #111; }
 .mx-sw:focus-visible, .mx-db:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

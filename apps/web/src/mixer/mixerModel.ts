@@ -30,6 +30,17 @@ export interface Strip {
   duck: TrackDuck | null;
   /** The track's sound preset (M3 T2-03), applied to each of its clips after the clip's own; null = none. */
   fx: AudioFx | null;
+  /** M5 lane N (M5A-14, Rina: "A1 · M · S?"): what the track holds in plain words: a video's own sound, music, a voice-over; null = empty or mixed. */
+  holds: "video" | "music" | "voice" | null;
+}
+
+const VOICE = /^Voice-over \d+\.wav$/i; // twin of timeline/fitMusic isVoiceOverName (this model stays free of the timeline)
+/** What an audio track holds, for its plain name: every clip linked to a picture = the video's sound, every one a voice-over take = voice, else music. */
+function holds(clips: readonly { link?: string | null; media: string }[], nameOf: (media: string) => string): Strip["holds"] {
+  if (clips.length === 0) return null;
+  if (clips.every((c) => !!c.link)) return "video";
+  if (clips.every((c) => !c.link && VOICE.test(nameOf(c.media)))) return "voice";
+  return clips.every((c) => !c.link) ? "music" : null;
 }
 
 /** Amounts the strip's preset offers (fractions), as designed first. A value set elsewhere is listed too. */
@@ -68,6 +79,7 @@ export function mixerStrips(project: Project | null | undefined): Strip[] {
     live: !t.muted && !t.hidden && (!anySolo || !!t.solo),
     duck: t.duck ?? null,
     fx: t.fx ?? null,
+    holds: holds(t.clips, (m) => project?.media.find((x) => x.id === m)?.name ?? ""),
   }));
 }
 

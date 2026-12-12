@@ -41,7 +41,7 @@ test("Add as overlay asks which media (a picker), never picks one silently", asy
   await page.getByTestId("media-input").setInputFiles([FLASH, RED, BLUE]);
   await expect.poll(() => clips(page)).toBe(3); // the video (its sound is linked) and the two stills
   const before = await clips(page);
-  if (phone) await page.getByTestId("strip-overlay").click(); else await page.getByTestId("tl-overlay-btn").click();
+  if (phone) { await page.getByTestId("strip-more").click(); await page.getByTestId("strip-overlay").click(); } else await page.getByTestId("tl-overlay-btn").click(); // M5 lane N: it opens from More now
   const picker = page.getByTestId("overlay-picker");
   await expect(picker).toBeVisible();
   expect(await clips(page)).toBe(before); // opening it changes nothing
@@ -101,8 +101,9 @@ test("phone: the clip strip leads with Split and Delete, Back deselects instead 
   expect(page.url()).toContain("localhost");
   // Edit highlights Edit, Speed highlights Speed.
   await page.touchscreen.tap(box.x + (await originShift(page)) + 108, box.y + 56);
+  await page.getByTestId("strip-more").click(); // M5 lane N (M5A-1, stale since: Speed was on the strip): Speed is More's first tool
   await page.getByTestId("strip-speed").click();
-  await expect(page.getByTestId("strip-speed")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("strip-more")).toHaveAttribute("aria-expanded", "false");
   await expect(page.locator('[data-testid="strip-edit"][aria-pressed="true"]')).toHaveCount(0); // M5 B0-13 (stale: Edit was on the clip strip): Edit is under More
   await page.getByRole("button", { name: "Close panel" }).click();
   await page.getByTestId("strip-back").click();
