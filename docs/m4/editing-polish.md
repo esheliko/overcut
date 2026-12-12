@@ -242,6 +242,11 @@ Y1 and M3 (audit 4): with a title, an overlay and music the lanes scrolled insid
 - Tests: tests/unit/editing-polish-r9.test.ts, tests/smoke/editing-polish-r9.spec.ts (both fail on the round 8 build).
 - Screenshots (before / after, 360x640 and 1280x800): /mnt/project-files/m4/editing-polish/r9/shots/.
 
+| | Round 9, now |
+|---|---|
+| 360x640, four lanes | ![](img/ep-r9-lanes-360x640.png) |
+| 1280x800, five lanes | ![](img/ep-r9-lanes-1280x800.png) |
+
 ## Audit 5 (Dana: p390 travel reel; Sam: iPad portrait 768x1024 class video) and round 10
 Reports: docs/m4/editing-polish/dana.md, sam.md (on the round 9 build): 51 complaints, 8 P1. Round 10 tests: tests/unit/editing-polish-r10.test.ts,
 tests/smoke/editing-polish-r10.spec.ts (each smoke step fails on the round 9 build).
@@ -263,6 +268,13 @@ tests/smoke/editing-polish-r10.spec.ts (each smoke step fails on the round 9 bui
 | D18, S16 | Open: Mute/Solo are 24 px in the header column; 44 px needs a wider column or a long-press menu. |
 | M1, S6 | Open: titles are always bold (every bundled font is a bold cut). |
 | D5-D7, D9-D17, D19-D24, S7-S13, S18-S27 | P2/P3: logged in the reports, open. |
+
+| | Round 10, now |
+|---|---|
+| 360x640, a title wider than the picture | ![](img/ep-r10-too-wide-360x640.png) |
+| 1280x800, the same | ![](img/ep-r10-too-wide-1280x800.png) |
+| 360x640, Duration stays in sight over the cards | ![](img/ep-r10-duration-360x640.png) |
+| 1280x800, a lower third: visible at once, its frame on the words | ![](img/ep-r10-lower-third-1280x800.png) |
 
 ## Log
 - 2026-12-12 00:00-00:50 IST: research, three persona audits (above), this plan.
