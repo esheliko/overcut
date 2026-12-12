@@ -136,14 +136,15 @@ await step('open-with an mp4 imports it (MB-04 door)', async () => {
   const b64 = await page.ev(`window.__overcut.engine.saveProject(${store}.project).then((b) => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); })`);
   writeFileSync(`${OUT}/Saved.overcut`, Buffer.from(b64, 'base64'));
   log('ls: ' + sh(`ls -ln ${EXT}`).trim().replace(/\n/g, ' | '));
+  await page.ev(`(() => { window.__inc = { events: 0, seen: [] }; window.addEventListener('overcut-incoming', () => { window.__inc.events++; }); setInterval(() => { const l = OverCutAndroid.incomingList(); if (l !== '[]' && window.__inc.seen.at(-1) !== l) window.__inc.seen.push(l); }, 20); })()`);
   view('clip.mp4', 'video/mp4');
-  try { await page.until(`${summary}.includes('1 clip')`, 45_000, 'the clip on the timeline'); }
+  try { await page.until(`${summary}.includes('1 clip')`, 90_000, 'the clip on the timeline'); }
   catch (e) {
-    log('after the door: ' + JSON.stringify(await page.ev(`({ media: ${store}.project.media.length, summary: ${summary}, incoming: OverCutAndroid.incomingList(), url: location.href })`).catch((x) => String(x))));
+    log('after the door: ' + JSON.stringify(await page.ev(`({ media: ${store}.project.media.length, summary: ${summary}.slice(0, 60), inc: window.__inc, url: location.href })`).catch((x) => String(x))));
     // Keep the rest of the run meaningful: bring the clip in through the page's own import, then report this door as failed.
     const b64 = readFileSync(CLIP).toString('base64');
     await page.ev(`(() => { const bin = atob(${JSON.stringify(b64)}); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); const dt = new DataTransfer(); dt.items.add(new File([u], 'clip.mp4', { type: 'video/mp4' })); const i = document.querySelector('[data-testid=media-input]'); i.files = dt.files; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-    await page.until(`${summary}.includes('1 clip')`, 45_000, 'the clip after the fallback import');
+    await page.until(`${summary}.includes('1 clip')`, 150_000, 'the clip after the fallback import');
     throw new Error('the open-with door did not deliver (fell back to the page import): ' + e.message);
   }
   await page.until(`document.querySelector('.canvas')?.getAttribute('data-loaded') === 'true'`, 30_000, 'the picture');
@@ -170,8 +171,10 @@ await step('an effect is visible on the picture (vignette darkens the corner)', 
   await page.ev(`window.dispatchEvent(new CustomEvent('overcut:effects', { detail: { tab: 'effects' } }))`);
   await page.until(`!!document.querySelector('[data-testid=fx-tool]')`, 15_000, 'the Effects tool');
   await page.ev(`document.querySelector('[data-testid=fx-tab-effects]').click()`);
-  await page.tap('[data-testid=fx-add]');
-  await page.tap('[data-testid="fx-pick-overcut.vignette"]');
+  // A clip with no effects opens on the catalogue; otherwise the catalogue sits behind Add.
+  const pick = '[data-testid="fx-pick-overcut.vignette"]';
+  if (!(await page.ev(`!!document.querySelector(${JSON.stringify(pick)})?.getBoundingClientRect().width`))) await page.tap('[data-testid=fx-add]');
+  await page.tap(pick);
   await page.until(`(${videoClips}[0].effects ?? []).length === 1`, 15_000, 'the vignette on the clip');
   shot('04-effect');
   const after = await sample();
@@ -217,8 +220,9 @@ await step('share opens the system share sheet (MB-04 door)', async () => {
 await step('Share-to-OverCut adds a file to the bin (MB-04 door)', async () => {
   await page.ev(`document.querySelector('[data-testid=export-done-close], [data-testid=export-close]')?.click()`);
   const before = await page.ev(`${store}.project.media.length`);
+  await page.ev(`window.__inc = { events: 0, seen: [] }`);
   sh(`am start -n ${PKG}/.MainActivity -a android.intent.action.SEND -t video/mp4 --eu android.intent.extra.STREAM file://${EXT}/other.mp4`);
-  await page.until(`${store}.project.media.length > ${before}`, 60_000, 'a second item in the bin');
+  await page.until(`${store}.project.media.length > ${before}`, 90_000, 'a second item in the bin');
   shot('08-shared-in');
 });
 

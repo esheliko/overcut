@@ -11,6 +11,7 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Base64
+import android.util.Log
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
@@ -143,11 +144,13 @@ class OverCutDoors(private val ctx: Context, private val webView: WebView, priva
       else -> return
     }
     intent.putExtra(HANDLED, true)
+    Log.i(TAG, "incoming ${intent.action}: ${uris.size} file(s)")
     if (uris.isEmpty()) return
     worker.execute {
       for (uri in uris) {
-        try { copyIn(uri) } catch (e: Exception) { /* a file that cannot be read is skipped; the rest still arrive */ }
+        try { copyIn(uri) } catch (e: Exception) { Log.w(TAG, "incoming file skipped: $uri", e) /* a file that cannot be read is skipped; the rest still arrive */ }
       }
+      Log.i(TAG, "incoming ready: ${ready.size}")
       main.post { webView.evaluateJavascript("window.dispatchEvent(new Event('overcut-incoming'))", null) }
     }
   }
@@ -184,5 +187,5 @@ class OverCutDoors(private val ctx: Context, private val webView: WebView, priva
     if (Regex("[0-9a-f-]{36}").matches(id)) File(inbox, id).deleteRecursively()
   }
 
-  companion object { private const val HANDLED = "io.github.esheliko.overcut.HANDLED" }
+  companion object { private const val TAG = "OverCutDoors"; private const val HANDLED = "io.github.esheliko.overcut.HANDLED" }
 }
