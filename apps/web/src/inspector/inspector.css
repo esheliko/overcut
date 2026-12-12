@@ -269,12 +269,15 @@
   .library[data-detent] .insp-field > .insp-sub { grid-column: 1 / -1; }
   .library[data-detent] .insp-sec-b { gap: 0; padding-block-start: 0; }
   .library[data-detent] [data-testid="audio-section"] { gap: 0; }
-  /* M3 FP-4: Fade in and Fade out share one row (two halves, a reset only while a fade is set), so Volume and both fades show at the peek of a
-     360x640 or 320x568 phone without a drag. Each half is still a 44 px row: name over its slider, then the number. */
-  .library[data-detent] .insp-fades { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-2); }
-  .library[data-detent] .insp-fades .insp-field { grid-template-columns: minmax(0, 1fr) auto auto auto; grid-template-areas: "name num unit reset"; column-gap: 2px; }
-  .library[data-detent] .insp-fades .insp-fl input { inline-size: 40px; }
-  .library[data-detent] .insp-fades .insp-fieldreset[data-default] { display: none; }
+  /* Audit 6 (N14): Fade in and Fade out each get a full row like Volume (was FP-4's two halves: "Fade out" read "Fade …" over a 90 px slider).
+     The phone sheet opens at half (round 2), so Volume and both fades still show without a drag. A short phone (under 600 px, a 320x568 SE)
+     keeps the two halves, or Fade out would be under the fold. */
+  @media (max-height: 599px) {
+    .library[data-detent] .insp-fades { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-2); }
+    .library[data-detent] .insp-fades .insp-field { grid-template-columns: minmax(0, 1fr) auto auto auto; grid-template-areas: "name num unit reset"; column-gap: 2px; }
+    .library[data-detent] .insp-fades .insp-fl input { inline-size: 40px; }
+    .library[data-detent] .insp-fades .insp-fieldreset[data-default] { display: none; }
+  }
   /* Mute under the three values, so Volume and both fades fit the peek; on a tablet's docked Details too (M3 FP-7: Fade out was cut by its edge). */
   [data-testid="audio-section"] > .insp-row { order: 1; }
   [data-testid="audio-section"] > .insp-row.insp-endvid { order: 0; } /* End with the video stays between Volume and the fades (G17/O18) */

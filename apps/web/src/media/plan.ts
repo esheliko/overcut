@@ -10,7 +10,7 @@ import { countClips } from "@app/engine-client";
 /** Ticks per second (ADR 0010). */
 export const TICKS = 705_600_000;
 /** A still image sits on the timeline this long until the user trims it. */
-export const STILL_SECONDS = 5;
+export const STILL_SECONDS = 3; // audit 6 (N1): CapCut and most phone editors bring photos in at 3 s; at 5 s a six-photo montage took 40+ actions to retime
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 /** A fresh 32-hex id (the form the engine requires for ids a caller creates). */

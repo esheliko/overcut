@@ -18,12 +18,12 @@ async function ready(page: Page) {
 const decoderOpen = (page: Page) => expect.poll(() => page.evaluate(async () => (await (window as unknown as { __overcutPreview: { media(): Promise<unknown[]> } }).__overcutPreview.media()).length), { timeout: 20_000 }).toBeGreaterThan(0);
 const pixel = (page: Page) => page.evaluate(() => (window as unknown as { __overcutPreview: Hook }).__overcutPreview.probe(30, 30));
 
-test("a picture shows in the preview, lasts 5 s, and exports as a picture (not black, not an error)", async ({ page }, info) => {
+test("a picture shows in the preview, lasts 3 s (STILL_SECONDS since round 11, audit 6 N1; was 5 s), and exports as a picture (not black, not an error)", async ({ page }, info) => {
   test.setTimeout(120_000);
   await ready(page);
   await page.getByTestId("media-input").setInputFiles(resolve(FIX, "still_red.png"));
   await expect(page.locator("#tl-summary")).toContainText("1 clip", { timeout: 20_000 });
-  await expect(page.getByTestId("timecode")).toContainText("/ 00:00:05:00");
+  await expect(page.getByTestId("timecode")).toContainText("/ 00:00:03:00");
   await decoderOpen(page);
   await expect.poll(async () => (await pixel(page))[0], { timeout: 15_000 }).toBeGreaterThan(200); // red, not black
   const [, g, b] = await pixel(page);
@@ -41,7 +41,7 @@ test("a picture shows in the preview, lasts 5 s, and exports as a picture (not b
   let ffmpeg = true;
   try { execFileSync("ffmpeg", ["-version"], { stdio: "ignore" }); } catch { ffmpeg = false; }
   if (ffmpeg) { // the middle of the file is the red picture
-    const px = execFileSync("ffmpeg", ["-v", "error", "-ss", "2.5", "-i", path, "-vf", "scale=1:1:flags=area,format=rgb24", "-frames:v", "1", "-f", "rawvideo", "-"]);
+    const px = execFileSync("ffmpeg", ["-v", "error", "-ss", "1.5", "-i", path, "-vf", "scale=1:1:flags=area,format=rgb24", "-frames:v", "1", "-f", "rawvideo", "-"]);
     expect(px[0]).toBeGreaterThan(200);
     expect(px[1]).toBeLessThan(60);
     expect(px[2]).toBeLessThan(60);

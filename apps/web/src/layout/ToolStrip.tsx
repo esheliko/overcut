@@ -78,8 +78,8 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
   // EP-12: the player row's shape chip left the phone, so Canvas here names the canvas as the chip did ("Canvas: 9:16 · 1080 × 1920 · 30 fps...").
   const canvasName = useMemo(() => { const v = sequenceView(project); return t("canvas.open", { summary: canvasSummary(v.size, v.rate) }); }, [project, t]);
   const nameOf = (x: { id: StripId; label: string; short?: string }) => (x.id === CANVAS ? canvasName : x.short ? t(x.label) : undefined);
-  const tools = stripTools({ count: selection.size, linked, overlay: canOverlay, detach, attach, group, grouped, sound, picture });
   const still = selection.size > 0 && (speedTarget(project, selection)?.still ?? false);
+  const tools = stripTools({ count: selection.size, linked, overlay: canOverlay, detach, attach, group, grouped, sound, picture, still });
   const act: Record<StripId, () => void> = {
     media: onMedia,
     text: () => onText?.(),
@@ -106,6 +106,7 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
     keyframe: () => send({ c: "keyframe" }),
     replace: () => send({ c: "replace" }),
     extend: () => send({ c: "extend" }),
+    beats: () => send({ c: "beats", act: "detect" }),
   };
   // EP-6: a new set of tools starts at its first tool. The strip kept its old scroll when the selection came or went, so after a deselect Media,
   // Audio and Text were off-screen to the left (and the Back button after a select); people tapped the wrong tool.

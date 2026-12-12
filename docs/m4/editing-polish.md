@@ -276,6 +276,28 @@ tests/smoke/editing-polish-r10.spec.ts (each smoke step fails on the round 9 bui
 | 360x640, Duration stays in sight over the cards | ![](img/ep-r10-duration-360x640.png) |
 | 1280x800, a lower third: visible at once, its frame on the words | ![](img/ep-r10-lower-third-1280x800.png) |
 
+## Audit 6 (Noa: p360 birthday montage; Daniel: 1280x800 interview cut) and round 11
+Reports: docs/m4/editing-polish/noa.md, daniel.md (on the round 10 build): 57 complaints, 12 P1. Round 11 tests: tests/unit/editing-polish-r11.test.ts,
+tests/smoke/editing-polish-r11.spec.ts (each smoke step fails on the round 10 build).
+| ID | Status |
+|---|---|
+| N1, N21 | Fixed (P1): photos come in at 3 s (`STILL_SECONDS`, was 5 s), as in CapCut; a six-photo montage needed 40+ actions to retime. |
+| N2 | Fixed (P1, discoverability): Beat detection existed only in the timeline's More menu. The selected music's phone toolbar now has Beats next to Volume; the result says where the marks are and how to cut to them. A one-tap "match the cuts to the beat" is open. |
+| N17, D13 | Fixed: a photo's toolbar has no greyed Speed; a sound's has no Crop or Effects. |
+| N9 | Fixed: Go to time takes "12s" / "1.5 sec" as seconds; bare digits stay Premiere digit entry (Daniel relies on it), and the hint says both. |
+| K10, S2 | Fixed: the Name and role lower third selects only its first line, so typing a name keeps the role line. |
+| N14 | Fixed: on a phone Fade in and Fade out are full rows like Volume ("Fade out" read "Fade …" over a 90 px slider); a phone under 600 px tall keeps the two halves so both stay above the fold. |
+| N7 | Not reproduced: the canvas notice left after its 5 s in a fresh import on 360x640. |
+| N10 | Not reproduced: Enter in a Timing field submits its form (Set). |
+| K1-K6 | Open (P1, a keyboard editor's expectations): the selection after S, S; I/O + Delete to lift or extract a range; Ctrl+K is the palette; S with nothing selected splits every track; slivers after close splits; a card's + appends at the end. Owner question for K2/K3 (Premiere keys vs the web's Ctrl+K). |
+| N3-N6 | Open (P1): 6 px trim handles on touch; text-only transition picker (D5); export defaults (round 6 decision); sheets that leave a thin timeline (D3, partly fixed). |
+| N8, N11-N13, N15-N29, K7-K28 | P2/P3: logged in the reports, open. |
+
+| | Round 11, now |
+|---|---|
+| 360x640, the selected music: Beats in the toolbar, beat marks on the ruler | ![](img/ep-r11-beats-360x640.png) |
+| 360x640, Volume and both fades, one row each | ![](img/ep-r11-fades-360x640.png) |
+
 ## Log
 - 2026-12-12 00:00-00:50 IST: research, three persona audits (above), this plan.
 - 2026-12-12 01:00-02:20 IST: round 1 built and checked against the baseline build with the same steps.
@@ -290,3 +312,4 @@ tests/smoke/editing-polish-r10.spec.ts (each smoke step fails on the round 9 bui
 - 2026-12-12 09:10-09:50 IST: full smoke on the round 8 build (621 passed, 7 known container failures/flakes), verification walk by fresh personas, M2 left-edge drag fixed.
 - 2026-12-12 11:13-11:42 IST: round 9, thin side lanes (the owner's pick on the timeline-room card); 66 timeline smoke files on the round 9 build: 413 passed, none failed.
 - 2026-12-12 11:50-12:50 IST: audit 5 (Dana p390, Sam iPad portrait) on the round 9 build: 51 complaints, 8 P1; round 10 fixes D1-D4, S2, S3, S5, S15, D8/S17; verification walk (verify-r10.md): 6 fixed, 3 partly (S2, S3, S15), new N1 and N3 fixed with S1; each smoke step fails on the round 9 build.
+- 2026-12-12 13:20-14:15 IST: rounds 1-10 merged (PRs 427-431); audit 6 (Noa p360, Daniel 1280x800) on the round 10 build: 57 complaints; round 11 (N1, N2, N17, N9, K10, N14).
