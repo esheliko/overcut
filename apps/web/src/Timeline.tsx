@@ -30,6 +30,7 @@ import { MarkerList, MarkerMenu, type MarkerAction } from "./timeline/MarkerMenu
 import { deleteMarkerOp, newProject, setMarkerPropsOp, setRangeOp } from "@app/engine-client";
 import { rangeCutOps } from "./timeline/rangeCut";
 import { hopStep } from "./timeline/arrange";
+import { volumeOps } from "./timeline/audioEdit";
 import { attachOps, detachOps } from "./timeline/detach";
 import { ToolbarMenu } from "./timeline/ToolbarMenu";
 import { ToolButton } from "./layout/ToolButton";
@@ -341,6 +342,14 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
     const name = live.current.proj.project?.media.find((m) => m.id === sounds[0]!.media)?.name ?? "";
     live.current.proj.apply(ops, undefined, t(muting ? "audio.muteUndoLabel" : "audio.unmuteUndoLabel"))
       .then(() => announce(t(muting ? "timeline.say.muted" : "timeline.say.unmuted", { name })))
+      .catch(() => onNotice(t("timeline.say.failed")));
+  }, [onNotice, t]);
+  const setVolume = useCallback((vol: number) => { // M7: the same level for every selected sound, one undo step
+    const sounds = mutableSounds(live.current.proj.project, live.current.selected);
+    const ops = volumeOps(sounds, vol);
+    if (ops.length === 0) return;
+    live.current.proj.apply(ops, undefined, t("timeline.volumeUndo", { percent: Math.round(vol * 100) }))
+      .then(() => announce(t("timeline.say.volumeAll", { count: sounds.length, percent: Math.round(vol * 100) })))
       .catch(() => onNotice(t("timeline.say.failed")));
   }, [onNotice, t]);
   const { open: openPicker, field: pickerField } = useImportPicker(onImport ?? NOOP_IMPORT, "timeline-media-input");
@@ -768,6 +777,8 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
   const still = !none && (speedTarget(project, selected)?.still ?? false);
   const speedWhy = none ? t("timeline.why.select") : still ? t("timeline.why.still") : undefined;
   const oneIdx = indicesOf(scene, selected);
+  const muteSounds0 = menuOpen === "more" ? mutableSounds(project, selected) : []; // M7: only while the More list is open
+  const canHop = (dir: 1 | -1) => { const m = editable(scene, oneIdx); return m.length > 0 && hopStep(scene, m, dir).length > 0; }; // A2: "Move earlier / later" is offered only when the engine can do it
   const oneRep = groupReps(scene, oneIdx); // a linked picture and sound are one clip to the timing dialog (its edit is mirrored onto the partner)
   const oneClip = oneRep.length === 1 && !scene.trackLocked[scene.clipTrack[oneRep[0]!]!] ? oneRep : null;
   const anyLinked = oneIdx.some((i) => scene.link[i]);
@@ -834,6 +845,9 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
               { id: "multi", label: t("timeline.multi.row"), sub: t("timeline.multi.sub"), toggle: true, checked: multiOn, testid: "tl-multi-row", onSelect: () => { multiSelectStore.set(!multiOn); if (!multiOn) announce(t("timeline.multi.on")); } }, // no toast: it would sit over the clips being tapped
             ] : []),
             { id: "duplicate", section: t("timeline.more.clip"), label: t("timeline.duplicate"), hint: KEYS.dup, hidden: none, disabled: off || none, reason: t("timeline.why.select"), testid: "tl-duplicate", onSelect: () => run({ c: "duplicate" }) },
+            { id: "moveprev", section: t("timeline.more.clip"), label: t("timeline.moveEarlier"), hint: keyHint("clip.hopBack"), hidden: none, disabled: off || none || !canHop(-1), reason: t(none ? "timeline.why.select" : "timeline.why.cantHop"), testid: "tl-move-earlier", onSelect: () => run({ c: "hop", dir: -1 }) },
+            { id: "movenext", label: t("timeline.moveLater"), hint: keyHint("clip.hopForward"), hidden: none, disabled: off || none || !canHop(1), reason: t(none ? "timeline.why.select" : "timeline.why.cantHop"), testid: "tl-move-later", onSelect: () => run({ c: "hop", dir: 1 }) },
+            ...([0.5, 1, 1.5] as const).map((x) => ({ id: `vol${x}`, label: t("timeline.volumeTo", { percent: Math.round(x * 100) }), hidden: none || muteSounds0.length === 0, disabled: off || muteSounds0.length === 0, reason: t("timeline.why.silent"), testid: `tl-volume-${Math.round(x * 100)}`, onSelect: () => setVolume(x) })),
             { id: "copy", section: t("timeline.more.clip"), label: t("timeline.copy"), hint: KEYS.copy, hidden: none, disabled: off || none, reason: t("timeline.why.select"), testid: "tl-copy", onSelect: () => run({ c: "copy" }) },
             { id: "cut", label: t("timeline.cut"), hint: KEYS.cut, hidden: none, disabled: off || none, reason: t("timeline.why.select"), testid: "tl-cut", onSelect: () => run({ c: "cut" }) },
             { id: "paste", section: t("timeline.more.clip"), label: t("timeline.paste"), hint: KEYS.paste, disabled: off || held.length === 0, reason: t("timeline.why.copied"), testid: "tl-paste", onSelect: () => run({ c: "paste" }) },
@@ -882,11 +896,11 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
           detach: detachOps(scene, project, editable(scene, oneIdx), () => "x").why, attach: attachOps(scene, editable(scene, oneIdx), "x").why,
           group: groupOps(scene, oneIdx, "x").why, grouped: ungroupOps(scene, oneIdx).length > 0,
           fit: (() => { const snd = oneIdx.filter((i) => scene.trackKind[scene.clipTrack[i]!] === 1 && !scene.link[i]); return snd.length ? fitToVideoPlan(scene, snd).why : undefined; })(),
-          nest: { open: !!selectedNested(project, selected) } }).map((it) => {
+          nest: { open: !!selectedNested(project, selected) }, hop: { earlier: canHop(-1), later: canHop(1) } }).map((it) => {
           const speed = it.id.startsWith("speed:") ? Number(it.id.slice(6)) : null;
-          const label = speed !== null ? formatSpeed(speed) : it.id === "split" ? t("timeline.split") : it.id === "duplicate" ? t("timeline.duplicate") : it.id === "delete" ? t("timeline.delete") : it.id === "rippleDelete" ? t("timeline.rippleDelete") : it.id === "mute" ? t(muteSounds.length > 0 && muteSounds.every((c) => (c.audio?.volume ?? 1) === 0) ? "audio.unmute" : "audio.mute") : it.id === "detachAudio" ? t("timeline.detachAudio") : it.id === "attachAudio" ? t("timeline.attachAudio") : it.id === "replace" ? t("timeline.replaceWith") : it.id === "extend" ? t("timeline.extendEdit") : it.id === "group" ? t("clip.menu.group") : it.id === "ungroup" ? t("clip.menu.ungroup") : it.id === "fitToVideo" ? t("timeline.fit.action") : it.id === "nest" ? t("cmd.nest.make") : it.id === "openNest" ? t("cmd.nest.open") : t("timeline.unlink");
-          const hint = it.id === "split" ? KEYS.split : it.id === "duplicate" ? KEYS.dup : it.id === "delete" ? KEYS.del : it.id === "rippleDelete" ? KEYS.rippleDel : speed === 2 ? keyHint("clip.speed2x") : speed === 0.5 ? keyHint("clip.speedHalf") : speed === 1 ? keyHint("clip.speedNormal") : it.id === "detachAudio" ? keyHint("clip.detachAudio") : it.id === "extend" ? keyHint("edit.extend") : it.id === "group" ? keyHint("clip.group") : it.id === "ungroup" ? keyHint("clip.ungroup") : "";
-          const cmd: Command | null = it.id === "split" ? { c: "split" } : it.id === "duplicate" ? { c: "duplicate" } : it.id === "delete" ? { c: "delete" } : it.id === "rippleDelete" ? { c: "rippleDelete" } : it.id === "unlink" ? { c: "unlink" } : it.id === "detachAudio" ? { c: "detachAudio" } : it.id === "attachAudio" ? { c: "attachAudio" } : it.id === "replace" ? { c: "replace" } : it.id === "extend" ? { c: "extend" } : it.id === "group" ? { c: "group" } : it.id === "ungroup" ? { c: "ungroup" } : it.id === "fitToVideo" ? { c: "fitToVideo" } : null;
+          const label = speed !== null ? formatSpeed(speed) : it.id === "split" ? t("timeline.split") : it.id === "duplicate" ? t("timeline.duplicate") : it.id === "delete" ? t("timeline.delete") : it.id === "rippleDelete" ? t("timeline.rippleDelete") : it.id === "mute" ? t(muteSounds.length > 0 && muteSounds.every((c) => (c.audio?.volume ?? 1) === 0) ? "audio.unmute" : "audio.mute") : it.id === "detachAudio" ? t("timeline.detachAudio") : it.id === "attachAudio" ? t("timeline.attachAudio") : it.id === "replace" ? t("timeline.replaceWith") : it.id === "extend" ? t("timeline.extendEdit") : it.id === "group" ? t("clip.menu.group") : it.id === "ungroup" ? t("clip.menu.ungroup") : it.id === "fitToVideo" ? t("timeline.fit.action") : it.id === "nest" ? t("cmd.nest.make") : it.id === "openNest" ? t("cmd.nest.open") : it.id === "moveEarlier" ? t("timeline.moveEarlier") : it.id === "moveLater" ? t("timeline.moveLater") : t("timeline.unlink");
+          const hint = it.id === "split" ? KEYS.split : it.id === "duplicate" ? KEYS.dup : it.id === "delete" ? KEYS.del : it.id === "rippleDelete" ? KEYS.rippleDel : speed === 2 ? keyHint("clip.speed2x") : speed === 0.5 ? keyHint("clip.speedHalf") : speed === 1 ? keyHint("clip.speedNormal") : it.id === "detachAudio" ? keyHint("clip.detachAudio") : it.id === "extend" ? keyHint("edit.extend") : it.id === "group" ? keyHint("clip.group") : it.id === "ungroup" ? keyHint("clip.ungroup") : it.id === "moveEarlier" ? keyHint("clip.hopBack") : it.id === "moveLater" ? keyHint("clip.hopForward") : "";
+          const cmd: Command | null = it.id === "split" ? { c: "split" } : it.id === "duplicate" ? { c: "duplicate" } : it.id === "delete" ? { c: "delete" } : it.id === "rippleDelete" ? { c: "rippleDelete" } : it.id === "unlink" ? { c: "unlink" } : it.id === "detachAudio" ? { c: "detachAudio" } : it.id === "attachAudio" ? { c: "attachAudio" } : it.id === "replace" ? { c: "replace" } : it.id === "extend" ? { c: "extend" } : it.id === "group" ? { c: "group" } : it.id === "ungroup" ? { c: "ungroup" } : it.id === "fitToVideo" ? { c: "fitToVideo" } : it.id === "moveEarlier" ? { c: "hop", dir: -1 } : it.id === "moveLater" ? { c: "hop", dir: 1 } : null;
           return { id: it.id, section: it.id === "split" ? t("timeline.more.clip") : speed === SPEED_PRESETS[0] ? t("timeline.speed.section") : undefined, label, hint, disabled: it.disabled, reason: it.why ? t(`timeline.why.${it.why}`) : undefined,
             testid: `tl-clip-${it.id.replace(":", "-")}`, onSelect: () => (cmd ? run(cmd) : it.id === "nest" || it.id === "openNest" ? nestCommand(it.id === "nest" ? "make" : "open") : it.id === "mute" ? toggleMute() : setSpeed(speed!)) };
         })} />}

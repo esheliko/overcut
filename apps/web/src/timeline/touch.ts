@@ -57,12 +57,16 @@ export const cueScroll = (v: View, c: Cue): number => {
   return gut(v) + c.sec * v.pps - target;
 };
 
-/** Collapsed reorder strip (CapCut): the main track's `n` clips as equal slots across the clip area while one is carried. */
-export interface Slots { x0: number; w: number; n: number }
+/** Collapsed reorder strip (CapCut): the main track's `n` clips as equal slots across the clip area while one is carried. A project with many clips keeps
+ *  every slot at least MIN_SLOT wide, so the strip is wider than the screen and scrolls (`off` px; edge auto-scroll while dragging, FU-1). */
+export interface Slots { x0: number; w: number; n: number; /** Most `off` can scroll. */ max: number }
 export const SLOT_PAD = 6;
-export function slotLayout(v: View, n: number): Slots {
-  const x0 = gut(v) + SLOT_PAD, room = Math.max(1, v.width - x0 - SLOT_PAD);
-  return { x0, w: Math.min(96, room / Math.max(1, n)), n };
+export const MIN_SLOT = 44;
+export function slotLayout(v: View, n: number, off = 0): Slots {
+  const base = gut(v) + SLOT_PAD, room = Math.max(1, v.width - base - SLOT_PAD);
+  const w = Math.min(96, Math.max(MIN_SLOT, room / Math.max(1, n)));
+  const max = Math.max(0, Math.round(w * n - room));
+  return { x0: base - Math.max(0, Math.min(max, off)), w, n, max };
 }
 /** Slot index (0..n-1) under x, clamped. */
 export const slotAt = (s: Slots, x: number): number => Math.max(0, Math.min(s.n - 1, Math.floor((x - s.x0) / s.w)));

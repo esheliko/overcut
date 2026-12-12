@@ -14,7 +14,7 @@ import { BIN_DRAG_SOUND, BIN_DRAG_TYPE } from "../media/sources";
 import { mainInsert } from "../media/plan";
 import { snapDrop } from "./arrange";
 import { snapPx } from "./snapStore";
-import { applySelect, edgeSpeedFrom, IDLE, longPress, markPreview, sameLayout, pointerDown, pointerMove, pointerUp, scrolled, scrollsAtEdge, type Effects, type Gesture, type PEvent } from "./interact";
+import { applySelect, edgeSpeedFrom, IDLE, longPress, markPreview, sameLayout, pointerDown, pointerMove, pointerUp, scrolled, scrollStrip, scrollsAtEdge, type Effects, type Gesture, type PEvent } from "./interact";
 import type { MediaLayer } from "./media-layer";
 import { canvasCommand, isModifierKey, type Command } from "./shortcuts";
 import { jumpTarget, markerAt } from "./markers";
@@ -665,7 +665,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
       else { o.ghosts = [i]; o.ghostDSec = g.tool === "slide" ? d : 0; o.ghostLabel = t(g.tool === "slide" ? "timeline.tool.slideLabel" : "timeline.tool.slipLabel", { amount: `${d < 0 ? "−" : "+"}${Math.abs(d).toFixed(2)}` }); }
     } else if (g.k === "reorder") {
       const sc = live.current.scene, main = sc.clipTrack[g.lead]!, first = sc.trackFirst[main]!;
-      o.reorder = { track: main, clips: Array.from({ length: g.count }, (_, k) => first + k), from: g.from, to: g.to, x: g.x };
+      o.reorder = { track: main, clips: Array.from({ length: g.count }, (_, k) => first + k), from: g.from, to: g.to, x: g.x, off: g.off ?? 0 };
       if (g.to !== reorderAt.current) haptic(); // the slot under the finger changed: one tick
       reorderAt.current = g.to;
     } else if (g.k === "marquee") o.marquee = { x0: g.x0, y0: g.y0, x1: g.x1, y1: g.y1 };
@@ -703,6 +703,12 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     const dt = Math.min(64, now - prev) / 1000;
     const g0 = gesture.current, sx = edgeSpeedFrom(ev.x, g0.sx, gut(v), v.width), sy = edgeSpeedFrom(ev.y, g0.sy, RULER, v.height);
     if (sx !== 0 || sy !== 0) {
+      if (gest.current.k === "reorder") { // FU-1: the collapsed strip scrolls under the finger, the timeline behind it stays
+        const g1 = scrollStrip(gest.current, sx * dt, v);
+        if (g1 !== gest.current && (g1 as { off?: number }).off !== (gest.current as { off?: number }).off) { gest.current = g1; run(pointerMove(ctxNow(), gest.current, ev)); invalidate(); }
+        edgeRaf.current = requestAnimationFrame(edgeStep(now));
+        return;
+      }
       const [x0, y0] = [v.scrollX, v.scrollY];
       v.scrollX += sx * dt; v.scrollY += sy * dt;
       clampScroll(v, lengthSec(), live.current.scene.trackCount);
