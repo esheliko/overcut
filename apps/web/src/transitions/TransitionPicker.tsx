@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createEngine, type EffectManifest, type EffectParam } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { NumberField } from "../inspector/NumberField";
@@ -41,7 +41,26 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
   const catName = (c: string) => t(`transitions.cat.${c}`);
 
   const emit = (m: EffectManifest, v: number[], d: number, e: Easing) => onChange({ id: m.id, version: m.version, values: v, duration: d, easing: e });
-  const pick = (m: EffectManifest) => { const v = defaultValues(m); setId(m.id); setValues(v); emit(m, v, duration, easing); };
+  // Audit 4 (M7, Y2): a pick adds its settings above the list, and the list moved under the pointer (the next click took "Dip to colour").
+  // The picked card is held where it was: for a moment after the pick every layout change above it is scrolled away.
+  const anchor = useRef<{ el: HTMLElement; top: number; until: number } | null>(null);
+  useLayoutEffect(() => {
+    const a = anchor.current;
+    if (!a) return;
+    if (performance.now() > a.until || !a.el.isConnected) { anchor.current = null; return; }
+    const d = a.el.getBoundingClientRect().top - a.top;
+    if (Math.abs(d) < 1) return;
+    let sc: HTMLElement | null = a.el.parentElement;
+    while (sc && !(sc.scrollHeight > sc.clientHeight && /(auto|scroll)/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+    if (sc) sc.scrollTop += d;
+  });
+  const pick = (m: EffectManifest, el?: HTMLElement) => {
+    if (el) anchor.current = { el, top: el.getBoundingClientRect().top, until: performance.now() + 800 };
+    const v = defaultValues(m); setId(m.id); setValues(v); emit(m, v, duration, easing);
+  };
+  // A removed transition (the parent's Remove) leaves no card chosen.
+  const has = initial !== undefined;
+  useEffect(() => { if (!has) setId(null); }, [has]);
   const setParam = (i: number, next: number[]) => { if (!chosen) return; const v = withParam(chosen, values, i, next); setValues(v); emit(chosen, v, duration, easing); };
   const setDur = (s: number) => { const d = clampDuration(s); setDuration(d); if (chosen) emit(chosen, values, d, easing); };
   const setEase = (e: Easing) => { setEasing(e); if (chosen) emit(chosen, values, duration, e); };
@@ -81,7 +100,7 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
               <ul className="tp-grid">
                 {shown.filter((m) => m.category === c).map((m) => (
                   <li key={m.id}>
-                    <button type="button" className="tp-card" aria-pressed={m.id === id} title={m.description} onClick={() => pick(m)} data-testid={`transition-${m.id.replace(/^[^.]*\./, "")}`}>
+                    <button type="button" className="tp-card" aria-pressed={m.id === id} title={m.description} onClick={(e) => pick(m, e.currentTarget)} data-testid={`transition-${m.id.replace(/^[^.]*\./, "")}`}>
                       <b>{m.name}</b>
                     </button>
                   </li>
