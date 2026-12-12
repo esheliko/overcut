@@ -19,7 +19,7 @@ const song = (): string => { const p = join(mkdtempSync(join(tmpdir(), "uxpass-"
 type Box = { x: number; y: number; width: number; height: number };
 const meets = (a: Box, b: Box): boolean => a.x < b.x + b.width - 0.5 && b.x < a.x + a.width - 0.5 && a.y < b.y + b.height - 0.5 && b.y < a.y + a.height - 0.5;
 
-test("one player row: time, step / Play / step and full screen share a row; on a phone Loop is in More", async ({ page }, info) => {
+test("one player row: time, step / Play / step and full screen share a row; on a phone time | Play | Undo, Redo, full screen, Loop in More", async ({ page }, info) => {
   const phone = info.project.name === "phone";
   await boot(page);
   await page.getByTestId("preview-input").setInputFiles(CLIP);
@@ -27,7 +27,12 @@ test("one player row: time, step / Play / step and full screen share a row; on a
   const bar = page.getByRole("toolbar", { name: "Playback" });
   const play = (await bar.getByRole("button", { name: "Play" }).boundingBox())!;
   const mid = play.y + play.height / 2;
-  for (const el of [page.getByTestId("timecode"), page.getByTestId("step-back"), page.getByTestId("step-forward"), page.getByTestId("fullscreen-toggle"), page.getByTestId("canvas-open")]) {
+  // Editing polish EP-12: a phone row is time | Play | Undo, Redo, full screen (CapCut); the step buttons and the shape chip left it (tap the time to go
+  // to a frame; Canvas is on the tool strip), and the timeline toolbar's Undo / Redo step aside.
+  const row = phone ? ["timecode", "pb-undo-btn", "pb-redo-btn", "fullscreen-toggle"] : ["timecode", "step-back", "step-forward", "fullscreen-toggle", "canvas-open"];
+  if (phone) for (const id of ["step-back", "step-forward", "canvas-open"]) await expect(page.getByTestId(id)).toBeHidden();
+  if (phone) await expect(page.locator(".tl-bar button.tl-undo").first()).toBeHidden(); // the toolbar's pair steps aside for the row's
+  for (const el of row.map((id) => page.getByTestId(id))) {
     const b = (await el.boundingBox())!;
     expect(Math.abs(b.y + b.height / 2 - mid), "on Play's row").toBeLessThanOrEqual(6);
   }

@@ -819,6 +819,7 @@ function header(ctx: CanvasRenderingContext2D, scene: Scene, v: View, p: Palette
   const audio = scene.trackKind[t] === 1;
   const live = scene.trackLive[t] === 1;
   if (lifted) { ctx.fillStyle = p.line; ctx.fillRect(0, y, gut(v) - 1, LANE - 1); }
+  if (v.compact) { compactHeader(ctx, scene, v, p, t, y, audio, live); return; }
   const cy = y + (LANE - 1) / 2; // one-row headers sit on the lane's middle line
   const rowY = v.compact ? y + 19.5 : cy;
   // Kind chip: video takes the accent, audio its own green.
@@ -864,6 +865,36 @@ function header(ctx: CanvasRenderingContext2D, scene: Scene, v: View, p: Palette
     if (on) { ctx.fillStyle = part === "mute" ? p.danger : part === "solo" ? p.accent : p.fg; ctx.beginPath(); rr(ctx, x, by, SW.w, SW.h, 6); ctx.fill(); }
     glyph(ctx, p, part, x + (SW.w - 16) / 2, by + (SW.h - 16) / 2, 16, on);
   }
+}
+
+/** The compact (touch) header in a 44 px column (editing polish EP-14: it was 60 px, 17 % of a 360 px phone for "V1˅"): the track's name in its kind's
+ *  colour as one pill (a music lane: the note), a small chevron under it (the whole header opens the track menu), and a dot per switch that is on. */
+function compactHeader(ctx: CanvasRenderingContext2D, scene: Scene, v: View, p: Palette, t: number, y: number, audio: boolean, live: boolean) {
+  const g = gut(v), music = scene.trackMusic[t] === 1, mid = (g - 1) / 2, rowY = y + 19.5;
+  ctx.globalAlpha = live ? 1 : 0.5;
+  ctx.fillStyle = music ? p.musicStrip : audio ? p.audioStrip : p.videoStrip;
+  const w = Math.min(g - 8, 30);
+  ctx.beginPath(); rr(ctx, mid - w / 2, rowY - 9, w, 18, 5); ctx.fill();
+  ctx.fillStyle = p.bg;
+  if (music) {
+    const nx = mid - 2;
+    ctx.beginPath(); ctx.ellipse(nx - 1.8, rowY + 3.2, 2.7, 2.1, -0.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(nx + 0.4, rowY - 5.2, 1.4, 8.4);
+    ctx.beginPath(); ctx.moveTo(nx + 1.8, rowY - 5.2); ctx.quadraticCurveTo(nx + 5, rowY - 3.6, nx + 4.4, rowY - 0.4); ctx.lineTo(nx + 3.2, rowY - 1.6); ctx.quadraticCurveTo(nx + 3.6, rowY - 3, nx + 1.8, rowY - 3.4); ctx.closePath(); ctx.fill();
+  } else {
+    ctx.font = '700 10px Inter, system-ui, sans-serif';
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(scene.trackName[t]!, mid, rowY + 0.5, w - 4);
+  }
+  ctx.globalAlpha = 1;
+  const cy = y + 35;
+  ctx.strokeStyle = p.muted; ctx.lineWidth = 1.5; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.beginPath(); ctx.moveTo(mid - 3.5, cy - 1.8); ctx.lineTo(mid, cy + 1.8); ctx.lineTo(mid + 3.5, cy - 1.8); ctx.stroke();
+  ctx.lineCap = "butt"; ctx.lineJoin = "miter";
+  const on = TOGGLES.filter((part) => state(scene, t, part));
+  const size = 10, gap = 2, total = on.length * size + Math.max(0, on.length - 1) * gap;
+  let x = mid - total / 2;
+  for (const part of on) { glyph(ctx, p, part, x, y + 44, size, true, part === "mute" ? p.danger : part === "solo" ? p.accent : p.fg); x += size + gap; }
 }
 
 const state = (s: Scene, t: number, part: Toggle): boolean => (part === "mute" ? s.trackMuted[t] : part === "solo" ? s.trackSolo[t] : part === "lock" ? s.trackLocked[t] : s.trackHidden[t]) === 1;

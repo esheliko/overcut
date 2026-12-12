@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { originShift, centred, scrubTo } from "./timeline-geometry";
+import { canvasOpen } from "./canvas-open";
 const UNDO = /^Undo( (?!recovery).+)?$/, REDO = /^Redo( .+)?$/; // the label names the step ("Undo import of clip.mp4")
 
 test("the app loads and the WebAssembly engine answers", async ({ page }) => {
@@ -75,10 +76,10 @@ test("transport and timeline: play advances the playhead, the canvas timeline pa
 
 test("canvas: an empty project's preview takes the chosen shape from the canvas settings", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByTestId("canvas-open")).toBeEnabled({ timeout: 30_000 });
+  await expect(canvasOpen(page)).toBeEnabled({ timeout: 30_000 });
   const canvas = page.locator(".canvas");
   const wide = (await canvas.boundingBox())!;
-  await page.getByTestId("canvas-open").click();
+  await canvasOpen(page).click();
   await page.getByTestId("canvas-shape-9:16").click();
   await page.getByTestId("canvas-apply").click();
   await expect.poll(async () => (await canvas.boundingBox())!.height > (await canvas.boundingBox())!.width).toBe(true);

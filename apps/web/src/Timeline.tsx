@@ -1,5 +1,6 @@
 import { isTyping } from "./commands/typing";
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import type { Engine, Op, Project } from "@app/engine-client";
 import { importedMediaHost } from "./media/engine-host";
 import { FakeMediaHost, routeMedia } from "./media/host";
@@ -69,6 +70,8 @@ import { useProjectStore, useStore } from "./store/projectStore";
 const landscapePhone = (): boolean => typeof matchMedia === "function" && matchMedia("(orientation: landscape) and (max-height: 500px) and (max-width: 1000px)").matches; // r16 PHONE-11: its narrow bar keeps only undo, redo, tools, More and Fit
 const switchesInMenu = (): boolean => landscapePhone() || (typeof matchMedia === "function" && matchMedia("(max-width: 720px)").matches);
 const narrowBar = (): boolean => typeof matchMedia === "function" && matchMedia("(max-width: 480px)").matches;
+/** EP-13: a portrait tablet's bar (720-899 px) has no room for Overlay; it moves to More there (Fit was cut off the right edge). */
+const tabletBar = (): boolean => typeof matchMedia === "function" && matchMedia("(min-width: 720px) and (max-width: 899px)").matches;
 const coarsePointer = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
 export const TIMELINE_SECONDS = 60;
@@ -742,14 +745,27 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
   const muteSounds = clipMenu ? mutableSounds(project, selected) : []; // only while the clip menu is open
   const withLinked = oneIdx.length > clipCount;
   useEffect(() => { if (dialog === "timing" && !oneClip) setDialog(null); }, [dialog, oneClip]);
+  // EP-12: on a phone Undo and Redo sit in the player row (CapCut), where a tool sheet never covers them; the same buttons are drawn into its slot
+  // (`pb-undo`, PreviewPanel) and CSS shows one pair per layout.
+  const [pbSlot, setPbSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    let raf = 0, n = 0;
+    const find = () => { const el = document.querySelector<HTMLElement>('[data-testid="pb-undo"]'); if (el) setPbSlot(el); else if (n++ < 60) raf = requestAnimationFrame(find); };
+    find();
+    return () => cancelAnimationFrame(raf);
+  }, []);
   return (
     <section className="timeline" aria-label={t("timeline.label")} data-testid="panel-timeline">
+      {pbSlot && createPortal(<>
+        <ToolButton icon="undo" label={undoText} keys={KEYS.undo} disabled={off || !proj.canUndo} testid="pb-undo-btn" onClick={() => run({ c: "undo" })} />
+        <ToolButton icon="redo" label={redoText} keys={KEYS.redo} disabled={off || !proj.canRedo} testid="pb-redo-btn" onClick={() => run({ c: "redo" })} />
+      </>, pbSlot)}
       {onImport && pickerField}
       <div className="tl-bar" data-testid="tl-bar">
         <div className="tl-group" role="toolbar" aria-label={t("timeline.edit")}>
-          <ToolButton icon="undo" label={undoText} keys={KEYS.undo} disabled={off || !proj.canUndo} onClick={() => run({ c: "undo" })} />
-          <ToolButton icon="redo" label={redoText} keys={KEYS.redo} disabled={off || !proj.canRedo} onClick={() => run({ c: "redo" })} />
-          <span className="sep" aria-hidden="true" />
+          <ToolButton icon="undo" label={undoText} keys={KEYS.undo} disabled={off || !proj.canUndo} className="tl-undo" onClick={() => run({ c: "undo" })} />
+          <ToolButton icon="redo" label={redoText} keys={KEYS.redo} disabled={off || !proj.canRedo} className="tl-undo" onClick={() => run({ c: "redo" })} />
+          <span className="sep tl-undo" aria-hidden="true" />
           <ToolButton icon="split" label={t("timeline.split")} text={t("timeline.split.short")} keys={KEYS.split} disabled={off} className="tl-op tl-split" testid="tl-split" onClick={() => run({ c: "split" })} />
           <ToolButton icon="trash" label={t("timeline.delete")} keys={KEYS.del} reason={t("timeline.why.select")} disabled={off || none} className="tl-op" onClick={() => run({ c: "delete" })} />
           <ToolButton icon="duplicate" label={t("timeline.duplicate")} keys={KEYS.dup} reason={t("timeline.why.select")} disabled={off || none} className="tl-op" testid="tl-duplicate-btn" onClick={() => run({ c: "duplicate" })} />
@@ -758,7 +774,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
           {showUnlink
             ? <ToolButton icon="unlink" label={t("timeline.unlink")} keys={keyHint("edit.link")} disabled={off} className="tl-op" testid="tl-unlink-btn" onClick={() => run({ c: "unlink" })} />
             : <ToolButton icon="link" label={t("timeline.link")} keys={keyHint("edit.link")} reason={none ? t("timeline.why.select") : t("timeline.why.link")} disabled={off || !canLink} className="tl-op" testid="tl-link-btn" onClick={() => run({ c: "link" })} />}
-          {onAddMedia && <ToolButton icon="overlay" label={t("timeline.addMedia.overlay")} text={t("timeline.addMedia.overlay.short")} disabled={off} className="tl-op" testid="tl-overlay-btn" onClick={() => run({ c: "addMedia", overlay: true })} />}
+          {onAddMedia && <ToolButton icon="overlay" label={t("timeline.addMedia.overlay")} text={t("timeline.addMedia.overlay.short")} disabled={off} className="tl-op tl-overlay" testid="tl-overlay-btn" onClick={() => run({ c: "addMedia", overlay: true })} />}
           <span className="sep tl-op" aria-hidden="true" />
           <ToolButton icon={TOOL_ICON[tool]} label={t("timeline.tool.current", { tool: t(`timeline.tool.${tool}`) })} keys={keyHint(`tool.${tool}`)} pressed={tool !== "select" ? true : undefined} dataTool={tool} testid="tl-tool" menu={{ open: menuOpen === "tool" }} onClick={(e) => openBar("tool", e.currentTarget)} />
           <button className="tl-pick" aria-haspopup="menu" aria-expanded={menuOpen === "more"} data-testid="tl-more" title={t("timeline.more")} onClick={(e) => openBar("more", e.currentTarget)}>
@@ -801,7 +817,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
             { id: "topts", label: t("timeline.track.optionsButton"), hidden: none, disabled: off || oneIdx.length === 0, reason: t("timeline.why.select"), testid: "tl-track-options", onSelect: () => openMenu({ kind: "track", track: scene.clipTrack[oneIdx[0]!]! }, bar!) },
             ...(onAddMedia ? [
               { id: "addm", disabled: off, label: t("timeline.addMedia.atPlayhead"), testid: "tl-add-media", onSelect: () => run({ c: "addMedia", overlay: false }) },
-              ...(narrowBar() || landscapePhone() ? [{ id: "addo", disabled: off, label: t("timeline.addMedia.overlay"), testid: "tl-add-overlay", onSelect: () => run({ c: "addMedia", overlay: true }) }] : []),
+              ...(narrowBar() || landscapePhone() || tabletBar() ? [{ id: "addo", disabled: off, label: t("timeline.addMedia.overlay"), testid: "tl-add-overlay", onSelect: () => run({ c: "addMedia", overlay: true }) }] : []),
             ] : []),
             { id: "rin", section: t("timeline.more.markers"), label: t("timeline.range.in"), disabled: off, hint: keyHint("range.in"), testid: "tl-range-in", onSelect: () => run({ c: "range", what: "in" }) },
             { id: "rout", label: t("timeline.range.out"), disabled: off, hint: keyHint("range.out"), testid: "tl-range-out", onSelect: () => run({ c: "range", what: "out" }) },

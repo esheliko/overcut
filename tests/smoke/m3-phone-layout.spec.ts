@@ -94,8 +94,15 @@ for (const size of PHONES) {
       for (const tool of ["text", "audio", "captions", "edit"] as const) {
         if (tool === "edit") await selectVideo(page);
         await page.getByTestId(`strip-${tool}`).click();
-        await expect(page.locator('.library[data-open="true"][data-detent="peek"]')).toBeVisible();
+        // Editing polish EP-12: a tool sheet opens at half (it opened at the peek, about 120 px of controls); half keeps the picture at its size.
+        await expect(page.locator('.library[data-open="true"][data-detent="half"]')).toBeVisible();
         await expect(page.getByTestId("sheet-scrim"), "a reflowing sheet has no dimmed backdrop over the work").toHaveCount(0);
+        const opened = await measure(page);
+        keepsWork(opened, closed, `${tool} half`); // the ruler and a whole lane stay above it
+        expect(Math.abs(opened.canvas.height - closed.height), `${tool} half: the picture keeps its size`).toBeLessThanOrEqual(1);
+        await page.getByTestId("sheet-handle").focus();
+        await page.keyboard.press("ArrowDown");
+        await expect(page.locator('.library[data-open="true"][data-detent="peek"]')).toBeVisible();
         keepsWork(await measure(page), closed, `${tool} peek`);
         for (const d of ["half", "full"] as const) {
           await page.getByTestId("sheet-handle").focus();
@@ -134,6 +141,10 @@ for (const size of PHONES) {
       await expect(page.locator("#tl-summary")).toContainText("6 tracks", { timeout: 10_000 });
       await settled(page);
       await page.getByTestId("strip-text").click();
+      await expect(page.locator('.library[data-open="true"][data-detent="half"]')).toBeVisible(); // EP-12: opens at half
+      keepsWork(await measure(page), closed, "text half, 3 text lanes");
+      await page.getByTestId("sheet-handle").focus();
+      await page.keyboard.press("ArrowDown");
       await expect(page.locator('.library[data-open="true"][data-detent="peek"]')).toBeVisible();
       keepsWork(await measure(page), closed, "text peek, 3 text lanes", false);
     });

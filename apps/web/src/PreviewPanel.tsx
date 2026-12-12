@@ -525,6 +525,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
           <button className="icon-btn" aria-label={t("player.end")} title={tip(t("player.end"), "End")} onClick={() => p()?.seek(p()!.endFrame)}><Icon name="forward" size={20} /></button>
         </div>
         <div className="player-extras">
+          <div className="pb-undo" data-testid="pb-undo" />
           <ProxyHint />
           <QualityControls playing={playing} />
           {prepShown && prep !== null && (

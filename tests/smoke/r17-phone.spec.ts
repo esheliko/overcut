@@ -30,7 +30,7 @@ async function openEdit(page: Page) {
   const box = (await page.getByTestId("timeline-canvas").boundingBox())!;
   await page.touchscreen.tap(box.x + (await originShift(page)) + 68, box.y + 60);
   await tools(page).getByRole("button", { name: "Edit", exact: true }).click();
-  const sheet = page.locator('.library[data-open="true"][data-detent="peek"]');
+  const sheet = page.locator('.library[data-open="true"][data-detent="half"]'); // EP-12: a tool sheet opens at half (it opened at the peek)
   await expect(sheet).toBeVisible();
   await expect.poll(async () => Math.round((await rect(page, ".canvas")).height)).toBeGreaterThan(0);
   await page.waitForTimeout(400); // the height transition

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { resolve } from "node:path";
+import { canvasOpen } from "./canvas-open";
 
 /** M2 UX round 12, lane "phone": Back closes the top sheet or dialog, the Media sheet has a backdrop, a missing file is said out loud, the Projects list is compact on a phone,
  *  failures stay until dismissed, and the tool picker explains its words. Needs a build with the engine. */
@@ -90,7 +91,7 @@ test("the Projects list: a compact row (poster beside the text) on a phone, post
   for (const name of ["Beta", "Gamma", "Delta"]) {
     await menu(page, "Projects");
     await page.getByTestId("projects-new").click();
-    await expect(page.getByTestId("canvas-open")).toBeVisible({ timeout: 20_000 });
+    await expect(canvasOpen(page)).toBeVisible({ timeout: 20_000 });
     await page.getByLabel("Project name").fill(name);
     await page.getByLabel("Project name").blur();
   }

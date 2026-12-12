@@ -100,7 +100,7 @@ test("header parts: audio has four switches, video only lock and hide (same slot
   assert.equal(headerPart(w, GUTTER_WIDE + 1, 25, 1), null);
   const c = view({ gutter: GUTTER_COMPACT, compact: true });
   assert.equal(headerPart(c, 20, 36, 1), "name");
-  assert.equal(headerPart(c, 59, 4, 0), "name");
+  assert.equal(headerPart(c, GUTTER_COMPACT - 1, 4, 0), "name"); // EP-14: the compact column is 44 px (it was 60), still one target
 });
 
 test("pointer: a tap on a switch flips it, a tap on the name opens the menu, a drag off a switch cancels", () => {
