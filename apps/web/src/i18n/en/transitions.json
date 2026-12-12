@@ -16,9 +16,10 @@
   "transitions.error": "The transitions could not be loaded.",
   "transitions.valueOf": "{name}: value",
   "transitions.duration": "Duration",
-  "transitions.easing": "Easing",
-  "transitions.ease.linear": "Linear",
-  "transitions.ease.ease-in": "Ease in",
-  "transitions.ease.ease-out": "Ease out",
-  "transitions.ease.ease-in-out": "Ease in and out"
+  "transitions.easing": "Pace",
+  "transitions.ease.linear": "Steady",
+  "transitions.ease.ease-in": "Starts slowly",
+  "transitions.ease.ease-out": "Ends slowly",
+  "transitions.ease.ease-in-out": "Starts and ends slowly",
+  "transitions.param.dissolve.shaping": "Smoothness"
 }

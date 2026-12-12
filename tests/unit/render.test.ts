@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { LayerFxData, TransformValues } from "../../packages/engine-client/src/types";
-import { attachFx, layerOf, placeLayer, setLutLoader, wrapRenderer, type GpuLayer, type RawGpuRenderer } from "../../packages/engine-client/src/render";
+import { attachFx, frameOn, layerOf, placeLayer, setLutLoader, wrapRenderer, type GpuLayer, type RawGpuRenderer } from "../../packages/engine-client/src/render";
 
 /** Records what the wrapper sends to the generated class. */
 function fakeRaw() {
@@ -55,6 +55,41 @@ test("present: layers are packed in order with clamped opacity and drawn at the 
   ]);
   assert.equal(r.info.backend, "webgl2");
   assert.deepEqual(r.allocStats(), { textures: 1, buffers: 2, bind_groups: 3, errors: 0 });
+});
+
+test("a sequence on an output of another shape is fitted and centred: 16:9 exported at 9:16 is letterboxed in the middle (M4 sim8 N1)", async () => {
+  // The compositor maps sequence pixels to output pixels by out.width / seq.width from the top-left, so the wrapper hands it a sequence the output's
+  // shape and shifts the layers into its middle.
+  const at = (seq: { width: number; height: number }, out: { width: number; height: number }, p: [number, number]) => {
+    const f = frameOn(seq, out);
+    const k = out.width / f.width;
+    return [(p[0] + f.dx) * k, (p[1] + f.dy) * k].map((v) => Math.round(v * 1000) / 1000);
+  };
+  const wide = { width: 1920, height: 1080 };
+  const tall = { width: 1080, height: 1920 };
+  assert.deepEqual(at(wide, tall, [960, 540]), [540, 960], "centre of a 16:9 frame -> centre of the 9:16 output");
+  assert.deepEqual(at(wide, tall, [0, 0]), [0, 656.25], "top-left corner -> the top of the picture band, below the top bar");
+  assert.deepEqual(at(wide, tall, [1920, 1080]), [1080, 1263.75], "bottom-right corner -> the bottom of the band, above the bottom bar");
+  assert.deepEqual(at(tall, wide, [540, 960]), [960, 540], "a 9:16 project on a 16:9 output is pillarboxed in the middle");
+  assert.deepEqual(at(tall, wide, [0, 0]), [656.25, 0]);
+  assert.deepEqual(frameOn(wide, { width: 1280, height: 720 }), { width: 1920, height: 1080, dx: 0, dy: 0 }, "same shape: the plain mapping");
+  assert.deepEqual(frameOn(wide, { width: 390, height: 219 }), { width: 1920, height: 1080, dx: 0, dy: 0 }, "a canvas rounded to whole pixels: unchanged");
+  assert.deepEqual(frameOn({ width: 0, height: 0 }, tall), { width: 0, height: 0, dx: 0, dy: 0 });
+
+  const { raw, calls } = fakeRaw();
+  const r = wrapRenderer(raw, { width: 8, height: 8 });
+  await r.readback([layer({ center: [960, 540] })], wide, tall);
+  const rgba = calls.find((c) => c[0] === "rgba") as [string, number, number, number, number[]];
+  const read = calls.find((c) => c[0] === "read") as [string, number, number, number, number, number];
+  const k = read[3] / read[1];
+  assert.deepEqual([read[3], read[4]], [1080, 1920]);
+  assert.ok(Math.abs(read[2] * k - 1920) < 1e-6, "the sequence handed over has the output's shape");
+  assert.ok(Math.abs(rgba[4][0]! * k - 540) < 1e-6 && Math.abs(rgba[4][1]! * k - 960) < 1e-6, `layer centre lands in the output's middle, got ${rgba[4][0]! * k}, ${rgba[4][1]! * k}`);
+  r.resize(1080, 1920);
+  r.present([layer({ center: [960, 540] })], wide);
+  const shown = calls.filter((c) => c[0] === "rgba").at(-1) as [string, number, number, number, number[]];
+  const drawn = calls.find((c) => c[0] === "render") as [string, number, number, number, number, boolean];
+  assert.ok(Math.abs(shown[4][1]! * (drawn[3] / drawn[1]) - 960) < 1e-6, "the preview path centres the same way");
 });
 
 test("effects follow their layer in order and a transition is set on the incoming layer (EF-20); one values array serves them all", () => {

@@ -28,3 +28,7 @@ ffmpeg -y -hide_banner -loglevel error -bitexact -f lavfi -i "testsrc2=size=1920
   -c:a aac -b:a 32k -shortest -movflags +faststart phone-tmp.mp4
 ffmpeg -y -hide_banner -loglevel error -display_rotation 90 -i phone-tmp.mp4 -c copy -movflags +faststart phone-portrait60.mp4
 rm phone-tmp.mp4
+# Two solid-colour clips for the transition pixel check (tests/smoke/transition-pixels.spec.ts): 160x120, 2 s at 30 fps, no sound.
+for c in red blue; do
+  ffmpeg -y -hide_banner -loglevel error -bitexact -f lavfi -i "color=c=$c:size=160x120:rate=30:duration=2" -c:v libx264 -preset veryfast -crf 30 -g 30 -bf 0 -pix_fmt yuv420p -movflags +faststart solid-$c.mp4
+done
