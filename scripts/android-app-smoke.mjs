@@ -44,7 +44,7 @@ class Cdp {
       this.ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.method === 'Runtime.exceptionThrown') this.logs.push('EXC ' + (d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text).slice(0, 300)); if (d.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(d.params.type)) this.logs.push(d.params.type + ' ' + d.params.args.map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 300)); const w = d.id && this.wait.get(d.id); if (w) { this.wait.delete(d.id); if (d.error) w.no(new Error(d.error.message)); else w.ok(d.result); } };
     });
   }
-  send(method, params = {}) { const id = ++this.id; return new Promise((ok, no) => { this.wait.set(id, { ok, no }); this.ws.send(JSON.stringify({ id, method, params })); }); }
+  send(method, params = {}) { const id = ++this.id; return new Promise((ok, no) => { if (this.closed) return no(new Error('the devtools socket is closed')); this.wait.set(id, { ok, no }); this.ws.send(JSON.stringify({ id, method, params })); }); }
   async ev(expression) {
     const r = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
@@ -76,9 +76,10 @@ async function step(name, fn) {
     results.push({ name, ok: false, seconds: Math.round((Date.now() - t) / 1000), error: String(e.message ?? e) });
     log(`FAIL  ${name}: ${e.message ?? e}`);
     try {
-      const lc = adb('logcat', '-d', '-t', '1500').split('\n').filter((l) => /AndroidRuntime|FATAL EXCEPTION|RustStdoutStderr|Tauri|wry|chromium|cr_console|OverCutDoors|EACCES|FileNotFound|io\.github\.esheliko\.overcut.*(Exception|denied)/.test(l)).slice(-25);
+      log('app pid now: ' + (sh(`pidof ${PKG} || true`).trim() || 'NONE (the app process is gone)') + '; top: ' + resumed().slice(0, 160));
+      const lc = adb('logcat', '-d', '-t', '8000').split('\n').filter((l) => !/glBindAttrib/.test(l) && /AndroidRuntime|FATAL EXCEPTION|RustStdoutStderr|Tauri|wry|chromium|cr_console|OverCutDoors|EACCES|FileNotFound|io\.github\.esheliko\.overcut.*(Exception|denied)/.test(l)).slice(-40);
       writeFileSync(`${OUT}/logcat-${results.length}.txt`, lc.join('\n'));
-      if (results.filter((r) => !r.ok).length === 1) console.log('  logcat:\n    ' + lc.map((l) => l.slice(0, 260)).join('\n    '));
+      if (results.filter((r) => !r.ok).length <= 2) console.log('  logcat:\n    ' + lc.map((l) => l.slice(0, 260)).join('\n    '));
     } catch { /* no logcat */ }
     try { writeFileSync(`${OUT}/fail-${results.length}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 << 20 })); } catch { /* the emulator itself is gone */ }
   }
