@@ -69,7 +69,7 @@ export type Command =
   /** Open a tool panel (or Details) and put focus on its first control (M3 FD-7). Handled by the shell (App), which listens for COMMAND_EVENT and the key. */
   | { c: "panel"; panel: PanelId }
   /** M4 UX-2: open the Effects tool on a tab (`open`: with its picker open and the search focused). Handled by `effects/useEffectCommands.ts`. */
-  | { c: "effects"; tab: "effects" | "transition" | "colour" | "mask"; open?: boolean }
+  | { c: "effects"; tab: "effects" | "transition" | "colour" | "mask"; open?: boolean; /** false: open without putting the cursor in the search (a timeline click: Space must still play). */ focus?: boolean }
   /** M4 UX rethink: the speed ramp presets live with Speed (Details' Speed tab), not in the Effects tool. Handled by `effects/useEffectCommands.ts`. */
   | { c: "ramp" }
   /** M4 UX-2: put one catalogue effect on the selected pictures and titles (one undo step), then show its controls. */

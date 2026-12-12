@@ -20,7 +20,7 @@ export function useEffectCommands(): void {
   useEffect(() => {
     const on = (e: Event) => {
       const c = (e as CustomEvent<Command>).detail;
-      if (c?.c === "effects") return void requestEffects({ tab: c.tab, open: c.open, focus: c.open && !coarse() });
+      if (c?.c === "effects") return void requestEffects({ tab: c.tab, open: c.open, focus: c.open && c.focus !== false && !coarse() });
       if (c?.c === "ramp") return void requestDetails({ tab: "speed" }); // the ramp presets head the Speed tab (M4 UX rethink)
       if (c?.c !== "addEffect") return;
       const m = catalogNow().find((x) => x.id === c.effect);

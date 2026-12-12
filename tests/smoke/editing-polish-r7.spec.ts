@@ -81,6 +81,15 @@ test("O19: a tap on the button at a cut of the main track opens the Transition t
   const second = (await lane(page, "video"))[1]!.id;
   await expect.poll(async () => page.evaluate(() => [...(window as unknown as { __overcutStore: { getState(): { selection: Set<string> } } }).__overcutStore.getState().selection])).toContain(second);
   await expect(page.getByTestId("fx-tab-transition")).toHaveAttribute("aria-selected", "true");
+  // M4 sim 8: the playhead goes to the cut (it stayed at 0:00, "Playhead is off this clip"), and the search does not take the keys: Space plays.
+  const at = await page.evaluate(() => { const s = (window as unknown as { __overcutStore: { getState(): { playhead: number; project: { sequences: { frame_rate: { num: number; den: number }; tracks: { kind: string; clips: { start: number }[] }[] }[] } } } }).__overcutStore.getState(); const q = s.project.sequences[0]!; return { ph: s.playhead, cut: Math.ceil((q.tracks.find((t) => t.kind === "video")!.clips[1]!.start * q.frame_rate.num) / (705_600_000 * q.frame_rate.den) - 1e-9) }; });
+  expect(at.ph).toBe(at.cut);
+  await expect(page.getByTestId("transition-search")).not.toBeFocused();
+  if (!phone) {
+    await page.keyboard.press("Space");
+    await expect.poll(() => page.evaluate(async () => ((await (window as unknown as { __overcutPreview: { rpc(r: unknown): Promise<{ playing: boolean }> } }).__overcutPreview.rpc({ name: "position" })).playing))).toBe(true);
+    await page.keyboard.press("Space");
+  }
   // A mouse drag at the same cut still trims (DESK-1): the button only takes a click.
   if (!phone) {
     await page.keyboard.press("Escape");
