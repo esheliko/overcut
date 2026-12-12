@@ -165,7 +165,8 @@ for (const size of PHONES) {
       await boot(page);
       await selectVideo(page);
       const ids = await page.locator('.tool-strip[data-mode="clip"] > .tool').evaluateAll((els) => els.map((e) => e.getAttribute("data-testid")));
-      expect(ids).toEqual(["strip-split", "strip-speed", "strip-volume", "strip-effects", "strip-delete", "strip-more", "strip-back"]);
+      // M5 lane N (M5A-1, stale since: Speed was second): Length takes Speed's place; Speed is More's first tool.
+      expect(ids).toEqual(["strip-split", "strip-length", "strip-volume", "strip-effects", "strip-delete", "strip-more", "strip-back"]);
       for (const b of await page.locator('.tool-strip[data-mode="clip"] > .tool').all()) {
         const r = (await b.boundingBox())!;
         expect(r.width).toBeGreaterThanOrEqual(43.5);
@@ -174,7 +175,7 @@ for (const size of PHONES) {
       await page.getByTestId("strip-more").click();
       await expect(page.getByTestId("strip-more")).toHaveAttribute("aria-expanded", "true");
       const menu = page.getByTestId("strip-more-menu");
-      for (const id of ["edit", "crop", "duplicate", "replace", "extend", "detach", "keyframe"]) await expect(menu.getByTestId(`strip-${id}`)).toBeVisible();
+      for (const id of ["speed", "edit", "crop", "duplicate", "replace", "extend", "detach", "keyframe"]) await expect(menu.getByTestId(`strip-${id}`)).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(menu).toBeHidden();
 

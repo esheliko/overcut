@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { stripTool } from "./phone-tools";
 
 /**
  * UX round 17, lane L5a (shell follow-ups after the re-audit): notices never collide or cover controls, the transport row is compact and stable,
@@ -172,7 +173,7 @@ test("UX-32: landscape 844 x 390 with Edit open: every player button is 44 px an
   test.setTimeout(90_000);
   const page = await shaped(browser, 844, 390, true);
   await withClip(page);
-  await page.getByRole("button", { name: "Edit", exact: true }).first().click();
+  await stripTool(page, "edit"); // M5 lane N: with nothing selected Edit is under More
   await page.waitForTimeout(600);
   const boxes = await page.locator(".player-bar button").evaluateAll((els) => els.map((e) => { const b = e.getBoundingClientRect(); return { n: e.getAttribute("aria-label") ?? "", x: b.x, y: b.y, width: b.width, height: b.height }; }).filter((b) => b.width > 0));
   expect(boxes.length).toBeGreaterThanOrEqual(4); // EP-13: under 480 px of stage the step buttons leave the row (tap the time to go to a frame)

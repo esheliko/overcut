@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { COMMAND_EVENT } from "../commands/palette";
 import type { Command } from "../commands/registry";
 import { useI18n } from "../i18n";
@@ -13,7 +13,8 @@ import { setCropMode } from "../preview/cropMode";
 import { selectedVideoClip } from "../inspector/Inspector";
 import { attachOps, detachOps } from "../timeline/detach";
 import { indicesOf, groupOps, ungroupOps } from "../timeline/edit";
-import { buildScene } from "../timeline/scene";
+import { buildScene, TICKS_PER_SECOND } from "../timeline/scene";
+import type { Project } from "@app/engine-client";
 import { canvasSummary } from "../canvas";
 import { sequenceView } from "../PreviewPanel";
 
@@ -84,7 +85,7 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
   const picture = useMemo(() => !!project?.sequences[0]?.tracks.some((tr) => (tr.kind === "video" || tr.kind === "text") && tr.clips.some((c) => selection.has(c.id))), [project, selection]);
   // EP-12: the player row's shape chip left the phone, so Canvas here names the canvas as the chip did ("Canvas: 9:16 · 1080 × 1920 · 30 fps...").
   const canvasName = useMemo(() => { const v = sequenceView(project); return t("canvas.open", { summary: canvasSummary(v.size, v.rate) }); }, [project, t]);
-  const nameOf = (x: { id: StripId; label: string; short?: string }) => (x.id === CANVAS ? canvasName : x.short ? t(x.label) : undefined);
+  const nameOf = (x: { id: StripId; label: string; short?: string }) => (x.id === CANVAS ? canvasName : x.id === "more" && selection.size === 0 ? t("strip.more.global") : x.short ? t(x.label) : undefined);
   const still = selection.size > 0 && (speedTarget(project, selection)?.still ?? false);
   const sel = { count: selection.size, linked, overlay: canOverlay, detach, attach, group, grouped, sound, picture, still };
   const tools = stripTools(sel);
@@ -93,7 +94,12 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
   if (moreOpen && more.length === 0) setMoreOpen(false);
-  useEffect(() => { setMoreOpen(false); }, [selection]);
+  // M5A-1: Length swaps the strip for its own bar (CapCut's sub-bar): the timeline above stays in view, so the clip's ends can still be dragged.
+  const [lengthOpen, setLengthOpen] = useState(false);
+  if (lengthOpen && selection.size === 0) setLengthOpen(false);
+  useEffect(() => { setMoreOpen(false); setLengthOpen(false); }, [selection]);
+  const closeLength = useCallback(() => { setLengthOpen(false); requestAnimationFrame(() => nav.current?.querySelector<HTMLElement>('[data-testid="strip-length"]')?.focus({ preventScroll: true })); }, []);
+  useBackClose(lengthOpen, closeLength);
   useBackClose(moreOpen, () => setMoreOpen(false));
   useEffect(() => {
     if (!moreOpen) return;
@@ -135,6 +141,7 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
     extend: () => send({ c: "extend" }),
     beats: () => send({ c: "beats", act: "detect" }),
     more: () => setMoreOpen((o) => !o),
+    length: () => { send({ c: "length", reveal: true }); setLengthOpen(true); },
   };
   // FU-14: the first time More opens on a touch screen, one line says that a press and hold picks a clip up to move it (nobody finds that by guessing). Shown once, ever.
   const [tip, setTip] = useState(false);
@@ -162,16 +169,73 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
   useLayoutEffect(() => { const el = nav.current; if (el) el.scrollLeft = 0; }, [mode]);
   return (
     <>
-    <nav ref={nav} className="tools tool-strip" aria-label={t("tools.nav")} data-mode={selection.size > 0 ? "clip" : "global"} data-testid="tool-strip">
-      {tools.map((x) => button(x))}
+    <nav ref={nav} className={lengthOpen ? "tools tool-strip length-bar" : "tools tool-strip"} aria-label={t(lengthOpen ? "strip.length.label" : "tools.nav")} data-mode={lengthOpen ? "length" : selection.size > 0 ? "clip" : "global"} data-testid="tool-strip">
+      {lengthOpen ? <LengthBar project={project} selection={selection} onDone={closeLength} /> : tools.map((x) => button(x))}
     </nav>
     {moreOpen && (
-      <div ref={moreRef} className="strip-more" role="menu" aria-label={t("strip.more.label")} data-testid="strip-more-menu">
+      <div ref={moreRef} className="strip-more" role="menu" aria-label={t(selection.size === 0 ? "strip.more.global" : "strip.more.label")} data-testid="strip-more-menu">
         {more.map((x) => button(x, true))}
         {tip && <p className="strip-more-tip" data-testid="strip-more-tip">{t("strip.more.tip")}</p>}
       </div>
     )}
     </>
+  );
+}
+
+/** Seconds as the Length field shows them: one decimal, no trailing ".0" (8, 4.5). */
+const secText = (s: number): string => String(Math.round(s * 10) / 10);
+
+/**
+ * M5 lane N (M5A-1): the phone's Length bar, in the strip's place: minus, the length in seconds (type a number), plus, Done, and one plain line saying
+ * the clip's white ends drag too. Each step is one edit (one undo step) of the clip's end, like a dragged end; Back, Escape, Done or another selection
+ * close it. Steps are half a second up to 10 s, then a second.
+ */
+function LengthBar({ project, selection, onDone }: { project: Project | null; selection: ReadonlySet<string>; onDone(): void }) {
+  const { t } = useI18n();
+  const secs = useMemo(() => {
+    if (!project) return null;
+    const scene = buildScene(project);
+    const idx = indicesOf(scene, selection);
+    const pick = idx.find((i) => scene.trackKind[scene.clipTrack[i]!] !== 1) ?? idx[0]; // the picture of a linked pair, else the one sound
+    return pick === undefined ? null : scene.tDur[pick]! / TICKS_PER_SECOND;
+  }, [project, selection]);
+  const [draft, setDraftState] = useState<string | null>(null);
+  const draftRef = useRef<string | null>(null); // Enter applies and then blurs: the blur must not apply the same text a second time
+  const setDraft = (d: string | null) => { draftRef.current = d; setDraftState(d); };
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); onDone(); } };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [onDone]);
+  if (secs === null) return null;
+  const step = secs > 10 ? 1 : 0.5;
+  const apply = () => {
+    const d = draftRef.current;
+    setDraft(null);
+    if (d === null) return;
+    const n = Number(d.replace(",", ".").replace(/s(econds?)?$/i, "").trim());
+    if (Number.isFinite(n) && n > 0 && Math.abs(n - secs) >= 0.05) send({ c: "length", seconds: n });
+  };
+  return (
+    <div className="length-bar-row" data-testid="length-bar">
+      <button type="button" className="tool length-step" data-testid="length-shorter" aria-label={t("length.shorter", { seconds: step })} onClick={() => send({ c: "length", by: -step })}>
+        <Icon name="minus" size={24} /><span>{t("length.shorter.short")}</span>
+      </button>
+      <form className="length-field" onSubmit={(e) => { e.preventDefault(); apply(); (e.currentTarget.elements[0] as HTMLInputElement | undefined)?.blur(); }}>
+        <label>
+          <input data-testid="length-input" inputMode="decimal" enterKeyHint="done" autoComplete="off" aria-label={t("length.field")}
+            value={draft ?? secText(secs)} onFocus={(e) => { setDraft(secText(secs)); e.currentTarget.select(); }} onChange={(e) => setDraft(e.target.value)} onBlur={apply} />
+          <span aria-hidden="true">{t("length.unit")}</span>
+        </label>
+        <small data-testid="length-hint">{t("length.hint")}</small>
+      </form>
+      <button type="button" className="tool length-step" data-testid="length-longer" aria-label={t("length.longer", { seconds: step })} onClick={() => send({ c: "length", by: step })}>
+        <Icon name="plus" size={24} /><span>{t("length.longer.short")}</span>
+      </button>
+      <button type="button" className="tool tool-back length-done" data-testid="length-done" onClick={onDone}>
+        <Icon name="check" size={24} /><span>{t("length.done")}</span>
+      </button>
+    </div>
   );
 }
 

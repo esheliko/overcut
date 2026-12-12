@@ -94,7 +94,7 @@ test("(b) the trim hint is marked seen only once it is on screen, and never sits
 });
 
 for (const c of [{ name: "360x640, one clip", w: 360, h: 640, three: false }, { name: "390x844, three lanes", w: 390, h: 844, three: true }]) {
-  test(`(b) phone ${c.name}: the trim hint shows where there is room, inside the timeline, off the lanes and the drop zone, close >= 44 px`, async ({ page }) => {
+  test(`(b) phone ${c.name}: the trim hint shows once, one line in the timeline's foot, off the lanes, the picture and the drop zone`, async ({ page }) => {
     test.skip(!isPhone(), "phone sizes");
     await page.setViewportSize({ width: c.w, height: c.h });
     await ready(page, false);
@@ -103,18 +103,23 @@ for (const c of [{ name: "360x640, one clip", w: 360, h: 640, three: false }, { 
     await importFiles(page, c.three ? [CLIP, wav] : CLIP, c.three ? 2 : 1); // the picture with its sound, and the music: V1, A1, A2
     if (c.three) await expect(page.locator("#tl-summary")).toContainText("3 tracks");
     const hint = page.getByTestId("trim-hint");
-    // M5 BL-2 (changed): on a phone the hint sits on the picture's foot like every notice (3 s, once): clear of the whole timeline (toolbar, ruler,
-    // lanes and the drop zone), inside the window. It always has a place now, so it no longer waits at 360x640.
+    // M5 lane N (M5A-11, stale since: BL-2 put it on the picture's foot, where it covered the picture a newcomer was looking at): on a phone the hint
+    // is one short line in the timeline's foot (once, it goes by itself, no close button), under the lanes, never on the picture, inside the window.
     await expect(hint).toBeVisible({ timeout: 15_000 });
     const h = (await hint.boundingBox())!;
     const t = (await page.locator(".workspace .timeline").boundingBox())!;
-    expect(h.y + h.height).toBeLessThanOrEqual(t.y + 0.5);
+    const cv = (await page.getByTestId("timeline-canvas").boundingBox())!;
+    const pic = (await page.locator(".stage .canvas").boundingBox())!;
+    const tracks = c.three ? 3 : 2;
+    expect(h.y).toBeGreaterThanOrEqual(t.y - 0.5); // inside the timeline
+    expect(h.y).toBeGreaterThanOrEqual(cv.y + 30 + Math.min(cv.height - 30, tracks * 60) - 0.5); // under the lanes (ruler 30 px, 60 px a track)
+    expect(overlap({ x: pic.x, y: pic.y, w: pic.width, h: pic.height }, h)).toBe(false);
     expect(h.x).toBeGreaterThanOrEqual(-0.5);
     expect(h.x + h.width).toBeLessThanOrEqual(c.w + 0.5);
+    expect(h.y + h.height).toBeLessThanOrEqual(c.h + 0.5);
     const z = await zone(page);
     if (z) expect(overlap(z, h)).toBe(false);
-    const close = (await page.getByTestId("trim-hint-close").boundingBox())!;
-    expect(Math.min(close.width, close.height)).toBeGreaterThanOrEqual(43.5);
+    await expect(page.getByTestId("trim-hint-close")).toBeHidden();
     await expect.poll(() => page.evaluate(() => localStorage.getItem("overcut.hint.trim"))).toBe("1");
   });
 }

@@ -5,8 +5,11 @@ import { detentHeights, keepAbove, mediaDetentHeights } from "../../apps/web/src
 
 const ids = (o: StripSel) => stripTools(o).map((t) => t.id);
 
-test("nothing selected: the global tools, Media and Edit always there", () => {
-  assert.deepEqual(ids({ count: 0, linked: false, overlay: true }), ["media", "audio", "text", "effects", "captions", "overlay", "split", "canvas", "edit"]);
+// M5 lane N (M5A-29, stale since: nine tools scrolled and "Captio" was cut at 360 px): six tools and More; Edit and Add as overlay open from More; Split is in the timeline's bar.
+test("nothing selected: six global tools and More, Media first; Edit and the overlay under More", () => {
+  assert.deepEqual(ids({ count: 0, linked: false, overlay: true }), ["media", "audio", "text", "effects", "captions", "canvas", "more"]);
+  assert.deepEqual(stripMore({ count: 0, linked: false, overlay: true }).map((t) => t.id), ["edit", "overlay"]);
+  assert.deepEqual(stripMore({ count: 0, linked: false, overlay: false }).map((t) => t.id), ["edit"]);
   assert.ok(!ids({ count: 0, linked: false, overlay: true }).includes("record")); // full UX pass: Voice-over opens from Audio
   assert.ok(!ids({ count: 0, linked: false, overlay: false }).includes("overlay"));
 });
@@ -14,21 +17,21 @@ test("nothing selected: the global tools, Media and Edit always there", () => {
 // M5 B0-13 (stale since lane G: Back was first, then Split and Delete): five most used first, More, and Tools (Back) last.
 const all = (o: Parameters<typeof stripTools>[0]) => [...stripTools(o), ...stripMore(o)].map((t) => t.id);
 
-test("M5 B0-13: a clip selected shows Split, Speed, Volume, Effects, Delete, then More and Tools last; the rest open from More", () => {
+// M5 lane N (M5A-1, stale since: Speed was second): Length takes Speed's place, Speed is More's first tool.
+test("M5 B0-13 / M5A-1: a clip selected shows Split, Length, Volume, Effects, Delete, then More and Tools last; the rest open from More", () => {
   const video = { count: 1, linked: true, overlay: true, sound: true, picture: true };
-  assert.deepEqual(ids(video), ["split", "speed", "volume", "effects", "delete", "more", "back"]);
-  assert.deepEqual(stripMore(video).map((t) => t.id), ["edit", "crop", "duplicate", "replace", "extend", "detach", "keyframe"]);
+  assert.deepEqual(ids(video), ["split", "length", "volume", "effects", "delete", "more", "back"]);
+  assert.deepEqual(stripMore(video).map((t) => t.id), ["speed", "edit", "crop", "duplicate", "replace", "extend", "detach", "keyframe"]);
   assert.deepEqual(stripMore(video).map((t) => t.id), clipTools(video).map((t) => t.id).filter((id) => !ids(video).includes(id)), "More keeps the strip's old order");
   for (const id of ["edit", "split", "speed", "crop", "duplicate", "delete", "keyframe"]) assert.ok(all({ count: 1, linked: false, overlay: true }).includes(id as never), id);
   assert.ok(!all({ count: 1, linked: false, overlay: true }).includes("detach" as never));
   assert.ok(all({ count: 1, linked: true, overlay: true }).includes("detach"));
-  assert.deepEqual(stripMore({ count: 0, linked: false, overlay: true }), []);
 });
 
-test("M5 B0-13: a clip that lacks one of the five gets Edit, Crop or Duplicate before Delete, so the row stays five", () => {
-  assert.deepEqual(ids({ count: 1, linked: false, overlay: true, picture: true, still: true }), ["split", "effects", "edit", "crop", "delete", "more", "back"], "a photo: no Speed, no Volume");
-  assert.deepEqual(ids({ count: 1, linked: false, overlay: true }), ["split", "speed", "effects", "edit", "delete", "more", "back"], "a silent picture");
-  assert.deepEqual(ids({ count: 1, linked: false, overlay: true, sound: true, picture: false }), ["split", "speed", "volume", "beats", "delete", "more", "back"], "music: Beats in place of Effects");
+test("M5 B0-13: a clip that lacks one of the five gets Speed, Edit, Crop or Duplicate before Delete, so the row stays five", () => {
+  assert.deepEqual(ids({ count: 1, linked: false, overlay: true, picture: true, still: true }), ["split", "length", "effects", "edit", "delete", "more", "back"], "a photo: no Speed, no Volume");
+  assert.deepEqual(ids({ count: 1, linked: false, overlay: true }), ["split", "length", "effects", "speed", "delete", "more", "back"], "a silent picture");
+  assert.deepEqual(ids({ count: 1, linked: false, overlay: true, sound: true, picture: false }), ["split", "length", "volume", "beats", "delete", "more", "back"], "music: Beats in place of Effects");
 });
 
 test("M3 B-01: a clip with sound gets Volume on the strip's first screen; a silent picture does not", () => {
@@ -69,4 +72,30 @@ test("M3 FP-3: half and full leave the picture's floor (160 px or 40 % of its ar
   assert.deepEqual(detentHeights(568), { peek: 160, half: 160, full: 160 });
   assert.deepEqual(detentHeights(640), { peek: 162, half: 183, full: 204 });
   assert.deepEqual(detentHeights(844), { peek: 231, half: 364, full: 404 });
+});
+
+test("M5 lane N (M5A-18): a fling coasts at most FLING_VMAX * tau and rests on a cut it ends near", async () => {
+  const { flingRest, FLING_VMAX, FLING_TAU_MS, FLING_SNAP_PX } = await import("../../apps/web/src/timeline/touch");
+  const pps = 50, offset = 100;
+  const far = flingRest(0, 99, pps, offset, []);
+  assert.equal(far.x, FLING_VMAX * FLING_TAU_MS, "capped");
+  assert.equal(far.cut, false);
+  // Lands at (0 + 1 * 220 + 100) / 50 = 6.4 s; a cut at 6 s is 20 px away: rest on it.
+  const near = flingRest(0, 1, pps, offset, [2, 6, 12]);
+  assert.deepEqual(near, { x: 6 * pps - offset, cut: true });
+  // A cut further than FLING_SNAP_PX away is left alone.
+  const none = flingRest(0, 1, pps, offset, [6.4 + (FLING_SNAP_PX + 5) / pps]);
+  assert.equal(none.cut, false);
+  assert.equal(flingRest(500, -1, pps, offset, []).x, 500 - FLING_TAU_MS, "leftwards too");
+});
+
+test("M5 lane N (M5A-25): only a bare letter that runs a not-quiet command gets the key notice", async () => {
+  const { bareLetter, noticeFor } = await import("../../apps/web/src/commands/keyNotice");
+  const { COMMANDS } = await import("../../apps/web/src/commands/registry");
+  const k = (key: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean }> = {}) => ({ key, ctrlKey: false, metaKey: false, altKey: false, ...mods });
+  assert.ok(bareLetter(k("t")) && bareLetter(k("T")));
+  assert.ok(!bareLetter(k("t", { ctrlKey: true })) && !bareLetter(k("t", { altKey: true })) && !bareLetter(k(",")) && !bareLetter(k("Delete")));
+  const def = (id: string) => COMMANDS.find((d) => d.id === id)!;
+  assert.ok(noticeFor(def("clip.speed2x")) && noticeFor(def("tool.slide")) && noticeFor(def("edit.overwrite")));
+  assert.ok(!noticeFor(def("edit.split")) && !noticeFor(def("tool.select")) && !noticeFor(def("clip.trimEndToPlayhead")) && !noticeFor(null));
 });

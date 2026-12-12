@@ -68,6 +68,9 @@ test("N2, N17, N14: on a phone the selected music offers Beats and full-width fa
   await page.getByRole("button", { name: "Close panel" }).first().click();
   const still = (await project(page)).media.find((m) => m.name.endsWith(".png"))!;
   await sel(page, [(await lane(page, "video")).find((c) => c.media === still.id)!.id]);
-  await expect(page.getByTestId("strip-crop")).toBeVisible();
+  await expect(page.getByTestId("strip-length")).toBeVisible(); // M5 lane N: Length took a strip slot, so a photo's Crop is under More
+  await expect(page.getByTestId("strip-speed")).toHaveCount(0);
+  await page.getByTestId("strip-more").click();
+  await expect(page.getByTestId("strip-more-menu").getByTestId("strip-crop")).toBeVisible();
   await expect(page.getByTestId("strip-speed")).toHaveCount(0);
 });

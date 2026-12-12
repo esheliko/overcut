@@ -70,7 +70,7 @@ function TrackStrip({ strip, readOnly }: { strip: Strip; readOnly: boolean }): R
   return (
     <div className="mx-strip" role="group" aria-label={t("mixer.strip", { name })} data-testid={`mixer-strip-${name}`} data-track={strip.id} data-gain={strip.gainDb} data-live={strip.live || undefined}>
       <div className="mx-head">
-        <span className="mx-name" title={name}>{name}</span>
+        <span className="mx-name" title={name}>{name}{strip.holds && <small className="mx-holds" data-testid={`mixer-holds-${name}`}> · {t(`mixer.holds.${strip.holds}`)}</small>}</span>
         <button type="button" className="mx-sw" data-part="mute" aria-pressed={strip.muted} aria-label={t("mixer.mute", { name })} title={t("mixer.mute", { name })} disabled={readOnly} data-testid={`mixer-mute-${name}`} onClick={() => toggle("muted")}>{t("mixer.m")}</button>
         <button type="button" className="mx-sw" data-part="solo" aria-pressed={strip.solo} aria-label={t("mixer.solo", { name })} title={t("mixer.solo", { name })} disabled={readOnly} data-testid={`mixer-solo-${name}`} onClick={() => toggle("solo")}>{t("mixer.s")}</button>
         <input

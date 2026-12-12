@@ -150,7 +150,7 @@ test("O10 / O9: a picked speed ramp shows its whole graph, in touch words on a p
   const phone = phoneOf(info);
   await boot(page, phone, [B_FILE]);
   await selectFirst(page);
-  if (phone) await page.getByTestId("strip-speed").click();
+  if (phone) { await page.getByTestId("strip-more").click(); await page.getByTestId("strip-speed").click(); } // M5 lane N: Speed opens from More now
   else await page.getByRole("tab", { name: "Speed" }).first().click();
   await reveal(page.locator("[data-testid^=ramp-preset-]")); // M5 B0-17: open its part of the phone sheet
   await page.locator("[data-testid^=ramp-preset-]").nth(1).click();
