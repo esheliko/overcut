@@ -87,7 +87,7 @@ export type Gesture =
       /** Tick the selection snapped to or landed against: the painter draws a guide line there. */ guide?: number | null }
   /** M5 lane C (B0-15, CapCut): a touch long press on a main-track clip then a drag collapses the main track to equal slots; `from` -> `to` are positions on that track, `x` the finger. */
   | { k: "reorder"; sel: number[]; lead: number; from: number; to: number; count: number; x: number; y: number; /** Strip scroll (px), moved by edge auto-scroll while the finger is near a side. */ off?: number }
-  | { k: "trim"; sx: number; clip: number; edge: Edge; orig: number; value: number; /** Tick the edge snapped to (EP-3): the painter draws a guide line there. */ guide?: number | null; /** Pressed on a cut's transition button (O19, mouse): a click opens it, a drag still trims. */ join?: number }
+  | { k: "trim"; sx: number; clip: number; edge: Edge; orig: number; value: number; /** Tick the edge snapped to (EP-3): the painter draws a guide line there. */ guide?: number | null; /** Pressed on a cut's transition button (O19, mouse): a click opens it, a drag still trims. */ join?: number; /** Touch (sim9 P1): the press point's y while the trim is not yet armed; a drag that leaves the slop mostly vertically scrolls instead. */ sy?: number }
   /** An edit-tool drag (TL-04): ripple trim of `edge`, roll of the cut `cuts`, slip or slide of `clip`. `delta` is in timeline ticks, snapped to frames inside [lo, hi]. */
   | { k: "tool"; tool: "ripple" | "roll" | "slip" | "slide"; sx: number; clip: number; edge: Edge | null; cuts: [number, number][]; lo: number; hi: number; delta: number;
       /** A roll started by dragging the seam between two touching clips in the Select tool (#105): both clips are ghosted. */ seam?: boolean }
@@ -221,7 +221,7 @@ function downInner(c: Ctx, e: PEvent): R {
   const hd = c.multi ? null : handleAt(scene, view, c.selFlags, e.x, e.y, touch);
   if (hd && !scene.trackLocked[scene.clipTrack[hd.clip]!]) {
     const r = trimRange(scene, hd.clip, hd.edge);
-    return { g: { k: "trim", sx: e.x, clip: hd.clip, edge: hd.edge, orig: r.at, value: r.at }, fx: NONE };
+    return { g: { k: "trim", sx: e.x, clip: hd.clip, edge: hd.edge, orig: r.at, value: r.at, ...(touch ? { sy: e.y } : {}) }, fx: NONE };
   }
   // Mouse: an edge of an unselected clip trims it (and selects it). At a cut between two touching clips the pointer's side picks the clip: dragging trims THAT
   // clip (CapCut, UX r15 DESK-1); rolling the cut is the Roll tool or Alt.
@@ -296,6 +296,12 @@ export function pointerMove(c: Ctx, g: Gesture, e: PEvent): R {
       return { g: { ...g, delta: snap.delta, track, mv: null, to: null, hop: 0, guide: snap.guide }, fx: NONE };
     }
     case "trim": {
+      if (g.sy !== undefined) { // touch, not armed yet: a trim needs the finger to leave the handle mostly sideways; a vertical swipe scrolls
+        const dx = Math.abs(e.x - g.sx), dy = Math.abs(e.y - g.sy);
+        if (Math.hypot(dx, dy) <= slopOf(e)) return { g, fx: NONE };
+        if (dy > dx) return { g: { k: "pan" }, fx: NONE };
+        g = { ...g, sy: undefined };
+      }
       const desired = g.orig + ((e.x - g.sx) / view.pps) * TPS;
       // EP-3: the edge is pulled onto the playhead, other clips' edges (the end of the video for a song), markers and 0:00, like a move.
       const reach = (snapPx() / view.pps) * TPS, mates = [g.clip, ...partnersOf(scene, g.clip)];

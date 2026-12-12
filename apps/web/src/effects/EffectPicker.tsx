@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { EffectManifest } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
 import { CATEGORY_ORDER, groupByCategory, pickerGroups } from "./effectsModel";
 import { loadRecent, noteRecent } from "./presets";
+import { swatchOf } from "./swatches";
+
+const swStyle = (id: string): CSSProperties | undefined => { const sw = swatchOf(id); return sw ? ({ "--sw": sw } as CSSProperties) : undefined; };
 import "../transitions/transitions.css";
 
 const KNOWN = new Set(["blur", "colour", "light", "look", "stylize", "key", "distort", "glitch", "motion", "retro", "popular"]);
@@ -52,7 +55,7 @@ export function EffectPicker({ catalog, onPick: pickIt, focusSearch }: { catalog
             <ul className="fx-group-list">
               {recent.map((m) => (
                 <li key={m.id}>
-                  <button type="button" className="fx-pick" data-cat={m.category} data-testid={`fx-recent-${m.id}`} title={m.description ?? undefined} onClick={() => onPick(m)}>
+                  <button type="button" className="fx-pick" data-cat={m.category} style={swStyle(m.id)} data-testid={`fx-recent-${m.id}`} title={m.description ?? undefined} onClick={() => onPick(m)}>
                     <span className="fx-pick-name">{m.name}</span>
                     {m.description && <span className="fx-pick-desc">{m.description}</span>}
                   </button>
@@ -67,7 +70,7 @@ export function EffectPicker({ catalog, onPick: pickIt, focusSearch }: { catalog
             <ul className="fx-group-list">
               {g.items.map((m) => (
                 <li key={m.id}>
-                  <button type="button" className="fx-pick" data-cat={m.category} data-testid={`fx-pick-${m.id}`} title={m.description ?? undefined} onClick={() => onPick(m)}>
+                  <button type="button" className="fx-pick" data-cat={m.category} style={swStyle(m.id)} data-testid={`fx-pick-${m.id}`} title={m.description ?? undefined} onClick={() => onPick(m)}>
                     <span className="fx-pick-name">{m.name}</span>
                     {m.description && <span className="fx-pick-desc">{m.description}</span>}
                   </button>

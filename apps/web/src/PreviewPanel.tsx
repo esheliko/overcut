@@ -21,6 +21,7 @@ import { setPlaybackBusy } from "./media/pace";
 import { projectToJson } from "./preview/projectJson";
 import { useCompare, withoutEffects } from "./colour/compare";
 import { acquirePreviewHost, type PlayerProxy, type PreviewHost } from "./preview/host";
+import { markWebgpuFailed, previewBackend } from "./preview/gpuChoice";
 import { nominalFps, rateLabel, TICKS_PER_SECOND, timecodeHMS, type Rate } from "./preview/timing";
 import { parseTypedTime } from "./timecode";
 import { TransformHandles } from "./preview/TransformHandles";
@@ -219,6 +220,11 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
   const hostRef = useRef<PreviewHost | null>(null);
   const playerRef = useRef<PlayerProxy | null>(null);
   const [hostVersion, setHostVersion] = useState(0);
+  // A renderer that died mid-session (render.md "Recovering from a GPU failure"): a new canvas element (an OffscreenCanvas goes to one Worker only) and a
+  // new preview Worker on WebGL2. `restartedHost`: the host that must be put back on the playhead once its project is sent.
+  const [canvasGen, setCanvasGen] = useState(0);
+  const restarts = useRef(0);
+  const restartedHost = useRef<PreviewHost | null>(null);
   const [speed, setSpeed] = useState(1);
   const [problem, setProblem] = useState<string | null>(null);
   const [prep, setPrep] = useState<number | null>(null);
@@ -290,13 +296,23 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
   useEffect(() => {
     const c = canvasRef.current;
     if (!c) return;
+    const restarted = canvasGen > 0;
     const { host, release } = acquirePreviewHost(c, { onFrame: emit, onState: (pl, r) => {
       cb.current.onPlaying(pl); setSpeed(r || 1); setPlaybackBusy(pl);
       const rr = rangeRun.current; if (rr) { if (pl) rr.seen = true; else if (rr.seen) rangeRun.current = null; }
       // Loop playback: the player stopped at the end, so start over.
       const pp = playerRef.current;
       if (!pl && !rangeRun.current && loopRef.current && pp && pp.endFrame > 0 && pp.frame >= pp.endFrame) { pp.seek(0); pp.toggle(); }
-    }, onError: (m) => setProblem(m), onStrip: (p) => setPrep(p === null ? null : Math.min(99, Math.floor(p * 100))) });
+    }, onError: (m) => setProblem(m), onStrip: (p) => setPrep(p === null ? null : Math.min(99, Math.floor(p * 100))),
+    onGpuLost: (m, backend) => {
+      console.warn(`preview: the ${backend ?? "GPU"} renderer failed (${m}); restarting on WebGL2`);
+      if (backend !== "webgl2") markWebgpuFailed(m);
+      // WebGL2 failing again and again is not a GPU switch away from working: after three restarts the error shows instead of a restart loop.
+      if (++restarts.current > 3) { setProblem(noGpu.current); return; }
+      setProblem(null);
+      setCanvasGen((g) => g + 1);
+    } }, previewBackend());
+    if (restarted) restartedHost.current = host;
     hostRef.current = host;
     playerRef.current = host.player;
     setPosterSource(() => host.rpc<Blob | null>({ name: "poster" }));
@@ -323,7 +339,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
       proxyStatus: (st: Parameters<typeof setProxyStatus>[0]) => setProxyStatus(st),
     };
     return () => { setPosterSource(null); setFirstFrameSource(null); setScopeSource(null); setLutChecker(null); setPixelSampler(null); cancelPick(); release(); if (hostRef.current === host) { hostRef.current = null; playerRef.current = null; } };
-  }, [emit]);
+  }, [emit, canvasGen]);
 
   // The decoders the player reads: the Worker opens its own, from the bin's files.
   useWorkerMedia(hostRef.current, project, fileOf, hostVersion, readyIds);
@@ -345,11 +361,18 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
       const c = pending.current;
       pending.current = null;
       if (c) c.host.configure({ project: c.has && c.project ? projectToJson(c.project) : "", sequence: c.sequence, rate: c.rate, size: c.size, endTicks: c.endTicks });
+      if (c && restartedHost.current === c.host) {
+        // A restarted preview shows the frame the old one showed (its player starts at 0 and would otherwise move the playhead there).
+        restartedHost.current = null;
+        const frame = store.getState().playhead;
+        pendingSeek.current = { frame, until: performance.now() + 2000 };
+        c.host.player.seek(frame);
+      }
     };
     // After the frame that shows the edit has painted (animation frame, then a task), so stringifying and posting the project never delays that paint.
     t.raf = window.requestAnimationFrame(() => { t.timer = window.setTimeout(flush, 0); });
     t.timer = window.setTimeout(flush, 80); // a hidden tab has no animation frames
-  }, [shown, hostVersion, rate.num, rate.den, size.width, size.height, endTicks, view.sequence, view.has]);
+  }, [shown, hostVersion, rate.num, rate.den, size.width, size.height, endTicks, view.sequence, view.has, store]);
   useEffect(() => () => { const t = flushTimers.current; window.cancelAnimationFrame(t.raf); window.clearTimeout(t.timer); t.raf = 0; t.timer = 0; pending.current = null; }, []);
 
   // The timeline (or anything else) moved the playhead: show that frame. A store subscription, not a render dependency: a tick does not re-render this panel.
@@ -525,7 +548,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
         store.setSelection(new Set());
       }}>
         <div ref={boxRef} className={showHandles && !playing ? "canvas framed" : "canvas"} style={{ ["--ar" as string]: ar, aspectRatio: String(ar) }} data-loaded={view.has} onPointerDownCapture={pickTitle} onDoubleClick={onCanvasDouble}>
-          <canvas ref={canvasRef} className="preview-canvas" data-testid="preview-canvas" aria-label={t("preview.canvas")} role="img" />
+          <canvas key={canvasGen} ref={canvasRef} className="preview-canvas" data-testid="preview-canvas" aria-label={t("preview.canvas")} role="img" />
           {comparing && <span className="compare-badge" data-testid="compare-badge">{t("colour.compare.before")}</span>}
           {picking && (
             <div className="pick-layer" data-testid="pick-layer" role="button" tabIndex={0} aria-label={t("effects.pick.layer")}

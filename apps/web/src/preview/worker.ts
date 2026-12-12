@@ -14,6 +14,7 @@ import { StripManager } from "./strip/manager";
 import { ProxyManager } from "./proxy/manager";
 import { remoteNativeProxyStore, type NativeProxyCall } from "./proxy/native";
 import { computeScopes, paradeTint, renderDensity, vectorTint, LEVELS, VEC, type ScopeFrame } from "../scopes/scopeMath";
+import { isFatalGpuError } from "./gpuChoice";
 import { chooseUploadPath, median, parseChoice, uploadKey, UPLOAD_PATHS, type UploadChoice, type UploadPath } from "./uploadPath";
 
 reportWorkerNetwork(); // visible network log (XT-06)
@@ -24,6 +25,22 @@ const scope = self as unknown as {
   cancelAnimationFrame?: (id: number) => void;
 };
 const post = (m: FromPreview, transfer: Transferable[] = []): void => scope.postMessage(m, transfer);
+
+// --- the renderer died (render.md "Recovering from a GPU failure") ---------------------------------------------------------------------------------
+// A wgpu panic (e.g. `copyExternalImageToTexture` refused mid-session: wgpu unwraps it) traps the engine's WebAssembly instance, and every later call
+// traps too: the picture would freeze with no effect or edit ever showing. Told once; the host then replaces this Worker with one on WebGL2.
+let gpuDown = false;
+/** Test hook (`fail-gpu`): the next present throws what a trapped instance throws. */
+let failNextPresent = false;
+function gpuLost(err: unknown): void {
+  if (gpuDown) return;
+  gpuDown = true;
+  post({ type: "gpu-lost", message: err instanceof Error ? `${err.name}: ${err.message}` : String(err) });
+}
+/** `err` is passed on: a fatal one also tells the host. */
+function noteError(err: unknown): void { if (isFatalGpuError(err)) gpuLost(err); }
+self.addEventListener("error", (e) => noteError((e as ErrorEvent).error ?? (e as ErrorEvent).message));
+self.addEventListener("unhandledrejection", (e) => noteError((e as PromiseRejectionEvent).reason));
 
 let canvas: OffscreenCanvas | undefined;
 let gpu: GpuRenderer | undefined;
@@ -288,7 +305,14 @@ function startPlayer(c: PreviewConfig): void {
     onSlowDecode: (id) => proxies.slowDecode(id),
     renderer: {
       render: (layers, seq, background) => {
-        g.present(layers, seq, background);
+        if (gpuDown) return;
+        try {
+          if (failNextPresent) { failNextPresent = false; throw new WebAssembly.RuntimeError("unreachable (test: fail-gpu)"); }
+          g.present(layers, seq, background);
+        } catch (err) {
+          noteError(err);
+          throw err;
+        }
         // A probe asked for the pixels: the bitmap is taken right after the present, in the same task (a canvas is cleared once it is shown).
         const want = pendingCapture;
         if (want) { pendingCapture = undefined; want(createImageBitmap(canvas!)); }
@@ -300,7 +324,7 @@ function startPlayer(c: PreviewConfig): void {
     fallbackClock: { now: () => performance.now() / 1000 },
     onFrame: (f) => post({ type: "frame", frame: f }),
     onState: (playing, rate) => post({ type: "state", playing, rate }),
-    onError: (message) => post({ type: "error", message }),
+    onError: (message) => { if (isFatalGpuError(message)) gpuLost(message); else post({ type: "error", message }); },
     raf: (cb) => {
       if (scope.requestAnimationFrame) { const id = scope.requestAnimationFrame(cb); return () => scope.cancelAnimationFrame?.(id); }
       const id = setTimeout(cb, 16);
@@ -338,6 +362,7 @@ async function rpc(r: PreviewRpc): Promise<unknown> {
     }
     case "decode-pace": player?.setDecodePace(r.ms); return null;
     case "upload-path": upload = { path: r.path, ms: upload?.ms ?? {}, source: "default" }; return null;
+    case "fail-gpu": failNextPresent = true; redrawPaused(); return null;
   }
 }
 
@@ -691,7 +716,7 @@ scope.addEventListener("message", (e) => {
     pending.delete(m.id);
     return;
   }
-  chain = chain.then(() => handle(m)).catch((err) => post({ type: "error", message: err instanceof Error ? err.message : String(err) }));
+  chain = chain.then(() => handle(m)).catch((err) => { if (isFatalGpuError(err)) gpuLost(err); else post({ type: "error", message: err instanceof Error ? err.message : String(err) }); });
 });
 let chain: Promise<void> = Promise.resolve();
 
@@ -760,7 +785,7 @@ async function handle(m: ToPreview): Promise<void> {
       thumbs.add(m.media, m.seconds, m.bitmap, m.bitmap.width, m.bitmap.height);
       return;
     case "resize":
-      if (!gpu) return;
+      if (!gpu || gpuDown) return;
       backing = { width: Math.max(1, Math.round(m.width)), height: Math.max(1, Math.round(m.height)) };
       gpu.resize(backing.width, backing.height);
       if (player && !player.isPlaying) player.seek(player.frame);
@@ -786,6 +811,7 @@ async function handle(m: ToPreview): Promise<void> {
       try {
         post({ type: "reply", id: m.id, value: await rpc(m.rpc) });
       } catch (err) {
+        noteError(err);
         post({ type: "reply", id: m.id, value: { error: err instanceof Error ? err.message : String(err) } });
       }
       return;
