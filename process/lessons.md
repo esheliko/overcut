@@ -24,7 +24,7 @@ Each process session reviews these with `node scripts/process-metrics.mjs --base
 
 ## Active
 
-### L-01 · ci, waiting, merge-train · Seen 1 (#389)
+### L-01 · ci, waiting, merge-train · Seen 2 (#389, M5 #456 waited 135 min with no CI run)
 Rule: After every push, have a check-in scheduled and run `node scripts/pr-state.mjs <pr>` on every wake; do what its NEXT line says. A PR that conflicts with its base gets no CI run, so a verdict wake never comes.
 Why: 2026-12-05 #389 conflicted after #390 merged; lane E waited 4h44m for a verdict, the lead waited on E, M4 stopped until the owner asked.
 Check: `scripts/pr-state.mjs`, rule `branch-pr` step 4, and `.github/workflows/pr-conflicts.yml` (comments on PRs that start to conflict, which wakes their sessions).
@@ -88,6 +88,16 @@ Check: this ledger's tests; process session review.
 Rule: A milestone branch cut from another branch merges its parent again as soon as the parent gets a process, test-config or CI fix, before the next lane merges.
 Why: m5 was cut from m4 at 15:30 IST; #438 (tsconfig by glob, the L-04 fix) landed on m4 an hour later, so lane B on m5 still hit the one-line include list: 4 conflicts and 4 CI restarts (#439, 8 pushes).
 Check: the lead's check-in runs `git log origin/<milestone>..origin/<parent>` and syncs when it is not empty.
+
+### L-14 · tests, behaviour, merge-train · Seen 3 (M5 lane I #451, lane H #452, #461)
+Rule: A PR that replaces a behaviour greps `tests/` for the old test ids and strings and fixes those specs in the same PR. A sync from a parent branch first runs locally the parent's new or changed smoke specs.
+Why: BL-4 replaced the "Sound runs past" offer; lane I then fixed a dozen stale specs over several pushes, and the m4 sync (#461) brought in a new m4 spec that still expected the offer (plus a layout change that pushed a lane G check 4 px over the fold): one red run each.
+Check: the lead's sync step; idea: `scripts/stale-testids.mjs` lists spec test ids that no source file renders.
+
+### L-15 · tests, smoke, timing · Seen 2 (M5 #456, #460)
+Rule: A spec of short-lived UI (a notice that lasts a few seconds, a hint shown once) polls for its first sighting and records it, instead of fixed waits before a check; `getByRole` cannot see an element under `display: none`, so check hidden UI with a test id and `toBeHidden`.
+Why: r17-timeline-2 (b) waited 3 s on a Close button and missed the 3 s trim hint (#456); the notices-lanes spec failed on a notice not placed yet (#460).
+Check: review of new smoke specs; lane briefs.
 
 ## Keep (worked; do not lose)
 - A spike first (ADR plus golden harness) before parallel lanes: 7 M4 lanes built on it with goldens within 2/255.
