@@ -1,8 +1,9 @@
-/** Editing polish round 6 (audit 3, O1): Fit fits the picture, not a song running on past it. */
+/** Editing polish round 6 (audit 3): O1 Fit fits the picture, not a song running on past it; G1 corner places. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { newProject, type Project } from "@app/engine-client";
 import { fitSeconds } from "../../apps/web/src/timeline/fitMusic";
+import { cornerPlacement } from "../../apps/web/src/inspector/transformModel";
 import { buildScene, TICKS_PER_SECOND as TICKS } from "../../apps/web/src/timeline/scene";
 
 const sec = (s: number) => s * TICKS;
@@ -27,4 +28,14 @@ test("O1: a song shorter than the picture, or no song, changes nothing", () => {
 });
 test("O1: a sound-only project fits the sound", () => {
   assert.equal(fitSeconds(buildScene(project(0, 30)), 30), 30);
+});
+
+test("G1: a square logo in a 1920x1080 canvas: its side is 30% of 1080, 4% of 1080 from the top and right edges", () => {
+  const p = cornerPlacement("tr", { width: 1920, height: 1080 }, { width: 500, height: 500 });
+  const side = 0.3 * 1080, m = 0.04 * 1080;
+  assert.ok(Math.abs(p.scale_x! * 1080 - side) < 1e-6); // contain: a square fills the height at scale 1
+  assert.ok(Math.abs((0.5 - p.position_x!) * 1920 - (m + side / 2)) < 1e-6);
+  assert.ok(Math.abs((0.5 + p.position_y!) * 1080 - (m + side / 2)) < 1e-6);
+  const q = cornerPlacement("bl", { width: 1920, height: 1080 }, { width: 500, height: 500 });
+  assert.ok(q.position_x! < 0 && q.position_y! > 0);
 });
