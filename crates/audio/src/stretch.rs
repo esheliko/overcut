@@ -6,6 +6,7 @@
 //! at the join. Frames are Hann-windowed at 50% overlap and added (the windows sum to 1). One input in, one output out: deterministic,
 //! no hidden state, the same code for preview and export.
 
+use app_model::SpeedRamp;
 use std::f32::consts::PI;
 
 /// Frame length in seconds. Long enough to hold a few periods of a low voice, short enough not to smear transients.
@@ -38,7 +39,86 @@ pub fn stretch(channels: &[&[f32]], rate: u32, num: u32, den: u32) -> Vec<Vec<f3
             .collect();
     }
     let speed = f64::from(num) / f64::from(den);
-    let frame = ((rate as f32 * FRAME_SECONDS) as usize).max(16) & !1; // even
+    let half = frame_len(rate) / 2;
+    // Slower than 1: frames are placed `half` apart in the output and read closer together. Faster: frames are read `half` apart (so the
+    // Hann windows tile the input evenly and no click lands on a window edge) and placed closer together in the output. Either way the
+    // overlapping output windows are summed and divided by their own sum.
+    let out_hop = if speed < 1.0 {
+        half as f64
+    } else {
+        half as f64 / speed
+    };
+    let frames = (out_len as f64 / out_hop).ceil() as usize + 1;
+    let schedule: Vec<(usize, f64)> = (0..frames)
+        .map(|k| {
+            let o = (k as f64 * out_hop).round() as usize;
+            (o, (o as f64 * speed).round())
+        })
+        .collect();
+    wsola(channels, rate, out_len, &schedule)
+}
+
+/// Stretches planar `channels` by the average speed `num/den` while the pace follows `ramp` over the clip (`docs/features/speed-ramps.md`).
+/// `duration` and `source` are the clip's timeline length and the source window it reads, in ticks (`source` = `duration * num / den`): the
+/// same time map as the picture (`SpeedRamp::source_offset`), so sound and picture stay together. Same length out as [`stretch`]; the pitch is
+/// unchanged and frames are joined by the same waveform search, so a change of pace never clicks.
+pub fn stretch_ramped(
+    channels: &[&[f32]],
+    rate: u32,
+    num: u32,
+    den: u32,
+    ramp: &SpeedRamp,
+    duration: i64,
+    source: i64,
+) -> Vec<Vec<f32>> {
+    let len = channels.first().map_or(0, |c| c.len());
+    let out_len = output_len(len, num, den);
+    if len == 0 || out_len == 0 || duration <= 0 || source <= 0 || ramp.validate().is_err() {
+        return stretch(channels, rate, num, den);
+    }
+    let half = frame_len(rate) / 2;
+    // Source sample (fractional) read at output sample `o`: the picture's tick map scaled to the samples we hold.
+    let nominal = |o: usize| -> f64 {
+        let delta = (o as i128 * i128::from(duration) / out_len as i128) as i64;
+        let off = ramp.source_offset(delta, duration, source).unwrap_or(0);
+        (off as f64 / source as f64 * len as f64).min(len as f64)
+    };
+    let mut schedule = Vec::new();
+    let mut o_f = 0.0f64;
+    loop {
+        let o = o_f.round() as usize;
+        let here = nominal(o);
+        schedule.push((o, here.round()));
+        if o >= out_len {
+            break;
+        }
+        // Local pace: source samples per output sample around `o`, read over one half frame.
+        let (lo, hi) = (o.saturating_sub(half / 2), o + half / 2);
+        let s = ((nominal(hi) - nominal(lo)) / (hi - lo) as f64).max(0.01);
+        o_f += if s < 1.0 {
+            half as f64
+        } else {
+            (half as f64 / s).max(half as f64 / 8.0)
+        };
+    }
+    wsola(channels, rate, out_len, &schedule)
+}
+
+/// Samples in one WSOLA frame (even).
+fn frame_len(rate: u32) -> usize {
+    ((rate as f32 * FRAME_SECONDS) as usize).max(16) & !1
+}
+
+/// The WSOLA core. `schedule`: for each frame in order, its output start sample and the nominal input position it reads near (frame 0 reads
+/// exactly there; later frames slide by up to the tolerance to the best waveform match).
+fn wsola(
+    channels: &[&[f32]],
+    rate: u32,
+    out_len: usize,
+    schedule: &[(usize, f64)],
+) -> Vec<Vec<f32>> {
+    let len = channels.first().map_or(0, |c| c.len());
+    let frame = frame_len(rate);
     let half = frame / 2;
     let tol = ((rate as f32 * TOLERANCE_SECONDS) as usize).max(1);
     let window: Vec<f32> = (0..frame)
@@ -54,24 +134,13 @@ pub fn stretch(channels: &[&[f32]], rate: u32, num: u32, den: u32) -> Vec<Vec<f3
             buf.get(i as usize).copied().unwrap_or(0.0)
         }
     };
-    // Slower than 1: frames are placed `half` apart in the output and read closer together. Faster: frames are read `half` apart (so the
-    // Hann windows tile the input evenly and no click lands on a window edge) and placed closer together in the output. Either way the
-    // overlapping output windows are summed and divided by their own sum.
-    let out_hop = if speed < 1.0 {
-        half as f64
-    } else {
-        half as f64 / speed
-    };
-
     let pad = out_len + 2 * frame;
     let mut out = vec![vec![0.0f32; pad]; channels.len()];
     let mut norm = vec![0.0f32; pad];
     let mut prev: i64 = 0; // where the previous frame was read
     let mut prev_o: usize = 0;
-    let frames = (out_len as f64 / out_hop).ceil() as usize + 1;
-    for k in 0..frames {
-        let o = (k as f64 * out_hop).round() as usize;
-        let nominal = (o as f64 * speed).round() as i64;
+    for (k, &(o, nominal)) in schedule.iter().enumerate() {
+        let nominal = nominal as i64;
         let pos = if k == 0 {
             nominal
         } else {
@@ -234,5 +303,170 @@ mod tests {
                 );
             }
         }
+    }
+
+    const TPS: i64 = 705_600_000;
+    fn pt(at: u32, speed: u32, smooth: bool) -> app_model::RampPoint {
+        app_model::RampPoint { at, speed, smooth }
+    }
+    fn ramp(points: &[app_model::RampPoint]) -> SpeedRamp {
+        SpeedRamp {
+            points: points.to_vec(),
+        }
+    }
+    fn flat() -> SpeedRamp {
+        ramp(&[pt(0, 1000, false), pt(1000, 1000, false)])
+    }
+    /// The clip's timeline length and source window in ticks for `len` source samples at `num/den`.
+    fn ticks(len: usize, num: i64, den: i64) -> (i64, i64) {
+        let src = len as i64 * TPS / i64::from(RATE);
+        (src * den / num, src)
+    }
+    fn max_step(x: &[f32]) -> f32 {
+        x.windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0.0, f32::max)
+    }
+
+    #[test]
+    fn a_flat_ramp_at_speed_one_is_the_input() {
+        let x = sine(330.0, 1.0);
+        let (d, s) = ticks(x.len(), 1, 1);
+        let y = &stretch_ramped(&[&x], RATE, 1, 1, &flat(), d, s)[0];
+        assert_eq!(y.len(), x.len());
+        // The first and last frame have a single window (WSOLA's own edge), so compare away from the ends.
+        let edge = 2 * frame_len(RATE);
+        let worst = x[edge..x.len() - edge]
+            .iter()
+            .zip(&y[edge..])
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f32::max);
+        assert!(worst < 0.02, "worst difference {worst}");
+    }
+
+    #[test]
+    fn a_flat_ramp_at_two_times_matches_the_constant_path() {
+        let x = sine(440.0, 2.0);
+        let constant = &stretch(&[&x], RATE, 2, 1)[0];
+        let (d, s) = ticks(x.len(), 2, 1);
+        let y = &stretch_ramped(&[&x], RATE, 2, 1, &flat(), d, s)[0];
+        assert_eq!(y.len(), constant.len());
+        assert!((hz(y) - 440.0).abs() < 440.0 * 0.02, "{} Hz", hz(y));
+        let (a, b) = (y.len() / 4, y.len() * 3 / 4);
+        let ratio = rms(&y[a..b]) / rms(&constant[a..b]);
+        assert!((0.95..1.05).contains(&ratio), "level {ratio}");
+        assert!(max_step(y) < 0.06, "step {}", max_step(y));
+    }
+
+    #[test]
+    fn a_ramp_from_slow_to_fast_has_the_right_length_keeps_pitch_and_does_not_click() {
+        let x = sine(440.0, 4.0);
+        // 0.5x -> 2x of the average, straight then eased; the average pace (and so the length) is the clip's own 1x.
+        for points in [
+            [pt(0, 500, false), pt(1000, 2000, false)],
+            [pt(0, 500, true), pt(1000, 2000, false)],
+        ] {
+            let r = ramp(&points);
+            let (d, s) = ticks(x.len(), 1, 1);
+            let y = &stretch_ramped(&[&x], RATE, 1, 1, &r, d, s)[0];
+            assert_eq!(y.len(), output_len(x.len(), 1, 1));
+            assert!((hz(y) - 440.0).abs() < 440.0 * 0.03, "{} Hz", hz(y));
+            assert!(max_step(y) < 0.07, "step {}", max_step(y));
+            assert!(rms(y) > 0.3 * rms(&x));
+        }
+    }
+
+    #[test]
+    fn a_ramp_with_several_points_joins_smoothly_and_follows_the_picture_map() {
+        let x = sine(250.0, 3.0);
+        let r = ramp(&[
+            pt(0, 1000, false),
+            pt(400, 250, true),
+            pt(700, 4000, false),
+            pt(1000, 1000, false),
+        ]);
+        let (d, s) = ticks(x.len(), 3, 2);
+        let y = &stretch_ramped(&[&x], RATE, 3, 2, &r, d, s)[0];
+        assert_eq!(y.len(), output_len(x.len(), 3, 2));
+        assert!(max_step(y) < 0.05, "step {}", max_step(y));
+        // Sound follows the picture: the click at the source's mid point lands where the tick map puts it.
+        let mut clicks = vec![0.0f32; 96_000];
+        clicks[48_000] = 1.0;
+        let z = &stretch_ramped(&[&clicks], RATE, 1, 1, &flat(), TPS * 2, TPS * 2)[0];
+        let at = z
+            .iter()
+            .enumerate()
+            .fold(
+                (0, 0.0f32),
+                |m, (i, v)| if v.abs() > m.1 { (i, v.abs()) } else { m },
+            )
+            .0;
+        assert!((at as i64 - 48_000).abs() < 1_500, "click at {at}");
+    }
+
+    #[test]
+    fn a_malformed_ramp_or_empty_input_falls_back_or_stays_empty() {
+        let x = sine(300.0, 0.5);
+        let bad = ramp(&[pt(0, 1000, false)]);
+        let (d, s) = ticks(x.len(), 2, 1);
+        assert_eq!(
+            stretch_ramped(&[&x], RATE, 2, 1, &bad, d, s),
+            stretch(&[&x], RATE, 2, 1)
+        );
+        assert!(stretch_ramped(&[], RATE, 2, 1, &flat(), d, s).is_empty());
+        assert_eq!(
+            stretch_ramped(&[&[0.5; 3]], RATE, 1, 4, &flat(), 100, 25)[0].len(),
+            12
+        );
+    }
+}
+
+#[cfg(test)]
+mod cost {
+    use super::*;
+    /// `cargo test -p app-audio --release cost -- --ignored --nocapture`: seconds of CPU per second of 48 kHz stereo audio.
+    #[test]
+    #[ignore]
+    fn constant_vs_ramped() {
+        let rate = 48_000u32;
+        let x: Vec<f32> = (0..rate as usize * 30)
+            .map(|i| (i as f32 * 0.03).sin() * 0.5)
+            .collect();
+        let tps = 705_600_000i64;
+        let r = SpeedRamp {
+            points: vec![
+                app_model::RampPoint {
+                    at: 0,
+                    speed: 500,
+                    smooth: true,
+                },
+                app_model::RampPoint {
+                    at: 500,
+                    speed: 3000,
+                    smooth: false,
+                },
+                app_model::RampPoint {
+                    at: 1000,
+                    speed: 500,
+                    smooth: false,
+                },
+            ],
+        };
+        let t = std::time::Instant::now();
+        let a = stretch(&[&x, &x], rate, 1, 1);
+        let c = t.elapsed();
+        let t = std::time::Instant::now();
+        let b = stretch_ramped(&[&x, &x], rate, 1, 1, &r, 30 * tps, 30 * tps);
+        let d = t.elapsed();
+        let t = std::time::Instant::now();
+        let e = stretch(&[&x, &x], rate, 2, 1);
+        let f = t.elapsed();
+        eprintln!(
+            "30 s stereo: constant 1x(copy) {c:?}, constant 2x {f:?}, ramped {d:?} ({:.4} s per audio second); lens {} {} {}",
+            d.as_secs_f64() / 30.0,
+            a[0].len(),
+            b[0].len(),
+            e[0].len()
+        );
     }
 }

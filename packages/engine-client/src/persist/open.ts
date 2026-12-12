@@ -1,13 +1,13 @@
-import { isTauriRuntime } from "./runtime";
+import { hasNativeStorage } from "../platform";
 import { StorageError, type ProjectStorage } from "./storage";
 
 /**
- * The right storage for this platform: the project folder in a Tauri shell, else the persistence Worker (OPFS, falling back to IndexedDB).
+ * The right storage for this platform: the project folder in the desktop shell, else the persistence Worker (OPFS, falling back to IndexedDB), in browsers and the phone apps.
  * `project` is a flat id (letters, digits, `-`, `_`). The returned object has `terminate()` when a Worker backs it.
  */
 export async function openProjectStorage(project: string): Promise<ProjectStorage & { terminate?: () => void }> {
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(project)) throw new StorageError("io", "Invalid project id.");
-  if (isTauriRuntime()) return (await import("../tauri")).createTauriStorage(project);
+  if (hasNativeStorage()) return (await import("../tauri")).createTauriStorage(project);
   if (typeof Worker === "undefined") throw new StorageError("unavailable", "This browser cannot run the saving process, so your changes will not be saved.");
   return (await import("./worker-client")).createWorkerStorage(project);
 }

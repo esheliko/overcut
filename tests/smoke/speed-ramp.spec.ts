@@ -39,7 +39,7 @@ test("speed ramp: preset, keyboard point edit, typed pace, remove, undo", async 
   const after = await ramped(page);
   expect(after.filter((c) => c.ramp).length).toBeGreaterThan(0); // the picture, and its sound too when linked
   expect(after.map((c) => c.duration)).toEqual(before.map((c) => c.duration)); // the clip keeps its length
-  await expect(page.getByTestId("ramp-silent")).toBeVisible();
+  await expect(page.getByTestId("ramp-silent")).toHaveCount(0); // sound keeps playing through a ramp (M5 CI-03)
   await page.getByTestId("ramp-graph").scrollIntoViewIfNeeded();
   if (process.env.RAMP_SHOT) {
     mkdirSync(process.env.RAMP_SHOT, { recursive: true });

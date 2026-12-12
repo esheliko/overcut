@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { AudioMixer } from "../../packages/engine-client/src/export/audio-mix";
+import type { Stretcher } from "../../packages/engine-client/src/audio-stretch";
 import { MasterStage } from "../../packages/engine-client/src/export/loudness";
 import { createTestPatternAudio } from "../../packages/engine-client/src/export/media";
 import type { MediaAudio } from "../../packages/engine-client/src/export/media";
@@ -608,6 +609,27 @@ test("mixer: a clip whose speed is not 1 plays its pre-stretched audio (pitch ke
   assert.deepEqual(Array.from(out.subarray(0, 5), (v) => Math.round(v * 10)), [0, 5, 6, 7, 0], "samples clip_offset.. of the stretched clip (1-based marks)");
   await mixer.mix({ time: 0, frame: 0, video_time: 0, sample: 0, audio_samples: 5, layers: [], audio: [seg] }, 5, new Float32Array(10));
   assert.equal(reads.length, 1, "the stretched clip is cached");
+});
+
+test("mixer: a ramped clip at speed 1 is stretched along its ramp (M5 CI-03) and is not silent", async () => {
+  const media: MediaAudio = {
+    read: async (_start, count, out) => {
+      for (const ch of out) for (let i = 0; i < count; i++) ch[i] = 0.5;
+    },
+    close: () => undefined,
+  };
+  const calls: Array<{ num: number; den: number; ramp?: { duration: number; source: number; points: number } }> = [];
+  const stretch: Stretcher = (planar, _rate, num, den, ramp) => {
+    calls.push({ num, den, ramp: ramp && { duration: ramp.duration, source: ramp.source, points: ramp.ramp.points.length } });
+    return planar; // same length: a ramp keeps the clip's length
+  };
+  const mixer = new AudioMixer(48000, async () => media, stretch);
+  const ramp = { points: [{ at: 0, speed: 500, smooth: true }, { at: 1000, speed: 2000 }] };
+  const seg = { track: "a", clip: "c", media: "m", out_start: 0, len: 4, source_start: 0, speed: { num: 1, den: 1 }, gain: 1, fade_in: 0, fade_out: 0, clip_len: 8, clip_source_in: 0, clip_source_len: 14700 * 8, clip_offset: 0, ramp, clip_duration: 14700 * 8 };
+  const out = new Float32Array(8);
+  await mixer.mix({ time: 0, frame: 0, video_time: 0, sample: 0, audio_samples: 4, layers: [], audio: [seg] }, 4, out);
+  assert.deepEqual(calls, [{ num: 1, den: 1, ramp: { duration: 14700 * 8, source: 14700 * 8, points: 2 } }]);
+  assert.ok(out.some((v) => v > 0.4), "the ramped clip is heard");
 });
 
 test("audio ends with the picture: the encoder's padding packet is dropped and a straddling one is cut back (#138)", async () => {

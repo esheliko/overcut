@@ -1,4 +1,4 @@
-# Speed ramps (M4 T3-03, TL-11; schema 22, ABI 19)
+# Speed ramps (M4 T3-03, TL-11; schema 22, ABI 19; sound: M5 CI-03)
 
 A clip's speed becomes a curve over its own time: slow into a moment, fast out of it. Presets (Ease in, Ease out, Bullet time, Montage, Hero
 moment) and a graph with 2 to 4 points. Constant speed, reverse, freeze and loop (`speed.md`) are unchanged; a ramp sits on top of them.
@@ -15,9 +15,9 @@ moment) and a graph with 2 to 4 points. Constant speed, reverse, freeze and loop
   (pace on a log scale, a dashed line at the average), then one row per point (position %, pace x, ease, remove), Add point, Remove ramp.
 - Mouse/touch: drag a point (one undo step per drag). Keyboard: focus a point, arrows move it (Shift = bigger steps), Delete removes a middle
   point; the number fields do the same. Every control is a native button or number field, 44 px.
-- **Sound is muted while a ramp is on** (like reverse and freeze). The engine already time-stretches only for a constant speed; a stretch that
-  changes by the frame is a new audio path, so a ramped clip and its linked sound go silent and the section says so. Removing the ramp
-  brings the sound back unchanged.
+- **Sound plays through a ramp, pitch kept** (M5 CI-03; it was muted in M4). The clip's sound is stretched once along the same time map as
+  the picture (`app_audio::stretch::stretch_ramped`), so a click in the sound stays on its flash. Reverse (with or without a ramp) and freeze
+  stay silent as before; the Speed tab shows "A backwards clip has no sound, ramp or not." only for a reversed clip.
 - Freeze frame and Loop are disabled on a ramped clip (they copy source ranges at a constant speed); remove the ramp first. Reverse works:
   the same shape plays the mirrored window backwards.
 - Trim, split, roll and ripple keep the ramp on every piece: the shape is stretched over the piece's new length. (A split gives both pieces
@@ -48,7 +48,23 @@ its window and no tick is invented or dropped at the end. No float anywhere (`cr
 `source_offset` runs once per ramped layer per frame: at most 3 segments, a few dozen `i128` operations, no allocation beyond a 3-element
 area list (a few dozen `i128` operations; not benchmarked on its own, far below the decode and render cost it sits next to); budgets in `docs/PERFORMANCE.md` are untouched.
 
+## Sound (M5 CI-03)
+- **Engine**: `stretch_ramped` is the same WSOLA as the constant stretch (`stretch.rs`, shared core `wsola`) with a frame schedule built from the
+  ramp: frame `k` sits at output sample `o_k` and reads near `nominal(o_k)`, where `nominal` is the picture's `SpeedRamp::source_offset` (ticks)
+  scaled to the samples held. The hop follows the local pace (`half` frame when slower than 1x, `half / pace` when faster, never below
+  `half / 8`), and every frame slides at most 10 ms to the best waveform match against the samples that would have followed the previous
+  frame, so joins and pace changes do not click. Output length = `output_len` of the constant speed (the average pace is unchanged).
+- **Data**: `AudioSegment` (evaluate) carries `ramp` (a `Copy` inline copy of the ramp, written as `{"points": [...]}`) and `clip_duration`
+  (ticks) only when the clip has a ramp; no ABI or schema change (additive optional fields).
+- **Preview and export** share `ClipStretchCache` (`audio-stretch.ts`): a segment with a ramp always goes through the stretcher (like speed
+  != 1), cached per clip with the ramp in the key. wasm `stretch_audio_ramped`; the desktop webview runs the same module, so there is no Tauri
+  command (PCM never crosses IPC). Without a stretcher the mixer falls back to resampling at the average pace (as for constant speed).
+- **Cost** (container, native release, 30 s stereo 48 kHz): constant 2x 4.8 ms per audio second; ramped (3 points, 0.5x-3x-0.5x) 5.1 ms per audio
+  second; the stretch runs in the audio/export Worker path, never on the UI thread. Re-run: `cargo test -p app-audio --release cost -- --ignored --nocapture`.
+
 ## Edge cases
+- Reverse + ramp: silent (reverse is silent). A ramp with a malformed shape, or a clip with no duration, stretches at the constant speed.
+- Very fast stretches of the pace (above 8x local) skip source between frames rather than add frames (cost cap).
 - A ramp on a one-tick clip, or a window shorter than the clip: offsets stay in `0..S` and never decrease (property test, tiny sizes included).
 - Pace 0.01x for a long stretch repeats the same source frame (as slow motion does); 8x skips frames.
 - Old apps refuse a schema-22 file (version check), so they never play a ramped clip at a constant speed.
@@ -58,5 +74,6 @@ area list (a few dozen `i128` operations; not benchmarked on its own, far below 
 Rust: `crates/model/src/ramp.rs` (flat ramp = constant map, exact integral of a straight and an eased ramp, validation); proptest in
 `crates/timeline/src/tests/ramp.rs` (monotonic and inside the window for any ramp, clip length and window); ops (set/clear, undo restores
 byte for byte, refusals, reverse, split); migration + fixture `project.v22.json`; wire contract `set_clip_ramp`; patch contract.
+Audio: `crates/audio/src/stretch.rs` (flat ramp at 1x = input, flat 2x = constant path, 0.5x-2x ramp length/pitch/no discontinuity, several points, malformed ramp falls back); `crates/timeline/src/evaluate.rs` (ramped clip is audible and carries ramp + length, reversed ramp silent); `tests/unit/export.test.ts` (mixer sends the ramp to the stretcher); smoke `tests/smoke/speed-ramp-sound.spec.ts` (exported sound of a ramped clip: not silent, project length).
 TS (`tests/unit/speed-ramp.test.ts`): presets valid and recognised, point edits keep a ramp valid, ops per group member. Smoke
 `tests/smoke/speed-ramp.spec.ts` (desktop and phone: preset, arrow keys, typed pace, 44 px, freeze disabled, remove).

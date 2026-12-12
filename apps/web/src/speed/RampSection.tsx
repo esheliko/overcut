@@ -16,7 +16,7 @@ const coarse = (): boolean => typeof matchMedia === "function" && matchMedia("(p
 let session = 9000; // one undo step per drag or per run of arrow keys (store.apply coalesces by key)
 
 /** The curve of a clip's speed over its own time (T3-03): presets, a graph with 2 to 4 points to drag (or arrow-key, or type below), and
- *  "Remove ramp". The clip keeps its length and window; only the pace inside changes. Its sound is muted while a ramp is set. */
+ *  "Remove ramp". The clip keeps its length and window; only the pace inside changes. Its sound plays through the ramp, pitch kept (a reversed clip stays silent). */
 export function RampSection({ clip }: { clip: Clip }): ReactNode {
   const { t } = useI18n();
   const store = useStore();
@@ -156,7 +156,7 @@ export function RampSection({ clip }: { clip: Clip }): ReactNode {
             <button type="button" disabled={readOnly || ramp.points.length >= MAX_POINTS} data-testid="ramp-add" onClick={() => edit(addPoint(ramp))}>{t("ramp.add")}</button>
             <button type="button" disabled={readOnly} data-testid="ramp-clear" onClick={() => void commit(null, t("ramp.announceClear"))}>{t("ramp.clear")}</button>
           </div>
-          <p className="insp-help" data-testid="ramp-silent">{t("ramp.silent")}</p>
+          {clip.reverse && <p className="insp-help" data-testid="ramp-silent">{t("ramp.silent")}</p>}
         </>
       )}
       {message && <p className="insp-help" role="alert" data-testid="ramp-message">{message}</p>}
