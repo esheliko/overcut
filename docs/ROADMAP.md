@@ -55,6 +55,7 @@ M0 Foundations ──► M1 First cut ──► M2 Real editing ──► M3 Sou
 ## M5 Mobile (~8 weeks, in parallel with M3/M4 once M2 lands) **Mobile beta**
 **Goal**: the same editor as an app on iOS and Android with phone-grade UX.
 - Tauri mobile targets initialised; store builds; XT-07; UX-02/12 polished; phone layouts for every M1-M4 flow; share sheet; background export rules; memory management on 3-4 GB devices. Stylus and palm rejection (M2-049, moved from M2.1 by the owner 2026-11-30).
+- **Kickoff (lead, 2026-12-12)**: lands on the `m5` branch (cut from `m4`, merges `main` once M4 lands), one `m5` -> `main` PR at the exit. Exit in testable words, waves and owner asks in [m5/LEDGER.md](m5/LEDGER.md); the device lab is the owner's Galaxy S24 and iPhone 14 plus the CI emulator and simulator (ADR 0013). Phone apps run the web engine in the webview ([ADR 0023](adr/0023-mobile-shell.md), proposed). Carried in from M4: RGB parade, LUT domain and remove, sound during speed ramps, number-field commit, CF-1, the M3 carry-ins and the M4 P2/P3 rows.
 - **Exit**: all M1-M4 smoke flows pass on the device lab (2 iOS, 3 Android incl. one low-end); 1080p30 export of a 5 min project completes in <= 5 min on the low-end Android reference; install size < 80 MB (models excluded).
 
 ## M6 Smart (~10 weeks)
