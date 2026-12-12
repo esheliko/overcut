@@ -350,6 +350,23 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
           <p className="ex-source">{t("export.summary", { size: `${src.width}×${src.height}`, fps, length: formatClock(src.seconds) })}</p>
         </div>
       </div>
+      {/* EP-19 (editing polish round 3): size and frame rate are on the first screen; they were under Advanced, at the bottom of a scrolling sheet that
+          already looked finished, so people never saw 1080p or 60 fps. Format, quality and loudness stay under Advanced. */}
+      <div className="export-fields ex-adv-chips ex-first-chips">
+        <Chips label={t("export.field.resolution")} testid="export-resolution" value={`${choice.width}x${choice.height}`} onChange={(v) => { const [w, h] = v.split("x").map(Number); edit({ width: w!, height: h! }); }}
+          options={[
+            ...resolutionSteps(src).filter((r) => (formatsOf({ ...choice, width: r.width, height: r.height })?.options.length ?? 1) > 0 || (r.width === choice.width && r.height === choice.height))
+              .map((r) => ({ value: `${r.width}x${r.height}`, label: r.project ? t("export.res.same", { name: r.name }) : r.name, title: r.up ? t("export.res.up", { size: shape({ ...choice, ...r }) }) : shape({ ...choice, ...r }) })),
+            ...(resolutionSteps(src).some((r) => r.width === choice.width && r.height === choice.height) ? [] : [{ value: `${choice.width}x${choice.height}`, label: shape(choice) }]),
+          ]} />
+        <Chips label={t("export.field.fps")} testid="export-fps" value={choice.fps === null ? "same" : String(choice.fps)} onChange={(v) => edit({ fps: v === "same" ? null : Number(v) })}
+          options={[
+            ...fpsSteps(src.fps).map((f) => (f === null
+              ? { value: "same", label: t("export.fps.same", { fps }), title: t("export.fps.value", { fps }) }
+              : { value: String(f), label: String(f), title: t("export.fps.value", { fps: f }) })),
+            ...(choice.fps !== null && !fpsSteps(src.fps).includes(choice.fps) ? [{ value: String(choice.fps), label: String(choice.fps), title: t("export.fps.value", { fps: choice.fps }) }] : []),
+          ]} />
+      </div>
       <fieldset className="export-presets">
         <legend>{t("export.presets")}</legend>
         {groups.map(({ id, same }) => {
@@ -378,19 +395,6 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
         {/* UX r17 (M2.1-UX-16): chip rows, never native selects (design system "Pickers"). Sizes by their plain names up to the project's own (marked),
             frame rates 24 to 60 with the project's own marked; the exact pixels are in each size chip's tooltip and in the summary above. */}
         <div className="export-fields ex-adv-chips">
-          <Chips label={t("export.field.resolution")} testid="export-resolution" value={`${choice.width}x${choice.height}`} onChange={(v) => { const [w, h] = v.split("x").map(Number); edit({ width: w!, height: h! }); }}
-            options={[
-              ...resolutionSteps(src).filter((r) => (formatsOf({ ...choice, width: r.width, height: r.height })?.options.length ?? 1) > 0 || (r.width === choice.width && r.height === choice.height))
-                .map((r) => ({ value: `${r.width}x${r.height}`, label: r.project ? t("export.res.same", { name: r.name }) : r.name, title: shape({ ...choice, ...r }) })),
-              ...(resolutionSteps(src).some((r) => r.width === choice.width && r.height === choice.height) ? [] : [{ value: `${choice.width}x${choice.height}`, label: shape(choice) }]),
-            ]} />
-          <Chips label={t("export.field.fps")} testid="export-fps" value={choice.fps === null ? "same" : String(choice.fps)} onChange={(v) => edit({ fps: v === "same" ? null : Number(v) })}
-            options={[
-              ...fpsSteps(src.fps).map((f) => (f === null
-                ? { value: "same", label: t("export.fps.same", { fps }), title: t("export.fps.value", { fps }) }
-                : { value: String(f), label: String(f), title: t("export.fps.value", { fps: f }) })),
-              ...(choice.fps !== null && !fpsSteps(src.fps).includes(choice.fps) ? [{ value: String(choice.fps), label: String(choice.fps), title: t("export.fps.value", { fps: choice.fps }) }] : []),
-            ]} />
           {!alpha && <Chips label={t("export.field.format")} testid="export-format" value={format?.id ?? ""} onChange={(v) => edit({ format: v as Choice["format"] })}
             options={(fmts?.options ?? []).map((o) => ({ value: o.id, label: fmtName(o) }))} />}
           <Chips label={t("export.field.quality")} testid="export-quality" value={choice.quality} onChange={(v) => edit({ quality: v })}

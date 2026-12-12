@@ -464,6 +464,9 @@ function Editor({ store }: { store: ProjectStore }) {
   const project = useProjectStore((s) => s.project);
 
   // ---- media import (M1-032) ----
+  /** EP-18: set while a file picked from the overlay picker is importing; the import's result puts it on as the overlay. */
+  const overlayLand = useRef<((ids: string[]) => void) | null>(null);
+  const addMediaRef = useRef<(id: string, overlay: boolean, tick: number) => void>(() => undefined);
   const media = useMediaBin(core, editing, !!persistence.session, t("app.untitled"), {
     notMedia: (n) => t("media.err.notMedia", { name: n }),
     unsupported: (n, ext, detail) => t("media.err.unsupported", { name: n, ext: ext || "?", detail }),
@@ -476,7 +479,10 @@ function Editor({ store }: { store: ProjectStore }) {
     announce,
     refused: (m) => setRefusals((all) => (all.includes(m) ? all : [...all, m])),
     // One import rule: the file is in the bin; on an empty timeline (or a drop onto it) it is on the timeline too, else the person is told and can add it in one tap.
-    result: ({ placed, binOnly }) => {
+    result: ({ ids, placed, binOnly }) => {
+      // EP-18: a file chosen in the overlay picker goes on as the overlay (not "added to the bin, tap to add").
+      const land = overlayLand.current;
+      if (land) { overlayLand.current = null; land(ids); return; }
       // On a phone the Media sheet makes way for the timeline once the clip is on it; a sheet opened meanwhile (Captions tapped during the import) stays (C3-3).
       if (binOnly.length === 0) { if (placed && !roomyRef.current && toolRef.current === "media") setSheet(false); return; }
       // Sound-only files went on the timeline (UX r16); the videos that did not are only in the bin: say so, one tap adds them (in order, each after the last picture).
@@ -543,6 +549,7 @@ function Editor({ store }: { store: ProjectStore }) {
       void store.apply(addTrack(buildScene(st.project), "video", track).ops).then(() => media.addToTimeline(id, tick, track)).then((ok) => { done(ok); if (ok) selectOverlay(track); }).catch(() => soon(t("timeline.say.failed")));
     } else void media.addToTimeline(id, tick).then(done);
   }, [store, media, soon, t, selectOverlay]);
+  addMediaRef.current = addMediaItem;
   const addMediaAt = useCallback((overlay: boolean, tick: number) => {
     if (overlay) { setOverlayAt(tick); return; } // "Add as overlay" always asks which media (a picker of the bin), it never picks one itself
     const st = store.getState();
@@ -1203,7 +1210,8 @@ function Editor({ store }: { store: ProjectStore }) {
       {(dialog === "help" || dialog === "helpKeys") && <Suspense fallback={null}><HelpPanel initialTab={dialog === "helpKeys" ? "keys" : "articles"} onClose={() => setDialog(null)} onShortcuts={() => setDialog("shortcuts")} /></Suspense>}
       {palette && <Palette onClose={() => setPalette(false)} />}
       <EffectClipboard />
-      {overlayAt !== null && <OverlayPicker items={media.items} onClose={() => setOverlayAt(null)} onPick={(id) => { const at = overlayAt; setOverlayAt(null); addMediaItem(id, true, at); }} />}
+      {overlayAt !== null && <OverlayPicker items={media.items} onClose={() => setOverlayAt(null)} onPick={(id) => { const at = overlayAt; setOverlayAt(null); addMediaItem(id, true, at); }}
+        onFiles={(files) => { const at = overlayAt; setOverlayAt(null); overlayLand.current = (ids) => { if (ids[0]) addMediaRef.current(ids[0], true, at); }; void importFiles(files.map((file) => ({ file }))).finally(() => { overlayLand.current = null; }); }} />}
       {dialog && typeof dialog === "object" && <ConfirmDialog title={dialog.title} body={dialog.body} confirm={dialog.confirm} danger={dialog.danger} onClose={() => setDialog(null)} onConfirm={() => { const run = dialog.run; setDialog(null); void run(); }} />}
       {dragging && <div className="drop-overlay" aria-hidden="true" data-testid="drop-overlay"><Icon name="upload" size={40} /><strong>{t("media.dropNow")}</strong></div>}
       </>}

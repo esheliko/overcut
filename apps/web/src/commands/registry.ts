@@ -12,6 +12,8 @@ export type Command =
   | { c: "undo" } | { c: "redo" } | { c: "split" } | { c: "delete" } | { c: "selectAll" } | { c: "clear" } | { c: "pick" } | { c: "copy" } | { c: "cut" } | { c: "paste" } | { c: "duplicate" } | { c: "unlink" } | { c: "link" }
   /** Detach a picture's sound into a clip of its own, or attach a picture and its sound back (T2-02). */
   | { c: "detachAudio" } | { c: "attachAudio" }
+  /** Open "Start and length" for the one selected clip (EP-17: Details' Length row sends it). */
+  | { c: "timing" }
   /** Group the selected clips so they select, move, trim and delete together, or dissolve their group (T2-01). */
   | { c: "group" } | { c: "ungroup" }
   /** Add an empty video or audio track (UX r15); switch snapping or the magnetic main track on or off; open the file picker; put keyboard focus on the timeline. */

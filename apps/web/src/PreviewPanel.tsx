@@ -17,6 +17,7 @@ import { currentKeymap, withKey } from "./commands/keymap";
 import { resolveKey } from "./commands/registry";
 import { setPlaybackBusy } from "./media/pace";
 import { projectToJson } from "./preview/projectJson";
+import { useCompare, withoutEffects } from "./colour/compare";
 import { acquirePreviewHost, type PlayerProxy, type PreviewHost } from "./preview/host";
 import { nominalFps, rateLabel, TICKS_PER_SECOND, timecodeHMS, type Rate } from "./preview/timing";
 import { parseTypedTime } from "./timecode";
@@ -199,6 +200,8 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
   useScopeCommands();
   const store = useStore();
   const project = useProjectStore((s) => s.project);
+  const comparing = useCompare(); // EP-16: Compare held, the preview shows that clip without its effects
+  const shown = useMemo(() => (comparing && project ? withoutEffects(project, comparing) : project), [project, comparing]);
   const selection = useProjectStore((s) => s.selection);
   const tap = useRef<{ x: number; y: number } | null>(null); // where a touch began, to tell a tap from a drag
   const readOnly = useProjectStore((s) => s.readOnly);
@@ -317,7 +320,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    pending.current = { host, project, has: view.has, sequence: view.sequence, rate, size, endTicks };
+    pending.current = { host, project: shown, has: view.has, sequence: view.sequence, rate, size, endTicks };
     const t = flushTimers.current;
     if (t.raf || t.timer) return;
     const flush = () => {
@@ -330,7 +333,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
     // After the frame that shows the edit has painted (animation frame, then a task), so stringifying and posting the project never delays that paint.
     t.raf = window.requestAnimationFrame(() => { t.timer = window.setTimeout(flush, 0); });
     t.timer = window.setTimeout(flush, 80); // a hidden tab has no animation frames
-  }, [project, hostVersion, rate.num, rate.den, size.width, size.height, endTicks, view.sequence, view.has]);
+  }, [shown, hostVersion, rate.num, rate.den, size.width, size.height, endTicks, view.sequence, view.has]);
   useEffect(() => () => { const t = flushTimers.current; window.cancelAnimationFrame(t.raf); window.clearTimeout(t.timer); t.raf = 0; t.timer = 0; pending.current = null; }, []);
 
   // The timeline (or anything else) moved the playhead: show that frame. A store subscription, not a render dependency: a tick does not re-render this panel.
@@ -481,6 +484,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
       }}>
         <div ref={boxRef} className={showHandles && !playing ? "canvas framed" : "canvas"} style={{ ["--ar" as string]: ar, aspectRatio: String(ar) }} data-loaded={view.has} onDoubleClick={view.has ? toggleFullscreen : undefined}>
           <canvas ref={canvasRef} className="preview-canvas" data-testid="preview-canvas" aria-label={t("preview.canvas")} role="img" />
+          {comparing && <span className="compare-badge" data-testid="compare-badge">{t("colour.compare.before")}</span>}
           {picking && (
             <div className="pick-layer" data-testid="pick-layer" role="button" tabIndex={0} aria-label={t("effects.pick.layer")}
               onPointerDown={(e) => { const r = e.currentTarget.getBoundingClientRect(); void finishPick((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); }}

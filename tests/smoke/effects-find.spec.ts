@@ -47,14 +47,12 @@ test("a first-timer finds Effects, puts a transition between two whole clips and
   await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Effects", exact: true }).click();
   await expect(page.getByTestId("fx-tool-empty")).toBeVisible();
   await click(page, "fx-tool-select"); // the clip at the playhead: the first one
-  const [a, b] = await clips(page);
+  const [a] = await clips(page);
   await expect.poll(() => page.evaluate(() => [...(window as unknown as Win).__overcutStore.getState().selection])).toContain(a!.id);
 
-  // The first clip has nothing before it: the tab says where the transition goes and selects that clip.
+  // The first clip has nothing before it: its Transition tab works on the cut after it (EP-15), the first clip stays selected.
   await click(page, "fx-tab-transition");
-  await expect(page.getByTestId("fx-transition-first")).toBeAttached();
-  await click(page, "fx-transition-next");
-  await expect.poll(() => page.evaluate(() => [...(window as unknown as Win).__overcutStore.getState().selection])).toContain(b!.id);
+  await expect(page.getByTestId("fx-transition-into")).toHaveAttribute("aria-pressed", "true");
 
   // The picker is open (no transition yet); Dissolve is stored at its full length although the first clip has no footage left (UX-1).
   await expect(page.getByTestId("transition-picker")).toBeAttached();
@@ -62,10 +60,10 @@ test("a first-timer finds Effects, puts a transition between two whole clips and
   await expect.poll(async () => (await clips(page))[1]!.transition).toEqual(expect.objectContaining({ effect: "overcut.dissolve", duration: SEC }));
   await expect(page.getByTestId("fx-transition-handle")).toBeAttached(); // "its last frame is held"
 
-  // A look from the Colour tab.
+  // A look from the Colour tab, on the selected (first) clip.
   await click(page, "fx-tab-colour");
   await click(page, "col-look-overcut.look-teal-orange");
-  await expect.poll(async () => (await clips(page))[1]!.effects?.map((e) => e.effect)).toEqual(["overcut.look-teal-orange"]);
+  await expect.poll(async () => (await clips(page))[0]!.effects?.map((e) => e.effect)).toEqual(["overcut.look-teal-orange"]);
 
   // The preview keeps drawing across the cut with the held frame (no decoder or GPU error).
   await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true");

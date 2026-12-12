@@ -429,6 +429,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
         break;
       }
       case "addMedia": onAddMedia?.(cmd.overlay, tick); break;
+      case "timing": if (mine.length > 0) setDialog("timing"); break; // EP-17: Details' Length row (the dialog closes itself unless one clip is picked)
       case "speed": { // the Speed tab's preset from the keyboard (same edit, same undo step)
         const target = speedTarget(live.current.proj.project, sel);
         if (!target) { const m = say("timeline.say.selectFirst"); speak(m); onNotice(t(m.key)); break; }

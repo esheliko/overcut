@@ -38,9 +38,9 @@ export interface Choice {
 const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
 
 /** `short` pixels on the short side, same shape, never bigger than the project (no pointless upscaling). `null` = the project's own size. */
-export function scaledSize(src: Pick<Source, "width" | "height">, short: number | null): { width: number; height: number } {
+export function scaledSize(src: Pick<Source, "width" | "height">, short: number | null, up = false): { width: number; height: number } {
   const s = Math.min(src.width, src.height);
-  if (short === null || short >= s) return { width: even(src.width), height: even(src.height) };
+  if (short === null || (short >= s && !up)) return { width: even(src.width), height: even(src.height) };
   const k = short / s;
   return { width: even(src.width * k), height: even(src.height * k) };
 }
@@ -50,16 +50,21 @@ export const RESOLUTION_STEPS = [2160, 1440, 1080, 720, 480] as const;
 export const resolutionName = (short: number): string => (short === 2160 ? "4K" : `${short}p`);
 
 /**
- * The sizes the Advanced section offers (UX r17 M2.1-UX-16): the standard steps up to the project's size, never above it (no upscaling), biggest first.
+ * The sizes Export offers (UX r17 M2.1-UX-16, EP-19): the standard steps up to the project's size, plus 1080p for a smaller project, biggest first.
  * The project's own size is always one of them and is marked (`project`); a project whose short side is not a standard step (e.g. 1350) is its own row
  * named by that side. `short` null = the project's own size (what the remembered choice and the presets use).
  */
-export function resolutionSteps(src: Pick<Source, "width" | "height">): { short: number | null; name: string; project: boolean; width: number; height: number }[] {
+export function resolutionSteps(src: Pick<Source, "width" | "height">): { short: number | null; name: string; project: boolean; up?: boolean; width: number; height: number }[] {
   const s = Math.min(src.width, src.height);
   const own = { short: null, name: resolutionName(s), project: true, ...scaledSize(src, null) };
   const below = RESOLUTION_STEPS.filter((step) => step < s).map((step) => ({ short: step, name: resolutionName(step), project: false, ...scaledSize(src, step) }));
-  return [own, ...below];
+  // EP-19: a project smaller than 1080p also offers 1080p (made larger), as people upload 1080p and every phone editor offers it. Not above 1080p:
+  // a bigger file with no more detail.
+  const above = s < UPSCALE_TO ? [{ short: UPSCALE_TO, name: resolutionName(UPSCALE_TO), project: false, up: true, ...scaledSize(src, UPSCALE_TO, true) }] : [];
+  return [...above, own, ...below];
 }
+/** The one size offered above a smaller project's own (EP-19). */
+export const UPSCALE_TO = 1080;
 
 /** Frame rates the Advanced section offers (UX r17 M2.1-UX-16): the usual five, plus the project's own when it is none of them (23.976, 29.97, 120...).
  *  null = the project's own rate. A rate above the project's repeats frames (the engine samples the timeline at the output rate): offered, as people expect 60. */

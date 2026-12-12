@@ -77,7 +77,7 @@ test("see what you change: a look or a transition on a clip the playhead is not 
   await expect.poll(() => page.evaluate(() => (window as unknown as Win).__overcutStore.getState().playhead)).toBe(30);
   // Already over the clip: a change never moves it.
   await page.evaluate(() => (window as unknown as Win).__overcutStore.setPlayhead(45));
-  await click(page, "col-add-overcut.colour-exposure");
+  await page.getByTestId("col-quick-overcut.colour-exposure").press("ArrowRight"); // EP-16: Brightness in Adjust adds Exposure
   await expect.poll(async () => (await pictures(page))[1]!.effects?.length).toBe(2);
   expect(await page.evaluate(() => (window as unknown as Win).__overcutStore.getState().playhead)).toBe(45);
   // A transition lands half way through it.
@@ -93,11 +93,11 @@ test("applied first: a look's strength and the colour tools on the clip come bef
   await select(page, 0);
   await openFx(page, "colour");
   await click(page, "col-look-overcut.look-noir");
-  await click(page, "col-add-overcut.colour-exposure");
+  await page.getByTestId("col-quick-overcut.colour-exposure").press("ArrowRight"); // EP-16: the Adjust sliders sit at the top
   await expect(page.getByTestId("col-on")).toBeAttached();
   const y = async (sel: string) => (await page.locator(sel).first().boundingBox())!.y;
   expect(await y("[data-testid=col-strength-slider]")).toBeLessThan(await y("[data-testid=col-looks]"));
-  expect(await y("[data-testid=col-card-overcut\\.colour-exposure]")).toBeLessThan(await y("[data-testid=col-looks]"));
+  expect(await y("[data-testid=col-quick-row-overcut\\.colour-exposure]")).toBeLessThan(await y("[data-testid=col-looks]"));
   // The strength row: its value and remove button do not lie on the slider (FD5-6).
   const slider = (await page.getByTestId("col-strength-slider").boundingBox())!;
   const remove = (await page.getByTestId("col-look-remove").boundingBox())!;
@@ -105,6 +105,7 @@ test("applied first: a look's strength and the colour tools on the clip come bef
   // The slider takes the panel's width (FP5-1: a phone slider had about 89 px of travel).
   const body = (await page.locator(".fxt-body").first().boundingBox())!;
   const fx = (await pictures(page))[0]!.effects!.find((e) => e.effect === "overcut.colour-exposure")!;
+  await click(page, "col-quick-more-overcut.colour-exposure"); // EP-16: Exposure's own sliders open under its Adjust row
   const exp = (await page.getByTestId(`fx-slider-${fx.id}-0`).boundingBox())!;
   expect(exp.width).toBeGreaterThanOrEqual(body.width * 0.7);
   expect(exp.height).toBeGreaterThanOrEqual(43.5);

@@ -45,11 +45,13 @@ test("presets: Small file is 720p, 30 fps at most and a lower bitrate; 9:16 is t
   assert.equal(presetChoice("youtube", { ...HD, fps: 120 }).fps, 60);
 });
 
-// UX r17 (M2.1-UX-16) changed the rule: sizes stay at or below the project's (named 4K/1440p/1080p/720p/480p, the project's own marked);
+// UX r17 (M2.1-UX-16) changed the rule, EP-19 added 1080p above a smaller project: sizes stay at or below the project's (named 4K/1440p/1080p/720p/480p, the project's own marked);
 // frame rates are always the usual 24/25/30/50/60 (a rate above the project's repeats frames), the project's own marked.
 test("advanced options: sizes up to the project's by plain name, the usual five frame rates", () => {
   assert.deepEqual(resolutionSteps(HD).map((r) => [r.short, r.name, r.project]), [[null, "1080p", true], [720, "720p", false], [480, "480p", false]]);
-  assert.deepEqual(resolutionSteps(SMALL).map((r) => r.short), [null, 480]);
+  assert.deepEqual(resolutionSteps(SMALL).map((r) => r.short), [1080, null, 480]); // EP-19: 1080p made larger from a 720p project
+  assert.deepEqual(resolutionSteps(SMALL)[0], { short: 1080, name: "1080p", project: false, up: true, width: 1920, height: 1080 });
+  assert.deepEqual(scaledSize(SMALL, 1080, true), { width: 1920, height: 1080 });
   assert.deepEqual(resolutionSteps({ width: 3840, height: 2160 }).map((r) => r.name), ["4K", "1440p", "1080p", "720p", "480p"]);
   assert.deepEqual(fpsSteps(30), [24, 25, null, 50, 60]);
   assert.deepEqual(fpsSteps(29.97), [null, 24, 25, 30, 50, 60]);

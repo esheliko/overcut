@@ -290,3 +290,15 @@
 .insp-fx-link:hover { background: var(--surface-3); border-color: var(--accent); }
 .insp-fx-link:active { transform: scale(0.98); }
 .insp-fx-link:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
+
+/* EP-17: the clip's length, one tap from typing an exact start, end or length. */
+.insp-len { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-block-size: 44px; padding-inline: 4px 0; }
+.insp-len > span { color: var(--muted); font-size: var(--text-sm); }
+.insp-len-btn { min-block-size: 36px; min-inline-size: 72px; padding: 0 12px; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font-variant-numeric: tabular-nums; }
+@media (pointer: coarse) { .insp-len-btn { min-block-size: 44px; } }
+/* EP-17 / EP-18: Fit, Fill, Stretch and the clip's length share the first row of Details. */
+.insp-toprow { display: flex; align-items: center; gap: 6px; min-inline-size: 0; }
+.insp-toprow > .insp-fitrow { flex: 1 1 auto; min-inline-size: 0; margin: 0; }
+.insp-toprow > .insp-fitrow button { padding-inline: 6px; min-inline-size: 0; }
+.insp-toprow > .insp-len-bare { flex: 0 0 auto; margin-inline-start: auto; min-block-size: 44px; display: inline-flex; align-items: center; gap: 4px; }
+@media (pointer: fine) { .insp-toprow > .insp-fitrow button, .insp-toprow > .insp-len-bare { min-height: 36px; min-block-size: 36px; } } /* a mouse needs no 44 px row (WCAG 2.5.8 asks 24): Transform stays whole at 1280x800 */

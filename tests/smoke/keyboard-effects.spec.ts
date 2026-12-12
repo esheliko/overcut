@@ -126,7 +126,7 @@ test("colour: a look, its strength, a saved look, a colour tweak and a curve by 
   await page.keyboard.type("Kbd look");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("col-mine-Kbd look")).toBeVisible();
-  await press(page, "col-add-overcut.colour-exposure", "Enter", 120);
+  await press(page, "col-quick-overcut.colour-exposure", "ArrowRight", 120); // EP-16: Brightness in Adjust
   await expect.poll(async () => (await stack(page)).some((e) => e.effect === "overcut.colour-exposure")).toBe(true);
   await press(page, "col-add-overcut.curves", "Enter", 120);
   const handle = page.getByTestId("curves-editor").getByTestId("curves-handle-1");
@@ -142,7 +142,7 @@ test("transition on a cut and blend mode by keyboard; axe on the transition pick
   await expect(page.getByTestId("fx-tool")).toBeVisible();
   await press(page, "fx-tab-effects", "ArrowRight"); // the tab list moves with the arrow keys
   await expect(page.getByTestId("fx-tab-transition")).toHaveAttribute("aria-selected", "true");
-  await press(page, "fx-transition-next"); // selects the second clip and opens the picker
+  await press(page, "fx-transition-into"); // EP-15: the first clip of a cut works on the cut after it (the default), the picker is open
   await expect(page.getByTestId("transition-picker")).toBeVisible();
   await axe(page, "transition picker", "[data-testid=transition-picker]");
   await press(page, "transition-dissolve");
@@ -150,10 +150,10 @@ test("transition on a cut and blend mode by keyboard; axe on the transition pick
   await press(page, "fx-transition-remove", "Enter", 80);
   await expect.poll(async () => (await clips(page))[1]!.transition).toBeUndefined();
 
-  // Blend mode: the select changes with the arrow keys.
+  // Blend mode: the select changes with the arrow keys (on the selected first clip: the transition above did not move the selection).
   await tabTo(page, page.getByTestId("insp-blend"), 120, "Shift+Tab");
   await page.keyboard.press("ArrowDown");
-  await expect.poll(async () => (await clips(page))[1]!.blend).toBeDefined();
+  await expect.poll(async () => (await clips(page))[0]!.blend).toBeDefined();
 });
 
 test("LUT: Import by keyboard applies the file; axe on the LUT card", async ({ page }) => {

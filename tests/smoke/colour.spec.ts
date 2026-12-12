@@ -33,11 +33,13 @@ test("colour: add a tool, apply a look, change its strength, swap it, save my lo
   await expect(page.getByTestId("col-empty")).toBeVisible();
   expect(await stack(page)).toEqual([]);
 
-  // A colour tool: added with its manifest defaults, its sliders edit the value.
-  await page.getByTestId("col-add-overcut.colour-exposure").click();
+  // A colour tool (EP-16): Brightness is a slider in Adjust; its first move adds Exposure, its other values open under More.
+  await page.getByTestId("col-quick-overcut.colour-exposure").press("ArrowRight");
+  await expect.poll(async () => (await stack(page)).map((e) => e.effect)).toEqual(["overcut.colour-exposure"]);
+  expect((await stack(page))[0]!.values[0]!.value).toBeCloseTo(0.015, 5);
+  await page.getByTestId("col-quick-more-overcut.colour-exposure").click();
   await expect(page.getByTestId("col-card-overcut.colour-exposure")).toBeVisible();
   const fx = await stack(page);
-  expect(fx.map((e) => e.effect)).toEqual(["overcut.colour-exposure"]);
   await page.getByTestId(`fx-num-${fx[0]!.id}-0`).fill("1.5");
   await page.getByTestId(`fx-num-${fx[0]!.id}-0`).blur();
   await expect.poll(async () => (await stack(page))[0]!.values[0]!.value).toBeCloseTo(1.5, 5);
