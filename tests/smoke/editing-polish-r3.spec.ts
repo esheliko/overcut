@@ -1,0 +1,44 @@
+import { expect, test, type Page } from "@playwright/test";
+import { resolve } from "node:path";
+
+/**
+ * Editing polish round 3 (docs/m4/editing-polish.md): EP-17, the selected clip's length at the top of Details, one tap from typing an exact length.
+ * Desktop (1280x800, docked Details) and phone (390x844, the Edit sheet).
+ */
+const CLIP = resolve("crates/media/tests/fixtures/flash_click.mp4"); // 3 s, 30 fps, picture + sound
+const phoneOf = (info: { project: { name: string } }) => info.project.name === "phone";
+
+async function boot(page: Page, phone: boolean): Promise<void> {
+  await page.goto("/?e2e=bare");
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" }).click();
+  await page.getByTestId("media-input").setInputFiles(CLIP);
+  await expect(page.locator("#tl-summary")).toContainText("1 clip", { timeout: 30_000 });
+  await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
+  if (phone && (await page.getByRole("button", { name: "Close panel" }).isVisible())) await page.getByRole("button", { name: "Close panel" }).click();
+}
+
+test("EP-17: Details shows the clip's length; a tap on it types an exact length (one undo step)", async ({ page }, info) => {
+  const phone = phoneOf(info);
+  test.setTimeout(90_000);
+  await boot(page, phone);
+  await page.evaluate(() => {
+    const s = (window as unknown as { __overcutStore: { getState(): { project: { sequences: { tracks: { kind: string; clips: { id: string }[] }[] }[] } }; setSelection(s: Set<string>): void } }).__overcutStore;
+    s.setSelection(new Set([s.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!.id]));
+  });
+  if (phone) await page.getByTestId("strip-edit").click();
+  const len = page.getByTestId("insp-length");
+  await expect(len).toBeVisible();
+  await expect(len).toHaveText("3 s");
+  await expect(len).toHaveAccessibleName(/^Length 3 s/);
+  const box = (await len.boundingBox())!;
+  if (phone) expect(box.height).toBeGreaterThanOrEqual(44);
+  await len.click();
+  await expect(page.getByTestId("timing-dialog")).toBeVisible();
+  await page.getByTestId("timing-duration").fill("00:02:00");
+  await page.getByTestId("timing-set-duration").click();
+  await expect(len).toHaveText("2 s");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /^Undo/ }).first().click();
+  await expect(len).toHaveText("3 s");
+});

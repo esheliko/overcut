@@ -19,6 +19,7 @@ import { EasingMenu } from "./EasingMenu";
 import { KeyframeGraph } from "../keyframes/KeyframeGraph";
 import { requestEffects } from "../effects/effectsTool";
 import { useEffectCatalog } from "../effects/catalog";
+import { LengthRow } from "./LengthRow";
 import "./inspector.css";
 
 /** The one selected video clip, or null (nothing, several, or an audio clip). */
@@ -380,6 +381,7 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
   return (
     <div className="insp insp-sections" data-testid="inspector-fields" data-anim={animatedAny || undefined}>
       {clip.nested && <div className="insp-row"><button type="button" data-testid="insp-open-nest" onClick={() => nestCommand("open")}>{t("nested.open")}</button></div>}
+      <LengthRow ticks={clip.duration} disabled={readOnly} />
       <Section
         id="transform"
         title={t("inspector.sec.transform")}

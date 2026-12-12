@@ -1,3 +1,4 @@
+import { LengthRow } from "../inspector/LengthRow";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Op, TextContent } from "@app/engine-client";
 import { useI18n } from "../i18n";
@@ -85,6 +86,7 @@ export function TextSection(): ReactNode {
           onFocus={end} onBlur={() => { end(); setDraft(null); }}
           onChange={(e) => { const v = e.currentTarget.value; setDraft({ clip: clip.id, text: v }); apply({ k: "text", v }); }} />
       </label>
+      {!subTrack && <LengthRow ticks={clip.duration} disabled={readOnly} />}
       {subTrack && <CueTimes clip={clip} readOnly={readOnly} />}
       {subTrack && <CaptionStyles style={content} readOnly={readOnly} onStyle={pickStyle} onEnd={end} onHighlight={(v) => apply({ k: "highlight", v })} />}
       <div className="insp-row" role="group" aria-label={t("text.font")}>

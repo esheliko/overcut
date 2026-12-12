@@ -101,6 +101,8 @@
   "inspector.clamp.min": "At least {value}{unit}",
   "inspector.more": "Crop & flip",
   "inspector.sec.transform": "Transform",
+  "inspector.length": "Length",
+  "inspector.length.change": "Length {value}. Type a start, end or length",
   "inspector.sec.reset": "Reset {name}",
   "inspector.multiHint": "Select a single clip to change its position, size, opacity and crop. Move, split, copy or delete the selection from the timeline toolbar.",
   "inspector.multiAudio": "Select a single clip to see its settings. Move, split, copy or delete the selection from the timeline toolbar.",
