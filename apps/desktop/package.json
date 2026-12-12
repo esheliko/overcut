@@ -4,6 +4,9 @@
   "private": true,
   "license": "GPL-3.0-or-later",
   "description": "Tauri 2 shell: Windows, macOS, Linux (and iOS/Android via `tauri ios|android init`). Frontend is apps/web.",
+  "scripts": {
+    "tauri": "tauri"
+  },
   "devDependencies": {
     "@tauri-apps/cli": "^2.12.6"
   }
