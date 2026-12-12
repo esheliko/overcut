@@ -60,3 +60,6 @@
 .library[data-detent] .col > .sheet-parts ~ [data-sheet-part] { border-block-start: 0; padding-block-start: 0; }
 /* Looks in a phone sheet: three to a row (smaller tiles, like CapCut's filters), so a whole row shows under the filters at 360x640. */
 .library[data-detent] .col-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* M5 B0-1 after the M4 drawer fix (the phone tool body lost its second inline padding, so three Looks tiles are wider): a flatter thumbnail keeps the
+   first row of tiles whole above the fold of a 360x640 sheet. */
+.library[data-detent] .col-look-thumb { aspect-ratio: 72 / 34; }
