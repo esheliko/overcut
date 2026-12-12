@@ -63,3 +63,17 @@ test("EP-18: Fit, Fill and Stretch sit at the top of Details (they were in the c
   });
   expect(fit).toBe("cover");
 });
+
+test("EP-19: the export sheet shows size and frame rate on its first screen, above the destinations", async ({ page }, info) => {
+  test.setTimeout(90_000);
+  await boot(page, phoneOf(info));
+  await page.getByTestId("export-open").click();
+  await expect(page.getByTestId("export-dialog")).toBeVisible();
+  for (const id of ["export-resolution", "export-fps"]) {
+    const row = page.getByTestId(id);
+    await expect(row).toBeVisible(); // not inside the closed Advanced section
+    expect(await row.evaluate((el) => !el.closest("details"))).toBe(true);
+    const box = (await row.boundingBox())!;
+    expect(box.y + box.height, `${id} above the fold`).toBeLessThanOrEqual(page.viewportSize()!.height);
+  }
+});
