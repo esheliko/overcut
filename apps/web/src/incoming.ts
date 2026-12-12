@@ -4,7 +4,7 @@
  * All of them end in the same two doors as the picker: `.overcut` opens the project, anything else goes to the media bin.
  * Nothing here touches the network: shared files travel page-to-worker-to-page through the Cache API on this device.
  */
-import type { DesktopApi } from "@app/engine-client";
+import { mobileDoors, type DesktopApi } from "@app/engine-client";
 import { useCallback, useEffect, useRef } from "react";
 import type { Source } from "./media/sources";
 import { PROJECT_EXT } from "./projectName";
@@ -106,6 +106,16 @@ export function useIncoming(opts: IncomingOptions): void {
       const sources = await Promise.all(p.files.map(async (handle) => ({ file: await handle.getFile(), handle })));
       arrive(sources);
     });
+  }, [arrive]);
+
+  // Android app (MB-04): the share sheet and "Open with" hand files to the Kotlin side, which copies them; the page takes them here, on
+  // start and whenever the app says another arrived. Null (so nothing happens) in a browser, on iOS and on desktop.
+  useEffect(() => {
+    const doors = mobileDoors();
+    if (!doors) return;
+    const drain = () => void doors.takeIncoming().then((files) => files.length > 0 && arrive(files.map((file) => ({ file })))).catch(() => undefined);
+    drain();
+    return doors.onIncoming(drain);
   }, [arrive]);
 
   const desktop = opts.desktop;
