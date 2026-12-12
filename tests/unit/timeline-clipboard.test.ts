@@ -166,5 +166,5 @@ test("copy / cut / paste / duplicate shortcuts", () => {
   assert.deepEqual(globalCommand(key({ key: "d", ...mod })), { c: "duplicate" });
   assert.equal(globalCommand(key({ key: "c", ...mod, shiftKey: true })), null);
   assert.equal(globalCommand(key({ key: "c", ...mod, altKey: true })), null);
-  assert.equal(globalCommand(key({ key: "c" })), null, "a bare C is not a command");
+  assert.deepEqual(globalCommand(key({ key: "c" })), { c: "split" }, "EP-9 (stale: a bare C was no command): C is the razor like Premiere; copy stays Ctrl/Cmd+C");
 });

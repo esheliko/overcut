@@ -179,33 +179,7 @@ impl ClipTransform {
     /// to the new clip's time, and the segment crossing the cut starts from the value there (a partial bezier segment is approximated
     /// by the same easing over the shorter span). The left-hand clip keeps its transform as is (later keys are harmless, never reached).
     pub fn split_right(&self, rel: crate::Time) -> ClipTransform {
-        use crate::anim::Keyframe;
-        let cut = |a: &Animated| {
-            if a.keys.is_empty() {
-                return a.clone();
-            }
-            let v = a.eval(rel);
-            let easing = a
-                .keys
-                .iter()
-                .rev()
-                .find(|k| k.t <= rel)
-                .map(|k| k.easing)
-                .unwrap_or(crate::Easing::Linear);
-            let mut keys: Vec<Keyframe> = Vec::new();
-            if !a.keys.iter().any(|k| k.t == rel) {
-                keys.push(Keyframe {
-                    t: crate::Time::from_ticks(0),
-                    v,
-                    easing,
-                });
-            }
-            keys.extend(a.keys.iter().filter(|k| k.t >= rel).map(|k| Keyframe {
-                t: crate::Time::from_ticks(k.t.ticks() - rel.ticks()),
-                ..*k
-            }));
-            Animated { value: v, keys }
-        };
+        let cut = |a: &Animated| a.split_right(rel);
         ClipTransform {
             position_x: cut(&self.position_x),
             position_y: cut(&self.position_y),

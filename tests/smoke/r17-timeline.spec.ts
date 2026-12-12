@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 /** UX r17 lane L3 (timeline and editing): "Trim to the video", touch trim zones at a cut (phone and tablet), the volume line never steals an edge trim,
@@ -131,7 +132,9 @@ test("'Trim to the video' is also in the audio clip's menu and the palette; Dele
 for (const device of ["phone", "tablet"] as const) {
   test.describe(device, () => {
     if (device === "tablet") test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true });
-    test(`touch: the selected clip trims from 20 px inside AND 20 px outside its end at a cut (UX-9, ${device})`, async ({ page }) => {
+    // Editing polish EP-1: the touch zone reaches 16 px inside (it was 23: a scroll that began 20 px inside a selected clip trimmed it), so the
+    // inside grab is now 14 px; outside stays 20.
+    test(`touch: the selected clip trims from 14 px inside AND 20 px outside its end at a cut (UX-9, ${device})`, async ({ page }) => {
       test.setTimeout(120_000);
       test.skip(device === "phone" ? !isPhone() : isPhone(), "one run per device");
       await ready(page);
@@ -158,7 +161,7 @@ for (const device of ["phone", "tablet"] as const) {
         return a === (await cv(page).getAttribute("data-scrollx")) && e.x > b.x + 40 && e.x < b.x + b.width - 40;
       };
       await expect.poll(settled).toBe(true);
-      for (const dx of [-20, 20]) {
+      for (const dx of [-14, 20]) {
         await select(page, [first.id]);
         await expect.poll(settled).toBe(true);
         const e = await at(page, 3, 0);
@@ -242,4 +245,15 @@ test("the marker list: Alt+M and the palette open it, times read like the transp
     await expect(page.getByTestId("marker-jump").nth(1)).toContainText("00:00:02:00");
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test("sim8 D5: a video and music imported together into an empty project offer no 'Trim to the video' (nobody edited yet); music added later does, once", async ({ page }) => {
+  test.setTimeout(120_000);
+  await ready(page);
+  await importFiles(page, [{ name: "clip.mp4", mimeType: "video/mp4", buffer: readFileSync(resolve(FIX, "flash_click.mp4")) }, { name: "song.wav", mimeType: "audio/wav", buffer: song(8) }], 2);
+  const toast = page.getByTestId("tl-fit-toast");
+  for (let i = 0; i < 12; i++) { await expect(toast).toHaveCount(0); await page.waitForTimeout(250); }
+  if (isPhone() && (await page.getByRole("button", { name: "Close panel" }).isVisible())) await page.getByRole("button", { name: "Close panel" }).click();
+  await importFiles(page, { name: "song2.wav", mimeType: "audio/wav", buffer: song(9) }, 3);
+  await expect(toast).toBeVisible({ timeout: 10_000 });
 });

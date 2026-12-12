@@ -2,6 +2,27 @@
 
 Every change to a rule, instruction, hook, CI or deploy mechanism gets an entry here (newest first) with an expected effect and a review-by date, so a change is judged by what happened, not by feel. Format and workflow: `.claude/skills/process/SKILL.md`. Checked by `tests/unit/process-changelog.test.ts`.
 
+## 2026-12-12 · #392 · CI waiting: subscription plus a check-in and `pr-state`
+What: rule `branch-pr` step 4 pairs `subscribe_pr_activity` with a `send_later` check-in and runs `node scripts/pr-state.mjs <pr>` (new, tested) on every wake; step 5 lets a PR merge without a re-run when its base moved only by docs; step 2 adds `build:wasm --dev` when `crates/` changed. Worker brief and `/lead` follow (lead keeps a check-in while lanes run, starts lanes when their dependencies merge). New workflow `pr-conflicts.yml` comments once on each open PR that starts to conflict after a merge into `main` or `m<N>`; `verify` no longer runs on a cancelled (superseded) run, so it stops reporting false reds (#381).
+Why: 2026-12-05 #389 conflicted after #390 merged, so CI never ran and no verdict woke lane E; E and the lead waited 4h44m and M4 stopped until the owner asked. The lead's fallback proposal (#392) is folded in; `pr-state` names the conflict instead of a blind 45-minute check.
+Expected effect: no PR waits more than 30 min on its session (`process-metrics` "stalls >30 min" = 0 per wave; baseline 1, 284 min); no owner nudge to unstick a lane; red verify runs per PR at or under 0.2 (baseline 0.4); no verify red caused only by a cancelled run.
+Review by: 2026-12-26
+Status: pending
+
+## 2026-12-12 · owner · Lessons ledger with a loop, and process metrics
+What: `process/lessons.md` turns from a write-only log into a ledger (capture in final reports, filed by the lead at wave end, pulled into briefs by tag with `scripts/lessons.mjs`, escalated to a check on a repeat, retired at a cap of 20) with targets under "Is it working?"; new `scripts/process-metrics.mjs` measures them per wave; `/process` starts with that review; one exception line in `chain-of-command` lets leads add lessons.
+Why: owner, 2026-12-05: "constantly improve our accuracy and efficiency". Three M4 lanes rediscovered the same golden drift, container setup was relearned 4 times, and nothing read the old log.
+Expected effect: in the rest of M4 and in M5, no active lesson is seen again after it was briefed without being escalated; every lane final report has a `Lessons:` line; at least one lesson encoded per milestone; pushes per PR at or under 1.5 (baseline 2.3).
+Review by: 2027-01-09
+Status: pending
+
+## 2026-12-12 · owner · Remove the orphaned stuck-PR finder
+What: deleted `scripts/stale-red-prs.mjs`; its stuck and conflict checks live on in `scripts/pr-state.mjs`.
+Why: its runner (`automation.mjs`) was gone, so it ran nowhere and had no test (lesson L-12).
+Expected effect: none (housekeeping)
+Review by: n/a
+Status: n/a
+
 ## 2026-12-04 · #327 · CI runs only the parts a change needs
 What: new `scripts/ci-changes.mjs` (tested) decides per change: Markdown/docs-only skips `checks` too (only `changes` + `verify` run); no Rust change skips the `rust` job, rustfmt and clippy; no app change skips build and smoke (as before). `verify` stays the one required check and goes green for skipped parts.
 Why: owner asked that CI run only what the PR's changes need, e.g. an md-only PR should not run the verify stage.

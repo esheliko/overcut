@@ -63,7 +63,8 @@ test("AI models: download a model on the click, see Ready, find the requests in 
   const download = row.getByTestId("model-download");
   for (let i = 0; i < 6 && !(await download.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
   await expect(download).toBeFocused();
-  expect((await download.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  // polled: the dialog may still be settling its open animation (a scale a hair under 1 read 43.99997 on CI)
+  await expect.poll(async () => (await download.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.keyboard.press("Enter");
   await expect(row.getByTestId("model-state")).toHaveText(/^Ready/, { timeout: 30_000 });
   expect(asked.sort()).toEqual(registry[0]!.files.map((f) => f.url).sort());
@@ -77,7 +78,7 @@ test("AI models: download a model on the click, see Ready, find the requests in 
   expect(state.verified.sort()).toEqual(["config.json", "onnx/encoder.bin"]);
 
   const del = row.getByTestId("model-delete");
-  expect((await del.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await expect.poll(async () => (await del.boundingBox())!.height).toBeGreaterThanOrEqual(44); // polled like the download button: the dialog may still be settling
   expect(await noSideScroll(page)).toBe(true);
   await page.keyboard.press("Escape");
 

@@ -1,0 +1,7 @@
+{
+  "scenes": [
+    {"name": "fx_vignette", "layers": [{"input": "photo", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1, "effects": [{"id": "overcut.vignette", "params": [0.85, 0.4, 0.6, 0.3, 0.12, 0.0, 0.25, 1.0]}]}]},
+    {"name": "fx_stack", "layers": [{"input": "photo", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1, "effects": [{"id": "overcut.rgb-split", "params": [0.025, 90]}, {"id": "overcut.vignette", "params": [1.0, 0.3, 0.5, 1.0, 0.0, 0.0, 0.0, 1.0]}]}]},
+    {"name": "adjust_vignette_over_pip", "layers": [{"input": "photo", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1}, {"input": "badge", "center": [120, 30], "scale": [0.75, 0.75], "rotation": 0, "opacity": 1}, {"kind": "adjust", "opacity": 0.8, "effects": [{"id": "overcut.vignette", "params": [1.0, 0.3, 0.5, 1.0, 0.0, 0.0, 0.0, 1.0]}]}]}
+  ]
+}

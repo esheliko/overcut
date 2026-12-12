@@ -1,0 +1,50 @@
+{
+  "format": 1,
+  "id": "overcut.shake",
+  "version": "1.0.0",
+  "kind": "effect",
+  "name": "Shake",
+  "category": "motion",
+  "description": "Jolts the picture around like a handheld camera.",
+  "bleed": 0.1,
+  "params": [
+    {
+      "id": "amount",
+      "name": "Amount",
+      "type": "float",
+      "default": 0.04,
+      "min": 0,
+      "max": 0.1,
+      "step": 0.001,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%"
+      }
+    },
+    {
+      "id": "speed",
+      "name": "Speed",
+      "type": "float",
+      "default": 12,
+      "min": 1,
+      "max": 30,
+      "step": 0.5,
+      "ui": {
+        "unit": "/s"
+      }
+    },
+    {
+      "id": "offset",
+      "name": "Start offset",
+      "type": "float",
+      "default": 0,
+      "min": 0,
+      "max": 60,
+      "step": 0.1,
+      "ui": {
+        "unit": "s",
+        "advanced": true
+      }
+    }
+  ]
+}

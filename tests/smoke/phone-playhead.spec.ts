@@ -23,7 +23,10 @@ for (const [name, device] of [["iPhone 13", strip(devices["iPhone 13"])], ["Pixe
       await expect(page.getByTestId("tl-clip-list").locator("li")).toHaveCount(1, { timeout: 20_000 });
       await expect(cv).toHaveAttribute("data-centre", "1");
       const cdp = await page.context().newCDPSession(page);
-      await page.waitForTimeout(500); // the import's status line and the auto-fit settle the layout
+      // The import's status line and the auto-fit settle the layout: wait until the canvas box and the zoom read the same on two reads 200 ms apart
+      // (a fixed 500 ms was not enough on a loaded runner, and the geometry below is measured once).
+      let seen = "";
+      await expect.poll(async () => { const b = (await cv.boundingBox())!; const now = `${b.x},${b.y},${b.width},${b.height},${await cv.getAttribute("data-pps")},${await cv.getAttribute("data-gutter")}`; const same = now === seen; seen = now; return same; }, { intervals: [200], timeout: 15_000 }).toBe(true);
       const box = (await cv.boundingBox())!;
       const top = async () => (await cv.boundingBox())!.y; // read fresh before every gesture: a status line can move the panel
       const head = async () => { const b = (await page.locator(".tl-playhead-head").boundingBox())!; return b.x + b.width / 2; };
@@ -49,7 +52,7 @@ for (const [name, device] of [["iPhone 13", strip(devices["iPhone 13"])], ["Pixe
       await settled();
 
       // Play for 2 s: time moves, the line does not (the content scrolls).
-      await page.getByRole("button", { name: "Back to start", exact: true }).click(); // 10 s of clip: start from 0 so 2 s of play never reaches the end
+      await page.keyboard.press("Home"); // (the phone bar has no Back to start since the full UX pass) 10 s of clip: start from 0 so 2 s of play never reaches the end
       await expect.poll(frame).toBe(0);
       expect(Math.abs((await head()) - x0)).toBeLessThanOrEqual(1); // a seek moves the content, not the line
       const f2 = await frame();
@@ -57,7 +60,7 @@ for (const [name, device] of [["iPhone 13", strip(devices["iPhone 13"])], ["Pixe
       await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
       const xs: number[] = [];
       const paints = () => cv.evaluate((c) => ({ full: Number(c.dataset.fullDraws ?? 0), layer: Number(c.dataset.layerDraws ?? 0), blits: Number(c.dataset.blits ?? 0) }));
-      await page.waitForTimeout(100); // the first frame of play paints the layer
+      await expect.poll(async () => (await paints()).blits, { timeout: 10_000 }).toBeGreaterThan(0); // the first frames of play paint the layer: count from after them, however long they take
       const p0 = await paints();
       for (let i = 0; i < 8; i++) { await page.waitForTimeout(250); xs.push(await head()); }
       const p1 = await paints();

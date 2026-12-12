@@ -2,7 +2,7 @@
  *  export has no black tail. Pure; one plan = one edit (a batch of `trim_out`s, ADR 0006), so it is one undo step. Times are ticks. */
 import type { Op } from "@app/engine-client";
 import { batchOp } from "./edit";
-import type { Scene } from "./scene";
+import { TICKS_PER_SECOND, type Scene } from "./scene";
 
 /** Where the picture ends: the latest clip end on a shown video track, or 0 when there is no picture (a sound-only project has nothing to fit). */
 export function pictureEndTicks(scene: Scene): number {
@@ -12,6 +12,13 @@ export function pictureEndTicks(scene: Scene): number {
     for (let i = scene.trackFirst[t]!; i < scene.trackFirst[t + 1]!; i++) end = Math.max(end, scene.tStart[i]! + scene.tDur[i]!);
   }
   return end;
+}
+
+/** What Fit fits on a phone (audit 3, O1; a desktop Fit shows the whole project): the picture, when there is one. Music running on past the video (a 30 s song under 19 s of clips) made every clip a
+ *  sliver and Fit looked like it did nothing; the tail stays a scroll away, and "Trim to the video" offers to cut it. Seconds. */
+export function fitSeconds(scene: Scene, lengthSec: number): number {
+  const pic = pictureEndTicks(scene) / TICKS_PER_SECOND;
+  return pic > 0 ? Math.min(lengthSec, pic) : lengthSec;
 }
 
 /** How far the sound runs past the picture, for the offer: whole seconds from 10 s, else rounded UP to a tenth, so a short overrun never reads
@@ -44,14 +51,31 @@ export function fitToVideoPlan(scene: Scene, only: readonly number[] | null = nu
   return { ops: batchOp(free.map((i): Op => ({ op: "trim_out", clip: scene.id[i]!, end }))), clips: free, why: null };
 }
 
-/** Sound clips that are new in `scene` since `seen` (clip ids) and run past the picture: what the one-time "Trim to the video" offer is about. Adds every clip id to `seen`. */
-export function newOverrun(scene: Scene, seen: Set<string>): number[] {
+/** What the offer remembers for a project: every clip id it has looked at, and every sound (media id) it has already been about. */
+export interface OverrunMemory { ids: Set<string>; offered: Set<string> }
+
+/**
+ * Sound clips that are new in `scene` since `mem.ids` (clip ids) and run past the picture: what the one-time "Trim to the video" offer is about.
+ * Sim8 D5: it is about an edit the person made, once. So it never counts
+ *  - a clip while `quiet` (the project as it opened); the first import into an empty project comes in pre-marked in `mem.offered` (`media/importBatch`:
+ *    the app laid that out, nobody edited yet; the export dialog still offers the fit),
+ *  - the camera's own sound (its media also has a picture on the timeline: a camera file's audio often runs a little past its video),
+ *  - a sound it already offered for (a split, a move or an undo makes new clip ids of the same song: the same situation, not a new one).
+ * Adds every clip id to `mem.ids`, and each sound it offers for (or passes quietly) to `mem.offered`.
+ */
+export function newOverrun(scene: Scene, mem: OverrunMemory, quiet = false): number[] {
   const end = pictureEndTicks(scene), out: number[] = [];
+  const pictures = new Set<string>();
+  for (let i = 0; i < scene.clipCount; i++) if (scene.trackKind[scene.clipTrack[i]!] === 0 && scene.media[i]) pictures.add(scene.media[i]!);
   for (let i = 0; i < scene.clipCount; i++) {
-    const id = scene.id[i]!;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    if (end > 0 && runsOn(scene, i, end) && !scene.trackLocked[scene.clipTrack[i]!]) out.push(i);
+    const id = scene.id[i]!, media = scene.media[i] ?? "";
+    if (mem.ids.has(id)) continue;
+    mem.ids.add(id);
+    if (end <= 0 || !runsOn(scene, i, end) || scene.trackLocked[scene.clipTrack[i]!]) continue;
+    if (pictures.has(media)) continue;
+    if (media && mem.offered.has(media)) continue;
+    if (media) mem.offered.add(media);
+    if (!quiet) out.push(i);
   }
   return out;
 }

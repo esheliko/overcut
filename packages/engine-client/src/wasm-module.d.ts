@@ -9,6 +9,8 @@ declare module "@app/wasm-pkg" {
   export function media_fingerprint(size: number, first: Uint8Array, last: Uint8Array): string;
   export function subtitles_parse(src: string, name: string): string;
   export function subtitles_write(cuesJson: string, format: string): string;
+  /** The built-in effect and transition manifests (EF-20) as JSON. */
+  export function effects_catalog(): string;
   /** An open project plus its undo history. Mirrors `Editor` in crates/wasm/src/lib.rs; all data is JSON strings. */
   /** Decoded frame held by the engine; `free()` releases the host frame. Mirrors `FrameRef` in crates/wasm/src/media.rs. */
   export class FrameRef {
@@ -106,11 +108,23 @@ declare module "@app/wasm-pkg-gpu" {
     alloc_stats(): string;
     resize(w: number, h: number): void;
     begin(): void;
+    set_transparent(on: boolean): void;
+    set_transparent_preview(on: boolean): void;
     set_background(mode: number, r: number, g: number, b: number, blur: number): void;
     add_rgba(rgba: Uint8Array, w: number, h: number, params: Float64Array, key: number): void;
     add_resident(w: number, h: number, params: Float64Array, key: number): boolean;
     uploads(): number;
     add_external(source: unknown, w: number, h: number, params: Float64Array): void;
+    add_adjustment(w: number, h: number, params: Float64Array): void;
+    add_group(w: number, h: number, params: Float64Array): void;
+    prepare_effect(id: string): void;
+    add_effect(id: string, params: Float64Array, n: number, time: number): void;
+    set_transition(id: string, progress: number, params: Float64Array, n: number, time: number): void;
+    /** Format 2 LUTs: a .cube file (returns `{"dims","size","title"}` JSON), raw data, removal, and binding one to the effect added last. */
+    set_lut_cube(key: string, text: string): string;
+    set_lut(key: string, dims: number, size: number, data: Float32Array): void;
+    remove_lut(key: string): void;
+    effect_lut(key: string): void;
     render(seqW: number, seqH: number, outW: number, outH: number, present: boolean): void;
     read_rgba8(seqW: number, seqH: number, outW: number, outH: number, dest: Uint8Array): Promise<void>;
     free(): void;

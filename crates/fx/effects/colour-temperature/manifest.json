@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "id": "overcut.colour-temperature",
+  "version": "1.0.0",
+  "kind": "effect",
+  "name": "Temperature and tint",
+  "category": "colour",
+  "description": "Warms or cools the picture (blue to orange) and shifts it toward green or magenta, to fix white balance.",
+  "params": [
+    {
+      "id": "temperature",
+      "name": "Temperature",
+      "type": "float",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%"
+      }
+    },
+    {
+      "id": "tint",
+      "name": "Tint",
+      "type": "float",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%"
+      }
+    }
+  ]
+}

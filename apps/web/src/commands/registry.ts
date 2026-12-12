@@ -8,10 +8,12 @@
 export type Command =
   | { c: "palette" }
   /** Open the Help panel (M3 T3-07): articles and the keyboard cheat sheet. Handled by the shell (App), which listens for COMMAND_EVENT. */
-  | { c: "help" }
+  | { c: "help"; tab?: "articles" | "keys" }
   | { c: "undo" } | { c: "redo" } | { c: "split" } | { c: "delete" } | { c: "selectAll" } | { c: "clear" } | { c: "pick" } | { c: "copy" } | { c: "cut" } | { c: "paste" } | { c: "duplicate" } | { c: "unlink" } | { c: "link" }
   /** Detach a picture's sound into a clip of its own, or attach a picture and its sound back (T2-02). */
   | { c: "detachAudio" } | { c: "attachAudio" }
+  /** Open "Start and length" for the one selected clip (EP-17: Details' Length row sends it). */
+  | { c: "timing" }
   /** Group the selected clips so they select, move, trim and delete together, or dissolve their group (T2-01). */
   | { c: "group" } | { c: "ungroup" }
   /** Add an empty video or audio track (UX r15); switch snapping or the magnetic main track on or off; open the file picker; put keyboard focus on the timeline. */
@@ -42,6 +44,8 @@ export type Command =
   | { c: "beats"; act: "detect" | "clear" } | { c: "beats"; act: "cut"; every: 1 | 2 | 4 }
   /** Open the marker list (UX r17); end sound that runs past the last picture at the picture's end (UX r17 "Trim to the video"). */
   | { c: "markerList" } | { c: "fitToVideo"; all?: boolean }
+  /** Copy the selected clip's effects / paste them onto the selected clips (replacing theirs, UX-7). Handled by `EffectClipboard`. */
+  | { c: "fxClipboard"; act: "copy" | "paste" }
   /** Jump the playhead to the previous or next edit point (a clip start or end on any track) or marker (UX r16). */
   | { c: "jump"; to: "prevCut" | "nextCut" | "prevMarker" | "nextMarker" }
   /** The in/out range (M2-046): set in / out at the playhead, clear it, loop it, play it. */
@@ -60,8 +64,20 @@ export type Command =
   | { c: "export" }
   /** Open the mixer (M3 AU-02): the Audio tool's panel or sheet. Handled by the shell (App), which listens for COMMAND_EVENT. */
   | { c: "mixer" }
+  /** M4 T2-05: show or hide the video scopes (waveform, vectorscope, histogram). Handled by `scopes/useScopeCommands.ts`. */
+  | { c: "scopes" }
   /** Open a tool panel (or Details) and put focus on its first control (M3 FD-7). Handled by the shell (App), which listens for COMMAND_EVENT and the key. */
   | { c: "panel"; panel: PanelId }
+  /** M4 UX-2: open the Effects tool on a tab (`open`: with its picker open and the search focused). Handled by `effects/useEffectCommands.ts`. */
+  | { c: "effects"; tab: "effects" | "transition" | "colour" | "mask"; open?: boolean; /** false: open without putting the cursor in the search (a timeline click: Space must still play). */ focus?: boolean }
+  /** M4 UX rethink: the speed ramp presets live with Speed (Details' Speed tab), not in the Effects tool. Handled by `effects/useEffectCommands.ts`. */
+  | { c: "ramp" }
+  /** M4 UX-2: put one catalogue effect on the selected pictures and titles (one undo step), then show its controls. */
+  | { c: "addEffect"; effect: string }
+  /** M4 T2-03: add an adjustment layer at the playhead and open its effects. Handled by `nested/useNestedCommands.ts`. */
+  | { c: "addAdjustment" }
+  /** M4 T2-03: make a nested clip of the selection, open the selected nested clip to edit it, or go back out. Handled by `nested/useNestedCommands.ts`. */
+  | { c: "nest"; act: "make" | "open" | "close" }
   /** Record a voice-over (M3 T2-05): open the Voice-over panel and start, or stop the take. Sent on by the timeline's runner to the shell (`record/events.ts`). */
   | { c: "record" }
   | { c: "scroll"; how: "pageLeft" | "pageRight" | "up" | "down" }
@@ -72,8 +88,8 @@ export type Command =
   /** Transport keys, handled by the preview panel. */
   | { c: "play" } | { c: "shuttle"; key: "J" | "K" | "L" } | { c: "seek"; frames: number } | { c: "seek"; to: "start" | "end" };
 
-/** The panels a key can open (M3 FD-7): the rail's tools in rail order, then Details. */
-export const PANELS = ["media", "audio", "text", "captions", "record", "details"] as const;
+/** The panels a key can open (M3 FD-7): the rail's tools in rail order, then Details; Effects (M4 UX-2) last, so Alt+6 stays Details. */
+export const PANELS = ["media", "audio", "text", "captions", "record", "details", "effects"] as const;
 export type PanelId = (typeof PANELS)[number];
 
 /** Where a command is live. `global` works anywhere except typing in a field; `canvas` only with the timeline canvas focused; `transport` is the player's window-level keys; `preview` only with the selected picture's frame focused on the preview. */
@@ -92,16 +108,22 @@ export interface CommandDef {
   when?: When;
   /** The preview panel still reads its keys itself (lane B owns that file), so these are listed but cannot be changed yet. */
   fixed?: boolean;
+  /** i18n key of more words the palette's search matches (not shown), e.g. "filter" for Add an effect (M4 UX-2). */
+  keywords?: string;
 }
 
-const D = (id: string, context: Context, keys: readonly string[], command: Command, extra: { when?: When; fixed?: boolean } = {}): CommandDef =>
+const D = (id: string, context: Context, keys: readonly string[], command: Command, extra: { when?: When; fixed?: boolean; keywords?: string } = {}): CommandDef =>
   ({ id, label: `cmd.${id}`, context, keys, command, ...extra });
+/** A command the palette also finds by the words of `keywords` (an i18n key). */
+const K = (id: string, keywords: string, command: Command): CommandDef => D(id, "global", [], command, { keywords });
 
 export const COMMANDS: readonly CommandDef[] = [
   /** Opens the command palette (Ctrl/Cmd+K; also a button in the top bar and a menu row). */
   D("app.palette", "global", ["Mod+K"], { c: "palette" }),
   /** `?` (Shift+/ on most layouts): Help. A symbol key, so Shift is not part of the binding. */
-  D("app.help", "global", ["?"], { c: "help" }),
+  D("app.help", "global", ["?"], { c: "help", tab: "keys" }),
+  /** EP-9: the palette finds the shortcut list by "shortcuts", "keys", "keyboard", "hotkeys" (no key of its own: `?` opens the same tab). */
+  D("app.shortcuts", "global", [], { c: "help", tab: "keys" }, { keywords: "cmdk.app.shortcuts" }),
   D("edit.undo", "global", ["Mod+Z"], { c: "undo" }),
   D("edit.redo", "global", ["Mod+Shift+Z", "Mod+Y"], { c: "redo" }),
   D("edit.copy", "global", ["Mod+C"], { c: "copy" }),
@@ -124,7 +146,8 @@ export const COMMANDS: readonly CommandDef[] = [
   D("view.magnetic", "global", ["Alt+G"], { c: "toggle", what: "magnetic" }),
   D("media.import", "global", ["Mod+I"], { c: "import" }),
   D("view.focusTimeline", "global", ["Alt+T"], { c: "focus" }),
-  D("edit.split", "global", ["S"], { c: "split" }),
+  /** EP-9: S, Ctrl/Cmd+B (CapCut, Final Cut, Resolve) and C (the razor in Premiere) all split. */
+  D("edit.split", "global", ["S", "Mod+B", "C"], { c: "split" }),
   D("edit.delete", "global", ["Delete", "Backspace"], { c: "delete" }),
 
   D("edit.rippleDelete", "global", ["Shift+Delete", "Shift+Backspace"], { c: "rippleDelete" }),
@@ -144,8 +167,8 @@ export const COMMANDS: readonly CommandDef[] = [
   D("select.all", "canvas", ["Mod+A"], { c: "selectAll" }),
   D("select.clear", "canvas", ["Escape"], { c: "clear" }),
   D("select.pick", "canvas", ["Enter"], { c: "pick" }),
-  D("select.left", "canvas", ["ArrowLeft", "Shift+ArrowLeft"], { c: "go", dir: "left" }, { when: "selection" }),
-  D("select.right", "canvas", ["ArrowRight", "Shift+ArrowRight"], { c: "go", dir: "right" }, { when: "selection" }),
+  D("select.left", "canvas", ["Mod+ArrowLeft"], { c: "go", dir: "left" }, { when: "selection" }),
+  D("select.right", "canvas", ["Mod+ArrowRight"], { c: "go", dir: "right" }, { when: "selection" }),
   // UX r17 (A-10): plain Up / Down are edit points and Shift+Up / Down markers, with or without a selection; moving the selection to the lane above / below is Mod+Up / Down.
   D("select.up", "canvas", ["Mod+ArrowUp"], { c: "go", dir: "up" }, { when: "selection" }),
   D("select.down", "canvas", ["Mod+ArrowDown"], { c: "go", dir: "down" }, { when: "selection" }),
@@ -153,8 +176,8 @@ export const COMMANDS: readonly CommandDef[] = [
   D("clip.nudgeForward", "canvas", ["Period"], { c: "nudge", frames: 1 }, { when: "selection" }),
   D("clip.nudgeBack10", "canvas", ["Shift+Comma"], { c: "nudge", frames: -10 }, { when: "selection" }),
   D("clip.nudgeForward10", "canvas", ["Shift+Period"], { c: "nudge", frames: 10 }, { when: "selection" }),
-  D("clip.trimStartToPlayhead", "canvas", ["BracketLeft"], { c: "trimToPlayhead", edge: "start" }),
-  D("clip.trimEndToPlayhead", "canvas", ["BracketRight"], { c: "trimToPlayhead", edge: "end" }),
+  D("clip.trimStartToPlayhead", "canvas", ["Q", "BracketLeft"], { c: "trimToPlayhead", edge: "start" }),
+  D("clip.trimEndToPlayhead", "canvas", ["W", "BracketRight"], { c: "trimToPlayhead", edge: "end" }),
   D("clip.trimEndBack", "canvas", ["Alt+Comma"], { c: "trimBy", edge: "end", frames: -1 }),
   D("clip.trimEndForward", "canvas", ["Alt+Period"], { c: "trimBy", edge: "end", frames: 1 }),
   D("clip.trimStartBack", "canvas", ["Alt+Shift+Comma"], { c: "trimBy", edge: "start", frames: -1 }),
@@ -177,16 +200,29 @@ export const COMMANDS: readonly CommandDef[] = [
   D("clip.keyframeAtPlayhead", "global", ["Shift+D"], { c: "keyframe" }),
   D("app.export", "global", ["Mod+E"], { c: "export" }),
   D("view.mixer", "global", [], { c: "mixer" }),
+  D("view.scopes", "global", ["Alt+V"], { c: "scopes" }, { keywords: "cmdk.view.scopes" }),
   D("record.voiceOver", "global", ["Shift+R"], { c: "record" }),
   // M3 FD-7: Alt+1..Alt+6 open the panels in rail order (no preset or default binds Alt+digit; matched on the physical key too, since Option+digit
   // types another character on a Mac).
   ...PANELS.map((panel, i) => D(`view.panel.${panel}`, "global", [`Alt+${i + 1}`], { c: "panel", panel })),
+  // M4 UX-2: effects, transitions and looks from the palette (the journeys audit found 0 hits for 20 such queries).
+  K("fx.addEffect", "cmdk.fx.addEffect", { c: "effects", tab: "effects", open: true }),
+  K("fx.addTransition", "cmdk.fx.addTransition", { c: "effects", tab: "transition", open: true }),
+  K("fx.look", "cmdk.fx.look", { c: "effects", tab: "colour" }),
+  K("fx.blur", "cmdk.fx.blur", { c: "addEffect", effect: "overcut.blur-gaussian" }),
+  K("fx.chromaKey", "cmdk.fx.chromaKey", { c: "addEffect", effect: "overcut.chroma-key" }),
+  K("fx.vignette", "cmdk.fx.vignette", { c: "addEffect", effect: "overcut.vignette" }),
+  K("fx.mask", "cmdk.fx.mask", { c: "effects", tab: "mask" }),
+  K("fx.ramp", "cmdk.fx.ramp", { c: "ramp" }),
+  K("nest.addAdjustment", "cmdk.nest.addAdjustment", { c: "addAdjustment" }),
+  K("nest.make", "cmdk.nest.make", { c: "nest", act: "make" }),
+  K("nest.open", "cmdk.nest.open", { c: "nest", act: "open" }),
+  K("nest.close", "cmdk.nest.close", { c: "nest", act: "close" }),
 
   D("media.addAtPlayhead", "global", [], { c: "addMedia", overlay: false }),
   D("media.addOverlay", "global", [], { c: "addMedia", overlay: true }),
-  // Classic edits (T2-03): W insert and D overwrite like Final Cut, E extend edit like Premiere (all three were free in every preset but CapCut's
-  // and Premiere's W, which those presets keep for trim end).
-  D("edit.insert", "global", ["W"], { c: "place", mode: "insert" }),
+  // Classic edits (T2-03): W insert and D overwrite like Final Cut, E extend edit like Premiere (EP-9: W is trim end in the default keys like CapCut and Premiere, so insert has no default key and takes W only in the Final Cut preset).
+  D("edit.insert", "global", [], { c: "place", mode: "insert" }),
   D("edit.overwrite", "global", ["D"], { c: "place", mode: "overwrite" }),
   D("edit.extend", "global", ["E"], { c: "extend" }),
   D("clip.replace", "global", [], { c: "replace" }),
@@ -201,6 +237,8 @@ export const COMMANDS: readonly CommandDef[] = [
   D("marker.cutToBeat4", "global", [], { c: "beats", act: "cut", every: 4 }),
   D("marker.clearBeats", "global", [], { c: "beats", act: "clear" }),
   D("clip.fitToVideo", "global", [], { c: "fitToVideo" }),
+  D("clip.copyEffects", "global", [], { c: "fxClipboard", act: "copy" }),
+  D("clip.pasteEffects", "global", [], { c: "fxClipboard", act: "paste" }),
   D("range.in", "global", ["I"], { c: "range", what: "in" }),
   D("range.out", "global", ["O"], { c: "range", what: "out" }),
   D("range.play", "global", ["Alt+P"], { c: "range", what: "play" }),
@@ -211,10 +249,10 @@ export const COMMANDS: readonly CommandDef[] = [
   D("playhead.forward", "canvas", ["Alt+ArrowRight"], { c: "playhead", frames: 1 }),
   D("playhead.back30", "canvas", ["Alt+Shift+ArrowLeft"], { c: "playhead", frames: -30 }),
   D("playhead.forward30", "canvas", ["Alt+Shift+ArrowRight"], { c: "playhead", frames: 30 }),
-  D("view.stepBack", "canvas", ["ArrowLeft"], { c: "step", frames: -1 }, { when: "noSelection" }),
-  D("view.stepForward", "canvas", ["ArrowRight"], { c: "step", frames: 1 }, { when: "noSelection" }),
-  D("view.secondBack", "canvas", ["Shift+ArrowLeft"], { c: "step", seconds: -1 }, { when: "noSelection" }),
-  D("view.secondForward", "canvas", ["Shift+ArrowRight"], { c: "step", seconds: 1 }, { when: "noSelection" }),
+  D("view.stepBack", "canvas", ["ArrowLeft"], { c: "step", frames: -1 }),
+  D("view.stepForward", "canvas", ["ArrowRight"], { c: "step", frames: 1 }),
+  D("view.secondBack", "canvas", ["Shift+ArrowLeft"], { c: "step", seconds: -1 }),
+  D("view.secondForward", "canvas", ["Shift+ArrowRight"], { c: "step", seconds: 1 }),
   D("view.toStart", "canvas", ["Home"], { c: "step", to: "start" }),
   D("view.toEnd", "canvas", ["End"], { c: "step", to: "end" }),
   D("view.fullscreen", "global", ["F"], { c: "preview", what: "fullscreen" }),
@@ -312,7 +350,7 @@ export const PRESETS: readonly Preset[] = [
   { id: "default", label: "preset.default", keys: {} },
   { id: "capcut", label: "preset.capcut", keys: { "edit.split": ["Mod+B"], "clip.trimStartToPlayhead": ["Q"], "clip.trimEndToPlayhead": ["W"] } },
   { id: "premiere", label: "preset.premiere", keys: { "edit.split": ["Mod+K"], "clip.trimStartToPlayhead": ["Q"], "clip.trimEndToPlayhead": ["W"] } },
-  { id: "finalcut", label: "preset.finalcut", keys: { "edit.split": ["Mod+B"], "clip.trimStartToPlayhead": ["Alt+BracketLeft"], "clip.trimEndToPlayhead": ["Alt+BracketRight"] } },
+  { id: "finalcut", label: "preset.finalcut", keys: { "edit.split": ["Mod+B"], "clip.trimStartToPlayhead": ["Alt+BracketLeft"], "clip.trimEndToPlayhead": ["Alt+BracketRight"], "edit.insert": ["W"] } },
   { id: "resolve", label: "preset.resolve", keys: { "edit.split": ["Mod+B"], "clip.trimStartToPlayhead": ["Shift+BracketLeft"], "clip.trimEndToPlayhead": ["Shift+BracketRight"] } },
 ];
 

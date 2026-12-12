@@ -2,15 +2,15 @@
  *  one fillStyle per track pass (no paths: software rasterizers are slow on thousands of sub-rects), ruler labels cached by second. Only clips intersecting the viewport are touched (binary search per visible track). */
 import { readColors, readToken } from "../theme/tokens";
 import { CK_MUSIC, CK_OVERLAY, CK_PHOTO, CK_SOUND, CK_VIDEO, firstEndingAfter, TICKS_PER_SECOND, type Scene } from "./scene";
-import { centreX, clipDetail, formatDur, formatTick, gut, LANE, MARKER_NAME_PPS, minorDivisions, RULER, tickStep, timeToX, type View } from "./view";
-import { addTrackRect } from "./hit";
+import { centreX, clipDetail, contentHeight, formatDur, formatTick, gut, LANE, laneAt, laneH, laneY, MARKER_NAME_PPS, minorDivisions, NAME_MIN, RULER, tickStep, timeToX, type View } from "./view";
+import { addTrackRect, eachJoin, JOIN_DRAW } from "./hit";
 import { BEAT_COLOUR, rulerLabelUnderMarker } from "./markers";
-import { IND, SW, switchX, TOGGLES, togglesFor, type Toggle } from "./header";
+import { IND, SW, swTop, switchX, TOGGLES, togglesFor, type Toggle } from "./header";
 import { formatSpeed } from "../inspector/speedModel";
 import { CUE_MS } from "./commitCue";
 import { mainTrack } from "./ripple";
 import { pictureGaps } from "./gaps";
-import { hintBelow } from "./hintSlot";
+import { hintBelow, hintFoot } from "./hintSlot";
 import { drawAudioHandles, drawAudioLines, newAudioPreview, type AudioPreview } from "./audioDraw";
 import { drawFilmstrip, drawWaveform, type MediaLayer } from "./media-layer";
 
@@ -91,6 +91,14 @@ function speedLabel(num: number, den: number): string {
   if (s === undefined) { s = formatSpeed(num / den); if (speedLabels.size > 200) speedLabels.clear(); speedLabels.set(key, s); }
   return s;
 }
+const fxLabels = new Map<number, string>();
+/** The effects / masks chip of a clip (lane R): "fx", "fx 3", "◐" (masked), "fx 2 ◐". Cached by counts. */
+function fxLabel(fx: number, masks: number): string {
+  const key = fx * 2 + (masks > 0 ? 1 : 0);
+  let s = fxLabels.get(key);
+  if (s === undefined) { s = [fx === 0 ? "" : fx === 1 ? "fx" : `fx ${fx}`, masks > 0 ? "◐" : ""].filter(Boolean).join(" "); fxLabels.set(key, s); }
+  return s;
+}
 const nameWidths = new Map<string, number>();
 function nameWidth(ctx: CanvasRenderingContext2D, name: string): number {
   let w = nameWidths.get(name);
@@ -126,7 +134,7 @@ function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: n
 }
 const HANDLE = "#fff", GRIP = "rgba(0,0,0,0.5)";
 /** Trim handle drawn width, and the clip width from which the duration chip shows (and the room it takes). */
-const HANDLE_W = 10, DUR_MIN_W = 150, DUR_W = 52;
+const HANDLE_W = 10, HANDLE_W_TOUCH = 16, DUR_MIN_W = 150, DUR_W = 52;
 const durLabels = new Map<number, string>();
 /** "4s", "1:05" for a clip's length, cached by tenth of a second. */
 function durLabel(sec: number): string {
@@ -167,10 +175,12 @@ export interface Overlay {
   cue: { sec: number; t0: number; kind: string };
   /** A clip under a finger or the mouse button that has not become a drag yet (r16 PHONE-10): `clip` (-1 none). It is lit while held; no progress indicator. One record, mutated. */
   press: { clip: number };
+  /** Audit 3 (O19): the transition buttons on the main track's cuts: 0 = not drawn (tests, read-only), 1 = mouse size, 2 = touch size. */
+  joins: 0 | 1 | 2;
 }
 /** How long a touch must rest on a clip to pick it up (the canvas's long-press timer). */
 export const PICKUP_MS = 250;
-export const newOverlay = (): Overlay => ({ selected: null, ghosts: null, ghostDSec: 0, ghostTracks: null, trimClip: -1, trimEnd: false, trimSec: 0, trimRight: -1, ghostLabel: null, lane: -1, newTrack: 0, marquee: null, guideSec: null, trackDrag: null, markerDrag: null, press: { clip: -1 }, cue: { sec: 0, t0: -1, kind: "" }, audio: newAudioPreview() });
+export const newOverlay = (): Overlay => ({ selected: null, ghosts: null, ghostDSec: 0, ghostTracks: null, trimClip: -1, trimEnd: false, trimSec: 0, trimRight: -1, ghostLabel: null, lane: -1, newTrack: 0, marquee: null, guideSec: null, trackDrag: null, markerDrag: null, press: { clip: -1 }, joins: 0, cue: { sec: 0, t0: -1, kind: "" }, audio: newAudioPreview() });
 
 const NO_UI: Overlay = newOverlay();
 
@@ -197,6 +207,7 @@ function markerNameWidth(ctx: CanvasRenderingContext2D, name: string): number {
  *  own layer (`drawPlayheadStrip`), so playback moves it without repainting clips, ruler and thumbnails. `playheadSec` only keeps ruler labels clear of its head. */
 export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: View, playheadSec: number, dpr: number, p: Palette, stats: DrawStats, ui: Overlay = NO_UI, media?: MediaLayer) {
   const W = v.width, H = v.height;
+  const labIn = ui.joins === 2 ? HANDLE_W_TOUCH + 4 : 14; // a clip's name starts clear of its trim handle (wider on touch, N3)
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   media?.setStyle(p, dpr);
   media?.beginFrame(v, performance.now());
@@ -205,8 +216,8 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
 
   const t0 = (v.scrollX - 0) / v.pps; // time at the first pixel right of the headers
   const t1 = t0 + (W - gut(v)) / v.pps;
-  const firstTrack = Math.max(0, Math.floor(v.scrollY / LANE));
-  const lastTrack = Math.min(scene.trackCount - 1, Math.floor((v.scrollY + H - RULER) / LANE));
+  const firstTrack = Math.max(0, laneAt(v, v.scrollY));
+  const lastTrack = Math.min(scene.trackCount - 1, laneAt(v, v.scrollY + H - RULER));
   let drawn = 0;
   const sel = ui.selected;
   const mainT = mainTrack(scene);
@@ -214,32 +225,30 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
   // The audio group (r16): a quiet tint on its lanes and a firm line where the pictures end, so the two groups read apart at a glance.
   for (let t = firstTrack; t <= lastTrack; t++) {
     if (scene.trackKind[t] !== 1) continue;
-    const y = RULER + t * LANE - v.scrollY;
-    ctx.fillStyle = p.lane2; ctx.fillRect(gut(v), y, W - gut(v), LANE - 1);
+    ctx.fillStyle = p.lane2; ctx.fillRect(gut(v), laneY(v, t), W - gut(v), laneH(v, t) - 1);
   }
   for (let t = Math.max(1, firstTrack); t <= lastTrack; t++) {
     if (scene.trackKind[t] !== 1 || scene.trackKind[t - 1] === 1) continue;
-    ctx.fillStyle = p.lineStrong; ctx.fillRect(0, RULER + t * LANE - v.scrollY - 2, W, 2);
+    ctx.fillStyle = p.lineStrong; ctx.fillRect(0, laneY(v, t) - 2, W, 2);
   }
   // Lane separators; a lane without clips gets a faint dashed outline (it takes drops and pastes).
   ctx.fillStyle = p.line;
   for (let t = firstTrack; t <= lastTrack; t++) {
-    const y = RULER + t * LANE - v.scrollY;
-    ctx.fillRect(gut(v), y + LANE - 1, W - gut(v), 1);
+    ctx.fillRect(gut(v), laneY(v, t) + laneH(v, t) - 1, W - gut(v), 1);
   }
   ctx.save();
   ctx.strokeStyle = p.lineStrong; ctx.globalAlpha = 0.55; ctx.lineWidth = 1; ctx.setLineDash([5, 4]);
   for (let t = firstTrack; t <= lastTrack; t++) {
     if (scene.trackFirst[t] !== scene.trackFirst[t + 1]) continue;
-    const y = RULER + t * LANE - v.scrollY;
-    ctx.beginPath(); rr(ctx, gut(v) + 8.5, y + 5.5, W - gut(v) - 17, LANE - 12, 6); ctx.stroke();
+    const y = laneY(v, t), h = laneH(v, t), pad = h < LANE ? 3 : 5; // a thin lane (round 9) keeps a slimmer inset
+    ctx.beginPath(); rr(ctx, gut(v) + 8.5, y + pad + 0.5, W - gut(v) - 17, h - 2 * pad - 2, 6); ctx.stroke();
   }
   ctx.restore();
 
   // Clips, one batch per kind: fills share a fillStyle, tiles/waveforms are a single path each.
   for (let t = firstTrack; t <= lastTrack; t++) {
     const audio = scene.trackKind[t] === 1;
-    const y = RULER + t * LANE - v.scrollY;
+    const y = laneY(v, t), h = laneH(v, t), thin = h < LANE; // round 9: a side lane is THIN once the lanes do not fit (name and waveform only)
     const lo = scene.trackFirst[t]!, hi = scene.trackFirst[t + 1]!;
     let i = firstEndingAfter(scene, lo, hi, t0);
     if (!scene.trackLive[t]) ctx.globalAlpha = 0.38; // muted, hidden, or silenced by another track's solo: faded, still editable
@@ -260,7 +269,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
         if (x1 <= x0) continue;
         drawn++;
         if (sel !== null && sel[i] === 2) continue; // being dragged or trimmed: its ghost is drawn instead
-        rr(ctx, x0, y + 3, x1 - x0, LANE - 7, R);
+        rr(ctx, x0, y + 3, x1 - x0, h - 7, R);
       }
       ctx.fillStyle = bodyOf(p, kind);
       ctx.fill();
@@ -275,23 +284,23 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
       const b = Math.min(W, x + w);
       if (media) { // real waveform / filmstrip from cached tiles (media-layer.ts), clipped to the rounded body
         ctx.save();
-        ctx.beginPath(); rr(ctx, a, y + 3, b - a, LANE - 7, R); ctx.clip();
-        if (audio) drawWaveform(ctx, media, scene, i, x, a, b, y, v, p);
-        else drawFilmstrip(ctx, media, scene, i, x, a, b, y, v, p);
+        ctx.beginPath(); rr(ctx, a, y + 3, b - a, h - 7, R); ctx.clip();
+        if (audio) drawWaveform(ctx, media, scene, i, x, a, b, y, v, p, h);
+        else if (!thin) drawFilmstrip(ctx, media, scene, i, x, a, b, y, v, p);
         ctx.restore();
         continue;
       }
       ctx.fillStyle = tileOf(p, scene.clipKind[i]!);
       if (audio) {
-        const mid = y + 3 + (LANE - 7) / 2;
+        const mid = y + 3 + (h - 7) / 2;
         // Deterministic pseudo waveform (placeholder) anchored to the clip so it does not shimmer while scrolling.
         let k = Math.ceil((a - x) / BAR);
         for (let bx = x + k * BAR; bx < b; bx += BAR, k++) {
-          const h = 3 + 10 * Math.abs(Math.sin((k + i * 13) * 0.61) * Math.sin((k + i) * 0.17 + 1));
-          ctx.fillRect(bx, mid - h, 2, h * 2);
+          const amp = 3 + (h < LANE ? 4 : 10) * Math.abs(Math.sin((k + i * 13) * 0.61) * Math.sin((k + i) * 0.17 + 1));
+          ctx.fillRect(bx, mid - amp, 2, amp * 2);
         }
-      } else {
-        const ty = y + 3, th = LANE - 7;
+      } else if (!thin) {
+        const ty = y + 3, th = h - 7;
         const k = Math.ceil((a - x) / TILE_W);
         for (let bx = x + k * TILE_W; bx + 2 < b; bx += TILE_W) ctx.fillRect(bx, ty, Math.min(TILE_W, b - bx) - 1, th);
       }
@@ -300,48 +309,102 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
     // of wide clips. Chips are one path per lane and the labels are cached strings: nothing is allocated per frame once seen.
     ctx.font = FONT_CLIP;
     ctx.textBaseline = "top";
+    const nameY = thin ? Math.round((h - 17) / 2) : 8; // a thin lane centres its name chip
+    const nameMin = thin ? 40 : NAME_MIN; // audit 5 (S15): a thin lane has only the name to show, so a 3 s title at a zoomed-out 17 px/s still says its words
     ctx.beginPath();
     for (i = first; i < last; i++) {
       const x = timeToX(v, scene.start[i]!) + 1, w = (scene.end[i]! - scene.start[i]!) * v.pps - 2;
-      if (clipDetail(w) !== "name" || (sel !== null && sel[i] === 2)) continue;
-      const tx = (x < gut(v) ? gut(v) : x) + 14; // clear of the trim handle
+      if (w < nameMin || (sel !== null && sel[i] === 2)) continue;
+      const tx = (x < gut(v) ? gut(v) : x) + labIn; // clear of the trim handle
       const room = x + w - tx - (w >= DUR_MIN_W ? DUR_W : 0) - 4;
       if (room <= 24) continue;
-      rr(ctx, tx - 5, y + 8, nameWidth(ctx, fitName(ctx, scene.name[i]!, room)) + 10, 17, 5);
-      if (w >= DUR_MIN_W) { const dw = nameWidth(ctx, durLabel(scene.end[i]! - scene.start[i]!)) + 10, rx = Math.min(W, x + w) - 14; if (rx - dw > tx + 40) rr(ctx, rx - dw + 5, y + 8, dw, 17, 5); }
+      rr(ctx, tx - 5, y + nameY, nameWidth(ctx, fitName(ctx, scene.name[i]!, room)) + 10, 17, 5);
+      if (w >= DUR_MIN_W) { const dw = nameWidth(ctx, durLabel(scene.end[i]! - scene.start[i]!)) + 10, rx = Math.min(W, x + w) - 14; if (rx - dw > tx + 40) rr(ctx, rx - dw + 5, y + nameY, dw, 17, 5); }
     }
     ctx.fillStyle = p.chipBg; ctx.fill();
     ctx.fillStyle = p.clipInk;
     for (i = first; i < last; i++) {
       const x = timeToX(v, scene.start[i]!) + 1, w = (scene.end[i]! - scene.start[i]!) * v.pps - 2;
-      if (clipDetail(w) !== "name" || (sel !== null && sel[i] === 2)) continue;
-      const tx = (x < gut(v) ? gut(v) : x) + 14; // clear of the trim handle
+      if (w < nameMin || (sel !== null && sel[i] === 2)) continue;
+      const tx = (x < gut(v) ? gut(v) : x) + labIn; // clear of the trim handle
       const room = x + w - tx - (w >= DUR_MIN_W ? DUR_W : 0) - 4;
       if (room <= 24) continue;
-      ctx.fillText(fitName(ctx, scene.name[i]!, room), tx, y + 11);
-      if (w >= DUR_MIN_W) { const dl = durLabel(scene.end[i]! - scene.start[i]!), dw = nameWidth(ctx, dl) + 10, rx = Math.min(W, x + w) - 14; if (rx - dw > tx + 40) ctx.fillText(dl, rx - dw + 10, y + 11); }
+      ctx.fillText(fitName(ctx, scene.name[i]!, room), tx, y + nameY + 3);
+      if (w >= DUR_MIN_W) { const dl = durLabel(scene.end[i]! - scene.start[i]!), dw = nameWidth(ctx, dl) + 10, rx = Math.min(W, x + w) - 14; if (rx - dw > tx + 40) ctx.fillText(dl, rx - dw + 10, y + nameY + 3); }
     }
     // Speed badge (bottom left, under the name): only clips that do not play at 1x.
-    for (i = first; i < last; i++) {
+    for (i = thin ? last : first; i < last; i++) { // a thin lane has no row for badges under the name
       const sn = scene.speedNum[i]!, sd = scene.speedDen[i]!;
       if (sn === sd) continue;
       const x = timeToX(v, scene.start[i]!) + 1;
       const w = (scene.end[i]! - scene.start[i]!) * v.pps - 2;
-      const tx = (x < gut(v) ? gut(v) : x) + 14; // clear of the trim handle
+      const tx = (x < gut(v) ? gut(v) : x) + labIn; // clear of the trim handle
       const room = x + w - tx - 6;
       if (room < 30 || (sel !== null && sel[i] === 2)) continue;
       const text = speedLabel(sn, sd);
       const tw = Math.min(room, nameWidth(ctx, text));
       ctx.fillStyle = p.chipBg;
-      ctx.beginPath(); rr(ctx, tx - 5, y + LANE - 25, tw + 10, 17, 5); ctx.fill();
+      ctx.beginPath(); rr(ctx, tx - 5, y + h - 25, tw + 10, 17, 5); ctx.fill();
       ctx.fillStyle = p.clipInk;
-      ctx.fillText(text, tx, y + LANE - 22, room);
+      ctx.fillText(text, tx, y + h - 22, room);
     }
-    if (audio) drawAudioLines(ctx, scene, v, W, y, LANE, first, last, sel, ui.audio); // the volume line and the fade ramps (r16)
+    // Effects and masks mark (lane R): "fx", "fx 3" and a half-disc for masks, after the speed badge, so a clip with a look or a key shows it
+    // without opening it. Dimmed while every effect is switched off. Labels are cached strings: nothing allocated per frame once seen.
+    if (!audio && !thin) {
+      for (i = first; i < last; i++) {
+        const n = scene.fx[i]!, mk = scene.masks[i]!;
+        if (n === 0 && mk === 0) continue;
+        if (sel !== null && sel[i] === 2) continue;
+        const x = timeToX(v, scene.start[i]!) + 1;
+        const w = (scene.end[i]! - scene.start[i]!) * v.pps - 2;
+        let tx = (x < gut(v) ? gut(v) : x) + labIn; // clear of the trim handle
+        const sn = scene.speedNum[i]!, sd = scene.speedDen[i]!;
+        if (sn !== sd) tx += nameWidth(ctx, speedLabel(sn, sd)) + 16; // after the speed badge
+        const room = x + w - tx - 6;
+        const text = fxLabel(n, mk);
+        const tw = nameWidth(ctx, text);
+        if (room < tw) continue;
+        ctx.globalAlpha = n > 0 && scene.fxOn[i] === 0 && mk === 0 ? 0.5 : 1;
+        ctx.fillStyle = p.chipBg;
+        ctx.beginPath(); rr(ctx, tx - 5, y + h - 25, tw + 10, 17, 5); ctx.fill();
+        ctx.fillStyle = p.clipInk;
+        ctx.fillText(text, tx, y + h - 22);
+        ctx.globalAlpha = 1;
+      }
+    }
+    // Transition mark (UX-7): a bow-tie across the cut where a clip's transition in plays (as wide as the transition, at least 16 px), so it shows without opening the clip.
+    if (!audio) {
+      for (i = first; i < last; i++) {
+        const tr = scene.transition[i]!;
+        if (!(tr > 0)) continue;
+        const cx = timeToX(v, scene.start[i]!) + 1;
+        const half = Math.max(8, Math.min(Math.max(8, (scene.end[i]! - scene.start[i]!) * v.pps / 2), (tr * v.pps) / 2));
+        if (cx + half < gut(v) || cx - half > W) continue;
+        const cy = y + h / 2, bt = Math.min(11, h / 2 - 4);
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = p.accent;
+        ctx.beginPath(); ctx.moveTo(cx - half, cy - bt); ctx.lineTo(cx + half, cy + bt); ctx.lineTo(cx + half, cy - bt); ctx.lineTo(cx - half, cy + bt); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = p.bg; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    }
+    // Audit 3 (O19): a small button on each bare cut of the main track (CapCut's square between two clips): a tap opens the Transition tab there.
+    if (!audio && t === mainT && ui.joins) {
+      const s2 = ui.joins === 2 ? JOIN_DRAW + 4 : JOIN_DRAW, cy = y + h / 2;
+      eachJoin(scene, v, sel, ui.joins === 2, W, (right, x) => {
+        if (scene.transition[right]! > 0) return; // its bow-tie is drawn (above) and is the same target
+        ctx.fillStyle = p.chipBg;
+        ctx.beginPath(); rr(ctx, x - s2 / 2, cy - s2 / 2, s2, s2, 4); ctx.fill();
+        ctx.strokeStyle = p.clipInk; ctx.lineWidth = 1.5; ctx.stroke();
+        const a = s2 / 2 - 5;
+        ctx.beginPath(); ctx.moveTo(x - a, cy - a); ctx.lineTo(x + a, cy + a); ctx.lineTo(x + a, cy - a); ctx.lineTo(x - a, cy + a); ctx.closePath(); ctx.stroke();
+      });
+    }
+    if (audio && !thin) drawAudioLines(ctx, scene, v, W, y, h, first, last, sel, ui.audio); // the volume line and the fade ramps (r16); a thin lane has no room for them (the Volume tool has)
     ctx.globalAlpha = 1;
     // Pass 4: a locked lane is veiled (dimmed like a muted one); selection (r14): a 3 px accent border all round and white trim handles at both ends (the grab zone is wider than the
     // drawn handle: 16 px mouse, 44 px touch, see hit.ts). One path per layer for every selected clip of the lane, so "select all" on a busy timeline costs a handful of draw calls.
-    if (scene.trackLocked[t]) { ctx.globalAlpha = 0.42; ctx.fillStyle = p.bg; ctx.fillRect(gut(v), y, W - gut(v), LANE - 1); ctx.globalAlpha = 1; }
+    if (scene.trackLocked[t]) { ctx.globalAlpha = 0.42; ctx.fillStyle = p.bg; ctx.fillRect(gut(v), y, W - gut(v), h - 1); ctx.globalAlpha = 1; }
     // Grouped clips (T2-01): a dashed accent outline round each member, so a group reads as one at a glance (selected members also get the solid border).
     if (scene.group.length > 0) {
       let g = 0;
@@ -349,7 +412,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
       for (i = first; i < last; i++) {
         if (!scene.group[i] || (sel !== null && sel[i] === 2)) continue;
         const x = timeToX(v, scene.start[i]!) + 1, w = Math.max(1, (scene.end[i]! - scene.start[i]!) * v.pps - 2);
-        rr(ctx, x + 0.5, y + 1.5, w - 1, LANE - 4, R); g++;
+        rr(ctx, x + 0.5, y + 1.5, w - 1, h - 4, R); g++;
       }
       if (g > 0) { ctx.setLineDash([6, 4]); ctx.strokeStyle = p.accent; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]); }
     }
@@ -359,7 +422,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
       for (i = first; i < last; i++) {
         if (sel[i] !== 1) continue;
         const x = timeToX(v, scene.start[i]!) + 1, w = Math.max(1, (scene.end[i]! - scene.start[i]!) * v.pps - 2);
-        rr(ctx, x, y + 3, w, LANE - 7, R); n++;
+        rr(ctx, x, y + 3, w, h - 7, R); n++;
       }
       if (n > 0) {
         const handles = n <= 24; // "select all" on a busy lane: the wash and the border only
@@ -368,23 +431,26 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
         for (i = first; i < last; i++) {
           if (sel[i] !== 1) continue;
           const x = timeToX(v, scene.start[i]!) + 1, w = Math.max(1, (scene.end[i]! - scene.start[i]!) * v.pps - 2);
-          rr(ctx, x + 1.5, y + 4.5, w - 3, LANE - 10, R - 1);
+          rr(ctx, x + 1.5, y + 4.5, w - 3, h - 10, R - 1);
         }
         ctx.strokeStyle = p.accent; ctx.lineWidth = 3; ctx.stroke();
         if (handles) {
+          // Audit 6 (N3: "the trim handle is a thin bar of about 6 px; by thumb I scrub instead"): on touch the drawn handle is 16 px, CapCut's size, so the
+          // 44 px grab zone (hit.ts) has a mark a thumb can aim at; the mouse keeps 10 px.
+          const hw = ui.joins === 2 ? HANDLE_W_TOUCH : HANDLE_W, minW = hw * 3;
           ctx.beginPath();
           for (i = first; i < last; i++) {
             if (sel[i] !== 1) continue;
             const x = timeToX(v, scene.start[i]!) + 1, w = (scene.end[i]! - scene.start[i]!) * v.pps - 2;
-            if (w >= 30) { rr(ctx, x + 1, y + 3, HANDLE_W, LANE - 7, 4); rr(ctx, x + w - 1 - HANDLE_W, y + 3, HANDLE_W, LANE - 7, 4); }
+            if (w >= minW) { rr(ctx, x + 1, y + 3, hw, h - 7, 4); rr(ctx, x + w - 1 - hw, y + 3, hw, h - 7, 4); }
           }
           ctx.fillStyle = HANDLE; ctx.fill();
           ctx.beginPath();
-          const gy = y + LANE / 2 - 9;
+          const gh = Math.min(18, h - 12), gy = y + (h - gh) / 2;
           for (i = first; i < last; i++) {
             if (sel[i] !== 1) continue;
             const x = timeToX(v, scene.start[i]!) + 1, w = (scene.end[i]! - scene.start[i]!) * v.pps - 2;
-            if (w >= 30) { ctx.rect(x + 1 + (HANDLE_W - 2) / 2, gy, 2, 18); ctx.rect(x + w - 1 - HANDLE_W + (HANDLE_W - 2) / 2, gy, 2, 18); }
+            if (w >= minW) { ctx.rect(x + 1 + (hw - 2) / 2, gy, 2, gh); ctx.rect(x + w - 1 - hw + (hw - 2) / 2, gy, 2, gh); }
           }
           ctx.fillStyle = GRIP; ctx.fill();
         }
@@ -394,7 +460,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
           const keys = w >= 60 ? scene.keys.get(i) : undefined; // keyframe diamonds on the selected clip (skipped when it is too narrow to read)
           if (!keys) continue;
           ctx.fillStyle = "#fff"; ctx.strokeStyle = p.accent; ctx.lineWidth = 1.5;
-          const cy = y + LANE - 13, r = 5.5;
+          const cy = thin ? y + h / 2 : y + h - 13, r = thin ? 4.5 : 5.5;
           for (const k of keys) {
             const kx = timeToX(v, k);
             if (kx < Math.max(gut(v), x) || kx > Math.min(W, x + w)) continue;
@@ -403,13 +469,13 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
         }
       }
     }
-    if (audio && sel !== null && !scene.trackLocked[t]) drawAudioHandles(ctx, scene, v, W, y, first, last, sel, ui.audio, FONT_CLIP); // fade handles on the top edge, over the selection border
+    if (audio && !thin && sel !== null && !scene.trackLocked[t]) drawAudioHandles(ctx, scene, v, W, y, first, last, sel, ui.audio, FONT_CLIP); // fade handles on the top edge, over the selection border
   }
 
   // Gaps in the picture (r15): where no video clip plays the export is black, so the main track shows those stretches hatched, never as plain empty lane.
   const main = mainTrack(scene);
   if (main >= firstTrack && main <= lastTrack) {
-    const gaps = pictureGaps(scene), y = RULER + main * LANE - v.scrollY;
+    const gaps = pictureGaps(scene), y = laneY(v, main);
     let ink = false;
     for (let n = 0; n < gaps.length; n++) {
       const g = gaps[n]!;
@@ -430,7 +496,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
   if (scene.clipCount > 0) {
     let used = 0;
     for (let t = 0; t < scene.trackCount && used < 3; t++) if (scene.trackFirst[t] !== scene.trackFirst[t + 1]) used++;
-    const zy = RULER + scene.trackCount * LANE - v.scrollY + 10 + hintBelow(), zh = Math.min(H - zy - 10, 84); // the first-run hint, when it is there, keeps its row above
+    const zy = laneY(v, scene.trackCount) + 10 + hintBelow(), zh = Math.min(H - zy - 10 - hintFoot(), 84); // the first-run hint, when it is there, keeps its row above
     // M2.1-UX-34 (a): with the centred playhead (phone) the zone starts right of the line, so neither the line nor the empty lead before 0 cuts it.
     const zx = v.centre ? Math.max(gut(v), centreX(v)) + 12 : gut(v) + 12, zw = W - zx - 12;
     if (used <= 2 && zh >= 44 && zw >= 96) {
@@ -452,11 +518,10 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
 
   // Drag and trim previews (drawn under the sticky gutter and ruler).
   if (ui.lane >= 0 && ui.lane < scene.trackCount) {
-    const ly = RULER + ui.lane * LANE - v.scrollY;
-    ctx.save(); ctx.globalAlpha = 0.14; ctx.fillStyle = p.accent; ctx.fillRect(gut(v), ly, v.width - gut(v), LANE - 1); ctx.restore();
+    ctx.save(); ctx.globalAlpha = 0.14; ctx.fillStyle = p.accent; ctx.fillRect(gut(v), laneY(v, ui.lane), v.width - gut(v), laneH(v, ui.lane) - 1); ctx.restore();
   }
   if (ui.newTrack !== 0) { // an insertion line where the new track will appear, with its name
-    const ny = Math.round(ui.newTrack === 1 ? RULER - v.scrollY + 1 : RULER + scene.trackCount * LANE - v.scrollY + 1);
+    const ny = Math.round(ui.newTrack === 1 ? RULER - v.scrollY + 1 : laneY(v, scene.trackCount) + 1);
     ctx.save(); ctx.fillStyle = p.accent; ctx.fillRect(gut(v), ny - 1, W - gut(v), 3);
     ctx.font = FONT_HEAD; const label = "New track", lw = ctx.measureText(label).width + 16, lx = gut(v) + 12, ly = ui.newTrack === 1 ? ny + 3 : ny - 24;
     rr(ctx, lx, ly, lw, 21, 10.5); ctx.fill();
@@ -489,11 +554,11 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
   }
 
   if (ui.press.clip >= 0 && ui.press.clip < scene.clipCount) { // r16 PHONE-10: the clip under a finger answers at once (a light wash and a keyline)
-    const i = ui.press.clip, tr = scene.clipTrack[i]!, y = RULER + tr * LANE - v.scrollY;
+    const i = ui.press.clip, tr = scene.clipTrack[i]!, y = laneY(v, tr), lh = laneH(v, tr);
     const x = timeToX(v, scene.start[i]!) + 1, w = Math.max(1, (scene.end[i]! - scene.start[i]!) * v.pps - 2);
     const a = Math.max(x, gut(v)), b = Math.min(x + w, W);
     if (b > a) {
-      ctx.save(); ctx.beginPath(); rr(ctx, a, y + 3, b - a, LANE - 7, R);
+      ctx.save(); ctx.beginPath(); rr(ctx, a, y + 3, b - a, lh - 7, R);
       ctx.globalAlpha = 0.22; ctx.fillStyle = "#fff"; ctx.fill();
       ctx.globalAlpha = 0.9; ctx.strokeStyle = p.accent; ctx.lineWidth = 2; ctx.stroke();
       ctx.restore();
@@ -538,8 +603,8 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
   ctx.fillStyle = p.lineStrong;
   ctx.fillRect(gut(v) - 1, RULER, 1, H - RULER);
   ctx.fillStyle = p.line;
-  for (let t = firstTrack; t <= lastTrack; t++) ctx.fillRect(0, RULER + t * LANE - v.scrollY + LANE - 1, gut(v), 1);
-  for (let t = firstTrack; t <= lastTrack; t++) header(ctx, scene, v, p, t, RULER + t * LANE - v.scrollY, ui.trackDrag?.from === t);
+  for (let t = firstTrack; t <= lastTrack; t++) ctx.fillRect(0, laneY(v, t) + laneH(v, t) - 1, gut(v), 1);
+  for (let t = firstTrack; t <= lastTrack; t++) header(ctx, scene, v, p, t, laneY(v, t), ui.trackDrag?.from === t);
   for (const kind of ["video", "audio"] as const) { // "+ Video" / "+ Audio" under the last header (r15): adding a track is one visible click
     const r = addTrackRect(scene, v, kind);
     if (!r || r.y > H) continue;
@@ -550,21 +615,27 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
   }
   const td = ui.trackDrag;
   if (td !== null) { // reordering: a line where the track will land, the carried header under the pointer
-    const ly = RULER + (td.to + (td.to > td.from ? 1 : 0)) * LANE - v.scrollY;
+    const ly = laneY(v, td.to + (td.to > td.from ? 1 : 0));
     ctx.fillStyle = p.accent;
     ctx.fillRect(0, ly - 1, W, 3);
     ctx.globalAlpha = 0.9;
-    const y = Math.max(RULER, Math.min(H - LANE, td.y - LANE / 2));
-    ctx.fillStyle = p.surface; ctx.fillRect(0, y, gut(v), LANE);
+    const fh = laneH(v, td.from), y = Math.max(RULER, Math.min(H - fh, td.y - fh / 2));
+    ctx.fillStyle = p.surface; ctx.fillRect(0, y, gut(v), fh);
     header(ctx, scene, v, p, td.from, y, true);
-    ctx.strokeStyle = p.accent; ctx.lineWidth = 2; ctx.strokeRect(1, y + 1, gut(v) - 2, LANE - 2);
+    ctx.strokeStyle = p.accent; ctx.lineWidth = 2; ctx.strokeRect(1, y + 1, gut(v) - 2, fh - 2);
     ctx.globalAlpha = 1;
   }
-  const total = scene.trackCount * LANE, viewH = H - RULER;
+  const total = contentHeight(v, scene.trackCount), viewH = H - RULER;
   if (total > viewH) { // a thin scroll thumb: there are more tracks than fit
     const th = Math.max(24, (viewH * viewH) / total), ty = RULER + (v.scrollY / (total - viewH)) * (viewH - th);
     ctx.fillStyle = p.lineStrong;
     ctx.fillRect(W - 4, ty, 3, th);
+    // Audit 2 (R16, L10): "my music track vanished". More below: the foot of the lanes fades out, the way a list shows it scrolls.
+    if (total - v.scrollY - viewH > 2) {
+      const g = ctx.createLinearGradient(0, H - 18, 0, H);
+      g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,0.55)");
+      ctx.fillStyle = g; ctx.fillRect(0, H - 18, W, 18);
+    }
   }
 
   // Ruler (sticky): adaptive ticks with a hierarchy (full-height labelled ticks, a taller middle tick, short minor ticks).
@@ -733,34 +804,35 @@ export function drawBubble(ctx: CanvasRenderingContext2D, v: View, dpr: number, 
 function ghost(ctx: CanvasRenderingContext2D, v: View, p: Palette, track: number, startSec: number, endSec: number, audio: boolean, name = "", plain = false, kind = -1, media?: MediaLayer, scene?: Scene, ci = -1) {
   const x = timeToX(v, startSec) + 1, w = Math.max(2, (endSec - startSec) * v.pps - 2);
   if (x + w < gut(v) || x > v.width) return;
-  const y = RULER + track * LANE - v.scrollY;
+  const y = laneY(v, track), h = laneH(v, track), thin = h < LANE;
   if (plain) {
-    ctx.globalAlpha = 0.85; ctx.fillStyle = kind >= 0 ? bodyOf(p, kind) : audio ? p.audioBody : p.videoBody; ctx.fillRect(x, y + 3, w, LANE - 7);
-    ctx.globalAlpha = 1; ctx.strokeStyle = p.accent; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 4, w - 2, LANE - 9);
+    ctx.globalAlpha = 0.85; ctx.fillStyle = kind >= 0 ? bodyOf(p, kind) : audio ? p.audioBody : p.videoBody; ctx.fillRect(x, y + 3, w, h - 7);
+    ctx.globalAlpha = 1; ctx.strokeStyle = p.accent; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 4, w - 2, h - 9);
     return;
   }
   ctx.globalAlpha = 0.85;
   ctx.fillStyle = kind >= 0 ? bodyOf(p, kind) : audio ? p.audioBody : p.videoBody;
-  ctx.beginPath(); rr(ctx, x, y + 3, w, LANE - 7, R); ctx.fill();
+  ctx.beginPath(); rr(ctx, x, y + 3, w, h - 7, R); ctx.fill();
   ctx.globalAlpha = 1;
   if (media && scene && ci >= 0 && w > 28) { // a trim keeps the clip's thumbnails or waveform under the moving edge (they stay where they are; the body grows or shrinks around them)
     const a = Math.max(x, gut(v)), b = Math.min(x + w, v.width), ox = timeToX(v, scene.start[ci]!) + 1;
     if (b > a) {
-      ctx.save(); ctx.beginPath(); rr(ctx, a, y + 3, b - a, LANE - 7, R); ctx.clip();
-      if (audio) drawWaveform(ctx, media, scene, ci, ox, a, b, y, v, p); else drawFilmstrip(ctx, media, scene, ci, ox, a, b, y, v, p);
+      ctx.save(); ctx.beginPath(); rr(ctx, a, y + 3, b - a, h - 7, R); ctx.clip();
+      if (audio) drawWaveform(ctx, media, scene, ci, ox, a, b, y, v, p, h); else if (!thin) drawFilmstrip(ctx, media, scene, ci, ox, a, b, y, v, p);
       ctx.restore();
     }
   }
   ctx.strokeStyle = p.accent;
   ctx.lineWidth = 2;
-  ctx.beginPath(); rr(ctx, x + 1, y + 4, w - 2, LANE - 9, R - 1); ctx.stroke();
+  ctx.beginPath(); rr(ctx, x + 1, y + 4, w - 2, h - 9, R - 1); ctx.stroke();
   // The name (and length) ride along, so what is being carried stays readable.
   const tx = Math.max(x, gut(v)) + 7, room = x + w - tx - 6;
   if (name && room > 24) {
     ctx.font = FONT_CLIP; ctx.textAlign = "left"; ctx.textBaseline = "top";
     const text = fitName(ctx, name, room);
-    ctx.fillStyle = p.chipBg; ctx.beginPath(); rr(ctx, tx - 5, y + 7, nameWidth(ctx, text) + 10, 17, 5); ctx.fill();
-    ctx.fillStyle = p.clipInk; ctx.fillText(text, tx, y + 9.5);
+    const ny = y + (thin ? Math.round((h - 17) / 2) : 7);
+    ctx.fillStyle = p.chipBg; ctx.beginPath(); rr(ctx, tx - 5, ny, nameWidth(ctx, text) + 10, 17, 5); ctx.fill();
+    ctx.fillStyle = p.clipInk; ctx.fillText(text, tx, ny + 2.5);
   }
 }
 
@@ -770,8 +842,10 @@ const BADGE = ["V", "A"];
 function header(ctx: CanvasRenderingContext2D, scene: Scene, v: View, p: Palette, t: number, y: number, lifted: boolean) {
   const audio = scene.trackKind[t] === 1;
   const live = scene.trackLive[t] === 1;
-  if (lifted) { ctx.fillStyle = p.line; ctx.fillRect(0, y, gut(v) - 1, LANE - 1); }
-  const cy = y + (LANE - 1) / 2; // one-row headers sit on the lane's middle line
+  const h = laneH(v, t);
+  if (lifted) { ctx.fillStyle = p.line; ctx.fillRect(0, y, gut(v) - 1, h - 1); }
+  if (v.compact) { compactHeader(ctx, scene, v, p, t, y, audio, live, h); return; }
+  const cy = y + (h - 1) / 2; // one-row headers sit on the lane's middle line
   const rowY = v.compact ? y + 19.5 : cy;
   // Kind chip: video takes the accent, audio its own green.
   const music = scene.trackMusic[t] === 1;
@@ -812,10 +886,41 @@ function header(ctx: CanvasRenderingContext2D, scene: Scene, v: View, p: Palette
   const first = switchX(TOGGLES.length - togglesFor(scene.trackKind[t]!).length, gut(v));
   ctx.fillText(scene.trackName[t]!, 30, rowY, Math.max(20, first - 30 - 4));
   for (const part of togglesFor(scene.trackKind[t]!)) {
-    const on = state(scene, t, part), x = switchX(TOGGLES.indexOf(part), gut(v)), by = y + SW.y;
+    const on = state(scene, t, part), x = switchX(TOGGLES.indexOf(part), gut(v)), by = y + swTop(h);
     if (on) { ctx.fillStyle = part === "mute" ? p.danger : part === "solo" ? p.accent : p.fg; ctx.beginPath(); rr(ctx, x, by, SW.w, SW.h, 6); ctx.fill(); }
     glyph(ctx, p, part, x + (SW.w - 16) / 2, by + (SW.h - 16) / 2, 16, on);
   }
+}
+
+/** The compact (touch) header in a 44 px column (editing polish EP-14: it was 60 px, 17 % of a 360 px phone for "V1˅"): the track's name in its kind's
+ *  colour as one pill (a music lane: the note), a small chevron under it (the whole header opens the track menu), and a dot per switch that is on. */
+function compactHeader(ctx: CanvasRenderingContext2D, scene: Scene, v: View, p: Palette, t: number, y: number, audio: boolean, live: boolean, h: number) {
+  const g = gut(v), music = scene.trackMusic[t] === 1, mid = (g - 1) / 2, thin = h < LANE, rowY = thin ? y + (h - 1) / 2 : y + 19.5; // a thin lane (round 9): the pill alone, centred
+  ctx.globalAlpha = live ? 1 : 0.5;
+  ctx.fillStyle = music ? p.musicStrip : audio ? p.audioStrip : p.videoStrip;
+  const w = Math.min(g - 8, 30);
+  ctx.beginPath(); rr(ctx, mid - w / 2, rowY - 9, w, 18, 5); ctx.fill();
+  ctx.fillStyle = p.bg;
+  if (music) {
+    const nx = mid - 2;
+    ctx.beginPath(); ctx.ellipse(nx - 1.8, rowY + 3.2, 2.7, 2.1, -0.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(nx + 0.4, rowY - 5.2, 1.4, 8.4);
+    ctx.beginPath(); ctx.moveTo(nx + 1.8, rowY - 5.2); ctx.quadraticCurveTo(nx + 5, rowY - 3.6, nx + 4.4, rowY - 0.4); ctx.lineTo(nx + 3.2, rowY - 1.6); ctx.quadraticCurveTo(nx + 3.6, rowY - 3, nx + 1.8, rowY - 3.4); ctx.closePath(); ctx.fill();
+  } else {
+    ctx.font = '700 10px Inter, system-ui, sans-serif';
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(scene.trackName[t]!, mid, rowY + 0.5, w - 4);
+  }
+  ctx.globalAlpha = 1;
+  if (thin) return; // no room for the chevron or the switch dots; a muted or hidden lane still shows faded
+  const cy = y + 35;
+  ctx.strokeStyle = p.muted; ctx.lineWidth = 1.5; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.beginPath(); ctx.moveTo(mid - 3.5, cy - 1.8); ctx.lineTo(mid, cy + 1.8); ctx.lineTo(mid + 3.5, cy - 1.8); ctx.stroke();
+  ctx.lineCap = "butt"; ctx.lineJoin = "miter";
+  const on = TOGGLES.filter((part) => state(scene, t, part));
+  const size = 10, gap = 2, total = on.length * size + Math.max(0, on.length - 1) * gap;
+  let x = mid - total / 2;
+  for (const part of on) { glyph(ctx, p, part, x, y + 44, size, true, part === "mute" ? p.danger : part === "solo" ? p.accent : p.fg); x += size + gap; }
 }
 
 const state = (s: Scene, t: number, part: Toggle): boolean => (part === "mute" ? s.trackMuted[t] : part === "solo" ? s.trackSolo[t] : part === "lock" ? s.trackLocked[t] : s.trackHidden[t]) === 1;

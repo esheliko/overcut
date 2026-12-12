@@ -49,6 +49,8 @@ export function AudioMeters() {
           const peak = Math.max(r.peak[0], r.peak[1]);
           el.dataset.peak = Number.isFinite(peak) ? String(Math.round(peak)) : "";
           el.dataset.integrated = Number.isFinite(r.integrated) ? r.integrated.toFixed(1) : "";
+          // Full UX pass: the row shows while sound moves it; at rest it is a quiet strip of "–" that said nothing (meters.css fades it out).
+          if (r.active) el.dataset.live = ""; else delete el.dataset.live;
           // The meters' own main-thread cost per animation frame (read + paint), microseconds on average: PERFORMANCE.md "Audio meters".
           if (frames > 0) el.dataset.costUs = String(Math.round((cost / frames) * 1000));
         }

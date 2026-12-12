@@ -44,19 +44,35 @@ test("Trim to the video: one batched trim_out ends the song at the picture's end
 });
 
 test("the offer: only clips that are new since the project opened, and only once", () => {
-  const seen = new Set<string>();
+  const seen = { ids: new Set<string>(), offered: new Set<string>() };
   const p = songOverClip();
   const song = p.sequences[0]!.tracks[1]!.clips.pop()!;
-  assert.deepEqual(newOverrun(buildScene(p), seen), []); // the project as it opened: remembered, no offer
+  assert.deepEqual(newOverrun(buildScene(p), seen, true), []); // the project as it opened: remembered, no offer
   p.sequences[0]!.tracks[1]!.clips.push(song);
   const sc = buildScene(p);
   assert.deepEqual(newOverrun(sc, seen).map((i) => sc.id[i]), [id("m1")]);
   assert.deepEqual(newOverrun(sc, seen), []); // asked once
+  // Sim8 D5: the same song split (new clip ids) is the same situation: not offered again.
+  const q = structuredClone(p);
+  q.sequences[0]!.tracks[1]!.clips = [clip("m2", "mu", 0, 10), clip("m3", "mu", 10, 20)];
+  assert.deepEqual(newOverrun(buildScene(q), seen), []);
+});
+
+test("the offer (sim8 D5): not for the first import into an empty project, nor for a camera clip's own sound", () => {
+  // Videos and a song imported together into an empty project: the app laid it out, nobody edited: quiet.
+  const empty = { ids: new Set<string>(), offered: new Set<string>() };
+  assert.deepEqual(newOverrun(buildScene(songOverClip()), empty, true), []);
+  // A camera file whose (unlinked) sound runs 0.3 s past its picture: its own sound, never offered.
+  const cam = songOverClip();
+  cam.sequences[0]!.tracks[1]!.clips = [clip("a1", "mv", 0, 5.3)];
+  assert.deepEqual(newOverrun(buildScene(cam), { ids: new Set(), offered: new Set() }), []);
+  // Music added later to an existing edit: offered.
+  assert.deepEqual(newOverrun(buildScene(songOverClip()), { ids: new Set([id("v1")]), offered: new Set() }).length, 1);
 });
 
 const view = (pps: number): View => ({ width: 1000, height: 400, pps, scrollX: 0, scrollY: 0, compact: false }) as View;
 
-test("touch: the selected clip's trim zone is 44 px, mostly inside, and keeps it at a cut (B-7, C-7)", () => {
+test("touch: the selected clip's trim zone is 44 px, 16 inside and the rest outside, and keeps it at a cut (B-7, C-7, EP-1)", () => {
   const p = songOverClip();
   p.sequences[0]!.tracks[0]!.clips.push(clip("v2", "mv", 5, 5)); // a cut at 5 s
   const sc = buildScene(p), v = view(40);
@@ -64,9 +80,11 @@ test("touch: the selected clip's trim zone is 44 px, mostly inside, and keeps it
   const v1 = sc.id.indexOf(id("v1"));
   sel[v1] = 1;
   const edge = timeToX(v, 5), y = RULER + sc.clipTrack[v1]! * LANE + LANE / 2;
-  assert.ok(HANDLE_INSIDE_TOUCH > 22, "mostly inside");
-  for (const dx of [-20, -10, 0, 10, 20]) assert.deepEqual(handleAt(sc, v, sel, edge + dx, y, true), { clip: v1, edge: "end" }, `grab at ${dx} px`);
-  assert.equal(handleAt(sc, v, sel, edge - 30, y, true), null); // the body further in moves the clip
+  // Updated for editing polish EP-1: "mostly inside" (23 px) let a scroll that began 20 px inside a selected clip trim it (a P0 in the vlogger audit);
+  // the zone is still 44 px, now 16 inside (the 10 px drawn handle and a margin) and 28 outside.
+  assert.equal(HANDLE_INSIDE_TOUCH, 16);
+  for (const dx of [-14, -10, 0, 10, 20, 27]) assert.deepEqual(handleAt(sc, v, sel, edge + dx, y, true), { clip: v1, edge: "end" }, `grab at ${dx} px`);
+  assert.equal(handleAt(sc, v, sel, edge - 20, y, true), null); // the body further in scrolls (touch) or lifts with a long press
   // a mouse keeps its 16 px zone, halved outside at a cut
   assert.equal(handleAt(sc, v, sel, edge + 12, y, false), null);
 });

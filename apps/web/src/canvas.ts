@@ -188,16 +188,18 @@ export function canvasSummary(size: Resolution, rate: Rational): string {
 
 /**
  * UX r17 (M2.1-UX-15): the first picture still sets the canvas, but it is said once: "Canvas set to 9:16 from portrait.mp4" with a Change action.
- * Returns what to say when `after` is `before` plus its first picture AND that picture changed the canvas shape; null otherwise: a later import,
+ * Returns what to say when `after` is `before` plus its first picture (or first video, audit 2 R1) AND that changed the canvas shape; null otherwise: a later import,
  * a canvas the person fixed, a first clip of the same shape (a 16:9 clip into the 16:9 default), or another project (open, new).
  */
 export function adoptedNotice(before: Project | null, after: Project | null): { ratio: string; name: string } | null {
-  if (!before || !after || before.id !== after.id || hasPicture(before) || !hasPicture(after)) return null;
+  // Audit 2 R1: a batch's first VIDEO sets the canvas (a photo before it does not), so a project holding only photos can still get its shape from a video.
+  if (!before || !after || before.id !== after.id || before.media.some((m) => m.kind === "video") || !hasPicture(after)) return null;
   const was = before.sequences[0];
   const now = after.sequences[0];
   if (!was || !now || now.size_fixed) return null;
   const ratio = ratioLabel(now.resolution);
   if (ratio === ratioLabel(was.resolution)) return null;
-  const first = after.media.find((m) => m.kind !== "audio");
+  const had = new Set(before.media.map((m) => m.id));
+  const first = after.media.find((m) => m.kind === "video" && !had.has(m.id)) ?? after.media.find((m) => m.kind !== "audio");
   return first ? { ratio, name: first.name } : null;
 }

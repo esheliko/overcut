@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { canvasOpen } from "./canvas-open";
 
 /**
  * M3 T3-05 (PV-03): full-screen preview and safe-area guides. Desktop takes the browser's full screen (or the in-page fallback), a phone the
@@ -83,7 +84,7 @@ test("safe areas on a vertical canvas show the social zones", async ({ page }, i
   test.skip(info.project.name === "phone", "geometry is the same on a phone; the desktop run covers it");
   await page.addInitScript(() => localStorage.setItem("overcut.safeAreas", "on"));
   await withPicture(page, "still_blue_portrait.jpg");
-  await expect(page.getByTestId("canvas-open")).toHaveAccessibleName(/^Canvas: 200 × 300/); // the portrait picture set the canvas
+  await expect(canvasOpen(page)).toHaveAccessibleName(/^Canvas: 200 × 300/); // the portrait picture set the canvas
   await expect(page.getByTestId("safe-guides")).toBeVisible();
   await expect(page.locator(".safe-social")).toHaveCount(3);
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running")); // the canvas eases to its new shape

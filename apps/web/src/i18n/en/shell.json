@@ -13,6 +13,8 @@
   "preview.reopen": "Choose this file again",
   "preview.hint": "Import a video, photo or sound to see it here",
   "player.time": "Playhead time",
+  "player.goTo": "Go to time",
+  "player.goToHint": "Type a time and press Enter: 12s is 12 seconds. Digits alone fill from the right, like Premiere: 1012 is 00:00:10:12, 5 is frame 5. Or use colons: 1:30:00. Escape cancels.",
   "player.toolbar": "Playback",
   "player.start": "Back to start",
   "player.end": "Jump to end",
@@ -214,6 +216,7 @@
   "editor.heading": "Editing {name}",
   "a11y.skipTimeline": "Skip to timeline",
   "strip.volume": "Volume",
+  "strip.beats": "Beats",
   "strip.volume.label": "Volume and fades",
   "track.switch.mute": "Mute {name}",
   "track.switch.solo": "Solo {name}"

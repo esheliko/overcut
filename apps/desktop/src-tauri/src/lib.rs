@@ -70,7 +70,6 @@ fn editor_project(state: State<'_, EditorState>) -> Result<String, String> {
 #[tauri::command]
 fn editor_journal(state: State<'_, EditorState>) -> Result<String, String> {
     with_editor(&state, |e| Ok(e.journal_jsonl()))
-
 }
 
 /// The webview's raw probe, normalised, plus the facts only the native side knows.
@@ -79,7 +78,9 @@ fn capabilities(probe_json: String) -> Result<String, String> {
     let native = app_core::NativeInfo {
         os: std::env::consts::OS.to_string(),
         arch: std::env::consts::ARCH.to_string(),
-        cores: std::thread::available_parallelism().ok().map(|n| n.get() as u32),
+        cores: std::thread::available_parallelism()
+            .ok()
+            .map(|n| n.get() as u32),
     };
     app_core::capabilities_json(&probe_json, "tauri", Some(&native))
 }
@@ -115,6 +116,12 @@ fn editor_recover(
 #[tauri::command]
 fn subtitles_parse(src: String, name: String) -> Result<String, String> {
     app_timeline::subtitles::parse_json(&src, &name)
+}
+
+/// The built-in effect and transition manifests (EF-20, ADR 0022); same answer as the wasm `effects_catalog`.
+#[tauri::command]
+fn effects_catalog() -> String {
+    app_fx::catalog_json()
 }
 
 /// Writes cues as an `srt` / `vtt` file (M3 T2-06); same answer as the wasm `subtitles_write`.
@@ -381,6 +388,7 @@ macro_rules! handlers {
             media_fingerprint,
             subtitles_parse,
             subtitles_write,
+            effects_catalog,
             store_read,
             store_write_atomic,
             store_append,
@@ -444,36 +452,41 @@ pub fn run() {
                 app_native_media::openh264::preload_installed(&dir);
             }
             // "Open with" / double-click on Windows and Linux pass the files as arguments; the page takes them with `desktop_launch_files`.
-            desktop::queue_launch_files(app.handle(), std::env::args_os().skip(1).map(std::path::PathBuf::from));
+            desktop::queue_launch_files(
+                app.handle(),
+                std::env::args_os().skip(1).map(std::path::PathBuf::from),
+            );
             Ok(())
         });
     #[cfg(feature = "native-media")]
-    let builder = builder.manage(native::NativeState::default()).invoke_handler(handlers![
-        native::native_info,
-        native::native_stash_begin,
-        native::native_stash_append,
-        native::native_stash_end,
-        native::native_stash_remove,
-        native::native_media_open,
-        native::native_media_frame,
-        native::native_media_audio,
-        native::native_media_close,
-        native::native_export_begin,
-        native::native_export_video,
-        native::native_export_audio,
-        native::native_export_finish,
-        native::native_export_cancel,
-        native::native_export_read,
-        native::native_export_remove,
-        native::native_export_write,
-        native::native_proxy_segment,
-        native::native_proxy_files,
-        native::native_proxy_clear,
-        native::native_proxy_manifest,
-        native::native_proxy_save_manifest,
-        native::native_proxy_drop,
-        native::native_proxy_evict
-    ]);
+    let builder = builder
+        .manage(native::NativeState::default())
+        .invoke_handler(handlers![
+            native::native_info,
+            native::native_stash_begin,
+            native::native_stash_append,
+            native::native_stash_end,
+            native::native_stash_remove,
+            native::native_media_open,
+            native::native_media_frame,
+            native::native_media_audio,
+            native::native_media_close,
+            native::native_export_begin,
+            native::native_export_video,
+            native::native_export_audio,
+            native::native_export_finish,
+            native::native_export_cancel,
+            native::native_export_read,
+            native::native_export_remove,
+            native::native_export_write,
+            native::native_proxy_segment,
+            native::native_proxy_files,
+            native::native_proxy_clear,
+            native::native_proxy_manifest,
+            native::native_proxy_save_manifest,
+            native::native_proxy_drop,
+            native::native_proxy_evict
+        ]);
     #[cfg(not(feature = "native-media"))]
     let builder = builder.invoke_handler(handlers![]);
     builder

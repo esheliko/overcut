@@ -41,6 +41,7 @@ test("import, add to the timeline, select, trim, split, move, delete, undo/redo,
   // Timeline: Alt+T, Enter picks the clip under the playhead.
   await page.keyboard.press("Alt+T");
   await expect(page.getByTestId("timeline-canvas")).toBeFocused();
+  await page.keyboard.press("Home"); // adding from a card leaves the playhead at the new clip's end (audit 6, K6)
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("tl-selected")).toContainText("1 clip");
 
@@ -89,7 +90,7 @@ test("import, add to the timeline, select, trim, split, move, delete, undo/redo,
   expect(await playhead(page)).toBeGreaterThan(0);
 });
 
-test("FD-7: Import is at most 8 Tabs away; Alt+1..6 open the panels with focus inside; the rail is one Tab stop with arrow keys", async ({ page }) => {
+test("FD-7: Import is at most 8 Tabs away; Alt+1..7 open the panels with focus inside; the rail is one Tab stop with arrow keys", async ({ page }) => {
   await openBare(page);
   // Skip link, Projects, the name, Commands, Theme, Menu, the rail (one stop), Import: the rail's five tools and the empty search used to add six.
   expect(await tabTo(page, page.getByTestId("import-empty"), 8)).toBeLessThanOrEqual(8);
@@ -98,13 +99,18 @@ test("FD-7: Import is at most 8 Tabs away; Alt+1..6 open the panels with focus i
   const rail = page.getByRole("navigation", { name: "Tools" });
   const inPanel = (sel: string) => page.evaluate((sel) => !!document.activeElement?.closest(sel), sel);
   // From the timeline, each key opens its panel and focus lands in it (the audit counted 60 Shift+Tabs from the timeline to the Audio rail button).
-  for (const [key, name, testid] of [["Alt+2", "Audio", "mixer"], ["Alt+3", "Text", "text-tool"], ["Alt+4", "Captions", "captions-run"], ["Alt+5", "Voice-over", "panel-tool"]] as const) {
+  for (const [key, name, testid] of [["Alt+2", "Audio", "audio-tool"], ["Alt+3", "Text", "text-tool"], ["Alt+4", "Captions", "captions-run"], ["Alt+5", "Audio", "panel-tool"]] as const) { // full UX pass: Audio leads with Add music; Voice-over (Alt+5) opens inside Audio, which stays pressed
     await page.keyboard.press("Alt+T");
     await expect(page.getByTestId("timeline-canvas")).toBeFocused();
     await page.keyboard.press(key);
     await expect(rail.getByRole("button", { name })).toHaveAttribute("aria-pressed", "true");
     await expect.poll(() => inPanel(`[data-testid="${testid}"], [data-testid="panel-tool"] [data-testid="${testid}"]`), `${key} puts focus in ${name}`).toBe(true);
   }
+  // Effects (Alt+7, M4 UX-2): its panel opens with focus inside.
+  await page.keyboard.press("Alt+T");
+  await page.keyboard.press("Alt+7");
+  await expect(rail.getByRole("button", { name: "Effects" })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => inPanel('[data-testid="panel-tool"]')).toBe(true);
   // Details (Alt+6) with a clip selected: focus in the docked Details column.
   await page.keyboard.press("Alt+T");
   await page.keyboard.press("Enter");
@@ -122,7 +128,7 @@ test("FD-7: Import is at most 8 Tabs away; Alt+1..6 open the panels with focus i
   await tabTo(page, rail.getByRole("button", { name: "Media" }), 80, "Shift+Tab");
   expect(await rail.getByRole("button").evaluateAll((bs) => bs.filter((b) => (b as HTMLElement).tabIndex === 0).length)).toBe(1);
   await page.keyboard.press("End");
-  await expect(rail.getByRole("button", { name: "Voice-over" })).toBeFocused();
+  await expect(rail.getByRole("button", { name: "Effects" })).toBeFocused(); // M4 UX-2: Effects is the rail's last tool on a wide screen
   await page.keyboard.press("ArrowDown"); // wraps
   await expect(rail.getByRole("button", { name: "Media" })).toBeFocused();
   await page.keyboard.press("ArrowDown");
@@ -146,7 +152,8 @@ test("P-03: Ctrl/Cmd+K opens the palette right after focus leaves a Details fiel
   await page.keyboard.press("Enter");
   const size = page.getByTestId("text-size");
   await tabTo(page, size, 20);
-  await page.keyboard.press("Tab"); // the next stop is the text's colour well, an <input type=color>: it used to swallow every global key
+  await page.keyboard.press("Tab"); // Size's slider (editing polish O12)
+  await page.keyboard.press("Tab"); // then the text's colour well, an <input type=color>: it used to swallow every global key
   expect(await page.evaluate(() => (document.activeElement as HTMLInputElement | null)?.type)).toBe("color");
   await page.keyboard.press("ControlOrMeta+K");
   await expect(page.getByTestId("palette-input")).toBeFocused();

@@ -1,6 +1,7 @@
 /** Pure hit-testing for the canvas timeline; reused by M1-034 editing. No DOM. */
 import { firstEndingAfter, type Scene } from "./scene";
-import { gut, LANE, RULER, xToTime, type View } from "./view";
+import { mainTrack } from "./ripple";
+import { gut, laneH, laneTop, laneY, LANE, RULER, rowAtY, xToTime, type View } from "./view";
 
 export type Hit =
   | { kind: "ruler"; time: number }
@@ -13,7 +14,7 @@ export type Hit =
 export function addTrackRect(scene: Scene, v: View, kind: "video" | "audio"): { x: number; y: number; w: number; h: number } | null {
   if (v.compact) return null;
   const w = Math.floor((gut(v) - 28) / 2);
-  return { x: 10 + (kind === "audio" ? w + 8 : 0), y: RULER + scene.trackCount * LANE - v.scrollY + 10, w, h: 44 };
+  return { x: 10 + (kind === "audio" ? w + 8 : 0), y: RULER + laneTop(v, scene.trackCount) - v.scrollY + 10, w, h: 44 };
 }
 /** Which add-track button (x, y) is on, or null. */
 export function addTrackAt(scene: Scene, v: View, x: number, y: number): "video" | "audio" | null {
@@ -27,7 +28,7 @@ export function addTrackAt(scene: Scene, v: View, x: number, y: number): "video"
 /** Track row under a canvas y, or -1. */
 export function trackAtY(scene: Scene, v: View, y: number): number {
   if (y < RULER) return -1;
-  const t = Math.floor((y - RULER + v.scrollY) / LANE);
+  const t = rowAtY(v, y);
   return t >= 0 && t < scene.trackCount ? t : -1;
 }
 
@@ -81,7 +82,7 @@ export const HANDLE_INSIDE = 12;
 /** Touch (UX r17 B-7, C-7): the selected clip's trim zone is 44 px, mostly INSIDE the clip (23 in, 21 out), also at a cut, where the unselected
  *  neighbour's body gives way. A thumb on the edge lands on the clip, and a grab 20 px either side of it still trims. Only selected clips have
  *  handles on touch, so the body of a clip that is not selected never trims; a drag further in moves or pans as before. */
-export const HANDLE_INSIDE_TOUCH = 23;
+export const HANDLE_INSIDE_TOUCH = 16; // EP-1: was 23; a scroll that began 20 px inside a selected clip's edge trimmed it (the drawn handle is 10 px)
 
 /** Trim handle under (x, y) among the clips flagged in `selected`, or null. The zone straddles the edge: at most `HANDLE_INSIDE` px (and a
  *  third of the clip) inside, the rest outside, so it is always `zone` px wide and a narrow clip keeps a body to grab. Where the edge touches
@@ -90,6 +91,19 @@ export const HANDLE_INSIDE_TOUCH = 23;
 export function handleAt(scene: Scene, v: View, selected: Uint8Array, x: number, y: number, touch: boolean, any = false): { clip: number; edge: "start" | "end" } | null {
   const track = trackAtY(scene, v, y);
   if (track < 0 || x < gut(v)) return null;
+  const here = handleOn(scene, v, selected, x, track, touch, any);
+  if (here || !touch) return here;
+  // A thin side lane (round 9) is 26 px tall: a finger a little above or below a selected clip's edge there still takes its handle, so the target stays 44 px tall.
+  for (const t of [track - 1, track + 1]) {
+    if (t < 0 || t >= scene.trackCount || laneH(v, t) >= HANDLE_TOUCH) continue;
+    const reach = (HANDLE_TOUCH - laneH(v, t)) / 2, top = laneY(v, t);
+    if (y < top - reach || y > top + laneH(v, t) + reach) continue;
+    const near = handleOn(scene, v, selected, x, t, touch, false);
+    if (near) return near;
+  }
+  return null;
+}
+function handleOn(scene: Scene, v: View, selected: Uint8Array, x: number, track: number, touch: boolean, any: boolean): { clip: number; edge: "start" | "end" } | null {
   const zone = touch ? HANDLE_TOUCH : HANDLE_MOUSE;
   const lo = scene.trackFirst[track]!, hi = scene.trackFirst[track + 1]!;
   const t = xToTime(v, x), reach = zone / v.pps;
@@ -109,5 +123,41 @@ export function handleAt(scene: Scene, v: View, selected: Uint8Array, x: number,
     if (x >= x0 - outS && x <= x0 + inside && (ds < bestD || (x >= x0 && ds <= bestD + 0.5))) { best = { clip: i, edge: "start" }; bestD = ds; }
     if (x >= x1 - inside && x <= x1 + outE && de < bestD) { best = { clip: i, edge: "end" }; bestD = de; }
   }
+  return best;
+}
+
+/** Audit 3 (O19: "nothing between two clips says transition"): CapCut's small square on each cut of the main track. Its drawn size and the half
+ *  width of its target, in CSS px (touch: 26 px across, the drawn 22 px and a little; mouse: 20). */
+export const JOIN_DRAW = 18;
+export const JOIN_HALF_TOUCH = 13; // audit 4 (Y3): 16 opened the Transition tab on taps meant for the clip beside it
+export const JOIN_HALF_MOUSE = 10;
+/** The narrowest clip (px) that gets a transition button beside it: the width that shows its name (view.ts NAME_MIN). */
+export const JOIN_ROOM = 56;
+/** The cuts that show a transition button: on the main track, where two clips touch and no transition is set yet (a set one shows its bow-tie,
+ *  which is the same target). On touch not beside a selected clip, whose trim handle owns that spot. Calls `f(right)` with the clip after the cut. */
+export function eachJoin(scene: Scene, v: View, selected: Uint8Array | null, touch: boolean, width: number, f: (right: number, x: number) => void): void {
+  const t = mainTrack(scene);
+  if (t < 0) return;
+  const lo = scene.trackFirst[t]!, hi = scene.trackFirst[t + 1]!;
+  const t0 = v.scrollX / v.pps - 1, t1 = (v.scrollX + width) / v.pps + 1;
+  for (let i = Math.max(lo, firstEndingAfter(scene, lo, hi, t0)); i + 1 < hi && scene.start[i]! < t1; i++) {
+    if (scene.tStart[i]! + scene.tDur[i]! !== scene.tStart[i + 1]!) continue;
+    if (touch && selected && (selected[i] || selected[i + 1])) continue;
+    // A clip too narrow to show its name has no button on either side (audit 5, D8/S17: after two splits three squares sat on a 1 s piece, over its
+    // name, and taps meant for the clip opened transitions). Zoom in to reach it, or use the Effects tool.
+    if ((scene.end[i]! - scene.start[i]!) * v.pps < JOIN_ROOM || (scene.end[i + 1]! - scene.start[i + 1]!) * v.pps < JOIN_ROOM) continue;
+    const x = gut(v) + scene.end[i]! * v.pps - v.scrollX;
+    if (x < gut(v) || x > width) continue;
+    f(i + 1, x);
+  }
+}
+/** The transition button under (x, y): the index of the clip after the cut (the transition into it plays there), or -1. */
+export function joinAt(scene: Scene, v: View, selected: Uint8Array | null, x: number, y: number, touch: boolean): number {
+  const t = mainTrack(scene);
+  if (t < 0 || trackAtY(scene, v, y) !== t) return -1;
+  const cy = laneY(v, t) + LANE / 2, half = touch ? JOIN_HALF_TOUCH : JOIN_HALF_MOUSE;
+  if (Math.abs(y - cy) > half) return -1;
+  let best = -1, bestD = Infinity;
+  eachJoin(scene, v, selected, touch, x + half + 1, (right, bx) => { const d = Math.abs(x - bx); if (d <= half && d < bestD) { best = right; bestD = d; } });
   return best;
 }

@@ -7,6 +7,9 @@ import { newGestureKey } from "./transformModel";
 import { touchSlide } from "./touchSlide";
 import { audioOf, audioOp, maxFadeTicks, muteOps, mutableSounds, percent, seconds, soundTarget, TICKS, MAX_VOLUME, DEFAULT_DENOISE, AUDIO_PRESETS, DEFAULT_FX_AMOUNT, VOICE_EFFECTS, defaultVoiceAmount, type AudioValues } from "./audioModel";
 import type { AudioPreset, VoiceEffect } from "@app/engine-client";
+import { DEFAULT_DUCK_DB, duckOp, formatDb } from "../mixer/mixerModel";
+import { COMMAND_EVENT } from "../commands/palette";
+import type { Command } from "../commands/registry";
 
 type Field = "volume" | "fadeIn" | "fadeOut" | "denoise" | "fxAmount" | "voiceAmount";
 
@@ -55,6 +58,21 @@ export function AudioSection(): ReactNode {
     void store.apply(ops, undefined, t(muting ? "audio.muteUndoLabel" : "audio.unmuteUndoLabel"));
     announce(t(muting ? "timeline.say.muted" : "timeline.say.unmuted", { name: project?.media.find((m) => m.id === clip.media)?.name ?? "" }), "polite");
   };
+  // Editing polish audit 2 (R24, L17): "lower the music under voices" was only in Audio > Track levels. A sound of its own (music, not a picture's
+  // sound) offers it here, under its Volume. It is the track's switch (the mixer's "Duck under voice"), so it says the whole track does it.
+  const track = target.picture ? null : project?.sequences[0]?.tracks.find((x) => x.id === target.track) ?? null;
+  const duckDb = track?.duck?.amount_db ?? null;
+  const toggleDuck = () => {
+    if (!track) return;
+    const db = duckDb === null ? DEFAULT_DUCK_DB : null;
+    void store.apply(duckOp(track.id, db, track.duck ?? null), undefined, t(db === null ? "mixer.duck.offUndo" : "mixer.duck.undo", { name: track.name }));
+    announce(t(db === null ? "mixer.duck.saidOff" : "mixer.duck.saidOn", { name: track.name, db: formatDb(db ?? 0) }), "polite");
+  };
+  // Audit 3 (O17, G16): "make the song end with the video" was only in a notice that goes away. A music clip running past the last picture says so
+  // here, with the timeline's own Trim to the video (one edit, one undo step, its note).
+  const pictureEnd = (project?.sequences[0]?.tracks ?? []).filter((x) => x.kind === "video" && !x.hidden).flatMap((x) => x.clips).reduce((m, c) => Math.max(m, c.start + c.duration), 0);
+  const overrun = track && pictureEnd > 0 ? (clip.start + clip.duration - pictureEnd) / TICKS : 0;
+  const endWithVideo = () => window.dispatchEvent(new CustomEvent<Command>(COMMAND_EVENT, { detail: { c: "fitToVideo" } }));
   const denoise = cur.denoise ?? 0;
   const cleaning = denoise > 0;
   const toggleDenoise = () => {
@@ -92,9 +110,29 @@ export function AudioSection(): ReactNode {
         </button>
       </div>
       {renderRow(rows[0]!)}
-      {/* M3 FP-4: a phone sheet puts both fades side by side (inspector.css), so they show at its peek without a drag; elsewhere one per row. */}
+      {/* Audit 3 (O18, G17): music that runs past the video is cut to it before its fades, so Fade out lands where the video ends. */}
+      {/* Audit 4 (Y11): once it ends with the video the row stays, done and greyed, so nothing under it jumps up under the next tap. */}
+      {track && overrun > -0.05 && (
+        <div className="insp-row insp-endvid">
+          <button type="button" disabled={readOnly || overrun <= 0.05} data-testid="audio-end-with-video" data-done={overrun <= 0.05 || undefined} onClick={endWithVideo}>
+            <Icon name="cut" size={16} /> {overrun <= 0.05 ? t("audio.endsWithVideo") : t("audio.endWithVideo", { seconds: overrun >= 9.95 ? String(Math.round(overrun)) : String(Math.ceil(overrun * 10) / 10) })}
+          </button>
+        </div>
+      )}
+      {/* One row per fade everywhere (audit 6, N14; the phone's side-by-side halves cut the names). */}
       <div className="insp-fades" data-testid="audio-fades">{rows.slice(1).map(renderRow)}</div>
       {muted ? <p className="insp-help" data-testid="audio-muted-note">{t("audio.muted")}</p> : <p className="insp-help">{t("audio.fadeHint")}</p>}
+      {/* Lower under voices sits after the fades: Volume and both fades are the first things anyone sets on music (G17). */}
+      {track && (
+        <div className="insp-denoise" data-testid="audio-duck-group">
+          <div className="insp-row">
+            <button type="button" aria-pressed={duckDb !== null} disabled={readOnly} data-testid="audio-duck" onClick={toggleDuck}>
+              <Icon name="audio" size={16} /> {t("audio.duck")} <span className="insp-onoff" data-on={duckDb !== null || undefined}>{t(duckDb !== null ? "audio.duck.on" : "audio.duck.off")}</span>
+            </button>
+          </div>
+          <p className="insp-help" data-testid="audio-duck-hint">{t("audio.duck.hint")}</p>
+        </div>
+      )}
       <div className="insp-denoise" data-testid="audio-denoise-group">
       <div className="insp-row">
         <button type="button" aria-pressed={cleaning} disabled={readOnly} data-testid="audio-denoise-switch" onClick={toggleDenoise}>

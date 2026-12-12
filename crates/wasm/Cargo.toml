@@ -17,6 +17,7 @@ workspace = true
 app-ai = { path = "../ai" }
 app-audio = { path = "../audio" }
 app-core = { path = "../core" }
+app-fx = { path = "../fx" }
 app-media = { path = "../media" }
 app-model = { path = "../model" }
 app-timeline = { path = "../timeline" }

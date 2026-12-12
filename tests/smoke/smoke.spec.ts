@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { originShift, centred, scrubTo } from "./timeline-geometry";
+import { canvasOpen } from "./canvas-open";
 const UNDO = /^Undo( (?!recovery).+)?$/, REDO = /^Redo( .+)?$/; // the label names the step ("Undo import of clip.mp4")
 
 test("the app loads and the WebAssembly engine answers", async ({ page }) => {
@@ -41,11 +42,11 @@ test("the editor shell adapts: tool bar and sheet on a phone, tool panel always 
   } else {
     await expect(page.getByTestId("panel-tool")).toBeVisible();
     await expect(page.getByTestId("panel-tool").getByRole("heading", { name: "Media" })).toBeVisible();
-    await expect(tools.getByRole("button")).toHaveText(["Media", "Audio", "Text", "Captions", "Voice-over"]); // Details is docked; the rail switches the tool panel (Audio, Text and Captions are live since M3)
+    await expect(tools.getByRole("button")).toHaveText(["Media", "Audio", "Text", "Captions", "Effects"]); // full UX pass: Voice-over opens from Audio; // Details is docked; the rail switches the tool panel (Audio, Text and Captions are live since M3)
   }
   expect(info.project.name).toMatch(/desktop|phone/);
   // Only tools that work: Media and Edit (the clip transform, M2); no Audio, Text, Captions, Effects... promises.
-  await expect(tools.getByRole("button")).toHaveCount(phone ? 9 : 5); // nothing selected: Media, Audio, Text, Captions, Voice-over, Overlay, Split, Canvas, Edit; wide screens dock Details, the rail holds Media, Audio, Text, Captions and Voice-over
+  await expect(tools.getByRole("button")).toHaveCount(phone ? 9 : 5); // nothing selected: Media, Audio, Text, Effects, Captions, Overlay (Voice-over is inside Audio since the full UX pass), Split, Canvas, Edit; wide screens dock Details, the rail holds Media, Audio, Text, Captions, Voice-over and Effects (M4 UX-2)
 });
 
 test("transport and timeline: play advances the playhead, the canvas timeline paints", async ({ page }) => {
@@ -75,10 +76,10 @@ test("transport and timeline: play advances the playhead, the canvas timeline pa
 
 test("canvas: an empty project's preview takes the chosen shape from the canvas settings", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByTestId("canvas-open")).toBeEnabled({ timeout: 30_000 });
+  await expect(canvasOpen(page)).toBeEnabled({ timeout: 30_000 });
   const canvas = page.locator(".canvas");
   const wide = (await canvas.boundingBox())!;
-  await page.getByTestId("canvas-open").click();
+  await canvasOpen(page).click();
   await page.getByTestId("canvas-shape-9:16").click();
   await page.getByTestId("canvas-apply").click();
   await expect.poll(async () => (await canvas.boundingBox())!.height > (await canvas.boundingBox())!.width).toBe(true);
@@ -239,12 +240,12 @@ test("timeline editing: select, split, delete, undo and redo go through the engi
   await page.keyboard.press("Control+z");
   await page.keyboard.press("Control+z");
   await expect(undo).toBeDisabled();
-  // Keyboard: Enter picks the clip at the playhead, arrows walk the selection, comma nudges a frame, Delete removes, Ctrl+Z restores.
+  // Keyboard: Enter picks the clip at the playhead, Ctrl/Cmd+arrows walk the selection, comma nudges a frame, Delete removes, Ctrl+Z restores.
   await canvas.focus();
   await page.keyboard.press("Escape");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("tl-selected")).toHaveText("1 selected");
-  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ControlOrMeta+ArrowRight"); // EP-2: plain arrows step the playhead even with a selection; Ctrl/Cmd+arrow walks the selection
   await expect(live).toContainText("Clip 1");
   await page.keyboard.press("Period");
   await expect(live).toContainText("1 frame later");
@@ -262,7 +263,11 @@ test("the timeline toolbar is ONE row that fits at 320 and 390 px: undo, redo, t
     await page.goto("/");
     await expect(page.getByTestId("tl-more")).toBeVisible();
     const rows = new Set<number>();
-    for (const b of [page.getByRole("button", { name: /^Undo/ }), page.getByRole("button", { name: /^Redo/ }), page.getByTestId("tl-tool"), page.getByTestId("tl-more")]) {
+    // EP-12: on a phone Undo and Redo moved to the player row (the toolbar keeps the tool picker, More and Fit); they are checked on their own row.
+    const undo = page.getByRole("button", { name: /^Undo/ }), redo = page.getByRole("button", { name: /^Redo/ });
+    // Both widths are the phone layout, whatever the pointer.
+    for (const b of [undo, redo]) { await expect(b).toBeVisible(); const box = (await b.boundingBox())!; expect(box.x + box.width).toBeLessThanOrEqual(width); if (info.project.name === "phone") expect(box.width).toBeGreaterThanOrEqual(44); }
+    for (const b of [page.getByTestId("tl-tool"), page.getByTestId("tl-more")]) {
       await expect(b).toBeVisible();
       const box = (await b.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0);
@@ -339,7 +344,7 @@ for (const p of PROFILES) {
     const preview = await box("panel-preview");
     const timeline = await box("panel-timeline");
     // docked layouts with one tool have no rail (its panel is always open); phones keep the bar or the side rail
-    if (p.inspector) await expect(page.getByRole("navigation", { name: "Tools" }).getByRole("button")).toHaveText(["Media", "Audio", "Text", "Captions", "Voice-over"]); // Details docked: the rail switches Media, Audio, Text and Captions (M3). A tablet keeps Edit in its rail too
+    if (p.inspector) await expect(page.getByRole("navigation", { name: "Tools" }).getByRole("button")).toHaveText(["Media", "Audio", "Text", "Captions", "Effects"]); // full UX pass: Voice-over opens from Audio. // Details docked: the rail switches Media, Audio, Text and Captions (M3). A tablet keeps Edit in its rail too
     const tools = p.inspector ? await box("panel-tool") : (await page.getByRole("navigation", { name: "Tools" }).boundingBox())!;
     for (const b of [preview, timeline, tools]) {
       expect(b.width).toBeGreaterThan(40);

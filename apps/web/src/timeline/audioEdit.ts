@@ -4,7 +4,7 @@ import type { Op } from "@app/engine-client";
 import { maxFadeTicks, clampAudio, percent, seconds, toAudio, MAX_VOLUME, SNAP_VOLUME, TICKS, type AudioValues } from "../inspector/audioModel";
 import { clipAtTime, trackAtY } from "./hit";
 import type { Scene } from "./scene";
-import { gut, LANE, RULER, xToTime, type View } from "./view";
+import { gut, isThin, laneY as laneTopY, xToTime, type View } from "./view";
 
 /** The line's travel inside a lane (px from the lane top): 200% at the top, silence at the bottom, 100% in the middle. */
 export const LINE_TOP = 12;
@@ -26,8 +26,8 @@ export const levelY = (laneY: number, vol: number): number => laneY + LINE_BOT -
 /** What the pointer is over on a selected audio clip: the line, or a fade handle, or null. Handles win over the line where they overlap. */
 export function audioHit(scene: Scene, v: View, selected: Uint8Array, x: number, y: number, touch: boolean): { clip: number; part: AudioPart } | null {
   const track = trackAtY(scene, v, y);
-  if (track < 0 || x < gut(v) || scene.trackKind[track] !== 1 || scene.trackLocked[track]) return null;
-  const laneY = RULER + track * LANE - v.scrollY;
+  if (track < 0 || x < gut(v) || scene.trackKind[track] !== 1 || scene.trackLocked[track] || isThin(v, track)) return null; // a thin lane (round 9) shows no line or handles
+  const laneY = laneTopY(v, track);
   const rad = touch ? RADIUS.touch : RADIUS.mouse;
   // The handle of a neighbour can reach into this clip's area (its radius), so look at the clip under the pointer and at the ones next to it.
   const at = clipAtTime(scene, track, xToTime(v, x));

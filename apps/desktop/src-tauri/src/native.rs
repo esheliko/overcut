@@ -41,25 +41,41 @@ fn raw(request: &Request<'_>) -> Result<Vec<u8>, String> {
 }
 
 fn header_u32(request: &Request<'_>, name: &str) -> Result<u32, String> {
-    request.headers().get(name).and_then(|v| v.to_str().ok()).and_then(|s| s.parse().ok()).ok_or_else(|| format!("missing header {name}"))
+    request
+        .headers()
+        .get(name)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.parse().ok())
+        .ok_or_else(|| format!("missing header {name}"))
 }
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Licence and capability report: what libav is linked, which H.264 encoders it has (the UI shows "hardware" only when one opens).
 #[tauri::command]
 pub fn native_info() -> String {
     let _ = app_native_media::init();
-    let enc: Vec<&str> = app_native_media::H264_PREFERENCE.iter().copied().filter(|n| app_native_media::encoder_available(n)).collect();
+    let enc: Vec<&str> = app_native_media::H264_PREFERENCE
+        .iter()
+        .copied()
+        .filter(|n| app_native_media::encoder_available(n))
+        .collect();
     serde_json::json!({"license": app_native_media::libav_license(), "lgpl": app_native_media::libav_is_lgpl(), "h264Encoders": enc, "webm": app_native_media::webm_available()}).to_string()
 }
 
 // ---- files picked in the webview without a path: staged in a temp file, chunk by chunk ----
 
 #[tauri::command]
-pub fn native_stash_begin(app: tauri::AppHandle, state: State<'_, NativeState>) -> Result<String, String> {
+pub fn native_stash_begin(
+    app: tauri::AppHandle,
+    state: State<'_, NativeState>,
+) -> Result<String, String> {
     let dir = std::env::temp_dir().join("overcut-media");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let _ = &app;
@@ -71,7 +87,10 @@ pub fn native_stash_begin(app: tauri::AppHandle, state: State<'_, NativeState>) 
 }
 
 #[tauri::command]
-pub fn native_stash_append(request: Request<'_>, state: State<'_, NativeState>) -> Result<(), String> {
+pub fn native_stash_append(
+    request: Request<'_>,
+    state: State<'_, NativeState>,
+) -> Result<(), String> {
     let id = header_u32(&request, "x-id")?;
     let body = raw(&request)?;
     let mut s = lock(&state.stashes)?;
@@ -98,8 +117,15 @@ pub fn native_stash_remove(id: u32, state: State<'_, NativeState>) -> Result<(),
 // ---- decode ----
 
 #[tauri::command]
-pub async fn native_media_open(path: String, audio_rate: u32, state: State<'_, NativeState>) -> Result<String, String> {
-    let m = blocking(move || NativeMedia::open(std::path::Path::new(&path), audio_rate).map_err(|e| e.to_string())).await?;
+pub async fn native_media_open(
+    path: String,
+    audio_rate: u32,
+    state: State<'_, NativeState>,
+) -> Result<String, String> {
+    let m = blocking(move || {
+        NativeMedia::open(std::path::Path::new(&path), audio_rate).map_err(|e| e.to_string())
+    })
+    .await?;
     let id = state.id();
     let out = serde_json::json!({"id": id, "info": serde_json::from_str::<serde_json::Value>(m.info_json()).map_err(|e| e.to_string())?, "pts": m.pts_ticks()});
     lock(&state.media)?.insert(id, Arc::new(Mutex::new(m)));
@@ -107,11 +133,18 @@ pub async fn native_media_open(path: String, audio_rate: u32, state: State<'_, N
 }
 
 fn media_of(state: &State<'_, NativeState>, id: u32) -> Result<Shared<NativeMedia>, String> {
-    lock(&state.media)?.get(&id).cloned().ok_or_else(|| "media is closed".to_string())
+    lock(&state.media)?
+        .get(&id)
+        .cloned()
+        .ok_or_else(|| "media is closed".to_string())
 }
 
 #[tauri::command]
-pub async fn native_media_frame(id: u32, index: i64, state: State<'_, NativeState>) -> Result<Response, String> {
+pub async fn native_media_frame(
+    id: u32,
+    index: i64,
+    state: State<'_, NativeState>,
+) -> Result<Response, String> {
     let m = media_of(&state, id)?;
     let out = blocking(move || {
         let (w, h, px) = lock(&m)?.video_frame(index).map_err(|e| e.to_string())?;
@@ -126,10 +159,24 @@ pub async fn native_media_frame(id: u32, index: i64, state: State<'_, NativeStat
 }
 
 #[tauri::command]
-pub async fn native_media_audio(id: u32, start: i64, count: u32, state: State<'_, NativeState>) -> Result<Response, String> {
+pub async fn native_media_audio(
+    id: u32,
+    start: i64,
+    count: u32,
+    state: State<'_, NativeState>,
+) -> Result<Response, String> {
     let m = media_of(&state, id)?;
-    let pcm = blocking(move || lock(&m)?.audio(start, count as usize).map_err(|e| e.to_string())).await?;
-    Ok(Response::new(pcm.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>()))
+    let pcm = blocking(move || {
+        lock(&m)?
+            .audio(start, count as usize)
+            .map_err(|e| e.to_string())
+    })
+    .await?;
+    Ok(Response::new(
+        pcm.iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect::<Vec<u8>>(),
+    ))
 }
 
 #[tauri::command]
@@ -170,8 +217,14 @@ pub struct ChapterArg {
 }
 
 #[tauri::command]
-pub async fn native_export_begin(args: BeginArgs, app: tauri::AppHandle, state: State<'_, NativeState>) -> Result<String, String> {
-    let container = Container::of_file_name(&args.file_name).filter(|_| !args.file_name.contains(['/', '\\'])).ok_or("invalid export file name")?;
+pub async fn native_export_begin(
+    args: BeginArgs,
+    app: tauri::AppHandle,
+    state: State<'_, NativeState>,
+) -> Result<String, String> {
+    let container = Container::of_file_name(&args.file_name)
+        .filter(|_| !args.file_name.contains(['/', '\\']))
+        .ok_or("invalid export file name")?;
     let dir = crate::desktop::exports_dir(&app);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join(&args.file_name);
@@ -190,7 +243,15 @@ pub async fn native_export_begin(args: BeginArgs, app: tauri::AppHandle, state: 
         has_audio: args.has_audio,
         prefer_software: args.prefer_software,
         creation_time: args.creation_time,
-        chapters: args.chapters.into_iter().map(|c| app_native_media::ChapterMark { start_us: c.start_us, end_us: c.end_us, title: c.title }).collect(),
+        chapters: args
+            .chapters
+            .into_iter()
+            .map(|c| app_native_media::ChapterMark {
+                start_us: c.start_us,
+                end_us: c.end_us,
+                title: c.title,
+            })
+            .collect(),
     };
     let e = blocking(move || NativeExport::begin(p)).await?;
     let id = state.id();
@@ -199,27 +260,57 @@ pub async fn native_export_begin(args: BeginArgs, app: tauri::AppHandle, state: 
     Ok(serde_json::json!({"id": id, "path": path, "encoder": encoder}).to_string())
 }
 
-fn export_of(state: &State<'_, NativeState>, id: u32) -> Result<Shared<Option<NativeExport>>, String> {
-    lock(&state.exports)?.get(&id).cloned().ok_or_else(|| "unknown export".to_string())
+fn export_of(
+    state: &State<'_, NativeState>,
+    id: u32,
+) -> Result<Shared<Option<NativeExport>>, String> {
+    lock(&state.exports)?
+        .get(&id)
+        .cloned()
+        .ok_or_else(|| "unknown export".to_string())
 }
 
 #[tauri::command]
-pub async fn native_export_video(request: Request<'_>, state: State<'_, NativeState>) -> Result<(), String> {
+pub async fn native_export_video(
+    request: Request<'_>,
+    state: State<'_, NativeState>,
+) -> Result<(), String> {
     let e = export_of(&state, header_u32(&request, "x-id")?)?;
     let body = raw(&request)?;
-    blocking(move || lock(&e)?.as_mut().ok_or("export is finished")?.push_video(&body)).await
+    blocking(move || {
+        lock(&e)?
+            .as_mut()
+            .ok_or("export is finished")?
+            .push_video(&body)
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn native_export_audio(request: Request<'_>, state: State<'_, NativeState>) -> Result<(), String> {
+pub async fn native_export_audio(
+    request: Request<'_>,
+    state: State<'_, NativeState>,
+) -> Result<(), String> {
     let e = export_of(&state, header_u32(&request, "x-id")?)?;
     let body = raw(&request)?;
-    let pcm: Vec<f32> = body.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
-    blocking(move || lock(&e)?.as_mut().ok_or("export is finished")?.push_audio(&pcm)).await
+    let pcm: Vec<f32> = body
+        .chunks_exact(4)
+        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .collect();
+    blocking(move || {
+        lock(&e)?
+            .as_mut()
+            .ok_or("export is finished")?
+            .push_audio(&pcm)
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn native_export_finish(id: u32, state: State<'_, NativeState>) -> Result<String, String> {
+pub async fn native_export_finish(
+    id: u32,
+    state: State<'_, NativeState>,
+) -> Result<String, String> {
     let e = export_of(&state, id)?;
     let st = blocking(move || lock(&e)?.take().ok_or("export is finished")?.finish()).await?;
     lock(&state.exports)?.remove(&id);
@@ -229,7 +320,9 @@ pub async fn native_export_finish(id: u32, state: State<'_, NativeState>) -> Res
 /// Stops the encoders and deletes the partial file. Safe to call twice.
 #[tauri::command]
 pub async fn native_export_cancel(id: u32, state: State<'_, NativeState>) -> Result<(), String> {
-    let Some(e) = lock(&state.exports)?.remove(&id) else { return Ok(()) };
+    let Some(e) = lock(&state.exports)?.remove(&id) else {
+        return Ok(());
+    };
     blocking(move || {
         if let Some(enc) = lock(&e)?.take() {
             enc.abort();
@@ -241,12 +334,18 @@ pub async fn native_export_cancel(id: u32, state: State<'_, NativeState>) -> Res
 
 /// `len` bytes of a finished export at `offset` (the UI assembles a `File` or hands the path to a save dialog). Only files in the exports folder.
 #[tauri::command]
-pub fn native_export_read(file_name: String, offset: u64, len: u32, app: tauri::AppHandle) -> Result<Response, String> {
+pub fn native_export_read(
+    file_name: String,
+    offset: u64,
+    len: u32,
+    app: tauri::AppHandle,
+) -> Result<Response, String> {
     use std::io::{Read, Seek, SeekFrom};
     if file_name.contains(['/', '\\']) {
         return Err("invalid export file name".into());
     }
-    let mut f = std::fs::File::open(crate::desktop::exports_dir(&app).join(file_name)).map_err(|e| e.to_string())?;
+    let mut f = std::fs::File::open(crate::desktop::exports_dir(&app).join(file_name))
+        .map_err(|e| e.to_string())?;
     f.seek(SeekFrom::Start(offset)).map_err(|e| e.to_string())?;
     let mut buf = vec![0u8; len as usize];
     let n = f.read(&mut buf).map_err(|e| e.to_string())?;
@@ -257,19 +356,36 @@ pub fn native_export_read(file_name: String, offset: u64, len: u32, app: tauri::
 /// Writes the request body at `x-offset` of `x-file` in the exports folder, creating the file (T2-07: audio-only WAV / FLAC are written by the
 /// shared TypeScript encoders, positioned so the header can be patched at the end). Only plain file names in the exports folder.
 #[tauri::command]
-pub async fn native_export_write(request: Request<'_>, app: tauri::AppHandle) -> Result<(), String> {
+pub async fn native_export_write(
+    request: Request<'_>,
+    app: tauri::AppHandle,
+) -> Result<(), String> {
     use std::io::{Seek, SeekFrom, Write};
-    let name = request.headers().get("x-file").and_then(|v| v.to_str().ok()).ok_or("missing x-file")?;
+    let name = request
+        .headers()
+        .get("x-file")
+        .and_then(|v| v.to_str().ok())
+        .ok_or("missing x-file")?;
     let name = urlencoding_decode(name)?;
     if name.is_empty() || name.contains(['/', '\\']) || name.starts_with('.') {
         return Err("invalid export file name".into());
     }
-    let offset: u64 = request.headers().get("x-offset").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).ok_or("missing x-offset")?;
+    let offset: u64 = request
+        .headers()
+        .get("x-offset")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse().ok())
+        .ok_or("missing x-offset")?;
     let body = raw(&request)?;
     let dir = crate::desktop::exports_dir(&app);
     blocking(move || {
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let mut f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join(name)).map_err(|e| e.to_string())?;
+        let mut f = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(dir.join(name))
+            .map_err(|e| e.to_string())?;
         f.seek(SeekFrom::Start(offset)).map_err(|e| e.to_string())?;
         f.write_all(&body).map_err(|e| e.to_string())
     })
@@ -327,7 +443,11 @@ pub struct ProxySegmentArgs {
 /// Builds one segment: source frames `segment x segFrames ..` decoded, scaled to the proxy size and encoded (keyframe first, closed GOP of
 /// `shape.gop`, no audio) into `<n>.tmp.mp4`, renamed to `<n>.mp4` only when complete. Returns the segment's path.
 #[tauri::command]
-pub async fn native_proxy_segment(args: ProxySegmentArgs, app: tauri::AppHandle, state: State<'_, NativeState>) -> Result<String, String> {
+pub async fn native_proxy_segment(
+    args: ProxySegmentArgs,
+    app: tauri::AppHandle,
+    state: State<'_, NativeState>,
+) -> Result<String, String> {
     let m = media_of(&state, args.media)?;
     let dir = proxy_dir(&app, &args.key)?;
     blocking(move || {
@@ -335,7 +455,10 @@ pub async fn native_proxy_segment(args: ProxySegmentArgs, app: tauri::AppHandle,
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let tmp = dir.join(format!("{}.tmp.mp4", args.segment));
         let done = dir.join(format!("{}.mp4", args.segment));
-        let first = args.segment.checked_mul(s.seg_frames).ok_or("segment out of range")?;
+        let first = args
+            .segment
+            .checked_mul(s.seg_frames)
+            .ok_or("segment out of range")?;
         let end = s.frames.min(first.saturating_add(s.seg_frames));
         if first >= end {
             return Err("segment out of range".into());
@@ -359,7 +482,9 @@ pub async fn native_proxy_segment(args: ProxySegmentArgs, app: tauri::AppHandle,
         })?;
         for i in first..end {
             let frame = lock(&m)?.video_frame(i as i64).map_err(|e| e.to_string());
-            let pushed = frame.and_then(|(w, h, px)| app_media::proxy::scale_rgba(&px, w, h, s.width, s.height)).and_then(|small| e.push_video(&small));
+            let pushed = frame
+                .and_then(|(w, h, px)| app_media::proxy::scale_rgba(&px, w, h, s.width, s.height))
+                .and_then(|small| e.push_video(&small));
             if let Err(err) = pushed {
                 e.abort();
                 let _ = std::fs::remove_file(&tmp);
@@ -384,7 +509,10 @@ pub fn native_proxy_files(key: String, app: tauri::AppHandle) -> Result<String, 
             let name = entry.file_name().to_string_lossy().into_owned();
             if name.ends_with(".tmp.mp4") {
                 let _ = std::fs::remove_file(entry.path());
-            } else if let Some(n) = name.strip_suffix(".mp4").and_then(|n| n.parse::<u32>().ok()) {
+            } else if let Some(n) = name
+                .strip_suffix(".mp4")
+                .and_then(|n| n.parse::<u32>().ok())
+            {
                 files.push(n);
                 bytes += entry.metadata().map(|m| m.len()).unwrap_or(0);
             }
@@ -413,18 +541,30 @@ pub fn native_proxy_manifest(key: String, app: tauri::AppHandle) -> Result<Strin
 
 /// Lists a finished segment: written after its file is complete (resume rule), replaced atomically.
 #[tauri::command]
-pub fn native_proxy_save_manifest(key: String, manifest: String, app: tauri::AppHandle) -> Result<(), String> {
+pub fn native_proxy_save_manifest(
+    key: String,
+    manifest: String,
+    app: tauri::AppHandle,
+) -> Result<(), String> {
     crate::proxy_store::write_manifest(&proxy_dir(&app, &key)?, &manifest)
 }
 
 /// Deletes segment files the resume rule dropped (cut short, unlisted, other shape) or that could not be read.
 #[tauri::command]
-pub fn native_proxy_drop(key: String, segments: Vec<u32>, app: tauri::AppHandle) -> Result<(), String> {
+pub fn native_proxy_drop(
+    key: String,
+    segments: Vec<u32>,
+    app: tauri::AppHandle,
+) -> Result<(), String> {
     crate::proxy_store::drop_segments(&proxy_dir(&app, &key)?, &segments)
 }
 
 /// Keeps every proxy on this device under `cap` bytes, least recently used first, never `key`. Returns the bytes left.
 #[tauri::command]
 pub fn native_proxy_evict(key: String, cap: u64, app: tauri::AppHandle) -> Result<u64, String> {
-    Ok(crate::proxy_store::evict(&proxies_root(&app)?, cap, &proxy_dir(&app, &key)?))
+    Ok(crate::proxy_store::evict(
+        &proxies_root(&app)?,
+        cap,
+        &proxy_dir(&app, &key)?,
+    ))
 }

@@ -183,16 +183,54 @@
         }
       ]
     },
+    "BlendMode": {
+      "description": "How a clip's picture combines with what is already drawn below it (M4 T1-07, schema 19). All modes work in linear light on the\npremultiplied result, with the standard compositing formula (W3C Compositing 1): `Normal` is plain \"over\".",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten",
+            "soft_light",
+            "difference"
+          ]
+        },
+        {
+          "description": "Linear dodge: adds the colours.",
+          "type": "string",
+          "const": "add"
+        }
+      ]
+    },
     "Clip": {
       "type": "object",
       "properties": {
+        "adjustment": {
+          "description": "An adjustment layer (M4 T2-03, schema 21, `docs/features/nested.md`): a clip on a video track with no media (`MediaId::NONE`) whose effects,\nmasks, opacity and blend apply to everything drawn below it on the canvas for its time range. Not written when false.",
+          "type": "boolean"
+        },
         "audio": {
           "description": "Volume and fades (round 16, schema 6). The plain clip is the default and is not written.",
           "$ref": "#/$defs/ClipAudio"
         },
+        "blend": {
+          "description": "How the clip's picture combines with the layers below it (M4 T1-07, schema 19). Absent = normal.",
+          "$ref": "#/$defs/BlendMode"
+        },
         "duration": {
           "description": "Length on the timeline (source length is `duration * speed`).",
           "$ref": "#/$defs/Time"
+        },
+        "effects": {
+          "description": "Effects on the clip's picture, in drawing order (M4 T1-01, schema 18, `docs/features/effects.md`). Not written while empty.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EffectInstance"
+          }
         },
         "group": {
           "description": "Clips sharing a group move, trim and delete together (T2-01, `docs/features/timeline-ops.md`): any clips the person grouped, each\npicture always with its linked sound. `None` = not grouped. Editing layer only, like `link`. Absent in files made before groups.",
@@ -219,8 +257,37 @@
             }
           ]
         },
+        "masks": {
+          "description": "Masks on the clip's picture, applied after its effects (M4 T2-02, schema 20, `docs/features/masks.md`). Not written while empty.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Mask"
+          }
+        },
         "media": {
           "$ref": "#/$defs/MediaId"
+        },
+        "nested": {
+          "description": "A nested clip (M4 T2-03, schema 21): its picture and sound are the sequence with this id (one of the project's other sequences), read from\n`source_in` on; `media` is `MediaId::NONE`. Effects, masks, transform and blend apply to it as one picture. Absent on every other clip.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SequenceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ramp": {
+          "description": "A speed ramp (M4 T3-03, schema 22, `docs/features/speed-ramps.md`): the pace over the clip's own time. The clip keeps its length and\nits source window; the ramp only spreads the window unevenly. Media clips with a speed above 0 only; silent while set. Absent = constant.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpeedRamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "reverse": {
           "description": "Plays the source window backwards (schema 7, `docs/features/speed.md`). A reversed clip stores its window mirrored: it reads source\n`[-(source_in + duration * speed), -source_in)`, so `source_in` is negative and every trim, split, roll and slip keeps the same linear\nrule as a forward clip. Its sound is silent. Not written when false.",
@@ -256,6 +323,17 @@
         "transform": {
           "description": "Position, scale, rotation, crop, flip, opacity and fit (M2-003). The identity is the default and is not written.",
           "$ref": "#/$defs/ClipTransform"
+        },
+        "transition": {
+          "description": "How the clip comes in over the layer below it (M4 T1-01, schema 18). Absent = a cut.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClipTransition"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -413,6 +491,38 @@
         }
       }
     },
+    "ClipTransition": {
+      "description": "A transition into a clip: it plays over the first `duration` of the clip, blending the layer directly below (the outgoing picture) into\nthis clip's (the incoming one). `easing` shapes the 0..1 progress. A transition needs a layer below it at that time (an overlapping\nclip on a track under this one); without one it draws nothing.",
+      "type": "object",
+      "properties": {
+        "duration": {
+          "description": "Timeline ticks from the clip's start, at least 1; a transition longer than the clip is cut at the clip's end.",
+          "$ref": "#/$defs/Time"
+        },
+        "easing": {
+          "$ref": "#/$defs/Easing"
+        },
+        "effect": {
+          "description": "Catalogue id of a `transition` manifest, e.g. `overcut.wipe`.",
+          "type": "string"
+        },
+        "values": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Animated"
+          }
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "effect",
+        "version",
+        "duration"
+      ]
+    },
     "Easing": {
       "oneOf": [
         {
@@ -473,6 +583,55 @@
             "y2"
           ]
         }
+      ]
+    },
+    "EffectId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "EffectInstance": {
+      "description": "One effect on a clip's picture. A clip's `effects` run in order, on the upright cropped picture, before the clip is placed.",
+      "type": "object",
+      "properties": {
+        "effect": {
+          "description": "Catalogue id, e.g. `overcut.vignette`. An unknown id (a newer app's effect) is kept and skipped when drawing.",
+          "type": "string"
+        },
+        "enabled": {
+          "description": "Off = kept with its values but not drawn. Not written when on.",
+          "type": "boolean"
+        },
+        "id": {
+          "$ref": "#/$defs/EffectId"
+        },
+        "lut": {
+          "description": "The LUT a `lut`-typed parameter reads (M4 T1-08, schema 19): not part of `values`. None = identity (or the effect has no LUT).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LutRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "values": {
+          "description": "The flat value list in UI units (see the module docs). May be shorter than the manifest's.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Animated"
+          }
+        },
+        "version": {
+          "description": "Catalogue version (semver) the values were made for.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "effect",
+        "version"
       ]
     },
     "Fit": {
@@ -547,6 +706,24 @@
       "type": "string",
       "pattern": "^[0-9a-f]{32}$"
     },
+    "LutRef": {
+      "description": "A colour lookup table the project refers to (M4 T1-08). The data is not in the project: like media, it is found by `key` (a hash of the\nimported file's bytes) in the device's LUT library, so a project on a device without it shows the effect as missing its LUT and draws identity.",
+      "type": "object",
+      "properties": {
+        "key": {
+          "description": "Content hash of the imported file; the library's key.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The file's name, shown when the data is missing.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "name"
+      ]
+    },
     "Marker": {
       "description": "A point on the sequence's timeline (ticks, `>= 0`) with a name and an optional colour.",
       "type": "object",
@@ -588,6 +765,126 @@
         "marker",
         "chapter",
         "beat"
+      ]
+    },
+    "Mask": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "description": "Off = kept but not applied. Not written when on.",
+          "type": "boolean"
+        },
+        "feather": {
+          "description": "Softness of the edge as a fraction of the picture's height; 0 = a hard (anti-aliased) edge.",
+          "$ref": "#/$defs/Animated"
+        },
+        "height": {
+          "$ref": "#/$defs/Animated",
+          "default": {
+            "value": 0.5
+          }
+        },
+        "id": {
+          "$ref": "#/$defs/MaskId"
+        },
+        "invert": {
+          "description": "Show the picture outside the shape instead of inside.",
+          "type": "boolean"
+        },
+        "opacity": {
+          "description": "0..1: how much of the mask applies (0 = none, 1 = all).",
+          "$ref": "#/$defs/Animated"
+        },
+        "rotation": {
+          "description": "Degrees clockwise on screen.",
+          "$ref": "#/$defs/Animated"
+        },
+        "shape": {
+          "$ref": "#/$defs/MaskShape"
+        },
+        "width": {
+          "description": "Size of the shape's box, as a fraction of the picture's width / height (1 = the whole picture).",
+          "$ref": "#/$defs/Animated",
+          "default": {
+            "value": 0.5
+          }
+        },
+        "x": {
+          "description": "Centre, as a fraction of the picture (0.5 = the middle).",
+          "$ref": "#/$defs/Animated",
+          "default": {
+            "value": 0.5
+          }
+        },
+        "y": {
+          "$ref": "#/$defs/Animated",
+          "default": {
+            "value": 0.5
+          }
+        }
+      },
+      "required": [
+        "id",
+        "shape"
+      ]
+    },
+    "MaskId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "MaskShape": {
+      "description": "The outline of a mask, in the mask's own box (-0.5..0.5 on both axes, scaled by `width` / `height`, turned by `rotation`, moved to `x`, `y`).",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "rectangle"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "ellipse"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "3..=[`MAX_POLYGON_POINTS`] corners in order (a star preset or a freehand outline). Corners are not animated; the whole shape is.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "polygon"
+            },
+            "points": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "format": "double"
+                },
+                "maxItems": 2,
+                "minItems": 2
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "points"
+          ]
+        }
       ]
     },
     "MediaId": {
@@ -716,6 +1013,31 @@
     "ProjectId": {
       "type": "string",
       "pattern": "^[0-9a-f]{32}$"
+    },
+    "RampPoint": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "description": "Where in the clip, in thousandths of its length (first point 0, last 1000, strictly increasing).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "smooth": {
+          "description": "The pace eases (a cubic, flat at both ends) to the next point instead of changing in a straight line. Always false on the last point.",
+          "type": "boolean"
+        },
+        "speed": {
+          "description": "Relative pace at this point, thousandths (`MIN_RAMP_SPEED..=MAX_RAMP_SPEED`).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "at",
+        "speed"
+      ]
     },
     "Rational": {
       "description": "An exact fraction (frame rates, speeds). `den` is always positive and the fraction is reduced.",
@@ -944,6 +1266,20 @@
       "required": [
         "colour",
         "width"
+      ]
+    },
+    "SpeedRamp": {
+      "type": "object",
+      "properties": {
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RampPoint"
+          }
+        }
+      },
+      "required": [
+        "points"
       ]
     },
     "TextAlign": {

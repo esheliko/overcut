@@ -67,7 +67,9 @@ for (const size of SIZES) {
         const fo = document.querySelector('[data-testid="audio-slider-fadeOut"]')!.closest(".insp-field")!.getBoundingClientRect(); // the row (its slider's touch box reaches 12 px past it)
         const card = r('[data-testid="insp-audio"]');
         const hit = document.elementFromPoint(sl.x + sl.width / 2, sl.y + sl.height / 2);
-        return { sl, num, strip: strip.y, sheetTop: sheet.y, fadeOutBottom: fo.y + fo.height, card: card ? card.height : 0, hitSlider: !!hit?.closest('[data-testid="audio-slider-volume"], .insp-field'), vh: innerHeight };
+        // EP-12: an open tool sheet lies over the tool strip; the screen's bottom is then the limit, else the strip's top.
+        const over = !document.elementFromPoint(strip.x + strip.width / 2, strip.y + strip.height / 2)?.closest('[data-testid="tool-strip"]');
+        return { sl, num, strip: over ? innerHeight : strip.y, sheetTop: sheet.y, fadeOutBottom: fo.y + fo.height, card: card ? card.height : 0, hitSlider: !!hit?.closest('[data-testid="audio-slider-volume"], .insp-field'), vh: innerHeight };
       });
       test.info().annotations.push({ type: "geometry", description: JSON.stringify(geo) });
       if (process.env.REACH_SHOTS) await page.screenshot({ path: `${process.env.REACH_SHOTS}/audio-reach-${size.width}x${size.height}.png` });
@@ -83,8 +85,8 @@ for (const size of SIZES) {
       await page.getByTestId("audio-volume").fill("30");
       await page.getByTestId("audio-volume").blur();
       await expect(slider).toHaveValue("30");
-      // Volume again closes the sheet, like Edit.
-      await vol.tap();
+      // The sheet's close button closes it (EP-12: the sheet lies over the strip at half, so Volume itself is under it, as in CapCut).
+      await page.getByRole("button", { name: "Close panel" }).tap();
       await expect(slider).toBeHidden();
       await expect(vol).toHaveAttribute("aria-pressed", "false");
     });

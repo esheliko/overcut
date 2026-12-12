@@ -3,7 +3,7 @@ import type { FrameDescription, MediaApi } from "../types";
 import { openBlobMedia } from "./blob-media";
 import { AudioMixer } from "./audio-mix";
 import type { Denoiser, FxProcessor, Stretcher } from "../audio-stretch";
-import { layerOf, renderExportFrame, type GpuLayer, type GpuRenderer } from "../render";
+import { layerOf, renderExportFrame, syntheticLayerOf, type GpuLayer, type GpuRenderer } from "../render";
 import { createTextLayers } from "../text";
 import { openMedia, type DrawableFrame, type MediaAudio, type MediaVideo, type OpenedMedia } from "./media";
 import { outputFrameTimes, type ExportEnv } from "./pipeline";
@@ -91,7 +91,21 @@ export async function openUsedMedia(plan: ExportPlan, project: Project, settings
     }
   };
   const used = new Set<string>();
-  for (const t of plan.sequence.tracks) for (const c of t.clips) if (!c.text) used.add(c.media); // a title has no media (M3 T1-03)
+  // a title has no media (M3 T1-03), nor do an adjustment layer and a nested clip (M4 T2-03), whose sequence's media count instead
+  const seen = new Set<string>();
+  const collect = (seq: Pick<Project["sequences"][number], "id" | "tracks">): void => {
+    if (seen.has(seq.id)) return;
+    seen.add(seq.id);
+    for (const t of seq.tracks) {
+      for (const c of t.clips) {
+        if (c.nested) {
+          const inner = project.sequences.find((x) => x.id === c.nested);
+          if (inner) collect(inner);
+        } else if (!c.text && !c.adjustment) used.add(c.media);
+      }
+    }
+  };
+  collect(plan.sequence);
   // The image background (T3-02) is media like a clip's: it must be readable too, or the export would quietly differ from the preview.
   const bg = plan.sequence.background;
   if (bg?.mode === "image" && bg.image) used.add(bg.image);
@@ -136,6 +150,7 @@ export async function createWebEnv(input: WebEnvInput): Promise<WebEnv> {
   try {
     renderer = await input.openRenderer(canvas);
     renderer.resize(plan.width, plan.height);
+    renderer.setTransparent(settings.transparent === true);
   } catch (e) {
     dispose();
     throw new ExportError("unsupported", `This device cannot composite video on the GPU (${e instanceof Error ? e.message : String(e)}).`);
@@ -145,7 +160,8 @@ export async function createWebEnv(input: WebEnvInput): Promise<WebEnv> {
     dispose();
   };
   const seq = plan.sequence.resolution;
-  let capture = settings.capture ?? DEFAULT_CAPTURE;
+  // A transparent export always reads the straight-alpha pixels back: a canvas snapshot is premultiplied and the browser may flatten it.
+  let capture = settings.transparent ? "readback" : settings.capture ?? DEFAULT_CAPTURE;
   const spent = { decode: 0, composite: 0 };
 
   const ext = preset.container;
@@ -157,7 +173,7 @@ export async function createWebEnv(input: WebEnvInput): Promise<WebEnv> {
   let journal: Journal | undefined;
   let restarted: string | undefined;
   try {
-    if (input.jobs) {
+    if (input.jobs && !settings.transparent) { // the chunk log has no room for the alpha side data: transparent jobs are not stored
       const codecs = `${preset.video.codec} + ${preset.audio.codec}`;
       const jobs = input.jobs;
       const samples = await sampleSources(settings.sources);
@@ -197,6 +213,8 @@ export async function createWebEnv(input: WebEnvInput): Promise<WebEnv> {
         const layers: GpuLayer[] = [];
         for (const layer of desc.layers) {
           if (layer.text) { const g = await texts.layer(layer, seq, plan); if (g) layers.push(g); continue; } // a title (M3 T1-03): the preview's raster
+          const synthetic = syntheticLayerOf(layer, seq); // an adjustment layer or a nested clip (M4 T2-03): no media
+          if (synthetic) { layers.push(synthetic); continue; }
           const v = videoOf(layer.media);
           if (!v) continue;
           const t = performance.now();
@@ -208,11 +226,11 @@ export async function createWebEnv(input: WebEnvInput): Promise<WebEnv> {
         const t = performance.now();
         const times = outputFrameTimes(plan, index);
         try {
-          return await renderExportFrame(renderer, canvas, capture, layers, seq, times, desc.background);
+          return await renderExportFrame(renderer, canvas, capture, layers, seq, times, desc.background, preset.alpha === "side");
         } catch (e) {
           if (capture !== "canvas") throw e;
           capture = "readback"; // this browser cannot snapshot the canvas as a VideoFrame: the readback route always works
-          return await renderExportFrame(renderer, canvas, capture, layers, seq, times, desc.background);
+          return await renderExportFrame(renderer, canvas, capture, layers, seq, times, desc.background, preset.alpha === "side");
         } finally {
           spent.composite += performance.now() - t;
         }

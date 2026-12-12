@@ -6,7 +6,9 @@
 //!
 //! Per frame: `begin()`, then `add_rgba` / `add_resident` / `add_external` per layer (bottom first; pixels go into persistent GPU slots right away), then `render`.
 
-use app_render::{AccumFormat, Compositor, Layer, Pixels, OUTPUT_FORMAT};
+use app_render::{
+    AccumFormat, Compositor, FxHandle, FxUse, Layer, LutHandle, Pixels, OUTPUT_FORMAT,
+};
 use js_sys::Uint8Array;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
@@ -30,12 +32,18 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
-/// Per-layer transform in sequence units; `params` order: centre x, centre y, scale x, scale y, rotation (radians clockwise), opacity, display rotation (degrees), crop left/top/right/bottom (fractions of the upright picture), flip x, flip y (0/1).
+/// Per-layer transform in sequence units; `params` order: centre x, centre y, scale x, scale y, rotation (radians clockwise), opacity, display rotation (degrees), crop left/top/right/bottom (fractions of the upright picture), flip x, flip y (0/1), blend mode code (`BlendMode::code`).
 #[derive(Clone, Copy)]
 struct Entry {
     w: u32,
     h: u32,
-    p: [f32; 13],
+    /// The 14 placement numbers, then the nesting depth (M4 T2-03).
+    p: [f32; 15],
+    /// 0 a picture, 1 an adjustment layer, 2 a nested clip's group (M4 T2-03).
+    kind: u8,
+    /// This layer's effects: `uses[fx.0..fx.0 + fx.1]` (added right after the layer, so contiguous).
+    fx: (usize, usize),
+    transition: Option<FxUse>,
 }
 
 #[wasm_bindgen]
@@ -49,6 +57,12 @@ pub struct GpuRenderer {
     backend: &'static str,
     adapter_name: String,
     entries: Vec<Entry>,
+    /// Effect uses of the frame being built (EF-20), referenced by `Entry::fx`.
+    uses: Vec<FxUse>,
+    /// Effects compiled so far, by id (the compositor compiles each once).
+    fx_known: Vec<(&'static str, FxHandle)>,
+    /// LUTs uploaded with `set_lut` / `set_lut_cube` (format 2), by key, with their dims.
+    luts: Vec<(String, LutHandle, u8)>,
     layer_buf: Vec<Layer<'static>>,
     readback: Vec<u8>,
 }
@@ -169,6 +183,9 @@ impl GpuRenderer {
                         backend: if webgpu { "webgpu" } else { "webgl2" },
                         adapter_name: adapter.get_info().name,
                         entries: Vec::new(),
+                        uses: Vec::new(),
+                        fx_known: Vec::new(),
+                        luts: Vec::new(),
                         layer_buf: Vec::new(),
                         readback: Vec::new(),
                     });
@@ -220,6 +237,131 @@ impl GpuRenderer {
     /// Start a frame: forget the previous layer list (the GPU slots stay).
     pub fn begin(&mut self) {
         self.entries.clear();
+        self.uses.clear();
+    }
+
+    /// Compiles a built-in effect or transition now (M4 T1-01 "compile on add"), so the first frame that draws it does not pay for the pipeline.
+    /// Cheap and harmless when it is already compiled; rejects an unknown id.
+    pub fn prepare_effect(&mut self, id: &str) -> Result<(), String> {
+        let kind = app_fx::builtin(id)
+            .ok_or_else(|| format!("unknown effect `{id}`"))?
+            .kind();
+        self.effect(id, kind).map(|_| ())
+    }
+
+    /// Adds a built-in effect (EF-20, `app_fx::builtins`) to the layer added last, after its other effects. `params`: the first `n` numbers are the
+    /// effect's flat value list in UI units (the rest of the array is ignored, so the caller can reuse one array); missing values take the
+    /// defaults. `time`: clip-local seconds. Rejects an unknown id, a transition id, or a call before any layer.
+    pub fn add_effect(
+        &mut self,
+        id: &str,
+        params: &[f64],
+        n: u32,
+        time: f64,
+    ) -> Result<(), String> {
+        let (fx, e) = self.effect(id, app_fx::Kind::Effect)?;
+        let last = self
+            .entries
+            .len()
+            .checked_sub(1)
+            .ok_or("add a layer before its effects")?;
+        let mut u = FxUse::new(fx, [0.0; app_fx::PARAM_FLOATS]);
+        e.pack_params(&params[..(n as usize).min(params.len())], &mut u.params);
+        u.time = time as f32;
+        let entry = &mut self.entries[last];
+        if entry.fx.1 == 0 {
+            entry.fx.0 = self.uses.len();
+        }
+        entry.fx.1 += 1;
+        self.uses.push(u);
+        Ok(())
+    }
+
+    /// Uploads a LUT read from a `.cube` or `.3dl` file (`app_fx::parse_lut`) under `key`, replacing the LUT of that key. Effects read it with
+    /// [`GpuRenderer::effect_lut`]. Returns `{"dims":3,"size":33,"title":"..."}`; a file that does not parse is an error naming the line.
+    pub fn set_lut_cube(&mut self, key: &str, text: &str) -> Result<String, String> {
+        let lut = app_fx::parse_lut(text).map_err(err)?;
+        self.put_lut(key, &lut);
+        Ok(serde_json::json!({"dims": lut.dims, "size": lut.size, "title": lut.title}).to_string())
+    }
+
+    /// Uploads LUT data under `key` (curves the UI computes, T1-03): `dims` 3 = a cube of `size`^3 entries (red fastest, then green, then blue),
+    /// 1 = `size` entries of red, green, blue, master; 4 numbers per entry.
+    pub fn set_lut(&mut self, key: &str, dims: u8, size: u32, data: &[f32]) -> Result<(), String> {
+        let lut = app_fx::Lut::new(dims, size, data.to_vec()).map_err(err)?;
+        self.put_lut(key, &lut);
+        Ok(())
+    }
+
+    /// Frees the LUT of `key` (effects that still name it read no LUT).
+    pub fn remove_lut(&mut self, key: &str) {
+        if let Some(i) = self.luts.iter().position(|(k, _, _)| k == key) {
+            let (_, h, _) = self.luts.swap_remove(i);
+            self.comp.remove_lut(h);
+        }
+    }
+
+    /// The effect added last reads the LUT of `key` through its `lut` parameter. Rejects an unknown key, an effect without a `lut` parameter or
+    /// with one of other dims, or a call before any effect on the layer added last.
+    pub fn effect_lut(&mut self, key: &str) -> Result<(), String> {
+        let (_, h, dims) = self
+            .luts
+            .iter()
+            .find(|(k, _, _)| k == key)
+            .ok_or_else(|| format!("no LUT `{key}`: set it first"))?;
+        let entry = self
+            .entries
+            .last()
+            .ok_or("add a layer and an effect first")?;
+        if entry.fx.1 == 0 {
+            return Err("add an effect before its LUT".into());
+        }
+        let u = self.uses.last_mut().ok_or("add an effect before its LUT")?;
+        let (id, _) = self
+            .fx_known
+            .iter()
+            .find(|(_, f)| *f == u.fx)
+            .ok_or("unknown effect")?;
+        let want = app_fx::builtin(id).and_then(|e| e.manifest.lut_dims());
+        if want != Some(*dims) {
+            return Err(format!("`{id}` has no {dims}D `lut` parameter"));
+        }
+        u.lut = Some(*h);
+        Ok(())
+    }
+
+    /// Makes the layer added last the incoming picture of a built-in transition from the layer added before it (EF-20). `progress` 0..1;
+    /// `params` / `n` / `time` as in [`GpuRenderer::add_effect`].
+    pub fn set_transition(
+        &mut self,
+        id: &str,
+        progress: f64,
+        params: &[f64],
+        n: u32,
+        time: f64,
+    ) -> Result<(), String> {
+        let (fx, e) = self.effect(id, app_fx::Kind::Transition)?;
+        let last = self
+            .entries
+            .len()
+            .checked_sub(1)
+            .ok_or("add both layers before their transition")?;
+        let mut u = FxUse::new(fx, [0.0; app_fx::PARAM_FLOATS]);
+        e.pack_params(&params[..(n as usize).min(params.len())], &mut u.params);
+        u.time = time as f32;
+        u.progress = progress.clamp(0.0, 1.0) as f32;
+        self.entries[last].transition = Some(u);
+        Ok(())
+    }
+
+    /// Transparent output for the frames rendered next (M4 T2-06): no background, straight alpha out of `read_rgba8` / `render`. Sticks until set again.
+    pub fn set_transparent(&mut self, on: bool) {
+        self.comp.set_transparent(on);
+    }
+
+    /// Preview of a transparent export (M4 T2-06): no background, uncovered pixels as a grey checkerboard (opaque output). Sticks until set again.
+    pub fn set_transparent_preview(&mut self, on: bool) {
+        self.comp.set_transparent_preview(on);
     }
 
     /// The project background for the frames rendered next (TL-19): `mode` 0 = black, 1 = flat colour (`r`, `g`, `b`, sRGB 0..=255), 2 = the bottom
@@ -280,6 +422,24 @@ impl GpuRenderer {
         }
         self.entries.push(e);
         Ok(true)
+    }
+
+    /// Next layer: an adjustment layer (M4 T2-03, `Pixels::Accumulation`): no picture of its own; its effects (added next with `add_effect`)
+    /// run on everything drawn below it at its depth (`params[14]`), over the whole output. Without effects it changes nothing.
+    pub fn add_adjustment(&mut self, w: u32, h: u32, params: &[f64]) -> Result<(), String> {
+        let mut e = entry(w, h, params)?;
+        e.kind = 1;
+        self.entries.push(e);
+        Ok(())
+    }
+
+    /// Next layer: a nested clip's picture (M4 T2-03, `Pixels::Group`): the layers added just before it with a greater depth, composited on
+    /// their own, placed with `params` like a `w` x `h` picture.
+    pub fn add_group(&mut self, w: u32, h: u32, params: &[f64]) -> Result<(), String> {
+        let mut e = entry(w, h, params)?;
+        e.kind = 2;
+        self.entries.push(e);
+        Ok(())
     }
 
     /// Layer pictures uploaded from CPU memory so far (grows with every RGBA layer that was not resident).
@@ -354,10 +514,18 @@ impl GpuRenderer {
         out_h: u32,
         present: bool,
     ) -> Result<(), String> {
-        let layers = self.build(seq_w, seq_h, out_w);
         let _ = seq_h;
-        let result = if present {
+        if present {
             self.resize(out_w, out_h);
+        }
+        let layers = build(
+            &self.entries,
+            &self.uses,
+            std::mem::take(&mut self.layer_buf),
+            seq_w,
+            out_w,
+        );
+        let result = if present {
             let frame = match self.surface.get_current_texture() {
                 Ok(f) => f,
                 Err(_) => {
@@ -387,7 +555,14 @@ impl GpuRenderer {
         out_h: u32,
         dest: Uint8Array,
     ) -> Result<(), String> {
-        let layers = self.build(seq_w, seq_h, out_w);
+        let _ = seq_h;
+        let layers = build(
+            &self.entries,
+            &self.uses,
+            std::mem::take(&mut self.layer_buf),
+            seq_w,
+            out_w,
+        );
         let mut out = std::mem::take(&mut self.readback);
         let r = self
             .comp
@@ -409,36 +584,79 @@ impl GpuRenderer {
 }
 
 impl GpuRenderer {
-    fn build(&mut self, seq_w: f64, _seq_h: f64, out_w: u32) -> Vec<Layer<'static>> {
-        let k = if seq_w > 0.0 {
-            out_w as f32 / seq_w as f32
+    fn put_lut(&mut self, key: &str, lut: &app_fx::Lut) {
+        if let Some(e) = self.luts.iter_mut().find(|(k, _, _)| k == key) {
+            self.comp.update_lut(e.1, lut);
+            e.2 = lut.dims;
         } else {
-            1.0
-        };
-        let mut v = std::mem::take(&mut self.layer_buf);
-        v.clear();
-        for e in &self.entries {
-            v.push(Layer {
-                width: e.w,
-                height: e.h,
-                pixels: Pixels::Resident,
-                center: [e.p[0] * k, e.p[1] * k],
-                scale: [e.p[2] * k, e.p[3] * k],
-                rotation: e.p[4],
-                opacity: e.p[5],
-                display_rotation: e.p[6].rem_euclid(360.0) as u16,
-                crop: [e.p[7], e.p[8], e.p[9], e.p[10]],
-                flip: [e.p[11] > 0.5, e.p[12] > 0.5],
-            });
+            let h = self.comp.create_lut(lut);
+            self.luts.push((key.to_string(), h, lut.dims));
         }
-        v
+    }
+
+    /// The built-in `id` of `kind`, compiled on first use.
+    fn effect(
+        &mut self,
+        id: &str,
+        kind: app_fx::Kind,
+    ) -> Result<(FxHandle, &'static app_fx::Effect), String> {
+        let e = app_fx::builtin(id).ok_or_else(|| format!("unknown effect `{id}`"))?;
+        if e.kind() != kind {
+            return Err(format!("`{id}` is a {:?}, not a {kind:?}", e.kind()).to_lowercase());
+        }
+        if let Some((_, h)) = self.fx_known.iter().find(|(k, _)| *k == e.id()) {
+            return Ok((*h, e));
+        }
+        let h = self.comp.register_effect(e);
+        self.fx_known.push((e.id(), h));
+        Ok((h, e))
     }
 }
 
-/// Keep the allocation of the per-frame layer list for the next frame.
-fn recycle(mut v: Vec<Layer<'static>>) -> Vec<Layer<'static>> {
+/// The frame's layers in output pixels, borrowing the effect uses. `buf` is last frame's (empty) list, so its allocation is reused.
+fn build<'a>(
+    entries: &'a [Entry],
+    uses: &'a [FxUse],
+    buf: Vec<Layer<'static>>,
+    seq_w: f64,
+    out_w: u32,
+) -> Vec<Layer<'a>> {
+    let k = if seq_w > 0.0 {
+        out_w as f32 / seq_w as f32
+    } else {
+        1.0
+    };
+    let mut v: Vec<Layer<'a>> = buf;
     v.clear();
+    for e in entries {
+        v.push(Layer {
+            width: e.w,
+            height: e.h,
+            pixels: match e.kind {
+                1 => Pixels::Accumulation,
+                2 => Pixels::Group,
+                _ => Pixels::Resident,
+            },
+            center: [e.p[0] * k, e.p[1] * k],
+            scale: [e.p[2] * k, e.p[3] * k],
+            rotation: e.p[4],
+            opacity: e.p[5],
+            display_rotation: e.p[6].rem_euclid(360.0) as u16,
+            crop: [e.p[7], e.p[8], e.p[9], e.p[10]],
+            flip: [e.p[11] > 0.5, e.p[12] > 0.5],
+            blend: e.p[13] as u32,
+            depth: e.p[14].clamp(0.0, 255.0) as u8,
+            effects: &uses[e.fx.0..e.fx.0 + e.fx.1],
+            transition: e.transition,
+        });
+    }
     v
+}
+
+/// Keep the allocation of the per-frame layer list for the next frame (emptied, so the borrow ends; the in-place collect reuses the buffer).
+fn recycle(mut v: Vec<Layer<'_>>) -> Vec<Layer<'static>> {
+    v.clear();
+    v.into_iter().map(|_| unreachable!("emptied")).collect()
 }
 
 /// A JS key (a non-negative whole number below 2^53) as a slot tag; anything else is 0, "no key".
@@ -454,12 +672,19 @@ fn entry(w: u32, h: u32, p: &[f64]) -> Result<Entry, String> {
     if w == 0 || h == 0 {
         return Err("layer has no pixels".into());
     }
-    if p.len() != 13 {
-        return Err("layer params must be 13 numbers".into());
+    if p.len() != 14 && p.len() != 15 {
+        return Err("layer params must be 14 or 15 numbers".into());
     }
-    let mut a = [0f32; 13];
+    let mut a = [0f32; 15];
     for (d, s) in a.iter_mut().zip(p) {
         *d = *s as f32;
     }
-    Ok(Entry { w, h, p: a })
+    Ok(Entry {
+        w,
+        h,
+        p: a,
+        kind: 0,
+        fx: (0, 0),
+        transition: None,
+    })
 }

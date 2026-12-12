@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { TransformValues } from "../../packages/engine-client/src/types";
-import { layerOf, placeLayer, wrapRenderer, type GpuLayer, type RawGpuRenderer } from "../../packages/engine-client/src/render";
+import type { LayerFxData, TransformValues } from "../../packages/engine-client/src/types";
+import { attachFx, frameOn, layerOf, placeLayer, setLutLoader, wrapRenderer, type GpuLayer, type RawGpuRenderer } from "../../packages/engine-client/src/render";
 
 /** Records what the wrapper sends to the generated class. */
 function fakeRaw() {
@@ -14,12 +14,23 @@ function fakeRaw() {
     alloc_stats: () => JSON.stringify({ textures: 1, buffers: 2, bind_groups: 3, errors: 0 }),
     resize: (w, h) => calls.push(["resize", w, h]),
     begin: () => { calls.push(["begin"]); slot = 0; },
+    set_transparent_preview: (on) => calls.push(["checker", on]),
+    set_transparent: (on) => calls.push(["transparent", on]),
     set_background: (...a) => calls.push(["bg", ...a]),
     // Slot model of the compositor: a keyed picture stays resident in its slot until anything else is written there (M3 W1-05).
     add_rgba: (rgba, w, h, p, key) => { calls.push(["rgba", rgba.length, w, h, [...p]]); slots[slot++] = key > 0 ? `${key}:${w}x${h}` : ""; uploads++; },
     add_resident: (w, h, _p, key) => { const hit = slots[slot] === `${key}:${w}x${h}`; if (hit) { calls.push(["resident", key]); slot++; } return hit; },
     uploads: () => uploads,
     add_external: (_s, w, h, p) => { calls.push(["external", w, h, [...p]]); slots[slot++] = ""; },
+    add_adjustment: (w, h, p) => { calls.push(["adjust", w, h, [...p]]); slots[slot++] = ""; },
+    add_group: (w, h, p) => { calls.push(["group", w, h, [...p]]); slots[slot++] = ""; },
+    prepare_effect: (id) => calls.push(["prepare", id]),
+    add_effect: (id, p, n, time) => calls.push(["effect", id, [...p.subarray(0, n)], time]),
+    set_transition: (id, progress, p, n, time) => calls.push(["transition", id, progress, [...p.subarray(0, n)], time]),
+    set_lut_cube: (key, text) => { calls.push(["lut-cube", key, text.length]); return JSON.stringify({ dims: 3, size: 2, title: "T" }); },
+    set_lut: (key, dims, size, data) => calls.push(["lut", key, dims, size, data.length]),
+    remove_lut: (key) => calls.push(["lut-remove", key]),
+    effect_lut: (key) => calls.push(["effect-lut", key]),
     render: (...a) => calls.push(["render", ...a]),
     read_rgba8: async (sw, sh, ow, oh, dest) => { calls.push(["read", sw, sh, ow, oh, dest.length]); dest.fill(7); },
     free: () => calls.push(["free"]),
@@ -38,12 +49,114 @@ test("present: layers are packed in order with clamped opacity and drawn at the 
     ["resize", 320, 180],
     ["begin"],
     ["bg", 0, 0, 0, 0, 50],
-    ["rgba", 16, 2, 2, [10, 20, 1.5, 2, 0.5, 1, 90, 0, 0, 0, 0, 0, 0]],
-    ["external", 2, 2, [10, 20, 1.5, 2, 0.5, 0, 90, 0, 0, 0, 0, 0, 0]],
+    ["rgba", 16, 2, 2, [10, 20, 1.5, 2, 0.5, 1, 90, 0, 0, 0, 0, 0, 0, 0, 0]],
+    ["external", 2, 2, [10, 20, 1.5, 2, 0.5, 0, 90, 0, 0, 0, 0, 0, 0, 0, 0]],
     ["render", 1920, 1080, 320, 180, true],
   ]);
   assert.equal(r.info.backend, "webgl2");
   assert.deepEqual(r.allocStats(), { textures: 1, buffers: 2, bind_groups: 3, errors: 0 });
+});
+
+test("a sequence on an output of another shape is fitted and centred: 16:9 exported at 9:16 is letterboxed in the middle (M4 sim8 N1)", async () => {
+  // The compositor maps sequence pixels to output pixels by out.width / seq.width from the top-left, so the wrapper hands it a sequence the output's
+  // shape and shifts the layers into its middle.
+  const at = (seq: { width: number; height: number }, out: { width: number; height: number }, p: [number, number]) => {
+    const f = frameOn(seq, out);
+    const k = out.width / f.width;
+    return [(p[0] + f.dx) * k, (p[1] + f.dy) * k].map((v) => Math.round(v * 1000) / 1000);
+  };
+  const wide = { width: 1920, height: 1080 };
+  const tall = { width: 1080, height: 1920 };
+  assert.deepEqual(at(wide, tall, [960, 540]), [540, 960], "centre of a 16:9 frame -> centre of the 9:16 output");
+  assert.deepEqual(at(wide, tall, [0, 0]), [0, 656.25], "top-left corner -> the top of the picture band, below the top bar");
+  assert.deepEqual(at(wide, tall, [1920, 1080]), [1080, 1263.75], "bottom-right corner -> the bottom of the band, above the bottom bar");
+  assert.deepEqual(at(tall, wide, [540, 960]), [960, 540], "a 9:16 project on a 16:9 output is pillarboxed in the middle");
+  assert.deepEqual(at(tall, wide, [0, 0]), [656.25, 0]);
+  assert.deepEqual(frameOn(wide, { width: 1280, height: 720 }), { width: 1920, height: 1080, dx: 0, dy: 0 }, "same shape: the plain mapping");
+  assert.deepEqual(frameOn(wide, { width: 390, height: 219 }), { width: 1920, height: 1080, dx: 0, dy: 0 }, "a canvas rounded to whole pixels: unchanged");
+  assert.deepEqual(frameOn({ width: 0, height: 0 }, tall), { width: 0, height: 0, dx: 0, dy: 0 });
+
+  const { raw, calls } = fakeRaw();
+  const r = wrapRenderer(raw, { width: 8, height: 8 });
+  await r.readback([layer({ center: [960, 540] })], wide, tall);
+  const rgba = calls.find((c) => c[0] === "rgba") as [string, number, number, number, number[]];
+  const read = calls.find((c) => c[0] === "read") as [string, number, number, number, number, number];
+  const k = read[3] / read[1];
+  assert.deepEqual([read[3], read[4]], [1080, 1920]);
+  assert.ok(Math.abs(read[2] * k - 1920) < 1e-6, "the sequence handed over has the output's shape");
+  assert.ok(Math.abs(rgba[4][0]! * k - 540) < 1e-6 && Math.abs(rgba[4][1]! * k - 960) < 1e-6, `layer centre lands in the output's middle, got ${rgba[4][0]! * k}, ${rgba[4][1]! * k}`);
+  r.resize(1080, 1920);
+  r.present([layer({ center: [960, 540] })], wide);
+  const shown = calls.filter((c) => c[0] === "rgba").at(-1) as [string, number, number, number, number[]];
+  const drawn = calls.find((c) => c[0] === "render") as [string, number, number, number, number, boolean];
+  assert.ok(Math.abs(shown[4][1]! * (drawn[3] / drawn[1]) - 960) < 1e-6, "the preview path centres the same way");
+});
+
+test("effects follow their layer in order and a transition is set on the incoming layer (EF-20); one values array serves them all", () => {
+  const { raw, calls } = fakeRaw();
+  const r = wrapRenderer(raw, { width: 8, height: 8 });
+  r.present([
+    layer({ effects: [{ id: "overcut.rgb-split", params: [0.02, 90] }, { id: "overcut.vignette", time: 1.5 }] }),
+    layer({ transition: { id: "overcut.wipe", progress: 0.25, params: [20, 0.1, 0.5, 0.25] } }),
+  ], { width: 8, height: 8 });
+  const fx = calls.filter((c) => c[0] === "effect" || c[0] === "transition" || c[0] === "rgba").map((c) => (c[0] === "rgba" ? "rgba" : c));
+  assert.deepEqual(fx, [
+    "rgba",
+    ["effect", "overcut.rgb-split", [0.02, 90], 0],
+    ["effect", "overcut.vignette", [], 1.5],
+    "rgba",
+    ["transition", "overcut.wipe", 0.25, [20, 0.1, 0.5, 0.25], 0],
+  ]);
+});
+
+test("LUTs (format 2): uploaded once by key, named by the effect that reads them right after it is added", () => {
+  const { raw, calls } = fakeRaw();
+  const r = wrapRenderer(raw, { width: 8, height: 8 });
+  assert.deepEqual(r.setLut("warm", { cube: "LUT_3D_SIZE 2\n" }), { dims: 3, size: 2, title: "T" });
+  assert.deepEqual(r.setLut("curves", { dims: 1, size: 3, data: new Float32Array(12) }), { dims: 1, size: 3, title: "" });
+  r.present([layer({ effects: [{ id: "overcut.lut", params: [0.5], lut: "warm" }, { id: "overcut.vignette" }] })], { width: 8, height: 8 });
+  r.removeLut("warm");
+  const lut = calls.filter((c) => String(c[0]).startsWith("lut") || c[0] === "effect" || c[0] === "effect-lut");
+  assert.deepEqual(lut, [
+    ["lut-cube", "warm", 14],
+    ["lut", "curves", 1, 3, 12],
+    ["effect", "overcut.lut", [0.5], 0],
+    ["effect-lut", "warm"],
+    ["effect", "overcut.vignette", [], 0],
+    ["lut-remove", "warm"],
+  ]);
+});
+
+test("a LUT the compositor lacks is fetched from the library: drawn without it at first, with it after, and awaited by an export frame (T1-08)", async () => {
+  const { raw, calls } = fakeRaw();
+  const r = wrapRenderer(raw, { width: 8, height: 8 });
+  let ready = 0;
+  const asked: string[] = [];
+  setLutLoader((key) => { asked.push(key); return key === "have" ? "LUT_3D_SIZE 2\n" : null; }, () => { ready++; });
+  try {
+    const fx = (lut: string) => [layer({ effects: [{ id: "overcut.lut", params: [1], lut }] })];
+    r.present(fx("have"), { width: 8, height: 8 });
+    assert.equal(calls.some((c) => c[0] === "effect-lut"), false, "not there yet: no LUT on the first frame");
+    await new Promise((res) => setTimeout(res, 5));
+    assert.equal(ready, 1);
+    r.present(fx("have"), { width: 8, height: 8 });
+    assert.equal(calls.filter((c) => c[0] === "effect-lut").length, 1, "the next frame reads it");
+    assert.deepEqual(asked, ["have"]);
+    // an unknown key is asked once per 2 s, and never makes a frame fail
+    r.present(fx("gone"), { width: 8, height: 8 });
+    r.present(fx("gone"), { width: 8, height: 8 });
+    await r.readback(fx("gone"), { width: 8, height: 8 }, { width: 2, height: 2 });
+    assert.deepEqual(asked, ["have", "gone"]);
+    // a readback waits for a slow library
+    let release = (): void => undefined;
+    setLutLoader(() => new Promise((res) => { release = () => res("LUT_3D_SIZE 2\n"); }));
+    const done = r.readback(fx("slow"), { width: 8, height: 8 }, { width: 2, height: 2 });
+    release();
+    await done;
+    assert.equal(calls.filter((c) => c[0] === "effect-lut").some((c) => c[1] === "slow"), true);
+  } finally {
+    setLutLoader(undefined);
+  }
 });
 
 test("a keyed layer (a cached title bitmap) is uploaded once over 60 frames, and again when it changes or moves to another slot (W1-05)", async () => {
@@ -177,4 +290,23 @@ test("layerOf with props: a thumbnail stand-in is drawn at the real display size
   const thumb = layerOf({ transform: t, props: props0, opacity: 1 }, { source: { rgba: new Uint8Array(4) }, width: 192, height: 108, rotation: 0, display: { width: 1920, height: 1080 } }, { width: 1920, height: 1080 });
   near(full.scale, [1, 1]);
   near(thumb.scale, [10, 10]);
+});
+
+test("attachFx moves the evaluated effects onto their layers and layerOf hands them to the renderer", () => {
+  const l = (): { transform: { center: [number, number]; scale: [number, number]; rotation: number }; opacity: number; fx?: LayerFxData } => ({ transform: { center: [0, 0], scale: [1, 1], rotation: 0 }, opacity: 1 });
+  const d = attachFx({
+    layers: [l(), l()],
+    fx: [{ layer: 1, time: 0.5, effects: [{ effect: "overcut.vignette", values: [0.5, 2] }], transition: { effect: "overcut.wipe", progress: 0.25, values: [45] } }],
+  });
+  assert.equal(d.layers[0]!.fx, undefined);
+  const plain = layerOf(d.layers[0]!, { source: { rgba: new Uint8Array(4) }, width: 1, height: 1 });
+  assert.equal(plain.effects, undefined);
+  assert.equal(plain.transition, undefined);
+  const g = layerOf(d.layers[1]!, { source: { rgba: new Uint8Array(4) }, width: 1, height: 1 });
+  assert.deepEqual(g.effects, [{ id: "overcut.vignette", params: [0.5, 2], time: 0.5 }]);
+  assert.deepEqual(g.transition, { id: "overcut.wipe", progress: 0.25, params: [45], time: 0.5 });
+  const { raw, calls } = fakeRaw();
+  const r = wrapRenderer(raw, { width: 1, height: 1 });
+  r.prepareEffect("overcut.vignette");
+  assert.deepEqual(calls, [["prepare", "overcut.vignette"]]);
 });

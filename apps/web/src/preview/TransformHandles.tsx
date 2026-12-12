@@ -28,6 +28,8 @@ interface Props {
   canvas: { width: number; height: number };
   /** Upright size of the clip's picture; the canvas size when unknown. */
   picture?: { width: number; height: number };
+  /** A title's drawn block (canvas px, before scale), centred on the layer: the frame hugs the words instead of the whole canvas (audit 5, S1). */
+  block?: { width: number; height: number } | null;
   /** The element that has the preview's aspect ratio; the handles live inside it. */
   boxRef: { current: HTMLElement | null };
   /** The playhead in ticks from the clip's start: an animated clip shows (and is dragged from) its values at that moment. */
@@ -40,7 +42,7 @@ interface Props {
  * Drag handles for the selected clip over the preview: drag the picture to move it, a corner to scale (uniform, about the pivot), the round
  * handle to rotate. Targets are 44 px. One drag is one undo step (one coalescing key). Math is in `inspector/transformModel`.
  */
-export function TransformHandles({ clip, canvas, picture, boxRef, rel, onEdit }: Props) {
+export function TransformHandles({ clip, canvas, picture, block, boxRef, rel, onEdit }: Props) {
   const { t: tr18 } = useI18n();
   const drag = useRef<Drag | null>(null);
   /** An arrow-key burst: the values it started from, the total moved (canvas px) and the gesture key, so a run of presses is one undo step. It ends after a short pause. */
@@ -63,8 +65,9 @@ export function TransformHandles({ clip, canvas, picture, boxRef, rel, onEdit }:
   const [ox, oy] = [(l - r) * 0.5 * w, (t - b) * 0.5 * h];
   const cxs = p.center[0] + ox * c - oy * s;
   const cys = p.center[1] + ox * s + oy * c;
-  const vw = Math.max(0.001, w * (1 - l - r));
-  const vh = Math.max(0.001, h * (1 - t - b));
+  // A title's layer is the whole canvas with its words centred in it: the frame takes the words' block (scaled like the layer).
+  const vw = Math.max(0.001, block ? block.width * Math.abs(p.scale[0]) : w * (1 - l - r));
+  const vh = Math.max(0.001, block ? block.height * Math.abs(p.scale[1]) : h * (1 - t - b));
 
   // Keep every handle inside the visible preview: a picture that fills the frame has its corners on the frame's edge, where half of a 44 px handle would be cut off
   // (phones). Each handle is pulled inwards by what sticks out; the shift is computed on screen and turned back into the rotated frame of the box.

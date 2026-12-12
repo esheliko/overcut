@@ -61,7 +61,7 @@ impl Easing {
         }
     }
 
-    fn valid(self) -> bool {
+    pub fn valid(self) -> bool {
         match self {
             Easing::Hold | Easing::Linear => true,
             Easing::Bezier { x1, y1, x2, y2 } => {
@@ -114,6 +114,35 @@ impl Animated {
             value,
             keys: Vec::new(),
         }
+    }
+
+    /// The same property for the right-hand clip after a split at clip-relative `rel`: keys move to the new clip's time, and the segment
+    /// crossing the cut starts from the value there (a partial bezier segment is approximated by the same easing over the shorter span).
+    pub fn split_right(&self, rel: Time) -> Animated {
+        if self.keys.is_empty() {
+            return self.clone();
+        }
+        let v = self.eval(rel);
+        let easing = self
+            .keys
+            .iter()
+            .rev()
+            .find(|k| k.t <= rel)
+            .map(|k| k.easing)
+            .unwrap_or(Easing::Linear);
+        let mut keys: Vec<Keyframe> = Vec::new();
+        if !self.keys.iter().any(|k| k.t == rel) {
+            keys.push(Keyframe {
+                t: Time::from_ticks(0),
+                v,
+                easing,
+            });
+        }
+        keys.extend(self.keys.iter().filter(|k| k.t >= rel).map(|k| Keyframe {
+            t: Time::from_ticks(k.t.ticks() - rel.ticks()),
+            ..*k
+        }));
+        Animated { value: v, keys }
     }
 
     pub fn is_animated(&self) -> bool {

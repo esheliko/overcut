@@ -44,7 +44,7 @@ test("key tokens show the key in force, a fallback when the command has none", (
 test("cheat sheet: built from the live keymap (a remap shows), only commands with keys, filtered by name or key", () => {
   const before = cheatSheet(buildKeymap(DEFAULT_SETTINGS), name);
   const row = (groups: ReturnType<typeof cheatSheet>, id: string) => groups.flatMap((g) => g.rows).find((r) => r.id === id);
-  assert.deepEqual(row(before, "edit.split")?.keys, ["S"]);
+  assert.deepEqual(row(before, "edit.split")?.keys, ["S", "Ctrl+B", "C"]);
   assert.equal(row(before, "edit.unlink"), undefined); // no key: not on a cheat sheet
   const after = cheatSheet(buildKeymap(bind(DEFAULT_SETTINGS, "edit.split", "Mod+Shift+P")), name);
   assert.deepEqual(row(after, "edit.split")?.keys, ["Ctrl+Shift+P"]);

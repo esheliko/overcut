@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
+import { canvasOpen } from "./canvas-open";
 
 /**
  * UX r17, lane L4 (export and canvas): the canvas choice is never a surprise, export offers the sizes and frame rates people expect, no false alarms.
@@ -213,7 +214,7 @@ test("UX-17: Tab and Shift+Tab stay inside the export dialog", async ({ page }) 
 test("UX-18: the Canvas dialog shows the ratio once, with Match first clip and Custom beside it", async ({ page }) => {
   test.setTimeout(90_000);
   await edit(page, 1, 1920, 1080);
-  await page.getByTestId("canvas-open").click();
+  await canvasOpen(page).click();
   const dialog = page.getByTestId("canvas-dialog");
   await expect(dialog).toBeVisible();
   const groups = dialog.getByRole("radiogroup").filter({ has: page.getByRole("radio", { name: /9:16/ }) });
@@ -229,6 +230,6 @@ test("UX-18: the Canvas dialog shows the ratio once, with Match first clip and C
   await page.getByTestId("canvas-shape-9:16").click();
   await expect(page.getByTestId("canvas-result")).toContainText("1080 × 1920");
   await page.getByTestId("canvas-apply").click();
-  await expect(page.getByTestId("canvas-open")).toHaveAccessibleName(/9:16/);
+  await expect(canvasOpen(page)).toHaveAccessibleName(/9:16/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
