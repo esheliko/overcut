@@ -74,9 +74,9 @@ async function step(name, fn) {
     results.push({ name, ok: false, seconds: Math.round((Date.now() - t) / 1000), error: String(e.message ?? e) });
     log(`FAIL  ${name}: ${e.message ?? e}`);
     try {
-      const lc = adb('logcat', '-d', '-t', '1500').split('\n').filter((l) => /overcut|AndroidRuntime|FATAL|Permission|EACCES|FileNotFound|chromium.*(ERROR|CONSOLE)/i.test(l)).slice(-25);
+      const lc = adb('logcat', '-d', '-t', '1500').split('\n').filter((l) => /AndroidRuntime|FATAL EXCEPTION|RustStdoutStderr|Tauri|wry|chromium|cr_console|OverCutDoors|EACCES|FileNotFound|io\.github\.esheliko\.overcut.*(Exception|denied)/.test(l)).slice(-25);
       writeFileSync(`${OUT}/logcat-${results.length}.txt`, lc.join('\n'));
-      console.log('  logcat:\n    ' + lc.map((l) => l.slice(0, 260)).join('\n    '));
+      if (results.filter((r) => !r.ok).length === 1) console.log('  logcat:\n    ' + lc.map((l) => l.slice(0, 260)).join('\n    '));
     } catch { /* no logcat */ }
     try { writeFileSync(`${OUT}/fail-${results.length}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 << 20 })); } catch { /* the emulator itself is gone */ }
   }
@@ -117,13 +117,14 @@ await step('install the APK and launch it', async () => {
   page = new Cdp(target.webSocketDebuggerUrl);
   await page.open();
   const origin = new URL(target.url).origin;
-  Object.assign(facts, await page.ev(`({ shell: window.__OVERCUT_SHELL__ ?? null, bridge: typeof OverCutAndroid !== 'undefined' && typeof OverCutAndroid.share === 'function', keepAwakeBridge: typeof OverCutAndroid !== 'undefined' && typeof OverCutAndroid.keepAwake === 'function', ua: navigator.userAgent, wakeLockApi: 'wakeLock' in navigator, webgl2: !!document.createElement('canvas').getContext('webgl2'), webgpu: 'gpu' in navigator, h264Encoder: typeof VideoEncoder !== 'undefined', isolated: window.crossOriginIsolated, opfs: !!navigator.storage?.getDirectory, memoryGB: navigator.deviceMemory ?? null })`));
-  if (facts.shell?.kind !== 'mobile' || facts.shell?.os !== 'android') throw new Error(`not running as the Android app: ${JSON.stringify(facts.shell)}`);
-  if (!facts.bridge) throw new Error('window.OverCutAndroid is missing');
   await page.send('Page.enable');
   await page.send('Page.navigate', { url: `${origin}/?e2e=bare` }); // the test hooks (store, preview) exist only with ?e2e
   await sleep(1500);
   await page.until(`!!window.__overcut && !!window.__overcutStore && document.querySelector('[data-testid=engine]')?.getAttribute('data-backend') != null`, 90_000, 'the engine to start');
+  await page.until('!!window.__OVERCUT_SHELL__', 40_000, 'the shell to tell the page what it is (window.__OVERCUT_SHELL__)');
+  Object.assign(facts, await page.ev(`({ shell: window.__OVERCUT_SHELL__ ?? null, bridge: typeof OverCutAndroid !== 'undefined' && typeof OverCutAndroid.share === 'function', keepAwakeBridge: typeof OverCutAndroid !== 'undefined' && typeof OverCutAndroid.keepAwake === 'function', ua: navigator.userAgent, wakeLockApi: 'wakeLock' in navigator, webgl2: !!document.createElement('canvas').getContext('webgl2'), webgpu: 'gpu' in navigator, h264Encoder: typeof VideoEncoder !== 'undefined', isolated: window.crossOriginIsolated, opfs: !!navigator.storage?.getDirectory, memoryGB: navigator.deviceMemory ?? null })`));
+  if (facts.shell?.kind !== 'mobile' || facts.shell?.os !== 'android') throw new Error(`not running as the Android app: ${JSON.stringify(facts.shell)}`);
+  if (!facts.bridge) throw new Error('window.OverCutAndroid is missing');
   facts.engineBackend = await page.ev(`document.querySelector('[data-testid=engine]').getAttribute('data-backend')`);
   shot('01-started');
 });
