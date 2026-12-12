@@ -167,3 +167,6 @@
   .export-dialog[data-phase="done"] .export-note { font-size: var(--text-xs); line-height: 1.35; margin-block: 0; }
   .export-dialog[data-phase="done"] .export-body { gap: var(--space-2); }
 }
+
+/* Lane L (A21): the "where Save puts it" line gives way on the shortest phones (320x568), where the done card has no room to spare above the footer (chapters.spec). */
+@media (max-height: 600px) { .ex-save-where { display: none; } }

@@ -676,7 +676,7 @@ function Done({ state, src, shot, locale, onClose, onAgain, sidecar }: { state: 
       {(result.stats.safeLevel ?? 0) > 0 && <p className="export-note">{t("export.warn.compat")}</p>}
       {result.warnings.some((w) => w.startsWith("The saved export could not be continued")) && <p className="export-note">{t("export.warn.restarted")}</p>}
       {failed && <p className="export-error" role="alert" data-testid="export-save-error">{t("export.err.save")}</p>}
-      {note ? <p className="export-note" role="status" data-testid="export-note">{note}</p> : <p className="export-note" data-testid="export-save-where">{t(`export.saveWhere.${caps.platform}`)}</p>}
+      {note ? <p className="export-note" role="status" data-testid="export-note">{note}</p> : <p className="export-note ex-save-where" data-testid="export-save-where">{t(`export.saveWhere.${caps.platform}`)}</p>}
       {sidecar && result.mime.startsWith("video/") && <SidecarActions sidecar={sidecar} videoName={file.name} />}
       {result.mime.startsWith("video/") && (result.chapters?.length ?? 0) > 0 && <ChapterActions chapters={result.chapters!} videoName={file.name} />}
       <div className="export-footer export-done-footer">
