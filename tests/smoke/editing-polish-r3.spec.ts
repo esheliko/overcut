@@ -190,3 +190,34 @@ test("EP-18: Overlay offers the device's picker first; the chosen file lands as 
   expect(s.sel).toContain(s.top);
   await expect(page.getByRole("status").filter({ hasText: /added to Media/i })).toHaveCount(0);
 });
+
+test.describe("export download", () => {
+test.use({ serviceWorkers: "block" }); // the saved file comes as a download event (as in ftu-m4.spec.ts)
+test("EP-19: a project smaller than 1080p exports at 1080p when asked (made larger)", async ({ page }, info) => {
+  test.skip(phoneOf(info), "the same export sheet; one export run is enough");
+  test.setTimeout(120_000);
+  await page.addInitScript(() => { delete (window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker; }); // Save = a download
+  await page.goto("/?e2e=bare");
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  await page.getByTestId("media-input").setInputFiles(COLOURFUL); // 160x120: the project is 160x120
+  await expect(page.locator("#tl-summary")).toContainText("1 clip", { timeout: 30_000 });
+  await page.getByTestId("export-open").click();
+  const up = page.getByTestId("export-resolution-1440x1080");
+  await expect(up).toBeVisible();
+  await expect(up).toHaveText("1080p");
+  await up.click();
+  await page.getByTestId("export-go").click();
+  await expect(page.getByTestId("export-done")).toBeVisible({ timeout: 90_000 });
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-save").click()]);
+  const b64 = (await import("node:fs")).readFileSync((await download.path())!).toString("base64");
+  const mime = download.suggestedFilename().endsWith(".mp4") ? "video/mp4" : "video/webm";
+  const size = await page.evaluate(async ([b, m]) => {
+    const v = document.createElement("video");
+    v.muted = true;
+    v.src = URL.createObjectURL(new Blob([Uint8Array.from(atob(b!), (c) => c.charCodeAt(0))], { type: m }));
+    await new Promise<void>((ok, bad) => { v.onloadedmetadata = () => ok(); v.onerror = () => bad(new Error("the file does not play")); });
+    return [v.videoWidth, v.videoHeight];
+  }, [b64, mime]);
+  expect(size).toEqual([1440, 1080]);
+});
+});

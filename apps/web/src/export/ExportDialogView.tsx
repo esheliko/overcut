@@ -356,7 +356,7 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
         <Chips label={t("export.field.resolution")} testid="export-resolution" value={`${choice.width}x${choice.height}`} onChange={(v) => { const [w, h] = v.split("x").map(Number); edit({ width: w!, height: h! }); }}
           options={[
             ...resolutionSteps(src).filter((r) => (formatsOf({ ...choice, width: r.width, height: r.height })?.options.length ?? 1) > 0 || (r.width === choice.width && r.height === choice.height))
-              .map((r) => ({ value: `${r.width}x${r.height}`, label: r.project ? t("export.res.same", { name: r.name }) : r.name, title: shape({ ...choice, ...r }) })),
+              .map((r) => ({ value: `${r.width}x${r.height}`, label: r.project ? t("export.res.same", { name: r.name }) : r.name, title: r.up ? t("export.res.up", { size: shape({ ...choice, ...r }) }) : shape({ ...choice, ...r }) })),
             ...(resolutionSteps(src).some((r) => r.width === choice.width && r.height === choice.height) ? [] : [{ value: `${choice.width}x${choice.height}`, label: shape(choice) }]),
           ]} />
         <Chips label={t("export.field.fps")} testid="export-fps" value={choice.fps === null ? "same" : String(choice.fps)} onChange={(v) => edit({ fps: v === "same" ? null : Number(v) })}

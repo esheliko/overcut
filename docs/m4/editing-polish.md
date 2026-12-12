@@ -113,7 +113,7 @@ Tests: `tests/unit/editing-polish-r2.test.ts`. Specs updated, with the reason in
 | EP-16 | Colour opened on Show scopes; Exposure, Contrast, Saturation and Temperature were "+" chips under 20 alphabetical looks; no way to see the clip without its grade. | Colour opens on **Adjust**: Brightness, Contrast, Saturation and Warmth as sliders centred on 0 (the first move adds the tool; its other values open under More). **Compare** (hold) shows the clip without its effects and looks, with "Before" on the picture; the project is not touched. Looks group as Warm, Cool, Black & white, Film, Bright, with a chip row to keep one group. |
 | EP-17 | No clip length to read or type; "Start and length" was 8th in More. | Details opens with the clip's (or title's) **Length**; a tap opens the exact start/end/length dialog (one undo step). |
 | EP-18 | Fit / Fill / Stretch were inside the closed "Crop & flip" section. Overlay listed only media already in the project ("Import first"). | Fit / Fill / Stretch sit at the top of Details, under Length: Fill is one tap after a shape change. Overlay's first tile is "From your device" (the phone gallery): the file lands as the overlay on a new track, selected. |
-| EP-19 (part) | Export size and frame rate were under "Advanced". | They are on the first screen of Export, above the destinations. |
+| EP-19 | Export size and frame rate were under "Advanced"; a 720p project could not export 1080p. | They are on the first screen of Export, above the destinations, and a project smaller than 1080p also offers 1080p (made larger; checked: a 160x120 project exports 1440x1080). |
 
 Also fixed: since round 2 the phone tool strip lies under the sheet, and React handing focus back to a strip button (when a clip got selected from the Effects sheet) made the sheet close under the person's finger. The covered strip is now inert.
 
@@ -125,7 +125,7 @@ Also fixed: since round 2 the phone tool strip lies under the sheet, and React h
 | 360x640, Fill at the top | ![](img/ep-r3-fill-360x640.png) | |
 | 360x640, Export first screen | ![](img/ep-r3-export-360x640.png) | |
 
-Left for later: a "+" on each cut in the timeline (it would sit on the trim handles; needs its own design), a 1080p export from a 720p project, look thumbnails from the clip's own frame.
+Left for later: a "+" on each cut in the timeline (it would sit on the trim handles; needs its own design), look thumbnails from the clip's own frame.
 
 Tests: `tests/unit/editing-polish-r3.test.ts`, `tests/smoke/editing-polish-r3.spec.ts`. Specs updated, with the reason in each: the first clip's transition (effects-find, keyboard-effects, ftu-m4), Brightness in Adjust instead of the Exposure chip (colour, ux-rethink, keyboard-effects, ftu-m4), closing the Alt+V sheet before using the strip (scopes), export chips (keyboard-export).
 

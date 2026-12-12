@@ -41,6 +41,7 @@
   "export.loudness.off": "Off",
   "export.loudness.off.title": "The mix as you hear it (peaks still kept under −1 dBTP)",
   "export.res.same": "{name} · project",
+  "export.res.up": "{size}, made larger than the project: no more detail, but the size platforms expect",
   "export.fps.same": "{fps} · project",
   "export.fps.value": "{fps} fps",
   "export.format.mp4-h264": "MP4 · works in most apps and phones",
