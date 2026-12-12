@@ -30,5 +30,13 @@
   "models.deleteAria": "Delete {name} from this device",
   "models.progress": "{name} download progress",
   "models.deleted": "{name} deleted, {size} freed",
-  "models.readyAnnounce": "{name} is ready"
+  "models.readyAnnounce": "{name} is ready",
+  "models.wifi": "Wi-Fi recommended: this looks like mobile data or Data Saver, and the model is {size}.",
+  "models.wifiAsk": "This is {size} and you seem to be on mobile data. Download now?",
+  "models.wifiGo": "Download anyway",
+  "models.wifiWait": "Wait for Wi-Fi",
+  "update.ready": "A new version of OverCut is ready.",
+  "update.busy": "An export is running. Reload when it finishes.",
+  "update.failed": "The update did not start. Try again.",
+  "update.reload": "Reload"
 }

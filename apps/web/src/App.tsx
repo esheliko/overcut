@@ -776,6 +776,12 @@ function Editor({ store }: { store: ProjectStore }) {
   }, [savedAt]);
   const saveNowRef = useRef(saveNow);
   saveNowRef.current = saveNow;
+  // "A new version is ready" (apps/web/src/update): before it reloads the page it asks every saver to flush; the project is on disk first.
+  useEffect(() => {
+    const on = (e: Event) => (e as CustomEvent<{ wait: Promise<unknown>[] }>).detail.wait.push(saveNowRef.current());
+    addEventListener("overcut:flush-save", on);
+    return () => removeEventListener("overcut:flush-save", on);
+  }, []);
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s") { e.preventDefault(); void saveNowRef.current(); }
