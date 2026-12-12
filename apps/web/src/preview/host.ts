@@ -13,6 +13,7 @@ import { answerNativeProxy } from "./proxy/native";
 import { NativeMediaBridge, type NativeOp } from "./nativeMedia";
 import { onThumb } from "../media/thumbBus";
 import { UPLOAD_STORE } from "./uploadPath";
+import { TRANSPARENT_PREVIEW_EVENT, transparentPreviewOn } from "./transparentPreview";
 import { loadFullQuality, publishRung, QUALITY_EVENT } from "./quality";
 import { SCRUB_PREP_EVENT, scrubPrepConfig } from "./strip/setting";
 import { PROXY_CLEAR_EVENT, PROXY_CONFIG_EVENT, PROXY_RETRY_EVENT, currentProxyModes, proxyCapBytes, setProxyStatus } from "../media/proxy-state";
@@ -89,6 +90,9 @@ export class PreviewHost {
     this.sendQuality();
     this.qualityListener = () => this.sendQuality();
     window.addEventListener(QUALITY_EVENT, this.qualityListener);
+    if (transparentPreviewOn()) this.send({ type: "transparent-preview", on: true });
+    this.checkerListener = () => this.send({ type: "transparent-preview", on: transparentPreviewOn() });
+    window.addEventListener(TRANSPARENT_PREVIEW_EVENT, this.checkerListener);
     this.offThumb = onThumb((media, seconds, bmp) => {
       // A copy: the timeline keeps its own bitmap. Transferred, so the Worker owns it.
       void createImageBitmap(bmp).then((copy) => (this.disposed ? copy.close() : this.send({ type: "thumb", media, seconds, bitmap: copy }, [copy])), () => undefined);
@@ -99,6 +103,7 @@ export class PreviewHost {
   private sendStrip(): void { this.send({ type: "strip-config", ...scrubPrepConfig() }); }
   private proxyListener: (() => void) | undefined;
   private qualityListener: (() => void) | undefined;
+  private checkerListener: (() => void) | undefined;
   private sendQuality(): void { this.send({ type: "quality", full: loadFullQuality(), ladder: true }); }
   private clearListener: (() => void) | undefined;
   private retryListener: ((e: Event) => void) | undefined;
@@ -144,6 +149,7 @@ export class PreviewHost {
     if (this.clearListener) window.removeEventListener(PROXY_CLEAR_EVENT, this.clearListener);
     if (this.retryListener) window.removeEventListener(PROXY_RETRY_EVENT, this.retryListener);
     if (this.qualityListener) window.removeEventListener(QUALITY_EVENT, this.qualityListener);
+    if (this.checkerListener) window.removeEventListener(TRANSPARENT_PREVIEW_EVENT, this.checkerListener);
     setProxyStatus(null);
     this.stopClock();
     this.audio?.stop();

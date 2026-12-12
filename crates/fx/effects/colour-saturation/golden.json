@@ -1,5 +1,6 @@
 {
   "scenes": [
-    {"name": "fx_colour_saturation", "layers": [{"input": "photo", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1, "effects": [{"id": "overcut.colour-saturation", "params": [-0.4, 0.3]}]}]}
+    {"name": "fx_colour_saturation", "layers": [{"input": "photo", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1, "effects": [{"id": "overcut.colour-saturation", "params": [-0.4, 0.3]}]}]},
+    {"name": "adjust_grey_in_ellipse", "layers": [{"input": "photo", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1}, {"kind": "adjust", "opacity": 1, "effects": [{"id": "overcut.colour-saturation", "params": [-1.0, 0.0]}, {"id": "overcut.mask-shape", "params": [1, 0.45, 0.55, 0.6, 0.5, 0, 0.06, 0, 1]}]}]}
   ]
 }

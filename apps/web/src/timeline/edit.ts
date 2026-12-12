@@ -154,7 +154,9 @@ export function laneChanger(scene: Scene, sel: readonly number[], track: number)
   const dest: number[] = [];
   for (const i of movers) {
     const to = kindRow(scene, kind, kindOrdinal(scene, scene.clipTrack[i]!) + d);
-    if (to < 0) return null;
+    // Audit 5 (S3): a title track draws like a picture lane but takes only titles (the engine refuses anything else, with a message about sound tracks):
+    // no lane change, so the lane is not lit as a drop and the clip slides in its own lane.
+    if (to < 0 || scene.trackText[to] !== scene.trackText[scene.clipTrack[i]!]) return null;
     dest.push(to);
   }
   return { movers, dest };
@@ -279,7 +281,8 @@ function ownTrimRange(scene: Scene, i: number, edge: Edge): { min: number; max: 
   const num = scene.speedNum[i]! || 1, den = scene.speedDen[i]! || 1;
   if (edge === "start") {
     const prevEnd = i > lo ? scene.tStart[i - 1]! + scene.tDur[i - 1]! : 0;
-    const reveal = Math.floor((scene.tSrcIn[i]! * den) / num); // timeline ticks of source available before the clip
+    // Timeline ticks of source available before the clip; a picture or a title has no limit (audit 4, M2: a logo could not start earlier).
+    const reveal = scene.timeless[i] ? Infinity : Math.floor((scene.tSrcIn[i]! * den) / num);
     return { min: Math.max(prevEnd, s - reveal), max: e - ft, at: s };
   }
   const nextStart = i + 1 < hi ? scene.tStart[i + 1]! : Infinity;
@@ -398,6 +401,19 @@ export function splittable(scene: Scene, tick: number, candidates: readonly numb
     if (i < hi) check(i);
   }
   return out;
+}
+
+/** What a split cuts when the selection is not under the playhead (EP-5): the main track's clip there with its linked sound, or else every clip there.
+ *  `mainOnly` (audit 6, K4: "with the talk selected and the playhead on a cut, S split the song"): a person who selected something never gets a cut
+ *  on another track's clip; with nothing on the main track there, nothing is cut. */
+export function splitFallback(scene: Scene, tick: number, mainOnly = false): number[] {
+  const all = splittable(scene, tick, null);
+  let main = -1;
+  for (let t = 0; t < scene.trackCount; t++) if (scene.trackKind[t] === 0 && (main < 0 || scene.trackModel[t]! < scene.trackModel[main]!)) main = t;
+  const base = all.find((i) => scene.clipTrack[i] === main);
+  if (base === undefined) return mainOnly ? [] : all;
+  const mates = new Set([base, ...partnersOf(scene, base)]);
+  return all.filter((i) => mates.has(i));
 }
 
 /** Splits; the right pieces of clips that were linked to each other (and are all split here) share one new link, so the pairs stay linked pairwise. */

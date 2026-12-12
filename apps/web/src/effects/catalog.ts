@@ -28,6 +28,9 @@ export function useEffectCatalog(): readonly EffectManifest[] {
   return loaded ?? [];
 }
 
+/** The catalogue as loaded so far (empty until the engine answered), for code outside React (the palette's effect commands). */
+export const catalogNow = (): readonly EffectManifest[] => loaded ?? [];
+
 /** For tests: what the next `useEffectCatalog` sees. */
 export function setEffectCatalogForTest(m: readonly EffectManifest[] | null): void {
   loaded = m;

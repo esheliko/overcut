@@ -2,7 +2,7 @@ import { MediaDecodeError, fingerprintFile, fingerprintSize, newProject, type Ed
 import { useCallback, useEffect, useRef, useState } from "react";
 import { probeFile } from "./probe";
 import { FormatRefusal, looksDamaged, type FormatNote } from "./formats";
-import { TICKS, classify, landingStart, pictureEnd, sentence, clipCount, extOf, importOps, insertOps, mediaRef, newId, type Probed } from "./plan";
+import { TICKS, classify, landingStart, pictureEnd, sentence, clipCount, extOf, importOps, insertOps, sequenceIsUnset, dropInsertOps, mediaRef, newId, type Probed } from "./plan";
 import { allowAll, handleState, loadHandle, pathOf, saveHandle, type Source } from "./sources";
 import { askPersistent, canKeep, keepCopy, keptSupported } from "./kept";
 import { loadPoster, savePoster } from "./posterCache";
@@ -74,6 +74,7 @@ interface Live { file: File; probed: Probed }
  */
 export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: boolean, name: string, text: BinText) {
   const [items, setItems] = useState<BinItem[]>([]);
+  const shownPosters = useRef(new Set<string>()); // ids whose card has its picture: not read from the poster cache again on every edit
   const store = useStore();
   const project = useProjectStore((s) => s.project);
   const live = useRef(new Map<string, Live>());
@@ -114,12 +115,19 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
     });
     // Posters come back from the device's poster cache at once, before any file is read or any permission asked.
     for (const m of p.media) {
+      if (shownPosters.current.has(m.id)) continue;
       void loadPoster(m).then((url) => {
         if (!url) return;
         posters.current.add(url);
-        let used = false;
-        setItems((all) => all.map((i) => { if (i.id !== m.id || i.poster) return i; used = true; return { ...i, poster: url }; }));
-        if (!used) { URL.revokeObjectURL(url); posters.current.delete(url); }
+        // Audit 2 R14: React may run this updater later (batched), so whether the URL was used is known only inside it. Revoking right after
+        // `setItems` threw away URLs that the updater then put on the card: broken pictures after a reload.
+        setItems((all) => {
+          let used = false;
+          const next = all.map((i) => { if (i.id !== m.id || i.poster) return i; used = true; return { ...i, poster: url }; });
+          if (used) shownPosters.current.add(m.id);
+          else queueMicrotask(() => { URL.revokeObjectURL(url); posters.current.delete(url); });
+          return used ? next : all;
+        });
       });
     }
     // A reopened project: files whose stored handle still has permission come back by themselves; the rest show "Relink".
@@ -213,6 +221,10 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
     // Pictures of a batch go one after another at the end of V1 (sound never moves that point); sound-only files start with the batch, under its pictures,
     // or at the playhead when the batch has no picture that goes on the timeline (UX r16).
     const batchStart = place && rows.some((r) => r.kind && r.kind !== "audio") ? pictureEnd(startProject) : opts?.at ?? playheadTicks(startProject);
+    // Which file sets the canvas: the batch's first video when it has one (a photo picked first must not make the project 4:3), else its first picture.
+    const unset = sequenceIsUnset(startProject);
+    const batchVideo = rows.some((r) => r.kind === "video");
+    let adoptDone = false;
     const ids: string[] = [];
     const names: string[] = [];
     let placed = false;
@@ -238,7 +250,9 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
           live.current.set(id, { file: s.file, probed: res.probed });
           if (res.posterBlob) void savePoster(ref, res.posterBlob);
           // Every file of a drop onto an empty timeline (or onto the timeline) goes there in order; one undo step per file.
-          const ops = importOps(cur, ref, res.probed);
+          const mayAdopt = unset && !adoptDone && (batchVideo ? res.probed.kind === "video" : res.probed.kind !== "audio");
+          if (mayAdopt) adoptDone = true;
+          const ops = importOps(cur, ref, res.probed, mayAdopt);
           const here = place || ref.kind === "audio";
           if (here) {
             const withRef: Project = { ...cur, media: [...cur.media, ref] };
@@ -280,11 +294,19 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
 
   importRef.current = importSources;
 
-  const addToTimeline = useCallback((id: string, start?: number, track?: string): Promise<boolean> => {
+  /** `insert` (a drop on the timeline, audit 2 R7): a picture going on the main track goes in where it was dropped, not at the end; when the engine
+   *  refuses that (a sound would land on another clip) it goes at the end as before. */
+  const addToTimeline = useCallback((id: string, start?: number, track?: string, insert = false): Promise<boolean> => {
     if (!ed) return Promise.resolve(false);
     return enqueue(async () => {
-      const ops = await timelineOps(store.getState().project ?? (await ed.project()), id, start, track);
+      const cur = store.getState().project ?? (await ed.project());
+      const ops = await timelineOps(cur, id, start, track);
       if (!ops) return false;
+      const into = insert && start !== undefined ? dropInsertOps(cur, ops, start) : null;
+      if (into) {
+        const out = await store.apply(into).catch(() => null);
+        if (out?.changed) return true;
+      }
       await store.apply(ops);
       return true;
     });
@@ -294,6 +316,7 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
     setItems((all) => {
       const gone = all.find((i) => i.id === id);
       if (gone?.poster) { URL.revokeObjectURL(gone.poster); posters.current.delete(gone.poster); }
+      shownPosters.current.delete(id);
       return all.filter((i) => i.id !== id);
     });
   }, []);

@@ -2,18 +2,24 @@
  *  `GpuRenderer` with `add_effect` / `set_transition`) on a chosen backend and reads the frames back, so `tests/smoke/fx-golden.spec.ts` can compare
  *  them with the same PNG goldens the native test uses (`crates/render/tests/golden/fx_*.png`). Not linked from the UI. */
 import { useEffect, useState } from "react";
-import { createEngine, openRenderer, type GpuLayer } from "@app/engine-client";
+import { createEngine, NO_PICTURE, openRenderer, type BlendMode, type GpuLayer } from "@app/engine-client";
 
 export interface FxSceneLayer {
-  input: string;
-  center: [number, number];
-  scale: [number, number];
-  /** Radians clockwise. */
-  rotation: number;
-  opacity: number;
+  /** Absent for `kind` adjust / group (M4 T2-03: no picture of their own; the scene's size). */
+  input?: string;
+  /** Default: the scene's centre, scale 1. */
+  center?: [number, number];
+  scale?: [number, number];
+  /** Radians clockwise; default 0. Opacity default 1. */
+  rotation?: number;
+  opacity?: number;
+  /** A blend mode name (T1-07); absent = normal. */
+  blend?: BlendMode;
   /** `lut`: a key of {@link FxScenes.luts}. */
   effects?: { id: string; params?: number[]; lut?: string }[];
   transition?: { id: string; progress: number; params?: number[] };
+  kind?: "adjust" | "group";
+  depth?: number;
 }
 export interface FxScenes {
   width: number;
@@ -47,7 +53,7 @@ const toBase64 = (b: Uint8Array): string => {
   return btoa(s);
 };
 
-async function run(backend: "webgl2" | "webgpu", spec: FxScenes, inputs: Record<string, FxInput>): Promise<FxRun> {
+export async function run(backend: "webgl2" | "webgpu", spec: FxScenes, inputs: Record<string, FxInput>): Promise<FxRun> {
   const out: FxRun = { catalog: [], frames: [], firstMs: 0, steadyMs: 0, errors: 0 };
   try {
     const engine = await createEngine();
@@ -60,14 +66,17 @@ async function run(backend: "webgl2" | "webgpu", spec: FxScenes, inputs: Record<
     const pics = Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, { ...v, rgba: fromBase64(v.base64) }]));
     const layersOf = (s: FxScenes["scenes"][number]): GpuLayer[] =>
       s.layers.map((l) => ({
-        source: { rgba: pics[l.input]!.rgba },
-        width: pics[l.input]!.width,
-        height: pics[l.input]!.height,
+        source: l.input ? { rgba: pics[l.input]!.rgba } : NO_PICTURE,
+        width: l.input ? pics[l.input]!.width : spec.width,
+        height: l.input ? pics[l.input]!.height : spec.height,
         rotation: 0,
-        center: l.center,
-        scale: l.scale,
-        angle: l.rotation,
-        opacity: l.opacity,
+        center: l.center ?? [spec.width / 2, spec.height / 2],
+        scale: l.scale ?? [1, 1],
+        ...(l.kind ? { kind: l.kind } : {}),
+        ...(l.depth ? { depth: l.depth } : {}),
+        angle: l.rotation ?? 0,
+        opacity: l.opacity ?? 1,
+        ...(l.blend ? { blend: l.blend } : {}),
         effects: l.effects,
         transition: l.transition,
       }));

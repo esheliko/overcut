@@ -13,7 +13,7 @@ import { LANE, type View } from "./view";
 
 /** Geometry shared with draw.ts's clip body (y offset inside the lane and height). */
 export const BODY_Y = 3, BODY_H = LANE - 7;
-const WAVE_H = BODY_H - 4;
+const WAVE_H = BODY_H - 4; // tiles are rendered at the full lane's height and drawn shorter in a thin lane
 const FILM_Y = BODY_Y, FILM_H = BODY_H; // r14: the filmstrip is full-bleed inside the rounded body (the name chip floats over it)
 
 export class MediaLayer {
@@ -102,9 +102,9 @@ function tinted(src: TileCanvas, ink: string): TileCanvas {
 }
 
 /** Waveform for clip `i`, visible part [a, b] (screen x), clip origin `x`, lane top `y`. */
-export function drawWaveform(ctx: CanvasRenderingContext2D, layer: MediaLayer, scene: Scene, i: number, x: number, a: number, b: number, y: number, v: View, p: Palette) {
+export function drawWaveform(ctx: CanvasRenderingContext2D, layer: MediaLayer, scene: Scene, i: number, x: number, a: number, b: number, y: number, v: View, p: Palette, laneH: number = LANE) {
   const m = scene.mediaById.get(scene.media[i]!);
-  const mid = y + BODY_Y + BODY_H / 2;
+  const bodyH = laneH - 7, mid = y + BODY_Y + bodyH / 2; // a thin side lane (round 9) draws the wave in its shorter body
   const a0 = ctx.globalAlpha; // a muted or hidden track is drawn faded: keep that
   const ink = inkOf(p, scene.clipKind[i]!, soundLaneOrdinal(scene, scene.clipTrack[i]!)); // r17 A-17: sound lanes take turns
   ctx.fillStyle = ink; // the wave's own ink per kind (T2-06; it was the label ink for every lane)
@@ -131,7 +131,7 @@ export function drawWaveform(ctx: CanvasRenderingContext2D, layer: MediaLayer, s
     const x0 = Math.max(a, tx), x1 = Math.min(b, tx + tileW);
     if (x1 <= x0) continue;
     const sx = ((x0 - tx) / tileW) * TILE_COLS, sw = ((x1 - x0) / tileW) * TILE_COLS;
-    ctx.drawImage(tinted(tile.canvas as TileCanvas, ink) as CanvasImageSource, sx, 0, sw, tile.canvas.height, x0, top, x1 - x0, WAVE_H);
+    ctx.drawImage(tinted(tile.canvas as TileCanvas, ink) as CanvasImageSource, sx, 0, sw, tile.canvas.height, x0, top, x1 - x0, bodyH - 4);
   }
   ctx.globalAlpha = a0;
 }

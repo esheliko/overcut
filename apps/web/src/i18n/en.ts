@@ -11,11 +11,15 @@ import formats from "./en/formats.json";
 import help from "./en/help.json";
 import inspector from "./en/inspector.json";
 import markers from "./en/markers.json";
+import masks from "./en/masks.json";
+import ramp from "./en/ramp.json";
 import media from "./en/media.json";
 import models from "./en/models.json";
+import nested from "./en/nested.json";
 import onboarding from "./en/onboarding.json";
 import preview from "./en/preview.json";
 import record from "./en/record.json";
+import scopes from "./en/scopes.json";
 import shell from "./en/shell.json";
 import subtitles from "./en/subtitles.json";
 import text from "./en/text.json";
@@ -23,7 +27,7 @@ import shapes from "./en/shapes.json";
 import timeline from "./en/timeline.json";
 import transitions from "./en/transitions.json";
 
-export const EN_PARTS: Record<string, Record<string, string>> = { timeline, export: exportJson, media, commands, inspector, diag, effects, shell, formats, audio, text, shapes, subtitles, onboarding, captions, models, record, help, preview, markers, transitions, colour };
+export const EN_PARTS: Record<string, Record<string, string>> = { timeline, export: exportJson, media, commands, inspector, diag, effects, shell, formats, audio, text, shapes, subtitles, onboarding, captions, models, record, help, preview, markers, transitions, colour, masks, scopes, nested, ramp };
 
 export function mergeParts(parts: Record<string, Record<string, string>>): Record<string, string> {
   const out: Record<string, string> = {};

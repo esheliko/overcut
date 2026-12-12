@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { newId, type Clip, type EffectManifest } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
@@ -10,7 +10,12 @@ import { useEffectCatalog } from "../effects/catalog";
 import { Controls } from "../effects/EffectsSection";
 import { MAX_EFFECTS, addEffectOp, newEffect, presetOf, removeEffectOp, type Preset } from "../effects/effectsModel";
 import { loadPresets, savePresets, withPreset, withoutPreset } from "../effects/presets";
-import { LOOK_TAG, applyLookOps, colourOnClip, colourTools, lookOnClip, lookStrengthOp, myLooks, removeLookOps, savedLookOps, starterLooks, strengthOf } from "./colourModel";
+import { LOOK_GROUPS, LOOK_TAG, QUICK_TOOLS, applyLookOps, colourOnClip, colourTools, groupedLooks, isQuickTool, lookOnClip, lookStrengthOp, myLooks, quickOp, quickPos, removeLookOps, savedLookOps, starterLooks, strengthOf, type LookGroup } from "./colourModel";
+import { setCompare, useCompare } from "./compare";
+import { toggleScopes, useScopeView } from "../scopes/scopeSource";
+import { firstControlOf, useFocusAfter } from "../effects/focusAfter";
+import { lookThumbs } from "./lookThumbs";
+import { useReveal } from "../effects/revealHook";
 import "./colour.css";
 
 /**
@@ -21,34 +26,70 @@ import "./colour.css";
 export function ColourSection({ clip }: { clip: Clip }): ReactNode {
   const { t } = useI18n();
   const store = useStore();
+  const scopes = useScopeView();
   const catalog = useEffectCatalog();
   const readOnly = useProjectStore((s) => s.readOnly);
   const playhead = useProjectStore((s) => s.playhead);
   const rate = useProjectStore((s) => s.project?.sequences[0]?.frame_rate);
   const gesture = useRef<number | undefined>(undefined);
+  const root = useRef<HTMLDivElement>(null);
+  const focusAfter = useFocusAfter(root);
+  const [thumbs, setThumbs] = useState<Map<string, string>>(new Map());
   const [presets, setPresets] = useState<Preset[]>(() => loadPresets());
   const [naming, setNaming] = useState<string | null>(null);
   /** The saved look last applied on this clip, with its strength 0..1 (W2-5); the slider re-applies it scaled. */
   const [mineOn, setMineOn] = useState<{ id: string; clip: string; strength: number } | null>(null);
-  const tools = colourTools(catalog);
+  const allTools = colourTools(catalog);
+  const tools = allTools.filter((m) => !isQuickTool(m.id)); // EP-16: the quick four are sliders in Adjust, not chips
   const looks = starterLooks(catalog);
+  const [group, setGroup] = useState<LookGroup | null>(null);
+  const shownLooks = groupedLooks(looks, group);
+  const [moreOf, setMoreOf] = useState<string | null>(null);
+  const added = useRef(new Map<string, string>()); // quick tool -> the effect its slider added during this gesture
+  const endGesture = () => { gesture.current = undefined; added.current.clear(); };
+  const comparing = useCompare() === clip.id;
+  useEffect(() => () => setCompare(null), [clip.id]);
+  const hasFx = (clip.effects?.length ?? 0) > 0;
   const mine = myLooks(presets);
   const tol = rate ? ticksPerFrame(rate) / 2 : 1;
   const rel = rate ? relativeTicks(clip, playhead, rate) : 0;
   const onClip = rel >= 0 && rel < clip.duration;
-  const send = (op: Parameters<typeof store.apply>[0], undo: string, key?: number) => void store.apply(op, key, undo);
+  const reveal = useReveal();
+  // M4 UX rethink: a change brings the clip under the playhead, so the preview shows the look being picked.
+  const send = (op: Parameters<typeof store.apply>[0], undo: string, key?: number) => void Promise.resolve(store.apply(op, key, undo)).then(() => reveal(clip));
+  useEffect(() => {
+    if (looks.length === 0) return;
+    let live = true;
+    void lookThumbs(looks).then((m) => { if (live) setThumbs(m); });
+    return () => { live = false; };
+  }, [looks.length]);
   const full = (clip.effects?.length ?? 0) >= MAX_EFFECTS;
   const active = lookOnClip(clip, looks);
-  const present = colourOnClip(clip, tools);
+  const onClipTools = colourOnClip(clip, allTools);
+  const present = onClipTools.filter(({ manifest: m }) => !isQuickTool(m.id));
+  const quick = QUICK_TOOLS.map((q) => ({ ...q, manifest: allTools.find((m) => m.id === q.id), have: onClipTools.find(({ manifest: m }) => m.id === q.id)?.effect ?? null }))
+    .filter((q): q is typeof q & { manifest: EffectManifest } => !!q.manifest);
+  const moveQuick = (q: (typeof quick)[number], pos: number) => {
+    gesture.current ??= newGestureKey();
+    const was = q.have ?? (added.current.has(q.id) ? { id: added.current.get(q.id)! } : null);
+    if (!was && full) return void announce(t("colour.full"), "polite");
+    const id = newId();
+    if (!was) added.current.set(q.id, id);
+    send(quickOp(clip, q.manifest, was, pos, q.span, id), t("colour.undo.quick", { name: t(q.label) }), gesture.current);
+  };
+  const lookName = active ? looks.find((m) => m.id === active.effect.effect)?.name ?? "" : "";
 
   const addTool = (m: EffectManifest) => {
-    send(addEffectOp(clip.id, newEffect(m, newId())), t("effects.undo.add", { name: m.name }));
+    const e = newEffect(m, newId());
+    send(addEffectOp(clip.id, e), t("effects.undo.add", { name: m.name }));
+    focusAfter(firstControlOf(e.id)); // UX-5
     announce(t("effects.added", { name: m.name }), "polite");
   };
   const chooseLook = (m: EffectManifest) => {
     const ops = applyLookOps(clip, m, looks, active ? strengthOf(active.effect) : 1, newId());
     if (!ops) return void announce(t("colour.full"), "polite");
     send(ops, t("colour.undo.look", { name: m.name }));
+    focusAfter('[data-testid="col-strength-slider"]'); // UX-5: on to the strength slider
     announce(t("colour.applied", { name: m.name }), "polite");
   };
   const saveMine = (name: string) => {
@@ -71,59 +112,79 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
   const applyMine = (p: Preset, s: number, key?: number) => {
     send(savedLookOps(clip, p, s, catalog, newId), t("colour.undo.look", { name: p.name }), key);
     setMineOn({ id: p.id, clip: clip.id, strength: s });
+    if (key === undefined) focusAfter('[data-testid="col-mine-strength-slider"]');
   };
 
   return (
-    <div className="col" data-testid="colour">
-      <div className="fx-sub col-first">
-        <h4>{t("colour.tools")}</h4>
-        {tools.length === 0 ? <p className="fx-note">{t("colour.loading")}</p> : (
-          <ul className="col-chips" aria-label={t("colour.toolsLabel")}>
-            {tools.map((m) => (
-              <li key={m.id}>
-                <button type="button" className="fx-main col-chip" data-testid={`col-add-${m.id}`} title={m.description} disabled={readOnly || full} onClick={() => addTool(m)}>
-                  <Icon name="plus" size={14} />
-                  <span>{m.name}</span>
+    <div className="col" data-testid="colour" ref={root}>
+      {/* EP-16: the four corrections people reach for (CapCut's Adjust), always here as sliders; each tool's other values open under More. */}
+      <div className="fx-sub col-adjust" data-testid="col-adjust">
+        <div className="col-top">
+          <h4>{t("colour.quick")}</h4>
+          {/* EP-16 before/after: hold to see the clip without its effects and looks (the preview shows "Before"); let go to see them again. */}
+          <button
+            type="button" className="fx-main col-compare" data-testid="col-compare" aria-pressed={comparing} disabled={!hasFx} title={t("colour.compare.hint")} aria-label={t("colour.compare.hint")}
+            onPointerDown={(e) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture?.(e.pointerId); setCompare(clip.id); }}
+            onPointerUp={() => setCompare(null)} onPointerCancel={() => setCompare(null)} onLostPointerCapture={() => setCompare(null)}
+            onKeyDown={(e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); setCompare(clip.id); } }}
+            onKeyUp={(e) => { if (e.key === " " || e.key === "Enter") setCompare(null); }}
+            onBlur={() => setCompare(null)} onContextMenu={(e) => e.preventDefault()}
+          >
+            <Icon name="compare" size={16} />
+            <span>{t("colour.compare")}</span>
+          </button>
+          <button type="button" className="fx-btn col-scopes" aria-pressed={scopes.open} data-testid="col-scopes" aria-label={t(scopes.open ? "scopes.close" : "scopes.open")} title={t(scopes.open ? "scopes.close" : "scopes.open")} onClick={toggleScopes}>
+            <Icon name="activity" size={16} />
+          </button>
+        </div>
+        {quick.length === 0 && <p className="fx-note">{t("colour.loading")}</p>}
+        {quick.map((q) => {
+          const keyed = (q.have?.values?.[0]?.keys?.length ?? 0) > 0;
+          const pos = quickPos(q.have?.values?.[0]?.value ?? 0, q.span);
+          const open = moreOf === q.id && !!q.have;
+          const name = t(q.label);
+          return (
+            <div key={q.id} className="col-quick" data-testid={`col-quick-row-${q.id}`} data-on={!!q.have || undefined}>
+              <div className="fx-field col-quick-field">
+                <span className="fx-label">{name}</span>
+                <input
+                  type="range" className="fx-slider col-quick-slider" data-testid={`col-quick-${q.id}`} aria-label={name} disabled={readOnly || keyed}
+                  title={keyed ? t("colour.quick.keyed") : undefined}
+                  min={-100} max={100} step={1} value={pos}
+                  style={{ "--lo": `${Math.min(50, (pos + 100) / 2)}%`, "--hi": `${Math.max(50, (pos + 100) / 2)}%` } as CSSProperties}
+                  onPointerDown={() => { gesture.current = newGestureKey(); }}
+                  onPointerUp={endGesture} onKeyUp={endGesture} onBlur={endGesture}
+                  onChange={(ev) => moveQuick(q, Number(ev.currentTarget.value))}
+                />
+                <span className="fx-unit col-pct" aria-hidden="true">{pos > 0 ? `+${pos}` : pos}</span>
+                <button type="button" className="fx-btn" data-testid={`col-quick-more-${q.id}`} disabled={!q.have} aria-expanded={open} aria-label={t("colour.quick.more", { name })} title={t("colour.quick.more", { name })} onClick={() => setMoreOf(open ? null : q.id)}>
+                  <Icon name="chevronDown" size={16} />
                 </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {present.length === 0 ? <p className="fx-note" data-testid="col-empty">{t("colour.none")}</p> : (
-          <ul className="fx-list" aria-label={t("colour.onClip")}>
-            {present.map(({ effect: e, manifest: m }) => (
-              <li key={e.id} className="fx-card" data-testid={`col-card-${m.id}`}>
-                <div className="fx-head">
-                  <span className="fx-name">{m.name}</span>
-                  <button type="button" className="fx-btn" data-testid={`col-remove-${m.id}`} disabled={readOnly} aria-label={t("effects.remove", { name: m.name })} title={t("effects.remove", { name: m.name })} onClick={() => send(removeEffectOp(clip.id, e.id), t("effects.undo.remove", { name: m.name }))}>
-                    <Icon name="trash" size={16} />
-                  </button>
+              </div>
+              {open && q.have && (
+                <div className="fx-card col-quick-more" data-testid={`col-card-${q.id}`} data-effect-id={q.have.id}>
+                  <div className="fx-head">
+                    <span className="fx-name">{q.manifest.name}</span>
+                    <button type="button" className="fx-btn" data-testid={`col-remove-${q.id}`} disabled={readOnly} aria-label={t("effects.remove", { name: q.manifest.name })} title={t("effects.remove", { name: q.manifest.name })} onClick={() => { setMoreOf(null); send(removeEffectOp(clip.id, q.have!.id), t("effects.undo.remove", { name: q.manifest.name })); }}>
+                      <Icon name="trash" size={16} />
+                    </button>
+                  </div>
+                  <Controls clipId={clip.id} effect={q.have} manifest={q.manifest} rel={rel} tol={tol} onClip={onClip} readOnly={readOnly} gesture={gesture} send={send} label={t("effects.undo.change")} />
                 </div>
-                <Controls clipId={clip.id} effect={e} manifest={m} rel={rel} tol={tol} onClip={onClip} readOnly={readOnly} gesture={gesture} send={send} label={t("effects.undo.change")} />
-              </li>
-            ))}
-          </ul>
-        )}
+              )}
+            </div>
+          );
+        })}
       </div>
-
-      <div className="fx-sub" data-testid="col-looks">
-        <h4>{t("colour.looks")}</h4>
-        {looks.length === 0 ? <p className="fx-note">{t("colour.loading")}</p> : (
-          <ul className="col-grid" aria-label={t("colour.looksLabel")}>
-            {looks.map((m) => (
-              <li key={m.id}>
-                <button type="button" className="fx-main col-look" data-testid={`col-look-${m.id}`} aria-pressed={active?.effect.effect === m.id} title={m.description} disabled={readOnly} onClick={() => chooseLook(m)}>
-                  <span className="col-look-name">{m.name}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+      {/* M4 UX rethink: what the clip has comes first (the look's strength, the colour tools and their sliders), what can be added follows. The
+          strength slider used to sit under all 20 looks, and a tool's sliders under its eight chips. */}
+      {(active || present.length > 0) && <div className="fx-sub col-on" data-testid="col-on">
+        <h4>{t("colour.onThisClip")}</h4>
         {active && (
           <div className="fx-field col-strength" data-testid="col-strength">
-            <span className="fx-label">{t("colour.strength")}</span>
+            <span className="fx-label">{t("colour.mineStrength", { name: lookName })}</span>
             <input
-              type="range" className="fx-slider" data-testid="col-strength-slider" aria-label={t("colour.strength")} disabled={readOnly}
+              type="range" className="fx-slider" data-testid="col-strength-slider" aria-label={t("colour.mineStrength", { name: lookName })} disabled={readOnly}
               min={0} max={100} step={1} value={Math.round(strength * 100)}
               style={{ "--p": `${strength * 100}%` } as CSSProperties}
               onPointerDown={() => { gesture.current = newGestureKey(); }}
@@ -139,6 +200,61 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
             </button>
           </div>
         )}
+        {present.length > 0 && (
+          <ul className="fx-list" aria-label={t("colour.onClip")}>
+            {present.map(({ effect: e, manifest: m }) => (
+              <li key={e.id} className="fx-card" data-testid={`col-card-${m.id}`} data-effect-id={e.id}>
+                <div className="fx-head">
+                  <span className="fx-name">{m.name}</span>
+                  <button type="button" className="fx-btn" data-testid={`col-remove-${m.id}`} disabled={readOnly} aria-label={t("effects.remove", { name: m.name })} title={t("effects.remove", { name: m.name })} onClick={() => send(removeEffectOp(clip.id, e.id), t("effects.undo.remove", { name: m.name }))}>
+                    <Icon name="trash" size={16} />
+                  </button>
+                </div>
+                <Controls clipId={clip.id} effect={e} manifest={m} rel={rel} tol={tol} onClip={onClip} readOnly={readOnly} gesture={gesture} send={send} label={t("effects.undo.change")} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>}
+      {/* Lane R (FP4-5): looks before the tools, as pictures: what most people come here for; the colour tools for fine correction follow. */}
+      <div className="fx-sub col-first" data-testid="col-looks">
+        <h4>{t("colour.looks")}</h4>
+        {looks.length > 0 && (
+          <div className="col-groups" role="group" aria-label={t("colour.group.label")} data-testid="col-look-groups">
+            {[null, ...LOOK_GROUPS].map((g) => (
+              <button key={g ?? "all"} type="button" className="col-group" data-testid={`col-group-${g ?? "all"}`} aria-pressed={group === g} onClick={() => setGroup(g)}>{t(`colour.group.${g ?? "all"}`)}</button>
+            ))}
+          </div>
+        )}
+        {looks.length === 0 ? <p className="fx-note">{t("colour.loading")}</p> : (
+          <ul className="col-grid" aria-label={t("colour.looksLabel")}>
+            {shownLooks.map((m) => (
+              <li key={m.id}>
+                <button type="button" className="fx-main col-look" data-testid={`col-look-${m.id}`} aria-pressed={active?.effect.effect === m.id} title={m.description} disabled={readOnly} onClick={() => chooseLook(m)}>
+                  {thumbs.get(m.id) && <img className="col-look-thumb" src={thumbs.get(m.id)} alt="" width={72} height={40} draggable={false} />}
+                  <span className="col-look-name">{m.name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="fx-sub" data-testid="col-tools">
+        <h4>{t("colour.tools")}</h4>
+        {tools.length === 0 ? <p className="fx-note">{t("colour.loading")}</p> : (
+          <ul className="col-chips" aria-label={t("colour.toolsLabel")}>
+            {tools.map((m) => (
+              <li key={m.id}>
+                <button type="button" className="fx-main col-chip" data-testid={`col-add-${m.id}`} title={m.description} disabled={readOnly || full} onClick={() => addTool(m)}>
+                  <Icon name="plus" size={14} />
+                  <span>{m.name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {present.length === 0 && <p className="fx-note" data-testid="col-empty">{t("colour.none")}</p>}
       </div>
 
       <div className="fx-sub" data-testid="col-mine">
@@ -154,7 +270,7 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
         )}
         {mineActive && mineOn && (
           <div className="fx-field col-strength" data-testid="col-mine-strength">
-            <span className="fx-label">{t("colour.strength")}</span>
+            <span className="fx-label" title={t("colour.mineStrength", { name: mineActive.name })}>{t("colour.mineStrength", { name: mineActive.name })}</span>
             <input
               type="range" className="fx-slider" data-testid="col-mine-strength-slider" aria-label={t("colour.mineStrength", { name: mineActive.name })} disabled={readOnly}
               min={0} max={100} step={1} value={Math.round(mineOn.strength * 100)}

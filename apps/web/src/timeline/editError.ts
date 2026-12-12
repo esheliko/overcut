@@ -8,9 +8,9 @@
 /** Every engine edit error with its own sentence (`timeline.err.<name>` in `i18n/en/timeline.json`). */
 export const EDIT_ERRORS = [
   "UnknownClip", "UnknownTrack", "UnknownMedia", "UnknownMediaId", "MediaInUse", "UnknownSequence", "BadFormat", "BadMediaRef", "BadTags",
-  "BadTransform", "NoKeyframe", "BadAudio", "BadText", "BadEffect", "NoEffect", "KeyframeOccupied", "IdInUse", "TrackLocked", "KindMismatch", "Overlap", "EmptyClip", "OutOfRange",
+  "BadTransform", "NoKeyframe", "BadAudio", "BadText", "BadEffect", "NoEffect", "BadMask", "BadRamp", "NoMask", "KeyframeOccupied", "IdInUse", "TrackLocked", "KindMismatch", "Overlap", "EmptyClip", "OutOfRange",
   "BeyondMedia", "SplitOutside", "InexactSpeed", "BadSpeed", "BadTrack", "TooManyTracks", "BadTrackIndex", "NotAdjacent", "NotInGap", "NoSound",
-  "NotInSync", "UnknownMarker", "BadMarker", "TooManyMarkers", "BadRange", "BadBackground",
+  "NotInSync", "UnknownMarker", "BadMarker", "TooManyMarkers", "BadRange", "BadBackground", "BadNesting", "SequenceInUse",
 ] as const;
 const KNOWN = new Set<string>(EDIT_ERRORS);
 

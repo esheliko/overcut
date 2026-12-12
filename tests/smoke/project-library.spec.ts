@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { canvasOpen } from "./canvas-open";
 
 /** PM-08 project library: archive / restore with Archived filter and Undo, export and import a `.overcut` from the library (docs/features/project-library.md). Needs a build with the engine. */
 const ready = async (page: Page) => {
@@ -28,15 +29,15 @@ test("library: archive and restore (with Undo and the Archived filter), export t
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await ready(page);
-  await page.getByTestId("canvas-open").click();
+  await canvasOpen(page).click();
   await page.getByTestId("canvas-shape-9:16").click();
   await page.getByTestId("canvas-apply").click();
-  await expect(page.getByTestId("canvas-open")).toHaveAccessibleName(/^Canvas: 9:16/);
+  await expect(canvasOpen(page)).toHaveAccessibleName(/^Canvas: 9:16/);
   await page.getByLabel("Project name").fill("Alpha");
   await page.getByLabel("Project name").blur();
   await menu(page, "Projects");
   await page.getByTestId("projects-new").click();
-  await expect(page.getByTestId("canvas-open")).toBeVisible({ timeout: 20_000 });
+  await expect(canvasOpen(page)).toBeVisible({ timeout: 20_000 });
   await page.getByLabel("Project name").fill("Beta");
   await page.getByLabel("Project name").blur();
   await menu(page, "Projects");

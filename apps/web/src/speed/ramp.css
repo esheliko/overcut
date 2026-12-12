@@ -1,0 +1,21 @@
+/* Speed ramps (M4 T3-03). 44 px targets, nothing depends on hover, nothing wider than the panel. */
+.ramp-presets { gap: 6px; }
+.ramp-presets button { flex: 1 1 30%; }
+/* Audit 3 (O10): the end points sat on the panel's edge, half off a phone screen; the graph is inset so a whole 44 px point fits either side. */
+.ramp-graph { position: relative; grid-column: 1 / -1; inline-size: auto; margin-inline: 16px; block-size: 140px; margin-block: 8px 4px; background: var(--surface-2); border-radius: var(--radius-sm); touch-action: none; }
+.ramp-graph svg { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; overflow: visible; }
+.ramp-line { fill: none; stroke: var(--accent); stroke-width: 2px; }
+.ramp-avg { stroke: var(--fg-muted, currentColor); stroke-opacity: .4; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.ramp-pt { position: absolute; inline-size: 44px; block-size: 44px; margin: -22px 0 0 -22px; display: grid; place-items: center; border: 0; background: none; padding: 0; touch-action: none; cursor: grab; }
+.ramp-pt::after { content: ""; inline-size: 14px; block-size: 14px; border-radius: 50%; background: var(--fg); box-shadow: 0 0 0 2px var(--accent); }
+.ramp-pt:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -4px; border-radius: 50%; }
+.ramp-axis { position: absolute; inset-inline-start: 6px; font-size: .7rem; opacity: .6; pointer-events: none; }
+.ramp-axis-top { inset-block-start: 2px; } .ramp-axis-bottom { inset-block-end: 2px; }
+.ramp-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; grid-column: 1 / -1; }
+.ramp-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.ramp-n { inline-size: 1.4em; font-weight: 600; opacity: .7; }
+.ramp-row .insp-fl { flex: 1 1 120px; }
+.ramp-row input[type="number"] { inline-size: 5em; min-block-size: 44px; }
+.ramp-smooth { min-block-size: 44px; }
+.ramp-del { min-inline-size: 44px; min-block-size: 44px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font-size: 1.2rem; }
+.ramp-title { margin: 12px 0 4px; font-size: .95rem; font-weight: 600; grid-column: 1 / -1; }

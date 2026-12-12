@@ -1,7 +1,24 @@
 import { useEffect, useRef, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent } from "react";
 import { useI18n } from "../i18n";
-import { RULER } from "../timeline/view";
-import { DETENTS, detentHeights, mediaDetentHeights, settle, stepDetent, type Detent } from "./sheet";
+import { LANE, RULER } from "../timeline/view";
+import { DETENTS, detentHeights, mediaDetentHeights, phoneToolHeights, settle, stepDetent, type Detent } from "./sheet";
+
+/** What "half" measured last (EP-12): the room under the player row, and how much the picture can give up for "full". Measured only at half, where the
+ *  picture has its no-sheet size; the other detents reuse it. */
+const halfSeen = { room: 0, give: 0 };
+/** A phone tool sheet's detents (EP-12): it lies over the tool strip, "half" reaches up to the ruler under the player row (the timeline toolbar
+ *  steps aside at half and full, styles.css), keeping the ruler and one whole lane (the selected clip's, UX-19). Before anything was measured (or on a layout
+ *  without a bottom strip) the older heights apply. */
+function toolHeights(vh: number, detent: Detent): Record<Detent, number> {
+  const strip = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--strip-h")) || 0;
+  if (strip <= 0) return detentHeights(vh);
+  if (detent === "half") {
+    const bar = document.querySelector<HTMLElement>(".stage .player-bar")?.getBoundingClientRect();
+    const pic = document.querySelector<HTMLElement>(".stage .canvas")?.getBoundingClientRect();
+    if (bar && bar.height > 0) { halfSeen.room = vh - bar.bottom; halfSeen.give = pic && pic.height > 0 ? pic.height - Math.min(160, pic.height * 0.64) : 0; }
+  }
+  return phoneToolHeights(vh, strip, halfSeen.room, halfSeen.give, RULER + LANE + 1);
+}
 
 /**
  * The grab handle of the phone tool sheet: drag it to any height (the sheet follows the finger), let go and it snaps to the detent the motion was
@@ -14,7 +31,7 @@ export function SheetHandle({ detent, onDetent, onClose, media = false }: { dete
   const drag = useRef<{ id: number; y: number; h: number; samples: { y: number; t: number }[]; moved: boolean } | null>(null);
   const sheet = () => ref.current?.parentElement ?? null;
   const heights = () => {
-    if (!media) return detentHeights(window.innerHeight);
+    if (!media) return toolHeights(window.innerHeight, detent);
     // The Media sheet does not reflow the shell, so the ruler stays where it is: the room under it is measured, not assumed.
     const ruler = document.querySelector<HTMLElement>('[data-testid="timeline-canvas"]')?.getBoundingClientRect();
     const el = ref.current?.parentElement;
@@ -28,12 +45,16 @@ export function SheetHandle({ detent, onDetent, onClose, media = false }: { dete
     // The workspace (the sheet's parent) gets the same height, so the picture and the timeline reflow into what is left above the sheet (it follows the detent, not every drag frame).
     const set = () => { const px = `${heights()[detent]}px`; const el = sheet(); if (el) { el.style.setProperty("--sheet-h", px); el.parentElement?.style.setProperty("--sheet-h", px); } };
     set();
+    // EP-12: a tool sheet's half is measured from the player row, which settles in the frame after the sheet opens; measure again then.
+    // The picture may still be easing back from "full", so measure once more when that transition is over.
+    const again = media ? 0 : requestAnimationFrame(() => { if (!sheet()?.dataset.dragging) set(); });
+    const settled = media ? 0 : window.setTimeout(() => { if (!sheet()?.dataset.dragging) set(); }, 360);
     window.addEventListener("resize", set);
     // The Media sheet's peek follows the ruler: an import that resizes the picture moves the timeline, so its canvas is watched too (its height changes with it).
     const cv = media && typeof ResizeObserver !== "undefined" ? document.querySelector<HTMLElement>('[data-testid="timeline-canvas"]') : null;
     const ro = cv ? new ResizeObserver(() => { if (!sheet()?.dataset.dragging) set(); }) : null;
     if (cv) ro?.observe(cv);
-    return () => { ro?.disconnect(); const el = sheet(); window.removeEventListener("resize", set); el?.style.removeProperty("--sheet-h"); el?.parentElement?.style.removeProperty("--sheet-h"); };
+    return () => { cancelAnimationFrame(again); window.clearTimeout(settled); ro?.disconnect(); const el = sheet(); window.removeEventListener("resize", set); el?.style.removeProperty("--sheet-h"); el?.parentElement?.style.removeProperty("--sheet-h"); };
   }, [detent, media]);
   // Escape closes the sheet from anywhere (a dialog or menu that is open handles its own Escape first: it stops the event).
   useEffect(() => {

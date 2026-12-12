@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { LANE, RULER } from "../timeline/view";
+import { lanesSpan, RULER } from "../timeline/view";
 import type { Project } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
 import { useProjectStore } from "../store/projectStore";
-import { setHintBelow } from "../timeline/hintSlot";
+import { setHintBelow, setHintFoot } from "../timeline/hintSlot";
 import { noticeSlot, rowSlot, touchRow } from "./NoticeHost";
 
 /** The hint's height: one row with its 44 px close button. */
@@ -25,6 +25,8 @@ const trimmed = (before: string, now: string): boolean => {
 const clipCount = (p: Project | null | undefined): number => (p?.sequences ?? []).reduce((n, s) => n + s.tracks.reduce((m, t) => m + t.clips.length, 0), 0);
 
 const seen = (): boolean => { try { return localStorage.getItem(TRIM_HINT_KEY) === "1"; } catch { return true; } }; // no storage: never nag on every visit
+/** How long the hint must stay on screen before it counts as seen. */
+const SEEN_AFTER_MS = 1000;
 const markSeen = (): void => { try { localStorage.setItem(TRIM_HINT_KEY, "1"); } catch { /* private mode */ } };
 
 /**
@@ -43,7 +45,7 @@ export function TrimHint({ toastUp }: { toastUp: boolean }) {
   useEffect(() => {
     const prev = was.current?.id === id && id !== "" ? was.current : null; // another project opened (or the first load): its clips were not just added
     was.current = { id, count, shape };
-    if (shown) { if (prev && trimmed(prev.shape, shape)) setShown(false); return; } // a trim or a split: the hint did its job (more clips landing is not one)
+    if (shown) { if (prev && trimmed(prev.shape, shape)) { markSeen(); setShown(false); } return; } // a trim or a split: the hint did its job (more clips landing is not one)
     if (prev && prev.count === 0 && count > 0 && !seen()) setShown(true);
   }, [id, count, shape, shown]);
   const [at, setAt] = useState<{ x: number; y: number; w: number; slot: "below" | "row" | "free" | "none" } | null>(null);
@@ -60,18 +62,19 @@ export function TrimHint({ toastUp }: { toastUp: boolean }) {
       const el = ref.current;
       const ready = !!el && el.offsetWidth > 0;
       const row = ready ? rowSlot(el!, tracks) : null;
-      const top = r.top + RULER + tracks * LANE + 8;
+      const top = r.top + RULER + lanesSpan(tracks, r.height) + 8;
       let next: typeof at = null;
       if (r.height <= 0) next = null;
       else if (row) next = { x: row.x + el!.offsetWidth / 2, y: row.y, w: r.width - 16, slot: "row" };
       else if (!touchRow() && top + HINT_H <= r.bottom - 4) next = { x: r.left + g + (r.width - g) / 2, y: top, w, slot: "below" };
       else {
         // No room in the notice row or under the lanes: a free notice slot (never on a lane, a control, the picture or the transport), else it waits.
-        const p = ready ? noticeSlot(el!, tracks) : null;
+        const p = ready ? noticeSlot(el!, tracks, false) : null; // it stays until used: not on the picture
         next = p ? { x: p.x + el!.offsetWidth / 2, y: p.y, w, slot: "free" } : { x: r.left + r.width / 2, y: r.top, w, slot: "none" };
       }
       setAt((o) => (o && next && o.x === next.x && o.y === next.y && o.w === next.w && o.slot === next.slot ? o : next));
       setHintBelow(next?.slot === "below" ? HINT_H + 8 : 0);
+      setHintFoot(next?.slot === "row" ? Math.max(0, Math.ceil(r.bottom - next.y) + 4) : 0);
     };
     place();
     const raf = requestAnimationFrame(place); // once more with its own size (its slot form changes it)
@@ -82,15 +85,17 @@ export function TrimHint({ toastUp }: { toastUp: boolean }) {
     addEventListener("resize", place);
     // Waiting for a place (a phone sheet up, the layout settling): look again now and then; nothing else tells it the sheet went away.
     const iv = setInterval(() => { if (ref.current?.dataset.slot === "none") place(); }, 300);
-    return () => { cancelAnimationFrame(raf); clearInterval(iv); ro?.disconnect(); removeEventListener("resize", place); setHintBelow(0); };
+    return () => { cancelAnimationFrame(raf); clearInterval(iv); ro?.disconnect(); removeEventListener("resize", place); setHintBelow(0); setHintFoot(0); };
   }, [shown, tracks, toastUp]);
   const onScreen = shown && !!at && at.slot !== "none" && !toastUp;
-  useEffect(() => { if (onScreen) markSeen(); }, [onScreen]);
+  // Seen once it stayed on screen for a moment (full UX pass: with the one-row player a first frame could give it a slot that the next layout took
+  // away, and it was marked seen without anyone seeing it). Close, a trim or a split mark it seen at once: the person saw it and acted.
+  useEffect(() => { if (!onScreen) return; const h = setTimeout(markSeen, SEEN_AFTER_MS); return () => clearTimeout(h); }, [onScreen]);
   if (!shown) return null;
   return (
     <div className="toast-hint" role="note" data-testid="trim-hint" ref={ref} data-slot={at?.slot ?? "none"} hidden={!shown || toastUp || !at} style={at ? { left: at.x, top: at.y, maxInlineSize: at.w } : undefined}>
       <span>{t("hint.trim")}</span>
-      <button type="button" className="icon-btn" aria-label={t("hint.close")} title={t("hint.close")} data-testid="trim-hint-close" onClick={() => setShown(false)}><Icon name="close" size={16} /></button>
+      <button type="button" className="icon-btn" aria-label={t("hint.close")} title={t("hint.close")} data-testid="trim-hint-close" onClick={() => { markSeen(); setShown(false); }}><Icon name="close" size={16} /></button>
     </div>
   );
 }

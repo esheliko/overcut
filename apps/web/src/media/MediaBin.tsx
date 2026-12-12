@@ -6,7 +6,7 @@ import { Modal } from "../ProjectDialogs";
 import { DEFAULT_FILTER, allTags, viewBin, windowRange, withTag, withoutTag, type BinFilter, type BinMeta, type BinSort } from "./binView";
 import { formatBytes, formatDuration, iconForKind, offlineReason } from "./plan";
 import { IMPORT_FORMATS } from "./formats";
-import { ACCEPT, BIN_DRAG_TYPE, fromFileList, hasHandlePicker, pickWithHandles, type Source } from "./sources";
+import { ACCEPT, BIN_DRAG_SOUND, BIN_DRAG_TYPE, fromFileList, hasHandlePicker, pickWithHandles, type Source } from "./sources";
 import type { BinItem } from "./useMediaBin";
 import { useProjectStore } from "../store/projectStore";
 import { freeUnused, getKeptOwner, keptSupported, keptUse, type KeptUse } from "./kept";
@@ -151,7 +151,7 @@ function Card({ item, tags, onTimeline, uses, selected, stop, onSelect, onAdd, o
       onPointerMove={(e) => { const p = press.current; if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) endPress(); }}
       onPointerUp={endPress}
       onPointerCancel={endPress}
-      onDragStart={(e) => { e.dataTransfer.setData(BIN_DRAG_TYPE, item.id); e.dataTransfer.effectAllowed = "copy"; }}
+      onDragStart={(e) => { e.dataTransfer.setData(BIN_DRAG_TYPE, item.id); if (item.kind === "audio") e.dataTransfer.setData(BIN_DRAG_SOUND, "1"); e.dataTransfer.effectAllowed = "copy"; }}
     >
       <span className="bin-thumb" aria-hidden="true">
         {item.poster ? <img src={item.poster} alt="" draggable={false} /> : <Icon name={offline ? "warn" : iconForKind(item.kind)} size={22} />}
@@ -556,7 +556,7 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
       <ProxyStorageLine />
       <StorageLine refresh={items.map((i) => `${i.id}${i.keeping === undefined ? "" : "*"}`).join(",")} />
       {previewItem && onPreview && <PreviewDialog item={previewItem} load={onPreview} onClose={() => setPreviewing(null)} />}
-      {menuItem && <ToolbarMenu name={t("timeline.binMenu.name")} anchor={menu!.anchor} onClose={() => setMenu(null)} testid="bin-menu" items={menuRows} />}
+      {menuItem && <ToolbarMenu name={t("timeline.binMenu.name")} anchor={menu!.anchor} onClose={() => setMenu(null)} testid="bin-menu" items={menuRows} portal />}
       {editItem && meta.has(editItem.id) && <TagsDialog item={editItem} tags={meta.get(editItem.id)!.tags} onTags={onTags} onClose={() => setEditing(null)} />}
     </div>
   );

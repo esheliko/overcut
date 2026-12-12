@@ -185,7 +185,11 @@ fn ripple_trim(
             Edge::In => set(
                 m,
                 m.start,
-                add(m.source_in, scaled(delta, m.speed)?)?,
+                if crate::apply::timeless(p, m) {
+                    m.source_in // a picture or a title: no source time to move (audit 4, M2)
+                } else {
+                    add(m.source_in, scaled(delta, m.speed)?)?
+                },
                 sub(m.duration, delta)?,
             ),
         });

@@ -1,5 +1,5 @@
 import { sequenceHasPicture, type Engine, type Project } from "@app/engine-client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { announce } from "./a11y/announcer";
 import { useI18n } from "./i18n";
 import { Icon } from "./icons";
@@ -7,6 +7,9 @@ import { clipCount, timelineEnd } from "./media/plan";
 import { useImportPicker } from "./media/MediaBin";
 import type { Source } from "./media/sources";
 import { setPosterSource } from "./posterSource";
+import type { ScopeFrame } from "./scopes/scopeMath";
+import { setScopeSource } from "./scopes/scopeSource";
+import { useScopeCommands } from "./scopes/useScopeCommands";
 import { canvasSummary, ratioLabel } from "./canvas";
 import { canvasBackingSize } from "./preview/layout";
 import { COMMAND_EVENT, PLAY_RANGE_EVENT, type PlayRange } from "./commands/palette";
@@ -14,9 +17,14 @@ import { currentKeymap, withKey } from "./commands/keymap";
 import { resolveKey } from "./commands/registry";
 import { setPlaybackBusy } from "./media/pace";
 import { projectToJson } from "./preview/projectJson";
+import { useCompare, withoutEffects } from "./colour/compare";
 import { acquirePreviewHost, type PlayerProxy, type PreviewHost } from "./preview/host";
-import { rateLabel, TICKS_PER_SECOND, timecodeHMS, type Rate } from "./preview/timing";
+import { nominalFps, rateLabel, TICKS_PER_SECOND, timecodeHMS, type Rate } from "./preview/timing";
+import { parseTypedTime } from "./timecode";
 import { TransformHandles } from "./preview/TransformHandles";
+import { useTextBlock } from "./text/useTextBlock";
+import { MaskHandles } from "./masks/MaskHandles";
+import { useActiveMask } from "./masks/activeMask";
 import { selectedVideoClip, useTransformEdit } from "./inspector/Inspector";
 import { relativeTicks } from "./inspector/keyframeModel";
 import { useWorkerMedia } from "./preview/useWorkerMedia";
@@ -32,6 +40,9 @@ import { WaveGlyph } from "./export/WaveGlyph";
 import { useIdleHide } from "./preview/fullscreen";
 import { SafeAreaGuides } from "./preview/SafeAreaGuides";
 import { loadSafeAreas, saveSafeAreas } from "./preview/safeAreas";
+import { loopStore } from "./preview/loopStore";
+import { setLutChecker, type LutCheck } from "./luts/checker";
+import { cancelPick, finishPick, setPixelSampler, usePicking } from "./effects/eyedropper";
 
 const IDLE = { rate: { num: 30, den: 1 } as Rate, size: { width: 1920, height: 1080 }, endTicks: 60 * TICKS_PER_SECOND };
 
@@ -75,12 +86,18 @@ interface Props {
   onRelink?(id: string): void;
 }
 
-/** The playhead time. Not a React subscription: a tick writes the text node directly (P-3: playback was ~29 React commits/s for this one string). It re-renders only when the rate or the length change. */
-function Timecode({ rate, endFrame, label }: { rate: Rate; endFrame: number; label: string }) {
+/** The playhead time. Not a React subscription: a tick writes the text node directly (P-3: playback was ~29 React commits/s for this one string). It re-renders only when the rate or the length change.
+ *  EP-8: it is a button; click or tap swaps it, in place and at the same size, for a time field with its text selected. Enter jumps the playhead, Escape or leaving the field cancels. */
+function Timecode({ rate, endFrame, label, fieldLabel, onSeek }: { rate: Rate; endFrame: number; label: string; fieldLabel: string; onSeek(frame: number): void }) {
   const store = useStore();
+  const { t } = useI18n();
   const now = useRef<HTMLSpanElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
   const rateRef = useRef(rate);
   rateRef.current = rate;
+  const [edit, setEdit] = useState<null | { w: number; h: number }>(null);
+  const [bad, setBad] = useState(false);
+  const hintId = useId(), nowId = useId(), goId = useId(), totalId = useId();
   useEffect(() => {
     let shown = Number.NaN;
     const show = () => {
@@ -91,9 +108,37 @@ function Timecode({ rate, endFrame, label }: { rate: Rate; endFrame: number; lab
     };
     show();
     return store.subscribe(show);
-  }, [store, rate]);
+  }, [store, rate, edit]);
+  const finish = (go: boolean, text: string) => {
+    if (go) {
+      const f = parseTypedTime(text, nominalFps(rate));
+      if (f === null) { setBad(true); return; }
+      onSeek(Math.min(endFrame, f));
+    }
+    setBad(false);
+    setEdit(null);
+    if (go) requestAnimationFrame(() => btn.current?.focus({ preventScroll: true }));
+  };
+  if (edit) {
+    return (
+      <div className="tc" data-testid="timecode">
+        <input className="tc-field" autoFocus type="text" inputMode="numeric" enterKeyHint="go" autoComplete="off" autoCorrect="off" spellCheck={false} dir="ltr"
+          aria-label={fieldLabel} aria-describedby={hintId} aria-invalid={bad || undefined} title={t("player.goToHint")} data-testid="timecode-field" style={{ inlineSize: edit.w, blockSize: edit.h }}
+          defaultValue={timecodeHMS(store.getState().playhead, rate)} onFocus={(e) => e.currentTarget.select()} onBlur={() => finish(false, "")}
+          onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); finish(true, e.currentTarget.value); } else if (e.key === "Escape") { e.preventDefault(); finish(false, ""); requestAnimationFrame(() => btn.current?.focus({ preventScroll: true })); } else if (bad) setBad(false); }} />
+        <span id={hintId} className="sr-only">{t("player.goToHint")}</span>
+      </div>
+    );
+  }
   return (
-    <div className="tc" aria-label={label} data-testid="timecode"><span ref={now}>{timecodeHMS(store.getState().playhead, rate)}</span><span className="tc-total"> / {timecodeHMS(endFrame, rate)}</span></div>
+    <div className="tc" data-testid="timecode">
+      <button ref={btn} type="button" className="tc-btn" aria-labelledby={`${goId} ${nowId} ${totalId}`} aria-describedby={hintId} title={t("player.goToHint")} data-testid="timecode-button"
+        onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setEdit({ w: Math.ceil(r.width), h: Math.ceil(r.height) }); }}>
+        <span id={nowId} ref={now}>{timecodeHMS(store.getState().playhead, rate)}</span><span id={totalId} className="tc-total"> / {timecodeHMS(endFrame, rate)}</span>
+      </button>
+      <span id={goId} className="sr-only">{label}</span>
+      <span id={hintId} className="sr-only">{t("player.goToHint")}</span>
+    </div>
   );
 }
 
@@ -131,8 +176,12 @@ function HandlesLayer({ clip, rate, size, boxRef, picture, hidden, onEdit }: { c
     const id = window.setTimeout(() => setMoving(false), 220);
     return () => window.clearTimeout(id);
   }, [frame]);
+  const mask = useActiveMask();
+  const block = useTextBlock(clip.text, size);
   if (hidden || moving) return null;
-  return <TransformHandles clip={clip} canvas={size} rel={relativeTicks(clip, frame, rate)} picture={picture} boxRef={boxRef} onEdit={onEdit} />;
+  // While the Masks section edits a mask of this clip (or an outline is being drawn), its handles replace the transform handles.
+  if (mask?.clip === clip.id && (mask.drawing || (mask.mask && clip.masks?.some((m) => m.id === mask.mask)))) return <MaskHandles clip={clip} canvas={size} rel={relativeTicks(clip, frame, rate)} picture={picture} boxRef={boxRef} active={mask} />;
+  return <TransformHandles clip={clip} canvas={size} rel={relativeTicks(clip, frame, rate)} picture={picture} block={block} boxRef={boxRef} onEdit={onEdit} />;
 }
 
 /** Whether the playhead is on `clip` (a boolean selector: the panel re-renders when it flips, not on every tick). */
@@ -150,8 +199,11 @@ const onClipAt = (clip: Clip | null, frame: number, rate: Rate): boolean => {
  */
 export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, playing, onCanvas, onPlaying, pictureOf, handlesOn = true, missing, reopen, onRelink }: Props) {
   const { t } = useI18n();
+  useScopeCommands();
   const store = useStore();
   const project = useProjectStore((s) => s.project);
+  const comparing = useCompare(); // EP-16: Compare held, the preview shows that clip without its effects
+  const shown = useMemo(() => (comparing && project ? withoutEffects(project, comparing) : project), [project, comparing]);
   const selection = useProjectStore((s) => s.selection);
   const tap = useRef<{ x: number; y: number } | null>(null); // where a touch began, to tell a tap from a drag
   const readOnly = useProjectStore((s) => s.readOnly);
@@ -174,7 +226,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
   }, [prepOn]);
   const stageRef = useRef<HTMLElement>(null);
   const [fs, setFs] = useState<"off" | "native" | "overlay">("off");
-  const [loop, setLoop] = useState(false);
+  const loop = useSyncExternalStore(loopStore.subscribe, loopStore.get, loopStore.get);
   const [safe, setSafe] = useState(loadSafeAreas); // M3 T3-05: the safe-area guides, a per-device switch
   const loopRef = useRef(false);
   loopRef.current = loop;
@@ -235,6 +287,9 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
     hostRef.current = host;
     playerRef.current = host.player;
     setPosterSource(() => host.rpc<Blob | null>({ name: "poster" }));
+    setScopeSource(() => host.rpc<ScopeFrame | null>({ name: "scope" }));
+    setLutChecker((key, text) => host.rpc<LutCheck>({ name: "lut-check", key, text }));
+    setPixelSampler(async (u, v) => { const px = await host.rpc<number[]>({ name: "pixel", u, v }); return px.length >= 3 ? [px[0]! / 255, px[1]! / 255, px[2]! / 255] : null; });
     setHostVersion((v) => v + 1);
     void host.ready.catch(() => setProblem(noGpu.current));
     const hook = window as unknown as { __overcutPreview?: unknown };
@@ -253,7 +308,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
       /** Tests: show a lighter-copy status (progress, a copy in use) without making a real one (r17-shell.spec.ts). */
       proxyStatus: (st: Parameters<typeof setProxyStatus>[0]) => setProxyStatus(st),
     };
-    return () => { setPosterSource(null); release(); if (hostRef.current === host) { hostRef.current = null; playerRef.current = null; } };
+    return () => { setPosterSource(null); setScopeSource(null); setLutChecker(null); setPixelSampler(null); cancelPick(); release(); if (hostRef.current === host) { hostRef.current = null; playerRef.current = null; } };
   }, [emit]);
 
   // The decoders the player reads: the Worker opens its own, from the bin's files.
@@ -267,7 +322,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    pending.current = { host, project, has: view.has, sequence: view.sequence, rate, size, endTicks };
+    pending.current = { host, project: shown, has: view.has, sequence: view.sequence, rate, size, endTicks };
     const t = flushTimers.current;
     if (t.raf || t.timer) return;
     const flush = () => {
@@ -280,7 +335,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
     // After the frame that shows the edit has painted (animation frame, then a task), so stringifying and posting the project never delays that paint.
     t.raf = window.requestAnimationFrame(() => { t.timer = window.setTimeout(flush, 0); });
     t.timer = window.setTimeout(flush, 80); // a hidden tab has no animation frames
-  }, [project, hostVersion, rate.num, rate.den, size.width, size.height, endTicks, view.sequence, view.has]);
+  }, [shown, hostVersion, rate.num, rate.den, size.width, size.height, endTicks, view.sequence, view.has]);
   useEffect(() => () => { const t = flushTimers.current; window.cancelAnimationFrame(t.raf); window.clearTimeout(t.timer); t.raf = 0; t.timer = 0; pending.current = null; }, []);
 
   // The timeline (or anything else) moved the playhead: show that frame. A store subscription, not a render dependency: a tick does not re-render this panel.
@@ -383,7 +438,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
     if (!phone && el.requestFullscreen && document.fullscreenEnabled) el.requestFullscreen().catch(() => setFs("overlay"));
     else setFs("overlay");
   }, []);
-  const toggleLoop = useCallback(() => { const next = !loopRef.current; setLoop(next); announce(t(next ? "preview.loop.on" : "preview.loop.off")); }, [t]);
+  const toggleLoop = useCallback(() => { const next = !loopRef.current; loopStore.set(next); announce(t(next ? "preview.loop.on" : "preview.loop.off")); }, [t]);
   const doPreview = (what: "fullscreen" | "loop") => (what === "fullscreen" ? toggleFullscreen() : toggleLoop());
   const doPreviewRef = useRef(doPreview);
   doPreviewRef.current = doPreview;
@@ -403,6 +458,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
     return () => window.removeEventListener(COMMAND_EVENT, on);
   }, []);
 
+  const picking = usePicking();
   const p = () => playerRef.current;
   const stepBack = useHoldRepeat((n) => playerRef.current?.step(-n)); // press and hold repeats, then speeds up (r16 PHONE-9)
   const stepForward = useHoldRepeat((n) => playerRef.current?.step(n));
@@ -430,6 +486,14 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
       }}>
         <div ref={boxRef} className={showHandles && !playing ? "canvas framed" : "canvas"} style={{ ["--ar" as string]: ar, aspectRatio: String(ar) }} data-loaded={view.has} onDoubleClick={view.has ? toggleFullscreen : undefined}>
           <canvas ref={canvasRef} className="preview-canvas" data-testid="preview-canvas" aria-label={t("preview.canvas")} role="img" />
+          {comparing && <span className="compare-badge" data-testid="compare-badge">{t("colour.compare.before")}</span>}
+          {picking && (
+            <div className="pick-layer" data-testid="pick-layer" role="button" tabIndex={0} aria-label={t("effects.pick.layer")}
+              onPointerDown={(e) => { const r = e.currentTarget.getBoundingClientRect(); void finishPick((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); }}
+              onKeyDown={(e) => { if (e.key === "Escape") cancelPick(); else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); void finishPick(0.5, 0.5); } }}>
+              <span className="pick-hint">{t("effects.pick.hint")}</span>
+            </div>
+          )}
           {!view.has && (
             <div className="canvas-hint">
               <Icon name="film" size={30} />
@@ -458,7 +522,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
       </div>
       {problem && <p className="preview-problem" role="alert" data-testid="preview-problem">{problem}</p>}
       <div className="player-bar">
-        <Timecode rate={rate} endFrame={endFrame} label={t("player.time")} />
+        <Timecode rate={rate} endFrame={endFrame} label={t("player.goTo")} fieldLabel={t("player.time")} onSeek={(f) => playerRef.current?.seek(f)} />
         <div className="transport" role="toolbar" aria-label={t("player.toolbar")}>
           <button className="icon-btn" aria-label={t("player.start")} title={tip(t("player.start"), "Home")} onClick={() => p()?.seek(0)}><Icon name="back" size={20} /></button>
           <button className="icon-btn step-hold" aria-label={t("player.stepBack")} title={tip(t("player.stepBack"), ",")} data-testid="step-back" {...stepBack}><Icon name="stepBack" size={20} /></button>
@@ -467,6 +531,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
           <button className="icon-btn" aria-label={t("player.end")} title={tip(t("player.end"), "End")} onClick={() => p()?.seek(p()!.endFrame)}><Icon name="forward" size={20} /></button>
         </div>
         <div className="player-extras">
+          <div className="pb-undo" data-testid="pb-undo" />
           <ProxyHint />
           <QualityControls playing={playing} />
           {prepShown && prep !== null && (

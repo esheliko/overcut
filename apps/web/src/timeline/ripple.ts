@@ -20,6 +20,8 @@ const speed = (scene: Scene, i: number) => ({ num: scene.speedNum[i]! || 1, den:
 const endOf = (scene: Scene, i: number) => scene.tStart[i]! + scene.tDur[i]!;
 /** Timeline ticks of source available before the clip's first frame. */
 const reveal = (scene: Scene, i: number) => { const { num, den } = speed(scene, i); return Math.floor((scene.tSrcIn[i]! * den) / num); };
+/** What a start trim may reveal: a picture or a title has no source limit (audit 4, M2); a roll or a slip still keeps its source point. */
+const trimReveal = (scene: Scene, i: number) => (scene.timeless[i] ? Infinity : reveal(scene, i));
 /** Timeline ticks of source available after the clip's last frame (Infinity when the media length is unknown). */
 const tailRoom = (scene: Scene, i: number) => {
   const md = scene.mediaDur[i]!;
@@ -62,7 +64,7 @@ export function closeGapOps(scene: Scene, sel: readonly number[]): Op[] {
 export function rippleRange(scene: Scene, i: number, edge: "start" | "end"): Range | null {
   if (scene.trackLocked[scene.clipTrack[i]!]) return null;
   const ft = scene.frameTicks;
-  return across(scene, i, (j) => (edge === "end" ? { lo: -(scene.tDur[j]! - ft), hi: tailRoom(scene, j) } : { lo: -reveal(scene, j), hi: scene.tDur[j]! - ft }));
+  return across(scene, i, (j) => (edge === "end" ? { lo: -(scene.tDur[j]! - ft), hi: tailRoom(scene, j) } : { lo: -trimReveal(scene, j), hi: scene.tDur[j]! - ft }));
 }
 /** ONE linked `ripple_trim`: the engine trims the clip's unlocked partners by the same amount and every clip after them moves with its linked partners. */
 export const rippleTrimOps = (scene: Scene, i: number, edge: "start" | "end", delta: number): Op[] =>

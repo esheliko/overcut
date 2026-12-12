@@ -262,19 +262,38 @@ fn render_scene(
         .iter()
         .enumerate()
         .map(|(i, l)| {
-            let (_, (w, h, px)) = s
-                .inputs
-                .iter()
-                .find(|(n, _)| n == l["input"].as_str().unwrap())
-                .unwrap();
+            // `"kind": "adjust"` (an adjustment layer) and `"kind": "group"` (a nested clip's picture: the deeper layers before it) have no
+            // input; their size is the scene's (M4 T2-03).
+            let (w, h, pixels) = match l["kind"].as_str() {
+                Some("adjust") => (s.width, s.height, Pixels::Accumulation),
+                Some("group") => (s.width, s.height, Pixels::Group),
+                _ => {
+                    let (_, (w, h, px)) = s
+                        .inputs
+                        .iter()
+                        .find(|(n, _)| n == l["input"].as_str().unwrap())
+                        .unwrap();
+                    (*w, *h, Pixels::Rgba8Srgb(px))
+                }
+            };
             let center = f32s(&l["center"]);
             let scale = f32s(&l["scale"]);
+            let center = if center.len() == 2 {
+                [center[0], center[1]]
+            } else {
+                [s.width as f32 / 2.0, s.height as f32 / 2.0]
+            };
+            let scale = if scale.len() == 2 {
+                [scale[0], scale[1]]
+            } else {
+                [1.0, 1.0]
+            };
             Layer {
-                width: *w,
-                height: *h,
-                pixels: Pixels::Rgba8Srgb(px),
-                center: [center[0], center[1]],
-                scale: [scale[0], scale[1]],
+                width: w,
+                height: h,
+                pixels,
+                center,
+                scale,
                 rotation: l["rotation"].as_f64().unwrap_or(0.0) as f32,
                 opacity: l["opacity"].as_f64().unwrap_or(1.0) as f32,
                 display_rotation: 0,
@@ -282,6 +301,18 @@ fn render_scene(
                 flip: [false; 2],
                 effects: &effects[i],
                 transition: transitions[i],
+                blend: match l["blend"].as_str().unwrap_or("normal") {
+                    "multiply" => 1,
+                    "screen" => 2,
+                    "overlay" => 3,
+                    "darken" => 4,
+                    "lighten" => 5,
+                    "add" => 6,
+                    "soft_light" => 7,
+                    "difference" => 8,
+                    _ => 0,
+                },
+                depth: l["depth"].as_u64().unwrap_or(0) as u8,
             }
         })
         .collect();
@@ -348,6 +379,8 @@ fn plain(
         flip,
         effects,
         transition: None,
+        blend: 0,
+        depth: 0,
     };
     c.render_to_rgba8(160, 90, &[l])
 }
@@ -395,6 +428,8 @@ fn full(img: &Pic) -> Layer<'_> {
         flip: [false; 2],
         effects: &[],
         transition: None,
+        blend: 0,
+        depth: 0,
     }
 }
 
@@ -491,6 +526,24 @@ fn effect_pass_cost_at_1080p() {
         lut.pack_params(&[], &mut pl);
         let cube = c.create_lut(&app_fx::Lut::identity(3, 33).unwrap());
         let blur_fx = [FxUse::new(hb, pb)];
+        // masks (M4 T2-02): a feathered ellipse, and a ten-corner star
+        let shape = app_fx::builtin("overcut.mask-shape").unwrap();
+        let polygon = app_fx::builtin("overcut.mask-polygon").unwrap();
+        let (hs, hp) = (c.register_effect(shape), c.register_effect(polygon));
+        let (mut ps, mut pp) = ([0f32; app_fx::PARAM_FLOATS], [0f32; app_fx::PARAM_FLOATS]);
+        shape.pack_params(&[1.0, 0.5, 0.5, 0.6, 0.6, 20.0, 0.05, 0.0, 1.0], &mut ps);
+        let star: Vec<f64> = (0..10)
+            .flat_map(|i| {
+                let r = if i % 2 == 0 { 0.5 } else { 0.21 };
+                let a = -std::f64::consts::FRAC_PI_2 + f64::from(i) * std::f64::consts::PI / 5.0;
+                [r * a.cos(), r * a.sin()]
+            })
+            .collect();
+        let mut pv = vec![0.5, 0.5, 0.8, 0.8, 0.0, 0.03, 0.0, 1.0];
+        pv.extend(star);
+        polygon.pack_params(&pv, &mut pp);
+        let mask_fx = [FxUse::new(hs, ps)];
+        let star_fx = [FxUse::new(hp, pp)];
         let lut_fx = [FxUse {
             lut: Some(cube),
             ..FxUse::new(hl, pl)
@@ -500,6 +553,8 @@ fn effect_pass_cost_at_1080p() {
             ("1 effect", &four[..1]),
             ("4 effects", &four[..]),
             ("gaussian blur", &blur_fx[..]),
+            ("ellipse mask", &mask_fx[..]),
+            ("star mask", &star_fx[..]),
             ("33-cube LUT", &lut_fx[..]),
         ] {
             let l = Layer {
@@ -515,6 +570,8 @@ fn effect_pass_cost_at_1080p() {
                 flip: [false; 2],
                 effects: fx,
                 transition: None,
+                blend: 0,
+                depth: 0,
             };
             c.set_layer_rgba(0, photo.0, photo.1, &photo.2);
             c.render_to_rgba8(1920, 1080, &[l]);
@@ -732,5 +789,224 @@ fn curves_read_through_a_1d_lut_reach_every_channel() {
             got[0] <= 1 && got[1] >= 254 && got[2].abs_diff(188) <= 1,
             "{name}: {got:?}"
         );
+    }
+}
+
+/// A layer with no picture of its own (M4 T2-03) at the 160 x 90 output: an adjustment layer or a nested clip's group, full size.
+fn synthetic(pixels: Pixels<'static>, depth: u8) -> Layer<'static> {
+    Layer {
+        width: 160,
+        height: 90,
+        pixels,
+        center: [80.0, 45.0],
+        scale: [1.0, 1.0],
+        rotation: 0.0,
+        opacity: 1.0,
+        display_rotation: 0,
+        crop: [0.0; 4],
+        flip: [false; 2],
+        effects: &[],
+        transition: None,
+        blend: 0,
+        depth,
+    }
+}
+
+#[test]
+fn a_nested_clip_at_identity_is_its_own_layers_and_an_empty_adjustment_layer_changes_nothing() {
+    let _gpu = gpu();
+    let (photo, tiles, badge) = (
+        make_input("photo"),
+        make_input("tiles"),
+        make_input("badge"),
+    );
+    for (name, backend) in BACKENDS {
+        let Some((mut c, _)) = headless_compositor(backend) else {
+            continue;
+        };
+        let pip = Layer {
+            center: [110.0, 40.0],
+            scale: [0.6, 0.6],
+            ..full(&badge)
+        };
+        let direct = c.render_to_rgba8(160, 90, &[full(&tiles), pip]);
+        // the badge alone inside a nested clip: transparent around it, so the tiles show through
+        let nested = c.render_to_rgba8(
+            160,
+            90,
+            &[
+                full(&tiles),
+                Layer { depth: 1, ..pip },
+                synthetic(Pixels::Group, 0),
+            ],
+        );
+        assert!(
+            max_diff(&direct, &nested) <= 1,
+            "{name} nested: {}",
+            max_diff(&direct, &nested)
+        );
+        let adjusted = c.render_to_rgba8(
+            160,
+            90,
+            &[full(&tiles), pip, synthetic(Pixels::Accumulation, 0)],
+        );
+        assert!(
+            max_diff(&direct, &adjusted) <= 1,
+            "{name} adjust: {}",
+            max_diff(&direct, &adjusted)
+        );
+        // a no-op effect on an adjustment layer: the copy of what is below goes through the chain and back exactly
+        let v = app_fx::builtin("overcut.vignette").unwrap();
+        let h = c.register_effect(v);
+        let mut p = [0f32; app_fx::PARAM_FLOATS];
+        v.pack_params(&[0.0], &mut p);
+        let noop = [FxUse::new(h, p)];
+        let through = c.render_to_rgba8(
+            160,
+            90,
+            &[
+                full(&tiles),
+                pip,
+                Layer {
+                    effects: &noop,
+                    ..synthetic(Pixels::Accumulation, 0)
+                },
+            ],
+        );
+        assert!(
+            max_diff(&direct, &through) <= 1,
+            "{name} adjust no-op: {}",
+            max_diff(&direct, &through)
+        );
+        // a transition at 0 between two nested clips is exactly the first one
+        let wipe = app_fx::builtin("overcut.wipe").unwrap();
+        let hw = c.register_effect(wipe);
+        let mut pw = [0f32; app_fx::PARAM_FLOATS];
+        wipe.pack_params(&[33.0, 0.2], &mut pw);
+        let t = FxUse {
+            progress: 0.0,
+            ..FxUse::new(hw, pw)
+        };
+        let with = c.render_to_rgba8(
+            160,
+            90,
+            &[
+                Layer {
+                    depth: 1,
+                    ..full(&photo)
+                },
+                synthetic(Pixels::Group, 0),
+                Layer {
+                    depth: 1,
+                    ..full(&tiles)
+                },
+                Layer {
+                    transition: Some(t),
+                    ..synthetic(Pixels::Group, 0)
+                },
+            ],
+        );
+        let want = c.render_to_rgba8(160, 90, &[full(&photo)]);
+        assert!(
+            max_diff(&with, &want) <= 1,
+            "{name} nested transition: {}",
+            max_diff(&with, &want)
+        );
+    }
+}
+
+/// Cost of an adjustment layer and of a nested clip at 1080p (not a budget: software rasteriser; for `docs/features/nested.md`).
+/// `cargo test -p app-render --release --test fx_golden nested_cost -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn nested_cost_at_1080p() {
+    let _gpu = gpu();
+    let photo = make_input("photo");
+    for (name, backend) in BACKENDS {
+        let Some((mut c, info)) = headless_compositor(backend) else {
+            continue;
+        };
+        let v = app_fx::builtin("overcut.vignette").unwrap();
+        let hv = c.register_effect(v);
+        let mut pv = [0f32; app_fx::PARAM_FLOATS];
+        v.pack_params(&[], &mut pv);
+        let vig = [FxUse::new(hv, pv)];
+        let base = Layer {
+            width: photo.0,
+            height: photo.1,
+            pixels: Pixels::Resident,
+            center: [960.0, 540.0],
+            scale: [15.0, 15.0],
+            rotation: 0.0,
+            opacity: 1.0,
+            display_rotation: 0,
+            crop: [0.0; 4],
+            flip: [false; 2],
+            effects: &[],
+            transition: None,
+            blend: 0,
+            depth: 0,
+        };
+        let full_hd = |pixels, depth, effects| Layer {
+            width: 1920,
+            height: 1080,
+            pixels,
+            center: [960.0, 540.0],
+            scale: [1.0, 1.0],
+            effects,
+            depth,
+            ..base
+        };
+        let cases: Vec<(&str, Vec<Layer>)> = vec![
+            ("1 picture", vec![base]),
+            (
+                "picture + vignette on it",
+                vec![Layer {
+                    effects: &vig,
+                    ..base
+                }],
+            ),
+            (
+                "picture + adjustment layer (vignette)",
+                vec![base, full_hd(Pixels::Accumulation, 0, &vig[..])],
+            ),
+            (
+                "nested clip holding the picture",
+                vec![Layer { depth: 1, ..base }, full_hd(Pixels::Group, 0, &[])],
+            ),
+            (
+                "nested clip + vignette",
+                vec![
+                    Layer { depth: 1, ..base },
+                    full_hd(Pixels::Group, 0, &vig[..]),
+                ],
+            ),
+            (
+                "3 levels of nested clips",
+                vec![
+                    Layer { depth: 3, ..base },
+                    full_hd(Pixels::Group, 2, &[]),
+                    full_hd(Pixels::Group, 1, &[]),
+                    full_hd(Pixels::Group, 0, &[]),
+                ],
+            ),
+        ];
+        for (label, layers) in &cases {
+            for (i, l) in layers.iter().enumerate() {
+                if matches!(l.pixels, Pixels::Resident) {
+                    c.set_layer_rgba(i, photo.0, photo.1, &photo.2);
+                }
+            }
+            c.render_to_rgba8(1920, 1080, layers);
+            let t = std::time::Instant::now();
+            for _ in 0..10 {
+                c.render_to_rgba8(1920, 1080, layers);
+            }
+            eprintln!(
+                "{name} ({}): {label}: {:.1} ms/frame",
+                info.name,
+                t.elapsed().as_secs_f64() * 100.0
+            );
+        }
     }
 }

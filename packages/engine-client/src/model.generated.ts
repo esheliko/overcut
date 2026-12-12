@@ -33,9 +33,18 @@ export interface Background {
 /** How the empty part of the canvas is filled. */
 export type BackgroundMode = "black" | "colour" | "blur" | "image";
 
+/** How a clip's picture combines with what is already drawn below it (M4 T1-07, schema 19). All modes work in linear light on the
+premultiplied result, with the standard compositing formula (W3C Compositing 1): `Normal` is plain "over". */
+export type BlendMode = "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "soft_light" | "difference" | "add";
+
 export interface Clip {
+  /** An adjustment layer (M4 T2-03, schema 21, `docs/features/nested.md`): a clip on a video track with no media (`MediaId::NONE`) whose effects,
+masks, opacity and blend apply to everything drawn below it on the canvas for its time range. Not written when false. */
+  adjustment?: boolean;
   /** Volume and fades (round 16, schema 6). The plain clip is the default and is not written. */
   audio?: ClipAudio;
+  /** How the clip's picture combines with the layers below it (M4 T1-07, schema 19). Absent = normal. */
+  blend?: BlendMode;
   /** Length on the timeline (source length is `duration * speed`). */
   duration: Time;
   /** Effects on the clip's picture, in drawing order (M4 T1-01, schema 18, `docs/features/effects.md`). Not written while empty. */
@@ -47,7 +56,15 @@ picture always with its linked sound. `None` = not grouped. Editing layer only, 
   /** Clips sharing a link edit as one (TL-05, `docs/features/timeline-ops.md`): the picture and the sound of one import. `None` = alone.
 Only the editing layer acts on it; evaluation and export ignore it. Absent in files made before linking existed. */
   link?: LinkId | null;
+  /** Masks on the clip's picture, applied after its effects (M4 T2-02, schema 20, `docs/features/masks.md`). Not written while empty. */
+  masks?: Mask[];
   media: MediaId;
+  /** A nested clip (M4 T2-03, schema 21): its picture and sound are the sequence with this id (one of the project's other sequences), read from
+`source_in` on; `media` is `MediaId::NONE`. Effects, masks, transform and blend apply to it as one picture. Absent on every other clip. */
+  nested?: SequenceId | null;
+  /** A speed ramp (M4 T3-03, schema 22, `docs/features/speed-ramps.md`): the pace over the clip's own time. The clip keeps its length and
+its source window; the ramp only spreads the window unevenly. Media clips with a speed above 0 only; silent while set. Absent = constant. */
+  ramp?: SpeedRamp | null;
   /** Plays the source window backwards (schema 7, `docs/features/speed.md`). A reversed clip stores its window mirrored: it reads source
 `[-(source_in + duration * speed), -source_in)`, so `source_in` is negative and every trim, split, roll and slip keeps the same linear
 rule as a forward clip. Its sound is silent. Not written when false. */
@@ -149,6 +166,8 @@ export interface EffectInstance {
   /** Off = kept with its values but not drawn. Not written when on. */
   enabled?: boolean;
   id: EffectId;
+  /** The LUT a `lut`-typed parameter reads (M4 T1-08, schema 19): not part of `values`. None = identity (or the effect has no LUT). */
+  lut?: LutRef | null;
   /** The flat value list in UI units (see the module docs). May be shorter than the manifest's. */
   values?: Animated[];
   /** Catalogue version (semver) the values were made for. */
@@ -173,6 +192,15 @@ export interface Keyframe {
 
 export type LinkId = string;
 
+/** A colour lookup table the project refers to (M4 T1-08). The data is not in the project: like media, it is found by `key` (a hash of the
+imported file's bytes) in the device's LUT library, so a project on a device without it shows the effect as missing its LUT and draws identity. */
+export interface LutRef {
+  /** Content hash of the imported file; the library's key. */
+  key: string;
+  /** The file's name, shown when the data is missing. */
+  name: string;
+}
+
 /** A point on the sequence's timeline (ticks, `>= 0`) with a name and an optional colour. */
 export interface Marker {
   /** `#rrggbb`; `None` = the default colour. */
@@ -189,6 +217,39 @@ export type MarkerId = string;
 /** A plain marker (a flag on the ruler), a chapter (also exported as a chapter mark) or a beat (M3 T3-03, schema 17: put by "Detect beats"
 on a music clip's beats; a thin tick on the ruler, a snap target, what "Cut to beat" cuts on; never exported as a chapter). */
 export type MarkerKind = "marker" | "chapter" | "beat";
+
+export interface Mask {
+  /** Off = kept but not applied. Not written when on. */
+  enabled?: boolean;
+  /** Softness of the edge as a fraction of the picture's height; 0 = a hard (anti-aliased) edge. */
+  feather?: Animated;
+  height?: Animated;
+  id: MaskId;
+  /** Show the picture outside the shape instead of inside. */
+  invert?: boolean;
+  /** 0..1: how much of the mask applies (0 = none, 1 = all). */
+  opacity?: Animated;
+  /** Degrees clockwise on screen. */
+  rotation?: Animated;
+  shape: MaskShape;
+  /** Size of the shape's box, as a fraction of the picture's width / height (1 = the whole picture). */
+  width?: Animated;
+  /** Centre, as a fraction of the picture (0.5 = the middle). */
+  x?: Animated;
+  y?: Animated;
+}
+
+export type MaskId = string;
+
+/** The outline of a mask, in the mask's own box (-0.5..0.5 on both axes, scaled by `width` / `height`, turned by `rotation`, moved to `x`, `y`). */
+export type MaskShape = {
+  kind: "rectangle";
+} | {
+  kind: "ellipse";
+} | {
+  kind: "polygon";
+  points: number[][];
+};
 
 export type MediaId = string;
 
@@ -233,6 +294,15 @@ export interface Project {
 }
 
 export type ProjectId = string;
+
+export interface RampPoint {
+  /** Where in the clip, in thousandths of its length (first point 0, last 1000, strictly increasing). */
+  at: number;
+  /** The pace eases (a cubic, flat at both ends) to the next point instead of changing in a straight line. Always false on the last point. */
+  smooth?: boolean;
+  /** Relative pace at this point, thousandths (`MIN_RAMP_SPEED..=MAX_RAMP_SPEED`). */
+  speed: number;
+}
 
 /** An exact fraction (frame rates, speeds). `den` is always positive and the fraction is reduced. */
 export interface Rational {
@@ -293,6 +363,10 @@ export interface ShapeStroke {
   colour: number[];
   /** Fraction of the canvas height, `0..=0.2`; centred on the edge. */
   width: number;
+}
+
+export interface SpeedRamp {
+  points: RampPoint[];
 }
 
 export type TextAlign = "left" | "center" | "right";

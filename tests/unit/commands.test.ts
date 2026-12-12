@@ -25,10 +25,13 @@ test("the default keys resolve exactly as the shortcuts did before the registry"
   assert.equal(id({ key: "s", ctrlKey: true }, "global"), null);
   assert.equal(id({ key: "c", ctrlKey: true, shiftKey: true }, "global"), null);
   assert.equal(id({ key: "c", ctrlKey: true, altKey: true }, "global"), null);
-  assert.equal(id({ key: "c" }, "global"), null);
+  assert.equal(id({ key: "c" }, "global"), "edit.split", "EP-9: C is the razor, as in Premiere");
   assert.equal(id({ key: "Backspace" }, "global"), "edit.delete");
-  assert.equal(id({ key: "ArrowRight" }, "canvas", true), "select.right");
-  assert.equal(id({ key: "ArrowRight", shiftKey: true }, "canvas", true), "select.right");
+  // EP-2 (stale: plain arrows used to select the next clip while a clip was selected): they step the playhead, selection or not; Ctrl/Cmd+arrow selects.
+  assert.equal(id({ key: "ArrowRight" }, "canvas", true), "view.stepForward");
+  assert.equal(id({ key: "ArrowRight", shiftKey: true }, "canvas", true), "view.secondForward");
+  assert.equal(id({ key: "ArrowRight", ctrlKey: true }, "canvas", true), "select.right");
+  assert.equal(id({ key: "ArrowLeft", metaKey: true }, "canvas", true), "select.left");
   assert.equal(id({ key: "ArrowRight" }, "canvas", false), "view.stepForward");
   assert.equal(id({ key: "ArrowRight", shiftKey: true }, "canvas", false), "view.secondForward");
   assert.equal(id({ key: "ArrowRight", altKey: true }, "canvas", true), "playhead.forward");
@@ -73,7 +76,7 @@ test("remap: bind, conflict detection, replace and reset", () => {
   assert.deepEqual(conflictsFor("clip.nudgeBack", "Comma", defaults).map((d) => d.id), []);
   // a global key does compete with a canvas one
   assert.deepEqual(conflictsFor("edit.split", "Escape", defaults).map((d) => d.id), ["select.clear"]);
-  assert.deepEqual(buildKeymap(reset(free, "edit.split")).get("edit.split"), ["S"]);
+  assert.deepEqual(buildKeymap(reset(free, "edit.split")).get("edit.split"), ["S", "Mod+B", "C"]); // EP-9: the default split keys
   // transport keys are fixed until the preview panel reads the registry
   assert.deepEqual(buildKeymap({ preset: "default", overrides: { "transport.play": ["Q"] } }).get("transport.play"), ["Space"]);
 });
@@ -100,7 +103,7 @@ test("picture nudge (preview context): arrows 1 px, Shift 10 px, remappable, no 
   assert.equal(id({ key: "ArrowLeft" }, "preview"), "picture.nudgeLeft");
   assert.equal(id({ key: "ArrowDown", shiftKey: true }, "preview"), "picture.nudgeDown10");
   assert.equal(id({ key: "ArrowUp", altKey: true }, "preview"), null, "Alt+arrows are not a nudge");
-  assert.equal(id({ key: "ArrowLeft" }, "canvas", true), "select.left", "the timeline keeps its arrows");
+  assert.equal(id({ key: "ArrowLeft" }, "canvas", true), "view.stepBack", "the timeline keeps its arrows (EP-2: they step the playhead even with a selection)");
   assert.deepEqual(findConflicts(defaults), []);
   const moved = bind(DEFAULT_SETTINGS, "picture.nudgeLeft", "J");
   assert.equal(resolveKey(key({ key: "j" }), "preview", buildKeymap(moved))?.id, "picture.nudgeLeft");
@@ -135,14 +138,14 @@ test("M3 B-03: Shift+O solos the track (Shift+M mutes); no preset takes it and p
   for (const p of PRESETS) assert.equal(resolveKey(key({ key: "O", shiftKey: true }), "global", buildKeymap({ preset: p.id, overrides: {} }))?.id, "track.solo", p.id);
 });
 
-test("FD-7: Alt+1..Alt+6 open the panels in rail order (also Option+digit on a Mac); free in every preset", () => {
-  const panels = ["media", "audio", "text", "captions", "record", "details"];
+test("FD-7: Alt+1..Alt+7 open the panels in rail order, then Details, then Effects (M4 UX-2; also Option+digit on a Mac); free in every preset", () => {
+  const panels = ["media", "audio", "text", "captions", "record", "details", "effects"];
   panels.forEach((p, i) => {
     assert.equal(id({ key: String(i + 1), code: `Digit${i + 1}`, altKey: true }, "global"), `view.panel.${p}`);
-    assert.equal(id({ key: "¡™£¢∞§"[i]!, code: `Digit${i + 1}`, altKey: true }, "global"), `view.panel.${p}`, "Option+digit types a symbol on a Mac");
+    assert.equal(id({ key: "¡™£¢∞§¶"[i]!, code: `Digit${i + 1}`, altKey: true }, "global"), `view.panel.${p}`, "Option+digit types a symbol on a Mac");
     assert.deepEqual(resolveKey(key({ key: String(i + 1), code: `Digit${i + 1}`, altKey: true }), "global", defaults)?.command, { c: "panel", panel: p });
   });
   assert.equal(id({ key: "1", code: "Digit1" }, "global"), null, "a plain digit is not a panel key");
   assert.equal(id({ key: "3", code: "Digit3", altKey: true, shiftKey: true }, "global"), null);
-  for (const p of PRESETS) for (let i = 1; i <= 6; i++) assert.equal(resolveKey(key({ key: String(i), code: `Digit${i}`, altKey: true }), "global", buildKeymap({ preset: p.id, overrides: {} }))?.command.c, "panel", p.id);
+  for (const p of PRESETS) for (let i = 1; i <= 7; i++) assert.equal(resolveKey(key({ key: String(i), code: `Digit${i}`, altKey: true }), "global", buildKeymap({ preset: p.id, overrides: {} }))?.command.c, "panel", p.id);
 });

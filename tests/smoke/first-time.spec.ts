@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { resolve } from "node:path";
 import { gutterShift } from "./timeline-geometry";
+import { canvasOpen } from "./canvas-open";
 
 /** Fixes for what a first-time user trips over (docs/M1-STATUS.md section 4): import, split, undo, tool rail, fit, canvas. Needs a build with the engine. */
 const FLASH = resolve("crates/media/tests/fixtures/flash_click.mp4"); // 3 s, 30 fps, picture + sound
@@ -14,14 +15,14 @@ test("first import: rail shows only working tools, the zoom fits the clip, undo 
   // No dead promises: only tools that work (Media, and Edit for the clip transform from M2) in the rail; the Details panel is docked on wide screens.
   const rail = page.getByRole("navigation", { name: "Tools" }).getByRole("button");
   if (phone) {
-    await expect(rail).toHaveCount(9); // nothing selected: the global tools (Media, Audio, Text, Captions, Voice-over, Overlay, Split, Canvas, Edit)
+    await expect(rail).toHaveCount(9); // nothing selected: the global tools (Media, Audio, Text, Effects (M4 UX-2), Captions, Overlay (Voice-over is inside Audio since the full UX pass), Split, Canvas, Edit)
     await expect(rail.first()).toHaveText("Media");
     await expect(rail.last()).toHaveText("Edit");
-  } else await expect(rail).toHaveText(["Media", "Audio", "Text", "Captions", "Voice-over"]); // Details is docked on a wide screen: the rail switches Media, Audio (the mixer), Text and Captions (M3)
+  } else await expect(rail).toHaveText(["Media", "Audio", "Text", "Captions", "Effects"]); // full UX pass: Voice-over opens from Audio. // Details is docked on a wide screen: the rail switches Media, Audio (the mixer), Text and Captions (M3), Effects (M4 UX-2)
   await expect(page.getByTestId("panel-inspector")).toHaveCount(phone ? 0 : 1);
 
   // The shape control is the project's canvas (not just the preview), and says what it is.
-  const shape = page.getByTestId("canvas-open");
+  const shape = canvasOpen(page);
   await expect(shape).toHaveAttribute("title", /shape, size and frame rate of your video/);
   await expect(shape).toHaveAccessibleName(/^Canvas: 16:9 · 1920 × 1080 · 30 fps/);
 

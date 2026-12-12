@@ -1,5 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { resolve } from "node:path";
+import { canvasOpen } from "./canvas-open";
 
 /** M2 UX round 12, lane "phone": Back closes the top sheet or dialog, the Media sheet has a backdrop, a missing file is said out loud, the Projects list is compact on a phone,
  *  failures stay until dismissed, and the tool picker explains its words. Needs a build with the engine. */
@@ -12,6 +13,8 @@ async function ready(page: Page) {
   await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
   await expect(page.getByTestId("preview-import")).toBeEnabled({ timeout: 20_000 });
 }
+/** Resolves once every CSS animation and transition inside the element has finished (a box read mid-animation can be a sub-pixel off). */
+const settledAnimations = (loc: Locator) => loc.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined))).then(() => undefined));
 const menu = async (page: Page, item: string) => {
   await page.getByRole("button", { name: "Menu" }).click();
   await page.getByRole("menuitem", { name: item }).click();
@@ -23,6 +26,7 @@ test("phone: Back closes the Media sheet and a dialog before leaving; the backdr
   const panel = page.getByTestId("panel-tool");
   await tools(page).getByRole("button", { name: "Media" }).click();
   await expect(panel).toHaveAttribute("data-open", "true");
+  await settledAnimations(page.getByTestId("panel-tool")); // the sheet is still rising (a translate and a fade) when it opens: read the handle once it rests
   expect((await page.getByTestId("sheet-handle").boundingBox())!.height).toBeGreaterThanOrEqual(44);
   // Back (the system gesture) closes the sheet and stays in the app.
   const url = page.url();
@@ -87,7 +91,7 @@ test("the Projects list: a compact row (poster beside the text) on a phone, post
   for (const name of ["Beta", "Gamma", "Delta"]) {
     await menu(page, "Projects");
     await page.getByTestId("projects-new").click();
-    await expect(page.getByTestId("canvas-open")).toBeVisible({ timeout: 20_000 });
+    await expect(canvasOpen(page)).toBeVisible({ timeout: 20_000 });
     await page.getByLabel("Project name").fill(name);
     await page.getByLabel("Project name").blur();
   }

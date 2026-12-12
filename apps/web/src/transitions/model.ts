@@ -33,8 +33,10 @@ export function categoriesOf(list: readonly EffectManifest[]): string[] {
 
 /** Filters by category (`null` = all) and by a case-insensitive match on name, category or description. */
 export function filterTransitions(list: readonly EffectManifest[], category: string | null, query: string): EffectManifest[] {
-  const q = query.trim().toLowerCase();
-  return list.filter((m) => (category === null || m.category === category) && (!q || `${m.name} ${m.category} ${m.description ?? ""}`.toLowerCase().includes(q)));
+  // Audit 4 (M6): "crossfade" finds Dissolve ("a smooth cross-fade"): spaces and hyphens do not count.
+  const flat = (x: string) => x.toLowerCase().replace(/[\s-]+/g, "");
+  const q = flat(query.trim());
+  return list.filter((m) => (category === null || m.category === category) && (!q || flat(`${m.name} ${m.category} ${m.description ?? ""}`).includes(q)));
 }
 
 export function valueLen(ty: EffectParam["type"]): number {

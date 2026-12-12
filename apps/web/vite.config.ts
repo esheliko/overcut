@@ -36,5 +36,6 @@ export default defineConfig({
   },
   server: { port: 5173, strictPort: true, headers: isolation },
   preview: { port: 4173, strictPort: true, headers: isolation },
-  build: { target: "es2022", sourcemap: true },
+  // The Effects check fetches the golden PNGs from crates/ as files: a data: URL would be refused by the CSP's connect-src.
+  build: { target: "es2022", sourcemap: true, assetsInlineLimit: (file) => (file.includes("/crates/") ? false : undefined) },
 });

@@ -99,8 +99,8 @@
 | EF-03 | Color tools: exposure, contrast, saturation, temperature, tint, highlights/shadows, HSL, curves, color wheels | P0 | M4 | = | Linear-light pipeline |
 | EF-04 | Blur (gaussian, radial, directional), sharpen, vignette, grain, glow, mosaic | P0 | M4 | = | |
 | EF-05 | Chroma key (green screen) with spill suppression | P0 | M4 | = | |
-| EF-06 | Video stabilization | P1 | M4 | = | Feature tracking in the engine |
-| EF-07 | Motion tracking: attach text/graphics to a moving point | P1 | M4 | = | |
+| EF-06 | Video stabilization | P1 | M6 | = | Feature tracking in the engine |
+| EF-07 | Motion tracking: attach text/graphics to a moving point | P1 | M6 | = | |
 | EF-08 | Effects: glitch, shake, RGB split, VHS, mirror, zoom pulse, light leaks, etc. (60+ at 1.0) | P1 | M4 | = | Declarative effect definitions (EF-20) |
 | EF-09 | Auto color match between clips | P2 | M6 | + | |
 | EF-10 | Slow motion by frame interpolation (optical flow / RIFE) | P1 | M6 | = | AI-09 |

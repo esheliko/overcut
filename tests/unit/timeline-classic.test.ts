@@ -134,6 +134,6 @@ test("clip menu, phone strip and keys offer the classic edits; defaults and pres
   assert.ok(rows.includes("replace") && rows.includes("extend"));
   const strip = stripTools({ count: 1, linked: true, overlay: true }).map((x) => x.id);
   assert.ok(strip.includes("replace") && strip.includes("extend"));
-  assert.deepEqual([commandById("edit.insert")?.keys, commandById("edit.overwrite")?.keys, commandById("edit.extend")?.keys, commandById("clip.replace")?.keys], [["W"], ["D"], ["E"], []]);
+  assert.deepEqual([commandById("edit.insert")?.keys, commandById("edit.overwrite")?.keys, commandById("edit.extend")?.keys, commandById("clip.replace")?.keys], [[], ["D"], ["E"], []]); // EP-9 (stale: W was insert here): W is trim end in the default keys, insert only in the Final Cut preset
   for (const preset of PRESETS) assert.deepEqual(findConflicts(buildKeymap({ preset: preset.id, overrides: {} })), [], preset.id);
 });

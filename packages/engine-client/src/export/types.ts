@@ -39,6 +39,13 @@ export interface ExportSettings {
    * Media without an entry here is looked up in the registered resolvers, then fails with `media_unavailable`.
    */
   sources?: Record<string, Blob>;
+  /**
+   * Transparent background (M4 T2-06, EX-06): the picture keeps an alpha channel. The project background is ignored (nothing is drawn behind the
+   * layers), the compositor writes straight alpha and the video is VP9 with alpha in WebM (`alpha: "keep"`). Web only; a browser whose VP9 encoder
+   * cannot keep alpha fails with `unsupported` and a plain message, never an opaque file. Not stored (no pause, no resume after a reload), like
+   * pictures. Ignored for `audioOnly` and `image` exports.
+   */
+  transparent?: boolean;
   /** Sequence frames to export, `[startFrame, endFrame)`. Default: the whole sequence (to the end of its last clip). */
   range?: { startFrame: number; endFrame: number };
   /**

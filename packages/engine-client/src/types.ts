@@ -1,6 +1,6 @@
 import type { SpeechApi } from "./speech";
 import type { ExportApi } from "./export/types";
-import type { Animated, AudioFx, VoiceFx, Background, Clip, ClipAudio, ClipId, ClipTransition, ClipTransform, Easing, EffectId, EffectInstance, Fit, GroupId, Keyframe, LinkId, Marker, MarkerId, MarkerKind, MediaId, MediaRef, Project, Rational, Resolution, SequenceId, TextContent, Time, TimeRange, Track, TrackDuck, TrackId } from "./model.generated";
+import type { Animated, AudioFx, VoiceFx, Background, BlendMode, Clip, ClipAudio, ClipId, ClipTransition, ClipTransform, Easing, EffectId, EffectInstance, Fit, GroupId, Keyframe, LinkId, LutRef, Marker, MarkerId, MarkerKind, Mask, MaskId, MediaId, MediaRef, Project, Rational, Resolution, Sequence, SequenceId, SpeedRamp, TextContent, Time, TimeRange, Track, TrackDuck, TrackId } from "./model.generated";
 import type { Capabilities } from "./capabilities";
 import type { EditPatch } from "./patch";
 import type { ProxyPlanner } from "./proxy";
@@ -358,6 +358,13 @@ export type Op =
   | { op: "move_effect"; clip: ClipId; effect: EffectId; to: number }
   | { op: "set_effect_value"; clip: ClipId; effect: EffectId; value: number; to: Animated }
   | { op: "set_effect_enabled"; clip: ClipId; effect: EffectId; enabled: boolean }
+  | { op: "set_effect_lut"; clip: ClipId; effect: EffectId; lut: LutRef | null }
+  | { op: "set_clip_blend"; clip: ClipId; blend: BlendMode }
+  | { op: "set_clip_ramp"; clip: ClipId; ramp?: SpeedRamp }
+  | { op: "add_mask"; clip: ClipId; at: number; mask: Mask }
+  | { op: "remove_mask"; clip: ClipId; mask: MaskId }
+  | { op: "move_mask"; clip: ClipId; mask: MaskId; to: number }
+  | { op: "set_mask"; clip: ClipId; mask: Mask }
   | { op: "set_clip_transition"; clip: ClipId; transition: ClipTransition | null }
   | { op: "set_clip_text"; clip: ClipId; text: TextContent }
   | { op: "set_subtitle_style"; track: TrackId; style: TextContent }
@@ -400,6 +407,10 @@ export type Op =
   | { op: "add_track"; sequence: SequenceId; track: Track; index: number }
   /** Remove a track and its clips (undo restores both). A locked track is refused. */
   | { op: "remove_track"; track: TrackId }
+  /** Add a whole sequence at `index` (>= 1; the first stays the edited and exported one): the content of a nested clip (M4 T2-03). Every id new. */
+  | { op: "add_sequence"; sequence: Sequence; index: number }
+  /** Remove a sequence (refused for the first one and while a nested clip shows it). Undo puts it back whole. */
+  | { op: "remove_sequence"; sequence: SequenceId }
   /** Move a track to stack position `index` (in the order after it is lifted out; `tracks.length - 1` = top). */
   | { op: "move_track"; track: TrackId; index: number }
   /** Change track properties; fields left out stay as they are (`TrackProps`). Valid on a locked track. */
@@ -549,6 +560,8 @@ export interface VideoLayer {
   props: TransformValues;
   /** 0..=1, the clip's opacity at this frame. */
   opacity: number;
+  /** M4 T1-07: how the layer combines with the ones below it. Absent = normal. */
+  blend?: BlendMode;
   /** T2-04: the clip plays backwards / is a freeze frame (decode hints; `source_time` is already the picture to show). Absent = false. */
   reverse?: boolean;
   freeze?: boolean;
@@ -561,13 +574,19 @@ export interface VideoLayer {
   length?: number;
   /** Effects and transition at this frame (M4 T1-01), moved here from `FrameDescription.fx` by `attachFx`. Absent on a plain layer. */
   fx?: LayerFxData;
+  /** M4 T2-03: an adjustment layer: no picture of its own (`media` is the nil id); its effects run on everything below it at its `depth`. */
+  adjust?: boolean;
+  /** M4 T2-03: a nested clip's picture: the layers just before it with a greater `depth` composited on their own, placed like a clip. */
+  nest?: boolean;
+  /** M4 T2-03: how many nested clips the layer is inside. Absent = 0. */
+  depth?: number;
 }
 
 /** What `evaluate` says a layer carries besides its picture: enabled effects in order (flat values in UI units, keyframes evaluated) and the running transition. */
 export interface LayerFxData {
   /** Clip-local seconds (`oc_frame.time`). */
   time: number;
-  effects?: { effect: string; values: number[] }[];
+  effects?: { effect: string; values: number[]; /** The LUT library key (T1-08). */ lut?: string }[];
   transition?: { effect: string; progress: number; values: number[] };
 }
 
@@ -674,7 +693,7 @@ export interface Recovery {
   validLog: string;
 }
 
-export const EXPECTED_ABI = 15;
+export const EXPECTED_ABI = 19;
 
 export function parseEngineInfo(json: string): EngineInfo {
   const v: unknown = JSON.parse(json);

@@ -53,27 +53,27 @@ test("help: menu and ?, search finds captions, the cheat sheet shows a remapped 
   await expect(page.getByTestId("help-empty")).toBeVisible();
   await page.getByTestId("help-search").fill("");
 
-  // 3. The cheat sheet: Split is S; remap it to Q through "Change keys…"; Help (by `?`) shows Q.
+  // 3. The cheat sheet: Split is S; remap it to H (Q now trims, so it is taken) through "Change keys…"; Help (by `?`) shows H.
   await page.getByTestId("help-tab-keys").click();
-  await expect(page.getByTestId("help-key-edit.split").locator("kbd")).toHaveText(["S"]);
+  await expect(page.getByTestId("help-key-edit.split").locator("kbd")).toHaveText(["S", "Ctrl+B", "C"]); // EP-9: S, Ctrl+B and C all split
   expect(await axe(page)).toEqual([]);
   await page.getByTestId("help-change-keys").click();
   await expect(panel).toHaveCount(0);
   await expect(page.getByTestId("shortcuts-dialog")).toBeVisible();
   await page.getByTestId("sc-change-edit.split").click();
-  await page.keyboard.press("q");
-  await expect(page.getByTestId("sc-edit.split")).toContainText("Q");
+  await page.keyboard.press("h");
+  await expect(page.getByTestId("sc-edit.split")).toContainText("H");
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("shortcuts-dialog")).toHaveCount(0);
   await page.locator("body").focus().catch(() => undefined);
   await page.keyboard.press("?");
   await expect(panel).toBeVisible();
   await page.getByTestId("help-tab-keys").click();
-  await expect(page.getByTestId("help-key-edit.split").locator("kbd")).toHaveText(["Q"]);
+  await expect(page.getByTestId("help-key-edit.split").locator("kbd")).toHaveText(["H"]);
   // Articles follow the keymap too.
   await page.getByTestId("help-tab-articles").click();
   await page.getByTestId("help-article-trim").click();
-  await expect(page.getByTestId("help-article")).toContainText("press Q");
+  await expect(page.getByTestId("help-article")).toContainText("press H");
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
 });

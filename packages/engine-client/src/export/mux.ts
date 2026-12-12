@@ -8,7 +8,7 @@ import type { AudioCodecName, VideoCodecName } from "./presets";
  */
 export interface Muxer {
   /** Chunks must arrive in decode order per track. The promise resolves when the muxer (and storage behind it) can take more. */
-  addVideo(chunk: EncodedVideoChunk, meta?: EncodedVideoChunkMetadata): Promise<void>;
+  addVideo(chunk: EncodedVideoChunk, meta?: EncodedVideoChunkMetadata, alpha?: Uint8Array): Promise<void>;
   addAudio(chunk: EncodedAudioChunk, meta?: EncodedAudioChunkMetadata): Promise<void>;
   /** Writes the index and the last bytes. The target stream is closed. */
   finalize(): Promise<void>;
@@ -28,6 +28,8 @@ export interface MuxerOptions {
   maxAudioPackets: number;
   /** Where the picture ends, in seconds: the sound is cut there (`fitAudioPacket`). Omit to keep every packet. */
   endSeconds?: number;
+  /** The video carries alpha (WebM VP9 `alpha: "keep"`): the encoder's alpha side data is written with each packet (M4 T2-06). */
+  transparent?: boolean;
   /** Creation time metadata; default: now. */
   creationTime?: Date;
   /** Chapter marks written into the file (M3 T2-06): MP4 `udta/chpl`, WebM `Chapters`. Times from the start of the file. */
@@ -49,11 +51,11 @@ export async function createMuxer(o: MuxerOptions): Promise<Muxer> {
   const audio = new EncodedAudioPacketSource(o.audioCodec);
   if (o.creationTime || chapters) output.setMetadataTags({ ...(o.creationTime ? { creationTime: o.creationTime } : {}), ...(chapters && o.container === "mp4" ? { raw: { chpl: chplPayload(chapters) } } : {}) });
   if (chapters && o.container === "webm") addMatroskaChapters(output, matroskaChapters(chapters));
-  output.addVideoTrack(video, { frameRate: o.frameRate, maximumPacketCount: o.maxVideoPackets });
+  output.addVideoTrack(video, { frameRate: o.frameRate, maximumPacketCount: o.maxVideoPackets, ...(o.transparent ? { canBeTransparent: true } : {}) });
   output.addAudioTrack(audio, { maximumPacketCount: o.maxAudioPackets });
   await output.start();
   return {
-    addVideo: (chunk, meta) => video.add(EncodedPacket.fromEncodedChunk(chunk), meta),
+    addVideo: (chunk, meta, alpha) => video.add(EncodedPacket.fromEncodedChunk(chunk, alpha ? { alpha } : alphaSideData(meta)), meta),
     addAudio: async (chunk, meta) => {
       const packet = EncodedPacket.fromEncodedChunk(chunk);
       const fit = fitAudioPacket(packet.timestamp, packet.duration, o.endSeconds);
@@ -64,6 +66,13 @@ export async function createMuxer(o: MuxerOptions): Promise<Muxer> {
     cancel: () => output.cancel(),
     mime: () => output.getMimeType(),
   };
+}
+
+/** The alpha plane the encoder produced next to a frame (`EncodedVideoChunkMetadata.alphaSideData`, WebCodecs alpha), as Mediabunny's packet side data. */
+function alphaSideData(meta?: EncodedVideoChunkMetadata): { alpha: Uint8Array } | undefined {
+  const a = (meta as { alphaSideData?: ArrayBuffer | ArrayBufferView } | undefined)?.alphaSideData;
+  if (!a) return undefined;
+  return { alpha: ArrayBuffer.isView(a) ? new Uint8Array(a.buffer.slice(a.byteOffset, a.byteOffset + a.byteLength) as ArrayBuffer) : new Uint8Array(a.slice(0)) };
 }
 
 type EbmlNode = { id?: number; data?: unknown } | Uint8Array | null;

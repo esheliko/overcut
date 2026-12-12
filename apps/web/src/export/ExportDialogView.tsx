@@ -1,7 +1,7 @@
 /** The export dialog itself (settings, progress, done, failed). Loaded on first use so it stays out of the first-load JavaScript. */
 import { LivePicture } from "./LivePicture";
 import { rememberFocus } from "../a11y/restoreFocus";
-import { h264Percent, parseH264Failure, probeExportFormats, type DesktopCodecs, type ExportFormatOption, type ExportFormats, type H264FailureCode, type H264Progress } from "@app/engine-client";
+import { h264Percent, parseH264Failure, probeExportFormats, probeTransparentExport, type DesktopCodecs, type ExportFormatOption, type ExportFormats, type H264FailureCode, type H264Progress } from "@app/engine-client";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { announce } from "../a11y/announcer";
 import { useI18n } from "../i18n";
@@ -14,7 +14,8 @@ import { getDesktop } from "../media/sources";
 import { OPENH264_HOST_URL, recordNetworkEvent } from "../privacy/networkLog";
 import { buildCrashReport } from "../errorScreen/crash";
 import { ReportActions } from "../errorScreen/ReportActions";
-import { QUALITIES, PRESET_IDS, mergePresets, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateBytes, formatBytes, formatGapSeconds, newEta, stepEta, ETA_MIN_FRACTION, formatClock, fpsSteps, loadRemembered, loadLoudness, loudnessSettings, saveLoudness, LOUDNESS_CHOICES, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionSteps, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type LoudnessChoice, type PresetId, type Source, type StartSettings } from "./model";
+import { setTransparentPreview } from "../preview/transparentPreview";
+import { QUALITIES, PRESET_IDS, mergePresets, presetKey, presetOrder, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateBytes, formatBytes, formatGapSeconds, newEta, stepEta, ETA_MIN_FRACTION, formatClock, fpsSteps, hasRemembered, loadRemembered, loadLoudness, loudnessSettings, saveLoudness, LOUDNESS_CHOICES, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionSteps, videoBitrate, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type LoudnessChoice, type PresetId, type Source, type StartSettings } from "./model";
 import type { ExportState } from "./useExport";
 import { QueuePanel, type QueueRow } from "./QueuePanel";
 import { ImageSetup, KindTabs, type DialogKind } from "./ImageSetup";
@@ -232,7 +233,9 @@ function ResumeCard({ offer }: { offer: ResumeOffer }) {
 // ---- 1. settings ----
 function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtitles, onStart }: { src: Source; shot: string | null; locale: string; gaps: DialogGaps; offline: DialogOffline; onShowGap(): void; onFitMusic?(): void; subtitles: boolean; onStart(s: StartSettings): void }) {
   const { t } = useI18n();
-  const remembered = useMemo(() => loadRemembered(), []);
+  // Audit 3 (O25): nothing chosen yet on this device and a tall project: start on TikTok / Shorts (Full HD), what a phone video is made for,
+  // not "Original" (a 720p file nobody picked). A remembered choice still wins.
+  const remembered = useMemo(() => (!hasRemembered() && src.height > src.width ? { preset: "vertical" as const } : loadRemembered()) as ReturnType<typeof loadRemembered>, []); // once, when the dialog opens
   const [preset, setPreset] = useState<PresetId | "custom">(() => (remembered.preset === "custom" && !usableCustom(remembered.custom, src) ? "original" : remembered.preset));
   const [custom, setCustom] = useState<Choice>(() => usableCustom(remembered.custom, src) ?? presetChoice("original", src));
   const choice = preset === "custom" ? custom : presetChoice(preset, src);
@@ -256,7 +259,7 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
   }, [keys, desktop, codecRev]);
   const formatsOf = (c: Choice) => formats[fmtKey(c.width, c.height, outputFps(c, src))];
   const ready = keys.every(([k]) => formats[k]);
-  const offeredAll = PRESET_IDS.filter((id) => (formatsOf(presetChoice(id, src))?.options.length ?? 0) > 0);
+  const offeredAll = presetOrder(src).filter((id) => (formatsOf(presetChoice(id, src))?.options.length ?? 0) > 0);
   // Presets that write the same file for this project are one tile; the others are named on it. A remembered merged preset selects its tile.
   const offeredKey = offeredAll.join(",");
   const groups = useMemo(() => mergePresets(offeredKey ? (offeredKey.split(",") as PresetId[]) : [], src), [offeredKey, src]);
@@ -272,19 +275,42 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
 
   const fmts = formatsOf(choice);
   const format = fmts ? pickFormat(choice, fmts.options, fmts.auto) : null;
-  const edit = (patch: Partial<Choice>) => { setCustom({ ...withoutCap(choice), ...patch }); setPreset("custom"); }; // any manual change drops a platform's size cap
-  const pickPreset = (id: PresetId) => { setPreset(id); setCustom(presetChoice(id, src)); };
+  const edit = (patch: Partial<Choice>) => { setCustom({ ...withoutCap(choice), ...patch }); setPreset("custom"); setShapeOnly(false); }; // any manual change drops a platform's size cap
+  // Audit 2 (L2): the tile picked last stays lit when the size or frame rate is changed above it, and its line then says what will be written.
+  const [base, setBase] = useState<PresetId>(() => (preset === "custom" ? "original" : preset));
+  const [shapeOnly, setShapeOnly] = useState(false); // the custom choice differs from `base` only in size or frame rate (an Advanced change unlights the tile, as before)
+  const pickPreset = (id: PresetId) => { setPreset(id); setBase(id); setShapeOnly(false); setCustom(presetChoice(id, src)); };
+  /** A size or frame rate chip: when the result is exactly what a tile writes, that tile is picked (1080p on a 720p phone project is the TikTok tile). */
+  const editShape = (patch: Partial<Choice>) => {
+    const next = { ...withoutCap(choice), ...patch };
+    const hit = offeredAll.find((id) => presetKey(presetChoice(id, src)) === presetKey(next));
+    if (hit) pickPreset(hit); else { edit(patch); setShapeOnly(preset !== "custom" || shapeOnly); }
+  };
   const shape = (c: Choice) => `${c.width}×${c.height}`;
   const letterbox = preset !== "custom" && needsBars(preset, src);
   const advAsked = useRef(false); // the person opened "Advanced" (not a remembered custom preset opening it with the dialog)
   const [loud, setLoud] = useState<LoudnessChoice>(loadLoudness); // T1-09: not part of the preset (changing it keeps the preset and its size cap)
   const [burn, setBurn] = useState(true); // W2A-3: on by default (the cues in the picture, as before); off = a clean video plus the .srt / .vtt on the done card
 
+  // M4 T2-06: "Transparent background" keeps the picture's alpha (WebM VP9). Offered only where this browser's encoder can; the preview shows a checkerboard while it is on.
+  const [alphaOk, setAlphaOk] = useState<boolean | null>(desktop ? false : null);
+  const [transparent, setTransparent] = useState(false);
+  useEffect(() => {
+    if (desktop) return;
+    let alive = true;
+    void probeTransparentExport({ width: choice.width, height: choice.height, fps: outputFps(choice, src) }).then((ok) => alive && setAlphaOk(ok));
+    return () => { alive = false; };
+  }, [desktop, choice, src]);
+  const alpha = transparent && alphaOk === true;
+  useEffect(() => { setTransparentPreview(alpha); return () => setTransparentPreview(false); }, [alpha]);
+
   const go = () => {
     if (!format) return;
     saveRemembered(preset === "custom" ? { preset, custom } : { preset });
     saveLoudness(loud);
-    onStart({ ...buildSettings(choice, src, format), ...loudnessSettings(loud), ...(subtitles ? { burnSubtitles: burn } : {}) });
+    const base = buildSettings(choice, src, format);
+    const settings = alpha ? { ...base, container: "webm" as const, videoCodec: "vp9" as const, audioCodec: "opus" as const, videoBitrate: videoBitrate(choice, src, "vp9", "opus"), audioBitrate: 128_000, transparent: true } : base;
+    onStart({ ...settings, ...loudnessSettings(loud), ...(subtitles ? { burnSubtitles: burn } : {}) });
   };
 
   const ofps = outputFps(choice, src);
@@ -315,10 +341,11 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
       )}
       {gaps.count > 0 && (
         <div className="ex-alert" role="status" data-testid="export-warning">
-          <p><strong>{t("export.gap.title", { count: gaps.count, seconds: formatGapSeconds(gaps.seconds) })}</strong></p>
+          {/* Audit 2 L5: the only black is the music running on after the last picture: say that, not "a gap", which read as something the person broke. */}
+          <p><strong>{gaps.count === 1 && gaps.music ? t("export.gap.tail", { seconds: formatGapSeconds(gaps.seconds) }) : t("export.gap.title", { count: gaps.count, seconds: formatGapSeconds(gaps.seconds) })}</strong></p>
           <div className="ex-alert-acts">
             {gaps.music && onFitMusic && <button type="button" className="export-secondary ex-alert-btn" onClick={onFitMusic} data-testid="export-fit-music">{t("export.gap.fitMusic")}</button>}
-            <button type="button" className="export-secondary ex-alert-btn" onClick={onShowGap} data-testid="export-show-gap">{t("export.gap.show")}</button>
+            <button type="button" className="export-secondary ex-alert-btn" onClick={onShowGap} data-testid="export-show-gap">{t(gaps.count === 1 && gaps.music ? "export.gap.showTail" : "export.gap.show")}</button>
           </div>
         </div>
       )}
@@ -335,14 +362,32 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
           <p className="ex-source">{t("export.summary", { size: `${src.width}×${src.height}`, fps, length: formatClock(src.seconds) })}</p>
         </div>
       </div>
+      {/* EP-19 (editing polish round 3): size and frame rate are on the first screen; they were under Advanced, at the bottom of a scrolling sheet that
+          already looked finished, so people never saw 1080p or 60 fps. Format, quality and loudness stay under Advanced. */}
+      <div className="export-fields ex-adv-chips ex-first-chips">
+        <Chips label={t("export.field.resolution")} testid="export-resolution" value={`${choice.width}x${choice.height}`} onChange={(v) => { const [w, h] = v.split("x").map(Number); editShape({ width: w!, height: h! }); }}
+          options={[
+            ...resolutionSteps(src).filter((r) => (formatsOf({ ...choice, width: r.width, height: r.height })?.options.length ?? 1) > 0 || (r.width === choice.width && r.height === choice.height))
+              .map((r) => ({ value: `${r.width}x${r.height}`, label: r.project ? t("export.res.same", { name: r.name }) : r.name, title: r.up ? t("export.res.up", { size: shape({ ...choice, ...r }) }) : shape({ ...choice, ...r }) })),
+            ...(resolutionSteps(src).some((r) => r.width === choice.width && r.height === choice.height) ? [] : [{ value: `${choice.width}x${choice.height}`, label: shape(choice) }]),
+          ]} />
+        <Chips label={t("export.field.fps")} testid="export-fps" value={choice.fps === null ? "same" : String(choice.fps)} onChange={(v) => editShape({ fps: v === "same" ? null : Number(v) })}
+          options={[
+            ...fpsSteps(src.fps).map((f) => (f === null
+              ? { value: "same", label: t("export.fps.same", { fps }), title: t("export.fps.value", { fps }) }
+              : { value: String(f), label: String(f), title: t("export.fps.value", { fps: f }) })),
+            ...(choice.fps !== null && !fpsSteps(src.fps).includes(choice.fps) ? [{ value: String(choice.fps), label: String(choice.fps), title: t("export.fps.value", { fps: choice.fps }) }] : []),
+          ]} />
+      </div>
       <fieldset className="export-presets">
         <legend>{t("export.presets")}</legend>
         {groups.map(({ id, same }) => {
-          const hint = presetHint(id, src, locale);
+          const lit = preset === "custom" ? shapeOnly && tileOf(base) === id : tileOf(preset) === id;
+          const hint = lit && preset === "custom" ? { key: "export.preset.yours", values: { size: shape(choice), fps: outFps } } : presetHint(id, src, locale);
           const alias = same.length ? t("export.preset.same", { names: same.map((o) => t(`export.preset.${o}`)).join(", ") }) : "";
           return (
-            <label key={id} className="export-chip-choice" data-checked={tileOf(preset) === id} title={`${t(`export.preset.${id}`)}: ${t(hint.key, hint.values)}${alias ? `. ${alias}` : ""}`}>
-              <input type="radio" name="export-preset" value={id} checked={tileOf(preset) === id} onChange={() => pickPreset(id)} data-testid={`export-preset-${id}`} />
+            <label key={id} className="export-chip-choice" data-checked={lit} title={`${t(`export.preset.${id}`)}: ${t(hint.key, hint.values)}${alias ? `. ${alias}` : ""}`}>
+              <input type="radio" name="export-preset" value={id} checked={lit} onChange={() => pickPreset(id)} onClick={() => { if (preset === "custom") pickPreset(id); }} data-testid={`export-preset-${id}`} />
               <span className="ex-ic" aria-hidden="true"><Icon name={PRESET_ICON[id]} size={20} /></span>
               <span className="ex-tx"><strong>{t(`export.preset.${id}`)}</strong><span>{t(hint.key, hint.values)}</span>{alias && <span className="ex-same" data-testid={`export-same-${id}`}>{alias}</span>}</span>
               <span className="ex-check" aria-hidden="true"><Icon name="check" size={12} strokeWidth={3} /></span>
@@ -363,26 +408,17 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
         {/* UX r17 (M2.1-UX-16): chip rows, never native selects (design system "Pickers"). Sizes by their plain names up to the project's own (marked),
             frame rates 24 to 60 with the project's own marked; the exact pixels are in each size chip's tooltip and in the summary above. */}
         <div className="export-fields ex-adv-chips">
-          <Chips label={t("export.field.resolution")} testid="export-resolution" value={`${choice.width}x${choice.height}`} onChange={(v) => { const [w, h] = v.split("x").map(Number); edit({ width: w!, height: h! }); }}
-            options={[
-              ...resolutionSteps(src).filter((r) => (formatsOf({ ...choice, width: r.width, height: r.height })?.options.length ?? 1) > 0 || (r.width === choice.width && r.height === choice.height))
-                .map((r) => ({ value: `${r.width}x${r.height}`, label: r.project ? t("export.res.same", { name: r.name }) : r.name, title: shape({ ...choice, ...r }) })),
-              ...(resolutionSteps(src).some((r) => r.width === choice.width && r.height === choice.height) ? [] : [{ value: `${choice.width}x${choice.height}`, label: shape(choice) }]),
-            ]} />
-          <Chips label={t("export.field.fps")} testid="export-fps" value={choice.fps === null ? "same" : String(choice.fps)} onChange={(v) => edit({ fps: v === "same" ? null : Number(v) })}
-            options={[
-              ...fpsSteps(src.fps).map((f) => (f === null
-                ? { value: "same", label: t("export.fps.same", { fps }), title: t("export.fps.value", { fps }) }
-                : { value: String(f), label: String(f), title: t("export.fps.value", { fps: f }) })),
-              ...(choice.fps !== null && !fpsSteps(src.fps).includes(choice.fps) ? [{ value: String(choice.fps), label: String(choice.fps), title: t("export.fps.value", { fps: choice.fps }) }] : []),
-            ]} />
-          <Chips label={t("export.field.format")} testid="export-format" value={format?.id ?? ""} onChange={(v) => edit({ format: v as Choice["format"] })}
-            options={(fmts?.options ?? []).map((o) => ({ value: o.id, label: fmtName(o) }))} />
+          {!alpha && <Chips label={t("export.field.format")} testid="export-format" value={format?.id ?? ""} onChange={(v) => edit({ format: v as Choice["format"] })}
+            options={(fmts?.options ?? []).map((o) => ({ value: o.id, label: fmtName(o) }))} />}
           <Chips label={t("export.field.quality")} testid="export-quality" value={choice.quality} onChange={(v) => edit({ quality: v })}
             options={QUALITIES.map((q) => ({ value: q, label: t(`export.quality.${q}`) }))} />
           <Chips label={t("export.field.loudness")} testid="export-loudness" value={loud} onChange={(v) => setLoud(v as LoudnessChoice)}
             options={LOUDNESS_CHOICES.map((c) => ({ value: c, label: t(`export.loudness.${c}`), title: t(`export.loudness.${c}.title`) }))} />
         </div>
+        <label className="ex-toggle" data-testid="export-transparent-row" data-disabled={alphaOk === true ? undefined : "true"}>
+          <input type="checkbox" role="switch" checked={alpha} disabled={alphaOk !== true} onChange={(e) => setTransparent(e.currentTarget.checked)} data-testid="export-transparent" aria-describedby="export-transparent-hint" />
+          <span className="ex-tx"><strong>{t("export.transparent")}</strong><span id="export-transparent-hint" data-testid="export-transparent-hint">{t(alphaOk === false ? (desktop ? "export.transparent.desktop" : "export.transparent.no") : alpha ? "export.transparent.on" : "export.transparent.off")}</span></span>
+        </label>
       </details>
 
       {format && choice.capBytes !== undefined && <p className="export-note" data-testid="export-cap-note">{t("export.cap.aims", { cap: formatBytes(choice.capBytes, locale) })}</p>}
@@ -391,7 +427,7 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
       {format && formatNote(format, fmts?.options ?? []) && <p className="export-note" data-testid="export-format-note">{t(formatNote(format, fmts?.options ?? [])!)}</p>}
       <div className="export-footer">
         {offline.clips > 0 && <p className="ex-why" id="export-why" data-testid="export-why">{t("export.offline.why", { count: offline.clips })}</p>}
-        <button className="primary export-go" onClick={go} disabled={!format || offline.clips > 0} aria-describedby={offline.clips > 0 ? "export-why" : undefined} data-testid="export-go"><Icon name="export" size={20} /><span>{gaps.count > 0 ? t("export.go.anyway") : t("export.go")}</span></button>
+        <button className="primary export-go" onClick={go} disabled={!format || offline.clips > 0} aria-describedby={offline.clips > 0 ? "export-why" : undefined} data-testid="export-go"><Icon name="export" size={20} /><span>{gaps.count > 0 && !(gaps.count === 1 && gaps.music) ? t("export.go.anyway") : t("export.go")}</span></button>
       </div>
     </>
   );

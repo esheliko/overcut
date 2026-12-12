@@ -192,7 +192,8 @@ export function touchingBefore(project: Project | null, clip: Pick<Clip, "id">):
 
 /**
  * Ticks the clip before `clip` can still be read past its end (its handle) when `clip` touches it; `Infinity` when it can be read for ever (a still,
- * a freeze frame, unknown length) and for a transition over a clip below (no cut). Mirrors `cut_handle` in `crates/timeline/src/apply.rs`.
+ * a freeze frame, unknown length) and for a transition over a clip below (no cut). A longer transition still works: past the handle the engine holds
+ * that clip's edge frame (M4 UX-1, `held_frame` in `crates/timeline/src/evaluate.rs`); the panel only says so.
  */
 export function cutHandleTicks(project: Project | null, clip: Pick<Clip, "id">): number {
   const prev = touchingBefore(project, clip);
@@ -206,9 +207,21 @@ export function cutHandleTicks(project: Project | null, clip: Pick<Clip, "id">):
   return Math.max(0, Math.floor((left * (prev.speed?.den ?? 1)) / num));
 }
 
-/** What the picker chose as the clip's stored transition: its length is kept within the clip and the handle, whole ticks, at least 1. */
-export function transitionOfChoice(c: TransitionChoice, clipDuration: number, handle: number): ClipTransition {
-  const ticks = Math.max(1, Math.min(clipDuration, handle, Math.round(c.duration * TICKS)));
+/** The clip right after `clip` on its track, touching it (a cut where `clip` is the outgoing side), or null. Titles are left out like `touchingBefore`. */
+export function touchingAfter(project: Project | null, clip: Pick<Clip, "id">): Clip | null {
+  for (const tr of project?.sequences[0]?.tracks ?? []) {
+    if (tr.kind !== "video") continue;
+    const i = tr.clips.findIndex((c) => c.id === clip.id);
+    if (i < 0) continue;
+    const here = tr.clips[i]!, next = tr.clips[i + 1];
+    return next && !next.text && !here.text && here.start + here.duration === next.start ? next : null;
+  }
+  return null;
+}
+
+/** What the picker chose as the clip's stored transition: whole ticks, at least 1, at most the clip (no handle limit since M4 UX-1: the engine holds the edge frame). */
+export function transitionOfChoice(c: TransitionChoice, clipDuration: number): ClipTransition {
+  const ticks = Math.max(1, Math.min(clipDuration, Math.round(c.duration * TICKS)));
   return { effect: c.id, version: c.version, duration: ticks, easing: easingOfPicker(c.easing), values: c.values.map((value) => ({ value })) };
 }
 
@@ -221,11 +234,24 @@ export function choiceOfTransition(t: ClipTransition): TransitionChoice {
 export function groupByCategory<T extends { kind: string; category: string }>(catalog: readonly T[]): { category: string; items: T[] }[] {
   const groups = new Map<string, T[]>();
   for (const m of catalog) {
-    if (m.kind !== "effect") continue;
+    if (m.kind !== "effect" || m.category === "mask") continue; // masks are drawn by the Masks section, not picked as effects
     const list = groups.get(m.category);
     if (list) list.push(m); else groups.set(m.category, [m]);
   }
   return [...groups].map(([category, items]) => ({ category, items })).sort((a, b) => Number(a.category === "look") - Number(b.category === "look"));
+}
+
+/**
+ * The effect picker's search (M4 UX-2): every typed word must appear (any order, any case) in the effect's name, description, category id or the
+ * category's shown name (`catName`), so "green", "blur sharpen" or "look" all find something. `category` null = all.
+ */
+export function filterEffects<T extends { kind: string; category: string; name: string; description?: string | null }>(catalog: readonly T[], category: string | null, query: string, catName: (c: string) => string = (c) => c): T[] {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return catalog.filter((m) => {
+    if (m.kind !== "effect" || (category !== null && m.category !== category)) return false;
+    const text = `${m.name} ${m.description ?? ""} ${m.category} ${catName(m.category)}`.toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
 }
 
 /** One batch (one undo step) that adds the effect to every clip that still has room; each clip gets its own instance id. */
@@ -233,9 +259,14 @@ export function addToClipsOps(clips: readonly Pick<Clip, "id" | "effects">[], m:
   return clips.filter((c) => (c.effects?.length ?? 0) < MAX_EFFECTS).map((c) => addEffectOp(c.id, newEffect(m, newId())));
 }
 
-/** One batch that puts the preset on every clip (after each clip's own stack). */
+/** One batch that gives every clip the preset's stack in place of its own (UX-7: applying twice must not pile the stack up twice). */
 export function presetToClipsOps(clips: readonly Pick<Clip, "id" | "effects">[], preset: Preset, newId: () => string): Op[] {
-  return clips.flatMap((c) => applyPresetOps(c, preset, newId));
+  return clips.flatMap((c) => replaceWithPresetOps(c, preset, newId));
+}
+
+/** The effects "Copy effects" holds: a preset-shaped copy of the clip's stack (keyframes included), or null when the clip has none. */
+export function copiedEffects(clip: Pick<Clip, "effects">): Preset | null {
+  return (clip.effects?.length ?? 0) === 0 ? null : presetOf(clip, "copied", "copied");
 }
 
 /** One batch that takes every effect off every clip. */

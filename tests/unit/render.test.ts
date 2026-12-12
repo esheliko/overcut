@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { LayerFxData, TransformValues } from "../../packages/engine-client/src/types";
-import { attachFx, layerOf, placeLayer, wrapRenderer, type GpuLayer, type RawGpuRenderer } from "../../packages/engine-client/src/render";
+import { attachFx, layerOf, placeLayer, setLutLoader, wrapRenderer, type GpuLayer, type RawGpuRenderer } from "../../packages/engine-client/src/render";
 
 /** Records what the wrapper sends to the generated class. */
 function fakeRaw() {
@@ -14,12 +14,16 @@ function fakeRaw() {
     alloc_stats: () => JSON.stringify({ textures: 1, buffers: 2, bind_groups: 3, errors: 0 }),
     resize: (w, h) => calls.push(["resize", w, h]),
     begin: () => { calls.push(["begin"]); slot = 0; },
+    set_transparent_preview: (on) => calls.push(["checker", on]),
+    set_transparent: (on) => calls.push(["transparent", on]),
     set_background: (...a) => calls.push(["bg", ...a]),
     // Slot model of the compositor: a keyed picture stays resident in its slot until anything else is written there (M3 W1-05).
     add_rgba: (rgba, w, h, p, key) => { calls.push(["rgba", rgba.length, w, h, [...p]]); slots[slot++] = key > 0 ? `${key}:${w}x${h}` : ""; uploads++; },
     add_resident: (w, h, _p, key) => { const hit = slots[slot] === `${key}:${w}x${h}`; if (hit) { calls.push(["resident", key]); slot++; } return hit; },
     uploads: () => uploads,
     add_external: (_s, w, h, p) => { calls.push(["external", w, h, [...p]]); slots[slot++] = ""; },
+    add_adjustment: (w, h, p) => { calls.push(["adjust", w, h, [...p]]); slots[slot++] = ""; },
+    add_group: (w, h, p) => { calls.push(["group", w, h, [...p]]); slots[slot++] = ""; },
     prepare_effect: (id) => calls.push(["prepare", id]),
     add_effect: (id, p, n, time) => calls.push(["effect", id, [...p.subarray(0, n)], time]),
     set_transition: (id, progress, p, n, time) => calls.push(["transition", id, progress, [...p.subarray(0, n)], time]),
@@ -45,8 +49,8 @@ test("present: layers are packed in order with clamped opacity and drawn at the 
     ["resize", 320, 180],
     ["begin"],
     ["bg", 0, 0, 0, 0, 50],
-    ["rgba", 16, 2, 2, [10, 20, 1.5, 2, 0.5, 1, 90, 0, 0, 0, 0, 0, 0]],
-    ["external", 2, 2, [10, 20, 1.5, 2, 0.5, 0, 90, 0, 0, 0, 0, 0, 0]],
+    ["rgba", 16, 2, 2, [10, 20, 1.5, 2, 0.5, 1, 90, 0, 0, 0, 0, 0, 0, 0, 0]],
+    ["external", 2, 2, [10, 20, 1.5, 2, 0.5, 0, 90, 0, 0, 0, 0, 0, 0, 0, 0]],
     ["render", 1920, 1080, 320, 180, true],
   ]);
   assert.equal(r.info.backend, "webgl2");
@@ -86,6 +90,38 @@ test("LUTs (format 2): uploaded once by key, named by the effect that reads them
     ["effect", "overcut.vignette", [], 0],
     ["lut-remove", "warm"],
   ]);
+});
+
+test("a LUT the compositor lacks is fetched from the library: drawn without it at first, with it after, and awaited by an export frame (T1-08)", async () => {
+  const { raw, calls } = fakeRaw();
+  const r = wrapRenderer(raw, { width: 8, height: 8 });
+  let ready = 0;
+  const asked: string[] = [];
+  setLutLoader((key) => { asked.push(key); return key === "have" ? "LUT_3D_SIZE 2\n" : null; }, () => { ready++; });
+  try {
+    const fx = (lut: string) => [layer({ effects: [{ id: "overcut.lut", params: [1], lut }] })];
+    r.present(fx("have"), { width: 8, height: 8 });
+    assert.equal(calls.some((c) => c[0] === "effect-lut"), false, "not there yet: no LUT on the first frame");
+    await new Promise((res) => setTimeout(res, 5));
+    assert.equal(ready, 1);
+    r.present(fx("have"), { width: 8, height: 8 });
+    assert.equal(calls.filter((c) => c[0] === "effect-lut").length, 1, "the next frame reads it");
+    assert.deepEqual(asked, ["have"]);
+    // an unknown key is asked once per 2 s, and never makes a frame fail
+    r.present(fx("gone"), { width: 8, height: 8 });
+    r.present(fx("gone"), { width: 8, height: 8 });
+    await r.readback(fx("gone"), { width: 8, height: 8 }, { width: 2, height: 2 });
+    assert.deepEqual(asked, ["have", "gone"]);
+    // a readback waits for a slow library
+    let release = (): void => undefined;
+    setLutLoader(() => new Promise((res) => { release = () => res("LUT_3D_SIZE 2\n"); }));
+    const done = r.readback(fx("slow"), { width: 8, height: 8 }, { width: 2, height: 2 });
+    release();
+    await done;
+    assert.equal(calls.filter((c) => c[0] === "effect-lut").some((c) => c[1] === "slow"), true);
+  } finally {
+    setLutLoader(undefined);
+  }
 });
 
 test("a keyed layer (a cached title bitmap) is uploaded once over 60 frames, and again when it changes or moves to another slot (W1-05)", async () => {

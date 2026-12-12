@@ -50,7 +50,7 @@ test("Details: transform, keyframe, speed, volume, fades by keyboard", async ({ 
 
   // Tabs: arrow keys move between Video, Audio and Speed.
   const video = page.getByRole("tab", { name: "Video" });
-  await tabTo(page, video, 20, "Shift+Tab");
+  await tabTo(page, video, 28, "Shift+Tab"); // EP-17 / EP-18: Length and Fit, Fill, Stretch sit above Transform (four more stops)
   await page.keyboard.press("ArrowRight");
   const audio = page.getByRole("tab", { name: "Audio" });
   await expect(audio).toBeFocused();

@@ -2,17 +2,17 @@
  *  The canvas owns pointers, panning and drawing; the owner of the engine applies `Effects.ops` (via `Engine.editing`) and the selection.
  *  Touch rules: a tap selects; a drag on an unselected clip pans; a drag on an already selected clip moves it; handles of a selected clip are 44 px targets. */
 import type { Op } from "@app/engine-client";
-import { clampN, describeClip, expandLinks, groupReps, indicesOf, laneChanger, laneOps, lanePlan, type LanePlan, type LaneMove, type Say, inRect, linkedTrimOps, moveOps, moveRoom, snapDelta, trimRange, trimTarget, type Edge } from "./edit";
-import { hopOps, planHop, snapMove } from "./arrange";
+import { clampN, describeClip, partnersOf, expandLinks, groupReps, indicesOf, laneChanger, laneOps, lanePlan, type LanePlan, type LaneMove, type Say, inRect, linkedTrimOps, moveOps, moveRoom, snapDelta, trimRange, trimTarget, type Edge } from "./edit";
+import { hopOps, planHop, snapEdge, snapMove } from "./arrange";
 import { snapPx } from "./snapStore";
-import { addTrackAt, handleAt, hitTest, trackAtY } from "./hit";
+import { addTrackAt, handleAt, hitTest, joinAt, trackAtY } from "./hit";
 import { audioDragOps, audioHit, audioSay, dragAudio, startAudioDrag, type AudioDrag } from "./audioEdit";
 import { headerPart, type HeaderPart } from "./header";
 import { frameTick, markerAt, moveMarkerPlan } from "./markers";
 import { reorderTrack, rowAt, toggleTrack } from "./tracks";
 import { TICKS_PER_SECOND as TPS, type Scene } from "./scene";
 import { cutAt, leavesHole, liftCloseOps, magneticTrimOps, onMagnetic, rippleRange, rippleTrimOps, rollCuts, rollOps, rollRangeAll, slideOps, slideRange, slipOps, slipRange, snapTo, type Range, type Tool } from "./ripple";
-import { gut, LANE, RULER, xToTime, type View } from "./view";
+import { gut, laneH, laneTop, RULER, rowAtY, xToTime, type View } from "./view";
 
 export type PointerKind = "mouse" | "touch" | "pen";
 export interface PEvent { x: number; y: number; kind: PointerKind; shift: boolean; /** Ctrl or Cmd. */ additive: boolean; /** Alt (Option): the edit tools without a mode switch. */ alt?: boolean }
@@ -64,6 +64,8 @@ export interface Effects {
   markerMenu?: string;
   /** Spoken/visible description of what happened. */
   say?: Say;
+  /** Audit 3 (O19): a tap on a cut's transition button: select this clip (the one after the cut) and open the Transition tab. */
+  transition?: number;
 }
 const NONE: Effects = {};
 export const SLOP = 6;
@@ -76,11 +78,11 @@ export type Gesture =
   | { k: "scrub" }
   | { k: "pan" }
   /** Pointer is down but has not moved far enough to know what it is: a tap, or a drag that becomes `then`. */
-  | { k: "press"; sx: number; sy: number; then: "move" | "pan" | "marquee" | "none"; tapClip: number; collapse: boolean; clearOnTap: boolean; /** "Select several": the tap toggles the clip instead of selecting only it. */ toggle?: boolean; /** A touch long press picked the clip up: it is drawn lifted (as its move ghost) until the finger lets go or drags. */ lifted?: boolean }
+  | { k: "press"; sx: number; sy: number; then: "move" | "pan" | "marquee" | "none"; tapClip: number; collapse: boolean; clearOnTap: boolean; /** "Select several": the tap toggles the clip instead of selecting only it. */ toggle?: boolean; /** A touch long press picked the clip up: it is drawn lifted (as its move ghost) until the finger lets go or drags. */ lifted?: boolean; /** Pressed on a cut's transition button (O19): a tap opens the transition of this clip. */ join?: number }
   | { k: "move"; sx: number; sel: number[]; room: { left: number; right: number }; delta: number; track: number; from: number; mv: LaneMove | null; to: number[] | null; plan?: LanePlan | null;
       /** Clips jumped over (reorder): > 0 to the right, < 0 to the left. */ hop?: number;
       /** Tick the selection snapped to or landed against: the painter draws a guide line there. */ guide?: number | null }
-  | { k: "trim"; sx: number; clip: number; edge: Edge; orig: number; value: number }
+  | { k: "trim"; sx: number; clip: number; edge: Edge; orig: number; value: number; /** Tick the edge snapped to (EP-3): the painter draws a guide line there. */ guide?: number | null; /** Pressed on a cut's transition button (O19, mouse): a click opens it, a drag still trims. */ join?: number }
   /** An edit-tool drag (TL-04): ripple trim of `edge`, roll of the cut `cuts`, slip or slide of `clip`. `delta` is in timeline ticks, snapped to frames inside [lo, hi]. */
   | { k: "tool"; tool: "ripple" | "roll" | "slip" | "slide"; sx: number; clip: number; edge: Edge | null; cuts: [number, number][]; lo: number; hi: number; delta: number;
       /** A roll started by dragging the seam between two touching clips in the Select tool (#105): both clips are ghosted. */ seam?: boolean }
@@ -102,6 +104,19 @@ export const EDGE_MAX = 700;
 export const edgeSpeed = (pos: number, lo: number, hi: number): number => {
   if (pos < lo + EDGE_ZONE) return -EDGE_MAX * Math.min(1, (lo + EDGE_ZONE - pos) / EDGE_ZONE);
   if (pos > hi - EDGE_ZONE) return EDGE_MAX * Math.min(1, (pos - (hi - EDGE_ZONE)) / EDGE_ZONE);
+  return 0;
+};
+/** Audit 2 L1: edge auto-scroll only once the drag has travelled TOWARD that edge from where it was pressed. A trim grabbed at a clip end near the
+ *  phone's right edge (inside the 48 px zone) and dragged left scrolled the timeline away under the finger, so the trim missed or came out short.
+ *  Audit 5 (D1: "I moved the handle 12 px and lost 2.6 s"): dragged TOWARD the edge it scrolled after the slop, at the speed of the whole zone, so a
+ *  small trim ran away. A drag that starts inside a zone now has that zone begin EDGE_ARM px past the press, ramping up from there to the edge. */
+export const EDGE_ARM = 16;
+export const edgeSpeedFrom = (pos: number, start: number, lo: number, hi: number): number => {
+  let a = lo + EDGE_ZONE, b = hi - EDGE_ZONE;
+  if (start < a) a = Math.max(lo + 8, start - EDGE_ARM);
+  if (start > b) b = Math.min(hi - 8, start + EDGE_ARM);
+  if (pos < a && pos < start - TOUCH_SLOP) return -EDGE_MAX * Math.min(1, (a - pos) / Math.max(1, a - lo));
+  if (pos > b && pos > start + TOUCH_SLOP) return EDGE_MAX * Math.min(1, (pos - b) / Math.max(1, hi - b));
   return 0;
 };
 /** The gestures that auto-scroll when dragged near an edge: a clip move, a trim, an edit-tool drag, a marquee, a track-reorder drag. */
@@ -173,11 +188,24 @@ export function pointerDown(c: Ctx, e: PEvent): R {
   if (add) return { g: IDLE, fx: { addTrack: add } };
   const tl = toolDown(c, e);
   if (tl) return tl;
+  const r0 = downInner(c, e);
+  // Audit 3 (O19): a press on a cut's transition button stays what it was (a mouse drag trims, a finger drag scrolls); only a tap opens the transition.
+  const jn = c.multi ? -1 : joinAt(scene, view, c.selFlags, e.x, e.y, touch);
+  if (jn >= 0 && (r0.g.k === "press" || r0.g.k === "trim")) return { g: { ...r0.g, join: jn }, fx: r0.fx };
+  return r0;
+}
+
+function downInner(c: Ctx, e: PEvent): R {
+  const { scene, view } = c;
+  const touch = e.kind === "touch";
   // W5-3: in "Select several" the trim and volume handles rest, so a tap just beside a selected clip picks its neighbour instead of trimming.
   // The fade handles of a selected sound win over the trim zone at its corners; the volume line does not (UX r17 C-2: a drag at the clip's end, at its
   // vertical middle where the line runs, trims like on a picture).
   const ah0 = c.multi ? null : audioHit(scene, view, c.selFlags, e.x, e.y, touch);
-  const ah = ah0 && ah0.part === "vol" && handleAt(scene, view, c.selFlags, e.x, e.y, touch, !touch) ? null : ah0;
+  // EP-1 (touch, the CapCut model): the volume line is not a drag target under a finger (a drag on a sound's body scrolls and a long press lifts it; the
+  // level is the Volume tool's), and the trim handle wins over a fade handle at a corner: a thumb meaning to trim set a fade, a thumb meaning to
+  // scroll or move a song set its volume.
+  const ah = ah0 && (ah0.part === "vol" ? touch || handleAt(scene, view, c.selFlags, e.x, e.y, touch, !touch) : touch && handleAt(scene, view, c.selFlags, e.x, e.y, true)) ? null : ah0;
   if (ah) return { g: { k: "audio", ...startAudioDrag(scene, ah, e.x, e.y) }, fx: NONE };
   const hd = c.multi ? null : handleAt(scene, view, c.selFlags, e.x, e.y, touch);
   if (hd && !scene.trackLocked[scene.clipTrack[hd.clip]!]) {
@@ -208,7 +236,7 @@ export function pointerDown(c: Ctx, e: PEvent): R {
     return { g: press("move", false), fx: { select: { mode: "set", ids: [id] }, say: describeClip(scene, h.clip) } };
   }
   if (h.kind === "gutter") {
-    const part = headerPart(view, e.x, e.y - RULER + view.scrollY - h.track * LANE, scene.trackKind[h.track]!);
+    const part = headerPart(view, e.x, e.y - RULER + view.scrollY - laneTop(view, h.track), scene.trackKind[h.track]!, laneH(view, h.track));
     return { g: part ? { k: "hdr", track: h.track, part, sx: e.x, sy: e.y, touch } : touch ? { k: "pan" } : IDLE, fx: NONE };
   }
   return { g: { k: "press", sx: e.x, sy: e.y, then: touch ? "pan" : "marquee", tapClip: -1, collapse: false, clearOnTap: !(e.shift || e.additive || c.multi) }, fx: NONE };
@@ -253,12 +281,19 @@ export function pointerMove(c: Ctx, g: Gesture, e: PEvent): R {
     }
     case "trim": {
       const desired = g.orig + ((e.x - g.sx) / view.pps) * TPS;
-      if (c.magnetic && onMagnetic(scene, g.clip)) { // a ripple trim may also grow into the next clip (it is pushed along): the range is the ripple range
+      // EP-3: the edge is pulled onto the playhead, other clips' edges (the end of the video for a song), markers and 0:00, like a move.
+      const reach = (snapPx() / view.pps) * TPS, mates = [g.clip, ...partnersOf(scene, g.clip)];
+      if (c.magnetic && onMagnetic(scene, g.clip) && !earlierStart(scene, g.clip, g.edge, desired, g.orig)) { // a ripple trim may also grow into the next clip (it is pushed along): the range is the ripple range
         const rr = rippleRange(scene, g.clip, g.edge);
-        if (rr) return { g: { ...g, value: g.orig + snapTo(scene, desired - g.orig, rr) }, fx: NONE };
+        if (rr) {
+          // A ripple trim moves every later clip on the track, so only targets that stay put count: the playhead, markers and other tracks' edges.
+          const s = snapEdge(scene, [...mates, ...rippleMovers(scene, mates)], g.orig + snapTo(scene, desired - g.orig, rr), g.orig + rr.lo, g.orig + rr.hi, c.playhead ?? null, reach);
+          return { g: { ...g, value: s.value, guide: s.guide }, fx: NONE };
+        }
       }
-      const value = trimTarget(scene, g.clip, g.edge, desired);
-      return { g: { ...g, value }, fx: NONE };
+      const r = trimRange(scene, g.clip, g.edge);
+      const s = snapEdge(scene, mates, trimTarget(scene, g.clip, g.edge, desired), r.min, r.max, c.playhead ?? null, reach);
+      return { g: { ...g, value: s.value, guide: s.guide }, fx: NONE };
     }
     case "tool": {
       const dx = ((e.x - g.sx) / view.pps) * TPS;
@@ -276,13 +311,20 @@ export function pointerMove(c: Ctx, g: Gesture, e: PEvent): R {
       return pointerMove(c, { k: "tdrag", from: g.track, to: g.track, y: e.y }, e);
     }
     case "tdrag":
-      return { g: { ...g, y: e.y, to: rowAt(scene, g.from, e.y, view.scrollY, RULER, LANE) }, fx: NONE };
+      return { g: { ...g, y: e.y, to: rowAt(scene, g.from, rowAtY(view, e.y)) }, fx: NONE };
     default:
       return { g, fx: NONE };
   }
 }
 
 /** A touch that rests on an unselected clip (it did not move for a moment) picks the clip up: it selects and the next drag moves it instead of panning. */
+/** The clips a ripple trim of one of `mates` carries along: every later clip on their tracks (their edges are no snap targets, they move). */
+function rippleMovers(scene: Scene, mates: readonly number[]): number[] {
+  const tracks = new Set(mates.map((j) => scene.clipTrack[j]!)), from = Math.min(...mates.map((j) => scene.tStart[j]!)), out: number[] = [];
+  for (let j = 0; j < scene.clipCount; j++) if (tracks.has(scene.clipTrack[j]!) && scene.tStart[j]! > from && !mates.includes(j)) out.push(j);
+  return out;
+}
+
 export function longPress(c: Ctx, g: Gesture): R | null {
   if (g.k === "marker" && !g.moved) return { g: IDLE, fx: { markerMenu: g.id } };
   if (g.k === "hdr" && g.touch) return { g: { k: "tdrag", from: g.track, to: g.track, y: g.sy }, fx: { say: { key: "timeline.say.track.lifted", values: { name: c.scene.trackName[g.track]! } } } };
@@ -292,6 +334,10 @@ export function longPress(c: Ctx, g: Gesture): R | null {
   const keep = c.selFlags[i] === 1; // already part of the selection: lifting it must not collapse a multi-selection
   return { g: { ...g, then: "move", lifted: true }, fx: { ...(keep ? NONE : { select: { mode: "set" as const, ids: [c.scene.id[i]!] } }), say: describeClip(c.scene, i) } };
 }
+
+/** Verification of audit 4 (M2): a picture or a title dragged by its start to before where it is simply starts earlier (it has no source to
+ *  reveal); the ripple trim kept the start and grew the clip at its end, the other way from the drag. */
+const earlierStart = (scene: Scene, i: number, edge: Edge, value: number, orig: number): boolean => edge === "start" && scene.timeless[i] === 1 && value < orig;
 
 export function pointerUp(c: Ctx, g: Gesture, e: PEvent): R {
   const { scene, view } = c;
@@ -304,6 +350,7 @@ export function pointerUp(c: Ctx, g: Gesture, e: PEvent): R {
       return { g: IDLE, fx: c.playhead === m.ticks ? { markerMenu: g.id } : { seek: m.sec } };
     }
     case "press": {
+      if (g.join !== undefined && !g.toggle) return { g: IDLE, fx: { transition: g.join } };
       if (g.tapClip >= 0) {
         const id = scene.id[g.tapClip]!;
         if (g.toggle) {
@@ -322,8 +369,8 @@ export function pointerUp(c: Ctx, g: Gesture, e: PEvent): R {
       return { g: IDLE, fx: { ops, say: { key: "timeline.say.moved", values: { count: n, name: scene.name[g.sel[0]!]! } } } };
     }
     case "trim": {
-      if (g.value === g.orig) return { g: IDLE, fx: NONE };
-      const ops = c.magnetic && onMagnetic(scene, g.clip) ? magneticTrimOps(scene, g.clip, g.edge, g.value) : linkedTrimOps(scene, g.clip, g.edge, g.value);
+      if (g.value === g.orig) return { g: IDLE, fx: g.join !== undefined && Math.abs(e.x - g.sx) <= SLOP ? { transition: g.join } : NONE };
+      const ops = c.magnetic && onMagnetic(scene, g.clip) && !earlierStart(scene, g.clip, g.edge, g.value, g.orig) ? magneticTrimOps(scene, g.clip, g.edge, g.value) : linkedTrimOps(scene, g.clip, g.edge, g.value);
       return { g: IDLE, fx: { ops, say: { key: "timeline.say.trimmed", values: { edge: g.edge, name: scene.name[g.clip]! } } } };
     }
     case "audio": {
@@ -350,7 +397,7 @@ export function pointerUp(c: Ctx, g: Gesture, e: PEvent): R {
     case "marquee": {
       const [xa, xb] = [Math.min(g.x0, g.x1), Math.max(g.x0, g.x1)];
       const [ya, yb] = [Math.min(g.y0, g.y1), Math.max(g.y0, g.y1)];
-      const row = (y: number) => Math.floor((clampN(y, RULER, 1e9) - RULER + view.scrollY) / LANE);
+      const row = (y: number) => rowAtY(view, clampN(y, RULER, 1e9));
       const hit = inRect(scene, xToTime(view, Math.max(xa, gut(view))), xToTime(view, xb), row(ya), row(yb));
       const ids = hit.map((i) => scene.id[i]!);
       const clips = groupReps(scene, hit).length; // a linked sound counts with its picture

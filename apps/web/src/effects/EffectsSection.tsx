@@ -1,6 +1,7 @@
-import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { newId, type Animated, type Clip, type ClipTransition, type EffectInstance, type EffectManifest } from "@app/engine-client";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { newId, type Animated, type Clip, type ClipTransition, type EffectInstance, type EffectManifest, type Op } from "@app/engine-client";
 import { useI18n } from "../i18n";
+import { NumberField } from "../inspector/NumberField";
 import { Icon } from "../icons";
 import { announce } from "../a11y/announcer";
 import { useProjectStore, useStore } from "../store/projectStore";
@@ -8,15 +9,21 @@ import { newGestureKey } from "../inspector/transformModel";
 import { relativeTicks, ticksPerFrame } from "../inspector/keyframeModel";
 import { useEffectCatalog } from "./catalog";
 import {
-  MAX_EFFECTS, addEffectOp, applyPresetOps, colourHex, editedValue, enableEffectOp, keyAt, moveEffectOp, newEffect, parseColour, presetOf,
-  removeEffectOp, setValueOp, slotsOf, toggledKey, valueAt, choiceOfTransition, cutHandleTicks, touchingBefore, transitionOfChoice, type Preset,
+  MAX_EFFECTS, addEffectOp, colourHex, editedValue, enableEffectOp, keyAt, moveEffectOp, newEffect, parseColour, presetOf, replaceWithPresetOps,
+  removeEffectOp, setValueOp, slotsOf, toggledKey, valueAt, choiceOfTransition, cutHandleTicks, touchingAfter, touchingBefore, transitionOfChoice, type Preset,
 } from "./effectsModel";
 import { CurvesEditor } from "./CurvesEditor";
 import { CURVES_EFFECT } from "./curvesModel";
 import { TransitionPicker } from "../transitions/TransitionPicker";
 import type { TransitionChoice } from "../transitions/model";
 import { EffectPicker } from "./EffectPicker";
+import { LutPicker } from "../luts/LutPicker";
 import { loadPresets, savePresets, withPreset, withoutPreset } from "./presets";
+import { firstControlOf, useFocusAfter } from "./focusAfter";
+import { startPick, cancelPick, usePicking, useCanPick } from "./eyedropper";
+import { useReveal } from "./revealHook";
+import { COMMAND_EVENT } from "../commands/palette";
+import { clipboardState } from "../commands/availability";
 import "./effects.css";
 
 const TICKS_PER_SECOND = 705_600_000;
@@ -32,30 +39,41 @@ function Diamond({ filled }: { filled: boolean }): ReactNode {
 /**
  * The Effects section of Details (`docs/features/effects.md`): the clip's effect stack (add, switch off, reorder, remove), the controls of every
  * effect generated from its manifest (slider + number per value, a keyframe diamond on each number), its presets and its transition in.
- * Every change is one op; a slider drag is one undo step.
+ * Every change is one op; a slider drag is one undo step. The Effects tool (`EffectsTool.tsx`, M4 UX-2) shows one `part` per tab and can open with
+ * the effect list or the transition picker already open (`open`), the search focused when a keyboard command asked for it (`focusSearch`).
  */
-export function EffectsSection({ clip }: { clip: Clip }): ReactNode {
+export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip: Clip; part?: "all" | "effects" | "transition"; open?: boolean; focusSearch?: boolean }): ReactNode {
   const { t } = useI18n();
   const store = useStore();
   const catalog = useEffectCatalog();
   const readOnly = useProjectStore((s) => s.readOnly);
   const playhead = useProjectStore((s) => s.playhead);
   const rate = useProjectStore((s) => s.project?.sequences[0]?.frame_rate);
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState(part === "effects" && !!open);
   const [presets, setPresets] = useState<Preset[]>(() => loadPresets());
   const [naming, setNaming] = useState<string | null>(null);
+  /** The one effect whose controls show (lane R): the last one when the panel opens, then the one just added or tapped. */
+  const [openId, setOpenId] = useState<string | null>(() => clip.effects?.at(-1)?.id ?? null);
   const gesture = useRef<number | undefined>(undefined);
+  const root = useRef<HTMLDivElement>(null);
+  const focusAfter = useFocusAfter(root);
   const byId = useMemo(() => new Map(catalog.map((m) => [m.id, m])), [catalog]);
   const effects = clip.effects ?? [];
   const tol = rate ? ticksPerFrame(rate) / 2 : 1;
   const rel = rate ? relativeTicks(clip, playhead, rate) : 0;
   const onClip = rel >= 0 && rel < clip.duration;
   const label = t("effects.undo.change");
-  const send = (op: Parameters<typeof store.apply>[0], undo: string, key?: number) => void store.apply(op, key, undo);
+  const reveal = useReveal();
+  // M4 UX rethink: every change here also brings the clip under the playhead, so the preview shows it (a transition: half way through it).
+  const send = (op: Parameters<typeof store.apply>[0], undo: string, key?: number, at: Clip = clip) => void Promise.resolve(store.apply(op, key, undo)).then(() => reveal(at, part === "transition" ? "transition" : "look"));
+  const [, setHeld] = useState(0); // Paste wakes up once Copy has something (the clipboard is not React state)
+  const fire = (act: "copy" | "paste") => { window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: { c: "fxClipboard", act } })); setHeld((n) => n + 1); if (act === "paste") reveal(clip); };
   const add = (m: EffectManifest) => {
     setPicking(false);
     const e = newEffect(m, newId());
+    setOpenId(e.id);
     send(addEffectOp(clip.id, e), t("effects.undo.add", { name: m.name }));
+    focusAfter(firstControlOf(e.id)); // UX-5: the keyboard lands on the new effect's first control, not the page start
     announce(t("effects.added", { name: m.name }), "polite");
   };
   const savePreset = (name: string) => {
@@ -65,6 +83,7 @@ export function EffectsSection({ clip }: { clip: Clip }): ReactNode {
     if (!next) return void announce(t("effects.preset.full"), "polite");
     setPresets(next);
     if (!savePresets(next)) announce(t("effects.preset.notSaved"), "polite");
+    else announce(t("effects.preset.saved", { name: trimmed }), "polite");
     setNaming(null);
   };
   const dropPreset = (id: string) => {
@@ -72,71 +91,111 @@ export function EffectsSection({ clip }: { clip: Clip }): ReactNode {
     setPresets(next);
     savePresets(next);
   };
-  const transition = clip.transition ?? null;
+  const ownPresets = presets.filter((p) => !p.tag); // saved looks (tag "look") belong to the Colour section
   const project = useProjectStore((s) => s.project);
-  const cut = touchingBefore(project, clip) !== null;
-  const handle = cutHandleTicks(project, clip);
-  const [choosing, setChoosing] = useState(false);
+  const ownCut = touchingBefore(project, clip) !== null;
+  const next = ownCut ? null : touchingAfter(project, clip);
+  // EP-15: the first clip of a cut (nothing right before it, a clip right after) picks the transition across the cut after it, as a
+  // CapCut user expects from "select clip 1, Transition". "At the start of this clip" keeps the fade in from nothing; it is the
+  // default only when the clip already has one.
+  const [atStart, setAtStart] = useState(() => !!clip.transition);
+  const [shownId, setShownId] = useState(clip.id);
+  if (shownId !== clip.id) { setShownId(clip.id); setAtStart(!!clip.transition); }
+  const into = next && !atStart ? next : null;
+  const target = into ?? clip;
+  const transition = target.transition ?? null;
+  const cut = into !== null || ownCut;
+  const handle = cutHandleTicks(project, target);
   const tKey = useRef<number | undefined>(undefined);
-  const setTransition = (next: ClipTransition | null, key?: number) => send({ op: "set_clip_transition", clip: clip.id, transition: next }, t("effects.undo.transition"), key);
+  const setTransition = (tr: ClipTransition | null, key?: number) => send({ op: "set_clip_transition", clip: target.id, transition: tr }, t("effects.undo.transition"), key, target);
   const chose = (c: TransitionChoice) => {
+    const first = tKey.current === undefined;
     tKey.current ??= newGestureKey(); // one picking session (a slider drag, several taps in a row) is one undo step
-    setTransition(transitionOfChoice(c, clip.duration, handle), tKey.current);
+    const tr = transitionOfChoice(c, target.duration);
+    setTransition(tr, tKey.current);
+    if (first && tr) announce(t("effects.say.transition", { name: catalog.find((m) => m.id === tr.effect)?.name ?? tr.effect }), "polite");
   };
   const transitionName = transition ? catalog.find((m) => m.id === transition.effect)?.name ?? transition.effect : null;
 
   return (
-    <div className="fx" data-testid="effects">
+    <div className="fx" data-testid="effects" ref={root}>
+      {part !== "transition" && <>
       <ul className="fx-list" aria-label={t("effects.listLabel")}>
         {effects.map((e, i) => {
           const m = byId.get(e.effect);
+          const name = m?.name ?? e.effect;
           const on = e.enabled !== false; // absent = on (the file writes `enabled` only when off)
+          const isOpen = openId === e.id || (openId !== null && i === effects.length - 1 && !effects.some((x) => x.id === openId)); // the open one went (pasted over, removed): the last opens
+          const keyed = (e.values ?? []).some((v) => (v.keys?.length ?? 0) > 0);
           return (
-            <li key={e.id} className="fx-card" data-testid={`fx-card-${i}`} data-off={!on || undefined}>
+            <li key={e.id} className="fx-card fx-foldable" data-testid={`fx-card-${i}`} data-effect-id={e.id} data-off={!on || undefined} data-open={isOpen || undefined}>
+              {/* Lane R (FD4-6): a folded effect is one 44 px row, so a stack of 3 or 4 stays in view with Add effect and Presets below it; one is open at a time. */}
               <div className="fx-head">
-                <span className="fx-name" data-testid={`fx-name-${i}`}>{m?.name ?? e.effect}</span>
-                <button type="button" className="fx-btn" aria-pressed={on} data-testid={`fx-on-${i}`} disabled={readOnly} aria-label={t("effects.toggle", { name: m?.name ?? e.effect })} title={t("effects.toggle", { name: m?.name ?? e.effect })} onClick={() => send(enableEffectOp(clip.id, e.id, !on), t("effects.undo.toggle"))}>
+                <button type="button" className="fx-fold" data-testid={`fx-fold-${i}`} aria-expanded={isOpen} title={t(isOpen ? "effects.fold" : "effects.unfold", { name })} onClick={() => setOpenId(isOpen ? null : e.id)}>
+                  <span className="fx-chev" aria-hidden="true"><Icon name="chevronDown" size={16} /></span>
+                  <span className="fx-name" data-testid={`fx-name-${i}`}>{name}</span>
+                  {keyed && <span className="fx-keyed" title={t("effects.animated")}><Diamond filled /><span className="sr-only">{t("effects.animated")}</span></span>}
+                </button>
+                <button type="button" className="fx-btn" aria-pressed={on} data-testid={`fx-on-${i}`} disabled={readOnly} aria-label={t("effects.toggle", { name })} title={t("effects.toggle", { name })} onClick={() => { send(enableEffectOp(clip.id, e.id, !on), t("effects.undo.toggle")); announce(t(on ? "effects.say.off" : "effects.say.on", { name }), "polite"); }}>
                   <Icon name={on ? "check" : "minus"} size={16} />
                 </button>
-                <button type="button" className="fx-btn" data-testid={`fx-up-${i}`} disabled={readOnly || i === 0} aria-label={t("effects.up", { name: m?.name ?? e.effect })} title={t("effects.up", { name: m?.name ?? e.effect })} onClick={() => send(moveEffectOp(clip.id, e.id, i - 1), t("effects.undo.move"))}>
-                  <span className="fx-flip"><Icon name="chevronDown" size={16} /></span>
-                </button>
-                <button type="button" className="fx-btn" data-testid={`fx-down-${i}`} disabled={readOnly || i === effects.length - 1} aria-label={t("effects.down", { name: m?.name ?? e.effect })} title={t("effects.down", { name: m?.name ?? e.effect })} onClick={() => send(moveEffectOp(clip.id, e.id, i + 1), t("effects.undo.move"))}>
-                  <Icon name="chevronDown" size={16} />
-                </button>
-                <button type="button" className="fx-btn" data-testid={`fx-remove-${i}`} disabled={readOnly} aria-label={t("effects.remove", { name: m?.name ?? e.effect })} title={t("effects.remove", { name: m?.name ?? e.effect })} onClick={() => send(removeEffectOp(clip.id, e.id), t("effects.undo.remove", { name: m?.name ?? e.effect }))}>
+                <button type="button" className="fx-btn" data-testid={`fx-remove-${i}`} disabled={readOnly} aria-label={t("effects.remove", { name })} title={t("effects.remove", { name })} onClick={() => { send(removeEffectOp(clip.id, e.id), t("effects.undo.remove", { name })); announce(t("effects.say.removed", { name }), "polite"); }}>
                   <Icon name="trash" size={16} />
                 </button>
               </div>
-              {m ? (
-                <Controls
-                  clipId={clip.id}
-                  effect={e}
-                  manifest={m}
-                  rel={rel}
-                  tol={tol}
-                  onClip={onClip}
-                  readOnly={readOnly}
-                  gesture={gesture}
-                  send={send}
-                  label={label}
-                />
-              ) : (
-                <p className="fx-note" data-testid={`fx-unknown-${i}`}>{t("effects.unknown")}</p>
-              )}
+              {isOpen && <>
+                {m ? (
+                  <Controls
+                    clipId={clip.id}
+                    effect={e}
+                    manifest={m}
+                    rel={rel}
+                    tol={tol}
+                    onClip={onClip}
+                    readOnly={readOnly}
+                    gesture={gesture}
+                    send={send}
+                    label={label}
+                  />
+                ) : (
+                  <p className="fx-note" data-testid={`fx-unknown-${i}`}>{t("effects.unknown")}</p>
+                )}
+                {effects.length > 1 && (
+                  <div className="fx-order">
+                    <button type="button" className="fx-main fx-small" data-testid={`fx-up-${i}`} disabled={readOnly || i === 0} onClick={() => send(moveEffectOp(clip.id, e.id, i - 1), t("effects.undo.move"))}>
+                      <span className="fx-flip"><Icon name="chevronDown" size={16} /></span>
+                      <span>{t("effects.upShort")}</span><span className="sr-only"> {name}</span>
+                    </button>
+                    <button type="button" className="fx-main fx-small" data-testid={`fx-down-${i}`} disabled={readOnly || i === effects.length - 1} onClick={() => send(moveEffectOp(clip.id, e.id, i + 1), t("effects.undo.move"))}>
+                      <Icon name="chevronDown" size={16} />
+                      <span>{t("effects.downShort")}</span><span className="sr-only"> {name}</span>
+                    </button>
+                  </div>
+                )}
+              </>}
             </li>
           );
         })}
       </ul>
-      {effects.length === 0 && <p className="fx-note" data-testid="fx-empty">{t("effects.empty")}</p>}
-      <div className="fx-row">
-        <button type="button" className="fx-main" data-testid="fx-add" aria-expanded={picking} disabled={readOnly || effects.length >= MAX_EFFECTS || catalog.length === 0} onClick={() => setPicking((p) => !p)}>
-          <Icon name="plus" size={16} />
-          <span>{t("effects.add")}</span>
+      {effects.length === 0 && !picking && <p className="fx-note" data-testid="fx-empty">{t("effects.empty")}</p>}
+      <div className="fx-row fx-addrow">
+        <button type="button" className="fx-main fx-grow" data-testid="fx-add" aria-expanded={picking} disabled={readOnly || effects.length >= MAX_EFFECTS || catalog.length === 0} onClick={() => setPicking((p) => !p)}>
+          {/* Audit 2 L6: with the list open below (often under the fold of a half-height sheet) the button said "Add effect" and a tap CLOSED the list,
+              so it seemed to do nothing. Open, it says what a tap does: hide the list. */}
+          {picking ? <span className="fx-flip"><Icon name="chevronDown" size={16} /></span> : <Icon name="plus" size={16} />}
+          <span>{t(picking ? "effects.hideList" : "effects.add")}</span>
+        </button>
+        {/* M4 UX rethink: copy and paste sit with the stack they copy (they were in a "More" tab, and before that palette-only, FP5-6). */}
+        <button type="button" className="fx-main" data-testid="fx-copy" disabled={effects.length === 0} aria-label={t("fxtool.more.copy")} title={t("fxtool.more.copy")} onClick={() => fire("copy")}>
+          <Icon name="copy" size={18} />
+        </button>
+        <button type="button" className="fx-main" data-testid="fx-paste" disabled={readOnly || !clipboardState.effects} aria-label={t("fxtool.more.paste")} title={t("fxtool.more.paste")} onClick={() => fire("paste")}>
+          <Icon name="paste" size={18} />
         </button>
       </div>
-      {picking && <EffectPicker catalog={catalog} onPick={add} />}
-      <div className="fx-sub" data-testid="fx-presets">
+      {picking && <EffectPicker catalog={catalog} onPick={add} focusSearch={focusSearch} />}
+      {/* FP4-10 (lane R): nothing to save and nothing saved: no Presets block at all. Otherwise the empty list says what a preset is for. */}
+      {(effects.length > 0 || ownPresets.length > 0) && <div className="fx-sub" data-testid="fx-presets">
         <h4>{t("effects.presets")}</h4>
         {naming === null ? (
           <button type="button" className="fx-main" data-testid="fx-save-preset" disabled={effects.length === 0} onClick={() => setNaming("")}>{t("effects.preset.save")}</button>
@@ -147,41 +206,77 @@ export function EffectsSection({ clip }: { clip: Clip }): ReactNode {
             <button type="button" className="fx-main" onClick={() => setNaming(null)}>{t("effects.preset.cancel")}</button>
           </form>
         )}
-        {presets.length === 0 ? <p className="fx-note">{t("effects.preset.none")}</p> : (
+        {ownPresets.length === 0 ? <p className="fx-note" data-testid="fx-presets-none">{t("effects.preset.none")}</p> : (
           <ul className="fx-presets">
-            {presets.filter((p) => !p.tag).map((p) => (
+            {ownPresets.map((p) => (
               <li key={p.id} className="fx-preset" data-testid={`fx-preset-${p.name}`}>
-                <button type="button" className="fx-main fx-grow" disabled={readOnly || p.effects.length === 0} onClick={() => { send(applyPresetOps(clip, p, newId), t("effects.undo.preset", { name: p.name })); announce(t("effects.preset.applied", { name: p.name }), "polite"); }}>{p.name}</button>
+                <button type="button" className="fx-main fx-grow" disabled={readOnly || p.effects.length === 0} onClick={() => { const got: { first?: string } = {}; const mint = () => { const id = newId(); got.first ??= id; return id; }; send(replaceWithPresetOps(clip, p, mint), t("effects.undo.preset", { name: p.name })); setOpenId(got.first ?? null); if (got.first) focusAfter(firstControlOf(got.first)); announce(t("effects.preset.applied", { name: p.name }), "polite"); }}>{p.name}</button>
                 <button type="button" className="fx-btn" aria-label={t("effects.preset.delete", { name: p.name })} title={t("effects.preset.delete", { name: p.name })} onClick={() => dropPreset(p.id)}><Icon name="trash" size={16} /></button>
               </li>
             ))}
           </ul>
         )}
-      </div>
-      {catalog.some((m) => m.kind === "transition") && (
-        <div className="fx-sub" data-testid="fx-transition">
-          <h4>{t("effects.transition")}</h4>
-          {transition && (
-            <p className="fx-note" data-testid="fx-transition-current">
-              {t("effects.transition.current", { name: transitionName ?? "", seconds: (transition.duration / TICKS_PER_SECOND).toFixed(1) })}
-            </p>
+      </div>}
+      </>}
+      {part !== "effects" && catalog.some((m) => m.kind === "transition") && (
+        <div className="fx-sub fx-trans" data-testid="fx-transition">
+          {/* M4 UX rethink: what is set comes first (its name, Duration, Ease, Remove), the list to change it follows, always open: no "Choose",
+              "Close the list" or fold to learn, and Duration is never below 20 cards. The first clip of a cut works on the cut after it, or (one tap) on its own start: a fade in from nothing (EP-15). */}
+          {next && (
+            <div className="fx-trans-at" role="group" aria-label={t("effects.transition.at")} data-testid="fx-transition-first">
+              <button type="button" className="fx-chip" aria-pressed={!atStart} data-testid="fx-transition-into" onClick={() => { tKey.current = undefined; setAtStart(false); }}>{t("effects.transition.atNext")}</button>
+              <button type="button" className="fx-chip" aria-pressed={atStart} data-testid="fx-transition-start" onClick={() => { tKey.current = undefined; setAtStart(true); }}>{t("effects.transition.atStart")}</button>
+            </div>
           )}
-          <div className="fx-row">
-            <button type="button" className="fx-main" data-testid="fx-transition-choose" aria-expanded={choosing} disabled={readOnly} onClick={() => { tKey.current = undefined; setChoosing((c) => !c); }}>
-              {t(choosing ? "effects.transition.done" : transition ? "effects.transition.change" : "effects.transition.choose")}
-            </button>
-            {transition && (
-              <button type="button" className="fx-main" data-testid="fx-transition-remove" disabled={readOnly} onClick={() => { setChoosing(false); setTransition(null); }}>
-                {t("effects.transition.remove")}
+          {transition ? (
+            <div className="fx-trans-now">
+              <p className="fx-trans-name" data-testid="fx-transition-current">{t("effects.transition.current", { name: transitionName ?? "", seconds: (transition.duration / TICKS_PER_SECOND).toFixed(1) })}</p>
+              <button type="button" className="fx-btn" data-testid="fx-transition-remove" disabled={readOnly} aria-label={t("effects.transition.remove")} title={t("effects.transition.remove")} onClick={() => { tKey.current = undefined; setTransition(null); }}>
+                <Icon name="trash" size={16} />
               </button>
-            )}
-          </div>
-          {choosing && <TransitionPicker catalog={[...catalog]} initial={transition ? choiceOfTransition(transition) : undefined} onChange={chose} />}
-          {(transition || choosing) && <p className="fx-note">{t(cut ? "effects.transition.hintCut" : "effects.transition.hint")}</p>}
-          {cut && Number.isFinite(handle) && <p className="fx-note" data-testid="fx-transition-handle">{t("effects.transition.handle", { seconds: (handle / TICKS_PER_SECOND).toFixed(1) })}</p>}
+            </div>
+          ) : <p className="fx-note" data-testid="fx-transition-none">{t(into ? "effects.transition.pickNext" : cut ? "effects.transition.pick" : next ? "effects.transition.fromNothing" : "effects.transition.hint")}</p>}
+          {cut && transition && handle < transition.duration && <p className="fx-note" data-testid="fx-transition-handle">{t(handle === 0 ? "effects.transition.held" : "effects.transition.handle", { seconds: (handle / TICKS_PER_SECOND).toFixed(1) })}</p>}
+          {!readOnly && <TransitionPicker key={target.id} catalog={[...catalog]} initial={transition ? choiceOfTransition(transition) : undefined} onChange={chose} focusSearch={focusSearch} />}
         </div>
       )}
     </div>
+  );
+}
+
+const CHROMA_KEY = "overcut.chroma-key";
+
+/**
+ * "Pick from picture" (UX-6): while it runs the effect is switched off so the picture shows the screen's own colour, the person clicks it in the
+ * preview, and the effect comes back on with that colour. Switching off, picking and the new colour are one undo step.
+ */
+function PickButton({ clipId, effect, slot, name, readOnly, send }: { clipId: string; effect: EffectInstance; slot: number; name: string; readOnly: boolean; send: ControlsProps["send"] }): ReactNode {
+  const { t } = useI18n();
+  const picking = usePicking();
+  const can = useCanPick();
+  const was = useRef(true);
+  const mine = useRef(false);
+  useEffect(() => () => { if (mine.current) cancelPick(); }, []);
+  const run = async () => {
+    if (picking) return void cancelPick();
+    const undo = t("effects.pick.undo", { name });
+    const key = newGestureKey();
+    was.current = effect.enabled !== false;
+    if (was.current) send(enableEffectOp(clipId, effect.id, false), undo, key);
+    mine.current = true;
+    const rgb = await startPick();
+    mine.current = false;
+    const ops: Op[] = [];
+    if (was.current) ops.push(enableEffectOp(clipId, effect.id, true));
+    if (rgb) ops.push(setValueOp(clipId, effect.id, slot, { value: rgb[0] }), setValueOp(clipId, effect.id, slot + 1, { value: rgb[1] }), setValueOp(clipId, effect.id, slot + 2, { value: rgb[2] }));
+    if (ops.length) send({ op: "batch", ops }, undo, key);
+    announce(t(rgb ? "effects.pick.done" : "effects.pick.failed", { name }), "polite");
+  };
+  return (
+    <button type="button" className="fx-main fx-pickbtn" data-testid={`fx-pick-colour-${effect.id}`} aria-pressed={picking} disabled={readOnly || (!can && !picking)} onClick={() => void run()}>
+      <Icon name="eyedropper" size={16} />
+      <span>{t(picking ? "effects.pick.cancel" : "effects.pick.start")}</span>
+    </button>
   );
 }
 
@@ -241,12 +336,12 @@ export function Controls({ clipId, effect, manifest, rel, tol, onClip, readOnly,
           {...press}
           onChange={(ev) => typed(slot, Number(ev.currentTarget.value) / scale)}
         />
-        <input
-          type="number" className="fx-num" data-testid={`fx-num-${effect.id}-${slot}`} aria-label={t("effects.valueOf", { name })} disabled={readOnly}
+        <NumberField
+          className="fx-num" data-testid={`fx-num-${effect.id}-${slot}`} aria-label={t("effects.valueOf", { name })} disabled={readOnly}
           min={min * scale} max={max * scale} step={Math.max(step * scale, 1e-6)}
           value={Number((v * scale).toFixed(3))}
           {...press}
-          onChange={(ev) => { const n = Number(ev.currentTarget.value); if (ev.currentTarget.value !== "" && Number.isFinite(n)) typed(slot, Math.min(max, Math.max(min, n / scale))); }}
+          onCommit={(n) => typed(slot, Math.min(max, Math.max(min, n / scale)))}
         />
         <span className="fx-unit" aria-hidden="true">{unit}</span>
         {diamond(slot, name)}
@@ -281,8 +376,9 @@ export function Controls({ clipId, effect, manifest, rel, tol, onClip, readOnly,
             );
           case "colour": {
             const c = [0, 1, 2, 3].map((n) => shown(slot + n));
+            const keyed = manifest.id === CHROMA_KEY; // a key colour has no opacity (FP4-9), and it can be picked from the picture (UX-6)
             return (
-              <div className="fx-field" key={slot}>
+              <div className="fx-field fx-field-colour" key={slot} data-keyed={keyed || undefined}>
                 <span className="fx-label">{p.name}</span>
                 <input
                   type="color" className="fx-colour" data-testid={`fx-colour-${effect.id}-${slot}`} aria-label={p.name} disabled={readOnly}
@@ -295,7 +391,7 @@ export function Controls({ clipId, effect, manifest, rel, tol, onClip, readOnly,
                   }}
                   onBlur={() => { gesture.current = undefined; }}
                 />
-                {number(slot + 3, t("effects.alpha"), 0, 1, 0.01, 100, "%")}
+                {keyed ? <PickButton clipId={clipId} effect={effect} slot={slot} name={p.name} readOnly={readOnly} send={send} /> : number(slot + 3, t("effects.alpha"), 0, 1, 0.01, 100, "%")}
               </div>
             );
           }
@@ -306,6 +402,9 @@ export function Controls({ clipId, effect, manifest, rel, tol, onClip, readOnly,
                 {number(slot + 1, `${p.name} ${t("effects.y")}`, 0, 1, 0.01, 100, "%")}
               </div>
             );
+          case "lut":
+            // a .cube colour cube (dims 3) is imported from a file; curves (dims 1) belong to their own effect's editor
+            return p.dims === 3 ? <LutPicker key={`lut-${slot}-${i}`} clipId={clipId} effect={effect} manifest={manifest} readOnly={readOnly} send={send} label={t("effects.lut.undo")} /> : null;
           default:
             return null;
         }

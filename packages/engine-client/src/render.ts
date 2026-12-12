@@ -1,10 +1,11 @@
+import { alphaI420Size, fillAlphaI420 } from "./export/alpha-plane";
 /**
  * The one compositor as the web UI and the exporter see it (M1-023): the Rust `app_render::Compositor` behind `crates/wasm` (`GpuRenderer`),
  * running in a Worker on an `OffscreenCanvas`. WebGPU when the browser has it, else WebGL2 (wgpu's GLES backend), chosen from the adapter.
  * Layer geometry is in sequence pixels and scales to the output size; the same call serves the preview (`present`) and export (`readback`).
  */
 
-import type { Background, Fit } from "./model.generated";
+import type { Background, BlendMode, Fit } from "./model.generated";
 import type { LayerFxData, TransformValues } from "./types";
 
 /**
@@ -13,6 +14,22 @@ import type { LayerFxData, TransformValues } from "./types";
  * slot still holds them they are not sent or uploaded again. Never reuse a key for other pixels.
  */
 export type LayerSource = VideoFrame | ImageBitmap | { rgba: Uint8Array; key?: number };
+
+/** The compositor's number for a blend mode: `BlendMode::code` in `crates/model` (append, never reorder). */
+const BLEND_CODES: Record<BlendMode, number> = { normal: 0, multiply: 1, screen: 2, overlay: 3, darken: 4, lighten: 5, add: 6, soft_light: 7, difference: 8 };
+export const blendCode = (b: BlendMode | undefined): number => (b ? BLEND_CODES[b] : 0);
+
+/**
+ * Where a worker finds the text of a LUT a layer's effect names (`LayerEffect.lut`) when the compositor does not hold it yet (T1-08): the device's LUT
+ * library. Called once per key (again after 2 s if it found nothing); `ready` fires after a load so the picture can be drawn again.
+ */
+export type LutLoader = (key: string) => Promise<string | null> | string | null;
+let lutLoader: LutLoader | undefined;
+let lutReady: (() => void) | undefined;
+export function setLutLoader(load: LutLoader | undefined, ready?: () => void): void {
+  lutLoader = load;
+  lutReady = ready;
+}
 
 export interface GpuLayer {
   source: LayerSource;
@@ -28,6 +45,8 @@ export interface GpuLayer {
   /** Transform rotation, radians clockwise. */
   angle: number;
   opacity: number;
+  /** How the layer combines with those below it (T1-07). Default normal. */
+  blend?: BlendMode;
   /** Crop of the upright picture: fractions removed from the left, top, right, bottom (on screen, after `flip`). Default none. `center`/`scale`/`angle` describe the whole uncropped picture. */
   crop?: [number, number, number, number];
   /** Mirror horizontally / vertically about the picture's centre. Default none. */
@@ -38,7 +57,18 @@ export interface GpuLayer {
   effects?: readonly LayerEffect[];
   /** This layer is the incoming picture of a transition from the layer directly before it in the list (the outgoing one). */
   transition?: LayerTransition;
+  /**
+   * M4 T2-03 (`docs/features/nested.md`): `adjust` = an adjustment layer: no picture of its own (`source` is ignored); its `effects` run on
+   * everything drawn below it at its `depth`, over the whole canvas. `group` = a nested clip: its picture is the layers just before it with a
+   * greater `depth`, composited on their own, placed like a `width` x `height` picture. Absent: `source` is the picture.
+   */
+  kind?: "adjust" | "group";
+  /** How many nested clips the layer is inside (0 = the canvas itself). Default 0. */
+  depth?: number;
 }
+
+/** The `source` of a layer that has no picture of its own (`kind` adjust or group). */
+export const NO_PICTURE: LayerSource = { rgba: new Uint8Array(0) };
 
 /** One effect use: a catalogue id, its flat value list in UI units (`EffectParam` order; missing values take the defaults), clip-local seconds. */
 export interface LayerEffect {
@@ -79,6 +109,13 @@ export interface GpuRenderer {
   present(layers: readonly GpuLayer[], seq: { width: number; height: number }, background?: Background): void;
   /** Composite offscreen at `out` and read the frame back as RGBA8 (sRGB, tight). The array is reused by the next call: copy it out (a `VideoFrame` does). */
   readback(layers: readonly GpuLayer[], seq: { width: number; height: number }, out: { width: number; height: number }, background?: Background): Promise<Uint8Array>;
+  /**
+   * Transparent output (M4 T2-06): the project background is ignored and frames come out with straight alpha (colour not multiplied by alpha),
+   * with alpha 0 where nothing is drawn. Sticks until changed. Only `readback` frames are meaningful (a canvas `present` is premultiplied by the browser).
+   */
+  setTransparent(on: boolean): void;
+  /** Preview of a transparent export (M4 T2-06): no project background, and what the layers leave uncovered shows as a checkerboard. Sticks until changed. */
+  setTransparentPreview(on: boolean): void;
   /** Compiles a catalogue effect or transition now, so the first frame that draws it does not (M4 T1-01, "compile on add"). Throws on an unknown id. */
   prepareEffect(id: string): void;
   /** Uploads a LUT under `key` (replacing that key's), for effects whose `lut` parameter names it ({@link LayerEffect.lut}; format 2, ADR 0022
@@ -99,11 +136,15 @@ export interface RawGpuRenderer {
   alloc_stats(): string;
   resize(w: number, h: number): void;
   begin(): void;
+  set_transparent(on: boolean): void;
+  set_transparent_preview(on: boolean): void;
   set_background(mode: number, r: number, g: number, b: number, blur: number): void;
   add_rgba(rgba: Uint8Array, w: number, h: number, params: Float64Array, key: number): void;
   add_resident(w: number, h: number, params: Float64Array, key: number): boolean;
   uploads(): number;
   add_external(source: unknown, w: number, h: number, params: Float64Array): void;
+  add_adjustment(w: number, h: number, params: Float64Array): void;
+  add_group(w: number, h: number, params: Float64Array): void;
   prepare_effect(id: string): void;
   add_effect(id: string, params: Float64Array, n: number, time: number): void;
   set_transition(id: string, progress: number, params: Float64Array, n: number, time: number): void;
@@ -130,7 +171,7 @@ export function backgroundModeCode(background: Background | undefined, layers: r
 /** Wraps the generated class: packs layer parameters into one reused array and keeps the readback buffer. Pure glue, unit tested with a fake. */
 export function wrapRenderer(raw: RawGpuRenderer, canvas: { width: number; height: number }): GpuRenderer {
   const info = JSON.parse(raw.info()) as RendererInfo;
-  const params = new Float64Array(13);
+  const params = new Float64Array(15);
   /** Effect values, reused for every effect (the renderer reads the first `n`); 64 covers the largest manifest (16 colour parameters). */
   const values = new Float64Array(64);
   const fill = (v: readonly number[] | undefined): number => {
@@ -139,8 +180,41 @@ export function wrapRenderer(raw: RawGpuRenderer, canvas: { width: number; heigh
     return n;
   };
   let buf = new Uint8Array(0);
+  let transparent = false;
+  let sentTransparent = false;
+  let checker = false;
+  let sentChecker = false;
+  // LUTs the compositor holds, those being fetched from the library, and keys the library did not have (retried after a moment).
+  const held = new Set<string>();
+  const loading = new Map<string, Promise<void>>();
+  const missing = new Map<string, number>();
+  const fetchLut = (key: string): Promise<void> => {
+    const going = loading.get(key);
+    if (going) return going;
+    const retryAt = missing.get(key);
+    if (!lutLoader || (retryAt !== undefined && Date.now() < retryAt)) return Promise.resolve();
+    const p = Promise.resolve(lutLoader(key))
+      .then((text) => {
+        if (text === null) missing.set(key, Date.now() + 2000);
+        else {
+          raw.set_lut_cube(key, text);
+          held.add(key);
+          missing.delete(key);
+        }
+      })
+      .catch(() => void missing.set(key, Date.now() + 2000))
+      .finally(() => {
+        loading.delete(key);
+        if (held.has(key)) lutReady?.();
+      });
+    loading.set(key, p);
+    return p;
+  };
+  const lutKeys = (layers: readonly GpuLayer[]): string[] => layers.flatMap((l) => (l.effects ?? []).flatMap((e) => (e.lut && !held.has(e.lut) ? [e.lut] : [])));
   const add = (layers: readonly GpuLayer[], background?: Background): void => {
     raw.begin();
+    if (checker !== sentChecker) raw.set_transparent_preview((sentChecker = checker));
+    if (transparent !== sentTransparent) raw.set_transparent((sentTransparent = transparent));
     const [r, g, b] = background?.colour ?? [0, 0, 0];
     raw.set_background(backgroundModeCode(background, layers), r ?? 0, g ?? 0, b ?? 0, background?.blur ?? 50);
     for (const l of layers) {
@@ -158,14 +232,22 @@ export function wrapRenderer(raw: RawGpuRenderer, canvas: { width: number; heigh
       params[10] = crop ? crop[3] : 0;
       params[11] = l.flip?.[0] ? 1 : 0;
       params[12] = l.flip?.[1] ? 1 : 0;
-      if ("rgba" in l.source) {
+      params[13] = blendCode(l.blend);
+      params[14] = l.depth ?? 0;
+      if (l.kind === "adjust") raw.add_adjustment(l.width, l.height, params);
+      else if (l.kind === "group") raw.add_group(l.width, l.height, params);
+      else if ("rgba" in l.source) {
         const key = l.source.key ?? 0;
         if (!(key > 0 && raw.add_resident(l.width, l.height, params, key))) raw.add_rgba(l.source.rgba, l.width, l.height, params, key);
       } else raw.add_external(l.source, l.width, l.height, params);
       if (l.effects) {
         for (const e of l.effects) {
           raw.add_effect(e.id, values, fill(e.params), e.time ?? 0);
-          if (e.lut) raw.effect_lut(e.lut);
+          if (e.lut) {
+            // not in the compositor yet: this frame draws the effect without it and the library load redraws
+            if (held.has(e.lut)) raw.effect_lut(e.lut);
+            else void fetchLut(e.lut);
+          }
         }
       }
       if (l.transition) raw.set_transition(l.transition.id, l.transition.progress, values, fill(l.transition.params), l.transition.time ?? 0);
@@ -183,20 +265,36 @@ export function wrapRenderer(raw: RawGpuRenderer, canvas: { width: number; heigh
       raw.render(seq.width, seq.height, canvas.width, canvas.height, true);
     },
     async readback(layers, seq, out, background) {
+      const wait = lutKeys(layers);
+      if (wait.length) await Promise.all(wait.map(fetchLut)); // an exported frame never misses its LUT because the library was slow
       add(layers, background);
       const n = out.width * out.height * 4;
       if (buf.length !== n) buf = new Uint8Array(n);
       await raw.read_rgba8(seq.width, seq.height, out.width, out.height, buf);
       return buf;
     },
+    setTransparentPreview: (on) => {
+      checker = on;
+    },
+    setTransparent: (on) => {
+      transparent = on;
+    },
     allocStats: () => JSON.parse(raw.alloc_stats()) as { textures: number; buffers: number; bind_groups: number; errors: number },
     prepareEffect: (id) => raw.prepare_effect(id),
     setLut(key, lut) {
-      if ("cube" in lut) return JSON.parse(raw.set_lut_cube(key, lut.cube)) as LutInfo;
+      if ("cube" in lut) {
+        const info = JSON.parse(raw.set_lut_cube(key, lut.cube)) as LutInfo;
+        held.add(key);
+        return info;
+      }
       raw.set_lut(key, lut.dims, lut.size, lut.data);
+      held.add(key);
       return { dims: lut.dims, size: lut.size, title: "" };
     },
-    removeLut: (key) => raw.remove_lut(key),
+    removeLut: (key) => {
+      held.delete(key);
+      raw.remove_lut(key);
+    },
     uploads: () => raw.uploads(),
     dispose: () => raw.free(),
   };
@@ -265,7 +363,7 @@ export function placeLayer(
  * upright size when `pic` itself is a smaller stand-in (a thumbnail). Without `canvas` the layer keeps the placement the engine gave.
  */
 export function layerOf(
-  l: { transform: { center: [number, number]; scale: [number, number]; rotation: number }; props?: TransformValues; opacity: number; backdrop?: boolean; fx?: LayerFxData },
+  l: { transform: { center: [number, number]; scale: [number, number]; rotation: number }; props?: TransformValues; opacity: number; blend?: BlendMode; backdrop?: boolean; fx?: LayerFxData; depth?: number },
   pic: { source: LayerSource; width: number; height: number; rotation?: number; display?: { width: number; height: number } },
   canvas?: { width: number; height: number },
 ): GpuLayer {
@@ -278,20 +376,40 @@ export function layerOf(
     // `scale` multiplies the pixel size of the pixels we hand over, so a smaller stand-in grows to the real display size.
     const scale: [number, number] = [(p.scale[0] * display.width) / upright.width, (p.scale[1] * display.height) / upright.height];
     const out: GpuLayer = { source: pic.source, width: pic.width, height: pic.height, rotation, center: p.center, scale, angle: p.angle, opacity: l.opacity, crop: p.crop, flip: p.flip };
+    if (l.blend && l.blend !== "normal") out.blend = l.blend;
     if (l.backdrop) out.backdrop = true;
+    if (l.depth) out.depth = l.depth;
     return withFx(out, l.fx);
   }
   const k = canvas ? containScale(pic, canvas) : 1;
   const scale: [number, number] = k === 1 ? l.transform.scale : [l.transform.scale[0] * k, l.transform.scale[1] * k];
   const out: GpuLayer = { source: pic.source, width: pic.width, height: pic.height, rotation, center: l.transform.center, scale, angle: l.transform.rotation, opacity: l.opacity };
+  if (l.blend && l.blend !== "normal") out.blend = l.blend;
   if (l.backdrop) out.backdrop = true;
+  if (l.depth) out.depth = l.depth;
   return withFx(out, l.fx);
+}
+
+/**
+ * An evaluated layer that has no picture of its own (M4 T2-03): an adjustment layer (`adjust`) or a nested clip's picture (`nest`), as the
+ * compositor's layer, or `undefined` for any other layer. Both are the canvas's size; a nested clip is placed by its transform like a picture of
+ * that size. Every host maps these before looking for media to decode.
+ */
+export function syntheticLayerOf(
+  l: { adjust?: boolean; nest?: boolean; transform: { center: [number, number]; scale: [number, number]; rotation: number }; props?: TransformValues; opacity: number; blend?: BlendMode; fx?: LayerFxData; depth?: number },
+  canvas: { width: number; height: number },
+): GpuLayer | undefined {
+  if (!l.adjust && !l.nest) return undefined;
+  const pic = { source: NO_PICTURE, width: Math.max(1, Math.round(canvas.width)), height: Math.max(1, Math.round(canvas.height)), rotation: 0 };
+  const out = layerOf(l, pic, canvas);
+  out.kind = l.adjust ? "adjust" : "group";
+  return out;
 }
 
 /** The evaluated effects and transition of a layer (`FrameDescription.fx`, evaluated in Rust) -> the renderer's `effects` and `transition`. */
 export function withFx(out: GpuLayer, fx: LayerFxData | undefined): GpuLayer {
   if (!fx) return out;
-  if (fx.effects?.length) out.effects = fx.effects.map((e) => ({ id: e.effect, params: e.values, time: fx.time }));
+  if (fx.effects?.length) out.effects = fx.effects.map((e) => (e.lut ? { id: e.effect, params: e.values, time: fx.time, lut: e.lut } : { id: e.effect, params: e.values, time: fx.time }));
   if (fx.transition) out.transition = { id: fx.transition.effect, progress: fx.transition.progress, params: fx.transition.values, time: fx.time };
   return out;
 }
@@ -305,6 +423,9 @@ export function attachFx<T extends { layers: { fx?: LayerFxData }[]; fx?: (Layer
 /** Frames reach the encoder tagged as full-range sRGB, like a canvas capture. */
 const SRGB_FRAME: VideoColorSpaceInit = { primaries: "bt709", transfer: "iec61966-2-1", matrix: "rgb", fullRange: true };
 
+/** A `VideoFrame` that carries its alpha picture (transparent export, side-stream mode). */
+export type AlphaCarrier = VideoFrame & { alpha?: VideoFrame };
+
 /**
  * One exported frame: composite offscreen at the output size and hand the encoder a `VideoFrame`. `readback` (GPU -> RGBA bytes -> VideoFrame) is
  * deterministic and does not depend on the canvas; `canvas` snapshots the presented canvas (no readback). Same shader pass either way.
@@ -317,6 +438,8 @@ export async function renderExportFrame(
   seq: { width: number; height: number },
   times: { timestamp: number; duration: number },
   background?: Background,
+  /** Transparent export without encoder alpha: also make the alpha picture (I420, Y = alpha) and attach it as `frame.alpha` (the output closes it). Needs `readback`. */
+  withAlpha?: boolean,
 ): Promise<VideoFrame> {
   if (mode === "canvas") {
     renderer.present(layers, seq, background);
@@ -324,5 +447,10 @@ export async function renderExportFrame(
   }
   const out = { width: canvas.width, height: canvas.height };
   const px = await renderer.readback(layers, seq, out, background);
-  return new VideoFrame(px, { format: "RGBA", codedWidth: out.width, codedHeight: out.height, colorSpace: SRGB_FRAME, ...times });
+  const frame = new VideoFrame(px, { format: "RGBA", codedWidth: out.width, codedHeight: out.height, colorSpace: SRGB_FRAME, ...times });
+  if (withAlpha) {
+    const bytes = fillAlphaI420(px, out.width, out.height, new Uint8Array(alphaI420Size(out.width, out.height)));
+    (frame as AlphaCarrier).alpha = new VideoFrame(bytes, { format: "I420", codedWidth: out.width, codedHeight: out.height, colorSpace: { primaries: "bt709", transfer: "bt709", matrix: "bt709", fullRange: true }, ...times });
+  }
+  return frame;
 }

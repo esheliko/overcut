@@ -1,4 +1,5 @@
 import { expect, openBare, tabTo, test, typeInto } from "./keyboard-only";
+import { canvasOpen } from "./canvas-open";
 
 /**
  * M3 T1-11, keyboard only (desktop 1280x800): the onboarding guide (Esc skips it for good), projects (to the library, a new project, open the
@@ -53,7 +54,7 @@ test("projects: name it, go to the library, make a new one, open the first again
 test("settings: canvas shape, theme, keyboard shortcuts dialog", async ({ page }) => {
   await openBare(page);
   // Canvas: the preview's canvas button, the shape tiles are one radio group (arrows), Apply.
-  const canvas = page.getByTestId("canvas-open");
+  const canvas = canvasOpen(page);
   await tabTo(page, canvas, 40);
   await page.keyboard.press("Enter");
   const shapes = page.getByTestId("canvas-shape");
@@ -101,6 +102,12 @@ test("help: ? opens it, type to search, Enter opens the article, the Keyboard ta
   await page.keyboard.press("?");
   const panel = page.getByRole("dialog", { name: "Help" });
   await expect(panel).toBeVisible();
+  await expect(page.getByTestId("help-search")).toBeFocused();
+  await expect(page.getByTestId("help-tab-keys")).toHaveAttribute("aria-selected", "true"); // EP-9: ? opens Help on the Keyboard tab
+  await page.keyboard.press("Tab"); // the selected tab is the one tab stop of the list; Home picks the first (Articles)
+  await page.keyboard.press("Home");
+  await expect(page.getByTestId("help-tab-articles")).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Shift+Tab");
   await expect(page.getByTestId("help-search")).toBeFocused();
   await page.keyboard.type("caption");
   const item = page.getByTestId("help-article-captions");

@@ -1,5 +1,6 @@
 {
   "scenes": [
-    {"name":"fx_dissolve","layers":[{"input":"photo","center":[80,45],"scale":[1.25,1.25],"rotation":0,"opacity":1},{"input":"tiles","center":[80,45],"scale":[1.25,1.25],"rotation":0,"opacity":1,"transition":{"id":"overcut.dissolve","progress":0.5,"params":[0.5]}}]}
+    {"name": "fx_dissolve", "layers": [{"input": "photo", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1}, {"input": "tiles", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1, "transition": {"id": "overcut.dissolve", "progress": 0.5, "params": [0.5]}}]},
+    {"name": "nested_dissolve", "layers": [{"input": "photo", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1, "depth": 1}, {"kind": "group", "opacity": 1}, {"input": "badge", "center": [80, 45], "scale": [1.0, 1.0], "rotation": 0, "opacity": 1, "depth": 1}, {"kind": "group", "opacity": 1, "transition": {"id": "overcut.dissolve", "progress": 0.5, "params": [0.5]}}]}
   ]
 }
