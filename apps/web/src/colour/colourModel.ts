@@ -137,3 +137,8 @@ export function groupedLooks(looks: readonly EffectManifest[], only: LookGroup |
   const rank = (m: EffectManifest) => LOOK_GROUPS.indexOf(lookGroup(m.id));
   return looks.map((m, i) => ({ m, i })).filter(({ m }) => only === null || lookGroup(m.id) === only).sort((a, b) => rank(a.m) - rank(b.m) || a.i - b.i).map(({ m }) => m);
 }
+
+/** Lane R (M5A-2): one batch (one undo step) that puts `look` at `strength` on every clip, each replacing its own look; a clip with a full stack is skipped. */
+export function lookToClipsOps(clips: readonly Pick<Clip, "id" | "effects">[], look: EffectManifest, looks: readonly EffectManifest[], strength: number, newId: () => string): Op[] {
+  return clips.flatMap((c) => applyLookOps(c, look, looks, strength, newId()) ?? []);
+}

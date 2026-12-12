@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Clip } from "../../packages/engine-client/src/model.generated";
 import type { EffectManifest } from "../../packages/engine-client/src/types";
-import { LOOK_TAG, applyLookOps, colourOnClip, colourTools, lookOnClip, lookStrengthOp, myLooks, removeLookOps, savedLookOps, scaledPreset, starterLooks, strengthOf } from "../../apps/web/src/colour/colourModel";
+import { LOOK_TAG, lookToClipsOps, applyLookOps, colourOnClip, colourTools, lookOnClip, lookStrengthOp, myLooks, removeLookOps, savedLookOps, scaledPreset, starterLooks, strengthOf } from "../../apps/web/src/colour/colourModel";
 import { MAX_EFFECTS } from "../../apps/web/src/effects/effectsModel";
 
 const m = (id: string, category: string): EffectManifest => ({
@@ -102,4 +102,13 @@ test("applying a saved look replaces the whole stack with the scaled effects", (
   const ops = savedLookOps(clip([fx("old", "overcut.vignette")]), preset, 0.25, [look], () => `n${++n}`);
   assert.deepEqual(ops.map((o) => o.op), ["remove_effect", "add_effect"]);
   assert.equal((ops[1] as unknown as { effect: { values: { value: number }[] } }).effect.values[0]!.value, 0.25);
+});
+
+test("a look on all clips (M5A-2): each clip's own look is replaced, a full stack is skipped", () => {
+  const full = Array.from({ length: MAX_EFFECTS }, (_, i) => fx(`f${i}`, "overcut.vignette"));
+  const clips = [{ id: "c1", effects: [fx("a", "overcut.look-sepia")] }, { id: "c2", effects: [] }, { id: "c3", effects: full }] as unknown as Clip[];
+  let n = 0;
+  const ops = lookToClipsOps(clips, looks[0]!, looks, 0.6, () => `n${++n}`);
+  assert.deepEqual(ops.map((o) => o.op), ["remove_effect", "add_effect", "add_effect"], "c1 swaps its look, c2 gains one, c3 has no room");
+  assert.deepEqual(ops.filter((o) => o.op === "add_effect").map((o) => (o as { clip: string }).clip), ["c1", "c2"]);
 });

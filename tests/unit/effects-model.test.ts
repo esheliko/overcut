@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Animated, Project } from "../../packages/engine-client/src/model.generated";
 import type { EffectManifest } from "../../packages/engine-client/src/types";
-import { addToClipsOps, clearClipsOps, groupByCategory, pickerGroups, POPULAR_EFFECTS, presetToClipsOps, MAX_EFFECTS, applyPresetOps, choiceOfTransition, cutHandleTicks, touchingAfter, filterEffects, defaultValues, easingOfPicker, pickerEasingOf, touchingBefore, transitionOfChoice, editedValue, keyAt, newEffect, presetOf, replaceWithPresetOps, slotsOf, toggledKey, valueAt, withKey, withoutKey } from "../../apps/web/src/effects/effectsModel";
+import { pictureClips, cutClips, effectToClipsOps, transitionToCutsOps, addToClipsOps, clearClipsOps, groupByCategory, pickerGroups, POPULAR_EFFECTS, presetToClipsOps, MAX_EFFECTS, applyPresetOps, choiceOfTransition, cutHandleTicks, touchingAfter, filterEffects, defaultValues, easingOfPicker, pickerEasingOf, touchingBefore, transitionOfChoice, editedValue, keyAt, newEffect, presetOf, replaceWithPresetOps, slotsOf, toggledKey, valueAt, withKey, withoutKey } from "../../apps/web/src/effects/effectsModel";
 import { clipToOffer } from "../../apps/web/src/effects/effectsTool";
 import { MAX_PRESETS, PRESETS_KEY, loadPresets, savePresets, withPreset, withoutPreset } from "../../apps/web/src/effects/presets";
 
@@ -210,4 +210,21 @@ test("M4 UX-2: an empty Effects tool offers the top clip under the playhead, els
   assert.deepEqual(clipToOffer(p, 12), { id: "v2", at: "playhead" });
   assert.deepEqual(clipToOffer(p, 25), { id: "v1", at: "first" }, "past the end: the first picture");
   assert.equal(clipToOffer(null, 0), null);
+});
+
+test("apply to all (M5A-2, M5A-12): pictures only, the other clips get the effect and the cuts get the transition", () => {
+  const p = proj();
+  const seq = p.sequences[0]!;
+  seq.tracks[0]!.clips.push({ id: "t", start: 0, duration: S, text: { content: "hi" } } as never, { id: "adj", start: 0, duration: S, adjustment: true } as never);
+  assert.deepEqual(pictureClips(p).map((c) => c.id), ["a", "b", "c"], "titles and adjustment layers keep their own look");
+  assert.deepEqual(cutClips(p).map((c) => c.id), ["b"], "only b starts at a cut (a has nothing before it, c follows a gap)");
+  const e = { ...newEffect(manifest, "e1"), values: [{ value: 0.4 }] };
+  let n = 0;
+  const ops = effectToClipsOps(pictureClips(p), { id: "a", effect: e }, () => `n${++n}`);
+  assert.deepEqual(ops.map((o) => (o as { clip: string }).clip), ["b", "c"], "not back onto the clip it came from");
+  assert.deepEqual(ops.map((o) => (o as { effect: { id: string } }).effect.id), ["n1", "n2"], "each clip gets its own instance id");
+  assert.equal((ops[0] as { effect: { values: { value: number }[] } }).effect.values[0]!.value, 0.4);
+  const tr = transitionToCutsOps(p, { id: "overcut.dissolve", version: "1.0.0", values: [0.5], duration: 5, easing: "linear" });
+  assert.equal(tr.length, 1);
+  assert.deepEqual({ op: tr[0]!.op, clip: (tr[0] as { clip: string }).clip, duration: (tr[0] as { transition: { duration: number } }).transition.duration }, { op: "set_clip_transition", clip: "b", duration: S }, "kept within the clip it leads into");
 });
