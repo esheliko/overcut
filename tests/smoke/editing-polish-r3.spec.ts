@@ -31,8 +31,8 @@ test("EP-17: Details shows the clip's length; a tap on it types an exact length 
   await expect(len).toBeVisible();
   await expect(len).toHaveText("3 s");
   await expect(len).toHaveAccessibleName(/^Length 3 s/);
-  const box = (await len.boundingBox())!;
-  if (phone) expect(box.height).toBeGreaterThanOrEqual(44);
+  // Measured once the phone sheet has settled: mid-slide the box reads 43.99997 (a transform's rounding).
+  if (phone) await expect.poll(async () => Math.round((await len.boundingBox())!.height * 100) / 100).toBeGreaterThanOrEqual(44);
   await len.click();
   await expect(page.getByTestId("timing-dialog")).toBeVisible();
   await page.getByTestId("timing-duration").fill("00:02:00");
