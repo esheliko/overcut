@@ -1,6 +1,7 @@
 /** "Trim to the video" (M2.1-UX-8): sound that runs on after the last picture is cut at the picture's end, so the project ends with the video and the
  *  export has no black tail. Pure; one plan = one edit (a batch of `trim_out`s, ADR 0006), so it is one undo step. Times are ticks. */
-import type { Op } from "@app/engine-client";
+import type { Clip, Op } from "@app/engine-client";
+import { audioOp, audioOf, maxFadeTicks } from "../inspector/audioModel";
 import { batchOp } from "./edit";
 import { TICKS_PER_SECOND, type Scene } from "./scene";
 
@@ -62,3 +63,27 @@ export function newOverrun(scene: Scene, seen: Set<string>): number[] {
   }
   return out;
 }
+
+/** The fade-out a song gets when it is cut to the video on import (BL-4, CapCut does the same): 2 s, or less on a short clip (never past half of it). */
+export const IMPORT_FADE_TICKS = 2 * TICKS_PER_SECOND;
+
+/** `fitToVideoPlan` for music that has just come in: the same trims, plus a short fade-out on each so the cut does not click. One batch = one undo step.
+ *  `find` gives the project clip (its other audio settings are kept); a clip it cannot find is trimmed without the fade. */
+export function importFitPlan(scene: Scene, only: readonly number[], find: (id: string) => Clip | undefined): FitPlan {
+  const plan = fitToVideoPlan(scene, only);
+  if (plan.ops.length === 0) return plan;
+  const end = pictureEndTicks(scene), ops: Op[] = [];
+  for (const i of plan.clips) {
+    ops.push({ op: "trim_out", clip: scene.id[i]!, end });
+    const c = find(scene.id[i]!);
+    const dur = end - scene.tStart[i]!;
+    if (!c) continue;
+    const fade = Math.min(IMPORT_FADE_TICKS, maxFadeTicks(dur));
+    if (fade <= 0 || audioOf(c).fadeOut > 0) continue; // a fade the person already set stays
+    ops.push(audioOp({ ...c, duration: dur }, { ...audioOf(c), fadeOut: fade }));
+  }
+  return { ...plan, ops: batchOp(ops) };
+}
+
+/** A take from the Voice-over panel ("Voice-over 3.wav"): recorded on purpose at a place, so it is never cut to the video on its own. */
+export const isVoiceOverName = (name: string): boolean => /^Voice-over \d+\.wav$/i.test(name);

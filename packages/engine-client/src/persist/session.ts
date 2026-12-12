@@ -17,6 +17,28 @@ export interface RecoveryNote {
   dropped: number;
   /** Undo reaches back to the start of the crashed session. */
   fullHistory: boolean;
+  /** What the restored history can do right now (M5 BL-7: read from the replayed log, so Undo and Redo match it after a reload). */
+  canUndo: boolean;
+  canRedo: boolean;
+}
+
+/** Undo and Redo availability after replaying a commit log (`{"r":"apply"|"undo"|"redo","key"?}` lines, `recovery.rs`). Edits with one coalesce key in a row are one step;
+ *  an edit clears Redo; Undo and Redo only appear in a log when they worked. Pure. */
+export function historyFlags(log: string): { canUndo: boolean; canRedo: boolean } {
+  let undo = 0, redo = 0, lastKey: number | null = null;
+  for (const line of log.split("\n")) {
+    if (line.trim() === "") continue;
+    let r: { r?: string; key?: number | null };
+    try { r = JSON.parse(line) as { r?: string; key?: number | null }; } catch { break; }
+    if (r.r === "apply") {
+      const key = typeof r.key === "number" ? r.key : null;
+      if (!(key !== null && key === lastKey && undo > 0)) undo++;
+      lastKey = key;
+      redo = 0;
+    } else if (r.r === "undo") { if (undo > 0) { undo--; redo++; } lastKey = null; }
+    else if (r.r === "redo") { if (redo > 0) { redo--; undo++; } lastKey = null; }
+  }
+  return { canUndo: undo > 0, canRedo: redo > 0 };
 }
 
 export type SaveStatus = "saved" | "saving" | "error";
@@ -92,7 +114,7 @@ export async function openProjectSession(engine: Engine, storage: ProjectStorage
     // The last session left edits behind: rebuild from base + log (and the checkpoint when the log is damaged).
     rec = await engine.editing.recover(opened?.project ?? null, checkpoint, log);
     project = await engine.editing.project();
-    if (rec.replayed > 0) recovered = { replayed: rec.replayed, dropped: rec.dropped, fullHistory: rec.fullHistory };
+    if (rec.replayed > 0) recovered = { replayed: rec.replayed, dropped: rec.dropped, fullHistory: rec.fullHistory, ...historyFlags(rec.validLog) };
   } else {
     if (!opened) throw openError;
     project = opened.project;

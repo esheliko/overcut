@@ -292,7 +292,7 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
 
 /* Tablet and up: rail | tool panel | preview over a full-width timeline */
 @container editor (min-width: 720px) {
-  .workspace { --lib-w: minmax(240px, 300px); --insp-w: 300px; grid-template-columns: 84px var(--lib-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) var(--tl-row, var(--tl-auto, clamp(200px, 38%, 380px))); grid-template-areas: "tools library stage" "timeline timeline timeline"; gap: 1px; padding: 0; background: var(--line); } /* r14: flush panels, the 1 px gaps show the divider colour */
+  .workspace { --lib-w: minmax(340px, 360px); --insp-w: 300px; grid-template-columns: 84px var(--lib-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) var(--tl-row, var(--tl-auto, clamp(200px, 38%, 380px))); grid-template-areas: "tools library stage" "timeline timeline timeline"; gap: 1px; padding: 0; background: var(--line); } /* r14: flush panels, the 1 px gaps show the divider colour */
   .workspace[data-lib="collapsed"] { --lib-w: 52px; }
   .workspace[data-insp="collapsed"] { --insp-w: 52px; }
   .tools, .library, .stage, .timeline { border: 0; border-radius: 0; overflow: hidden; }
@@ -327,7 +327,7 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
    stack above the preview, which shrank to 280 x 160 with Edit open and changed size with every tool (V29, V30); a 9:16 picture was about 115 px wide.
    Now the preview has one size whatever the panel, a vertical picture fills its height, and the timeline gets the rows the stack took (auto row, split.ts). */
 @container editor (min-width: 720px) and (max-width: 1099px) and (orientation: portrait) {
-  .workspace { --lib-w: clamp(288px, 37%, 360px); }
+  .workspace { --lib-w: clamp(340px, 44%, 380px); } /* M5 BL-5: 340 px at least, so the sliders get two columns */
   .library[data-tool="edit"] > .panel-head { display: none; } /* the rail's pressed Edit and the tabs say where you are (M4 UX-3) */
 }
 /* The panel is about 290 px there, too narrow for label | slider | number | diamond on one touch row (the slider was 52 px and the reset wrapped under
@@ -369,8 +369,11 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
   .tl-bar .tl-sel, .tl-bar .tl-wide, .tl-bar .zoom input { display: none; } /* the column is narrow: pinch zooms, the fit button stays */
   .tl-bar .icon-btn { width: 44px; height: 44px; min-width: 44px; } /* touch size on a phone, whatever the pointer media query says */
   .tl-stage { min-height: 160px; }
-  .tools { padding: 4px; }
-  .tool { width: 100%; min-width: 0; min-height: 52px; }
+  /* M5 BL-6: the rail is a column that scrolls up and down (it was the phone's sideways strip squeezed into 72 px: one tool showed, the rest sat at x = -512).
+     A half-shown tool at the foot is the cue that there are more; the fade says it too. */
+  .tools { padding: 4px; flex-direction: column; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: none; scroll-padding: 0; mask-image: linear-gradient(to bottom, currentColor calc(100% - 18px), transparent); }
+  .tools::after { display: none; }
+  .tool, .tool-strip .tool, .tool-strip .tool.tool-back { width: 100%; min-width: 0; flex: 0 0 auto; min-height: 48px; margin-inline: 0; max-inline-size: none; }
   .library:not([data-open="true"]) { display: none; }
   .library[data-open="true"] { display: flex; position: fixed; z-index: 20; inset-inline: auto; inset-inline-start: calc(80px + env(safe-area-inset-left)); bottom: calc(env(safe-area-inset-bottom) + 4px); top: calc(var(--top) + env(safe-area-inset-top)); width: min(340px, 52%); height: auto; padding-top: 4px; border-radius: var(--radius); border: 1px solid var(--line); box-shadow: var(--shadow); animation: slide-in var(--dur-base) ease-out; transition: none; }
   .sheet-handle, .mini-transport { display: none; }

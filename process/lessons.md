@@ -39,10 +39,10 @@ Rule: Browser (SwiftShader) and native (llvmpipe) goldens differ by up to 7/255 
 Why: three M4 lanes rediscovered this one after another (C fixed #380 in a second push, D tuned grain, F spent ~10 min on W2-6).
 Check: escalate: the golden harness should print the channel and frame on a mismatch.
 
-### L-04 · tests, i18n, shared-files · Seen 2 (lanes B, C)
-Rule: A new `tests/` folder must be listed in `tests/tsconfig.json`; new strings go in `en.ts` and `i18n.test.ts`. These are shared registration files: the brief names one owner per wave.
-Why: lane B edited 4 shared files despite "new files only"; lane C fixed the tsconfig list again later.
-Check: `process/worker-brief.md` field "Shared registration files" (this ledger's PR).
+### L-04 · tests, i18n, shared-files · Seen 3 (lanes B, C, M5 lane B #439)
+Rule: New strings go in `en.ts` and `i18n.test.ts`: shared registration files, so the brief names one owner per wave. `tests/tsconfig.json` needs no edit for a new `apps/web/src` module any more; a smoke spec importing app code adds it to `tests/smoke/tsconfig.json`.
+Why: lane B edited 4 shared files despite "new files only"; lane C fixed the tsconfig list again later; the last 8 PRs touching `tests/tsconfig.json` all only added includes.
+Check: `process/worker-brief.md` field "Shared registration files"; tsconfig part encoded 2026-12-12 (unit tests include `apps/web/src` by glob, smoke split out because worker files load the WebWorker lib).
 
 ### L-05 · git, branches · Seen 2 (claude/cut-transitions, claude/colour-panel)
 Rule: Push only to the branch you were handed; check `git branch --show-current` before the first push.
@@ -69,8 +69,8 @@ Rule: Batch ledger and docs updates into one PR at the wave end. A base that mov
 Why: every base move made each open lane PR update and re-run CI (#382 ran 3 times).
 Check: `scripts/pr-state.mjs` docs-only rule.
 
-### L-10 · container, setup, smoke · Seen 4 (#279, M4 lead, lanes A, E)
-Rule: In a fresh container: `cargo install wasm-bindgen-cli --version 0.2.130 --locked` (check the pin in `crates/wasm/Cargo.toml`) and use Chromium at `/opt/pw-browsers/chromium`.
+### L-10 · container, setup, smoke · Seen 5 (#279, M4 lead, lanes A, E, M5 lane F)
+Rule: In a fresh container: `cargo install wasm-bindgen-cli --version 0.2.130 --locked` (check the pin in `crates/wasm/Cargo.toml`) and use Chromium at `/opt/pw-browsers/chromium` (set `PLAYWRIGHT_CHROMIUM_PATH=/opt/pw-browsers/chromium` on each smoke or shot command).
 Why: every fresh worker spends 5-10 min on this; issue #279 open since 2026-11-30.
 Check: escalate: #279 (environment setup script).
 
@@ -83,6 +83,11 @@ Check: `process/worker-brief.md` final report.
 Rule: Every mechanism names who runs it and when, and a test or check that breaks when that link breaks. Before adding a rule, check it against the tools sessions really have.
 Why: a stuck-PR finder (2026-11-20) lost its runner and nobody noticed until the stall it was built for happened; a 2026-12-05 memory note asked lanes for `gh pr checks --watch`, which this environment refuses.
 Check: this ledger's tests; process session review.
+
+### L-13 · lead, branches, merge-train · Seen 1 (M5 lane B #439, #448)
+Rule: A milestone branch cut from another branch merges its parent again as soon as the parent gets a process, test-config or CI fix, before the next lane merges.
+Why: m5 was cut from m4 at 15:30 IST; #438 (tsconfig by glob, the L-04 fix) landed on m4 an hour later, so lane B on m5 still hit the one-line include list: 4 conflicts and 4 CI restarts (#439, 8 pushes).
+Check: the lead's check-in runs `git log origin/<milestone>..origin/<parent>` and syncs when it is not empty.
 
 ## Keep (worked; do not lose)
 - A spike first (ADR plus golden harness) before parallel lanes: 7 M4 lanes built on it with goldens within 2/255.

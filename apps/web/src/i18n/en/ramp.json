@@ -17,7 +17,7 @@
   "ramp.add": "Add point",
   "ramp.clear": "Remove ramp",
   "ramp.removePoint": "Remove point {n}",
-  "ramp.silent": "Sound is muted while a speed ramp is on.",
+  "ramp.silent": "A backwards clip has no sound, ramp or not.",
   "ramp.invalid": "That ramp is not allowed: 2 to 4 points in order, pace from 0.01× to 8×.",
   "ramp.failed": "The ramp could not be changed.",
   "ramp.undoLabel": "speed ramp",

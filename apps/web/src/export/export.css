@@ -1,13 +1,14 @@
 /* Export dialog, r14 lane C: a picture of the project, a prominent size and length, tiles that are real choices, polished progress and done views. */
 .ex-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); align-items: center; }
-@media (max-width: 420px) { .ex-hero { gap: var(--space-3); } .ex-hero .export-estimate strong { font-size: var(--text-lg); } .ex-hero .ex-frame { max-block-size: 120px; } }
+@media (max-width: 420px) { .ex-hero { gap: var(--space-3); } .ex-hero .export-estimate strong { font-size: var(--text-lg); } .ex-hero .ex-frame { --ex-h: 120px; } }
 .ex-hero-tx { display: flex; flex-direction: column; gap: var(--space-2); min-inline-size: 0; }
-.ex-frame { position: relative; display: grid; place-items: center; inline-size: 100%; max-block-size: 190px; margin-inline: auto; overflow: hidden; border-radius: var(--radius-md); background: var(--stage); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+/* BL-8 (B0-25): the frame has the exported picture's own shape (a 9:16 project is a tall frame, not a wide box with a small picture inside): its width is the smaller of the room and height x aspect. */
+.ex-frame { --ex-h: 190px; position: relative; display: grid; place-items: center; inline-size: min(100%, calc(var(--ex-h) * var(--ar, 1.7778))); max-block-size: var(--ex-h); margin-inline: auto; overflow: hidden; border-radius: var(--radius-md); background: var(--stage); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
 .ex-hero .ex-frame { justify-self: center; }
 .ex-frame img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; }
 .ex-frame-dim { position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) 45%, transparent); }
 .ex-stage { display: grid; place-items: center; }
-.ex-stage .ex-frame { inline-size: auto; max-inline-size: 100%; block-size: 170px; }
+.ex-stage .ex-frame { --ex-h: 170px; }
 .ex-frame .export-ok { position: absolute; inset-block-end: 8px; inset-inline-end: 8px; inline-size: 36px; block-size: 36px; margin: 0; background: var(--accent); color: var(--accent-ink); box-shadow: var(--elev-2); }
 
 /* Size and length lead; the project's own numbers drop to a quiet line. */
@@ -96,7 +97,7 @@
 .ex-chip[aria-checked="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--fg); font-weight: 650; box-shadow: inset 0 0 0 1px var(--accent); }
 .ex-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 420px) { .ex-chip { padding-inline: 10px; } }
-.ex-image-hero .ex-frame { max-block-size: 160px; }
+.ex-image-hero .ex-frame { --ex-h: 160px; }
 
 /* T2-06: the frame being exported, over the still taken when the dialog opened; a lighter veil once it is live. */
 .ex-live { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; background: var(--stage); }
@@ -143,7 +144,7 @@
 .ex-chapter-actions > button { min-width: 0; justify-content: center; }
 
 /* Sound only (T2-07): a waveform stands in for the picture. */
-.ex-audio-frame { aspect-ratio: 2 / 1; padding: var(--space-3); }
+.ex-audio-frame { --ar: 2; aspect-ratio: 2 / 1; padding: var(--space-3); }
 .ex-wave { inline-size: 100%; block-size: 100%; fill: var(--accent); opacity: 0.85; }
 
 /* M3 FP-6: on a short phone the done card's head is one line of facts (size, length, format) over the file name, without the picture (it took 180 px on a

@@ -3,6 +3,7 @@ import type { SpeechApi } from "./speech";
 import { BeatError, type BeatResult, type BeatsApi } from "./beats";
 import type { BeatsWorkerIn, BeatsWorkerOut } from "./beats-worker";
 import { createSpeechApi, type SpeechWorkerLike } from "./speech-api";
+import { currentShell, hasNativeEngine, stampShell } from "./platform";
 
 export * from "./types";
 export { NETWORK_CHANNEL, reportWorkerNetwork, type NetReport } from "./net-report";
@@ -37,15 +38,16 @@ export { addMarkerOp, addTrackOp, createEditing, deleteMarkerOp, moveMarkerOp, m
 export { probeHost } from "./probe";
 export { applyEditPatch, type ClipSplice, type EditPatch, type SequencePatch, type TrackPatch } from "./patch";
 
-/** True inside a Tauri shell (desktop or mobile app), false in a plain browser. */
-export const isTauri = (): boolean => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+/** True inside a Tauri shell (desktop or mobile app), false in a plain browser. Which backend answers is `platform.ts`'s call, not this. */
+export const isTauri = (): boolean => currentShell().kind !== "browser";
+export { currentShell, detectShell, hasNativeEngine, hasNativeStorage, type ShellGlobals, type ShellInfo, type ShellKind } from "./platform";
 
 /** A fresh captions Worker per job (M3 T1-02): mixes the sequence's sound, then runs Whisper (web) or hands the audio to the shell (desktop). */
 const spawnSpeechWorker = (): SpeechWorkerLike => new Worker(new URL("./speech-worker-entry.ts", import.meta.url), { type: "module" }) as unknown as SpeechWorkerLike;
 
 /** Auto captions without opening an engine (the captions panel): the same `Engine.speech` the engine carries. */
 export async function openSpeech(): Promise<SpeechApi> {
-  if (isTauri()) return (await import("./tauri")).openTauriSpeech(spawnSpeechWorker);
+  if (hasNativeEngine()) return (await import("./tauri")).openTauriSpeech(spawnSpeechWorker);
   return createSpeechApi("web", spawnSpeechWorker);
 }
 
@@ -92,12 +94,16 @@ export function openBeats(): BeatsApi {
   return createBeatsApi(() => new Worker(new URL("./beats-worker-entry.ts", import.meta.url), { type: "module" }) as unknown as BeatsWorkerLike);
 }
 
-/** One entry point for every platform: the native engine in an app shell, the WebAssembly engine everywhere else. */
+/** One entry point for every platform: the native engine in the desktop shell, the WebAssembly engine in browsers and the phone apps (ADR 0023). */
 export async function createEngine(): Promise<Engine> {
-  if (isTauri()) return (await import("./tauri")).createTauriEngine(spawnSpeechWorker);
+  const shell = currentShell();
+  if (hasNativeEngine(shell)) return (await import("./tauri")).createTauriEngine(spawnSpeechWorker);
   // A fresh module Worker per export job: it loads its own copy of the engine, opens the project snapshot and streams the file to OPFS.
   const spawnExportWorker = (): WorkerLike => new Worker(new URL("./export/worker-entry.ts", import.meta.url), { type: "module" }) as unknown as WorkerLike;
-  return (await import("./wasm")).createWasmEngine({ spawnExportWorker, spawnSpeechWorker });
+  const engine = await (await import("./wasm")).createWasmEngine({ spawnExportWorker, spawnSpeechWorker });
+  if (shell.kind === "browser") return engine;
+  // Phone app: the same wasm engine; /diagnostics reports it as the app on its OS.
+  return { ...engine, capabilities: async () => stampShell(await engine.capabilities(), shell) };
 }
 
 /** The GPU compositor for a canvas (a Worker's `OffscreenCanvas`): the same Rust compositor serves preview and export. Browser only. */
@@ -139,7 +145,7 @@ export { FINGERPRINT_WINDOW, fingerprintFile, fingerprintSize, relinkMedia, type
 export { StorageError, toStorageError, type ProjectStorage, type StorageErrorCode } from "./persist/storage";
 export { MAX_AUTO, SnapshotStore, retain, type SnapshotInfo, type SnapshotKind } from "./persist/snapshots";
 export { memoryStorage } from "./persist/memory";
-export { openProjectSession, ProjectSession, type OpenedSession, type RecoveryNote, type SaveStatus, type SessionOptions } from "./persist/session";
+export { historyFlags, openProjectSession, ProjectSession, type OpenedSession, type RecoveryNote, type SaveStatus, type SessionOptions } from "./persist/session";
 export { acquireProjectLock, openProjectStorage } from "./persist/open";
 export { LEGACY_PROJECT_ID, ProjectRegistry, REGISTRY_ID, copyName, countClips, deleteProjectData, migrateSingleProject, newProjectId, summarize, summarizeExtra, type ProjectEntry, type RegistryData } from "./persist/registry";
 export { PROJECT_FILE } from "./persist/session";

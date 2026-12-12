@@ -34,7 +34,7 @@ test("scopes: open from the keyboard and the Colour section, measure, switch, cl
   await expect(panel.locator("canvas")).toHaveCount(1);
   const box = await panel.boundingBox();
   expect(box!.width).toBeGreaterThan(200);
-  for (const id of ["scopes-waveform", "scopes-vector", "scopes-histogram", "scopes-close"]) { const b = (await page.getByTestId(id).boundingBox())!; expect(b.height).toBeGreaterThanOrEqual(43.5); expect(b.width).toBeGreaterThanOrEqual(43.5); }
+  for (const id of ["scopes-waveform", "scopes-parade", "scopes-vector", "scopes-histogram", "scopes-close"]) { const b = (await page.getByTestId(id).boundingBox())!; expect(b.height).toBeGreaterThanOrEqual(43.5); expect(b.width).toBeGreaterThanOrEqual(43.5); }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   // M4 UX rethink: the scopes sit in the Effects tool (its panel or phone sheet), never floating over the timeline, so there is nothing to move.
   await expect(page.getByTestId("fx-tool").getByTestId("scopes")).toHaveCount(1);

@@ -100,21 +100,12 @@ for (const c of [{ name: "360x640, one clip", w: 360, h: 640, three: false }, { 
     await importFiles(page, c.three ? [CLIP, wav] : CLIP, c.three ? 2 : 1); // the picture with its sound, and the music: V1, A1, A2
     if (c.three) await expect(page.locator("#tl-summary")).toContainText("3 tracks");
     const hint = page.getByTestId("trim-hint");
-    // M2.1-UX-39 (changed): at 360x640 the clip's two lanes fill the timeline, so there is no place off the lanes: the hint waits, not marked seen
-    // (it used to sit on the lowest lane, audit BF-2).
-    if (c.w === 360) {
-      await expect(hint).toBeAttached({ timeout: 15_000 });
-      await page.waitForTimeout(3000);
-      if (!(await hint.isVisible())) { expect(await page.evaluate(() => localStorage.getItem("overcut.hint.trim"))).toBeNull(); return; }
-    }
+    // M5 BL-2 (changed): on a phone the hint sits on the picture's foot like every notice (3 s, once): clear of the whole timeline (toolbar, ruler,
+    // lanes and the drop zone), inside the window. It always has a place now, so it no longer waits at 360x640.
     await expect(hint).toBeVisible({ timeout: 15_000 });
-    const h = (await hint.boundingBox())!, b = (await cv(page).boundingBox())!;
-    // M2.1-UX-39 (changed): on touch the hint sits in the notice row at the timeline's foot, under the canvas (it was inside the canvas, on the
-    // lowest lane when nothing was free). Not on the ruler, the toolbar, the picture or a lane; inside the timeline.
+    const h = (await hint.boundingBox())!;
     const t = (await page.locator(".workspace .timeline").boundingBox())!;
-    const lanesEnd = Math.min(b.y + b.height, b.y + RULER + (c.three ? 3 : 1) * LANE);
-    expect(h.y).toBeGreaterThanOrEqual(lanesEnd - 0.5);
-    expect(h.y + h.height).toBeLessThanOrEqual(t.y + t.height + 0.5);
+    expect(h.y + h.height).toBeLessThanOrEqual(t.y + 0.5);
     expect(h.x).toBeGreaterThanOrEqual(-0.5);
     expect(h.x + h.width).toBeLessThanOrEqual(c.w + 0.5);
     const z = await zone(page);
@@ -130,8 +121,7 @@ test("(e, g) 'Trim to the video' fits the zoom when the project shrinks, and one
   await ready(page);
   await importFiles(page, CLIP, 1);
   await importFiles(page, SONG(), 2);
-  await expect(page.getByTestId("tl-fit-action")).toBeVisible();
-  await page.getByTestId("tl-fit-action").click();
+  // M5 BL-4: the song is trimmed on import; no offer to click.
   await expect.poll(async () => ends(await tracks(page))).toBe(3 * TICKS);
   // (e): the 3 s project now fills at least half of the lanes' width.
   const b = (await cv(page).boundingBox())!, g = Number(await cv(page).getAttribute("data-gutter"));

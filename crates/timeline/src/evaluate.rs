@@ -132,6 +132,44 @@ fn is_zero_u32(v: &u32) -> bool {
     *v == 0
 }
 
+/// A clip's speed ramp as carried by an [`AudioSegment`]: up to 4 points inline, so the segment stays `Copy` and the audio window allocates
+/// nothing. It serialises exactly like [`app_model::SpeedRamp`] (`{"points": [...]}`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SegmentRamp {
+    len: u8,
+    points: [app_model::RampPoint; app_model::MAX_RAMP_POINTS],
+}
+
+impl SegmentRamp {
+    fn of(r: &app_model::SpeedRamp) -> Option<Self> {
+        let n = r.points.len();
+        if !(app_model::MIN_RAMP_POINTS..=app_model::MAX_RAMP_POINTS).contains(&n) {
+            return None;
+        }
+        let mut points = [r.points[0]; app_model::MAX_RAMP_POINTS];
+        points[..n].copy_from_slice(&r.points);
+        Some(Self {
+            len: n as u8,
+            points,
+        })
+    }
+    /// The ramp as the model type.
+    pub fn to_ramp(&self) -> app_model::SpeedRamp {
+        app_model::SpeedRamp {
+            points: self.points[..usize::from(self.len)].to_vec(),
+        }
+    }
+}
+
+impl Serialize for SegmentRamp {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let mut st = s.serialize_struct("SpeedRamp", 1)?;
+        st.serialize_field("points", &self.points[..usize::from(self.len)])?;
+        st.end()
+    }
+}
+
 /// A run of one clip inside the audio window.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct AudioSegment {
@@ -183,6 +221,12 @@ pub struct AudioSegment {
     /// (`app_audio::voice`). Not written when absent or at amount 0.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub voice: Option<app_model::VoiceFx>,
+    /// The clip's speed ramp (M5 CI-03, `docs/features/speed-ramps.md`) and the clip's timeline length in ticks: the mixers play the clip's
+    /// source window stretched along the same time map as the picture (`app_audio::stretch::stretch_ramped`). Not written without a ramp.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ramp: Option<SegmentRamp>,
+    #[serde(skip_serializing_if = "is_zero_time")]
+    pub clip_duration: Time,
 }
 
 impl AudioSegment {
@@ -667,6 +711,12 @@ fn push_audio(all: &[Sequence], seq: &Sequence, w: &AudioWindow, out: &mut Frame
                 duck,
                 duck_attack,
                 duck_release,
+                ramp: c.ramp.as_ref().and_then(|r| SegmentRamp::of(r)),
+                clip_duration: if c.ramp.is_some() {
+                    c.duration
+                } else {
+                    Time::ZERO
+                },
             });
         }
     }
@@ -822,9 +872,9 @@ pub fn evaluate_nested_into(
     }
 }
 
-/// Muted, reversed and frozen clips are silent (`docs/features/speed.md`).
+/// Muted, reversed and frozen clips are silent (`docs/features/speed.md`); a ramped clip keeps its sound (`docs/features/speed-ramps.md`).
 fn is_audible(c: &app_model::Clip) -> bool {
-    c.audio.volume > 0.0 && !c.reverse && !c.is_freeze() && c.ramp.is_none()
+    c.audio.volume > 0.0 && !c.reverse && !c.is_freeze()
 }
 
 /// Fills `out.duck` with the voice near the window `[s0, s1)`: every audible clip on a heard audio track that is not music, as far as the
@@ -1428,6 +1478,43 @@ mod tests {
         }
         assert!(counts.iter().all(|&c| c == 2 || c == 3), "{counts:?}");
         assert_eq!(counts.iter().sum::<usize>(), 60);
+    }
+
+    #[test]
+    fn a_ramped_clip_keeps_its_sound_and_carries_the_ramp_and_its_length() {
+        let r = app_model::SpeedRamp {
+            points: vec![
+                app_model::RampPoint {
+                    at: 0,
+                    speed: 500,
+                    smooth: true,
+                },
+                app_model::RampPoint {
+                    at: 1000,
+                    speed: 2000,
+                    smooth: false,
+                },
+            ],
+        };
+        let mut c = clip(1, 0, 0, 2 * SEC, one());
+        c.ramp = Some(Box::new(r.clone()));
+        let mut rev = clip(2, 4 * SEC, 0, 2 * SEC, one());
+        rev.ramp = Some(Box::new(r.clone()));
+        let mut s = seq(Rational::FPS_30, &[c, rev]);
+        for c in s.tracks.iter_mut().flat_map(|t| t.clips.iter_mut()) {
+            if c.id == ClipId(Id::from_u128(101_002)) {
+                c.reverse = true;
+            }
+        }
+        let w = evaluate(&s, Time::ZERO, 4);
+        assert_eq!(w.audio.len(), 1, "one ramped clip is heard");
+        assert_eq!(w.audio[0].ramp.unwrap().to_ramp(), r);
+        assert_eq!(w.audio[0].clip_duration, Time::from_ticks(2 * SEC));
+        assert_eq!(w.audio[0].clip_source_len, Time::from_ticks(2 * SEC));
+        let json = serde_json::to_value(w.audio[0]).unwrap();
+        assert_eq!(json["ramp"]["points"].as_array().unwrap().len(), 2);
+        // Reversed ramps stay silent like reverse (docs/features/speed-ramps.md).
+        assert!(evaluate(&s, Time::from_ticks(4 * SEC), 4).audio.is_empty());
     }
 
     #[test]

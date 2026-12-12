@@ -139,6 +139,9 @@ test("O26: at 360 px the export kinds share one row and the black-after-the-vide
   test.skip(!phoneOf(info), "a 360 px phone");
   await page.setViewportSize({ width: 360, height: 640 });
   await boot(page, true, [A_FILE, songFile()], 1);
+  // M5 BL-4: the import cut the song to the picture; Undo puts the whole song back so the black tail is there to work with.
+  await expect(page.getByTestId("tl-fit-done")).toBeVisible({ timeout: 20_000 });
+  await page.keyboard.press("ControlOrMeta+Z");
   await page.getByTestId("export-open").click();
   const tops = await page.locator(".ex-kind button").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
   expect(tops.length).toBeGreaterThanOrEqual(3);

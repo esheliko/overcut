@@ -194,7 +194,7 @@ function wav(seconds: number): Buffer {
   return b;
 }
 
-test("L5 + R13: music 1 s longer than the video is said as that, the button is plain Export; the timeline's offer leaves once a clip makes the video longer", async ({ page }, info) => {
+test("L5 + M5 BL-4: music 1 s longer than the video is trimmed to it on import (Undo brings the tail back); then the export says the sound runs past, the button is plain Export", async ({ page }, info) => {
   const phone = phoneOf(info);
   test.setTimeout(120_000);
   await boot(page, phone, [A_FILE]); // 3 s
@@ -202,17 +202,9 @@ test("L5 + R13: music 1 s longer than the video is said as that, the button is p
   await page.getByTestId("media-input").setInputFiles({ name: "song.wav", mimeType: "audio/wav", buffer: wav(4) });
   await expect.poll(async () => (await lane(page, "audio")).length, { timeout: 30_000 }).toBe(2);
   if (phone && (await page.getByRole("button", { name: "Close panel" }).isVisible())) await page.getByRole("button", { name: "Close panel" }).click();
-  await expect(page.getByTestId("tl-fit-toast")).toBeVisible({ timeout: 10_000 });
-  // A second clip makes the pictures longer than the song: the "Sound runs 1 s past the video" offer must not stay up, wrong (it lived out its 5 s).
-  await page.evaluate(async () => {
-    const s = (window as unknown as { __overcutStore: { getState(): { project: { sequences: { tracks: { id: string; kind: string; clips: { id: string; media: string; start: number; duration: number }[] }[] }[] } }; apply(o: unknown): Promise<unknown> } }).__overcutStore;
-    const v1 = s.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!;
-    const a = v1.clips[0]!;
-    await s.apply({ op: "insert_clip", track: v1.id, clip: { id: "ab".repeat(16), media: a.media, start: a.start + a.duration, source_in: 0, duration: a.duration } });
-  });
-  await expect(page.getByTestId("tl-fit-toast")).toHaveCount(0, { timeout: 1_500 });
-  await page.getByRole("button", { name: /^Undo/ }).first().click(); // the song runs past again
-  await expect.poll(async () => (await lane(page, "video")).length).toBe(1);
+  // M5 BL-4 (changed from the "Sound runs 1 s past the video" offer): the song is cut to the video by itself, with a note and Undo.
+  await expect(page.getByTestId("tl-fit-done")).toBeVisible({ timeout: 10_000 });
+  await page.getByTestId("tl-fit-undo").click(); // the song runs past again
   await page.getByTestId("export-open").click();
   await expect(page.getByTestId("export-warning")).toContainText("The sound runs 1 s past your last clip, so the end is black");
   await expect(page.getByTestId("export-fit-music")).toBeVisible();
