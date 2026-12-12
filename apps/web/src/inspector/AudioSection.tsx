@@ -111,10 +111,11 @@ export function AudioSection(): ReactNode {
       </div>
       {renderRow(rows[0]!)}
       {/* Audit 3 (O18, G17): music that runs past the video is cut to it before its fades, so Fade out lands where the video ends. */}
-      {track && overrun > 0.05 && (
+      {/* Audit 4 (Y11): once it ends with the video the row stays, done and greyed, so nothing under it jumps up under the next tap. */}
+      {track && overrun > -0.05 && (
         <div className="insp-row insp-endvid">
-          <button type="button" disabled={readOnly} data-testid="audio-end-with-video" onClick={endWithVideo}>
-            <Icon name="cut" size={16} /> {t("audio.endWithVideo", { seconds: overrun >= 9.95 ? String(Math.round(overrun)) : String(Math.ceil(overrun * 10) / 10) })}
+          <button type="button" disabled={readOnly || overrun <= 0.05} data-testid="audio-end-with-video" data-done={overrun <= 0.05 || undefined} onClick={endWithVideo}>
+            <Icon name="cut" size={16} /> {overrun <= 0.05 ? t("audio.endsWithVideo") : t("audio.endWithVideo", { seconds: overrun >= 9.95 ? String(Math.round(overrun)) : String(Math.ceil(overrun * 10) / 10) })}
           </button>
         </div>
       )}
@@ -126,10 +127,10 @@ export function AudioSection(): ReactNode {
         <div className="insp-denoise" data-testid="audio-duck-group">
           <div className="insp-row">
             <button type="button" aria-pressed={duckDb !== null} disabled={readOnly} data-testid="audio-duck" onClick={toggleDuck}>
-              <Icon name="audio" size={16} /> {t("audio.duck")}
+              <Icon name="audio" size={16} /> {t("audio.duck")} <span className="insp-onoff" data-on={duckDb !== null || undefined}>{t(duckDb !== null ? "audio.duck.on" : "audio.duck.off")}</span>
             </button>
           </div>
-          <p className="insp-help" data-testid="audio-duck-hint">{t("audio.duck.hint", { name: track.name })}</p>
+          <p className="insp-help" data-testid="audio-duck-hint">{t("audio.duck.hint")}</p>
         </div>
       )}
       <div className="insp-denoise" data-testid="audio-denoise-group">

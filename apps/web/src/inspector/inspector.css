@@ -8,6 +8,9 @@
 .insp-row { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
 .insp-row button { flex: 1 1 0; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font-weight: 500; }
 .insp-row button[aria-pressed="true"] { background: var(--surface-3); box-shadow: inset 0 0 0 2px var(--accent); }
+/* Audit 4 (M8: "no visible on/off state"): a switch-like button says On or Off in words, On in the accent colour. */
+.insp-onoff { margin-inline-start: 6px; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: var(--text-sm); }
+.insp-onoff[data-on] { background: var(--accent); color: var(--accent-ink); }
 .insp-row button:disabled { opacity: var(--disabled-opacity); }
 
 /* On-canvas transform handles (preview/TransformHandles.tsx): the box is the clip's visible rectangle, rotated with it. */
@@ -200,6 +203,7 @@
   :is([data-testid="audio-section"], .text-sec) .insp-field { flex-wrap: wrap; align-items: center; column-gap: 4px; min-block-size: 40px; }
   :is([data-testid="audio-section"], .text-sec) .insp-fl { display: contents; }
   :is([data-testid="audio-section"], .text-sec) .insp-fl > span { order: 1; flex: 0 0 64px; }
+  .text-sec .insp-fl > span { flex-basis: 96px; } /* "Letter spacing", "Line spacing" read whole */
   :is([data-testid="audio-section"], .text-sec) .insp-field input.insp-slider { order: 2; flex: 1 1 0; inline-size: auto; min-inline-size: 40px; }
   :is([data-testid="audio-section"], .text-sec) .insp-fl input { order: 3; flex: 0 0 48px; inline-size: 48px; min-block-size: 36px; }
   :is([data-testid="audio-section"], .text-sec) .insp-fl > em { order: 4; flex: none; }

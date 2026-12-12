@@ -114,9 +114,9 @@ export function handleAt(scene: Scene, v: View, selected: Uint8Array, x: number,
 }
 
 /** Audit 3 (O19: "nothing between two clips says transition"): CapCut's small square on each cut of the main track. Its drawn size and the half
- *  width of its target, in CSS px (touch: 32 px across, inside the 44 px a cut leaves between two unselected bodies; mouse: 20). */
+ *  width of its target, in CSS px (touch: 26 px across, the drawn 22 px and a little; mouse: 20). */
 export const JOIN_DRAW = 18;
-export const JOIN_HALF_TOUCH = 16;
+export const JOIN_HALF_TOUCH = 13; // audit 4 (Y3): 16 opened the Transition tab on taps meant for the clip beside it
 export const JOIN_HALF_MOUSE = 10;
 /** The cuts that show a transition button: on the main track, where two clips touch and no transition is set yet (a set one shows its bow-tie,
  *  which is the same target). On touch not beside a selected clip, whose trim handle owns that spot. Calls `f(right)` with the clip after the cut. */

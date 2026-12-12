@@ -91,7 +91,8 @@ test("O17: a music clip running past the video says so in its Volume, and one ta
   await expect(btn).toContainText("End with the video");
   await btn.click();
   await expect.poll(async () => { const m = (await tracksOf(page)).flatMap((t) => t.clips).find((c) => c.id === music.id)!; return m.start + m.duration; }).toBe(v.start + Math.round(end));
-  await expect(btn).toHaveCount(0);
+  await expect(btn).toBeDisabled(); // audit 4 (Y11): the row stays, done, so nothing jumps up under the next tap
+  await expect(btn).toHaveText(/Ends with the video/);
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(async () => (await tracksOf(page)).flatMap((t) => t.clips).find((c) => c.id === music.id)!.duration).toBe(music.duration);
 });
