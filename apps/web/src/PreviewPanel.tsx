@@ -7,7 +7,7 @@ import { clipCount, timelineEnd } from "./media/plan";
 import { useImportPicker } from "./media/MediaBin";
 import { sampleClipFile } from "./onboarding/Guide";
 import type { Source } from "./media/sources";
-import { setPosterSource } from "./posterSource";
+import { setPosterSource, setFirstFrameSource } from "./posterSource";
 import type { ScopeFrame } from "./scopes/scopeMath";
 import { setScopeSource } from "./scopes/scopeSource";
 import { useScopeCommands } from "./scopes/useScopeCommands";
@@ -299,6 +299,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
     hostRef.current = host;
     playerRef.current = host.player;
     setPosterSource(() => host.rpc<Blob | null>({ name: "poster" }));
+    setFirstFrameSource(() => host.rpc<Blob | null>({ name: "first-frame" }));
     setScopeSource(() => host.rpc<ScopeFrame | null>({ name: "scope" }));
     setLutChecker((key, text) => host.rpc<LutCheck>({ name: "lut-check", key, text }));
     setPixelSampler(async (u, v) => { const px = await host.rpc<number[]>({ name: "pixel", u, v }); return px.length >= 3 ? [px[0]! / 255, px[1]! / 255, px[2]! / 255] : null; });
@@ -320,7 +321,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
       /** Tests: show a lighter-copy status (progress, a copy in use) without making a real one (r17-shell.spec.ts). */
       proxyStatus: (st: Parameters<typeof setProxyStatus>[0]) => setProxyStatus(st),
     };
-    return () => { setPosterSource(null); setScopeSource(null); setLutChecker(null); setPixelSampler(null); cancelPick(); release(); if (hostRef.current === host) { hostRef.current = null; playerRef.current = null; } };
+    return () => { setPosterSource(null); setFirstFrameSource(null); setScopeSource(null); setLutChecker(null); setPixelSampler(null); cancelPick(); release(); if (hostRef.current === host) { hostRef.current = null; playerRef.current = null; } };
   }, [emit]);
 
   // The decoders the player reads: the Worker opens its own, from the bin's files.

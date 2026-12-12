@@ -170,3 +170,5 @@
 
 /* Lane L (A21): the "where Save puts it" line gives way on the shortest phones (320x568), where the done card has no room to spare above the footer (chapters.spec). */
 @media (max-height: 600px) { .ex-save-where { display: none; } }
+/* M5A-8: "Tell me when it's done" is the first row of the sticky action row (full width), so the footer cannot hide it. */
+.export-dialog[data-phase="running"] .export-actions > .export-notify-ask { flex: 1 1 100%; }

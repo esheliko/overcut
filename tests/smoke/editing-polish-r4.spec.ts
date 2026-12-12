@@ -158,14 +158,14 @@ test("L2-L4: a 720x1280 project: TikTok / Reels / Shorts is the second tile and 
   await expect(tiles.first()).toHaveAttribute("data-testid", "export-preset-original", { timeout: 20_000 });
   await expect(tiles.nth(1)).toHaveAttribute("data-testid", "export-preset-vertical");
   const tiktok = page.locator(".export-chip-choice", { has: page.getByTestId("export-preset-vertical") });
-  await expect(tiktok).toContainText("1080×1920, made larger from your 720×1280 project");
+  await expect(tiktok).toContainText(/Tall 9:16, Full HD · about .* (MB|KB)/);
   await expect(tiktok).toContainText("Same file as YouTube 1080p");
   await page.getByTestId("export-resolution").getByText(/^1080p/).click();
   await expect(tiktok).toHaveAttribute("data-checked", "true"); // was: no tile lit, every tile still saying 720x1280
-  await expect(page.getByTestId("export-summary")).toContainText("1080×1920");
+  await expect(page.getByTestId("export-summary")).toContainText("1080p"); // M5A-21: plain name; the pixels are in its tooltip
   await page.getByTestId("export-fps").getByText("60", { exact: true }).click();
   await expect(tiktok).toHaveAttribute("data-checked", "true");
-  await expect(tiktok).toContainText("Your choice: 1080×1920 · 60 fps");
+  await expect(tiktok).toContainText("Your choice: 1080p · 60 fps");
 });
 
 test("L6: with the effect list open, the button says it hides the list (it said Add effect and closed the list, so the tap seemed to do nothing)", async ({ page }, info) => {

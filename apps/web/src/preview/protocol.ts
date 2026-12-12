@@ -41,6 +41,8 @@ export type PreviewRpc =
   | { name: "lut-check"; key: string; text: string }
   /** The picture at the playhead as a small JPEG for the project card (`docs/features/projects.md`); `null` when it is black or cannot be had. */
   | { name: "poster" }
+  /** The first frame of the project (frame 0) as a small JPEG at the project's own shape, for the export sheet; the playhead is put back. `null` while playing, black, or when no frame arrives. */
+  | { name: "first-frame" }
   /** The scopes of the presented frame (T2-05, `scopes/scopeMath.ts`): `ScopeFrame`, or `null` when no frame is presented within a second. Only while the panel is open. */
   | { name: "scope" };
 
