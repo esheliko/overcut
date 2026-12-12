@@ -173,3 +173,20 @@ test("EP-16: Colour opens on Adjust (Warmth one move away), looks filter by Warm
   await expect(page.getByTestId("compare-badge")).toHaveCount(0);
   await expect.poll(() => previewSpread(page), { timeout: 10_000 }).toBeLessThan(before / 4);
 });
+
+test("EP-18: Overlay offers the device's picker first; the chosen file lands as the overlay on a new track, selected", async ({ page }, info) => {
+  test.skip(phoneOf(info), "the Overlay picker is the same dialog on the phone (from the timeline's More)");
+  test.setTimeout(90_000);
+  await boot(page, false);
+  await page.getByTestId("tl-overlay-btn").click();
+  await expect(page.getByTestId("overlay-picker")).toBeVisible();
+  await expect(page.getByTestId("overlay-device")).toBeVisible();
+  await page.getByTestId("overlay-input").setInputFiles(COLOURFUL);
+  await expect(page.getByTestId("overlay-picker")).toHaveCount(0);
+  type W18 = { __overcutStore: { getState(): { project: { sequences: { tracks: { kind: string; clips: { id: string }[] }[] }[] }; selection: Set<string> } } };
+  const shape = () => page.evaluate(() => { const st = (window as unknown as W18).__overcutStore.getState(); const v = st.project.sequences[0]!.tracks.filter((t) => t.kind === "video"); return { tracks: v.map((t) => t.clips.length), top: v.at(-1)!.clips[0]?.id ?? "", sel: [...st.selection] }; });
+  await expect.poll(async () => (await shape()).tracks, { timeout: 20_000 }).toEqual([1, 1]);
+  const s = await shape();
+  expect(s.sel).toContain(s.top);
+  await expect(page.getByRole("status").filter({ hasText: /added to Media/i })).toHaveCount(0);
+});
