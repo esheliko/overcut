@@ -58,11 +58,15 @@ export interface DoneEnv {
 }
 
 /** The done card's buttons, in order. Save is always there; a button the device cannot do is left out, never shown disabled. The desktop app has no
- *  OS share (no Tauri share plugin in the dependency tree): it gets Save and, once saved, Show in folder. */
+ *  OS share (no Tauri share plugin in the dependency tree): it gets Save and, once saved, Show in folder. M5 MB-06 (EX-08 on phones): on a phone, where
+ *  the finished video goes next is almost always another app, so Share comes first (the main button) and Save second. */
 export function doneActions(env: DoneEnv): DoneAction[] {
-  const out: DoneAction[] = ["save"];
+  const out: DoneAction[] = [];
+  const phone = env.platform === "ios" || env.platform === "android";
+  if (phone && env.share) out.push("share");
+  out.push("save");
   if (env.platform === "tauri" && env.savedPath) out.push("reveal");
-  if (env.platform !== "tauri" && env.share) out.push("share");
+  if (!phone && env.platform !== "tauri" && env.share) out.push("share");
   if (env.copy) out.push("copy");
   return out;
 }

@@ -58,9 +58,10 @@ test("copy writes one ClipboardItem of the file's own type", async () => {
 
 test("button set per platform: Save always; Share on the web when the sheet takes the file; Show in folder in the desktop app once saved; Copy for pictures", () => {
   const set = (platform: Parameters<typeof doneActions>[0]["platform"], share: boolean, copy: boolean, savedPath = false) => doneActions({ platform, share, copy, savedPath });
-  assert.deepEqual(set("ios", true, false), ["save", "share"]);
-  assert.deepEqual(set("ios", true, true), ["save", "share", "copy"]);
-  assert.deepEqual(set("android", true, false), ["save", "share"]);
+  assert.deepEqual(set("ios", true, false), ["share", "save"]); // phones: Share first
+  assert.deepEqual(set("ios", true, true), ["share", "save", "copy"]);
+  assert.deepEqual(set("android", true, false), ["share", "save"]);
+  assert.deepEqual(set("android", false, false), ["save"]);
   assert.deepEqual(set("desktop-web", false, false), ["save"]); // Firefox / Chrome on Linux: no file sharing, video not copyable
   assert.deepEqual(set("desktop-web", false, true), ["save", "copy"]);
   assert.deepEqual(set("desktop-web", true, false), ["save", "share"]); // Safari / Edge on Windows share files
@@ -81,7 +82,7 @@ test("Save: iOS opens the share sheet (Photos lives there), the desktop app its 
 test("detectDone reads the real-shaped window: an iPhone with a video, Chrome on Linux with a PNG, the desktop app", () => {
   const sharing = { canShare: () => true, share: async () => undefined };
   const iphone = detectDone(video, false, false, { navigator: { userAgent: UA.iphone, ...sharing, clipboard }, ClipboardItem: safariItem });
-  assert.deepEqual(iphone, { platform: "ios", share: true, copy: false, actions: ["save", "share"], save: "sheet" });
+  assert.deepEqual(iphone, { platform: "ios", share: true, copy: false, actions: ["share", "save"], save: "sheet" });
   const linux = detectDone(png, false, false, { navigator: { userAgent: UA.chrome, clipboard }, ClipboardItem: chromeItem });
   assert.deepEqual(linux, { platform: "desktop-web", share: false, copy: true, actions: ["save", "copy"], save: "file" });
   const app = detectDone(video, true, true, { navigator: { userAgent: UA.chrome, ...sharing, clipboard }, ClipboardItem: chromeItem });

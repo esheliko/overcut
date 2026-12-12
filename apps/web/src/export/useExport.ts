@@ -80,6 +80,7 @@ export function useExport(engine: Engine | null, sources: (sequence: string) => 
         continue;
       }
       if (it.state === "failed" && !isCancel(it.error)) {
+        if (hiddenRun.current || document.visibilityState === "hidden") { void refreshResumable(); queue.remove(it.id); continue; } // died in the background: resumed on return (MB-06)
         finishedNotice(it.label, false);
         if (showing.current) continue; // listed as failed in the panel
         const s: ExportState = { phase: "failed", error: it.error };
@@ -89,6 +90,35 @@ export function useExport(engine: Engine | null, sources: (sequence: string) => 
       queue.remove(it.id);
     }
   }), [queue, showDone, refreshResumable]);
+
+  // M5 MB-06: a phone may freeze or kill the page while it is in the background (Android Chrome, iOS Safari). The export keeps going where the browser lets
+  // it run; where it did not survive, the stored job (segment checkpoints, ADR 0018) is continued from its last finished segment when the person is back:
+  // never restarted from 0, never lost. `hiddenRun` marks "an export was running when the page went away"; a failure in that window is not shown as a
+  // failure (the job is stored), it is resumed.
+  const hiddenRun = useRef(false);
+  const itemsRef = useRef<readonly QueueItem[]>([]);
+  itemsRef.current = items;
+  const resumeRef = useRef<(r: ResumableExport) => number>(() => 0);
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenRun.current = itemsRef.current.some((i) => i.state === "running" || i.state === "queued" || i.state === "pausing");
+        return;
+      }
+      if (!hiddenRun.current) return;
+      hiddenRun.current = false;
+      // Back in front: after the browser had a moment to settle, a job still running is left alone; one that stopped is continued.
+      window.setTimeout(() => {
+        if (!alive.current || itemsRef.current.some((i) => i.state === "running" || i.state === "queued" || i.state === "pausing")) return;
+        void engine?.export.resumable().then((list) => {
+          const r = list.find((x) => !x.done);
+          if (r && alive.current && !itemsRef.current.some((i) => i.state === "running" || i.state === "queued")) { setOutcome(null); resumeRef.current(r); }
+        }).catch(() => undefined);
+      }, 600);
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, [engine]);
 
   // R-04: while the person scrubs, taps or types, the running export steps aside (a short gap after each frame) so the UI stays smooth.
   useEffect(() => {
@@ -162,6 +192,7 @@ export function useExport(engine: Engine | null, sources: (sequence: string) => 
     return added.place;
   }, [engine, sourcesOf, queue, active, discard, track]);
 
+  resumeRef.current = resume;
   const drop = useCallback((r: ResumableExport) => {
     setResumable((list) => list.filter((x) => x.id !== r.id));
     void engine?.export.discard(r.id).catch(() => undefined);
