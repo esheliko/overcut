@@ -88,3 +88,18 @@ test("D3: on a phone a half-height tool sheet hides the overview strip so the ti
   await expect(page.locator(".workspace")).toHaveAttribute("data-sheet", /half|full/, { timeout: 10_000 });
   await expect(overview).toBeHidden();
 });
+
+test("S1 + N1: a lower third shows its words at once (the playhead steps past its slide-in) and its frame hugs the words, not the whole picture", async ({ page }, info) => {
+  const phone = phoneOf(info);
+  await boot(page, phone, [B_FILE]);
+  await page.keyboard.press("Escape");
+  if (phone) await page.getByTestId("strip-text").click();
+  else await page.getByRole("button", { name: /^Text$/ }).first().click();
+  const before = await page.evaluate(() => (window as unknown as { __overcutStore: { getState(): { playhead: number } } }).__overcutStore.getState().playhead);
+  await page.getByTestId("text-template-lower_third").click();
+  await expect.poll(async () => page.evaluate(() => (window as unknown as { __overcutStore: { getState(): { playhead: number } } }).__overcutStore.getState().playhead)).toBeGreaterThan(before);
+  if (phone) await page.getByRole("button", { name: "Close panel" }).first().click().catch(() => undefined);
+  const frame = page.getByTestId("transform-body");
+  const pic = (await page.locator(".canvas[data-loaded]").first().boundingBox())!; // the picture
+  await expect.poll(async () => (await frame.boundingBox())?.width ?? 1e9, { timeout: 10_000 }).toBeLessThan(pic.width * 0.6);
+});

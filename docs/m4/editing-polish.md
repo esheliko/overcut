@@ -256,7 +256,9 @@ tests/smoke/editing-polish-r10.spec.ts (each smoke step fails on the round 9 bui
 | S5 | Fixed: on a tablet the text values read name and number on one row, slider under them (the number no longer sits on the knob). |
 | S15 | Fixed: a thin lane shows a clip's name from 40 px wide (a 3 s title at 17 px/s said nothing). |
 | D8, S17 | Eased: a clip too narrow to show its name (under 56 px) has no transition squares beside it; zoom in or use the Effects tool. |
-| S1 | Open (P1): a title's selection frame is the whole picture's size, not the words'; it needs the engine's text bounds (a new Engine call). |
+| S1 | Fixed (P1): a title's frame in the preview hugs its words (wrapped as the engine wraps them, plus the box's padding), measured in the UI with the engine's fonts (`textBlock`); the frame stays at least 44 px to grab. |
+| N1 (verify) | Fixed (P1): a template that slides or fades in was invisible on its first frame, so adding one at the playhead showed nothing; the playhead now steps to where the entrance ends. |
+| N3 (verify) | Fixed: the "wider than the picture" note sat over the Size row (it borrowed a sticky hint style); it is now in the flow under Size. |
 | S4, S14 | Open (P1/P2): lane naming and order with two overlays (V4, T1, V2), and a 214 px timeline on an iPad portrait: a lane-model question for the owner. |
 | D18, S16 | Open: Mute/Solo are 24 px in the header column; 44 px needs a wider column or a long-press menu. |
 | M1, S6 | Open: titles are always bold (every bundled font is a bold cut). |
@@ -275,4 +277,4 @@ tests/smoke/editing-polish-r10.spec.ts (each smoke step fails on the round 9 bui
 - 2026-12-12 08:45-09:10 IST: round 8 (M2, Y4, M5, M4, Y11, Y3, M8, M7, M6); Y1/M3 and M1 left for the owner.
 - 2026-12-12 09:10-09:50 IST: full smoke on the round 8 build (621 passed, 7 known container failures/flakes), verification walk by fresh personas, M2 left-edge drag fixed.
 - 2026-12-12 11:13-11:42 IST: round 9, thin side lanes (the owner's pick on the timeline-room card); 66 timeline smoke files on the round 9 build: 413 passed, none failed.
-- 2026-12-12 11:50-12:50 IST: audit 5 (Dana p390, Sam iPad portrait) on the round 9 build: 51 complaints, 8 P1; round 10 fixes D1-D4, S2, S3, S5, S15, D8/S17; each smoke step fails on the round 9 build.
+- 2026-12-12 11:50-12:50 IST: audit 5 (Dana p390, Sam iPad portrait) on the round 9 build: 51 complaints, 8 P1; round 10 fixes D1-D4, S2, S3, S5, S15, D8/S17; verification walk (verify-r10.md): 6 fixed, 3 partly (S2, S3, S15), new N1 and N3 fixed with S1; each smoke step fails on the round 9 build.

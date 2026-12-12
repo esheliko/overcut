@@ -159,7 +159,7 @@ function TooWide({ content, res, readOnly, onFit }: { content: TextContent; res:
   }, [content, font, w, h]);
   if (!fit || fit.ratio <= 1.0) return null;
   return (
-    <p className="insp-hint text-too-wide" role="status" data-testid="text-too-wide">
+    <p className="text-too-wide" role="status" data-testid="text-too-wide">
       <span>{t("text.tooWide")}</span>
       <button type="button" disabled={readOnly} data-testid="text-fit" onClick={() => onFit(fit.fitPct)}>{t("text.fitWidth")}</button>
     </p>

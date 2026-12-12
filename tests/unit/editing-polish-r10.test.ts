@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TextContent } from "@app/engine-client";
 import { TICKS, mediaRef, type Probed } from "../../apps/web/src/media/plan";
-import { fitOf, widestWord } from "../../apps/web/src/text/textFit";
+import { fitOf, textBlock, widestWord } from "../../apps/web/src/text/textFit";
 import { laneChanger } from "../../apps/web/src/timeline/edit";
 import { EDGE_MAX, edgeSpeedFrom } from "../../apps/web/src/timeline/interact";
 import { buildScene } from "../../apps/web/src/timeline/scene";
@@ -74,4 +74,20 @@ test("D8/S17: a clip too narrow to show its name gets no transition squares besi
   assert.ok(40 < JOIN_ROOM);
   assert.deepEqual(joins(40), [id("d")], "at 40 px/s the 1 s piece (40 px) has no squares; the c|d cut keeps its own");
   assert.deepEqual(joins(80), [id("b"), id("c"), id("d")], "zoomed in, every cut has one");
+});
+
+test("S1: a title's drawn block (wrapped like the engine, plus its box) for the preview frame", () => {
+  const measure = (word: string, px: number) => word.length * px * 0.5;
+  // 1920x1080, size 0.05 = 54 px: "Alex Rivera" = 4x27 + space 27 + 6x27 = 297 px; "Presenter" = 243 px. Two lines.
+  const c = { text: "Alex Rivera\nPresenter", size: 0.05, line_spacing: 1.2, wrap: 0.45 } as TextContent;
+  assert.deepEqual(textBlock(c, 1920, 1080, measure), { width: 297, height: 1.2 * 54 + 1.2 * 54 });
+  // The box's padding on every side.
+  const boxed = textBlock({ ...c, background: { colour: [0, 0, 0], opacity: 1, padding: 0.5 } } as TextContent, 1920, 1080, measure);
+  assert.deepEqual(boxed, { width: 297 + 54, height: 2 * 1.2 * 54 + 54 });
+  // Wrapping at wrap x width: three 5-letter words at 135 px each in a 300 px column wrap after the second word.
+  const w = textBlock({ text: "aaaaa bbbbb ccccc", size: 0.1, wrap: 300 / 1920 } as TextContent, 1920, 1080, (s, px) => s === " " ? 0 : s.length * px * 0.25, 1);
+  assert.equal(w.width, 270);
+  assert.equal(w.height, 108 + 1.2 * 108);
+  // A word wider than the column is not broken: its line is as wide as the word.
+  assert.equal(textBlock({ text: "Extraordinarily", size: 0.1, wrap: 0.1 } as TextContent, 1920, 1080, measure, 1).width, 15 * 54);
 });

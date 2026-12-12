@@ -49,3 +49,38 @@ export function fitOf(c: TextContent, canvasW: number, canvasH: number, measure:
   const size = (c.size ?? 0.08) * 100;
   return { ratio, fitPct: Math.max(1, Math.floor((size * 0.92) / Math.max(ratio, 1e-6) * 2) / 2) };
 }
+
+/** Audit 5 (S1: "the lower third's selection frame is a huge box"): the size, in canvas pixels, of the box a title draws (its words, wrapped as
+ *  the engine wraps them, plus the background box's padding). The engine draws the block centred on the layer's centre, so the preview's frame
+ *  can hug it. `vert` is the font's ascent + descent per pixel of size (1.2 when unknown). Pure, given `measure`; an estimate like `fitOf`. */
+export function textBlock(c: TextContent, canvasW: number, canvasH: number, measure: Measure, vert = 1.2): { width: number; height: number } {
+  const px = Math.max(1, (c.size ?? 0.08) * canvasH), sp = (c.letter_spacing ?? 0) * px;
+  const maxW = (c.wrap ?? 0.9) * canvasW, lineH = (c.line_spacing ?? 1.2) * px;
+  const wordW = (w: string) => measure(w, px) + sp * [...w].length;
+  const space = measure(" ", px) + sp;
+  let lines = 0, width = 0;
+  for (const para of c.text.split("\n")) {
+    let line = 0;
+    lines++;
+    for (const word of para.split(/\s+/)) {
+      if (!word) continue;
+      const w = wordW(word);
+      if (line > 0 && line + space + w > maxW) { width = Math.max(width, line); lines++; line = w; } // a word never breaks: a long one overflows its line
+      else line += (line > 0 ? space : 0) + w;
+    }
+    width = Math.max(width, line);
+  }
+  const pad = c.background ? (c.background.padding ?? 0) * px : 0;
+  return { width: width + 2 * pad, height: vert * px + Math.max(0, lines - 1) * lineH + 2 * pad };
+}
+
+/** The measuring font's ascent + descent per pixel of size, from the canvas (null where the browser does not report font metrics). */
+export function canvasVert(font: string): number | null {
+  if (typeof document === "undefined") return null;
+  const ctx = document.createElement("canvas").getContext("2d");
+  if (!ctx) return null;
+  ctx.font = `100px "${family(font in FILES ? font : "sans")}"`;
+  const m = ctx.measureText("Hg");
+  const v = (m.fontBoundingBoxAscent ?? 0) + (m.fontBoundingBoxDescent ?? 0);
+  return v > 0 ? v / 100 : null;
+}

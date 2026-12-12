@@ -54,3 +54,6 @@
 - Under Size, when the title's widest word is wider than the picture, a note says it is cut at the edges, with "Fit to the picture" (sets the size
   that fits, with an 8% margin). The UI measures the words on a 2D canvas with the same font files the engine draws with (`text/textFit.ts`): an
   estimate within a few per cent, no Engine call. No font or no canvas = no note (fails soft).
+- The preview's frame for a selected title hugs its words (`textBlock`: the engine's wrap, line spacing and box padding, centred on the layer), not
+  the whole canvas; its drag area is at least 44 px. A template with an entrance animation moves the playhead to where the entrance ends when it
+  is added, so the title is visible at once.

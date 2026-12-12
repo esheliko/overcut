@@ -15,7 +15,7 @@
 
 /* On-canvas transform handles (preview/TransformHandles.tsx): the box is the clip's visible rectangle, rotated with it. */
 .th { position: absolute; z-index: 3; pointer-events: none; box-shadow: 0 0 0 1.5px var(--accent); }
-.th-body { position: absolute; inset: 0; pointer-events: auto; cursor: move; touch-action: none; }
+.th-body { position: absolute; inset: min(0px, calc(50% - 22px)); pointer-events: auto; cursor: move; touch-action: none; } /* at least 44 px to grab, so a small title frame (it hugs the words now) is still easy to drag */
 .th-h, .th-rot { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; pointer-events: auto; touch-action: none; display: grid; place-items: center; }
 .th-h::after, .th-rot::after { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--fg); box-shadow: 0 0 0 2px var(--accent); }
 .th-nw { left: 0; top: 0; cursor: nwse-resize; } .th-ne { left: 100%; top: 0; cursor: nesw-resize; }
