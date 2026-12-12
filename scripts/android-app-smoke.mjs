@@ -1,0 +1,222 @@
+#!/usr/bin/env node
+// (the page code in the strings below runs inside the app's WebView through Runtime.evaluate)
+// M5 lane S: the phone smoke subset run INSIDE the Android app (the real APK, in a WebView, on an emulator). Used by the label-gated
+// `android-smoke` job in .github/workflows/mobile.yml; needs only `adb` on PATH and Node 22 (global WebSocket, fetch). No npm packages.
+//
+// How the page is driven: the app's WebView is made inspectable (MainActivity reads the global setting `overcut_devtools`, which only
+// `adb shell settings put global` can set, so a family phone never exposes it), then `adb forward` reaches its DevTools socket and this
+// file speaks plain Chrome DevTools Protocol to the page over that socket. Playwright's `_android` driver was not used: it installs its own
+// helper APK and drives Chrome and WebViews through more layers; CDP is what both do underneath, and a 60-line client has nothing to break.
+//
+// Subset: launch, open-with an mp4 (import), cut, an effect visible on the picture (pixel check), export, keep-awake while exporting (FU-12),
+// save to gallery (MediaStore), share sheet, Share-to-OverCut, open-with a .overcut. Each step is recorded; one failing step does not hide the rest.
+//
+// usage: node scripts/android-app-smoke.mjs --apk out/overcut-x86_64.apk [--out android-smoke]
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync, appendFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
+const APK = arg('apk', 'out/overcut-x86_64.apk');
+const OUT = resolve(arg('out', 'android-smoke'));
+const PKG = 'io.github.esheliko.overcut';
+const EXT = `/sdcard/Android/data/${PKG}/files`; // the app's own external folder: it can read it with no permission, `adb` can write it
+const CLIP = 'tests/fixtures/solid-red.mp4'; // 160x120, 30 fps, 2 s
+const CLIP2 = 'tests/fixtures/solid-blue.mp4';
+const PORT = 9222;
+mkdirSync(OUT, { recursive: true });
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] });
+const sh = (cmd) => adb('shell', cmd);
+const log = (m) => { const l = `[${((Date.now() - T0) / 1000).toFixed(0).padStart(4)}s] ${m}`; console.log(l); appendFileSync(`${OUT}/log.txt`, l + '\n'); };
+const T0 = Date.now();
+
+// ---- A tiny Chrome DevTools Protocol client ---------------------------------------------------------------------------------
+class Cdp {
+  constructor(url) { this.url = url; this.id = 0; this.wait = new Map(); }
+  open() {
+    return new Promise((ok, no) => {
+      this.ws = new WebSocket(this.url);
+      this.ws.onopen = ok; this.ws.onerror = () => no(new Error('devtools socket failed'));
+      this.ws.onmessage = (m) => { const d = JSON.parse(m.data); const w = d.id && this.wait.get(d.id); if (w) { this.wait.delete(d.id); if (d.error) w.no(new Error(d.error.message)); else w.ok(d.result); } };
+    });
+  }
+  send(method, params = {}) { const id = ++this.id; return new Promise((ok, no) => { this.wait.set(id, { ok, no }); this.ws.send(JSON.stringify({ id, method, params })); }); }
+  async ev(expression) {
+    const r = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+    return r.result.value;
+  }
+  async until(expression, ms = 30_000, what = expression) {
+    const end = Date.now() + ms; let last;
+    while (Date.now() < end) { try { last = await this.ev(expression); if (last) return last; } catch (e) { last = e.message; } await sleep(250); }
+    throw new Error(`timed out (${ms / 1000}s) waiting for ${what}; last: ${JSON.stringify(last)}`);
+  }
+  /** A real pointer press at the element's centre (scrolled into view first), as a finger on the glass would do. */
+  async tap(sel) {
+    const box = await this.until(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: 'center', inline: 'center' }); const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`, 20_000, `${sel} on screen`);
+    for (const type of ['mousePressed', 'mouseReleased']) await this.send('Input.dispatchMouseEvent', { type, x: box.x, y: box.y, button: 'left', clickCount: 1 });
+  }
+  async key(key, code, vk) {
+    await this.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, text: key, windowsVirtualKeyCode: vk });
+    await this.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk });
+  }
+}
+
+// ---- Steps ------------------------------------------------------------------------------------------------------------------
+const results = [];
+const facts = {};
+async function step(name, fn) {
+  const t = Date.now();
+  try { await fn(); results.push({ name, ok: true, seconds: Math.round((Date.now() - t) / 1000) }); log(`PASS  ${name}`); }
+  catch (e) {
+    results.push({ name, ok: false, seconds: Math.round((Date.now() - t) / 1000), error: String(e.message ?? e) });
+    log(`FAIL  ${name}: ${e.message ?? e}`);
+    try { writeFileSync(`${OUT}/fail-${results.length}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 << 20 })); } catch { /* the emulator itself is gone */ }
+  }
+}
+const shot = (name) => { try { writeFileSync(`${OUT}/${name}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 << 20 })); } catch { /* best effort */ } };
+
+let page;
+const store = '(window.__overcutStore.getState())';
+const summary = `(document.querySelector('#tl-summary')?.textContent ?? '')`;
+const videoClips = `(${store}.project.sequences[0].tracks.filter((t) => t.kind === 'video').flatMap((t) => t.clips))`;
+const resumed = () => sh('dumpsys activity activities').split('\n').filter((l) => /topResumedActivity|ResumedActivity/.test(l)).join(' ');
+const view = (file, mime, ...extra) => sh(`am start -n ${PKG}/.MainActivity -a android.intent.action.VIEW -d file://${EXT}/${file} -t ${mime} ${extra.join(' ')}`);
+const luma = (px, w, x, y) => { const i = (y * w + x) * 4; return (px[i] + px[i + 1] + px[i + 2]) / 3; };
+
+log('boot state: ' + sh('getprop ro.build.version.sdk').trim() + ' / ' + sh('getprop ro.product.cpu.abi').trim());
+sh('wm size 720x1600'); sh('wm density 320'); // the lane's target phone: 720 x 1600
+
+await step('install the APK and launch it', async () => {
+  adb('install', '-r', APK);
+  sh('settings put global overcut_devtools 1'); // makes the WebView inspectable (release build otherwise closed)
+  sh(`mkdir -p ${EXT}`);
+  adb('push', CLIP, `${EXT}/clip.mp4`); adb('push', CLIP2, `${EXT}/other.mp4`);
+  sh(`am start -n ${PKG}/.MainActivity`);
+  let pid = '';
+  for (let i = 0; i < 60 && !pid; i++) { pid = sh(`pidof ${PKG}`).trim().split(/\s+/)[0] ?? ''; if (!pid) await sleep(500); }
+  if (!pid) throw new Error('the app did not start');
+  let sock = '';
+  for (let i = 0; i < 40 && !sock; i++) { sock = (sh('cat /proc/net/unix').match(/@(webview_devtools_remote_\d+)/g) ?? []).find((s) => s.endsWith(pid)) ?? ''; if (!sock) await sleep(500); }
+  if (!sock) throw new Error(`no WebView DevTools socket for pid ${pid}: is overcut_devtools read by MainActivity?`);
+  adb('forward', `tcp:${PORT}`, `localabstract:${sock.slice(1)}`);
+  let target;
+  for (let i = 0; i < 60 && !target; i++) {
+    try { target = (await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json()).find((t) => t.type === 'page' && /tauri\.localhost/.test(t.url)); } catch { /* not up yet */ }
+    if (!target) await sleep(500);
+  }
+  if (!target) throw new Error('no page at tauri.localhost in the WebView');
+  page = new Cdp(target.webSocketDebuggerUrl);
+  await page.open();
+  const origin = new URL(target.url).origin;
+  Object.assign(facts, await page.ev(`({ shell: window.__OVERCUT_SHELL__ ?? null, bridge: typeof OverCutAndroid !== 'undefined' && typeof OverCutAndroid.share === 'function', keepAwakeBridge: typeof OverCutAndroid !== 'undefined' && typeof OverCutAndroid.keepAwake === 'function', ua: navigator.userAgent, wakeLockApi: 'wakeLock' in navigator, webgl2: !!document.createElement('canvas').getContext('webgl2'), webgpu: 'gpu' in navigator, h264Encoder: typeof VideoEncoder !== 'undefined', isolated: window.crossOriginIsolated, opfs: !!navigator.storage?.getDirectory, memoryGB: navigator.deviceMemory ?? null })`));
+  if (facts.shell?.kind !== 'mobile' || facts.shell?.os !== 'android') throw new Error(`not running as the Android app: ${JSON.stringify(facts.shell)}`);
+  if (!facts.bridge) throw new Error('window.OverCutAndroid is missing');
+  await page.send('Page.enable');
+  await page.send('Page.navigate', { url: `${origin}/?e2e=bare` }); // the test hooks (store, preview) exist only with ?e2e
+  await sleep(1500);
+  await page.until(`!!window.__overcut && !!window.__overcutStore && document.querySelector('[data-testid=engine]')?.getAttribute('data-backend') != null`, 90_000, 'the engine to start');
+  facts.engineBackend = await page.ev(`document.querySelector('[data-testid=engine]').getAttribute('data-backend')`);
+  shot('01-started');
+});
+
+await step('open-with an mp4 imports it (MB-04 door)', async () => {
+  // Keep a project file of the empty project for the last step.
+  facts.emptyProjectBytes = await page.ev(`window.__overcut.engine.saveProject(${store}.project).then((b) => b.length)`);
+  const b64 = await page.ev(`window.__overcut.engine.saveProject(${store}.project).then((b) => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); })`);
+  writeFileSync(`${OUT}/Saved.overcut`, Buffer.from(b64, 'base64'));
+  view('clip.mp4', 'video/mp4');
+  await page.until(`${summary}.includes('1 clip')`, 60_000, 'the clip on the timeline');
+  await page.until(`document.querySelector('.canvas')?.getAttribute('data-loaded') === 'true'`, 30_000, 'the picture');
+  shot('02-imported');
+});
+
+await step('cut: S splits the clip at the playhead', async () => {
+  await page.ev(`(() => { const s = window.__overcutStore; s.setSelection(new Set([${videoClips}[0].id])); s.setPlayhead(30); })()`);
+  await sleep(500);
+  await page.ev('document.activeElement && document.activeElement.blur && document.activeElement.blur()');
+  await page.key('s', 'KeyS', 83);
+  await page.until(`${videoClips}.length === 2`, 15_000, 'two clips after S');
+  shot('03-cut');
+});
+
+await step('an effect is visible on the picture (vignette darkens the corner)', async () => {
+  await page.ev(`(() => { const s = window.__overcutStore; s.setPlayhead(0); s.setSelection(new Set([${videoClips}[0].id])); })()`);
+  const sample = async () => {
+    await sleep(700);
+    const r = await page.ev(`window.__overcutPreview.shot().then((d) => ({ w: d.width, h: d.height, px: Array.from(d.data.subarray(0, d.width * 4 * 8)).concat(Array.from(d.data.subarray(d.width * 4 * (d.height >> 1), d.width * 4 * ((d.height >> 1) + 1)))) }))`);
+    return { w: r.w, corner: luma(r.px, r.w, 2, 2), middle: luma(r.px, r.w, r.w >> 1, 8) };
+  };
+  const before = await sample();
+  await page.ev(`window.dispatchEvent(new CustomEvent('overcut:effects', { detail: { tab: 'effects' } }))`);
+  await page.until(`!!document.querySelector('[data-testid=fx-tool]')`, 15_000, 'the Effects tool');
+  await page.ev(`document.querySelector('[data-testid=fx-tab-effects]').click()`);
+  await page.tap('[data-testid=fx-add]');
+  await page.tap('[data-testid="fx-pick-overcut.vignette"]');
+  await page.until(`(${videoClips}[0].effects ?? []).length === 1`, 15_000, 'the vignette on the clip');
+  shot('04-effect');
+  const after = await sample();
+  facts.effectLuma = { before, after };
+  if (!(after.corner < before.corner * 0.7)) throw new Error(`the corner did not darken: ${before.corner.toFixed(1)} -> ${after.corner.toFixed(1)}`);
+  await page.ev(`document.querySelector('[data-testid=fx-close], [data-testid=sheet-close]')?.click()`);
+});
+
+await step('export finishes and the screen is kept awake meanwhile (FU-12)', async () => {
+  await page.ev(`(() => { window.__awakeSeen = false; setInterval(() => { try { if (OverCutAndroid.keepingAwake()) window.__awakeSeen = true; } catch (e) { window.__awakeErr = String(e); } }, 50); })()`);
+  await page.tap('[data-testid=export-open]');
+  await page.until(`!document.querySelector('[data-testid=export-go]')?.disabled && !!document.querySelector('[data-testid=export-go]')`, 40_000, 'Export enabled');
+  shot('05-export-sheet');
+  await page.tap('[data-testid=export-go]');
+  await page.until(`!!document.querySelector('[data-testid=export-done]') || !!document.querySelector('[data-testid=export-error]')`, 240_000, 'the export to end');
+  facts.awakeWhileExporting = await page.ev('window.__awakeSeen');
+  facts.awakeAfter = await page.ev('OverCutAndroid.keepingAwake()');
+  shot('06-export-done');
+  if (await page.ev(`!!document.querySelector('[data-testid=export-error]')`)) throw new Error('the export failed: ' + (await page.ev(`document.querySelector('[data-testid=export-error]')?.textContent`)));
+  if (facts.awakeWhileExporting !== true) throw new Error('FLAG_KEEP_SCREEN_ON was never set during the export');
+  if (facts.awakeAfter !== false) throw new Error('the screen stayed awake after the export ended');
+});
+
+await step('save to gallery lands in MediaStore (MB-04 door)', async () => {
+  await page.tap('[data-testid=export-save]');
+  const q = () => sh(`content query --uri content://media/external/video/media --projection _display_name:relative_path:_size`);
+  let rows = '';
+  for (let i = 0; i < 40; i++) { rows = q(); if (/OverCut/.test(rows)) break; await sleep(500); }
+  facts.mediaStore = rows.trim().split('\n').slice(-3);
+  if (!/relative_path=Movies\/OverCut/.test(rows)) throw new Error('no video in Movies/OverCut: ' + rows.slice(0, 300));
+});
+
+await step('share opens the system share sheet (MB-04 door)', async () => {
+  await page.tap('[data-testid=export-share]');
+  let top = '';
+  for (let i = 0; i < 30; i++) { top = resumed(); if (/Chooser|Resolver/.test(top)) break; await sleep(500); }
+  facts.shareSheet = top.slice(0, 200);
+  shot('07-share-sheet');
+  sh('input keyevent KEYCODE_BACK'); await sleep(800);
+  if (!/Chooser|Resolver/.test(top)) throw new Error('no chooser on screen: ' + top);
+});
+
+await step('Share-to-OverCut adds a file to the bin (MB-04 door)', async () => {
+  await page.ev(`document.querySelector('[data-testid=export-done-close], [data-testid=export-close]')?.click()`);
+  const before = await page.ev(`${store}.project.media.length`);
+  sh(`am start -n ${PKG}/.MainActivity -a android.intent.action.SEND -t video/mp4 --eu android.intent.extra.STREAM file://${EXT}/other.mp4`);
+  await page.until(`${store}.project.media.length > ${before}`, 60_000, 'a second item in the bin');
+  shot('08-shared-in');
+});
+
+await step('open-with a .overcut project opens it (MB-04 door)', async () => {
+  adb('push', `${OUT}/Saved.overcut`, `${EXT}/Saved.overcut`);
+  const before = await page.ev(summary);
+  view('Saved.overcut', 'application/octet-stream');
+  await page.until(`${summary} !== ${JSON.stringify(before)}`, 60_000, 'the project to change');
+  facts.afterOpenSummary = await page.ev(summary);
+  shot('09-project-opened');
+});
+
+writeFileSync(`${OUT}/result.json`, JSON.stringify({ at: new Date().toISOString(), seconds: Math.round((Date.now() - T0) / 1000), results, facts }, null, 2));
+const failed = results.filter((r) => !r.ok);
+const md = ['| step | result | s |', '|---|---|---|', ...results.map((r) => `| ${r.name} | ${r.ok ? 'pass' : '**FAIL** ' + String(r.error).slice(0, 160).replace(/\|/g, '/')} | ${r.seconds} |`)].join('\n');
+writeFileSync(`${OUT}/summary.md`, md + '\n');
+console.log('\n' + md + '\n\nfacts: ' + JSON.stringify(facts));
+process.exit(failed.length ? 1 : 0);

@@ -55,8 +55,27 @@ CI minutes per run (billed minutes; macOS counts 10x on private repos, free on p
 | web | 2.8 min | 2.9 min |
 | android | 9.5 min | 4.9 min |
 | ios | 7.4 min | 3.8 min |
+| android-smoke (emulator) | _first run pending_ | _pending_ |
 
 A full run is about 12 minutes cold and 10 warm (web + android + iOS), about 17 billed minutes counting macOS at its public-repo rate.
+**Smoke inside the apps (lane S).** The `android-smoke` job (same label / tag / dispatch gate, after `android`) boots an API 34, 4 GB, 720x1600
+x86_64 emulator with KVM and runs `scripts/android-app-smoke.mjs` against the x86_64 APK the build job made. It needs no npm install and no Rust;
+the AVD and its booted snapshot are cached (saved right after creation, so a red smoke cannot lose it). The script drives the page over the Chrome
+DevTools Protocol (`adb forward` to the WebView's devtools socket, a 60-line client) instead of Playwright's `_android`, which adds a helper APK and
+more layers for the same CDP underneath. The WebView is closed in release builds: `MainActivity` opens it only when the global setting
+`overcut_devtools` is 1, which only `adb shell` or root can write (no app and no page can). Steps: launch (shell and bridge present), open-with an
+mp4 (import), cut (S), vignette visible (corner luma of the preview frame drops), export, keep-awake during export, save to gallery (MediaStore row
+in `Movies/OverCut`), share sheet (chooser on screen), Share-to-OverCut (second bin item), open-with a `.overcut` (project changes). Test files go to
+the app's own `/sdcard/Android/data/<pkg>/files` (no storage permission, `file://` intents). Results: job summary table and the `android-smoke`
+artifact (`result.json`, `log.txt`, screenshots).
+The iOS job also boots a simulator, installs the app, launches it, waits 25 s, screenshots it and checks it is still running. More is not cheap:
+WKWebView content is inspectable only for apps built with `isInspectable` through Safari's inspector (no CDP; `ios-webkit-debug-proxy` does not
+support the simulator reliably), so page-level smoke on iOS stays a ledger row.
+
+**Keep awake (FU-12).** The export dialog keeps the screen on while it runs: the web Screen Wake Lock as before, plus, in the Android app,
+`OverCutAndroid.keepAwake(true/false)` (the window's `FLAG_KEEP_SCREEN_ON`, cleared when the export ends or the dialog closes). The smoke
+run records whether the WebView offers `navigator.wakeLock` at all (`facts.wakeLockApi` in `result.json`) and asserts the flag was set during export.
+
 Sizes: arm64 APK 18.0 MB, x86_64 APK 18.5 MB, iOS simulator app 15.6 MB (budget 80 MB).
 
 ## Installing on a family phone
@@ -109,11 +128,11 @@ method, so browsers, iPhones, desktop and an older APK keep the web paths. Files
 5. **Open a shared video**: in Gallery, open a video, Share, **OverCut**: the app opens with the video on the timeline (also from a closed app and while OverCut is already open).
 6. **Open a project**: Save a `.overcut` file (Project menu), then in My Files tap it, "Open with" OverCut: the project opens. Also share it from WhatsApp.
 7. Report what failed with the step number; `/diagnostics` text helps.
-Not verified in CI beyond the build: no emulator run, so the first real check is this plan.
+Since lane S an emulator run checks the doors in CI (see Building); this plan is still the real-phone check.
 
 ## What is not built
 - Store releases and iOS device builds: no stores for now (family only).
-- iOS OS doors (iPhones use the PWA, no stores): nothing beyond the compile check. Keep-awake: not in this item.
+- iOS OS doors (iPhones use the PWA, no stores): nothing beyond the compile check.
 - Updates in the phone apps: MB-05.
 - The apps have never run on a device or emulator in this PR; the first CI run and the Dec 14 device run are the test.
 
