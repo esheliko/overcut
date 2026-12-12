@@ -166,7 +166,9 @@ jobs:
   verify:
     name: verify
     needs: [changes, checks, rust, build, smoke]
-    if: always()
+    # Not on a cancelled (superseded) run: that used to report a false red and wake the PR's session for nothing (#381).
+    # A job that times out inside a live run still makes verify red.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

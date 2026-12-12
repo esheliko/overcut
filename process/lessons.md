@@ -1,6 +1,95 @@
-# Process lessons log (history)
+# Lessons ledger
 
-Why a process mechanism looks the way it does, written when something went wrong or a rule was decided. Newest at the bottom. Keep it short: date, what happened, what the rule is now.
-2026-11-23: two usage limits hit in 11 hours (13 workers in 35 min, 6 died at the wall). Rule now: max 3 workers counting resumed, handoff at ~200k, never wake an idle (over 1 h) big session. Auto-merge is impossible on this repo (no branch protection, free plan).
-2026-11-30: M2 post-mortem (docs/m2/retro.md): three exit claims, late journey audits, parallel merges broke m2, shared files between lanes, scope growth, late device runs. Rule now: milestone leads follow /lead (kickoff ask, one ledger, waves of 3 with exclusive files, one-at-a-time merges, one exit claim); workers get process/worker-brief.md.
-2026-12-02: UX polish post-mortem (docs/m2/ux-retro.md): audit additions the owner removed, scripted touch missed real-phone bugs, #272 redone as #273, tablet regressions, reused IDs, unanswered owner UX asks. Rule now: UX work runs /polish (reproduce the owner's view, shots at three widths, the owner-decisions register, stable IDs, asks with a deadline and a default).
+What the project learned the hard way, written so the next session acts on it. Format is checked by `tests/unit/lessons.test.ts`; `node scripts/lessons.mjs <tag>...` prints the rules for a brief, `--review` lists what is due for escalation or retirement.
+
+## The loop
+1. **Capture.** Every worker's final report has `Lessons:` (0-2 lines: what cost time, the fact, tags) and `Lessons used:` (brief lessons that helped or were wrong). The lead and coordinator add incidents they see: stalls, owner nudges, red `main`.
+2. **File.** At each wave end the lead folds them in here, inside the wave's ledger PR (no separate mid-wave PR). A new fact gets the next ID. A repeat of a listed lesson gets `Seen` +1 and the PR.
+3. **Apply.** Every brief carries the `Rule:` lines whose tags match the lane (`node scripts/lessons.mjs <tags>`, at most 6).
+4. **Escalate.** A lesson seen again after it was briefed failed as text. The next process session turns it into a check (script, test, hook, template field, CI) and moves it to Encoded. Never repeat failed text louder.
+5. **Retire.** Encoded lessons shrink to one line. An active lesson neither seen nor cited in `Lessons used` for two milestones is deleted. At most 20 active: to add the 21st, encode or retire one.
+
+## Is it working?
+Each process session reviews these with `node scripts/process-metrics.mjs --base <branch> --since <date>`, and the lead pastes the summary line into the ledger at each wave end. If two waves in a row miss the same target, change the mechanism, not just the lesson.
+
+| Signal | Target | Baseline: M4 waves 1-2 (2026-12-05) |
+|---|---|---|
+| Stalls over 30 min (a PR waiting on its session, not on CI) | 0 | 1 (#389, 284 min) |
+| Red `verify` runs per PR | ≤ 0.2 | 0.4 |
+| `verify` runs per PR | ≤ 1.5 | 1.8 |
+| Pushes per PR | ≤ 1.5 | 2.3 |
+| Owner nudges needed to unstick work | 0 | 1 |
+| Repeats (a lesson seen again after it was briefed) | 0 | before the ledger: L-03 3x, L-10 4x |
+| Mechanism health: final reports with a `Lessons:` line; lessons encoded per milestone | all; ≥ 1 | new |
+
+## Active
+
+### L-01 · ci, waiting, merge-train · Seen 1 (#389)
+Rule: After every push, have a check-in scheduled and run `node scripts/pr-state.mjs <pr>` on every wake; do what its NEXT line says. A PR that conflicts with its base gets no CI run, so a verdict wake never comes.
+Why: 2026-12-05 #389 conflicted after #390 merged; lane E waited 4h44m for a verdict, the lead waited on E, M4 stopped until the owner asked.
+Check: `scripts/pr-state.mjs`, rule `branch-pr` step 4, and `.github/workflows/pr-conflicts.yml` (comments on PRs that start to conflict, which wakes their sessions).
+
+### L-02 · push, rust, wasm, ci · Seen 1 (#389)
+Rule: Before the first push run `npm run lint` (rustfmt and clippy included) and, when `crates/` changed, `npm run build:wasm -- --dev`: it compiles the `render` feature, which `cargo test` does not.
+Why: #389 had 3 red runs in 21 min (E0560 on `render::Entry`, then rustfmt), all catchable locally.
+Check: idea: `npm run prepush` that picks the steps with `scripts/ci-changes.mjs`.
+
+### L-03 · goldens, fx, render · Seen 3 (#380, lane D, lane F)
+Rule: Browser (SwiftShader) and native (llvmpipe) goldens differ by up to 7/255 in dark or saturated channels while the tolerance is 2/255: keep effect amounts in golden scenes gentle and run the browser goldens locally before pushing.
+Why: three M4 lanes rediscovered this one after another (C fixed #380 in a second push, D tuned grain, F spent ~10 min on W2-6).
+Check: escalate: the golden harness should print the channel and frame on a mismatch.
+
+### L-04 · tests, i18n, shared-files · Seen 2 (lanes B, C)
+Rule: A new `tests/` folder must be listed in `tests/tsconfig.json`; new strings go in `en.ts` and `i18n.test.ts`. These are shared registration files: the brief names one owner per wave.
+Why: lane B edited 4 shared files despite "new files only"; lane C fixed the tsconfig list again later.
+Check: `process/worker-brief.md` field "Shared registration files" (this ledger's PR).
+
+### L-05 · git, branches · Seen 2 (claude/cut-transitions, claude/colour-panel)
+Rule: Push only to the branch you were handed; check `git branch --show-current` before the first push.
+Why: sessions cannot delete a self-named remote branch, so each one became an owner chore.
+Check: `process/worker-brief.md` rule 1 (this ledger's PR); if it repeats: a session-start hook line when the branch is not the handed one.
+
+### L-06 · briefs, scope · Seen 1 (M4 wave 1)
+Rule: Fill `process/worker-brief.md` for every lane: each item with its acceptance test, owned files, merge order and lessons. No short custom formats.
+Why: wave 1 briefs had IDs but no acceptance tests; the plain cut transition (TL-18) was missed and fixed through 3 follow-up PRs and ~6 relays.
+Check: `process/worker-brief.md` fields.
+
+### L-07 · briefs, files · Seen 1 (wave3-briefs.md)
+Rule: Before naming a file in a brief or message, `ls` it (trailing slash for `/mnt/project-files/`).
+Why: 2026-12-05 the lead sent lanes to `wave3-briefs.md` before it existed.
+Check: `process/worker-brief.md` lead checklist.
+
+### L-08 · lead, waves · Seen 1 (M4 wave 3)
+Rule: Start a lane as soon as its dependencies have merged; never hold an independent lane for a slow one.
+Why: lanes G and H were independent of E but started 4h20m late, after the owner's nudge.
+Check: `.claude/skills/lead/SKILL.md` section 2.
+
+### L-09 · merge-train, docs · Seen 1 (#379, #384, #388)
+Rule: Batch ledger and docs updates into one PR at the wave end. A base that moved only by docs needs no new verdict (`pr-state` says MERGE).
+Why: every base move made each open lane PR update and re-run CI (#382 ran 3 times).
+Check: `scripts/pr-state.mjs` docs-only rule.
+
+### L-10 · container, setup, smoke · Seen 4 (#279, M4 lead, lanes A, E)
+Rule: In a fresh container: `cargo install wasm-bindgen-cli --version 0.2.130 --locked` (check the pin in `crates/wasm/Cargo.toml`) and use Chromium at `/opt/pw-browsers/chromium`.
+Why: every fresh worker spends 5-10 min on this; issue #279 open since 2026-11-30.
+Check: escalate: #279 (environment setup script).
+
+### L-11 · lanes, follow-ups · Seen 2 (lanes A, B)
+Rule: Before resolving, a lane lists the follow-ups it could take while its context is warm; the lead answers in the same wake.
+Why: a follow-up reached lane A after it resolved and the coordinator nearly re-planned it.
+Check: `process/worker-brief.md` final report.
+
+### L-12 · process, mechanisms · Seen 1 (scripts/stale-red-prs.mjs)
+Rule: Every mechanism names who runs it and when, and a test or check that breaks when that link breaks. Before adding a rule, check it against the tools sessions really have.
+Why: a stuck-PR finder (2026-11-20) lost its runner and nobody noticed until the stall it was built for happened; a 2026-12-05 memory note asked lanes for `gh pr checks --watch`, which this environment refuses.
+Check: this ledger's tests; process session review.
+
+## Keep (worked; do not lose)
+- A spike first (ADR plus golden harness) before parallel lanes: 7 M4 lanes built on it with goldens within 2/255.
+- Exclusive files per lane and one schema owner per wave: no schema conflicts in M4.
+- Lanes leave format facts in project memory; later lanes used them.
+
+## Encoded (enforced elsewhere; one line each)
+- 2026-11-23 usage limits hit twice: max 3 workers, handoff at ~200k, never wake a big idle session (rule `orchestration`).
+- 2026-11-30 M2 retro: kickoff ask, one ledger, waves with exclusive files, one-at-a-time merges, one exit claim (`/lead`, `process/worker-brief.md`, `docs/m2/retro.md`).
+- 2026-12-02 UX polish retro: reproduce the owner's view, three widths, decisions register, stable IDs (`/polish`, `docs/m2/ux-retro.md`).
