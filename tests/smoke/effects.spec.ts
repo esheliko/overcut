@@ -52,15 +52,15 @@ test("effects: add from the catalogue, edit a value, key it, reorder, switch off
   expect(fx).toHaveLength(1);
   expect(fx[0]!.effect).toBe("overcut.vignette");
   const id = fx[0]!.id;
-  expect(fx[0]!.values[0]!.value).toBeCloseTo(0.6, 5);
-  await expect(page.getByTestId(`fx-num-${id}-0`)).toHaveValue("60");
+  expect(fx[0]!.values[0]!.value).toBeCloseTo(0.85, 5); // the manifest default (raised from 0.6 so a newcomer sees it at once);
+  await expect(page.getByTestId(`fx-num-${id}-0`)).toHaveValue("85");
 
   // A value: typing 25 % writes 0.25; it is one undo step.
   await page.getByTestId(`fx-num-${id}-0`).fill("25");
   await page.getByTestId(`fx-num-${id}-0`).blur();
   await expect.poll(async () => (await stack(page))[0]!.values[0]!.value).toBeCloseTo(0.25, 5);
   await page.getByRole("button", { name: UNDO }).first().click();
-  await expect.poll(async () => (await stack(page))[0]!.values[0]!.value).toBeCloseTo(0.6, 5);
+  await expect.poll(async () => (await stack(page))[0]!.values[0]!.value).toBeCloseTo(0.85, 5);
 
   // A keyframe on one value at the playhead.
   await page.getByTestId(`fx-key-${id}-0`).click();
