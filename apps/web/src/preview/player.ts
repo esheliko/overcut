@@ -10,6 +10,7 @@ import { limit, mixSegment, mixStretched, sampleAtTicks, sourceSamplesFor, track
 import type { RenderLayer, Renderer } from "./renderer";
 import { FrameCache, type Thumb } from "./scrubCache";
 import { AudibleLog, samplesToTicks } from "./drift";
+import { memoryCaps, registerMemoryClient } from "../memory";
 import { Ladder, RUNGS, shrinkTo, type LadderOptions, type RungSpec } from "./ladder";
 import { frameAtTicks, frameStartTicks, positionAt, prefetchFrames, shuttle, TICKS_PER_SECOND, type Anchor, type Rate } from "./timing";
 
@@ -259,7 +260,12 @@ export class Player {
 
   constructor(private d: PlayerDeps) {
     this.clock = d.fallbackClock;
-    this.cache = new FrameCache<DecodedFrame>(d.prefetchBytes ?? 192 * 1024 * 1024, 12, (f) => (f.kind === "cpu" ? f.rgba.byteLength : f.width * f.height * 4));
+    this.cache = new FrameCache<DecodedFrame>(d.prefetchBytes ?? memoryCaps().frameBytes, memoryCaps().frameCount, (f) => (f.kind === "cpu" ? f.rgba.byteLength : f.width * f.height * 4));
+    this.offMemory = registerMemoryClient({
+      name: "scrub-frames",
+      apply: (caps) => this.cache.setBudget(d.prefetchBytes ?? caps.frameBytes, caps.frameCount),
+      shed: (_level, keep) => { this.cache.shed(keep); this.closeIdleDecoders(); },
+    });
     if (d.ladder) {
       this.ladder = new Ladder(d.ladder);
       this.stats.ladder.upAfter = this.ladder.upAfter;
@@ -346,6 +352,10 @@ export class Player {
 
   /** Cached paused-playhead frames (test and measurement). */
   get cached(): number { return this.cache.size; }
+  /** Playback decoders currently open (memory report). */
+  get openFeeds(): number { return this.feeds.size + this.backs.size + this.warmStreams.size; }
+  /** Bytes of decoded frames held for scrubbing (memory policy, `rpc memory`). */
+  get cachedBytes(): number { return this.cache.usedBytes; }
 
   get frame(): number { return this.frameNo; }
   get isPlaying(): boolean { return this.playing; }
@@ -486,7 +496,20 @@ export class Player {
     return this.playing && this.anchored ? positionAt(this.anchor, this.clock.now(), this.d.endTicks) : frameStartTicks(this.frameNo, this.d.rate);
   }
 
+  private offMemory: (() => void) | undefined;
+
+  /**
+   * Memory pressure (hidden page, failed allocation): while paused and not scrubbing, close the decoders held for playback (feeds, reverse readers,
+   * warm-up streams). They reopen from the nearest keyframe the next time they are needed; a paused picture already drawn stays. Never while playing.
+   */
+  closeIdleDecoders(): void {
+    if (this.disposed || this.playing || this.scrubbing || this.scrubTarget) return;
+    this.cancelWarm();
+    this.closeFeeds();
+  }
+
   dispose(): void {
+    this.offMemory?.();
     this.disposed = true;
     this.pause();
     this.cancelWarm();
@@ -850,7 +873,7 @@ export class Player {
   private backReader(clip: string, media: MediaHandle, chunk?: number): ReverseReader {
     let r = this.backs.get(clip);
     const v = media.info.video!;
-    const want = chunk ?? reverseChunk((this.d.prefetchBytes ?? 192 * 1024 * 1024) / 2, v.width, v.height);
+    const want = chunk ?? reverseChunk((this.d.prefetchBytes ?? memoryCaps().frameBytes) / 2, v.width, v.height);
     if (r && (r.media !== media || r.chunk !== want)) { r.close(); r = undefined; }
     if (!r) {
       r = new ReverseReader(media, want);
@@ -879,7 +902,7 @@ export class Player {
     const v = media.info.video!;
     f = {
       clip, media, stream: undefined, queue: [], current: undefined, filling: false, closed: false, failed: false,
-      max: prefetchFrames(this.d.prefetchBytes ?? 192 * 1024 * 1024, v.width, v.height),
+      max: prefetchFrames(this.d.prefetchBytes ?? memoryCaps().frameBytes, v.width, v.height),
     };
     f.stream = media.stream(idx, f.max);
     this.feeds.set(clip, f);

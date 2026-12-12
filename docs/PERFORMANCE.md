@@ -180,3 +180,23 @@ The 4x CPU throttle approximates a phone but is not one; a throttled-container n
 5. Allocation-free hot paths (frame evaluate, mixer callback); arenas and ring buffers.
 6. Quality adapts before smoothness does (drop preview resolution, then effects quality, never audio).
 7. Every long operation is a cancellable, resumable job.
+
+## Memory (M5 lane A, MB-07; docs/features/memory.md)
+Rebuildable RAM caps per device tier (one table, `apps/web/src/memory/policy.ts`; tier = `deviceTier` + iOS counts as mid):
+| Cache | Low phone (4 GB) | Mid phone | Laptop/desktop |
+|---|---|---|---|
+| Decoded scrub frames | 48 MB / 4 frames | 96 MB / 12 | 192 MB / 12 |
+| Filmstrip bitmaps (page) | 150 | 300 | 600 |
+| Preview thumbnail copies (Worker) | 80 | 200 | 300 |
+| Waveform tiles | 16 MB | 32 MB | 64 MB |
+| Strip cache (disk) / memory-store fallback | 128 MB / 32 MB | 256 MB / 64 MB | 512 MB / 128 MB |
+| Sum of the RAM caps above | ~100 MB | ~200 MB | ~360 MB |
+
+Measured 2026-12-12, **container only** (headless Chromium, software decode, 1080x1920 portrait 60 fps clip, 80 scrubs + 3.2 s play, `?mem=` forced; not a phone, labelled as such):
+| Tier forced | Peak decoded-frame cache | Peak main-thread JS heap |
+|---|---|---|
+| high (before = the old fixed cap) | 12 frames, 94.9 MB | 33 MB |
+| low (after) | 4 frames, 31.6 MB | 34.2 MB |
+Undo history: ~113 bytes per op serialized, 1000 simple steps well under 1 MB (Rust test `undo_step_cost_is_small_enough_to_report`); caps 300 / 1000 / unlimited steps per tier, journal never trimmed.
+
+The 5 min 1080p phone journey (peak process memory, wasm heap) needs the S24 / 4 GB emulator device run; the frame cache was the largest rebuildable RAM holder in the container (the page JS heap is small because frames live in the Worker). Not measured yet: wasm heap and undo history (state, never shed).

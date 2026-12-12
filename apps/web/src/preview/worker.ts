@@ -2,6 +2,7 @@
  * The preview Worker (M1-023): the Rust GPU compositor on the transferred canvas, the player loop (`Player`), decoding and audio mixing, all off the
  * UI thread. The UI thread sends commands and the audible clock; it receives the playhead, state, and mixed audio to schedule.
  */
+import { memoryCaps, memoryStats, registerMemoryClient, setMemoryTier, shedMemory } from "../memory";
 import { loadLutText } from "../luts/library";
 import { setLutLoader, reportWorkerNetwork, openEvaluator, openMediaApi, openRenderer, layerOf, renderExportFrame, syntheticLayerOf, createTextLayers, openTextPainter, textLayerOf, textScale, textsOf, type DecodedFrame, type Evaluator, type FrameDescription, type GpuLayer, type GpuRenderer, type LayerSource, type MediaApi, type MediaHandle, type TextContent, type TextPainter } from "@app/engine-client";
 import { epochNow, type FromPreview, type PreviewConfig, type PreviewRpc, type ToPreview } from "./protocol";
@@ -73,7 +74,8 @@ let disturbed = false;
 /** Where the upload-path decision is (for `rpc gpu` and the device report): `none` until a GPU frame was drawn. */
 let uploadState = "none";
 const rgbaSlots: Uint8Array[] = [];
-const thumbs = new ThumbStore<ImageBitmap>();
+const thumbs = new ThumbStore<ImageBitmap>(memoryCaps().workerThumbs);
+registerMemoryClient({ name: "worker-thumbnails", apply: (caps) => thumbs.setMax(caps.workerThumbs), shed: (_level, keep) => thumbs.shed(keep) });
 /** Background scrub strips for clips that seek slowly (`strip/`, docs/features/preview.md "Smooth scrubbing"). Waits while the player is busy. */
 // It also waits while a lighter copy is being made (both decode the same heavy file: together they took 17 s for 30 s of 4K, the copy alone 11 s).
 const strips = new StripManager({ idle: () => (player?.isIdle() ?? true) && !proxies.busy(), progress: (progress) => post({ type: "strip", progress }) });
@@ -315,6 +317,7 @@ async function rpc(r: PreviewRpc): Promise<unknown> {
     case "frames": return [...handles.values()].map((h) => h.stats());
     case "strip": return strips.stats();
     case "proxy": return proxies.status();
+    case "memory": if (r.shed) shedMemory(r.shed, "rpc"); return { ...memoryStats(), frames: player?.cached ?? 0, frameBytes: player?.cachedBytes ?? 0, workerThumbs: thumbs.size, openFeeds: player?.openFeeds ?? 0, caps: memoryCaps() };
     case "gpu": return { info: gpu?.info, alloc: gpu?.allocStats(), canvas: backing, upload, uploadState };
     case "probe": return probe(r.x, r.y);
     case "pixel": { const d = await presented(); return probe2(d, r.u, r.v); }
@@ -698,6 +701,10 @@ async function handle(m: ToPreview): Promise<void> {
         else player?.reconfigure({}); // redraw the paused frame from the other source
       }
       break;
+    case "memory":
+      if (m.tier) setMemoryTier(m.tier);
+      if (m.shed) shedMemory(m.shed, "page");
+      return;
     case "proxy-clear":
       void proxies.clear();
       return;
