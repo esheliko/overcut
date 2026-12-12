@@ -1,9 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
+import { originShift } from "./timeline-geometry";
 
 /**
  * Editing polish round 5 (docs/m4/editing-polish.md), the rest of the second persona audit (docs/m4/editing-polish/lior.md, ruth.md):
  * L13/L14/R18 a notice never lands on the timeline a person is working on: with a phone sheet up it goes on the picture's foot, at once.
+ * L11 a finger dragging a clip that is already picked scrolls, and says once how to move it (hold, then drag).
  * R24/L17 "lower the music under voices" is on the music clip's own Volume, not only in Audio > Track levels.
  */
 const A_FILE = resolve("crates/media/tests/fixtures", "flash_click.mp4"); // 3 s, picture + sound
@@ -84,4 +86,35 @@ test("R24/L17: a music clip's Volume offers Lower under voices (the track's duck
   await page.getByRole("tab", { name: "Audio" }).click(); // the open sheet (phone) or Details (desktop) shows the picture's Video tab
   await expect(page.getByTestId("audio-section")).toBeVisible();
   await expect(page.getByTestId("audio-duck")).toHaveCount(0);
+});
+
+test("L11: dragging a picked clip scrolls and says once, in a notice, how to move it; an unpicked one says nothing", async ({ page }, info) => {
+  test.skip(!phoneOf(info), "a finger drag");
+  await boot(page, true, [A_FILE, B_FILE]);
+  const toast = page.locator(".toast[data-host]");
+  await expect(toast).toHaveText(/^$/, { timeout: 8_000 }); // the import's canvas note has gone
+  const canvas = page.getByTestId("timeline-canvas");
+  let pps = 0;
+  await expect.poll(async () => { const x = Number(await canvas.getAttribute("data-pps")); await page.waitForTimeout(150); pps = Number(await canvas.getAttribute("data-pps")); return x === pps && pps > 0; }).toBe(true);
+  const cdp = await page.context().newCDPSession(page);
+  const drag = async () => {
+    const box = (await canvas.boundingBox())!;
+    const x = box.x + 48 + (await originShift(page)) + 1.5 * pps, y = box.y + 60; // the middle of A (0-3 s), away from its edges
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    for (let k = 1; k <= 8; k++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x - 4 * k, y }] }); await page.waitForTimeout(16); }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(300);
+  };
+  await drag(); // not picked: a plain scroll, nothing said
+  await expect(page.getByTestId("hold-hint")).toHaveCount(0);
+  await page.evaluate(() => (window as unknown as { __overcutStore: { setSelection(s: Set<string>): void } }).__overcutStore.setSelection(new Set()));
+  await selectFirst(page);
+  await page.waitForTimeout(300);
+  const before = (await lane(page, "video")).map((c) => c.start).join();
+  await drag(); // picked: still a scroll (the clip does not move), and the hint
+  await expect(page.getByTestId("hold-hint")).toContainText("hold it for a moment, then drag");
+  expect((await lane(page, "video")).map((c) => c.start).join()).toBe(before);
+  await page.reload();
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  expect(await page.evaluate(() => localStorage.getItem("overcut.hint.hold"))).toBe("1"); // once, ever
 });

@@ -34,6 +34,7 @@ import { mainTrack } from "./ripple";
 import { magneticStore } from "./magneticStore";
 import { multiSelectStore } from "./multiSelectStore";
 import { timecode } from "../timecode";
+import { postNotice } from "../layout/notices";
 
 export type CanvasHandle = { view: View; invalidate: () => void; draw: () => void; stats: DrawStats; el: HTMLCanvasElement; /** Called after a frame whose zoom, scroll or width changed (the overview bar follows it). */ onView?: () => void;
   /** The person scrolled the view (overview bar): in centre mode the next frame moves the playhead to the time under the centre line instead of re-centring on it. */ scrolled: () => void };
@@ -101,6 +102,9 @@ function mainDropTick(sc: Scene, row: number, tick: number): number {
   for (let j = sc.trackFirst[main]!; j < sc.trackFirst[main + 1]!; j++) clips.push({ start: sc.tStart[j]!, duration: sc.tDur[j]! });
   return mainInsert(clips, tick).at;
 }
+
+/** Set once the "hold to move" hint was shown, or a long press picked a clip up: the person knows (L11). */
+export const HOLD_HINT_KEY = "overcut.hint.hold";
 
 export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, endFrame, playing, onFrame, summary, selected = NO_SEL, onSelect, onEdit, onCommand, onAnnounce, onNotice, onReady, media, onDropMedia, onTrackMenu, onMarkerMenu, onClipMenu, onGapMenu, tool = "select", onLane }: Props) {
   const { t } = useI18n();
@@ -469,7 +473,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   // Pointers. Editing gestures (select, move, trim, marquee, tap) run through the pure state machine in interact.ts; the canvas keeps
   // panning (touch drag), momentum, pinch-zoom and ruler scrubbing. A mouse drag on empty track space is a marquee; a tap seeks and deselects.
   const ptr = useRef(new Map<number, { x: number; y: number }>());
-  const gesture = useRef({ mode: "none" as "none" | "scrub" | "pan" | "pinch" | "edit", sx: 0, sy: 0, moved: false, vx: 0, vy: 0, lastT: 0, dist: 0, cx: 0, fling: 0, cx0: 0, t0: 0 });
+  const gesture = useRef({ mode: "none" as "none" | "scrub" | "pan" | "pinch" | "edit", onPicked: false, sx: 0, sy: 0, moved: false, vx: 0, vy: 0, lastT: 0, dist: 0, cx: 0, fling: 0, cx0: 0, t0: 0 });
   const local = (e: { clientX: number; clientY: number }) => { const r = canvas.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   const seekAt = (x: number) => {
     const l = live.current;
@@ -703,6 +707,8 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     }
     g.sx = p.x; g.sy = p.y; g.moved = false; g.vx = 0; g.vy = 0; g.lastT = e.timeStamp;
     const r = pointerDown(ctxNow(), pev(e, p));
+    // Audit 2 (L11): a finger dragging a clip that is already picked scrolls (EP-1: touch never edits by accident); say once how to move it.
+    g.onPicked = e.pointerType === "touch" && r.g.k === "press" && r.g.then === "pan" && r.g.tapClip >= 0 && live.current.selected.has(live.current.scene.id[r.g.tapClip]!);
     if (view.current.centre && r.g.k === "scrub") { g.mode = "pan"; c.dataset.pointer = ""; c.focus({ preventScroll: true }); return; } // centre mode: dragging the ruler scrolls (scrubs) like the lanes; a tap does not jump
     g.mode = r.g.k === "scrub" ? "scrub" : r.g.k === "pan" ? "pan" : r.g.k === "idle" ? "none" : "edit";
     run(r);
@@ -715,7 +721,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
       hold.current = window.setTimeout(() => {
         hold.current = 0;
         const lp = longPress(ctxNow(), gest.current);
-        if (lp) { run(lp); haptic(); } else if (onGap) gapHeld();
+        if (lp) { run(lp); haptic(); try { localStorage.setItem(HOLD_HINT_KEY, "1"); } catch { /* private mode */ } } else if (onGap) gapHeld();
       }, PICKUP_MS);
     } else if (onGap) hold.current = window.setTimeout(() => { hold.current = 0; gapHeld(); }, PICKUP_MS);
     c.dataset.pointer = ""; // focus by pointer: no focus frame (keyboard focus shows it, see .tl-canvas:focus-visible)
@@ -792,8 +798,13 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
       const r = pointerMove(ctxNow(), gest.current, pe);
       run(r);
       kickEdge(pe);
-      if (r.g.k === "pan") { g.mode = "pan"; g.moved = true; g.vx = 0; g.vy = 0; g.lastT = e.timeStamp; }
+      if (r.g.k === "pan") { g.mode = "pan"; g.moved = true; g.vx = 0; g.vy = 0; g.lastT = e.timeStamp; if (g.onPicked) holdHint(); }
     }
+  };
+  /** Once ever (L11): "Hold a clip, then drag to move it", the first time a picked clip is dragged and the timeline scrolls instead. */
+  const holdHint = () => {
+    try { if (localStorage.getItem(HOLD_HINT_KEY) === "1") return; localStorage.setItem(HOLD_HINT_KEY, "1"); } catch { return; }
+    postNotice({ key: "hold-hint", text: t("timeline.holdHint"), ms: 4000, testid: "hold-hint" });
   };
   const onUp = (e: React.PointerEvent) => {
     stopHold();

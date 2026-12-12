@@ -323,6 +323,7 @@
   "timeline.say.track.removed": "Removed track {name}",
   "timeline.say.track.renamed": "Renamed the track to {name}",
   "timeline.say.track.moved": "Moved {name} to position {pos} of {count}",
+  "timeline.holdHint": "To move a clip, hold it for a moment, then drag. A plain drag scrolls.",
   "timeline.say.track.lifted": "Picked up {name}: drag to reorder",
   "timeline.label.track.added": "adding a track",
   "timeline.label.track.removed": "removing track {name}",
