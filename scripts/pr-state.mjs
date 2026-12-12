@@ -21,9 +21,10 @@ export function verifyVerdict(checkRuns) {
     const running = checkRuns.filter((c) => c.status !== 'completed').map((c) => c.started_at).filter(Boolean).sort();
     return running.length ? { verdict: 'pending', at: running[0] } : { verdict: 'none' };
   }
-  if (r.status === 'completed' && r.conclusion === 'cancelled') return { verdict: 'none' };
+  // cancelled or skipped (ci.yml skips verify on a cancelled run): no verdict for this commit
+  if (r.status === 'completed' && ['cancelled', 'skipped'].includes(r.conclusion)) return { verdict: 'none' };
   if (r.status !== 'completed') return { verdict: 'pending', at: r.started_at, url: r.details_url };
-  return { verdict: ['success', 'neutral', 'skipped'].includes(r.conclusion) ? 'ok' : 'red', at: r.completed_at, url: r.details_url };
+  return { verdict: ['success', 'neutral'].includes(r.conclusion) ? 'ok' : 'red', at: r.completed_at, url: r.details_url };
 }
 
 const mins = (from, now) => Math.round((now - Date.parse(from)) / 60000);

@@ -27,7 +27,7 @@ Each process session reviews these with `node scripts/process-metrics.mjs --base
 ### L-01 · ci, waiting, merge-train · Seen 1 (#389)
 Rule: After every push, have a check-in scheduled and run `node scripts/pr-state.mjs <pr>` on every wake; do what its NEXT line says. A PR that conflicts with its base gets no CI run, so a verdict wake never comes.
 Why: 2026-12-05 #389 conflicted after #390 merged; lane E waited 4h44m for a verdict, the lead waited on E, M4 stopped until the owner asked.
-Check: `scripts/pr-state.mjs` and rule `branch-pr` step 4 (this ledger's PR). Pending owner: a CI comment on PRs that start to conflict.
+Check: `scripts/pr-state.mjs`, rule `branch-pr` step 4, and `.github/workflows/pr-conflicts.yml` (comments on PRs that start to conflict, which wakes their sessions).
 
 ### L-02 · push, rust, wasm, ci · Seen 1 (#389)
 Rule: Before the first push run `npm run lint` (rustfmt and clippy included) and, when `crates/` changed, `npm run build:wasm -- --dev`: it compiles the `render` feature, which `cargo test` does not.

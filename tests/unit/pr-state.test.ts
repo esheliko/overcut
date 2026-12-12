@@ -12,6 +12,7 @@ test("verdict: verify run wins; running jobs without verify are pending; cancell
   assert.equal(verifyVerdict([{ name: "smoke (1/5)", status: "in_progress", started_at: ago(3) }]).verdict, "pending");
   assert.equal(verifyVerdict([{ name: "verify", status: "completed", conclusion: "failure", started_at: ago(2), completed_at: ago(1) }]).verdict, "red");
   assert.equal(verifyVerdict([{ name: "verify", status: "completed", conclusion: "cancelled", started_at: ago(2) }]).verdict, "none");
+  assert.equal(verifyVerdict([{ name: "verify", status: "completed", conclusion: "skipped", started_at: ago(2) }]).verdict, "none");
   assert.equal(verifyVerdict([
     { name: "verify", status: "completed", conclusion: "failure", started_at: ago(30), completed_at: ago(29) },
     { name: "verify", status: "completed", conclusion: "success", started_at: ago(5), completed_at: ago(4) },
