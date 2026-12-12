@@ -148,6 +148,9 @@ test("the bin card buttons, the lighter-copy switch and its Clear, and the Keyfr
   const card = page.getByTestId("bin-item").filter({ hasText: "uhd4k" });
   await card.click(); // the selected card shows its switch
   await expect(page.getByTestId("bin-clear-proxies")).toBeVisible({ timeout: 60_000 });
+  // M5 FU-13b: the lighter-copy switch is in the 4K clip's Details: click along the timeline until that clip is the selected one.
+  for (let x = 20; x < tl.width - 40 && !(await page.getByTestId("insp-proxy-switch").count()); x += 40) await page.mouse.click(tl.x + Number(await cv.getAttribute("data-gutter")) + x, tl.y + 60);
+  await expect(page.getByTestId("insp-proxy-switch")).toBeVisible();
   const looks = async (target: ReturnType<Page["locator"]>, hoverFirst?: ReturnType<Page["locator"]>) => {
     await target.scrollIntoViewIfNeeded();
     if (hoverFirst) await hoverFirst.hover();
@@ -168,7 +171,7 @@ test("the bin card buttons, the lighter-copy switch and its Clear, and the Keyfr
     ["bin tag", card.getByTestId("bin-tag-edit"), card],
     ["bin menu", card.getByTestId("bin-menu-btn"), card],
     ["bin add", card.getByRole("button", { name: /^Add uhd4k/ }), card],
-    ["lighter-copy switch", card.getByTestId("bin-proxy-switch"), card],
+    ["lighter-copy switch (Details)", page.getByTestId("insp-proxy-switch")],
     ["Clear smooth editing copies", page.getByTestId("bin-clear-proxies")],
     ["Keyframe graph header", page.getByTestId("insp-graph")],
     ["Speed header", page.getByTestId("insp-sec-speed").locator(".insp-sec-t")],
