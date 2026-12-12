@@ -19,6 +19,7 @@ import { ToolbarMenu, type MenuItem } from "../timeline/ToolbarMenu";
 import { setBinState } from "../timeline/binChoice";
 import { COMMAND_EVENT } from "../commands/palette";
 import type { Command } from "../commands/registry";
+import { dragOut } from "../export/dragout";
 import "./media.css";
 
 const send = (c: Command) => window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: c }));
@@ -109,9 +110,11 @@ export function binNeighbour(from: HTMLElement, key: string): HTMLElement | null
   return row;
 }
 
-function Card({ item, tags, onTimeline, uses, selected, stop, onSelect, onAdd, onAddOverlay, onRemove, onRelink, onAllow, onEditTags, onMenu }: { item: BinItem; tags: readonly string[]; onTimeline: boolean; uses: number; selected: boolean; /** The one tab stop of the grid (roving tabindex): arrows move between cards, Enter adds, T edits tags. */ stop: boolean; onSelect: (id: string) => void; onEditTags?: (id: string) => void; /** The card's menu (T2-03): right-click, a long press, the menu key. */ onMenu?: (id: string, at: DOMRect) => void } & Pick<Props, "onAdd" | "onAddOverlay" | "onRemove" | "onRelink" | "onAllow">) {
+function Card({ item, tags, onTimeline, uses, selected, stop, onSelect, onAdd, onAddOverlay, onRemove, onRelink, onAllow, onEditTags, onMenu, fileOf }: { fileOf?: (id: string) => Promise<File | null>; item: BinItem; tags: readonly string[]; onTimeline: boolean; uses: number; selected: boolean; /** The one tab stop of the grid (roving tabindex): arrows move between cards, Enter adds, T edits tags. */ stop: boolean; onSelect: (id: string) => void; onEditTags?: (id: string) => void; /** The card's menu (T2-03): right-click, a long press, the menu key. */ onMenu?: (id: string, at: DOMRect) => void } & Pick<Props, "onAdd" | "onAddOverlay" | "onRemove" | "onRelink" | "onAllow">) {
   const { t } = useI18n();
   const press = useRef<{ timer: number; x: number; y: number } | null>(null);
+  /** The file behind the card, fetched when the pointer arrives so the drag out of the window (MB-10) has it synchronously at dragstart. */
+  const dragFile = useRef<File | null>(null);
   const touched = useRef(false); // the last press was a finger: a quick second tap must not add the clip silently (M2.1-UX-20); "+" adds, with its feedback
 
   const endPress = () => { if (press.current) { clearTimeout(press.current.timer); press.current = null; } };
@@ -151,7 +154,8 @@ function Card({ item, tags, onTimeline, uses, selected, stop, onSelect, onAdd, o
       onPointerMove={(e) => { const p = press.current; if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) endPress(); }}
       onPointerUp={endPress}
       onPointerCancel={endPress}
-      onDragStart={(e) => { e.dataTransfer.setData(BIN_DRAG_TYPE, item.id); if (item.kind === "audio") e.dataTransfer.setData(BIN_DRAG_SOUND, "1"); e.dataTransfer.effectAllowed = "copy"; }}
+      onPointerEnter={ready && fileOf ? () => { void fileOf(item.id).then((f) => { dragFile.current = f; }).catch(() => undefined); } : undefined}
+      onDragStart={(e) => { e.dataTransfer.setData(BIN_DRAG_TYPE, item.id); if (item.kind === "audio") e.dataTransfer.setData(BIN_DRAG_SOUND, "1"); dragOut(e.dataTransfer, dragFile.current); e.dataTransfer.effectAllowed = "copy"; }}
     >
       <span className="bin-thumb" aria-hidden="true">
         {item.poster ? <img src={item.poster} alt="" draggable={false} /> : <Icon name={offline ? "warn" : iconForKind(item.kind)} size={22} />}
@@ -476,7 +480,7 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
   ] : [];
   const previewItem = previewing ? items.find((i) => i.id === previewing && i.status === "ready") : undefined;
   const stopId = (shown.some((i) => i.id === rove && i.status === "ready") ? rove : shown.find((i) => i.status === "ready")?.id) ?? null;
-  const card = (i: BinItem) => <Card key={i.id} item={i} stop={stopId === i.id} tags={meta.get(i.id)?.tags ?? []} onTimeline={uses.has(i.id)} uses={uses.get(i.id) ?? 0} selected={selected === i.id} onSelect={(id) => { setSelected(id); setRove(id); }} onAdd={onAdd} onAddOverlay={onAddOverlay} onRemove={onRemove} onRelink={onRelink} onAllow={onAllow} onEditTags={meta.has(i.id) ? setEditing : undefined} onMenu={openMenu} />;
+  const card = (i: BinItem) => <Card key={i.id} item={i} stop={stopId === i.id} tags={meta.get(i.id)?.tags ?? []} onTimeline={uses.has(i.id)} uses={uses.get(i.id) ?? 0} selected={selected === i.id} onSelect={(id) => { setSelected(id); setRove(id); }} onAdd={onAdd} onAddOverlay={onAddOverlay} onRemove={onRemove} onRelink={onRelink} onAllow={onAllow} onEditTags={meta.has(i.id) ? setEditing : undefined} onMenu={openMenu} fileOf={onPreview} />;
   const pending = shown.filter((i) => !meta.has(i.id));
   const settled = shown.filter((i) => meta.has(i.id));
   const long = settled.length > WINDOW_FROM; // a long bin is the windowed list (only the rows in view exist in the DOM); posters in a grid would all be rendered

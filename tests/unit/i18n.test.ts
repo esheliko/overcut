@@ -180,7 +180,7 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "timing.invalid": "That is not a time. Use minutes:seconds:frames, for example 00:12:15.",
     // EP-2 / EP-9: the timeline key summary names the new keys (arrows always step; Ctrl+B and C split; Q / W trim).
     "timeline.keys": "Arrow keys move the playhead; once a clip is selected (click, tap, or Enter to pick the clip at the playhead) they move the selection between clips and Alt with arrows steps the playhead. Shift with arrows steps a second. S splits at the playhead, Delete removes the selection, comma and period nudge it a frame, left and right brackets trim its start or end to the playhead, Alt with comma or period trims its end by a frame (add Shift for its start), Control or Command with Z undoes and with Shift redoes, Escape clears the selection, plus and minus zoom, 0 fits the project, Page Up and Page Down scroll, Up and Down arrows scroll tracks.",
-    "export.preset.x": "X", "export.awake": "Editing is paused until it finishes. Keep this screen open.",
+    "export.preset.x": "X", "export.awake": "Editing is paused until it finishes. Keep this screen open.", "export.awake.paused": "The app was in the background, so the export may have paused. Stay on this screen until it finishes.",
     // T3-04: local-only crash reports (copy and save) replaced the diagnostics-report wording.
     "crash.copy": "Copy diagnostics report", "crash.report": "Diagnostics report",
     "crash.privacy": "The report stays on this device unless you paste it somewhere. It describes the error and your device, never your project or files.",
