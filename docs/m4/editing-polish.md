@@ -167,11 +167,12 @@ tests (`tests/unit/editing-polish-r4.test.ts`, `export-dialog`, `ux-r17-export`)
 |---|---|
 | L1, L2, L3, L4, L5, L6, R1, R2, R4, R5, R6, R7, R13, R14, R25 | Fixed in round 4 (above). |
 | L22, R15 | Not a defect: on touch the header is the compact kind, one target of the whole header (>= 44 px) that opens the track menu with Mute and Solo; the 24 px buttons the audits measured are the keyboard's focus targets laid over the painted switches (pointer events off). |
-| R24, L17 | Exists, hard to find: "lower the music under voices" is the mixer's music mark (Audio > Track levels). Next round: offer it on the music clip's own Volume. |
-| L7, L8, L10, L16, R16, R19, R20 | Room: half sheets and a short timeline on small screens (EP-14 rest). Next round. |
+| R24, L17 | Fixed in round 5: a music clip's Volume has "Lower under voices" (the track's duck, the mixer's switch), one undo step. |
+| R19, R16, L10 | Fixed in round 5: the "+ Video / + Audio" row is in the timeline's scroll range (it was cut off and out of reach at 1280x800); the lanes' foot fades while more is below. |
+| L7, L8, L16, R20 | Room in small sheets (EP-14 rest): open. |
 | L9 | By design (centre playhead, CapCut's model, round 2); the lead before 0:00 is half the width. Keep, re-check with the next persona. |
-| L11, L12 | Plain drag on a clip scrolls (EP-1 decision: touch never edits by accident); long press picks it up. Next: a hint on the first plain drag of a clip. |
-| L13, L14, R18 | Notices over the timeline on the phone: next round (EP-6 rest), with R23 ("Go to clip" bar). |
+| L11, L12 | Fixed in round 5: dragging a clip that is already picked still scrolls (EP-1) and says once "To move a clip, hold it for a moment, then drag"; a long press lifts it (drawn as its ghost). |
+| L13, L14, R18 | Fixed in round 5: with a phone sheet up, or no free slot, a notice goes on the picture's foot (CapCut's place) at once, instead of waiting 1.5 s and then covering the ruler and the clip; the ruler is never a notice slot. R23 ("Go to clip" bar) stays open. |
 | L15, R12, R17, R26, R27, R28, R29, R30 | Wording and discoverability: next round. |
 | L18, R10, R11, R3, R9 | Text defaults, overlay size, card buttons over the picture, Instagram 4:5 tile, pick order: EP-21 / EP-22 (round 5). |
 | R8 | Fixed after round 4: Captions says "First time only: it downloads the speech model once (152 MB). After that it works offline." before the tap, and hides it once the model is in (captions.spec step). |
@@ -183,3 +184,4 @@ tests (`tests/unit/editing-polish-r4.test.ts`, `export-dialog`, `ux-r17-export`)
 - 2026-12-12 02:20-03:50 IST: round 2 checked (full smoke), round 3 built while PR 427 waits for the owner's OK.
 - 2026-12-12 03:50-04:10 IST: audit 2 (Lior, Ruth) on the round 3 build.
 - 2026-12-12 04:10-05:40 IST: round 4 built; each fix checked against the round 3 build with the same test.
+- 2026-12-12 05:40-07:00 IST: R8 and round 5 (notices, Lower under voices, hold hint, add-track row); each fix fails on the round 4 build and passes now (tests/smoke/editing-polish-r5.spec.ts). Audit 3 (fresh personas) on the round 5 build.
