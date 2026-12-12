@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { mainTrack, rollCuts, rollOps, rollRangeAll, snapTo } from "../../apps/web/src/timeline/ripple";
 import { closeStartGap, trimOp, deleteOps, fitsOnTrack, flagsOf, moveOps, moveRoom, neighbour, snapDelta, splitOps, splittable, trimRange, trimTarget } from "../../apps/web/src/timeline/edit";
 import { fixtureProject } from "../../apps/web/src/timeline/fixture";
-import { handleAt, HANDLE_MOUSE, HANDLE_TOUCH } from "../../apps/web/src/timeline/hit";
+import { handleAt, HANDLE_INSIDE_TOUCH, HANDLE_MOUSE, HANDLE_OUTSIDE_TOUCH, HANDLE_TOUCH } from "../../apps/web/src/timeline/hit";
 import { applySelect, IDLE, longPress, markPreview, pointerDown, pointerMove, pointerUp, type Ctx, type Gesture, type PEvent } from "../../apps/web/src/timeline/interact";
 import { buildScene, TICKS_PER_SECOND } from "../../apps/web/src/timeline/scene";
 import { canvasCommand, globalCommand, isModifierKey, type KeyLike } from "../../apps/web/src/timeline/shortcuts";
@@ -101,7 +101,7 @@ test("keyboard navigation between clips", () => {
   assert.equal(neighbour(scene, 1, "up"), 1, "top track has nothing above");
 });
 
-test("hit zones for trim handles are at least 44 px wide for touch, even on a narrow clip, and only on selected clips", () => {
+test("touch trim zones hug the drawn handle (sim9 P1), even on a narrow clip, and only on selected clips", () => {
   const v = view({ pps: 3 }); // clips ~16 px wide
   const i = 4, sel = flagsOf(scene, [i]); // far enough from the gutter for the whole zone to be reachable
   const x0 = timeToX(v, scene.start[i]!), x1 = timeToX(v, scene.end[i]!), y = cy(0);
@@ -111,8 +111,11 @@ test("hit zones for trim handles are at least 44 px wide for touch, even on a na
     const h = handleAt(scene, v, sel, x, y, true);
     if (h?.edge === "start") { lo = Math.min(lo, x); hi = Math.max(hi, x); }
   }
-  assert.ok(hi - lo >= HANDLE_TOUCH - 1, `start zone ${hi - lo}px`);
-  assert.equal(handleAt(scene, v, sel, (x0 + x1) / 2, y, true), null, "a tiny clip keeps a third of its width as a body to grab");
+  // Updated for M4 sim9 P1 (was: at least 44 px wide): never more than a quarter of the clip inside, and nothing onto a touching neighbour.
+  assert.ok(hi >= lo, "the start has a zone");
+  assert.ok(hi <= x0 + (x1 - x0) / 4 + 0.5, `reaches ${hi - x0}px inside`);
+  assert.ok(lo >= x0 - HANDLE_OUTSIDE_TOUCH - 0.5, `reaches ${x0 - lo}px outside`);
+  assert.equal(handleAt(scene, v, sel, (x0 + x1) / 2, y, true), null, "a tiny clip keeps most of its width as a body to grab");
   assert.equal(handleAt(scene, view(), flagsOf(scene, []), timeToX(view(), scene.start[i]!), y, true), null, "unselected clips have no handles");
   const wide = view();
   assert.equal(handleAt(scene, wide, flagsOf(scene, [i]), cx(i, wide), y, true), null, "the body of a wide clip is not a handle");
@@ -401,19 +404,22 @@ test("ripple edits (on by default): shortening a clip's end is a ripple trim tha
   assert.equal(pointerUp(k, pointerMove(k, od.g, mouse(oto, oy)).g, mouse(oto, oy)).fx.ops?.[0]?.op, "ripple_trim");
 });
 
-test("FP-4 (touch zone per UX r17 B-7, EP-1): a drag 15 px inside a 117 px clip's left edge is the body with a mouse; on touch the 44 px zone reaches 16 px inside, the body starts past it", () => {
+test("FP-4 (touch zone per UX r17 B-7, EP-1, sim9 P1): a drag 15 px inside a 117 px clip's left edge is the body with a mouse; on touch the zone reaches 18 px inside, the body starts past it", () => {
   const i = 4, dur = scene.end[i]! - scene.start[i]!;
   const v = view({ pps: 117 / dur, scrollX: timeToX(view({ pps: 117 / dur }), scene.start[i]!) - 200 });
   const x0 = timeToX(v, scene.start[i]!), y = cy(0), sel = flagsOf(scene, [i]);
   assert.ok(Math.abs(timeToX(v, scene.end[i]!) - x0 - 117) < 0.01);
   assert.equal(handleAt(scene, v, sel, x0 + 15, y, false), null, "mouse: 15 px inside is the clip body");
-  // Updated for editing polish EP-1: 23 px inside let a scroll that began 20 px into a selected clip trim it (vlogger audit P0); now 16 px inside.
+  // Updated for editing polish EP-1: 23 px inside let a scroll that began 20 px into a selected clip trim it (vlogger audit P0); 16, then 18 px inside
+  // (M4 sim9 P1: the drawn touch handle is 16 px).
   assert.deepEqual(handleAt(scene, v, sel, x0 + 14, y, true), { clip: i, edge: "start" }, "touch: 14 px inside trims");
   assert.equal(handleAt(scene, v, sel, x0 + 20, y, true), null, "touch: 20 px inside is the clip body");
   assert.equal(handleAt(scene, v, sel, x0 + 30, y, true), null, "touch: 30 px inside is the clip body");
   assert.notEqual(pointerDown(ctx([i], v), touch(x0 + 30, y)).g.k, "trim");
   let lo = Infinity, hi = -Infinity;
   for (let x = x0 - 60; x <= x0 + 60; x += 0.5) if (handleAt(scene, v, sel, x, y, true)?.edge === "start") { lo = Math.min(lo, x); hi = Math.max(hi, x); }
-  assert.ok(hi <= x0 + 16, `reaches ${hi - x0}px inside`);
-  assert.ok(hi - lo >= HANDLE_TOUCH - 1, `start zone ${hi - lo}px`); // the full 44 px, also at a cut (the unselected neighbour gives way on touch)
+  assert.ok(hi <= x0 + HANDLE_INSIDE_TOUCH, `reaches ${hi - x0}px inside`);
+  // M4 sim9 P1 (was: the full 44 px, also at a cut): outside it reaches at most HANDLE_OUTSIDE_TOUCH px, and nothing onto a touching neighbour.
+  const cut = i > 0 && scene.clipTrack[i - 1] === scene.clipTrack[i] && scene.end[i - 1] === scene.start[i];
+  assert.ok(lo >= x0 - (cut ? 0 : HANDLE_OUTSIDE_TOUCH) - 0.5, `reaches ${x0 - lo}px outside`);
 });

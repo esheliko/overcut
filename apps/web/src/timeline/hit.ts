@@ -79,10 +79,13 @@ export function seamAt(scene: Scene, v: View, selected: Uint8Array, x: number, y
  *  than a third of the clip. The rest of the 44 / 16 px target lies outside the edge (FP-4: half of 44 px inside swallowed the body, so a drag
  *  starting 15 px in trimmed instead of moving). */
 export const HANDLE_INSIDE = 12;
-/** Touch (UX r17 B-7, C-7): the selected clip's trim zone is 44 px, mostly INSIDE the clip (23 in, 21 out), also at a cut, where the unselected
- *  neighbour's body gives way. A thumb on the edge lands on the clip, and a grab 20 px either side of it still trims. Only selected clips have
- *  handles on touch, so the body of a clip that is not selected never trims; a drag further in moves or pans as before. */
-export const HANDLE_INSIDE_TOUCH = 16; // EP-1: was 23; a scroll that began 20 px inside a selected clip's edge trimmed it (the drawn handle is 10 px)
+/** Touch: only selected clips have handles, and the grab zone is the drawn handle (16 px, 2 px in from the edge, `draw.ts`), never more than a
+ *  quarter of the clip. History: UX r17 B-7 had 44 px (23 in, 21 out, also onto a neighbour at a cut); EP-1 cut the inside to 16; sim9 P1 found
+ *  the 28 px that still reached OUTSIDE trimmed the selected clip on an ordinary swipe that began on the next clip. A drag elsewhere scrolls. */
+export const HANDLE_INSIDE_TOUCH = 18;
+/** Touch (sim9 P1: a swipe that began on the NEXT clip, 10 px past a selected 85 px clip's end, trimmed it from 6.0 s to 1.9 s): how far the zone
+ *  reaches outside the clip into empty space. Onto a touching neighbour it reaches nothing: a drag there scrolls. */
+export const HANDLE_OUTSIDE_TOUCH = 8;
 
 /** Trim handle under (x, y) among the clips flagged in `selected`, or null. The zone straddles the edge: at most `HANDLE_INSIDE` px (and a
  *  third of the clip) inside, the rest outside, so it is always `zone` px wide and a narrow clip keeps a body to grab. Where the edge touches
@@ -111,13 +114,22 @@ function handleOn(scene: Scene, v: View, selected: Uint8Array, x: number, track:
   for (let i = firstEndingAfter(scene, lo, hi, t - reach); i < hi && scene.start[i]! - reach <= t; i++) {
     if (!any && !selected[i]) continue;
     const w = (scene.end[i]! - scene.start[i]!) * v.pps;
-    const inside = touch ? Math.min(HANDLE_INSIDE_TOUCH, w / 3) : Math.min(HANDLE_INSIDE, zone / 2, w / 3), far = zone - inside;
+    const inside = touch ? Math.min(HANDLE_INSIDE_TOUCH, w / 4) : Math.min(HANDLE_INSIDE, zone / 2, w / 3), far = zone - inside;
     const cutBefore = i > lo && scene.tStart[i - 1]! + scene.tDur[i - 1]! === scene.tStart[i]!;
     const cutAfter = i + 1 < hi && scene.tStart[i]! + scene.tDur[i]! === scene.tStart[i + 1]!;
-    // Mouse: at a cut the outside part stops at half the zone. Touch: the selected clip keeps all of it (the neighbour is not a handle on touch).
-    const capS = cutBefore && !touch, capE = cutAfter && !touch;
-    const outS = capS ? Math.min(far, zone / 2) : far, outE = capE ? Math.min(far, zone / 2) : far;
     const x0 = gut(v) + scene.start[i]! * v.pps - v.scrollX, x1 = x0 + w;
+    // Mouse: at a cut the outside part stops at half the zone. Touch (sim9 P1): the zone hugs the drawn handle and never reaches onto a neighbour; into
+    // empty space it reaches HANDLE_OUTSIDE_TOUCH px at most, and never past the gap to the next clip.
+    let outS: number, outE: number;
+    if (touch) {
+      const gapS = i > lo ? x0 - (gut(v) + scene.end[i - 1]! * v.pps - v.scrollX) : Infinity;
+      const gapE = i + 1 < hi ? (gut(v) + scene.start[i + 1]! * v.pps - v.scrollX) - x1 : Infinity;
+      outS = cutBefore ? 0 : Math.max(0, Math.min(HANDLE_OUTSIDE_TOUCH, gapS));
+      outE = cutAfter ? 0 : Math.max(0, Math.min(HANDLE_OUTSIDE_TOUCH, gapE));
+    } else {
+      outS = cutBefore ? Math.min(far, zone / 2) : far;
+      outE = cutAfter ? Math.min(far, zone / 2) : far;
+    }
     const ds = Math.abs(x - x0), de = Math.abs(x - x1);
     // On a shared edge (a cut) the pointer's side picks: right of it = the right clip's start, left of it = the left clip's end.
     if (x >= x0 - outS && x <= x0 + inside && (ds < bestD || (x >= x0 && ds <= bestD + 0.5))) { best = { clip: i, edge: "start" }; bestD = ds; }
@@ -127,10 +139,10 @@ function handleOn(scene: Scene, v: View, selected: Uint8Array, x: number, track:
 }
 
 /** Audit 3 (O19: "nothing between two clips says transition"): CapCut's small square on each cut of the main track. Its drawn size and the half
- *  width of its target, in CSS px (touch: 26 px across, the drawn 22 px and a little; mouse: 20). */
+ *  width of its target, in CSS px (touch: 26 px across, the drawn 22 px and a little; mouse: 24). */
 export const JOIN_DRAW = 18;
 export const JOIN_HALF_TOUCH = 13; // audit 4 (Y3): 16 opened the Transition tab on taps meant for the clip beside it
-export const JOIN_HALF_MOUSE = 10;
+export const JOIN_HALF_MOUSE = 12; // M4 sim9 P2 (N3): 10 (20 px) was missed by eye and selected the clip; 24 px. A drag on it still trims (pointerDown keeps the trim)
 /** The narrowest clip (px) that gets a transition button beside it: the width that shows its name (view.ts NAME_MIN). */
 export const JOIN_ROOM = 56;
 /** The cuts that show a transition button: on the main track, where two clips touch and no transition is set yet (a set one shows its bow-tie,
