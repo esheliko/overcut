@@ -23,8 +23,9 @@
    slider beside its name had under 90 px of travel). A wide panel keeps all four on one row. */
 .col-quick-field { grid-template-columns: minmax(0, 1fr) 3em 44px; grid-template-areas: "label num key" "slider slider slider"; gap: 0 6px; min-block-size: 0; }
 .col-quick-field > input.col-quick-slider { block-size: 32px; min-block-size: 32px; }
-@container adjust (min-width: 440px) {
-  .col-quick-field { grid-template-columns: minmax(5.5em, 24%) minmax(0, 1fr) 3em 44px; grid-template-areas: "label slider num key"; min-block-size: 44px; }
+/* FU-11: one line from 300 px up (a 360 px phone sheet is ~326 px inside; the stacked rows made Adjust 2 sheets tall). */
+@container adjust (min-width: 300px) {
+  .col-quick-field { grid-template-columns: minmax(4.6em, 22%) minmax(0, 1fr) 2.6em 44px; grid-template-areas: "label slider num key"; min-block-size: 44px; }
   .col-quick-field > input.col-quick-slider { block-size: 44px; min-block-size: 44px; }
 }
 .col-quick-more { margin-block: 4px 8px; }

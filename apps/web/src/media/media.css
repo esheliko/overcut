@@ -143,3 +143,6 @@
    menu holds: four buttons left a video's name three letters wide at 360 px. */
 .library[data-detent] .bin .bin-list:not([data-view="grid"]) .bin-menu-btn { display: inline-grid; }
 .library[data-detent] .bin .bin-list:not([data-view="grid"]) .bin-tag-btn:not(.bin-overlay-btn) { display: none; }
+/* FU-13 (B0-11): on a narrow grid card the switch's name wraps to a second line instead of ending in "Smooth edi…"; the row grows with it. */
+.bin .bin-list[data-view="grid"] .bin-proxy-row { block-size: auto; }
+.bin .bin-list[data-view="grid"] .bin-proxy-switch > span:not(.bin-proxy-knob) { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2; }

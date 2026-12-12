@@ -145,7 +145,25 @@ impl GpuRenderer {
         prefer: String,
     ) -> Result<GpuRenderer, String> {
         std::panic::set_hook(Box::new(|info| {
-            web_sys::console::error_1(&JsValue::from_str(&format!("engine panic: {info}")));
+            // The WebGPU self-test runs in a throwaway Worker (named "webgpu-probe") and a failure there is an expected answer ("use WebGL2"), not an
+            // engine fault: it is logged at debug level so the console of a phone that simply lacks a WebGPU feature shows no "engine panic" (M5A-27).
+            let probe = js_sys::Reflect::get(&js_sys::global(), &JsValue::from_str("name"))
+                .ok()
+                .and_then(|n| n.as_string())
+                .is_some_and(|n| n == "webgpu-probe");
+            let line = JsValue::from_str(&format!(
+                "{}: {info}",
+                if probe {
+                    "webgpu self-test failed, using WebGL2"
+                } else {
+                    "engine panic"
+                }
+            ));
+            if probe {
+                web_sys::console::debug_1(&line);
+            } else {
+                web_sys::console::error_1(&line);
+            }
         }));
         let mut last = String::from("no GPU backend was tried");
         let order: &[bool] = match prefer.as_str() {
