@@ -222,7 +222,10 @@ Reports: docs/m4/editing-polish/yael.md, marcus.md (on the round 7 build). Round
 | M1 | Open: titles are always bold (every bundled font is a bold cut); a Regular weight needs new fonts. |
 | M7, Y2 (part) | Fixed: picking a transition keeps the picked card where it was under the pointer (the list no longer reflows away). Y18 (the sheet's height): open. |
 | M6 | Fixed: the cut button's tooltip says what a click does; a search for crossfade or cross fade finds Dissolve. |
-| Y5-Y10, Y12-Y28, M9-M26 | P2/P3: logged in the reports, open. |
+| Y18 | Checked on the round 8 build: every phone tool sheet (Volume, Effects, Speed, Edit, Crop, Text) opens at the same height (its handle at y 399 at 360x640); the jump Yael saw was the transition list growing after a pick (M7). A fixed panel with a taller timeline is the room question (Y1/M3). |
+| Y8, N3 | As designed (round 6, O1): a phone's Fit fits the picture to the half right of the centred playhead, so the whole edit is in view; the empty half left of 0 s is the centred playhead, as in CapCut. |
+| N2 | Open (P2): a word wider than the picture (a big title) is cut at the frame with no warning; a warning needs the engine's text measure (a new Engine call), left for the text theme (EP-21). |
+| Y5-Y7, Y9, Y10, Y12-Y17, Y19-Y28, M9-M26 | P2/P3: logged in the reports, open. |
 
 Verification walk on the round 8 build (docs/m4/editing-polish/verify-r8.md): M4, M5, M6, M7, M8, Y11 fixed; Y4 fixed (a run wider than twice the picture is still cut); M2 was partly fixed (the left-edge drag with ripple on), now fixed; Y3 eased by design. No new P0/P1; new P2s: N2 (a title placed near the frame edge is clipped at 22%), N3 (Fit on a phone, as Y8).
 
