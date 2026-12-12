@@ -14,7 +14,7 @@ Done means: <the exact checks: unit/property tests, smoke steps at phone and des
 You own these files (only you edit them in this wave): <paths>.
 Do not edit: <paths owned by other lanes>. If you need a change there, say so in your final report; do not make it.
 Schema/ABI bump: <you may | you may not> bump PROJECT_SCHEMA_VERSION / ABI_VERSION.
-Shared registration files (tests/tsconfig.json, i18n en.ts and i18n.test.ts, main.tsx, smoke fixtures): <owner lane>. Others list what they need there in the final report.
+Shared registration files (i18n en.ts and i18n.test.ts, main.tsx, smoke fixtures, tests/smoke/tsconfig.json): <owner lane>. Others list what they need there in the final report.
 Depends on: <PR numbers to wait for, or "none">. Merge order: <first | after #n>.
 Read first: <the 1-3 files/sections that matter, with line ranges if long>.
 Lessons (from process/lessons.md; they cost earlier lanes time):
