@@ -267,9 +267,12 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
   .top-actions { gap: 4px; }
   .top-actions .primary { height: 44px; }
   .chip:not([data-state="error"]) { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); } /* still in the DOM for screen readers; the menu shows it */
-  /* M5 lane N (M5A-19, Rina: "did it keep my work?"): the save state stays as a small tick (or the saving dot) right after the name; its words stay for screen readers. */
-  .chip.save-state:not([data-state="error"]) { position: static; width: auto; height: 44px; padding: 0 2px; overflow: visible; clip-path: none; background: none; border: 0; }
   .menu-pop { min-width: min(260px, calc(100vw - 16px)); }
+}
+/* M5 lane N (M5A-19, Rina: "did it keep my work?"): the save state stays as a small tick (or the saving dot) right after the name; its words stay for screen readers.
+   Not under 340 px, where the name needs the room (it stays in the menu there). */
+@media (min-width: 340px) and (max-width: 479px) {
+  .chip.save-state:not([data-state="error"]) { position: static; width: auto; height: 44px; padding: 0 2px; overflow: visible; clip-path: none; background: none; border: 0; }
 }
 .player-bar { grid-template-areas: "tc transport ratio"; }
 .ratio { grid-area: ratio; justify-self: end; }

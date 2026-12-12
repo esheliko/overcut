@@ -87,7 +87,8 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
   const canvasName = useMemo(() => { const v = sequenceView(project); return t("canvas.open", { summary: canvasSummary(v.size, v.rate) }); }, [project, t]);
   const nameOf = (x: { id: StripId; label: string; short?: string }) => (x.id === CANVAS ? canvasName : x.id === "more" && selection.size === 0 ? t("strip.more.global") : x.short ? t(x.label) : undefined);
   const still = selection.size > 0 && (speedTarget(project, selection)?.still ?? false);
-  const sel = { count: selection.size, linked, overlay: canOverlay, detach, attach, group, grouped, sound, picture, still };
+  const empty = !project?.sequences[0]?.tracks.some((tr) => tr.clips.length > 0);
+  const sel = { count: selection.size, linked, overlay: canOverlay, empty, detach, attach, group, grouped, sound, picture, still };
   const tools = stripTools(sel);
   const more = stripMore(sel);
   // M5 B0-13: More opens the clip's other tools in a panel over the strip; a tool, a tap outside, Escape, Back or a new selection closes it.

@@ -69,7 +69,7 @@ export function TrimHint({ toastUp }: { toastUp: boolean }) {
         const p = ready ? rowSlot(el!, tracks) : null;
         const nx: typeof at = p ? { x: p.x + el!.offsetWidth / 2, y: p.y, w: Math.min(r.width - 8, 360), slot: "row" } : { x: r.left + r.width / 2, y: r.top, w: Math.min(r.width - 8, 360), slot: "none" };
         setAt((o) => (o && o.x === nx.x && o.y === nx.y && o.w === nx.w && o.slot === nx.slot ? o : nx));
-        setHintBelow(0); setHintFoot(0);
+        setHintBelow(0); setHintFoot(p ? Math.max(0, Math.ceil(r.bottom - p.y) + 4) : 0); // the drop zone ends above it (or gives way) while it shows
         return;
       }
       const row = ready ? rowSlot(el!, tracks) : null;

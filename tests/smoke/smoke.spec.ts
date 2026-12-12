@@ -46,7 +46,7 @@ test("the editor shell adapts: tool bar and sheet on a phone, tool panel always 
   }
   expect(info.project.name).toMatch(/desktop|phone/);
   // Only tools that work: Media and Edit (the clip transform, M2); no Audio, Text, Captions, Effects... promises.
-  await expect(tools.getByRole("button")).toHaveCount(phone ? 9 : 5); // nothing selected: Media, Audio, Text, Effects, Captions, Overlay (Voice-over is inside Audio since the full UX pass), Split, Canvas, Edit; wide screens dock Details, the rail holds Media, Audio, Text, Captions, Voice-over and Effects (M4 UX-2)
+  await expect(tools.getByRole("button")).toHaveCount(phone ? 7 : 5); // nothing selected: Media, Audio, Text, Effects, Captions, Split, More (M5 lane N, M5A-29: Canvas, Edit and Add as overlay are under More; Voice-over is inside Audio since the full UX pass); wide screens dock Details, the rail holds Media, Audio, Text, Captions, Voice-over and Effects (M4 UX-2)
 });
 
 test("transport and timeline: play advances the playhead, the canvas timeline paints", async ({ page }) => {
