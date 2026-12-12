@@ -15,8 +15,8 @@ async function open(page: Page) {
 }
 const boxes = (page: Page) => page.evaluate(() => {
   const r = (e: Element | null) => { if (!e) return null; const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 ? { x: b.x, y: b.y, w: b.width, h: b.height } : null; };
-  const toast = document.querySelector<HTMLElement>(".toast");
-  return { toast: toast?.textContent?.trim() ? r(toast) : null, hint: r(document.querySelector('[data-testid="trim-hint"]:not([hidden])')), canvas: r(document.querySelector('[data-testid="timeline-canvas"]')) };
+  const toast = document.querySelector<HTMLElement>(".toast:not([data-wait])"); // data-wait: placed nowhere yet, unseen
+  return { toast: toast?.textContent?.trim() ? r(toast) : null, hint: r(document.querySelector('[data-testid="trim-hint"]:not([hidden]):not([data-slot="none"])')), canvas: r(document.querySelector('[data-testid="timeline-canvas"]')) };
 });
 const meets = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
