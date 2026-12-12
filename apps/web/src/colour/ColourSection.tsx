@@ -176,8 +176,8 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
               {open && q.have && (
                 <div className="fx-card col-quick-more" data-testid={`col-card-${q.id}`} data-effect-id={q.have.id}>
                   <div className="fx-head">
-                    <span className="fx-name">{q.manifest.name}</span>
-                    <button type="button" className="fx-btn" data-testid={`col-remove-${q.id}`} disabled={readOnly} aria-label={t("effects.remove", { name: q.manifest.name })} title={t("effects.remove", { name: q.manifest.name })} onClick={() => { setMoreOf(null); send(removeEffectOp(clip.id, q.have!.id), t("effects.undo.remove", { name: q.manifest.name })); }}>
+                    <span className="fx-name">{t(q.label)}</span>
+                    <button type="button" className="fx-btn" data-testid={`col-remove-${q.id}`} disabled={readOnly} aria-label={t("effects.remove", { name: t(q.label) })} title={t("effects.remove", { name: t(q.label) })} onClick={() => { setMoreOf(null); send(removeEffectOp(clip.id, q.have!.id), t("effects.undo.remove", { name: t(q.label) })); }}>
                       <Icon name="trash" size={16} />
                     </button>
                   </div>

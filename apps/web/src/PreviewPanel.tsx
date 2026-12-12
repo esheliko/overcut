@@ -1,3 +1,4 @@
+import { recordRenderer } from "./preview/rendererInfo";
 import { sequenceHasPicture, type Engine, type Project } from "@app/engine-client";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from "react";
 import { announce } from "./a11y/announcer";
@@ -304,7 +305,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
     setLutChecker((key, text) => host.rpc<LutCheck>({ name: "lut-check", key, text }));
     setPixelSampler(async (u, v) => { const px = await host.rpc<number[]>({ name: "pixel", u, v }); return px.length >= 3 ? [px[0]! / 255, px[1]! / 255, px[2]! / 255] : null; });
     setHostVersion((v) => v + 1);
-    void host.ready.catch(() => setProblem(noGpu.current));
+    void host.ready.then((info) => recordRenderer(info), () => setProblem(noGpu.current));
     const hook = window as unknown as { __overcutPreview?: unknown };
     hook.__overcutPreview = {
       player: host.player,
