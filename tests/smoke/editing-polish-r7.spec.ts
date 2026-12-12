@@ -158,3 +158,25 @@ test("O12: Add text puts the cursor in its words, and Size has a slider next to 
   await page.keyboard.press("ArrowRight");
   await expect.poll(async () => Number(await size.inputValue())).toBe(before + 1);
 });
+
+test("O3: on a phone a slow drag on the clips moves the playhead by exactly what the finger travelled, with no coast after it lifts", async ({ page }, info) => {
+  test.skip(!phoneOf(info), "the phone's centred playhead");
+  await boot(page, true, [B_FILE, A_FILE]);
+  await page.keyboard.press("Escape");
+  const cv = page.getByTestId("timeline-canvas");
+  await page.evaluate(() => (window as unknown as { __overcutStore: { setPlayhead(f: number): void } }).__overcutStore.setPlayhead(30));
+  await expect(cv).toHaveAttribute("aria-valuenow", "30");
+  await page.waitForTimeout(300);
+  const b = (await cv.boundingBox())!, pps = Number(await cv.getAttribute("data-pps"));
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", x: number) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y: b.y + 60 }] });
+  const x0 = b.x + b.width / 2 + 40, dx = 40; // a drag to the left brings later time under the line
+  await touch("touchStart", x0);
+  for (let k = 1; k <= 8; k++) { await touch("touchMove", x0 - (dx * k) / 8); await page.waitForTimeout(30); }
+  await touch("touchEnd", x0 - dx); // lifted while still moving, slowly (about 0.17 px/ms)
+  await cdp.detach();
+  await page.waitForTimeout(600);
+  const want = 30 + Math.round((dx / pps) * 30);
+  const got = Number(await cv.getAttribute("aria-valuenow"));
+  expect(Math.abs(got - want)).toBeLessThanOrEqual(1);
+});

@@ -87,6 +87,8 @@ type Props = {
 
 const TAP_SLOP = 8;
 const FLING_STALE_MS = 50;
+/** The release speed (px per ms) a pan must have to coast on: 0.3 = 300 px/s, a flick. It was 0.05, so a slow, precise drag coasted past its moment (O3). */
+const FLING_MIN = 0.3;
 /** Cursor for a gesture in progress (T-05): a carried clip is grabbed, an edge or the ruler scrub is a horizontal drag, a marquee crosses. */
 const cursorFor = (g: Gesture): string => g.k === "move" || g.k === "tdrag" || (g.k === "marker" && g.moved) ? "grabbing" : g.k === "tool" ? toolCursor(g.tool) : g.k === "audio" ? (g.part === "vol" ? "ns-resize" : "ew-resize") : g.k === "trim" || g.k === "scrub" ? "ew-resize" : g.k === "marquee" ? "crosshair" : "";
 
@@ -810,7 +812,12 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
       const r = pointerMove(ctxNow(), gest.current, pe);
       run(r);
       kickEdge(pe);
-      if (r.g.k === "pan") { g.mode = "pan"; g.moved = true; g.vx = 0; g.vy = 0; g.lastT = e.timeStamp; if (g.onPicked) holdHint(); }
+      if (r.g.k === "pan") {
+        g.mode = "pan"; g.moved = true; g.vx = 0; g.vy = 0; g.lastT = e.timeStamp; if (g.onPicked) holdHint();
+        // Audit 3 (O3: "it swallows the first 10 px"): the travel before the drag became a pan is applied too, so the content stays under the finger 1:1.
+        panPend.current.dx -= p.x - g.sx; panPend.current.dy -= p.y - g.sy;
+        invalidate();
+      }
     }
   };
   /** Once ever (L11): "Hold a clip, then drag to move it", the first time a picked clip is dragged and the timeline scrolls instead. */
@@ -834,7 +841,8 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
       gapSelection.set(gap); // a tap on the hatched black of the main track picks that gap (T2-06); any other tap on empty space lets it go
     } else if (g.mode === "pan" && ptr.current.size === 0) {
       // A finger that stopped before it lifted (no move for 50 ms) does not fling: its velocity is stale, and with the centred playhead a fling would scrub past the frame it chose.
-      if (g.moved && e.timeStamp - g.lastT < FLING_STALE_MS && Math.hypot(g.vx, g.vy) > 0.05) {
+      // Audit 3 (O3: "it overshoots"): only a flick coasts (FLING_MIN px/ms); a slow drag to a moment stops where the finger lifts.
+      if (g.moved && e.timeStamp - g.lastT < FLING_STALE_MS && Math.hypot(g.vx, g.vy) > FLING_MIN) {
         let last = performance.now();
         const step = (now: number) => {
           const dt = now - last; last = now;
