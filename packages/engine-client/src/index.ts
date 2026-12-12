@@ -145,7 +145,7 @@ export { FINGERPRINT_WINDOW, fingerprintFile, fingerprintSize, relinkMedia, type
 export { StorageError, toStorageError, type ProjectStorage, type StorageErrorCode } from "./persist/storage";
 export { MAX_AUTO, SnapshotStore, retain, type SnapshotInfo, type SnapshotKind } from "./persist/snapshots";
 export { memoryStorage } from "./persist/memory";
-export { openProjectSession, ProjectSession, type OpenedSession, type RecoveryNote, type SaveStatus, type SessionOptions } from "./persist/session";
+export { historyFlags, openProjectSession, ProjectSession, type OpenedSession, type RecoveryNote, type SaveStatus, type SessionOptions } from "./persist/session";
 export { acquireProjectLock, openProjectStorage } from "./persist/open";
 export { LEGACY_PROJECT_ID, ProjectRegistry, REGISTRY_ID, copyName, countClips, deleteProjectData, migrateSingleProject, newProjectId, summarize, summarizeExtra, type ProjectEntry, type RegistryData } from "./persist/registry";
 export { PROJECT_FILE } from "./persist/session";

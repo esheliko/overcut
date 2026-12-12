@@ -9,3 +9,5 @@
 .captions-cancel { min-height: 44px; padding: 0 16px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); }
 .captions-note { margin: 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font-size: var(--text-sm); overflow-wrap: anywhere; }
 .captions-note-error { box-shadow: inset 3px 0 0 var(--danger, #d33); }
+.captions-import { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 1px solid var(--border, currentColor); border-radius: var(--radius-sm); background: transparent; color: inherit; font-weight: 600; }
+.captions-import:disabled { opacity: var(--disabled-opacity); }

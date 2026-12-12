@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addTrackOp, newProject, newTrack, type Project } from "@app/engine-client";
 import { buildKeymap, findConflicts, PRESETS, resolveKey, type KeyLike } from "../../apps/web/src/commands/registry";
-import { fitToVideoPlan, newOverrun, pictureEndTicks } from "../../apps/web/src/timeline/fitMusic";
+import { fitToVideoPlan, importFitPlan, newOverrun, pictureEndTicks } from "../../apps/web/src/timeline/fitMusic";
 import { handleAt, HANDLE_INSIDE_TOUCH } from "../../apps/web/src/timeline/hit";
 import { pointerDown, type Ctx } from "../../apps/web/src/timeline/interact";
 import { jumpTarget, rulerLabelUnderMarker } from "../../apps/web/src/timeline/markers";
@@ -52,6 +52,27 @@ test("the offer: only clips that are new since the project opened, and only once
   const sc = buildScene(p);
   assert.deepEqual(newOverrun(sc, seen).map((i) => sc.id[i]), [id("m1")]);
   assert.deepEqual(newOverrun(sc, seen), []); // asked once
+});
+
+test("BL-4: music added over a video is trimmed to it with a 2 s fade-out, one undo step; a short sound or a set fade is respected", () => {
+  const p = songOverClip();
+  const find = (cid: string) => p.sequences[0]!.tracks.flatMap((t) => t.clips).find((c) => c.id === cid);
+  const sc = buildScene(p);
+  const plan = importFitPlan(sc, [sc.id.indexOf(id("m1"))], find);
+  assert.equal(plan.ops.length, 1, "one batch");
+  const batch = plan.ops[0] as { op: string; ops: { op: string; clip?: string; end?: number; audio?: { fade_out: number } }[] };
+  assert.equal(batch.op, "batch");
+  assert.deepEqual(batch.ops[0], { op: "trim_out", clip: id("m1"), end: sec(5) });
+  assert.equal(batch.ops[1]!.op, "set_clip_audio");
+  assert.equal(batch.ops[1]!.audio!.fade_out, sec(2));
+  // the tail stays on the clip: only the end moves, the media is untouched
+  const q = songOverClip(); q.sequences[0]!.tracks[1]!.clips[0]!.audio = { volume: 1, fade_in: 0, fade_out: sec(1) } as never;
+  const find2 = (cid: string) => q.sequences[0]!.tracks.flatMap((t) => t.clips).find((c) => c.id === cid);
+  const sc2 = buildScene(q);
+  const plan2 = importFitPlan(sc2, [sc2.id.indexOf(id("m1"))], find2);
+  assert.deepEqual(plan2.ops, [{ op: "trim_out", clip: id("m1"), end: sec(5) }], "a fade the person set stays");
+  // a project without picture, or music that already fits: nothing
+  assert.deepEqual(importFitPlan(buildScene(newProject("x")), [], find).ops, []);
 });
 
 const view = (pps: number): View => ({ width: 1000, height: 400, pps, scrollX: 0, scrollY: 0, compact: false }) as View;

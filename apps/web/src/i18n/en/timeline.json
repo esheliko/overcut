@@ -255,7 +255,6 @@
   "timeline.say.slid": "Slid {name} by {frames, plural, one {# frame} other {# frames}}",
   "timeline.say.rippleDeleted": "Ripple deleted {count, plural, one {# clip} other {# clips}}",
   "timeline.say.gapClosed": "Closed the gap",
-  "timeline.fit.offer": "Sound runs {seconds} s past the video",
   "timeline.fit.action": "Trim to the video",
   "timeline.fit.done": "Music trimmed to {time}",
   "timeline.fit.undo": "Undo",

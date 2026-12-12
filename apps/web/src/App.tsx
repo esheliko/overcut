@@ -165,7 +165,7 @@ function Library({ tool, bin, onCollapse, onTool }: { tool: Tool; bin: BinProps;
         ) : tool.id === "text" ? (
           <TextTool />
         ) : tool.id === "captions" ? (
-          <AutoCaptions fileOf={bin.onPreview} />
+          <AutoCaptions fileOf={bin.onPreview} onImport={bin.onImport} />
         ) : tool.id === "audio" ? (
           <AudioTool onImport={bin.onImport} onVoiceOver={() => onTool("record")} />
         ) : tool.id === "record" ? (
@@ -446,6 +446,8 @@ function Editor({ store }: { store: ProjectStore }) {
   // A recovered session already has undo history (the replayed edits); "undo recovery" (epoch > 0) starts a fresh one.
   const replayed = useRef(0);
   replayed.current = persistence.recovered?.replayed ?? 0;
+  const restored = useRef({ canUndo: false, canRedo: false }); // what the replayed log left in the history (BL-7)
+  restored.current = { canUndo: persistence.recovered?.canUndo ?? false, canRedo: persistence.recovered?.canRedo ?? false };
   // Help (M3 T3-07): its key (`app.help`, "?" by default, remappable) anywhere in the editor except while typing in a field, and the palette's row.
   // The timeline's global key handler also resolves the key (and marks it handled), so `defaultPrevented` is not checked here.
   useEffect(() => {
@@ -461,7 +463,7 @@ function Editor({ store }: { store: ProjectStore }) {
     window.addEventListener(COMMAND_EVENT, onCommand);
     return () => { window.removeEventListener("keydown", onKey); window.removeEventListener(COMMAND_EVENT, onCommand); };
   }, []);
-  useEffect(() => { void store.attach(editing, { canUndo: persistence.epoch === 0 && replayed.current > 0 }); }, [store, editing, persistence.epoch]); // epoch: undo recovery replaced the project
+  useEffect(() => { void store.attach(editing, persistence.epoch === 0 && replayed.current > 0 ? restored.current : {}); }, [store, editing, persistence.epoch]); // epoch: undo recovery replaced the project
   const project = useProjectStore((s) => s.project);
 
   // ---- media import (M1-032) ----

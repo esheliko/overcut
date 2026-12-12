@@ -3,7 +3,7 @@ import type { ClipId, EffectInstance, EffectManifest } from "@app/engine-client"
 import { useI18n } from "../i18n";
 import { announce } from "../a11y/announcer";
 import { checkLut } from "./checker";
-import { MAX_LUT_BYTES, listLuts, lutKeyOf, putLut, type LutListing } from "./library";
+import { MAX_LUT_BYTES, deleteLut, listLuts, lutKeyOf, putLut, type LutListing } from "./library";
 import "./luts.css";
 
 type Send = (op: { op: "set_effect_lut"; clip: ClipId; effect: string; lut: { key: string; name: string } | null }, undo: string) => void;
@@ -17,6 +17,7 @@ export function LutPicker({ clipId, effect, manifest, readOnly, send, label }: {
   const [library, setLibrary] = useState<LutListing[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const param = manifest.params.find((p) => p.type === "lut");
   useEffect(() => {
@@ -31,6 +32,20 @@ export function LutPicker({ clipId, effect, manifest, readOnly, send, label }: {
     if (key === "") return send({ op: "set_effect_lut", clip: clipId, effect: effect.id, lut: null }, label);
     const l = (library ?? []).find((x) => x.key === key);
     if (l) send({ op: "set_effect_lut", clip: clipId, effect: effect.id, lut: { key: l.key, name: l.name } }, label);
+  };
+  // CI-02: a LUT can leave this device's library. It asks first (it is the only copy this device has); projects that use it keep the name and say it is missing
+  // (the note below), and importing the same file again brings it back (the key is the hash of its bytes).
+  const remove = async () => {
+    if (!current) return;
+    const name = current.name;
+    setConfirming(false);
+    try {
+      await deleteLut(current.key);
+      setLibrary(await listLuts());
+      announce(t("effects.lut.removed", { name }), "polite");
+    } catch {
+      setProblem(t("effects.lut.removeFailed", { name }));
+    }
   };
   const importFile = async (f: File) => {
     setProblem(null);
@@ -67,6 +82,15 @@ export function LutPicker({ clipId, effect, manifest, readOnly, send, label }: {
         <button type="button" className="fx-main" data-testid={`fx-lut-import-${effect.id}`} disabled={readOnly || busy} onClick={() => file.current?.click()}>{t(busy ? "effects.lut.reading" : "effects.lut.import")}</button>
         <input ref={file} type="file" accept=".cube,.3dl,text/plain" hidden data-testid={`fx-lut-file-${effect.id}`} onChange={(ev) => { const f = ev.currentTarget.files?.[0]; if (f) void importFile(f); }} />
       </div>
+      {current && known && !readOnly && (confirming ? (
+        <div className="fx-row lut-confirm" role="group" aria-label={t("effects.lut.removeAsk", { name: current.name })} data-testid={`fx-lut-confirm-${effect.id}`}>
+          <p className="fx-note">{t("effects.lut.removeAsk", { name: current.name })}</p>
+          <button type="button" className="fx-main" data-testid={`fx-lut-remove-yes-${effect.id}`} onClick={() => void remove()}>{t("effects.lut.removeYes")}</button>
+          <button type="button" data-testid={`fx-lut-remove-no-${effect.id}`} onClick={() => setConfirming(false)}>{t("effects.lut.removeNo")}</button>
+        </div>
+      ) : (
+        <div className="fx-row"><button type="button" data-testid={`fx-lut-remove-${effect.id}`} onClick={() => setConfirming(true)}>{t("effects.lut.remove")}</button></div>
+      ))}
       {!known && current && <p className="fx-note" data-testid={`fx-lut-missing-${effect.id}`} role="status">{t("effects.lut.missing", { name: current.name })}</p>}
       {problem && <p className="fx-note lut-problem" role="alert" data-testid={`fx-lut-problem-${effect.id}`}>{problem}</p>}
     </div>

@@ -31,6 +31,8 @@ export interface ScopeData {
   height: number;
   /** `width x 256` counts, row 0 = luma 255 at the top (as drawn), column = picture column. */
   waveform: Uint16Array;
+  /** RGB parade (M5 CI-01): `3 * width x 256` counts, the red, green and blue waveforms side by side (column `c * width + x`), row 0 = code 255. */
+  parade: Uint16Array;
   /** `VEC x VEC` counts, x = Cb, y = Cr (up = more red). */
   vector: Uint32Array;
   /** 256 bins each. */
@@ -54,6 +56,7 @@ export function chroma709(r: number, g: number, b: number): { cb: number; cr: nu
 /** Reads `rgba` (width x height, 4 bytes a pixel) once and builds every scope. Transparent pixels count as black. */
 export function computeScopes(rgba: ArrayLike<number>, width: number, height: number): ScopeData {
   const waveform = new Uint16Array(width * LEVELS);
+  const parade = new Uint16Array(3 * width * LEVELS), pw = 3 * width;
   const vector = new Uint32Array(VEC * VEC);
   const hr = new Uint32Array(LEVELS), hg = new Uint32Array(LEVELS), hb = new Uint32Array(LEVELS), hy = new Uint32Array(LEVELS);
   let hi = 0, lo = 0, sumY = 0, sumS = 0, minY = 255, maxY = 0;
@@ -66,6 +69,8 @@ export function computeScopes(rgba: ArrayLike<number>, width: number, height: nu
     const yc = Math.min(255, Math.round(y));
     const x = p % width;
     waveform[(255 - yc) * width + x]!++;
+    const rr = Math.min(255, Math.round(r)), gg = Math.min(255, Math.round(g)), bb = Math.min(255, Math.round(b));
+    parade[(255 - rr) * pw + x]!++; parade[(255 - gg) * pw + width + x]!++; parade[(255 - bb) * pw + 2 * width + x]!++;
     hr[Math.round(r)]!++; hg[Math.round(g)]!++; hb[Math.round(b)]!++; hy[yc]!++;
     const cb = (b - y) / 255 / 1.8556, cr = (r - y) / 255 / 1.5748;
     const vx = Math.min(VEC - 1, Math.max(0, Math.floor((cb + 0.5) * VEC + EPS)));
@@ -81,7 +86,7 @@ export function computeScopes(rgba: ArrayLike<number>, width: number, height: nu
   }
   const d = Math.max(1, n);
   return {
-    width, height, waveform, vector, hist: { r: hr, g: hg, b: hb, luma: hy },
+    width, height, waveform, parade, vector, hist: { r: hr, g: hg, b: hb, luma: hy },
     stats: { pixels: n, highlightsClipped: hi / d, shadowsCrushed: lo / d, meanLuma: sumY / d / 255, meanSaturation: sumS / d, minLuma: n ? minY : 0, maxLuma: n ? maxY : 0 },
   };
 }
@@ -105,6 +110,9 @@ export function renderDensity(counts: ArrayLike<number>, w: number, h: number, o
     }
   }
 }
+
+/** The parade's trace colour: the left third is red, the middle green, the right blue. `w` is the whole image width (3 x the picture's columns). */
+export const paradeTint = (w: number) => (x: number): readonly [number, number, number] => (x < w / 3 ? [255, 90, 90] : x < (2 * w) / 3 ? [76, 217, 100] : [90, 150, 255]);
 
 /** The vectorscope's cell colour: the hue that cell stands for, so the trace reads as colour. */
 export function vectorTint(x: number, y: number): readonly [number, number, number] {
@@ -136,6 +144,7 @@ export interface ScopeFrame {
   source: { width: number; height: number };
   waveform: { width: number; height: number; rgba: Uint8ClampedArray<ArrayBuffer> };
   vector: { width: number; height: number; rgba: Uint8ClampedArray<ArrayBuffer> };
+  parade: { width: number; height: number; rgba: Uint8ClampedArray<ArrayBuffer> };
   hist: { r: Uint32Array; g: Uint32Array; b: Uint32Array; luma: Uint32Array };
   stats: ScopeStats;
   /** Milliseconds the Worker spent from capture to result (measurement). */
