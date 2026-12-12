@@ -216,5 +216,6 @@
   "cmd.clip.replace": "Replace the clip's media…",
   "cmd.clip.copyEffects": "Copy effects",
   "cmd.clip.pasteEffects": "Paste effects (replace the selected clips' effects)",
-  "palette.why.pasteEffects": "Copy a clip's effects first"
+  "palette.why.pasteEffects": "Copy a clip's effects first",
+  "keys.did": "{name} · key {key}"
 }
