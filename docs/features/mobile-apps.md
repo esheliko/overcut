@@ -32,30 +32,35 @@ talks to the **wasm engine**, exactly as in the browser and the PWA; the shell a
 - **No service worker in the apps** (`apps/web/src/main.tsx` skips it in any Tauri shell): the files are inside the app already.
 
 ## Building (CI only)
-Cloud containers have no Android SDK or Xcode, so the apps are built by `.github/workflows/mobile.yml` (manual run, and pull requests that
-touch `apps/desktop/**`, `packages/engine-client/**` or the workflow; never part of `verify`). The workflow is waiting for the owner's OK
-(chain-of-command rule); the draft is in the lane D folder of the project files until then.
+Cloud containers have no Android SDK or Xcode, so `.github/workflows/mobile.yml` builds the apps. It is **never part of `verify` and never
+runs on every PR** (free Actions minutes). Triggers: a PR labelled `mobile-build` that touches `apps/desktop/src-tauri/**` or the workflow,
+a `v*` tag, and manual runs. `concurrency` cancels superseded runs. Caches: Rust (`rust-cache`, keys `mobile-android`, `mobile-ios`),
+Gradle, npm, wasm-bindgen.
 - `web`: `npm run build` once; the phone jobs reuse `apps/web/dist` (`beforeBuildCommand` is switched off for them).
-- `android` (ubuntu): JDK 17, SDK platform 35, build-tools, NDK 27, Rust `aarch64-linux-android` + `x86_64-linux-android`;
-  `tauri icon`, `tauri android init` when `gen/android` is absent, `tauri android build --apk --split-per-abi` for arm64 (phones) and
-  x86_64 (emulator); `zipalign` + `apksigner` with a **throwaway key made per run**; fails when an APK is over 80 MB; uploads
-  `overcut-android` (`overcut-arm64.apk`, `overcut-x86_64.apk`).
-- `ios` (macos-latest): Rust `aarch64-apple-ios-sim`, xcodegen; `tauri ios init` when `gen/apple` is absent,
-  `tauri ios build --target aarch64-sim --no-sign`; fails when the `.app` is over 80 MB; uploads `overcut-ios-simulator` (zipped `.app`).
-- **`gen/android` and `gen/apple`**: to be committed (Tauri's recommendation; MB-04's share and open-with doors edit the manifest and
-  Info.plist). They can only be generated in CI, so the first runs upload them as `android-project` / `ios-project` artifacts and a
-  session commits them on its branch (then `.gitignore` keeps only `gen/schemas` and build outputs ignored).
+- `android` (ubuntu): JDK 17, SDK 35, NDK 27, `tauri android build --apk --split-per-abi` (arm64 for phones, x86_64 for the emulator),
+  `zipalign` + `apksigner`. Signed with the repo keystore secrets when set (updates in place), else a per-run key (job summary says so).
+  Fails over 80 MB. On a `v*` tag the arm64 APK is attached to the draft release made by `release.yml`.
+- `ios` (macos-latest): `tauri ios build --target aarch64-sim --no-sign` (compile check, simulator app). Fails over 80 MB.
+- `gen/android` and `gen/apple` are committed (no binaries); `.gitignore` ignores only schemas and build outputs.
 
-## Installing on the owner's phone
-- **Android (Galaxy S24).** Open the workflow run on GitHub (Actions, "Mobile apps"), download `overcut-android`, unzip, copy
-  `overcut-arm64.apk` to the phone (or open the run page on the phone), tap it, allow "Install unknown apps" for the browser or Files app
-  when asked, install. Each CI run signs with a new key, so Android refuses an update over an earlier build: uninstall OverCut first
-  (projects in the app are deleted with it; export them before). A stable signing key is the store decision's business.
-- **iPhone.** The CI build is for the simulator only: an app that installs on a real iPhone needs an Apple developer account and signing
-  (the store decision). The iPhone route today is the PWA (Safari, Share, Add to Home Screen).
+CI minutes per run (billed minutes; macOS counts 10x on private repos, free on public): see the table below, filled from the first runs.
+
+| Job | Cold | Warm |
+|---|---|---|
+| web | TBD | TBD |
+| android | TBD | TBD |
+| ios | TBD | TBD |
+
+## Installing on a family phone
+- **Android.** Open the GitHub release (or Actions run, "Mobile apps", artifact `overcut-android`) on the phone and download
+  `OverCut-<tag>-android-arm64.apk`. Tap it; when Android asks, allow "Install unknown apps" for the browser or Files app, then install.
+  The next version installs over it and keeps your projects, as long as the owner set the signing secrets (DEPLOYING.md > Android signing);
+  an APK from a run without them uses a throwaway key and needs the old app uninstalled first (projects are deleted with it: export first).
+- **iPhone.** The iOS app is only compile-checked in CI (simulator build; a device build needs Apple signing). iPhones use the PWA:
+  Safari, Share, Add to Home Screen.
 
 ## What is not built
-- Store releases, a stable Android signing key, iOS device builds: wait for the owner's store decision.
+- Store releases and iOS device builds: no stores for now (family only).
 - OS doors (share sheet, save to gallery / Photos, open-with, camera-roll picker, keep-awake): MB-04.
 - Updates in the phone apps: MB-05.
 - The apps have never run on a device or emulator in this PR; the first CI run and the Dec 14 device run are the test.

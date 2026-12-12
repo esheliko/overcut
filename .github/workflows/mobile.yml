@@ -1,0 +1,188 @@
+name: Mobile apps
+# Android APK (family installs, signed so it updates in place) and the iOS compile check (ADR 0023, docs/features/mobile-apps.md).
+# NOT part of `verify`, and NEVER on every PR (free Actions minutes): it runs only for a PR labelled `mobile-build` that touches
+# apps/desktop/src-tauri/** or this file, for `v*` tags, and by hand. Cold run ~40 min, warm target: Android <= 15, iOS <= 20.
+# gen/android and gen/apple are committed (MB-01b); the `*-project` artifacts exist only when they are missing.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+  pull_request:
+    types: [labeled, synchronize, reopened]
+    paths: ['apps/desktop/src-tauri/**', '.github/workflows/mobile.yml']
+permissions:
+  contents: read
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  MAX_MB: 80
+  NDK_VERSION: 27.2.12479018
+  BUILD_TOOLS: 35.0.0
+  # The web build comes from the `web` job, so Tauri must not rebuild it.
+  NO_WEB_BUILD: '{"build":{"beforeBuildCommand":null}}'
+jobs:
+  web:
+    name: web build
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'mobile-build')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: wasm32-unknown-unknown }
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: wasm-build, save-if: false } # main's `build` cache (ci.yml)
+      - name: wasm-bindgen CLI (version pinned in crates/wasm/Cargo.toml; cached)
+        id: wbg
+        run: echo "v=$(grep -oP 'wasm-bindgen\s*=\s*"=?\K[0-9.]+' crates/wasm/Cargo.toml | head -1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: wbgcache
+        with:
+          path: ~/.cargo/bin/wasm-bindgen
+          key: wasm-bindgen-${{ runner.os }}-${{ steps.wbg.outputs.v }}
+      - if: steps.wbgcache.outputs.cache-hit != 'true'
+        run: cargo install wasm-bindgen-cli --version ${{ steps.wbg.outputs.v }} --locked
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with: { name: web-dist, path: apps/web/dist, retention-days: 3 }
+
+  android:
+    name: android apk
+    permissions: { contents: write }
+    needs: web
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'mobile-build')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: android-actions/setup-android@v3
+        with: { packages: 'platform-tools platforms;android-35 build-tools;${{ env.BUILD_TOOLS }} ndk;${{ env.NDK_VERSION }}' }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: 'aarch64-linux-android,x86_64-linux-android' }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: 'apps/desktop/src-tauri -> target', key: mobile-android, save-if: true }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { cache-read-only: false }
+      - run: npm ci --no-audit --no-fund
+      - uses: actions/download-artifact@v4
+        with: { name: web-dist, path: apps/web/dist }
+      - name: Android project and APKs (arm64 for phones, x86_64 for the emulator)
+        working-directory: apps/desktop
+        env:
+          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/${{ env.NDK_VERSION }}
+        run: |
+          [ -d src-tauri/gen/android ] || { npx tauri icon src-tauri/icons/icon.png; npx tauri android init --ci; }
+          npx tauri android build --ci --apk --split-per-abi --target aarch64 --target x86_64 --config "$NO_WEB_BUILD"
+      - name: Generated Android project, for committing (only when it was generated in this run)
+        if: hashFiles('apps/desktop/src-tauri/gen/android/.committed') == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-project
+          retention-days: 14
+          path: |
+            apps/desktop/src-tauri/gen/android
+            !apps/desktop/src-tauri/gen/android/**/build/**
+            !apps/desktop/src-tauri/gen/android/.gradle/**
+            !apps/desktop/src-tauri/gen/android/app/src/main/jniLibs/**
+            !apps/desktop/src-tauri/gen/android/app/src/main/assets/**
+      - name: Sign (repo keystore if set, else a per-run key), check size
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          BT="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          mkdir -p out
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ] && [ -n "$KS_ALIAS" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/ci.jks"
+            echo "Signed with the family release key: this APK **updates in place**." >> "$GITHUB_STEP_SUMMARY"
+          else
+            KS_PASS=android; KS_ALIAS=ci
+            keytool -genkeypair -keystore "$RUNNER_TEMP/ci.jks" -storepass android -keypass android -alias ci -keyalg RSA -keysize 2048 \
+              -validity 3650 -dname "CN=OverCut CI build" >/dev/null
+            echo "::warning::No ANDROID_KEYSTORE_* secrets: signed with a per-run key. Installing this APK needs the old app uninstalled first (projects are wiped). See DEPLOYING.md > Android signing."
+            echo "**Signed with a per-run throwaway key** (no ANDROID_KEYSTORE_* secrets): uninstall the old app first, or set the secrets (DEPLOYING.md)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "| APK | size |" >> "$GITHUB_STEP_SUMMARY"; echo "|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          fail=0
+          for apk in $(find apps/desktop/src-tauri/gen/android/app/build/outputs/apk -name '*-release-unsigned.apk'); do
+            abi=$(basename "$apk" | sed -E 's/^app-(.*)-release-unsigned\.apk$/\1/')
+            "$BT/zipalign" -f -p 4 "$apk" "$RUNNER_TEMP/aligned.apk"
+            "$BT/apksigner" sign --ks "$RUNNER_TEMP/ci.jks" --ks-pass env:KS_PASS --key-pass env:KS_PASS --ks-key-alias "$KS_ALIAS" --out "out/overcut-$abi.apk" "$RUNNER_TEMP/aligned.apk"
+            "$BT/apksigner" verify "out/overcut-$abi.apk"
+            bytes=$(stat -c %s "out/overcut-$abi.apk"); mb=$(awk "BEGIN{printf \"%.1f\", $bytes/1048576}")
+            echo "overcut-$abi.apk: $mb MB"; echo "| overcut-$abi.apk | $mb MB |" >> "$GITHUB_STEP_SUMMARY"
+            [ "$bytes" -le $((MAX_MB*1048576)) ] || { echo "::error::overcut-$abi.apk is $mb MB, over the $MAX_MB MB budget"; fail=1; }
+          done
+          ls out/*.apk >/dev/null
+          exit $fail
+      - uses: actions/upload-artifact@v4
+        with: { name: overcut-android, path: out/*.apk, retention-days: 14 }
+
+      - name: Attach the arm64 APK to the release (tags only; release.yml makes the draft release)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          for i in $(seq 1 30); do
+            gh release view "$GITHUB_REF_NAME" --json tagName >/dev/null 2>&1 && break
+            echo "waiting for the release ($i/30)"; sleep 30
+          done
+          if gh release view "$GITHUB_REF_NAME" --json tagName >/dev/null 2>&1; then
+            cp out/overcut-arm64.apk "out/OverCut-${GITHUB_REF_NAME}-android-arm64.apk"
+            gh release upload "$GITHUB_REF_NAME" "out/OverCut-${GITHUB_REF_NAME}-android-arm64.apk" --clobber
+          else
+            echo "::warning::no release for $GITHUB_REF_NAME after 15 min; the APK is in the run's overcut-android artifact"
+          fi
+
+  ios:
+    name: ios simulator app
+    needs: web
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'mobile-build')
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: 'aarch64-apple-ios-sim,aarch64-apple-ios' }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: 'apps/desktop/src-tauri -> target', key: mobile-ios, save-if: true }
+      - run: npm ci --no-audit --no-fund
+      - run: brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+      - uses: actions/download-artifact@v4
+        with: { name: web-dist, path: apps/web/dist }
+      - name: iOS project and simulator app (unsigned)
+        working-directory: apps/desktop
+        run: |
+          [ -d src-tauri/gen/apple ] || { npx tauri icon src-tauri/icons/icon.png; npx tauri ios init --ci; }
+          npx tauri ios build --ci --target aarch64-sim --no-sign --config "$NO_WEB_BUILD"
+      - name: Generated iOS project, for committing (only when it was generated in this run)
+        if: hashFiles('apps/desktop/src-tauri/gen/apple/.committed') == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-project
+          retention-days: 14
+          path: |
+            apps/desktop/src-tauri/gen/apple
+            !apps/desktop/src-tauri/gen/apple/build/**
+            !apps/desktop/src-tauri/gen/apple/Externals/**
+            !apps/desktop/src-tauri/gen/apple/assets/**
+      - name: Package and check size
+        run: |
+          app=$(find apps/desktop/src-tauri/gen/apple/build -maxdepth 3 -name '*.app' -type d | head -1)
+          [ -n "$app" ] || { echo "::error::no .app was produced"; find apps/desktop/src-tauri/gen/apple/build -maxdepth 4; exit 1; }
+          mkdir -p out && ditto -c -k --keepParent "$app" out/overcut-ios-simulator.zip
+          kb=$(du -sk "$app" | cut -f1); mb=$(awk "BEGIN{printf \"%.1f\", $kb/1024}")
+          echo "OverCut.app (simulator): $mb MB"; echo "iOS simulator app: **$mb MB** (unzipped)" >> "$GITHUB_STEP_SUMMARY"
+          [ "$kb" -le $((MAX_MB*1024)) ] || { echo "::error::the iOS app is $mb MB, over the $MAX_MB MB budget"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with: { name: overcut-ios-simulator, path: out/overcut-ios-simulator.zip, retention-days: 14 }

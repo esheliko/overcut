@@ -6,7 +6,8 @@ There is no server to run. Three things ship:
 |---|---|---|
 | **Web app / PWA** (every device with a browser) | CI job `deploy-web` uploads the finished static build to Vercel (`vercel deploy --prebuilt`) | automatically after `verify` is green on `main`, only if the commit changed app code (not docs/process) |
 | **Desktop apps** (Windows, macOS, Linux) | `.github/workflows/release.yml` builds with Tauri and attaches installers to a draft GitHub Release | when a version tag `vX.Y.Z` is pushed (owner or release session) |
-| **Mobile apps** (iOS, Android) | same workflow once `tauri ios init` / `tauri android init` are committed and signing secrets exist | later milestone; until then the PWA is the mobile app |
+| **Android APK** (family, sideloaded; no store) | `.github/workflows/mobile.yml` builds and signs it; a `v*` tag attaches `OverCut-<tag>-android-arm64.apk` to the draft release, any run keeps it as the `overcut-android` artifact | tag push, manual run, or a PR labelled `mobile-build` (never every PR: free minutes) |
+| **iOS app** | same workflow compile-checks the simulator app only; iPhones use the PWA (Safari, Share, Add to Home Screen) | tag push, manual run, labelled PR |
 
 **CI shape** (`ci.yml`): `verify` is the one required check and only aggregates parallel jobs: `checks` (lint, typecheck, TypeScript unit tests), `rust` (cargo tests + the 10k undo/redo gate), `build` (engine + web, artifacts `web-dist` and `wasm-pkg`) and `smoke (1/5)`..`(5/5)` (Playwright shards of whole spec files, balanced by measured time: `scripts/smoke-shard.mjs`; when shards drift apart, refresh `tests/smoke/durations.json` with `node scripts/smoke-shard.mjs --timings <the 5 smoke job logs of one main run>`). A docs/process-only change (`docs/`, `process/`, `.claude/`, `*.md`) runs `checks` only. A failed `verify` names the failed job; open that job for the test output.
 
@@ -17,6 +18,13 @@ Vercel cannot build Rust, so CI builds the engine and web app, then uploads only
 ## Repo secrets (set by the project creator)
 - `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`: web deploy. Without `VERCEL_TOKEN` the deploy job idles and says so.
 - Later, for signed native builds: Apple (`APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`), Windows code signing, Android keystore. Until then builds are unsigned and the OS asks the user to confirm the first launch. Never put these anywhere but repo secrets.
+
+## Android signing (one owner action, once)
+Without a stable key every CI APK is signed with a new throwaway key and Android refuses to update over the old one (uninstall wipes the app's projects). To make APKs update in place:
+1. On any computer with Java: `keytool -genkeypair -keystore overcut-family.jks -alias overcut -keyalg RSA -keysize 2048 -validity 10000` (choose a password; keep the file and password safe, losing them means a forced uninstall).
+2. `base64 -w0 overcut-family.jks` (macOS: `base64 -i overcut-family.jks`).
+3. GitHub repo, Settings, Secrets and variables, Actions, new repository secrets: `ANDROID_KEYSTORE_B64` (the base64 text), `ANDROID_KEYSTORE_PASSWORD` (the password), `ANDROID_KEY_ALIAS` (`overcut`). Use the same password for key and store (the keytool default when you press Enter at the key prompt).
+The job summary says which key signed each run. Mobile CI minutes: `docs/features/mobile-apps.md`.
 
 ## Releasing the native apps
 1. `main` is green and the web app is live. 2. Bump `version` in `Cargo.toml` (workspace), `apps/desktop/src-tauri/Cargo.toml`, `apps/desktop/src-tauri/tauri.conf.json`. 3. `git tag vX.Y.Z && git push origin vX.Y.Z`. 4. Check the draft release created by the workflow, then publish it.
