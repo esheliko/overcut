@@ -1,5 +1,6 @@
 /** Pure hit-testing for the canvas timeline; reused by M1-034 editing. No DOM. */
 import { firstEndingAfter, type Scene } from "./scene";
+import { mainTrack } from "./ripple";
 import { gut, LANE, RULER, xToTime, type View } from "./view";
 
 export type Hit =
@@ -109,5 +110,38 @@ export function handleAt(scene: Scene, v: View, selected: Uint8Array, x: number,
     if (x >= x0 - outS && x <= x0 + inside && (ds < bestD || (x >= x0 && ds <= bestD + 0.5))) { best = { clip: i, edge: "start" }; bestD = ds; }
     if (x >= x1 - inside && x <= x1 + outE && de < bestD) { best = { clip: i, edge: "end" }; bestD = de; }
   }
+  return best;
+}
+
+/** Audit 3 (O19: "nothing between two clips says transition"): CapCut's small square on each cut of the main track. Its drawn size and the half
+ *  width of its target, in CSS px (touch: 32 px across, inside the 44 px a cut leaves between two unselected bodies; mouse: 20). */
+export const JOIN_DRAW = 18;
+export const JOIN_HALF_TOUCH = 16;
+export const JOIN_HALF_MOUSE = 10;
+/** The cuts that show a transition button: on the main track, where two clips touch and no transition is set yet (a set one shows its bow-tie,
+ *  which is the same target). On touch not beside a selected clip, whose trim handle owns that spot. Calls `f(right)` with the clip after the cut. */
+export function eachJoin(scene: Scene, v: View, selected: Uint8Array | null, touch: boolean, width: number, f: (right: number, x: number) => void): void {
+  const t = mainTrack(scene);
+  if (t < 0) return;
+  const lo = scene.trackFirst[t]!, hi = scene.trackFirst[t + 1]!;
+  const t0 = v.scrollX / v.pps - 1, t1 = (v.scrollX + width) / v.pps + 1;
+  for (let i = Math.max(lo, firstEndingAfter(scene, lo, hi, t0)); i + 1 < hi && scene.start[i]! < t1; i++) {
+    if (scene.tStart[i]! + scene.tDur[i]! !== scene.tStart[i + 1]!) continue;
+    if (touch && selected && (selected[i] || selected[i + 1])) continue;
+    // Two clips narrower than the button each: no room for it (zoom in to reach it, or use the Effects tool).
+    if ((scene.end[i]! - scene.start[i]!) * v.pps < JOIN_DRAW + 6 || (scene.end[i + 1]! - scene.start[i + 1]!) * v.pps < JOIN_DRAW + 6) continue;
+    const x = gut(v) + scene.end[i]! * v.pps - v.scrollX;
+    if (x < gut(v) || x > width) continue;
+    f(i + 1, x);
+  }
+}
+/** The transition button under (x, y): the index of the clip after the cut (the transition into it plays there), or -1. */
+export function joinAt(scene: Scene, v: View, selected: Uint8Array | null, x: number, y: number, touch: boolean): number {
+  const t = mainTrack(scene);
+  if (t < 0 || trackAtY(scene, v, y) !== t) return -1;
+  const cy = RULER + t * LANE - v.scrollY + LANE / 2, half = touch ? JOIN_HALF_TOUCH : JOIN_HALF_MOUSE;
+  if (Math.abs(y - cy) > half) return -1;
+  let best = -1, bestD = Infinity;
+  eachJoin(scene, v, selected, touch, x + half + 1, (right, bx) => { const d = Math.abs(x - bx); if (d <= half && d < bestD) { best = right; bestD = d; } });
   return best;
 }

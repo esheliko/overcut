@@ -107,6 +107,9 @@ function mainDropTick(sc: Scene, row: number, tick: number): number {
 /** Set once the "hold to move" hint was shown, or a long press picked a clip up: the person knows (L11). */
 export const HOLD_HINT_KEY = "overcut.hint.hold";
 
+/** O19: the cuts' transition buttons are drawn at touch size under a finger-first pointer. */
+const withJoins = (o: Overlay): Overlay => { o.joins = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? 2 : 1; return o; };
+
 export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, endFrame, playing, onFrame, summary, selected = NO_SEL, onSelect, onEdit, onCommand, onAnnounce, onNotice, onReady, media, onDropMedia, onTrackMenu, onMarkerMenu, onClipMenu, onGapMenu, tool = "select", onLane }: Props) {
   const { t } = useI18n();
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -134,7 +137,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   const phRaf = useRef(0);
   const layer = useRef({ valid: false, canvas: null as HTMLCanvasElement | null, s0: 0, w: 0, scene: null as unknown, pps: 0, vw: 0, h: 0, sy: 0, dpr: 0, pal: null as Palette | null, sel: 0, media: 0, ui: null as unknown }); // W5-7 playback layer
   const drawCount = useRef({ full: 0, layer: 0, blit: 0, fullMs: 0, blitMs: 0 });
-  const ui = useRef<Overlay>(newOverlay());
+  const ui = useRef<Overlay>(withJoins(newOverlay()));
   const flags = useRef<Uint8Array>(new Uint8Array(0));
   const gest = useRef<Gesture>(IDLE);
   const resetPreview = () => {
@@ -581,6 +584,13 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     if (fx.seek !== undefined) l.onFrame(clamp(Math.round(fx.seek * l.fps), 0, l.endFrame));
     if (fx.menu !== undefined) l.onTrackMenu?.(fx.menu, headerRect(fx.menu));
     if (fx.markerMenu !== undefined) l.onMarkerMenu?.(fx.markerMenu, markerRect(fx.markerMenu));
+    if (fx.transition !== undefined) { // Audit 3 (O19): a cut's transition button picks the clip after the cut and opens the Transition tab
+      const id = l.scene.id[fx.transition];
+      if (id) {
+        setSelection(new Set([id]));
+        requestAnimationFrame(() => window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: { c: "effects", tab: "transition", open: true } })));
+      }
+    }
     if (fx.addTrack) l.onCommand?.({ c: "addTrack", kind: fx.addTrack });
     if (fx.ops) l.onEdit?.(fx.ops, fx.say ?? { key: "timeline.say.edited" });
     else if (fx.say) { l.onAnnounce?.(fx.say); if (fx.visible) l.onNotice?.(fx.say); }

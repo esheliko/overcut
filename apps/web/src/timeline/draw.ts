@@ -3,7 +3,7 @@
 import { readColors, readToken } from "../theme/tokens";
 import { CK_MUSIC, CK_OVERLAY, CK_PHOTO, CK_SOUND, CK_VIDEO, firstEndingAfter, TICKS_PER_SECOND, type Scene } from "./scene";
 import { centreX, clipDetail, contentHeight, formatDur, formatTick, gut, LANE, MARKER_NAME_PPS, minorDivisions, RULER, tickStep, timeToX, type View } from "./view";
-import { addTrackRect } from "./hit";
+import { addTrackRect, eachJoin, JOIN_DRAW } from "./hit";
 import { BEAT_COLOUR, rulerLabelUnderMarker } from "./markers";
 import { IND, SW, switchX, TOGGLES, togglesFor, type Toggle } from "./header";
 import { formatSpeed } from "../inspector/speedModel";
@@ -175,10 +175,12 @@ export interface Overlay {
   cue: { sec: number; t0: number; kind: string };
   /** A clip under a finger or the mouse button that has not become a drag yet (r16 PHONE-10): `clip` (-1 none). It is lit while held; no progress indicator. One record, mutated. */
   press: { clip: number };
+  /** Audit 3 (O19): the transition buttons on the main track's cuts: 0 = not drawn (tests, read-only), 1 = mouse size, 2 = touch size. */
+  joins: 0 | 1 | 2;
 }
 /** How long a touch must rest on a clip to pick it up (the canvas's long-press timer). */
 export const PICKUP_MS = 250;
-export const newOverlay = (): Overlay => ({ selected: null, ghosts: null, ghostDSec: 0, ghostTracks: null, trimClip: -1, trimEnd: false, trimSec: 0, trimRight: -1, ghostLabel: null, lane: -1, newTrack: 0, marquee: null, guideSec: null, trackDrag: null, markerDrag: null, press: { clip: -1 }, cue: { sec: 0, t0: -1, kind: "" }, audio: newAudioPreview() });
+export const newOverlay = (): Overlay => ({ selected: null, ghosts: null, ghostDSec: 0, ghostTracks: null, trimClip: -1, trimEnd: false, trimSec: 0, trimRight: -1, ghostLabel: null, lane: -1, newTrack: 0, marquee: null, guideSec: null, trackDrag: null, markerDrag: null, press: { clip: -1 }, joins: 0, cue: { sec: 0, t0: -1, kind: "" }, audio: newAudioPreview() });
 
 const NO_UI: Overlay = newOverlay();
 
@@ -384,6 +386,18 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
         ctx.strokeStyle = p.bg; ctx.lineWidth = 1.5; ctx.stroke();
         ctx.globalAlpha = 1;
       }
+    }
+    // Audit 3 (O19): a small button on each bare cut of the main track (CapCut's square between two clips): a tap opens the Transition tab there.
+    if (!audio && t === mainT && ui.joins) {
+      const s2 = ui.joins === 2 ? JOIN_DRAW + 4 : JOIN_DRAW, cy = y + LANE / 2;
+      eachJoin(scene, v, sel, ui.joins === 2, W, (right, x) => {
+        if (scene.transition[right]! > 0) return; // its bow-tie is drawn (above) and is the same target
+        ctx.fillStyle = p.chipBg;
+        ctx.beginPath(); rr(ctx, x - s2 / 2, cy - s2 / 2, s2, s2, 4); ctx.fill();
+        ctx.strokeStyle = p.clipInk; ctx.lineWidth = 1.5; ctx.stroke();
+        const a = s2 / 2 - 5;
+        ctx.beginPath(); ctx.moveTo(x - a, cy - a); ctx.lineTo(x + a, cy + a); ctx.lineTo(x + a, cy - a); ctx.lineTo(x - a, cy + a); ctx.closePath(); ctx.stroke();
+      });
     }
     if (audio) drawAudioLines(ctx, scene, v, W, y, LANE, first, last, sel, ui.audio); // the volume line and the fade ramps (r16)
     ctx.globalAlpha = 1;

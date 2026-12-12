@@ -5,7 +5,7 @@ import type { Op } from "@app/engine-client";
 import { clampN, describeClip, partnersOf, expandLinks, groupReps, indicesOf, laneChanger, laneOps, lanePlan, type LanePlan, type LaneMove, type Say, inRect, linkedTrimOps, moveOps, moveRoom, snapDelta, trimRange, trimTarget, type Edge } from "./edit";
 import { hopOps, planHop, snapEdge, snapMove } from "./arrange";
 import { snapPx } from "./snapStore";
-import { addTrackAt, handleAt, hitTest, trackAtY } from "./hit";
+import { addTrackAt, handleAt, hitTest, joinAt, trackAtY } from "./hit";
 import { audioDragOps, audioHit, audioSay, dragAudio, startAudioDrag, type AudioDrag } from "./audioEdit";
 import { headerPart, type HeaderPart } from "./header";
 import { frameTick, markerAt, moveMarkerPlan } from "./markers";
@@ -64,6 +64,8 @@ export interface Effects {
   markerMenu?: string;
   /** Spoken/visible description of what happened. */
   say?: Say;
+  /** Audit 3 (O19): a tap on a cut's transition button: select this clip (the one after the cut) and open the Transition tab. */
+  transition?: number;
 }
 const NONE: Effects = {};
 export const SLOP = 6;
@@ -76,11 +78,11 @@ export type Gesture =
   | { k: "scrub" }
   | { k: "pan" }
   /** Pointer is down but has not moved far enough to know what it is: a tap, or a drag that becomes `then`. */
-  | { k: "press"; sx: number; sy: number; then: "move" | "pan" | "marquee" | "none"; tapClip: number; collapse: boolean; clearOnTap: boolean; /** "Select several": the tap toggles the clip instead of selecting only it. */ toggle?: boolean; /** A touch long press picked the clip up: it is drawn lifted (as its move ghost) until the finger lets go or drags. */ lifted?: boolean }
+  | { k: "press"; sx: number; sy: number; then: "move" | "pan" | "marquee" | "none"; tapClip: number; collapse: boolean; clearOnTap: boolean; /** "Select several": the tap toggles the clip instead of selecting only it. */ toggle?: boolean; /** A touch long press picked the clip up: it is drawn lifted (as its move ghost) until the finger lets go or drags. */ lifted?: boolean; /** Pressed on a cut's transition button (O19): a tap opens the transition of this clip. */ join?: number }
   | { k: "move"; sx: number; sel: number[]; room: { left: number; right: number }; delta: number; track: number; from: number; mv: LaneMove | null; to: number[] | null; plan?: LanePlan | null;
       /** Clips jumped over (reorder): > 0 to the right, < 0 to the left. */ hop?: number;
       /** Tick the selection snapped to or landed against: the painter draws a guide line there. */ guide?: number | null }
-  | { k: "trim"; sx: number; clip: number; edge: Edge; orig: number; value: number; /** Tick the edge snapped to (EP-3): the painter draws a guide line there. */ guide?: number | null }
+  | { k: "trim"; sx: number; clip: number; edge: Edge; orig: number; value: number; /** Tick the edge snapped to (EP-3): the painter draws a guide line there. */ guide?: number | null; /** Pressed on a cut's transition button (O19, mouse): a click opens it, a drag still trims. */ join?: number }
   /** An edit-tool drag (TL-04): ripple trim of `edge`, roll of the cut `cuts`, slip or slide of `clip`. `delta` is in timeline ticks, snapped to frames inside [lo, hi]. */
   | { k: "tool"; tool: "ripple" | "roll" | "slip" | "slide"; sx: number; clip: number; edge: Edge | null; cuts: [number, number][]; lo: number; hi: number; delta: number;
       /** A roll started by dragging the seam between two touching clips in the Select tool (#105): both clips are ghosted. */ seam?: boolean }
@@ -179,6 +181,16 @@ export function pointerDown(c: Ctx, e: PEvent): R {
   if (add) return { g: IDLE, fx: { addTrack: add } };
   const tl = toolDown(c, e);
   if (tl) return tl;
+  const r0 = downInner(c, e);
+  // Audit 3 (O19): a press on a cut's transition button stays what it was (a mouse drag trims, a finger drag scrolls); only a tap opens the transition.
+  const jn = c.multi ? -1 : joinAt(scene, view, c.selFlags, e.x, e.y, touch);
+  if (jn >= 0 && (r0.g.k === "press" || r0.g.k === "trim")) return { g: { ...r0.g, join: jn }, fx: r0.fx };
+  return r0;
+}
+
+function downInner(c: Ctx, e: PEvent): R {
+  const { scene, view } = c;
+  const touch = e.kind === "touch";
   // W5-3: in "Select several" the trim and volume handles rest, so a tap just beside a selected clip picks its neighbour instead of trimming.
   // The fade handles of a selected sound win over the trim zone at its corners; the volume line does not (UX r17 C-2: a drag at the clip's end, at its
   // vertical middle where the line runs, trims like on a picture).
@@ -327,6 +339,7 @@ export function pointerUp(c: Ctx, g: Gesture, e: PEvent): R {
       return { g: IDLE, fx: c.playhead === m.ticks ? { markerMenu: g.id } : { seek: m.sec } };
     }
     case "press": {
+      if (g.join !== undefined && !g.toggle) return { g: IDLE, fx: { transition: g.join } };
       if (g.tapClip >= 0) {
         const id = scene.id[g.tapClip]!;
         if (g.toggle) {
@@ -345,7 +358,7 @@ export function pointerUp(c: Ctx, g: Gesture, e: PEvent): R {
       return { g: IDLE, fx: { ops, say: { key: "timeline.say.moved", values: { count: n, name: scene.name[g.sel[0]!]! } } } };
     }
     case "trim": {
-      if (g.value === g.orig) return { g: IDLE, fx: NONE };
+      if (g.value === g.orig) return { g: IDLE, fx: g.join !== undefined && Math.abs(e.x - g.sx) <= SLOP ? { transition: g.join } : NONE };
       const ops = c.magnetic && onMagnetic(scene, g.clip) ? magneticTrimOps(scene, g.clip, g.edge, g.value) : linkedTrimOps(scene, g.clip, g.edge, g.value);
       return { g: IDLE, fx: { ops, say: { key: "timeline.say.trimmed", values: { edge: g.edge, name: scene.name[g.clip]! } } } };
     }
