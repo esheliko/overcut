@@ -1,7 +1,8 @@
 /** The volume line and the fade handles on an audio clip (`docs/features/clip-audio.md`): where they are drawn, what a pointer at (x, y) grabs, and how a drag
  *  turns into a value. Pure and allocation-free except for the one record a gesture keeps. The painter (`audioDraw.ts`) and the pointer rules (`interact.ts`) share this. */
 import type { Op } from "@app/engine-client";
-import { maxFadeTicks, clampAudio, percent, seconds, toAudio, MAX_VOLUME, SNAP_VOLUME, TICKS, type AudioValues } from "../inspector/audioModel";
+import type { Clip } from "@app/engine-client";
+import { audioOf, audioOp, maxFadeTicks, clampAudio, percent, seconds, toAudio, MAX_VOLUME, SNAP_VOLUME, TICKS, type AudioValues } from "../inspector/audioModel";
 import { clipAtTime, trackAtY } from "./hit";
 import type { Scene } from "./scene";
 import { gut, isThin, laneY as laneTopY, xToTime, type View } from "./view";
@@ -86,4 +87,13 @@ export function audioSay(scene: Scene, d: AudioDrag): { key: string; values: Rec
   const name = scene.name[d.clip]!;
   if (d.part === "vol") return { key: "timeline.say.volume", values: { name, percent: percent(d.to.volume) } };
   return { key: d.part === "in" ? "timeline.say.fadeIn" : "timeline.say.fadeOut", values: { name, seconds: seconds(d.part === "in" ? d.to.fadeIn : d.to.fadeOut) } };
+}
+
+/** M7: one volume for every sound of a selection (several clips, or a picture and its sound): one `set_clip_audio` per sound that changes, applied together = ONE undo step.
+ *  Fades, noise reduction and effects are kept. Empty when every sound is already at `volume`. */
+export function volumeOps(sounds: readonly Clip[], volume: number): Op[] {
+  const v = Math.min(MAX_VOLUME, Math.max(0, Math.round(volume * 100) / 100));
+  const ops: Op[] = [];
+  for (const c of sounds) { const a = audioOf(c); if (a.volume !== v) ops.push(audioOp(c, { ...a, volume: v })); }
+  return ops;
 }

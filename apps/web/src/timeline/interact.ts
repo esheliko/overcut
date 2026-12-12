@@ -86,7 +86,7 @@ export type Gesture =
       /** Clips jumped over (reorder): > 0 to the right, < 0 to the left. */ hop?: number;
       /** Tick the selection snapped to or landed against: the painter draws a guide line there. */ guide?: number | null }
   /** M5 lane C (B0-15, CapCut): a touch long press on a main-track clip then a drag collapses the main track to equal slots; `from` -> `to` are positions on that track, `x` the finger. */
-  | { k: "reorder"; sel: number[]; lead: number; from: number; to: number; count: number; x: number; y: number }
+  | { k: "reorder"; sel: number[]; lead: number; from: number; to: number; count: number; x: number; y: number; /** Strip scroll (px), moved by edge auto-scroll while the finger is near a side. */ off?: number }
   | { k: "trim"; sx: number; clip: number; edge: Edge; orig: number; value: number; /** Tick the edge snapped to (EP-3): the painter draws a guide line there. */ guide?: number | null; /** Pressed on a cut's transition button (O19, mouse): a click opens it, a drag still trims. */ join?: number }
   /** An edit-tool drag (TL-04): ripple trim of `edge`, roll of the cut `cuts`, slip or slide of `clip`. `delta` is in timeline ticks, snapped to frames inside [lo, hi]. */
   | { k: "tool"; tool: "ripple" | "roll" | "slip" | "slide"; sx: number; clip: number; edge: Edge | null; cuts: [number, number][]; lo: number; hi: number; delta: number;
@@ -125,7 +125,13 @@ export const edgeSpeedFrom = (pos: number, start: number, lo: number, hi: number
   return 0;
 };
 /** The gestures that auto-scroll when dragged near an edge: a clip move, a trim, an edit-tool drag, a marquee, a track-reorder drag. */
-export const scrollsAtEdge = (g: Gesture): boolean => g.k === "move" || g.k === "trim" || g.k === "tool" || g.k === "marquee" || g.k === "tdrag";
+export const scrollsAtEdge = (g: Gesture): boolean => g.k === "reorder" || g.k === "move" || g.k === "trim" || g.k === "tool" || g.k === "marquee" || g.k === "tdrag";
+/** The collapsed reorder strip scrolled by `dx` px under a still finger (FU-1): the slot under the finger changes with it. */
+export function scrollStrip(g: Gesture, dx: number, view: View): Gesture {
+  if (g.k !== "reorder") return g;
+  const off = Math.max(0, Math.min(slotLayout(view, g.count).max, (g.off ?? 0) + dx));
+  return { ...g, off };
+}
 /** The gesture after the view scrolled by (dx, dy) px under a still pointer: its press origin moves the other way, so the drag keeps growing by what was scrolled. */
 export function scrolled(g: Gesture, dx: number, dy: number): Gesture {
   if (g.k === "move" || g.k === "trim" || g.k === "tool") return { ...g, sx: g.sx - dx };
@@ -306,7 +312,7 @@ export function pointerMove(c: Ctx, g: Gesture, e: PEvent): R {
       return { g: { ...g, value: s.value, guide: s.guide }, fx: NONE };
     }
     case "reorder":
-      return { g: { ...g, x: e.x, y: e.y, to: slotAt(slotLayout(view, g.count), e.x) }, fx: NONE };
+      return { g: { ...g, x: e.x, y: e.y, to: slotAt(slotLayout(view, g.count, g.off ?? 0), e.x) }, fx: NONE };
     case "tool": {
       const dx = ((e.x - g.sx) / view.pps) * TPS;
       const d = snapTo(scene, g.tool === "slip" ? -dx : dx, { lo: g.lo, hi: g.hi } as Range);
