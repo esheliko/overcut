@@ -264,7 +264,7 @@ export class Player {
     this.offMemory = registerMemoryClient({
       name: "scrub-frames",
       apply: (caps) => this.cache.setBudget(d.prefetchBytes ?? caps.frameBytes, caps.frameCount),
-      shed: (_level, keep) => this.cache.shed(keep),
+      shed: (_level, keep) => { this.cache.shed(keep); this.closeIdleDecoders(); },
     });
     if (d.ladder) {
       this.ladder = new Ladder(d.ladder);
@@ -352,6 +352,8 @@ export class Player {
 
   /** Cached paused-playhead frames (test and measurement). */
   get cached(): number { return this.cache.size; }
+  /** Playback decoders currently open (memory report). */
+  get openFeeds(): number { return this.feeds.size + this.backs.size + this.warmStreams.size; }
   /** Bytes of decoded frames held for scrubbing (memory policy, `rpc memory`). */
   get cachedBytes(): number { return this.cache.usedBytes; }
 
@@ -495,6 +497,16 @@ export class Player {
   }
 
   private offMemory: (() => void) | undefined;
+
+  /**
+   * Memory pressure (hidden page, failed allocation): while paused and not scrubbing, close the decoders held for playback (feeds, reverse readers,
+   * warm-up streams). They reopen from the nearest keyframe the next time they are needed; a paused picture already drawn stays. Never while playing.
+   */
+  closeIdleDecoders(): void {
+    if (this.disposed || this.playing || this.scrubbing || this.scrubTarget) return;
+    this.cancelWarm();
+    this.closeFeeds();
+  }
 
   dispose(): void {
     this.offMemory?.();

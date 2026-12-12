@@ -8,7 +8,7 @@ import { expect, test } from "@playwright/test";
 const CLIP = resolve("tests/fixtures/phone-portrait60.mp4");
 const MB = 1024 * 1024;
 
-type Mem = { tier: string; frames: number; frameBytes: number; workerThumbs: number; sheds: number; soft: number; hard: number; caps: { frameBytes: number; frameCount: number; workerThumbs: number } };
+type Mem = { tier: string; openFeeds: number; frames: number; frameBytes: number; workerThumbs: number; sheds: number; soft: number; hard: number; caps: { frameBytes: number; frameCount: number; workerThumbs: number } };
 type Hook = { player: { toggle(): void; seek(f: number): void; endFrame: number }; rpc(r: Record<string, unknown>): Promise<unknown> };
 
 test("low tier: scrub + play stay under the cap, a hidden page sheds the frames, the project is untouched", async ({ page }, info) => {
@@ -37,7 +37,19 @@ test("low tier: scrub + play stay under the cap, a hidden page sheds the frames,
     Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
     document.dispatchEvent(new Event("visibilitychange"));
     const after = (await h.rpc({ name: "memory", shed: "soft" })) as Mem;
-    return { peakBytes, peakFrames, before, after, endFrame: h.player.endFrame };
+    // Decoders: playing opened some; a hard shed while paused closes them, and playing again reopens them (nothing is lost).
+    h.player.toggle();
+    await new Promise((r) => setTimeout(r, 800));
+    const playingMem = await mem();
+    h.player.toggle();
+    await new Promise((r) => setTimeout(r, 300));
+    const shed = (await h.rpc({ name: "memory", shed: "hard" })) as Mem;
+    const f0 = ((await h.rpc({ name: "position" })) as { frame: number }).frame;
+    h.player.toggle();
+    await new Promise((r) => setTimeout(r, 800));
+    const f1 = ((await h.rpc({ name: "position" })) as { frame: number }).frame;
+    h.player.toggle();
+    return { peakBytes, peakFrames, before, after, endFrame: h.player.endFrame, feeds: { playing: playingMem.openFeeds, afterShed: shed.openFeeds }, advanced: f1 - f0 };
   });
   info.annotations.push({ type: "memory-low", description: JSON.stringify({ peakBytes: run.peakBytes, peakFrames: run.peakFrames, before: run.before.frames, after: run.after.frames }) });
 
@@ -51,6 +63,10 @@ test("low tier: scrub + play stay under the cap, a hidden page sheds the frames,
   // The project is not a cache: the clip is still loaded and the preview still has its length.
   await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true");
   expect(run.endFrame).toBeGreaterThan(0);
+  // Idle decoders are closed by a hard shed and playback still works afterwards.
+  expect(run.feeds.playing).toBeGreaterThan(0);
+  expect(run.feeds.afterShed).toBe(0);
+  expect(run.advanced).toBeGreaterThan(5);
 });
 
 test("low tier: an export still completes and the JS heap stays modest", async ({ page }, info) => {

@@ -177,6 +177,12 @@ impl Editor {
         Ok(self.outcome_json(true))
     }
 
+    /// Keep at most `limit` undo steps (0 = unlimited); older ones are dropped now. Returns how many were dropped. Never touches the project,
+    /// the journal or redo. The page sets it from the device tier after opening a project (memory policy).
+    pub fn set_undo_limit(&mut self, limit: usize) -> usize {
+        self.history.set_limit(limit)
+    }
+
     pub fn undo_json(&mut self) -> Result<String, String> {
         let changed = self
             .history

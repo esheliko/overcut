@@ -317,7 +317,7 @@ async function rpc(r: PreviewRpc): Promise<unknown> {
     case "frames": return [...handles.values()].map((h) => h.stats());
     case "strip": return strips.stats();
     case "proxy": return proxies.status();
-    case "memory": if (r.shed) shedMemory(r.shed, "rpc"); return { ...memoryStats(), frames: player?.cached ?? 0, frameBytes: player?.cachedBytes ?? 0, workerThumbs: thumbs.size, caps: memoryCaps() };
+    case "memory": if (r.shed) shedMemory(r.shed, "rpc"); return { ...memoryStats(), frames: player?.cached ?? 0, frameBytes: player?.cachedBytes ?? 0, workerThumbs: thumbs.size, openFeeds: player?.openFeeds ?? 0, caps: memoryCaps() };
     case "gpu": return { info: gpu?.info, alloc: gpu?.allocStats(), canvas: backing, upload, uploadState };
     case "probe": return probe(r.x, r.y);
     case "pixel": { const d = await presented(); return probe2(d, r.u, r.v); }
