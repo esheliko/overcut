@@ -9,7 +9,9 @@ import { useBackClose } from "../layout/backStack";
 import { Icon, type IconName } from "../icons";
 import { useReturnFocus } from "../a11y/returnFocus";
 import { saveFile, shareFile } from "./deliver";
+import { dragOut } from "./dragout";
 import { copyFile, detectDone } from "./share";
+import { canNotify, notifyOn, setNotify } from "./notify";
 import { getDesktop } from "../media/sources";
 import { OPENH264_HOST_URL, recordNetworkEvent } from "../privacy/networkLog";
 import { buildCrashReport } from "../errorScreen/crash";
@@ -452,6 +454,15 @@ function useKeepAwake(): boolean {
   return away;
 }
 
+/** M5 MB-06: "Tell me when it's done", offered while an export runs (a tap is the user action the permission prompt needs; never asked on load). Gone once on or refused. */
+function NotifyAsk() {
+  const { t } = useI18n();
+  const [on, setOn] = useState(notifyOn);
+  const [refused, setRefused] = useState(false);
+  if (!canNotify() || on || refused) return null;
+  return <button className="export-secondary export-notify-ask" onClick={() => void setNotify(true).then((ok) => { setOn(ok); setRefused(!ok); })} data-testid="export-notify-ask">{t("export.notify.ask")}</button>;
+}
+
 // ---- 2. progress ----
 function Progress({ state, src, shot, audio, onCancel, onTuck, onAnother }: { state: Extract<ExportState, { phase: "running" }>; src: Source; shot: string | null; audio?: boolean; onCancel(): void; onTuck(): void; onAnother(): void }) {
   const { t, locale } = useI18n();
@@ -479,6 +490,7 @@ function Progress({ state, src, shot, audio, onCancel, onTuck, onAnother }: { st
         <span>{finishing ? "" : left}</span>
       </p>
       <p className="export-note ex-awake" data-testid="export-awake" role={away ? "alert" : undefined}>{t(away ? "export.awake.paused" : "export.awake")}</p>
+      <NotifyAsk />
       <div className="export-actions">
         <button className="export-secondary" onClick={onTuck} data-testid="export-minimize">{t("export.keepEditing")}</button>
         <button className="export-secondary" onClick={onAnother} data-testid="export-another">{t("export.another")}</button>
@@ -615,8 +627,7 @@ function Done({ state, src, shot, locale, onClose, onAgain, sidecar }: { state: 
   const [savedAt, setSavedAt] = useState<string | null>(null);
   // T3-06 (EX-08): which of Save / Show in folder / Share / Copy this device can do (share.ts); one it cannot do is not shown.
   const caps = useMemo(() => detectDone(file, Boolean(desktop), Boolean(savedAt)), [file, desktop, savedAt]);
-  const has = (a: "reveal" | "share" | "copy") => caps.actions.includes(a);
-  const picture = useImageUrl(result.mime, state.file);
+    const picture = useImageUrl(result.mime, state.file);
   const sound = result.mime.startsWith("audio/");
   const frameShot = useOutputFrame(state.file, picture ?? shot, Boolean(picture) || result.mime === "application/zip" || sound);
   const still = picture ?? frameShot;
@@ -649,7 +660,7 @@ function Done({ state, src, shot, locale, onClose, onAgain, sidecar }: { state: 
       {/* W2A-1 / B-11: the picture and the short facts side by side, the file name on its own line under them, so the notes and the subtitle
           buttons below fit above the sticky footer on a 360 x 640 phone without a scroll. */}
       <div className="ex-done-head" data-testid="export-done">
-        <div className="ex-stage"><PreviewFrame shot={still} width={src.width} height={src.height} audio={sound} badge={<span className="export-ok" aria-hidden="true"><Icon name="check" size={22} /></span>} /></div>
+        <div className="ex-stage" draggable={file.size > 0 || undefined} onDragStart={(e) => { dragOut(e.dataTransfer, file); e.dataTransfer.effectAllowed = "copy"; }} data-testid="export-dragout"><PreviewFrame shot={still} width={src.width} height={src.height} audio={sound} badge={<span className="export-ok" aria-hidden="true"><Icon name="check" size={22} /></span>} /></div>
         <dl className="export-facts ex-done-facts">
           <div><dt>{t("export.fact.size")}</dt><dd data-testid="export-filesize">{formatBytes(result.fileBytes, locale)}</dd></div>
           <div><dt>{t("export.fact.length")}</dt><dd>{formatClock(result.stats.durationSeconds || src.seconds)}</dd></div>
@@ -669,10 +680,13 @@ function Done({ state, src, shot, locale, onClose, onAgain, sidecar }: { state: 
       {result.mime.startsWith("video/") && (result.chapters?.length ?? 0) > 0 && <ChapterActions chapters={result.chapters!} videoName={file.name} />}
       <div className="export-footer export-done-footer">
       <div className="export-actions">
-        <button className="primary export-go" onClick={() => void run("save")} data-testid="export-save"><Icon name="download" size={20} /><span>{t("export.save")}</span></button>
-        {desktop && savedAt && has("reveal") && <button className="export-secondary" onClick={() => void desktop.reveal(savedAt).catch(() => setFailed(true))} data-testid="export-reveal"><Icon name="media" size={20} /><span>{t("export.showFolder")}</span></button>}
-        {has("share") && <button className="export-secondary" onClick={() => void run("share")} data-testid="export-share"><Icon name="share" size={20} /><span>{t("export.share")}</span></button>}
-        {has("copy") && <button className="export-secondary" onClick={() => void run("copy")} data-testid="export-copy" aria-label={t("export.copy.label")} title={t("export.copy.label")}><Icon name="copy" size={20} /><span>{t("export.copy")}</span></button>}
+        {caps.actions.map((a, i) => {
+          const cls = i === 0 ? "primary export-go" : "export-secondary";
+          if (a === "save") return <button key={a} className={cls} onClick={() => void run("save")} data-testid="export-save"><Icon name="download" size={20} /><span>{t("export.save")}</span></button>;
+          if (a === "reveal") return desktop && savedAt ? <button key={a} className={cls} onClick={() => void desktop.reveal(savedAt).catch(() => setFailed(true))} data-testid="export-reveal"><Icon name="media" size={20} /><span>{t("export.showFolder")}</span></button> : null;
+          if (a === "share") return <button key={a} className={cls} onClick={() => void run("share")} data-testid="export-share"><Icon name="share" size={20} /><span>{t("export.share")}</span></button>;
+          return <button key={a} className={cls} onClick={() => void run("copy")} data-testid="export-copy" aria-label={t("export.copy.label")} title={t("export.copy.label")}><Icon name="copy" size={20} /><span>{t("export.copy")}</span></button>;
+        })}
       </div>
       <div className="export-actions">
         <button className="export-secondary" onClick={onAgain} data-testid="export-again">{t("export.again")}</button>
