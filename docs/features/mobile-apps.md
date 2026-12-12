@@ -41,15 +41,20 @@ Gradle, npm, wasm-bindgen.
   `zipalign` + `apksigner`. Signed with the repo keystore secrets when set (updates in place), else a per-run key (job summary says so).
   Fails over 80 MB. On a `v*` tag the arm64 APK is attached to the draft release made by `release.yml`.
 - `ios` (macos-latest): `tauri ios build --target aarch64-sim --no-sign` (compile check, simulator app). Fails over 80 MB.
-- `gen/android` and `gen/apple` are committed (no binaries); `.gitignore` ignores only schemas and build outputs.
+- `gen/android` and `gen/apple` are NOT committed: CI regenerates them each run (about a minute) and uploads them as `android-project` / `ios-project`
+  artifacts. Backlog (MB-01b): commit them when the OS-door work (MB-04) must edit the manifest or Info.plist, then narrow `.gitignore`
+  and add an empty `.committed` file in each folder (the workflow then skips `init`).
 
-CI minutes per run (billed minutes; macOS counts 10x on private repos, free on public): see the table below, filled from the first runs.
+CI minutes per run (billed minutes; macOS counts 10x on private repos, free on public): measured on PR 454 (2026-12-12).
 
 | Job | Cold | Warm |
 |---|---|---|
-| web | TBD | TBD |
-| android | TBD | TBD |
-| ios | TBD | TBD |
+| web | 2.8 min | 2.9 min |
+| android | 9.5 min | 4.9 min |
+| ios | 7.4 min | 3.8 min |
+
+A full run is about 12 minutes cold and 10 warm (web + android + iOS), about 17 billed minutes counting macOS at its public-repo rate.
+Sizes: arm64 APK 18.0 MB, x86_64 APK 18.5 MB, iOS simulator app 15.6 MB (budget 80 MB).
 
 ## Installing on a family phone
 - **Android.** Open the GitHub release (or Actions run, "Mobile apps", artifact `overcut-android`) on the phone and download

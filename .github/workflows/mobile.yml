@@ -2,7 +2,7 @@ name: Mobile apps
 # Android APK (family installs, signed so it updates in place) and the iOS compile check (ADR 0023, docs/features/mobile-apps.md).
 # NOT part of `verify`, and NEVER on every PR (free Actions minutes): it runs only for a PR labelled `mobile-build` that touches
 # apps/desktop/src-tauri/** or this file, for `v*` tags, and by hand. Cold run ~40 min, warm target: Android <= 15, iOS <= 20.
-# gen/android and gen/apple are committed (MB-01b); the `*-project` artifacts exist only when they are missing.
+# gen/android and gen/apple are regenerated each run (committing them is backlog MB-01b; the `.committed` marker switches that on).
 on:
   workflow_dispatch:
   push:

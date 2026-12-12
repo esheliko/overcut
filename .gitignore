@@ -7,15 +7,7 @@ dist
 .vercel
 packages/engine-client/wasm-pkg
 apps/desktop/src-tauri/target
-apps/desktop/src-tauri/gen/schemas
-apps/desktop/src-tauri/gen/android/**/build
-apps/desktop/src-tauri/gen/android/.gradle
-apps/desktop/src-tauri/gen/android/local.properties
-apps/desktop/src-tauri/gen/android/app/src/main/jniLibs
-apps/desktop/src-tauri/gen/android/app/src/main/assets
-apps/desktop/src-tauri/gen/apple/build
-apps/desktop/src-tauri/gen/apple/Externals
-apps/desktop/src-tauri/gen/apple/assets
+apps/desktop/src-tauri/gen
 test-results
 playwright-report
 visual-shots
