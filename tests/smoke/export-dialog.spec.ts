@@ -1,13 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 /** M1-035: import -> Export (the default) -> completes -> the file is saved. Phone (full-screen sheet) and desktop (modal). Needs a build with the engine. */
 const FIX = resolve("crates/media/tests/fixtures");
 
-async function ready(page: Page) {
+async function ready(page: Page, path = "/") {
   // No save picker in headless Chromium (it opens a native dialog nobody can answer): the download path is the one under test; the picker path is a unit test.
   await page.addInitScript(() => { delete (window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker; });
-  await page.goto("/");
+  await page.goto(path);
   await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
   if ((page.viewportSize()?.width ?? 0) < 720) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" }).click();
   await page.getByTestId("media-input").setInputFiles(resolve(FIX, "vp9_opus.webm"));
@@ -137,6 +138,47 @@ test("platform presets: picking Discord aims under its cap, labels the figure a 
   await page.getByTestId("export-quality-low").click(); // UX r17: chips, no select
   await expect(page.getByTestId("export-cap-note")).toHaveCount(0); // custom: no cap claim
   expect(await noOverflow(page)).toBeLessThanOrEqual(0);
+});
+
+test("an export taller than the project (TikTok / Reels / Shorts) has the picture centred between equal bars, not at the top (M4 sim8 N1)", async ({ page }) => {
+  test.setTimeout(120_000);
+  await ready(page, "/?e2e=bare"); // the engine test hook, without the seeded offline media item
+  // The 160x120 (4:3) project at 90x160 (9:16), through the production pipeline; the file is decoded again and its rows are measured.
+  const bytes = readFileSync(resolve(FIX, "vp9_opus.webm")).toString("base64");
+  const rows = await page.evaluate(async (bytes) => {
+    type Engine = {
+      editing: { project(): Promise<unknown> };
+      export: { start(s: unknown): Promise<{ result: Promise<{ file(): Promise<File>; remove(): Promise<void> }> }> };
+      media: { open(b: Blob, o: unknown): Promise<{ videoFrame(i: number): Promise<{ kind: string; rgba: Uint8Array; width: number; height: number; release(): void }>; close(): Promise<void> }> };
+    };
+    const { engine } = (window as unknown as { __overcut: { engine: Engine } }).__overcut;
+    const p = (await engine.editing.project()) as { media: { id: string; kind: string }[]; sequences: { id: string }[] };
+    const sources = { [p.media.find((m) => m.kind === "video")!.id]: new Blob([Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0))], { type: "video/webm" }) };
+    const job = await engine.export.start({ sequence: p.sequences[0]!.id, sources, container: "webm", videoCodec: "vp9", width: 90, height: 160, hardware: "prefer-software" });
+    const res = await job.result;
+    const h = await engine.media.open(await res.file(), { gpu: false, audioRate: 48_000 });
+    const f = await h.videoFrame(0);
+    const mean: number[] = [];
+    for (let y = 0; y < f.height; y++) {
+      let s = 0;
+      for (let x = 0; x < f.width; x++) { const i = (y * f.width + x) * 4; s += (f.rgba[i]! + f.rgba[i + 1]! + f.rgba[i + 2]!) / 3; }
+      mean.push(s / f.width);
+    }
+    const size = [f.width, f.height];
+    f.release();
+    await h.close();
+    await res.remove();
+    return { size, mean };
+  }, bytes);
+  expect(rows.size).toEqual([90, 160]);
+  // 4:3 in 90 wide is 67.5 tall: rows ~46..114 carry the picture, ~46 black rows above and below.
+  const lit = rows.mean.flatMap((m, y) => (m > 12 ? [y] : []));
+  expect(lit.length, `lit rows: ${lit.join(",")}`).toBeGreaterThan(55);
+  const top = lit[0]!;
+  const bottom = rows.mean.length - 1 - lit.at(-1)!;
+  expect(top, "black bar above the picture").toBeGreaterThan(35);
+  expect(Math.abs(top - bottom), `bars above (${top}) and below (${bottom}) the picture are equal`).toBeLessThanOrEqual(3);
+  expect(rows.mean[80]!, "the middle row is picture, not black").toBeGreaterThan(12);
 });
 
 test("E2: on a 320x640 phone the Export button is on screen without scrolling the dialog, and nothing overflows", async ({ page }) => {

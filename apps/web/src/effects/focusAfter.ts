@@ -15,7 +15,8 @@ export function useFocusAfter(root: RefObject<HTMLElement | null>): (selector: s
     if (hit && !(hit as HTMLInputElement).disabled) {
       hit.focus({ preventScroll: false });
       // The focus scroll leaves a control that is only partly under the sticky tabs where it is: put its whole row (name, number) first, under the tabs.
-      (hit.closest(".fx-field") ?? hit).scrollIntoView?.({ block: "start" });
+      // M4 drawer rethink: a new effect's card shows from its name row (the name, on/off, remove), so the person sees what was added.
+      (hit.closest("li.fx-card") ?? hit.closest(".fx-field") ?? hit).scrollIntoView?.({ block: "start" });
       want.current = null;
     } else if (++w.tries > 6) want.current = null;
   });

@@ -670,7 +670,13 @@ async function handle(m: ToPreview): Promise<void> {
       try {
         canvas = m.canvas;
         mediaApi = await openMediaApi();
-        gpu = await openRenderer(m.canvas, m.prefer);
+        try {
+          gpu = await openRenderer(m.canvas, m.prefer);
+        } catch (err) {
+          // Fail soft: a WebGPU renderer that cannot be set up falls back to WebGL2 rather than leaving the preview dead.
+          if (m.prefer === "webgl2") throw err;
+          gpu = await openRenderer(m.canvas, "webgl2");
+        }
         backing = { width: m.canvas.width, height: m.canvas.height };
         post({ type: "ready", info: gpu.info });
       } catch (err) {

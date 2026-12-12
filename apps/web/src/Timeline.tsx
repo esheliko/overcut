@@ -21,7 +21,7 @@ import { COMMAND_EVENT, EXPORT_EVENT, PALETTE_EVENT, PLAY_RANGE_EVENT } from "./
 import { requestRecord } from "./record/events";
 import { selectionText } from "./inspector/detailsModel"; // the same words and number as the Details header
 import { closeSelectedGapOps, gapSelection } from "./timeline/gaps";
-import { fitSeconds, fitToVideoPlan, importFitPlan, isVoiceOverName, newOverrun, pictureEndTicks, type FitPlan } from "./timeline/fitMusic";
+import { fitSeconds, fitToVideoPlan, importFitPlan, isVoiceOverName, newOverrun, pictureEndTicks, type FitPlan, type OverrunMemory } from "./timeline/fitMusic";
 import { opsLabelKey, SAY_LABELS } from "./timeline/historyLabels";
 import { ACTION_TOAST_MS } from "./projectConfirm";
 import "./timeline/r17.css";
@@ -203,14 +203,16 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
   const closeMarkerList = useCallback(() => setMarkerList(null), []);
   // M5 BL-4 (CapCut behaviour): music added to a project that already has video is cut at the video's end on its own, with a 2 s fade-out; the project
   // keeps the video's length and the song's tail stays on the clip (drag its end back, or Undo in the note). Clips the project opened with are only remembered.
+  // m4 sim8 D5 (merged into m5): the camera's own sound never counts and a song is cut once (a split, move or undo makes new ids of the same song). Its
+  // first-import quiet set (media/importBatch) is not used here: on m5 music is cut on its own, and the first import is exactly the B0-6 case.
   const fitRun = useRef<(plan: FitPlan) => void>(() => undefined);
-  const seenClips = useRef<{ project: string; ids: Set<string> } | null>(null);
+  const seenClips = useRef<{ project: string; mem: OverrunMemory } | null>(null);
   useEffect(() => {
     if (!project) return;
     const s = seenClips.current;
-    if (!s || s.project !== project.id) { const ids = new Set<string>(); newOverrun(scene, ids); seenClips.current = { project: project.id, ids }; return; }
+    if (!s || s.project !== project.id) { const mem: OverrunMemory = { ids: new Set(), offered: new Set() }; newOverrun(scene, mem, true); seenClips.current = { project: project.id, mem }; return; }
     const mediaName = (clip: string): string | undefined => { for (const sq of project.sequences) for (const tr of sq.tracks) { const c = tr.clips.find((x) => x.id === clip); if (c) return project.media.find((m) => m.id === c.media)?.name; } return undefined; };
-    const over = newOverrun(scene, s.ids).filter((i) => !isVoiceOverName(mediaName(scene.id[i]!) ?? "")); // a voice-over take stays where it was recorded
+    const over = newOverrun(scene, s.mem).filter((i) => !isVoiceOverName(mediaName(scene.id[i]!) ?? "")); // a voice-over take stays where it was recorded
     if (over.length === 0) return;
     const find = (id: string) => { for (const sq of project.sequences) for (const tr of sq.tracks) { const c = tr.clips.find((x) => x.id === id); if (c) return c; } return undefined; };
     const plan = importFitPlan(scene, over, find);

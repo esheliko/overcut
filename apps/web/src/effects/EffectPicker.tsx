@@ -2,11 +2,11 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { EffectManifest } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
-import { filterEffects, groupByCategory } from "./effectsModel";
+import { CATEGORY_ORDER, groupByCategory, pickerGroups } from "./effectsModel";
 import { loadRecent, noteRecent } from "./presets";
 import "../transitions/transitions.css";
 
-const KNOWN = new Set(["blur", "colour", "light", "look", "stylize"]);
+const KNOWN = new Set(["blur", "colour", "light", "look", "stylize", "key", "distort", "glitch", "motion", "retro", "popular"]);
 
 /**
  * The effect list, grouped under a heading per manifest `category`, with a search field and category chips like the transition picker (M4 UX-2:
@@ -19,21 +19,29 @@ export function EffectPicker({ catalog, onPick: pickIt, focusSearch }: { catalog
   const [recentIds] = useState(() => loadRecent());
   const [query, setQuery] = useState("");
   const [cat, setCat] = useState<string | null>(null);
+  /** M5 B0-1 / M4 drawer: in a phone sheet the search is a chip at the start of the chip row until it is wanted, so the first effects show at once. */
+  const [find, setFind] = useState(!!focusSearch);
   const search = useRef<HTMLInputElement>(null);
-  const all = useMemo(() => groupByCategory(catalog), [catalog]);
+  const rank = (c: string) => { const i = CATEGORY_ORDER.indexOf(c); return i < 0 ? CATEGORY_ORDER.length : i; };
+  const all = useMemo(() => groupByCategory(catalog).sort((a, b) => rank(a.category) - rank(b.category)), [catalog]);
+  const hasPopular = useMemo(() => pickerGroups(catalog, "popular", "").length > 0, [catalog]);
   const name = (c: string) => (KNOWN.has(c) ? t(`effects.category.${c}`) : c.charAt(0).toUpperCase() + c.slice(1));
-  const groups = groupByCategory(filterEffects(catalog, cat, query, name)); // 70 entries: cheap enough per keystroke
+  // M4 drawer rethink: nothing typed opens on "Popular" (looks and the obvious effects), then the friendly categories. 70 entries: cheap per keystroke.
+  const groups = pickerGroups(catalog, cat, query, name);
   const recent = cat === null && !query.trim() ? recentIds.flatMap((id) => catalog.filter((m) => m.id === id && m.kind === "effect" && m.category !== "mask")) : [];
   useEffect(() => { if (focusSearch) search.current?.focus({ preventScroll: false }); }, [focusSearch]);
   return (
-    <div className="fx-picker-wrap" data-testid="fx-picker-wrap">
+    <div className="fx-picker-wrap" data-testid="fx-picker-wrap" data-find={find || query ? "on" : "off"}>
       <label className="tp-search">
         <Icon name="search" />
         <input ref={search} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("effects.search")} aria-label={t("effects.search")} data-testid="fx-search"
           onKeyDown={(e) => { if (e.key === "Enter") { const first = groups[0]?.items[0]; if (first) { e.preventDefault(); onPick(first); } } }} />
       </label>
       <div className="tp-cats fx-cats" role="group" aria-label={t("effects.categories")}>
+        <button type="button" className="tp-cat tp-find" aria-pressed={find || !!query} aria-label={t("effects.search")} title={t("effects.search")} data-testid="fx-find"
+          onClick={() => { if (find || query) { setFind(false); setQuery(""); } else { setFind(true); requestAnimationFrame(() => search.current?.focus()); } }}><Icon name="search" /></button>
         <button type="button" className="tp-cat" aria-pressed={cat === null} onClick={() => setCat(null)} data-testid="fx-cat-all">{t("effects.cat.all")}</button>
+        {hasPopular && <button type="button" className="tp-cat" aria-pressed={cat === "popular"} onClick={() => setCat(cat === "popular" ? null : "popular")} data-testid="fx-cat-popular">{t("effects.cat.popular")}</button>}
         {all.map((g) => <button key={g.category} type="button" className="tp-cat" aria-pressed={cat === g.category} onClick={() => setCat(cat === g.category ? null : g.category)} data-testid={`fx-cat-${g.category}`}>{name(g.category)}</button>)}
       </div>
       <div className="fx-picker" role="group" aria-label={t("effects.pickerLabel")} data-testid="fx-picker">
@@ -44,7 +52,7 @@ export function EffectPicker({ catalog, onPick: pickIt, focusSearch }: { catalog
             <ul className="fx-group-list">
               {recent.map((m) => (
                 <li key={m.id}>
-                  <button type="button" className="fx-pick" data-testid={`fx-recent-${m.id}`} title={m.description ?? undefined} onClick={() => onPick(m)}>
+                  <button type="button" className="fx-pick" data-cat={m.category} data-testid={`fx-recent-${m.id}`} title={m.description ?? undefined} onClick={() => onPick(m)}>
                     <span className="fx-pick-name">{m.name}</span>
                     {m.description && <span className="fx-pick-desc">{m.description}</span>}
                   </button>
@@ -59,7 +67,7 @@ export function EffectPicker({ catalog, onPick: pickIt, focusSearch }: { catalog
             <ul className="fx-group-list">
               {g.items.map((m) => (
                 <li key={m.id}>
-                  <button type="button" className="fx-pick" data-testid={`fx-pick-${m.id}`} title={m.description ?? undefined} onClick={() => onPick(m)}>
+                  <button type="button" className="fx-pick" data-cat={m.category} data-testid={`fx-pick-${m.id}`} title={m.description ?? undefined} onClick={() => onPick(m)}>
                     <span className="fx-pick-name">{m.name}</span>
                     {m.description && <span className="fx-pick-desc">{m.description}</span>}
                   </button>

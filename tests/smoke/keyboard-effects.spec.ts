@@ -151,7 +151,10 @@ test("transition on a cut and blend mode by keyboard; axe on the transition pick
   await expect.poll(async () => (await clips(page))[1]!.transition).toBeUndefined();
 
   // Blend mode: the select changes with the arrow keys (on the selected first clip: the transition above did not move the selection).
-  await tabTo(page, page.getByTestId("insp-blend"), 120, "Shift+Tab");
+  // M4 drawer rethink: on a laptop Details folds to its strip while the Effects tool is open (same clip, the picture keeps its size); Alt+6 brings it back.
+  await page.keyboard.press("Alt+6");
+  await expect(page.getByTestId("panel-inspector")).not.toHaveAttribute("data-collapsed", "true");
+  await tabTo(page, page.getByTestId("insp-blend"), 120);
   await page.keyboard.press("ArrowDown");
   await expect.poll(async () => (await clips(page))[0]!.blend).toBeDefined();
 });
