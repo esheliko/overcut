@@ -2,7 +2,7 @@
  *  `snapMove` pulls the selection's edges onto clip edges, the playhead and 0:00; `planHop` lets a clip jump over its neighbours (reorder)
  *  instead of stopping against them. Both are kept here so the engine's own snapping can replace `snapMove` later without touching the gesture code. */
 import type { Op } from "@app/engine-client";
-import { type Scene } from "./scene";
+import { TICKS_PER_SECOND, type Scene } from "./scene";
 
 /** Snap reach on screen, in CSS px (a fingertip-friendly pull that still lets you place a clip a frame away from an edge). */
 export const SNAP_PX = 8;
@@ -38,6 +38,13 @@ export function snapEdge(scene: Scene, exclude: readonly number[], value: number
   for (const c of targets(scene, exclude, playhead)) {
     const d = Math.abs(c - value);
     if (d < bestD && c >= lo && c <= hi) { bestD = d; best = { value: c, guide: c }; }
+  }
+  // Lane L (M6): with nothing else in reach, a trim also lands on a whole second (the nearest frame to it, so 29.97 fps stays on the frame grid): "end at 20 s".
+  if (best.guide === null) {
+    const ft = scene.frameTicks > 0 ? scene.frameTicks : 1;
+    const sec = Math.round(value / TICKS_PER_SECOND) * TICKS_PER_SECOND;
+    const c = Math.round(sec / ft) * ft;
+    if (Math.abs(c - value) <= reach && c >= lo && c <= hi) best = { value: c, guide: c };
   }
   return best;
 }

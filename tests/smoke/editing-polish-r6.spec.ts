@@ -135,9 +135,10 @@ test("O25: the first export of a tall project starts on TikTok / Shorts; a remem
   await page.evaluate(async () => {
     const s = (window as unknown as { __overcutStore: { getState(): { project: { sequences: { id: string; frame_rate: unknown }[] } }; apply(ops: unknown[]): Promise<unknown> } }).__overcutStore;
     const q = s.getState().project.sequences[0]!;
-    await s.apply([{ op: "set_sequence_format", sequence: q.id, frame_rate: q.frame_rate, resolution: { width: 720, height: 1280 } }]);
+    await s.apply([{ op: "set_sequence_format", sequence: q.id, frame_rate: q.frame_rate, resolution: { width: 2160, height: 3840 } }]);
     localStorage.removeItem("overcut.export");
   });
+  // Lane L (A19, N5): a tall project that TikTok only shrinks (4K) starts on TikTok; 720x1280 would be made larger, so it starts on Original (export-defaults.spec).
   await page.getByTestId("export-open").click();
   await expect(page.getByTestId("export-preset-vertical")).toBeChecked();
   await page.keyboard.press("Escape");

@@ -297,3 +297,34 @@ test("memory policy: the store sets the tier's undo limit and its step list foll
     assert.deepEqual(limits2, []);
   } finally { setMemoryTier(undefined); }
 });
+
+test("lane L (FU-9): step names are saved with each edit and come back after a reload when they are exactly as many as the recovered steps", async () => {
+  const mem = new Map<string, string>();
+  const { localLabelStorage } = await import("../../apps/web/src/timeline/historyLabels");
+  const storage = localLabelStorage({ getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, v) });
+  const withId = (e: Editing): Editing => ({ ...e, project: async () => ({ ...(await e.project()), id: "p1" }) }) as Editing;
+  const a = new ProjectStore();
+  a.setLabelStorage(storage);
+  await a.attach(withId(engine()));
+  await a.apply(set(["a"]), undefined, "import of a.mp4");
+  await a.apply(set(["a", "b"]), undefined, "split");
+  await a.apply(set(["a", "b", "c"]), undefined, "speed");
+  await a.undo(); // a step undone: its name is the next Redo
+  // the page reloads: a new store, the engine replayed 2 undo steps and 1 redo step
+  const b = new ProjectStore();
+  b.setLabelStorage(storage);
+  await b.attach(withId(engine(["a", "b"])), { canUndo: true, canRedo: true, undoSteps: 2, redoSteps: 1 });
+  assert.deepEqual(b.getState().undoSteps, ["import of a.mp4", "split"]);
+  assert.equal(b.getState().undoLabel, "split");
+  assert.equal(b.getState().redoLabel, "speed");
+  assert.equal(b.getState().earlierEdits, false);
+  // a different count (the journal and the names disagree): never guess, the steps stay unnamed behind one "earlier edits" row
+  const c = new ProjectStore();
+  c.setLabelStorage(storage);
+  await c.attach(withId(engine(["a", "b"])), { canUndo: true, canRedo: true, undoSteps: 3, redoSteps: 1 });
+  assert.deepEqual(c.getState().undoSteps, []);
+  assert.equal(c.getState().earlierEdits, true);
+  // an edit after the reload keeps naming
+  await b.apply(set(["a", "b", "d"]), undefined, "text");
+  assert.deepEqual(b.getState().undoSteps, ["import of a.mp4", "split", "text"]);
+});
