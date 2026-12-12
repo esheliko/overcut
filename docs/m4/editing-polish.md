@@ -202,5 +202,5 @@ Reports: docs/m4/editing-polish/omer.md, grace.md (on the round 5 build). Round 
 - 2026-12-12 02:20-03:50 IST: round 2 checked (full smoke), round 3 built while PR 427 waits for the owner's OK.
 - 2026-12-12 03:50-04:10 IST: audit 2 (Lior, Ruth) on the round 3 build.
 - 2026-12-12 04:10-05:40 IST: round 4 built; each fix checked against the round 3 build with the same test.
-- 2026-12-12 05:40-07:00 IST: R8 and round 5 (notices, Lower under voices, hold hint, add-track row); each fix fails on the round 4 build and passes now (tests/smoke/editing-polish-r5.spec.ts). Audit 3 (fresh personas) on the round 5 build.
-- 2026-12-12 07:00-08:10 IST: round 6 from audit 3 (O1, G2, O5, O17, G15, G1, G7, O25); each smoke test fails on the round 5 build.
+- 2026-12-12 05:40-06:40 IST: R8 and round 5 (notices, Lower under voices, hold hint, add-track row); each fix fails on the round 4 build and passes now (tests/smoke/editing-polish-r5.spec.ts). Audit 3 (fresh personas) on the round 5 build.
+- 2026-12-12 06:40-07:20 IST: round 6 from audit 3 (O1, G2, O5, O17, G15, G1, G7, O25); each smoke test fails on the round 5 build.
