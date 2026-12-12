@@ -178,6 +178,24 @@ tests (`tests/unit/editing-polish-r4.test.ts`, `export-dialog`, `ux-r17-export`)
 | R8 | Fixed after round 4: Captions says "First time only: it downloads the speech model once (152 MB). After that it works offline." before the tap, and hides it once the model is in (captions.spec step). |
 | L19, L20, L21, L23, R21, R22 | P3 / speed: logged; R21 (export time) is the test machine's software encoder. |
 
+### Audit 3 (Omer: p390 Shorts; Grace: 1280x800 promo), every complaint
+Reports: docs/m4/editing-polish/omer.md, grace.md (on the round 5 build). Round 6 tests: tests/smoke/editing-polish-r6.spec.ts, tests/unit/editing-polish-r6.test.ts (each smoke test fails on the round 5 build).
+| ID | Status |
+|---|---|
+| O1 | Fixed: a phone's first import opens at least 24 px a second (an 8 s clip about 190 px); a phone's Fit fits the picture, not a song running on (a desktop Fit keeps the whole project). |
+| G2, O13 (part) | Fixed: the Length dialog opens with the cursor in Length (typing 3, Enter works; the phone keyboard opens). Set per field stays. |
+| O5, G19 | Fixed: Split with nothing selected cuts the main track's clip under the playhead and its sound; music and titles stay whole (doc: timeline-ops.md). |
+| O17, G16 | Fixed: a music clip running past the video shows "End with the video (N s past it)" in its Volume, the timeline's own Trim to the video. |
+| G15, O16 (wording) | Fixed: "Lower under voices" explains itself without "Track levels" jargon. |
+| G1, G10 (corners) | Fixed: an overlay has four one-tap corner places in Transform (small, whole, a margin from both edges). G10's sign of Position Y: open (a data convention; needs the owner). |
+| G7 | Fixed: the black after the last picture is "After the video · N s", sound only, with Trim to the video. |
+| O25 | Fixed: the first export of a tall project starts on TikTok / Shorts; a remembered choice wins. |
+| G3, O11, O10, G11, G14, G17, O18, G5, O26 | Room (EP-14): open, the next round's main theme (sheets and Details too long, timeline too short). |
+| O3, O4, O6, O7 | Precision on a phone (scrub overshoot, Go to time digits, trim at low zoom): open. |
+| O12, O14, O15, O30, G8, G9 | Text (keyboard on add, size slider, readable default, emoji): open, with EP-21. |
+| O19, O20, O21, G12, G13 | Transitions and looks discoverability ("+" on cuts, thumbnails, Colour from the clip): open, EP-20 / EP-22. |
+| O2, O8, O9, O22, O23, O24, O27, O28, O29, G4, G6, G18, G20-G30 | P2/P3 polish: logged, open. |
+
 ## Log
 - 2026-12-12 00:00-00:50 IST: research, three persona audits (above), this plan.
 - 2026-12-12 01:00-02:20 IST: round 1 built and checked against the baseline build with the same steps.
@@ -185,3 +203,4 @@ tests (`tests/unit/editing-polish-r4.test.ts`, `export-dialog`, `ux-r17-export`)
 - 2026-12-12 03:50-04:10 IST: audit 2 (Lior, Ruth) on the round 3 build.
 - 2026-12-12 04:10-05:40 IST: round 4 built; each fix checked against the round 3 build with the same test.
 - 2026-12-12 05:40-07:00 IST: R8 and round 5 (notices, Lower under voices, hold hint, add-track row); each fix fails on the round 4 build and passes now (tests/smoke/editing-polish-r5.spec.ts). Audit 3 (fresh personas) on the round 5 build.
+- 2026-12-12 07:00-08:10 IST: round 6 from audit 3 (O1, G2, O5, O17, G15, G1, G7, O25); each smoke test fails on the round 5 build.
