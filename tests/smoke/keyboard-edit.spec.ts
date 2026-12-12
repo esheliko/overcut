@@ -41,6 +41,7 @@ test("import, add to the timeline, select, trim, split, move, delete, undo/redo,
   // Timeline: Alt+T, Enter picks the clip under the playhead.
   await page.keyboard.press("Alt+T");
   await expect(page.getByTestId("timeline-canvas")).toBeFocused();
+  await page.keyboard.press("Home"); // adding from a card leaves the playhead at the new clip's end (audit 6, K6)
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("tl-selected")).toContainText("1 clip");
 

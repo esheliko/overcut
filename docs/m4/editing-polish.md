@@ -298,6 +298,23 @@ tests/smoke/editing-polish-r11.spec.ts (each smoke step fails on the round 10 bu
 | 360x640, the selected music: Beats in the toolbar, beat marks on the ruler | ![](img/ep-r11-beats-360x640.png) |
 | 360x640, Volume and both fades, one row each | ![](img/ep-r11-fades-360x640.png) |
 
+## Round 12 (audit 6, the P1s that needed no owner input)
+Tests: tests/unit/editing-polish-r12.test.ts, tests/smoke/editing-polish-r12.spec.ts (each smoke test fails on the round 11 build).
+
+| Complaint | Now |
+|---|---|
+| K2 | Fixed: with nothing selected and an In/Out range set, Delete lifts the range (Magnetic on: extracts) and Shift+Delete extracts it on every unlocked track, so picture and sound stay in sync; one undo step, a note with Undo, the playhead on the new join (`timeline/rangeCut.ts`). |
+| K1, K5 | Fixed: S, then S again through the piece the first split selected, selects the piece between the two cuts and says "Delete removes it". |
+| K4 | Fixed (second half): with a selection the playhead is not inside, S cuts only the main track's clip there, never the song. The first half (S with nothing selected cuts the picture and its own sound) is the round 5 rule and stays. |
+| K6 | Fixed: a Media card's "+" (and Enter, double-click) adds at the playhead, at the nearest cut, then moves the playhead to the new clip's end, so repeated taps still play in order. "Add as overlay" for media already on the timeline is in the card's ⋯ menu. |
+| N3 | Fixed: on touch the drawn trim handle is 16 px (was 10 px) over the 44 px grab zone; clip names start clear of it. |
+| K3 | Open, owner: Ctrl+K opens the palette (Premiere uses it for Add edit). |
+
+| | Round 12, now |
+|---|---|
+| 360x640, a selected clip: 16 px trim handles | ![](img/ep-r12-handles-360x640.png) |
+| 1280x800, I at 2 s, O at 5 s, Shift+Delete: 3 s gone on picture and sound, note with Undo | ![](img/ep-r12-range-1280x800.png) |
+
 ## Log
 - 2026-12-12 00:00-00:50 IST: research, three persona audits (above), this plan.
 - 2026-12-12 01:00-02:20 IST: round 1 built and checked against the baseline build with the same steps.
@@ -313,3 +330,4 @@ tests/smoke/editing-polish-r11.spec.ts (each smoke step fails on the round 10 bu
 - 2026-12-12 11:13-11:42 IST: round 9, thin side lanes (the owner's pick on the timeline-room card); 66 timeline smoke files on the round 9 build: 413 passed, none failed.
 - 2026-12-12 11:50-12:50 IST: audit 5 (Dana p390, Sam iPad portrait) on the round 9 build: 51 complaints, 8 P1; round 10 fixes D1-D4, S2, S3, S5, S15, D8/S17; verification walk (verify-r10.md): 6 fixed, 3 partly (S2, S3, S15), new N1 and N3 fixed with S1; each smoke step fails on the round 9 build.
 - 2026-12-12 13:20-14:15 IST: rounds 1-10 merged (PRs 427-431); audit 6 (Noa p360, Daniel 1280x800) on the round 10 build: 57 complaints; round 11 (N1, N2, N17, N9, K10, N14).
+- 2026-12-12 14:15-15:00 IST: PR 432 (round 11) merged; round 12 (K2, K1/K5, K4, K6, N3).

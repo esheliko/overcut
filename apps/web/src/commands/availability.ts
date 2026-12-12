@@ -26,6 +26,7 @@ export function whyNot(d: CommandDef, a: Availability): string | null {
   if (c === "paste") return a.copied ? null : "palette.why.paste";
   if (c === "fxClipboard" && (d.command as { act: string }).act === "paste" && !clipboardState.effects) return "palette.why.pasteEffects";
   if (c === "range" && (d.command as { what: string }).what !== "in" && (d.command as { what: string }).what !== "out" && !a.range) return "palette.why.range";
+  if ((c === "delete" || c === "rippleDelete") && a.selected === 0 && a.range) return null; // K2: lift / extract the In/Out range
   if (NEEDS_SELECTION.has(c)) return a.selected > 0 ? null : "palette.why.select";
   return null;
 }

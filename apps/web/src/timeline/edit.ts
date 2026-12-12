@@ -403,13 +403,15 @@ export function splittable(scene: Scene, tick: number, candidates: readonly numb
   return out;
 }
 
-/** What a split cuts when the selection is not under the playhead (EP-5): the main track's clip there with its linked sound, or else every clip there. */
-export function splitFallback(scene: Scene, tick: number): number[] {
+/** What a split cuts when the selection is not under the playhead (EP-5): the main track's clip there with its linked sound, or else every clip there.
+ *  `mainOnly` (audit 6, K4: "with the talk selected and the playhead on a cut, S split the song"): a person who selected something never gets a cut
+ *  on another track's clip; with nothing on the main track there, nothing is cut. */
+export function splitFallback(scene: Scene, tick: number, mainOnly = false): number[] {
   const all = splittable(scene, tick, null);
   let main = -1;
   for (let t = 0; t < scene.trackCount; t++) if (scene.trackKind[t] === 0 && (main < 0 || scene.trackModel[t]! < scene.trackModel[main]!)) main = t;
   const base = all.find((i) => scene.clipTrack[i] === main);
-  if (base === undefined) return all;
+  if (base === undefined) return mainOnly ? [] : all;
   const mates = new Set([base, ...partnersOf(scene, base)]);
   return all.filter((i) => mates.has(i));
 }

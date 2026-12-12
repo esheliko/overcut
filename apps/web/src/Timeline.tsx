@@ -27,7 +27,8 @@ import { ACTION_TOAST_MS } from "./projectConfirm";
 import "./timeline/r17.css";
 import { addMarkerPlan, nextMarkerName, clearRangePlan, frameTick, loopPlan, markerAtTick, moveMarkerPlan, rangePlan } from "./timeline/markers";
 import { MarkerList, MarkerMenu, type MarkerAction } from "./timeline/MarkerMenu";
-import { deleteMarkerOp, newProject, setMarkerPropsOp } from "@app/engine-client";
+import { deleteMarkerOp, newProject, setMarkerPropsOp, setRangeOp } from "@app/engine-client";
+import { rangeCutOps } from "./timeline/rangeCut";
 import { hopStep } from "./timeline/arrange";
 import { attachOps, detachOps } from "./timeline/detach";
 import { ToolbarMenu } from "./timeline/ToolbarMenu";
@@ -160,6 +161,8 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
   const speak = useCallback((s: Say) => announce(t(s.key, s.values)), [t]);
 
   const live = useRef({ scene, selected, proj });
+  /** The selection the last split made (its right pieces), so a second split in a row can select the piece between the cuts (K1). */
+  const lastSplit = useRef<ReadonlySet<string> | null>(null);
   live.current = { scene, selected, proj };
   // The playhead is read on demand and handed to the canvas as a subscription: this component does not re-render on every tick of playback (P-3).
   const playhead = useMemo<PlayheadSource>(() => ({ get: () => store.getState().playhead, subscribe: (cb) => store.subscribe(cb) }), [store]);
@@ -358,6 +361,20 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
     const mine = editable(sc, picked);
     const locked = picked.length > 0 && mine.length === 0 ? say("timeline.locked") : null;
     const tick = Math.round((f * TICKS_PER_SECOND) / FPS);
+    // Audit 6 (K2): with nothing selected, Delete / Shift+Delete act on the In/Out range (lift / extract, Premiere's way) instead of "Nothing selected".
+    const rangeCut = (extract: boolean): boolean => {
+      if (!sc.range || gapSelection.get()) return false;
+      const ops = rangeCutOps(sc, sc.range, extract, newClipId);
+      if (ops.length === 0) return false;
+      ops.push(setRangeOp(sc.sequenceId, null));
+      const s = say(extract ? "timeline.say.range.extracted" : "timeline.say.range.lifted", { seconds: Math.round(((sc.range.end - sc.range.start) * 10) / TICKS_PER_SECOND) / 10 });
+      const inFrame = Math.round((sc.range.start * FPS) / TICKS_PER_SECOND);
+      // A visible note with Undo: the range may run off screen, and a key press that removes seconds of a film must say so where the eye is.
+      commit(ops, s, () => { store.setPlayhead(inFrame); postNotice({ key: "range-cut", text: t(s.key, s.values), ms: ACTION_TOAST_MS, testid: "tl-range-cut",
+        action: { label: t("timeline.fit.undo"), testid: "tl-range-undo", run: () => undoRedo("undo") } }); }, sc.range.start / TICKS_PER_SECOND); // the playhead lands on the new join, Premiere's way
+      setSelected(NO_SELECTION);
+      return true;
+    };
     switch (cmd.c) {
       case "palette": window.dispatchEvent(new Event(PALETTE_EVENT)); break;
       case "undo": case "redo": undoRedo(cmd.c); break;
@@ -367,7 +384,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
         let hit = picked.length ? splittable(sc, tick, picked) : splitFallback(sc, tick);
         // EP-5: the selection is elsewhere but the playhead is inside a clip: split what is under the playhead (the main track's clip and its sound),
         // as a person means it; the old refusal blamed the playhead ("Nothing to split here").
-        if (hit.length === 0 && picked.length) hit = splitFallback(sc, tick);
+        if (hit.length === 0 && picked.length) hit = splitFallback(sc, tick, true);
         if (hit.length === 0) {
           const s = locked ?? say("timeline.say.nothingToSplit");
           speak(s);
@@ -378,7 +395,16 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
         // EP-5: the right-hand pieces (they start at the playhead, "the half under the playhead") become the selection: "split, Delete" drops the rest
         // of the clip, and a later split further on acts on the piece the playhead is in (the left piece stayed selected and the next split was refused).
         const right = new Set(ops.flatMap((o) => (o.op === "split" ? [o.new_id] : [])));
-        commit(ops, say("timeline.say.split", { count: hit.length, time: timecode(f) }), () => setSelected(right));
+        // Audit 6 (K1/K5: "S, S and the selection is the RIGHT piece, not the bit between my cuts"; Shift+Delete then took the rest of the talk): the
+        // second of two splits in a row through the same piece selects the piece BETWEEN the two cuts, the one a person cuts out, and says so.
+        const last = lastSplit.current, ids = hit.map((i) => sc.id[i]!);
+        const between = last !== null && sel.size === last.size && [...sel].every((x) => last.has(x)) && ids.every((x) => last.has(x));
+        const keep: ReadonlySet<string> = between ? new Set(ids) : right;
+        commit(ops, say(between ? "timeline.say.splitBetween" : "timeline.say.split", { count: hit.length, time: timecode(f) }), () => {
+          setSelected(keep);
+          lastSplit.current = between ? null : keep;
+          if (between) postNotice({ key: "split-between", text: t("timeline.say.splitBetween", { count: hit.length, time: timecode(f) }), ms: ACTION_TOAST_MS, testid: "tl-split-between", optional: true });
+        });
         break;
       }
       case "delete": {
@@ -393,6 +419,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
           commit(ops, say("timeline.say.gapClosed", { count: 1 }), undefined, gap.start);
           break;
         }
+        if (mine.length === 0 && !locked && rangeCut(magneticStore.get())) break;
         if (mine.length === 0) { speak(locked ?? say("timeline.say.nothingToDelete")); break; }
         // Magnetic main track (r15): deleting on the lowest video track closes the hole (with its linked sound); other tracks keep their gap.
         const rip = magneticStore.get() ? mine.filter((i) => onMagnetic(sc, i)) : [];
@@ -402,6 +429,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
         break;
       }
       case "rippleDelete": {
+        if (mine.length === 0 && !locked && rangeCut(true)) break;
         if (mine.length === 0) { speak(locked ?? say("timeline.say.nothingToDelete")); break; }
         commit(rippleDeleteOps(sc, mine), say("timeline.say.rippleDeleted", { count: mine.length }), undefined, Math.min(...mine.map((i) => sc.start[i]!)));
         setSelected(NO_SELECTION);
