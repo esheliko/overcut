@@ -9,7 +9,7 @@ import type { CodecProbe } from "../../packages/engine-client/src/export/presets
 import type { Project } from "../../packages/engine-client/src/model.generated";
 import { canShareFile, saveFile, shareFile } from "../../apps/web/src/export/deliver";
 import {
-  PLATFORMS, MIN_BPP, formatNote, withoutCap, buildSettings, errorKey, describeFailure, needsBars, presetWarnings, estimateBytes, withMargin, etaSeconds, formatBytes, formatClock, fpsSteps, loadRemembered, pickFormat, presetChoice, presetHint, saveName, resolutionSteps, saveRemembered, scaledSize, usableCustom, videoBitrate,
+  PLATFORMS, MIN_BPP, firstPreset, presetOrder, formatNote, withoutCap, buildSettings, errorKey, describeFailure, needsBars, presetWarnings, estimateBytes, withMargin, etaSeconds, formatBytes, formatClock, fpsSteps, loadRemembered, pickFormat, presetChoice, presetHint, saveName, resolutionSteps, saveRemembered, scaledSize, usableCustom, videoBitrate,
   type Choice, type Source,
 } from "../../apps/web/src/export/model";
 
@@ -384,4 +384,14 @@ test("W5-6: \"Up to about\" holds for the sizes the wave-5 audit recorded (the t
     assert.ok(withMargin(target) >= real, `${withMargin(target)} >= ${real}`);
     assert.ok(withMargin(target) <= real * 1.12, "still close: not a scare figure");
   }
+});
+
+test("lane L (A19, N5): a first export never enlarges the project, and WhatsApp is the third tile", () => {
+  const src = (width: number, height: number) => ({ width, height, fps: 30, seconds: 10 });
+  assert.equal(firstPreset(src(720, 1280)), "original", "a 720x1280 project would become 1080x1920: starts on Original");
+  assert.equal(firstPreset(src(1080, 1920)), "vertical", "a Full HD tall project starts on TikTok / Reels / Shorts");
+  assert.equal(firstPreset(src(1920, 1080)), "original");
+  assert.deepEqual(presetOrder(src(720, 1280)).slice(0, 3), ["original", "vertical", "whatsapp"]);
+  assert.deepEqual(presetOrder(src(1920, 1080)).slice(0, 3), ["original", "youtube", "whatsapp"]);
+  assert.equal(new Set(presetOrder(src(1920, 1080))).size, 8, "every preset is still listed once");
 });
