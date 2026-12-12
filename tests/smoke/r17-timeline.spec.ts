@@ -56,34 +56,26 @@ async function touchDrag(page: Page, x: number, y: number, dx: number) {
   await cdp.detach();
 }
 
-test("music past the picture: ONE toast action 'Trim to the video' cuts it at the picture's end, one undo step, no gap at export (UX-8)", async ({ page }) => {
+test("music past the picture is cut at the picture's end on import (M5 BL-4), one undo step, a note with Undo, no gap at export (UX-8)", async ({ page }) => {
   test.setTimeout(120_000);
   await ready(page);
   await importFiles(page, resolve(FIX, "flash_click.mp4"), 1); // 3 s of picture and its sound
-  await expect(page.getByTestId("tl-fit-toast")).toHaveCount(0); // the picture alone: nothing to offer
+  const toast = page.getByTestId("tl-fit-done");
+  await expect(toast).toHaveCount(0); // the picture alone: nothing to fit
   await importFiles(page, { name: "song.wav", mimeType: "audio/wav", buffer: song() }, 2);
-  const toast = page.getByTestId("tl-fit-toast");
-  await expect(toast).toBeVisible();
-  await expect(toast).toContainText("past the video");
-  await expect(page.getByTestId("tl-fit-action")).toHaveText("Trim to the video");
-  expect(ends(await tracks(page))).toBeGreaterThan(ends(await tracks(page), "video")); // nothing happened on its own
+  await expect(toast).toContainText("Music trimmed to");
   // Never over a lane (60 px each under the 30 px ruler). Since M2.1-UX-30 a notice may sit in a free toolbar gap or the empty space under the last lane.
   const tb = (await toast.boundingBox())!, c = (await cv(page).boundingBox())!;
   const lanes = { x: c.x, y: c.y + 30, width: c.width, height: Math.min(c.height - 30, (await tracks(page)).length * 60) };
   expect(tb.x < lanes.x + lanes.width && lanes.x < tb.x + tb.width && tb.y < lanes.y + lanes.height && lanes.y < tb.y + tb.height).toBe(false);
-  const box = await page.getByTestId("tl-fit-action").boundingBox();
+  const box = await page.getByTestId("tl-fit-undo").boundingBox();
   expect(box!.height).toBeGreaterThanOrEqual(44);
-  await page.getByTestId("tl-fit-action").click();
-  await expect(live(page)).toContainText("to the end of the video");
-  await expect(toast).toHaveCount(0);
+  await page.getByTestId("tl-fit-undo").click(); // Undo in the note brings the whole song back
+  await expect.poll(async () => ends(await tracks(page))).toBeGreaterThan(20 * TICKS);
+  await page.keyboard.press("ControlOrMeta+Shift+Z"); // and Redo trims it again, with its fade-out
+  await expect.poll(async () => ends(await tracks(page))).toBe(ends(await tracks(page), "video"));
   let ts = await tracks(page);
   expect(ends(ts)).toBe(ends(ts, "video")); // project length == picture length
-  // One undo step brings the song back whole; redo trims it again.
-  await page.keyboard.press("ControlOrMeta+Z");
-  await expect.poll(async () => ends(await tracks(page))).toBeGreaterThan(20 * TICKS);
-  await expect(toast).toHaveCount(0); // asked once
-  await page.keyboard.press("ControlOrMeta+Shift+Z");
-  await expect.poll(async () => ends(await tracks(page))).toBe(ends(ts, "video"));
   await page.getByTestId("export-open").click();
   await expect(page.getByTestId("export-dialog")).toBeVisible();
   await expect(page.getByTestId("export-dialog")).not.toContainText("gap");
@@ -98,6 +90,9 @@ test("'Trim to the video' is also in the audio clip's menu and the palette; Dele
   await ready(page);
   await importFiles(page, resolve(FIX, "flash_click.mp4"), 1);
   await importFiles(page, { name: "song.wav", mimeType: "audio/wav", buffer: song() }, 2);
+  await expect.poll(async () => ends(await tracks(page))).toBe(3 * TICKS); // M5 BL-4: the song was cut to the picture on import; Undo brings the whole song back for the menu
+  await page.keyboard.press("ControlOrMeta+Z");
+  await expect.poll(async () => ends(await tracks(page))).toBeGreaterThan(20 * TICKS);
   const songId = (await tracks(page)).flatMap((t) => t.clips).find((c) => c.duration > 20 * TICKS)!.id;
   const songRow = (await tracks(page)).findIndex((t) => t.clips.some((c) => c.id === songId)); // rows: V1 then A1 (video first)
   // The clip menu (right-click on the song).

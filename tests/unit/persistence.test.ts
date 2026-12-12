@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { memoryStorage } from "../../packages/engine-client/src/persist/memory";
 import { packSlot, slotStorage, unpackSlot, StorageError, toStorageError, decode, encode } from "../../packages/engine-client/src/persist/storage";
-import { JOURNAL_FILE, PROJECT_FILE, CHECKPOINT_FILE, DISCARDED_FILE, openProjectSession } from "../../packages/engine-client/src/persist/session";
+import { JOURNAL_FILE, PROJECT_FILE, CHECKPOINT_FILE, DISCARDED_FILE, historyFlags, openProjectSession } from "../../packages/engine-client/src/persist/session";
 import { fingerprintFile, relinkMedia, type Candidate } from "../../packages/engine-client/src/media";
 import type { Editing, EditOutcome, Engine, Op, Recovery } from "../../packages/engine-client/src/types";
 import type { Project } from "../../packages/engine-client/src/model.generated";
@@ -94,7 +94,7 @@ test("edits are durable once whenDurable resolves, and a session that never clos
   await a.session.whenDurable();
   // crash: no close(). A fresh engine (the page reloaded) opens the same storage.
   const b = await openProjectSession(fakeEngine(), storage, opts);
-  assert.deepEqual(b.recovered, { replayed: 5, dropped: 0, fullHistory: true });
+  assert.deepEqual(b.recovered, { replayed: 5, dropped: 0, fullHistory: true, canUndo: true, canRedo: false });
   assert.equal(edits(b.project).length, 5);
   // the journal keeps growing from where it stopped: a second crash recovers 7 records, not 2
   await b.session.editing.apply(op(6));
@@ -285,4 +285,16 @@ test("replaceProject refuses a file the engine cannot use (newer version, damage
   await assert.rejects(a.session.replaceProject(encode("not json")));
   assert.equal(edits(await a.session.editing.project()).length, 1);
   assert.ok(await storage.read(JOURNAL_FILE), "journal untouched");
+});
+
+test("BL-7: Undo and Redo after a reload match the replayed log", () => {
+  const L = (...rs: string[]) => rs.map((r, i) => JSON.stringify({ n: i + 1, ...JSON.parse(r) })).join("\n") + "\n";
+  const A = '{"r":"apply","ops":[]}', U = '{"r":"undo"}', R = '{"r":"redo"}';
+  assert.deepEqual(historyFlags(""), { canUndo: false, canRedo: false });
+  assert.deepEqual(historyFlags(L(A, A)), { canUndo: true, canRedo: false });
+  assert.deepEqual(historyFlags(L(A, U)), { canUndo: false, canRedo: true }); // everything undone: Redo only
+  assert.deepEqual(historyFlags(L(A, U, R)), { canUndo: true, canRedo: false });
+  assert.deepEqual(historyFlags(L(A, A, U, A)), { canUndo: true, canRedo: false }); // a new edit clears Redo
+  const drag = '{"r":"apply","ops":[],"key":7}'; // one coalesced drag is one step
+  assert.deepEqual(historyFlags(L(drag, drag, drag, U)), { canUndo: false, canRedo: true });
 });

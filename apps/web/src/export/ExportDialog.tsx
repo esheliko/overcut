@@ -15,7 +15,6 @@ import { gapSelection, pictureGaps } from "../timeline/gaps";
 import { buildScene } from "../timeline/scene";
 import { jobLabel, warnGaps, type Source } from "./model";
 import { adoptedNotice } from "../canvas";
-import { ACTION_TOAST_MS } from "../projectConfirm";
 import { postNotice } from "../layout/notices";
 import { CANVAS_EVENT } from "../inspector/Inspector";
 import { setNotifyTexts } from "./notify";
@@ -165,7 +164,7 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
     const m = t("export.canvasSet", said);
     announce(m);
     // One notice at a time (M2.1-UX-30): the app's queue shows it, its 5 s counted from when it shows.
-    postNotice({ key: "canvas", text: m, ms: ACTION_TOAST_MS, testid: "canvas-toast", action: { label: t("export.canvasSet.change"), testid: "canvas-toast-change", run: () => window.dispatchEvent(new Event(CANVAS_EVENT)) } });
+    postNotice({ key: "canvas", text: m, ms: 4000, testid: "canvas-toast", action: { label: t("export.canvasSet.change"), testid: "canvas-toast-change", run: () => window.dispatchEvent(new Event(CANVAS_EVENT)) } });
   }, [project, t]);
   const queued = (place: number) => {
     if (place <= 1) return;

@@ -165,7 +165,7 @@ function Library({ tool, bin, onCollapse, onTool }: { tool: Tool; bin: BinProps;
         ) : tool.id === "text" ? (
           <TextTool />
         ) : tool.id === "captions" ? (
-          <AutoCaptions fileOf={bin.onPreview} />
+          <AutoCaptions fileOf={bin.onPreview} onImport={bin.onImport} />
         ) : tool.id === "audio" ? (
           <AudioTool onImport={bin.onImport} onVoiceOver={() => onTool("record")} />
         ) : tool.id === "record" ? (
@@ -446,6 +446,8 @@ function Editor({ store }: { store: ProjectStore }) {
   // A recovered session already has undo history (the replayed edits); "undo recovery" (epoch > 0) starts a fresh one.
   const replayed = useRef(0);
   replayed.current = persistence.recovered?.replayed ?? 0;
+  const restored = useRef({ canUndo: false, canRedo: false }); // what the replayed log left in the history (BL-7)
+  restored.current = { canUndo: persistence.recovered?.canUndo ?? false, canRedo: persistence.recovered?.canRedo ?? false };
   // Help (M3 T3-07): its key (`app.help`, "?" by default, remappable) anywhere in the editor except while typing in a field, and the palette's row.
   // The timeline's global key handler also resolves the key (and marks it handled), so `defaultPrevented` is not checked here.
   useEffect(() => {
@@ -461,7 +463,7 @@ function Editor({ store }: { store: ProjectStore }) {
     window.addEventListener(COMMAND_EVENT, onCommand);
     return () => { window.removeEventListener("keydown", onKey); window.removeEventListener(COMMAND_EVENT, onCommand); };
   }, []);
-  useEffect(() => { void store.attach(editing, { canUndo: persistence.epoch === 0 && replayed.current > 0 }); }, [store, editing, persistence.epoch]); // epoch: undo recovery replaced the project
+  useEffect(() => { void store.attach(editing, persistence.epoch === 0 && replayed.current > 0 ? restored.current : {}); }, [store, editing, persistence.epoch]); // epoch: undo recovery replaced the project
   const project = useProjectStore((s) => s.project);
 
   // ---- media import (M1-032) ----
@@ -918,6 +920,10 @@ function Editor({ store }: { store: ProjectStore }) {
     setToast(t("projects.deleted", { name: e.name || t("app.untitled") }));
   });
   const showHome = openId === null && list !== null;
+  // M5 BL-2: a notice belongs to the screen that posted it. Leaving the editor for Projects takes the editor's notices away ("Canvas set to 9:16",
+  // hints, "Ripple edits off"); the "deleted, Undo" notice posted on Projects itself is a new one and stays.
+  const wasEditing = useRef(false);
+  useEffect(() => { if (wasEditing.current && showHome) notices.clear(); wasEditing.current = !showHome; }, [showHome]);
   const lanesCut = useLanesCut(workspaceRef, project?.sequences[0]?.tracks.length ?? 0);
 
   const restoreVersion = async (id: string, label: string) => {
@@ -958,6 +964,7 @@ function Editor({ store }: { store: ProjectStore }) {
     const opening = id !== tool || !sheet;
     setSheet(id === tool ? !sheet : true);
     setTool(id);
+    pinnedTool.current = id !== "media" && id !== "edit";
     if (id === "edit") { setEditTab("video"); if (opening) seekIntoSelection(); }
     // Edit starts small so the picture and one lane stay in view; Media at a peek that ends under the ruler (transport and playhead visible, M2.1-UX-20).
     // Effects too (M4 UX rethink; it opened at half, where the timeline toolbar and its Undo step aside, so a look could not be undone while trying
@@ -1088,6 +1095,9 @@ function Editor({ store }: { store: ProjectStore }) {
   useKeyboardInset(true); // the sheet and the dialogs ride above the on-screen keyboard (--kb)
   const activeId = wide && tool === "edit" ? "media" : tool;
   const active = TOOLS.find((x) => x.id === activeId && shown(x)) ?? TOOLS[0]!;
+  // M5 BL-2: the canvas offer is for the moment after the import; opening another tool is the "next action" that ends it.
+  const toolSeen = useRef(activeId);
+  useEffect(() => { if (toolSeen.current !== activeId) { toolSeen.current = activeId; dropNotice("canvas"); } }, [activeId]);
   // EP-12: on a phone the sheet lies over the tool strip, so an Edit sheet left open when its clip is deselected (Back, a tap on empty timeline, the
   // guide) closes and gives the strip back; it had only "Nothing selected" to show and hid Text, Audio and the other global tools.
   const hadSelection = useRef(hasSelection);
@@ -1096,6 +1106,16 @@ function Editor({ store }: { store: ProjectStore }) {
     hadSelection.current = hasSelection;
     if (had && !hasSelection && !roomy && sheet && active.id === "edit") setSheet(false);
   }, [hasSelection, roomy, sheet, active.id]);
+  // M5 BL-5 (B0-8): on a tablet the docked panel follows the selection: tapping a clip shows its settings with no rail tap in between. A tool the person
+  // picked on purpose (Text, Audio, Effects, Captions, Voice-over) stays; Media is the resting panel and gives way. Desktop has its own Details column.
+  const pinnedTool = useRef(false);
+  const hadSel = useRef(hasSelection);
+  useEffect(() => {
+    const had = hadSel.current;
+    hadSel.current = hasSelection;
+    if (!hasSelection) { pinnedTool.current = false; return; }
+    if (!had && roomy && !wide && tool !== "edit" && !pinnedTool.current && tool === "media") { setTool("edit"); setEditTab("video"); setLibCollapsed(false); }
+  }, [hasSelection, roomy, wide, tool, setLibCollapsed]);
   const activeLabel = t(`tool.${active.id}.label`);
   const rail = TOOLS.filter((x) => shown(x) && !x.inside && !(wide && x.id === "edit"));
   const railStop = rail.some((x) => x.id === railFocus) ? railFocus! : (active.inside ?? activeId);

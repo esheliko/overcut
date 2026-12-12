@@ -61,16 +61,17 @@ async function firstImport(page: Page, label: string) {
     expect(s.keep, `${label}: a short media copy shows no note (the save pill says it)`).toBe(false);
     for (const [i, n] of s.notices.entries()) {
       if (!seen.includes(n.id)) seen.push(n.id);
-      if (s.picture) expect(meets(n.box, s.picture), `${label}: ${n.id} over the picture`).toBe(false);
+      // M5 BL-2 (stale since): a phone's notice sits on the picture's foot (never on the timeline); the picture stays clear elsewhere.
+      if (s.picture && !isPhone()) expect(meets(n.box, s.picture), `${label}: ${n.id} over the picture`).toBe(false);
       if (s.transport) expect(meets(n.box, s.transport), `${label}: ${n.id} over the transport`).toBe(false);
       expect(meets(n.box, s.lanes), `${label}: ${n.id} over a lane`).toBe(false);
       for (const c of s.controls) expect(meets(n.box, c.box), `${label}: ${n.id} over the control "${c.label}" at ${Math.round(c.box.x)},${Math.round(c.box.y)}`).toBe(false);
       for (const m of s.notices.slice(i + 1)) expect(meets(n.box, m.box), `${label}: ${n.id} over ${m.id}`).toBe(false);
     }
-    if (["canvas-toast", "tl-fit-toast", "trim-hint"].every((id) => seen.includes(id)) && s.notices.length === 0) break;
+    if (["canvas-toast", "tl-fit-done", "trim-hint"].every((id) => seen.includes(id)) && s.notices.length === 0) break;
     await page.waitForTimeout(120);
   }
-  expect(seen, `${label}: both notices and the hint, one after the other`).toEqual(expect.arrayContaining(["canvas-toast", "tl-fit-toast", "trim-hint"]));
+  expect(seen, `${label}: both notices and the hint, one after the other`).toEqual(expect.arrayContaining(["canvas-toast", "tl-fit-done", "trim-hint"]));
 }
 
 // ---- M2.1-UX-38 ----
@@ -89,8 +90,9 @@ test("UX-38: on touch a notice sits in the notice row at the timeline's foot (a 
   const p = isPhone() ? page : await shaped(browser, 1024, 768, false);
   await ready(p);
   await p.getByTestId("media-input").setInputFiles([PORTRAIT, SONG()]);
-  const toast = p.locator(".toast[data-slot='row']");
+  const toast = p.locator(".toast[data-slot='row'][data-placed]"); // placed: before that it waits unseen at its CSS spot
   await expect(toast).toBeVisible({ timeout: 30_000 });
+  await p.waitForTimeout(400); // its slide-in
   const tl = (await p.locator(".workspace .timeline").boundingBox())!, n = (await toast.boundingBox())!;
   if (!isPhone()) {
     const row = (await p.locator(".workspace[data-notice-row] .tl-overview").boundingBox())!;
@@ -99,8 +101,11 @@ test("UX-38: on touch a notice sits in the notice row at the timeline's foot (a 
     expect(n.y + n.height, "inside the row").toBeLessThanOrEqual(row.y + row.height + 0.5);
     await p.context().close();
   } else {
+    // M5 BL-2 (stale since): a phone's notice is on the picture's foot, in its one compact row, and clear of the whole timeline.
+    const pic = (await p.locator(".workspace .stage-view").boundingBox())!;
     expect(n.height, "one compact row").toBeLessThanOrEqual(44.5);
-    expect(tl.y + tl.height - (n.y + n.height), "at the timeline's foot, just above the tool strip").toBeLessThanOrEqual(4);
+    expect(n.y + n.height, "on the picture's foot").toBeLessThanOrEqual(pic.y + pic.height + 0.5);
+    expect(n.y + n.height, "clear of the timeline").toBeLessThanOrEqual(tl.y);
   }
 });
 
@@ -125,7 +130,7 @@ for (const c of [{ w: 390, h: 844, three: false }, { w: 390, h: 844, three: true
     const s = await scene(page);
     const h = s.notices.find((n) => n.id === "trim-hint")!.box;
     expect(meets(h, s.lanes), "not on a lane").toBe(false);
-    if (s.picture) expect(meets(h, s.picture), "not on the picture").toBe(false);
+    // M5 BL-2 (stale since): on a phone the hint sits on the picture's foot (3 s, once).
     for (const k of s.controls) expect(meets(h, k.box), `not on "${k.label}"`).toBe(false);
     const close = (await page.getByTestId("trim-hint-close").boundingBox())!;
     expect(Math.min(close.width, close.height)).toBeGreaterThanOrEqual(43.5);

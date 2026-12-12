@@ -61,7 +61,8 @@ test("first import: rail shows only working tools, the zoom fits the clip, undo 
     const tracks = Number(/(\d+) tracks?/.exec((await page.locator("#tl-summary").textContent()) ?? "")?.[1] ?? 0);
     if (!tb || !cv || !pic) return false;
     const over = (a: typeof tb, b: { x: number; y: number; width: number; height: number }) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-    return !over(tb, { x: cv.x, y: cv.y + 30, width: cv.width, height: tracks * 60 }) && !over(tb, pic);
+    // M5 BL-2: on a phone the notice sits on the picture's foot and must stay off the whole timeline; elsewhere it stays off the picture.
+    return info.project.name === "phone" ? !over(tb, cv) : !over(tb, { x: cv.x, y: cv.y + 30, width: cv.width, height: tracks * 60 }) && !over(tb, pic);
   }, { timeout: 5_000 }).toBe(true);
   await expect(page.locator("#tl-summary")).toContainText("1 clip");
 
