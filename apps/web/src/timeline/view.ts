@@ -12,6 +12,8 @@ export const RULER = 30;
 /** Lane height (r14: was 52). One height for every track: per-kind heights would put hit-testing, drag rows and scrolling on a cumulative table (see docs/m2/ux-r14-a-look.md). */
 export const LANE = 60;
 export const END_PAD = 96;
+/** The least zoom a first import opens at on a phone (centred playhead): an 8 s clip about 190 px wide, near CapCut's opening scale (audit 3, O1). */
+export const AUTO_MIN_PPS = 24;
 
 export interface View {
   /** Pixels per second. */

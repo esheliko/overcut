@@ -75,7 +75,7 @@ test("R24/L17: a music clip's Volume offers Lower under voices (the track's duck
   else await page.getByRole("tab", { name: "Audio" }).click();
   const duck = page.getByTestId("audio-duck");
   await expect(duck).toHaveAttribute("aria-pressed", "false");
-  await expect(page.getByTestId("audio-duck-hint")).toContainText("the whole A2 track turns down");
+  await expect(page.getByTestId("audio-duck-hint")).toContainText("this music turns down");
   await duck.click();
   await expect(duck).toHaveAttribute("aria-pressed", "true");
   await expect.poll(async () => (await musicTrack()).duck?.amount_db).toBe(-12);

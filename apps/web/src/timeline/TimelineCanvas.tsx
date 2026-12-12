@@ -31,6 +31,7 @@ import { trimEdgeFrame, trimPreview } from "./trimPreview";
 import { trimBubbleText } from "./trimText";
 import { gapAt, gapSelection, liveGap } from "./gaps";
 import { mainTrack } from "./ripple";
+import { fitSeconds } from "./fitMusic";
 import { magneticStore } from "./magneticStore";
 import { multiSelectStore } from "./multiSelectStore";
 import { timecode } from "../timecode";
@@ -908,7 +909,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
             if (nv) { v.pps = nv.pps; v.scrollX = nv.scrollX; zoomStore.set(v.pps, "user"); invalidate(); l.onAnnounce?.({ key: "timeline.say.zoomedSelection" }); }
             break;
           }
-          zoomStore.set(cmd.how === "fit" ? fitPps(v, lengthSec()) : clampPps(cmd.how === "in" ? v.pps * 1.25 : v.pps / 1.25), cmd.how === "fit" ? "fit" : "user");
+          zoomStore.set(cmd.how === "fit" ? fitPps(v, fitSeconds(l.scene, lengthSec())) : clampPps(cmd.how === "in" ? v.pps * 1.25 : v.pps / 1.25), cmd.how === "fit" ? "fit" : "user");
           break;
         }
         case "scroll": {

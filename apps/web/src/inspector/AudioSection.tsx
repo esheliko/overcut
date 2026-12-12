@@ -8,6 +8,8 @@ import { touchSlide } from "./touchSlide";
 import { audioOf, audioOp, maxFadeTicks, muteOps, mutableSounds, percent, seconds, soundTarget, TICKS, MAX_VOLUME, DEFAULT_DENOISE, AUDIO_PRESETS, DEFAULT_FX_AMOUNT, VOICE_EFFECTS, defaultVoiceAmount, type AudioValues } from "./audioModel";
 import type { AudioPreset, VoiceEffect } from "@app/engine-client";
 import { DEFAULT_DUCK_DB, duckOp, formatDb } from "../mixer/mixerModel";
+import { COMMAND_EVENT } from "../commands/palette";
+import type { Command } from "../commands/registry";
 
 type Field = "volume" | "fadeIn" | "fadeOut" | "denoise" | "fxAmount" | "voiceAmount";
 
@@ -66,6 +68,11 @@ export function AudioSection(): ReactNode {
     void store.apply(duckOp(track.id, db, track.duck ?? null), undefined, t(db === null ? "mixer.duck.offUndo" : "mixer.duck.undo", { name: track.name }));
     announce(t(db === null ? "mixer.duck.saidOff" : "mixer.duck.saidOn", { name: track.name, db: formatDb(db ?? 0) }), "polite");
   };
+  // Audit 3 (O17, G16): "make the song end with the video" was only in a notice that goes away. A music clip running past the last picture says so
+  // here, with the timeline's own Trim to the video (one edit, one undo step, its note).
+  const pictureEnd = (project?.sequences[0]?.tracks ?? []).filter((x) => x.kind === "video" && !x.hidden).flatMap((x) => x.clips).reduce((m, c) => Math.max(m, c.start + c.duration), 0);
+  const overrun = track && pictureEnd > 0 ? (clip.start + clip.duration - pictureEnd) / TICKS : 0;
+  const endWithVideo = () => window.dispatchEvent(new CustomEvent<Command>(COMMAND_EVENT, { detail: { c: "fitToVideo" } }));
   const denoise = cur.denoise ?? 0;
   const cleaning = denoise > 0;
   const toggleDenoise = () => {
@@ -111,6 +118,11 @@ export function AudioSection(): ReactNode {
             </button>
           </div>
           <p className="insp-help" data-testid="audio-duck-hint">{t("audio.duck.hint", { name: track.name })}</p>
+          {overrun > 0.05 && (
+            <button type="button" disabled={readOnly} data-testid="audio-end-with-video" onClick={endWithVideo}>
+              <Icon name="cut" size={16} /> {t("audio.endWithVideo", { seconds: overrun >= 9.95 ? String(Math.round(overrun)) : String(Math.ceil(overrun * 10) / 10) })}
+            </button>
+          )}
         </div>
       )}
       {/* M3 FP-4: a phone sheet puts both fades side by side (inspector.css), so they show at its peek without a drag; elsewhere one per row. */}

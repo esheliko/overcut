@@ -2,7 +2,7 @@
  *  export has no black tail. Pure; one plan = one edit (a batch of `trim_out`s, ADR 0006), so it is one undo step. Times are ticks. */
 import type { Op } from "@app/engine-client";
 import { batchOp } from "./edit";
-import type { Scene } from "./scene";
+import { TICKS_PER_SECOND, type Scene } from "./scene";
 
 /** Where the picture ends: the latest clip end on a shown video track, or 0 when there is no picture (a sound-only project has nothing to fit). */
 export function pictureEndTicks(scene: Scene): number {
@@ -12,6 +12,13 @@ export function pictureEndTicks(scene: Scene): number {
     for (let i = scene.trackFirst[t]!; i < scene.trackFirst[t + 1]!; i++) end = Math.max(end, scene.tStart[i]! + scene.tDur[i]!);
   }
   return end;
+}
+
+/** What Fit fits (audit 3, O1): the picture, when there is one. Music running on past the video (a 30 s song under 19 s of clips) made every clip a
+ *  sliver and Fit looked like it did nothing; the tail stays a scroll away, and "Trim to the video" offers to cut it. Seconds. */
+export function fitSeconds(scene: Scene, lengthSec: number): number {
+  const pic = pictureEndTicks(scene) / TICKS_PER_SECOND;
+  return pic > 0 ? Math.min(lengthSec, pic) : lengthSec;
 }
 
 /** How far the sound runs past the picture, for the offer: whole seconds from 10 s, else rounded UP to a tenth, so a short overrun never reads
