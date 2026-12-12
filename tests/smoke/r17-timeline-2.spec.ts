@@ -115,12 +115,12 @@ for (const c of [{ name: "360x640, one clip", w: 360, h: 640, three: false }, { 
     // M5 BL-2 (changed): on a phone the hint sits on the picture's foot like every notice (3 s, once): clear of the whole timeline (toolbar, ruler,
     // lanes and the drop zone), inside the window. It always has a place now, so it no longer waits at 360x640.
     await expect.poll(() => page.evaluate(() => Boolean((window as unknown as { __hint?: unknown }).__hint)), { timeout: 15_000 }).toBe(true);
-    const got = await page.evaluate(() => (window as unknown as { __hint: { h: number[]; close: number[]; tl: number[] } }).__hint);
-    const [hx, hy, hw, hh] = got.h, [, ty] = got.tl;
+    const got = await page.evaluate(() => (window as unknown as { __hint: { h: [number, number, number, number]; close: [number, number, number, number]; tl: [number, number, number, number] } }).__hint);
+    const [hx, hy, hw, hh] = got.h, ty = got.tl[1];
     expect(hy + hh).toBeLessThanOrEqual(ty + 0.5);
     expect(hx).toBeGreaterThanOrEqual(-0.5);
     expect(hx + hw).toBeLessThanOrEqual(c.w + 0.5);
-    expect(Math.min(got.close[2]!, got.close[3]!)).toBeGreaterThanOrEqual(43.5);
+    expect(Math.min(got.close[2], got.close[3])).toBeGreaterThanOrEqual(43.5);
     await expect.poll(() => page.evaluate(() => localStorage.getItem("overcut.hint.trim"))).toBe("1");
   });
 }
