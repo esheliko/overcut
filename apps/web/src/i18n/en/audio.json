@@ -32,6 +32,8 @@
   "audio.denoise.offUndo": "Stop reducing noise",
   "audio.denoise.saidOn": "Noise reduction on",
   "audio.denoise.saidOff": "Noise reduction off",
+  "audio.duck": "Lower under voices",
+  "audio.duck.hint": "While any other sound plays (a voice, a clip's own sound), the whole {name} track turns down, then comes back up. Change how far in Audio, Track levels.",
   "mixer.duck": "Duck under voice",
   "mixer.duck.title": "Mark this track as music: it turns down by the depth while any other audio track plays (the voice), and comes back up after.",
   "mixer.duck.depth": "How far {name} ducks",

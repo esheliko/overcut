@@ -4,9 +4,11 @@ import { resolve } from "node:path";
 /**
  * Editing polish round 5 (docs/m4/editing-polish.md), the rest of the second persona audit (docs/m4/editing-polish/lior.md, ruth.md):
  * L13/L14/R18 a notice never lands on the timeline a person is working on: with a phone sheet up it goes on the picture's foot, at once.
+ * R24/L17 "lower the music under voices" is on the music clip's own Volume, not only in Audio > Track levels.
  */
 const A_FILE = resolve("crates/media/tests/fixtures", "flash_click.mp4"); // 3 s, picture + sound
 const B_FILE = resolve("crates/media/tests/fixtures", "h264_aac.mp4"); // picture + sound
+const TONE_FILE = resolve("crates/media/tests/fixtures", "tone.wav"); // sound only: music
 const phoneOf = (info: { project: { name: string } }) => info.project.name === "phone";
 
 interface Clip { id: string; media: string; start: number; duration: number; transform?: { position_y?: { value: number } } }
@@ -16,14 +18,15 @@ type Hook = { __overcutStore?: { getState(): { project: Proj | null } } };
 const project = async (page: Page): Promise<Proj> => (await page.evaluate(() => (window as unknown as Hook).__overcutStore?.getState().project ?? null)) ?? { media: [], sequences: [{ tracks: [] }] };
 const lane = async (page: Page, kind: string) => (await project(page)).sequences[0]!.tracks.filter((t) => t.kind === kind).flatMap((t) => t.clips);
 
-async function boot(page: Page, phone: boolean, files: string[]): Promise<void> {
+async function boot(page: Page, phone: boolean, files: string[], videos = files.length): Promise<void> {
   await page.goto("/?e2e=bare");
   await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
   if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" }).click();
   await page.getByTestId("media-input").setInputFiles(files);
-  await expect.poll(async () => (await lane(page, "video")).length, { timeout: 30_000 }).toBe(files.length);
+  await expect.poll(async () => (await lane(page, "video")).length, { timeout: 30_000 }).toBe(videos);
   await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
-  if (phone && (await page.getByRole("button", { name: "Close panel" }).isVisible())) await page.getByRole("button", { name: "Close panel" }).click();
+  const close = page.getByRole("button", { name: "Close panel" }).first();
+  if (phone && (await close.isVisible())) await close.click({ timeout: 5_000 }).catch(() => undefined); // it may be closing by itself
 }
 
 async function selectFirst(page: Page): Promise<void> {
@@ -52,4 +55,33 @@ test("L13: with a phone sheet up, a notice shows at once on the picture's foot, 
   expect(meets(t, cv), `notice ${JSON.stringify(t)} on the timeline ${JSON.stringify(cv)}`).toBe(false);
   expect(t.y).toBeGreaterThanOrEqual(st.y);
   expect(t.y + t.height).toBeLessThanOrEqual(st.y + st.height);
+});
+
+test("R24/L17: a music clip's Volume offers Lower under voices (the track's duck), one undo step; a picture's sound does not", async ({ page }, info) => {
+  const phone = phoneOf(info);
+  await boot(page, phone, [A_FILE, TONE_FILE], 1);
+  const tracks = async () => (await project(page)).sequences[0]!.tracks as (Track & { id: string; duck?: { amount_db: number } | null })[];
+  const musicTrack = async () => (await tracks()).find((t) => t.kind === "audio" && t.clips.some((c) => !(c as Clip & { link?: string | null }).link))!;
+  await expect.poll(async () => !!(await musicTrack()), { timeout: 20_000 }).toBe(true);
+  const musicId = (await musicTrack()).clips[0]!.id;
+  // Selected once the phone's Media sheet has finished closing after the import (it took the selection with it).
+  const pick = () => page.evaluate((id) => (window as unknown as { __overcutStore: { setSelection(s: Set<string>): void } }).__overcutStore.setSelection(new Set([id])), musicId);
+  if (phone) await expect.poll(async () => { await pick(); await page.waitForTimeout(300); return page.getByTestId("strip-volume").isVisible(); }).toBe(true);
+  else await pick();
+  if (phone) await page.getByTestId("strip-volume").click();
+  else await page.getByRole("tab", { name: "Audio" }).click();
+  const duck = page.getByTestId("audio-duck");
+  await expect(duck).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByTestId("audio-duck-hint")).toContainText("the whole A2 track turns down");
+  await duck.click();
+  await expect(duck).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => (await musicTrack()).duck?.amount_db).toBe(-12);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await musicTrack()).duck ?? null).toBeNull();
+  await expect(duck).toHaveAttribute("aria-pressed", "false");
+  // A picture's own sound is the voice, not the music: no switch.
+  await selectFirst(page);
+  await page.getByRole("tab", { name: "Audio" }).click(); // the open sheet (phone) or Details (desktop) shows the picture's Video tab
+  await expect(page.getByTestId("audio-section")).toBeVisible();
+  await expect(page.getByTestId("audio-duck")).toHaveCount(0);
 });

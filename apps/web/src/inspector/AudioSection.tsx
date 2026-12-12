@@ -7,6 +7,7 @@ import { newGestureKey } from "./transformModel";
 import { touchSlide } from "./touchSlide";
 import { audioOf, audioOp, maxFadeTicks, muteOps, mutableSounds, percent, seconds, soundTarget, TICKS, MAX_VOLUME, DEFAULT_DENOISE, AUDIO_PRESETS, DEFAULT_FX_AMOUNT, VOICE_EFFECTS, defaultVoiceAmount, type AudioValues } from "./audioModel";
 import type { AudioPreset, VoiceEffect } from "@app/engine-client";
+import { DEFAULT_DUCK_DB, duckOp, formatDb } from "../mixer/mixerModel";
 
 type Field = "volume" | "fadeIn" | "fadeOut" | "denoise" | "fxAmount" | "voiceAmount";
 
@@ -55,6 +56,16 @@ export function AudioSection(): ReactNode {
     void store.apply(ops, undefined, t(muting ? "audio.muteUndoLabel" : "audio.unmuteUndoLabel"));
     announce(t(muting ? "timeline.say.muted" : "timeline.say.unmuted", { name: project?.media.find((m) => m.id === clip.media)?.name ?? "" }), "polite");
   };
+  // Editing polish audit 2 (R24, L17): "lower the music under voices" was only in Audio > Track levels. A sound of its own (music, not a picture's
+  // sound) offers it here, under its Volume. It is the track's switch (the mixer's "Duck under voice"), so it says the whole track does it.
+  const track = target.picture ? null : project?.sequences[0]?.tracks.find((x) => x.id === target.track) ?? null;
+  const duckDb = track?.duck?.amount_db ?? null;
+  const toggleDuck = () => {
+    if (!track) return;
+    const db = duckDb === null ? DEFAULT_DUCK_DB : null;
+    void store.apply(duckOp(track.id, db, track.duck ?? null), undefined, t(db === null ? "mixer.duck.offUndo" : "mixer.duck.undo", { name: track.name }));
+    announce(t(db === null ? "mixer.duck.saidOff" : "mixer.duck.saidOn", { name: track.name, db: formatDb(db ?? 0) }), "polite");
+  };
   const denoise = cur.denoise ?? 0;
   const cleaning = denoise > 0;
   const toggleDenoise = () => {
@@ -92,6 +103,16 @@ export function AudioSection(): ReactNode {
         </button>
       </div>
       {renderRow(rows[0]!)}
+      {track && (
+        <div className="insp-denoise" data-testid="audio-duck-group">
+          <div className="insp-row">
+            <button type="button" aria-pressed={duckDb !== null} disabled={readOnly} data-testid="audio-duck" onClick={toggleDuck}>
+              <Icon name="audio" size={16} /> {t("audio.duck")}
+            </button>
+          </div>
+          <p className="insp-help" data-testid="audio-duck-hint">{t("audio.duck.hint", { name: track.name })}</p>
+        </div>
+      )}
       {/* M3 FP-4: a phone sheet puts both fades side by side (inspector.css), so they show at its peek without a drag; elsewhere one per row. */}
       <div className="insp-fades" data-testid="audio-fades">{rows.slice(1).map(renderRow)}</div>
       {muted ? <p className="insp-help" data-testid="audio-muted-note">{t("audio.muted")}</p> : <p className="insp-help">{t("audio.fadeHint")}</p>}
