@@ -52,14 +52,31 @@ export function fitToVideoPlan(scene: Scene, only: readonly number[] | null = nu
   return { ops: batchOp(free.map((i): Op => ({ op: "trim_out", clip: scene.id[i]!, end }))), clips: free, why: null };
 }
 
-/** Sound clips that are new in `scene` since `seen` (clip ids) and run past the picture: what the one-time "Trim to the video" offer is about. Adds every clip id to `seen`. */
-export function newOverrun(scene: Scene, seen: Set<string>): number[] {
+/** What the offer remembers for a project: every clip id it has looked at, and every sound (media id) it has already been about. */
+export interface OverrunMemory { ids: Set<string>; offered: Set<string> }
+
+/**
+ * Sound clips that are new in `scene` since `mem.ids` (clip ids) and run past the picture: what the one-time "Trim to the video" offer is about.
+ * Sim8 D5: it is about an edit the person made, once. So it never counts
+ *  - a clip while `quiet` (the project as it opened); the first import into an empty project comes in pre-marked in `mem.offered` (`media/importBatch`:
+ *    the app laid that out, nobody edited yet; the export dialog still offers the fit),
+ *  - the camera's own sound (its media also has a picture on the timeline: a camera file's audio often runs a little past its video),
+ *  - a sound it already offered for (a split, a move or an undo makes new clip ids of the same song: the same situation, not a new one).
+ * Adds every clip id to `mem.ids`, and each sound it offers for (or passes quietly) to `mem.offered`.
+ */
+export function newOverrun(scene: Scene, mem: OverrunMemory, quiet = false): number[] {
   const end = pictureEndTicks(scene), out: number[] = [];
+  const pictures = new Set<string>();
+  for (let i = 0; i < scene.clipCount; i++) if (scene.trackKind[scene.clipTrack[i]!] === 0 && scene.media[i]) pictures.add(scene.media[i]!);
   for (let i = 0; i < scene.clipCount; i++) {
-    const id = scene.id[i]!;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    if (end > 0 && runsOn(scene, i, end) && !scene.trackLocked[scene.clipTrack[i]!]) out.push(i);
+    const id = scene.id[i]!, media = scene.media[i] ?? "";
+    if (mem.ids.has(id)) continue;
+    mem.ids.add(id);
+    if (end <= 0 || !runsOn(scene, i, end) || scene.trackLocked[scene.clipTrack[i]!]) continue;
+    if (pictures.has(media)) continue;
+    if (media && mem.offered.has(media)) continue;
+    if (media) mem.offered.add(media);
+    if (!quiet) out.push(i);
   }
   return out;
 }

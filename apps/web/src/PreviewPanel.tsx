@@ -1,5 +1,5 @@
 import { sequenceHasPicture, type Engine, type Project } from "@app/engine-client";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from "react";
 import { announce } from "./a11y/announcer";
 import { useI18n } from "./i18n";
 import { Icon } from "./icons";
@@ -24,6 +24,10 @@ import { nominalFps, rateLabel, TICKS_PER_SECOND, timecodeHMS, type Rate } from 
 import { parseTypedTime } from "./timecode";
 import { TransformHandles } from "./preview/TransformHandles";
 import { useTextBlock } from "./text/useTextBlock";
+import { canvasMeasure, canvasVert, textBlock } from "./text/textFit";
+import { requestWordsFocus } from "./text/focusWords";
+import { requestDetails } from "./layout/toolStrip";
+import { titleAt } from "./preview/titleHit";
 import { MaskHandles } from "./masks/MaskHandles";
 import { useActiveMask } from "./masks/activeMask";
 import { selectedVideoClip, useTransformEdit } from "./inspector/Inspector";
@@ -481,6 +485,32 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
   const soundOnly = useMemo(() => { const seq = project?.sequences[0]; return view.has && !!project && !!seq && !sequenceHasPicture(project, seq); }, [project, view.has]);
   const badge = rateLabel(playing ? speed : 1);
   const idle = useIdleHide(fs !== "off"); // full screen: the controls hide after 2 s without a move, tap or key
+  // Sim8 M1 (P0): titles are drawn above the video, so the title under the pointer takes the click, and a double-click on it opens its words for typing
+  // (focus in the Text tab's field), never the full-screen toggle and never the timeline's one-letter shortcuts.
+  const titleUnder = (e: { clientX: number; clientY: number }): Clip | null => {
+    const r = boxRef.current?.getBoundingClientRect();
+    if (!r || !r.width || !r.height || !view.has || playing || picking || fs !== "off") return null;
+    const now = (store.getState().playhead * TICKS_PER_SECOND * rate.den) / rate.num;
+    return titleAt(project, now, size, ((e.clientX - r.left) / r.width) * size.width, ((e.clientY - r.top) / r.height) * size.height, (c) => {
+      const font = c.text?.font ?? "sans", m = c.text ? canvasMeasure(font) : null;
+      return m && c.text ? textBlock(c.text, size.width, size.height, m, canvasVert(font) ?? 1.2) : null;
+    });
+  };
+  const pickTitle = (e: RPointerEvent<HTMLDivElement>) => {
+    if (e.button > 0 || !e.isPrimary) return;
+    const hit = titleUnder(e);
+    if (!hit || (selection.size === 1 && selection.has(hit.id))) return;
+    e.stopPropagation(); // the selected video's frame under it must not start a drag
+    store.setSelection(new Set([hit.id]));
+  };
+  const onCanvasDouble = (e: RMouseEvent<HTMLDivElement>) => {
+    const hit = readOnly ? null : titleUnder(e);
+    if (!hit) { if (view.has) toggleFullscreen(); return; }
+    e.preventDefault();
+    store.setSelection(new Set([hit.id]));
+    requestWordsFocus(hit.id, true);
+    requestDetails({ tab: "text" });
+  };
   const toggleSafe = () => { const next = !safe; setSafe(next); saveSafeAreas(next); announce(t(next ? "preview.safe.on" : "preview.safe.off")); };
 
   return (
@@ -492,7 +522,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
         if ((e.target as HTMLElement).closest(".th, .tc, .loop-btn, .fs-btn, button")) return;
         store.setSelection(new Set());
       }}>
-        <div ref={boxRef} className={showHandles && !playing ? "canvas framed" : "canvas"} style={{ ["--ar" as string]: ar, aspectRatio: String(ar) }} data-loaded={view.has} onDoubleClick={view.has ? toggleFullscreen : undefined}>
+        <div ref={boxRef} className={showHandles && !playing ? "canvas framed" : "canvas"} style={{ ["--ar" as string]: ar, aspectRatio: String(ar) }} data-loaded={view.has} onPointerDownCapture={pickTitle} onDoubleClick={onCanvasDouble}>
           <canvas ref={canvasRef} className="preview-canvas" data-testid="preview-canvas" aria-label={t("preview.canvas")} role="img" />
           {comparing && <span className="compare-badge" data-testid="compare-badge">{t("colour.compare.before")}</span>}
           {picking && (

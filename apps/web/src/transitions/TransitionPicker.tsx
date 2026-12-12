@@ -97,7 +97,7 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
               {EASINGS.map((e) => <option key={e} value={e}>{t(`transitions.ease.${e}`)}</option>)}
             </select>
           </div>
-          {chosen.params.map((p, i) => <ParamRow key={`${chosen.id}.${p.id}`} p={p} v={sliceOf(chosen, values, i)} set={(n) => setParam(i, n)} />)}
+          {chosen.params.map((p, i) => <ParamRow key={`${chosen.id}.${p.id}`} p={plainName(p, chosen.id, t)} v={sliceOf(chosen, values, i)} set={(n) => setParam(i, n)} />)}
         </div>
       )}
       {/* Audit 7 (A4, M3): Popular sits above the search, always, so Dissolve (the fade people ask for) is in sight the moment the list opens and
@@ -144,6 +144,13 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
       )}
     </section>
   );
+}
+
+/** M4 sim 8: a parameter name the UI words more plainly than the pack's manifest (Dissolve's "Ease" next to the Pace menu read as jargon). */
+function plainName(p: EffectParam, effect: string, t: (key: string) => string): EffectParam {
+  const short = effect.replace(/^[^.]*\./, "");
+  const name = t(`transitions.param.${short}.${p.id}`);
+  return name === `transitions.param.${short}.${p.id}` ? p : { ...p, name }; // no plain wording: the manifest's name
 }
 
 function ParamRow({ p, v, set }: { p: EffectParam; v: number[]; set(next: number[]): void }) {

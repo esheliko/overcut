@@ -7,6 +7,6 @@
   "category": "stylize",
   "description": "Turns the picture into big square blocks, for hiding faces or a retro look.",
   "params": [
-    { "id": "size", "name": "Block size", "type": "float", "default": 0.04, "min": 0.005, "max": 0.3, "step": 0.001, "ui": { "display_scale": 100, "unit": "%" } }
+    { "id": "size", "name": "Block size", "type": "float", "default": 0.08, "min": 0.005, "max": 0.3, "step": 0.001, "ui": { "display_scale": 100, "unit": "%" } }
   ]
 }

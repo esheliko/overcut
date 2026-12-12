@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 /** UX r17 lane L3 (timeline and editing): "Trim to the video", touch trim zones at a cut (phone and tablet), the volume line never steals an edge trim,
@@ -239,4 +240,24 @@ test("the marker list: Alt+M and the palette open it, times read like the transp
     await expect(page.getByTestId("marker-jump").nth(1)).toContainText("00:00:02:00");
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test("sim8 D5 (M5 BL-4): a video and music imported together are fitted on import, with a note and no 'Trim to the video' offer; music added later is fitted too", async ({ page }) => {
+  // M5 BL-4 replaced M4's offer (sim8 D5: none on the first import, one later) with a trim on every import: the offer toast never shows.
+  test.setTimeout(120_000);
+  await ready(page);
+  await importFiles(page, [{ name: "clip.mp4", mimeType: "video/mp4", buffer: readFileSync(resolve(FIX, "flash_click.mp4")) }, { name: "song.wav", mimeType: "audio/wav", buffer: song(8) }], 2);
+  const toast = page.getByTestId("tl-fit-toast");
+  await expect(page.getByTestId("tl-fit-done")).toContainText("Music trimmed to", { timeout: 10_000 });
+  await expect(toast).toHaveCount(0);
+  if (isPhone() && (await page.getByRole("button", { name: "Close panel" }).isVisible())) await page.getByRole("button", { name: "Close panel" }).click();
+  await importFiles(page, { name: "song2.wav", mimeType: "audio/wav", buffer: song(9) }, 3);
+  await expect.poll(() => page.evaluate(() => { // no sound runs past the picture: both songs were cut at its end
+    type C = { start: number; duration: number }; type T = { kind: string; clips: C[] };
+    const ts = (window as unknown as { __overcutStore: { getState(): { project: { sequences: { tracks: T[] }[] } } } }).__overcutStore.getState().project.sequences[0]!.tracks;
+    const end = (k: string) => Math.max(0, ...ts.filter((t) => t.kind === k).flatMap((t) => t.clips.map((c) => c.start + c.duration)));
+    const n = ts.filter((t) => t.kind === "audio").flatMap((t) => t.clips).length;
+    return n >= 2 && end("audio") <= end("video");
+  }), { timeout: 10_000 }).toBe(true);
+  await expect(toast).toHaveCount(0);
 });

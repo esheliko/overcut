@@ -1,4 +1,5 @@
 import { MediaDecodeError, fingerprintFile, fingerprintSize, newProject, type Editing, type Engine, type MediaKind, type Op, type Project } from "@app/engine-client";
+import { markFirstImport } from "./importBatch";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { probeFile } from "./probe";
 import { FormatRefusal, looksDamaged, type FormatNote } from "./formats";
@@ -261,6 +262,7 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
             else binOnly.push(id);
           } else binOnly.push(id);
           patch(id, { status: "ready", kind: res.probed.kind, durationTicks: res.probed.durationTicks, width: res.probed.width, height: res.probed.height, codec: res.codec, poster: res.poster, hasAudio: res.probed.hasAudio, uri });
+          if (emptyTimeline) markFirstImport(id); // sim8 D5: no "Trim to the video" offer about the first import's own sound
           await store.apply(ops, undefined, t.importLabel(s.file.name));
           if (keep) {
             void askPersistent();

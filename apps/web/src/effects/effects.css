@@ -99,7 +99,8 @@
 
 .fxt-top { position: sticky; inset-block-start: 0; z-index: 3; background: var(--surface); }
 .panel-body.fxt-body { overflow: visible; } /* audit 5 (D4): the panel scrolls, not this body (it is never shorter than its content), so sticky rows inside stick to the panel */
-.fxt-body :focus, .fxt-body .fx-field, .fxt-body .col-top { scroll-margin-block-start: 72px; } /* a control focused by code (the new effect's first slider, a look's strength) and its name row are not left under the sticky tabs */
+.fxt-body :focus, .fxt-body .fx-field, .fxt-body .col-top { scroll-margin-block-start: 72px; }
+.fxt-body .fx-card { scroll-margin-block-start: 72px; } /* a new effect shows from its name row, under the sticky tabs */ /* a control focused by code (the new effect's first slider, a look's strength) and its name row are not left under the sticky tabs */
 /* Four tabs in a 270 px column: tighter padding so they share one row. */
 .fxt .segmented button { flex: 1 1 auto; padding-inline: 6px; min-inline-size: 0; }
 /* FH3-3: in the 300 px tablet-landscape panel the fourth tab wrapped to a row of its own; a narrow tool keeps the four on one row. */
@@ -132,3 +133,75 @@
 .fx-trans-at { display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-sm); background: var(--surface-2); }
 .fx-trans-at .fx-chip { flex: 1 1 0; min-inline-size: 0; min-block-size: 44px; padding: 4px 8px; border: 0; border-radius: calc(var(--radius-sm) - 2px); background: transparent; color: var(--muted); font: inherit; font-size: var(--text-sm); }
 .fx-trans-at .fx-chip[aria-pressed="true"] { background: var(--surface-3); color: var(--fg); font-weight: 600; }
+
+/* ---- M4 drawer rethink (owner, 2026-12-12: "still somewhat claustrophobic ... clashing space-wise with the timeline"). docs/features/effects.md ---- */
+/* The catalogue is a grid of tiles (a colour swatch and the name; the description is the tooltip and is still searched), not a list of two-line rows:
+   a 380 px laptop panel shows about 12 instead of 3, a phone sheet a swipeable two-row strip. Each category has its own swatch. */
+.fx-pick[data-cat] { --sw: linear-gradient(135deg, #7c8cff, #c38bff); }
+.fx-pick[data-cat="look"] { --sw: linear-gradient(135deg, #f6b26b, #e06666 55%, #6d9eeb); }
+.fx-pick[data-cat="colour"] { --sw: linear-gradient(135deg, #ffd966, #93c47d 50%, #6fa8dc); }
+.fx-pick[data-cat="retro"] { --sw: linear-gradient(135deg, #b4a27a, #7f6a4f); }
+.fx-pick[data-cat="glitch"] { --sw: linear-gradient(90deg, #ff3d7f 33%, #2de2e6 33% 66%, #f8f32b 66%); }
+.fx-pick[data-cat="blur"] { --sw: radial-gradient(circle at 40% 50%, #e8f0ff, #8aa4d6 70%); }
+.fx-pick[data-cat="light"] { --sw: radial-gradient(circle at 50% 50%, #fff6c8, #f1a33c 45%, #3b2a14); }
+.fx-pick[data-cat="stylize"] { --sw: repeating-linear-gradient(45deg, #9b8cff 0 4px, #5b4fc4 4px 8px); }
+.fx-pick[data-cat="motion"] { --sw: linear-gradient(90deg, transparent, #57d0c0 40%, #2a8c80); }
+.fx-pick[data-cat="distort"] { --sw: radial-gradient(circle at 30% 60%, #ffb3d1, #a64d79 60%); }
+.fx-pick[data-cat="key"] { --sw: linear-gradient(135deg, #36c66a, #128c3f); }
+.fx-group-list { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
+.fx-pick { align-content: start; gap: 6px; padding: 6px; min-block-size: 64px; }
+.fx-pick::before { content: ""; display: block; block-size: 20px; border-radius: 4px; background: var(--sw, var(--surface-3)); }
+.fx-pick-name { font-weight: 600; font-size: var(--text-xs, 0.8em); line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.fx-pick .fx-pick-desc { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } /* read out, not drawn */
+.fx-pick { position: relative; }
+.fx-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* No height cap of its own: on a laptop the tool body scrolls (below), on a phone the strip scrolls sideways. */
+.fx-picker { max-block-size: none; }
+/* Search is a chip on phones (M5 B0-1); the field shows once it is tapped or a keyboard command asked for it. Wider panels keep the field. */
+.fx-cats .tp-find { display: none; }
+/* The chip row says that it scrolls: its end fades, and a mouse gets a thin scroll bar to drag. */
+.fx-cats { max-block-size: none; overflow-y: hidden; mask-image: linear-gradient(to left, transparent, #000 28px); }
+[dir="rtl"] .fx-cats { mask-image: linear-gradient(to right, transparent, #000 28px); }
+@media (pointer: fine) { .fx-cats { scrollbar-width: thin; padding-block-end: 4px; } .fx-cats::-webkit-scrollbar { display: block; block-size: 6px; } }
+
+/* Laptop and tablet: the tool has its own scroller under the tab row, so nothing slides under the tabs (sim8: a half-hidden card title and a
+   stray slider knob) and a focused control is scrolled into the visible part. The panel's title row goes: the tabs say where you are (as Edit). */
+@container editor (min-width: 720px) {
+  .library[data-tool="effects"] > .panel-body:has(> .fxt) { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+  .library[data-tool="effects"] .fxt { flex: 1 1 auto; min-block-size: 0; display: flex; flex-direction: column; }
+  .library[data-tool="effects"] .fxt-top { position: static; flex: none; padding: 8px var(--panel-pad) 4px; }
+  .library[data-tool="effects"] .fxt-body { flex: 1 1 auto; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px var(--panel-pad) 16px; }
+  .library[data-tool="effects"] .fxt-body :focus, .library[data-tool="effects"] .fxt-body .fx-field { scroll-margin-block-start: 8px; }
+  .library[data-tool="effects"] .fxt-body .fx-card { scroll-margin-block-start: 8px; }
+  .library[data-tool="effects"] .fxt-top > .segmented { display: flex; }
+  .library[data-tool="effects"] .fxt > .fxt-empty, .library[data-tool="effects"] .fxt > :not(.fxt-top):not(.fxt-body) { padding-inline: var(--panel-pad); }
+  .library[data-tool="effects"] > .panel-head { position: absolute; inline-size: 1px; block-size: 1px; min-block-size: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .library[data-tool="effects"] .fxt-top > .segmented { margin: 0; margin-inline-end: calc(var(--target, 44px) + 4px); }
+  .library[data-tool="effects"] > .panel-collapse { inset-block-start: 8px; z-index: 4; } /* .fxt is a size container (its own stacking context) */
+}
+/* Laptop: the Effects panel is 380 px while it is open (App.tsx data-lib="wide"; Details folds to its strip so the picture keeps its size). */
+@container editor (min-width: 1100px) {
+  .workspace[data-lib="wide"] { --lib-w: 380px; }
+}
+
+/* Phone sheet: the catalogue is a two-row strip of tiles that scrolls sideways (CapCut), under one chip row; the sheet stays at its peek, so the
+   picture, the ruler and the main lane stay in view. A vertical swipe over a slider scrolls the sheet instead of moving the value. */
+@container editor (max-width: 719px) {
+  .library[data-detent] .fx-cats .tp-find { display: inline-grid; place-items: center; inline-size: 44px; padding: 0; }
+  .library[data-detent] .fx-picker-wrap[data-find="off"] > .tp-search { display: none; }
+  .library[data-detent] .fx[data-bare] > .fx-addrow { display: none; }
+  .library[data-detent] .fx-picker { display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--fx-rows, 2), 52px); justify-content: start; gap: 6px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; padding-block-end: 2px; }
+  .library[data-detent] .fx-picker::-webkit-scrollbar { display: none; }
+  .library[data-detent] :is(.fx-group, .fx-group-list, .fx-group-list > li) { display: contents; }
+  .library[data-detent] .fx-group-title { grid-row: span var(--fx-rows, 2); writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; align-self: stretch; justify-self: center; inline-size: auto; block-size: auto; margin: 0; white-space: nowrap; }
+  .library[data-detent] .fx-pick { inline-size: 100px; min-block-size: 44px; block-size: 52px; gap: 4px; padding: 5px 6px; }
+  .library[data-detent] .fx-pick::before { block-size: 14px; }
+  .library[data-detent] .fx-pick-name { -webkit-line-clamp: 1; white-space: nowrap; display: block; text-overflow: ellipsis; }
+  .library[data-detent] .fxt-body { padding: 0; }
+  .library[data-detent] .fx-picker-wrap { gap: 6px; }
+  .library[data-detent] .fx-picker > .fx-note { grid-row: span var(--fx-rows, 2); }
+  .library[data-detent] .fx-slider { touch-action: pan-y; }
+}
+/* A tall phone (390 x 844) has a taller sheet: three rows of tiles. */
+@container editor (max-width: 719px) and (min-height: 780px) { .library[data-detent] .fx-picker { --fx-rows: 3; } }
+@container editor (max-width: 719px) and (min-height: 820px) { .library[data-detent] .fx-picker { --fx-rows: 4; } }

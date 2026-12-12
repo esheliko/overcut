@@ -602,7 +602,12 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
       const id = l.scene.id[fx.transition];
       if (id) {
         setSelection(new Set([id]));
-        requestAnimationFrame(() => window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: { c: "effects", tab: "transition", open: true } })));
+        // M4 sim 8 ("clicking the bow-tie leaves the playhead at 0:00"): the playhead goes to the cut, half way through its transition when it has
+        // one, so the preview shows what is being picked. The search is not focused: Space still plays (the picker's cards take the keys).
+        const i = fx.transition, k = l.fps / TICKS_PER_SECOND, s0 = l.scene.tStart[i]!;
+        const first = Math.ceil(s0 * k - 1e-9), last = Math.max(first, Math.ceil((s0 + l.scene.tDur[i]!) * k - 1e-9) - 1);
+        l.onFrame(clamp(Math.min(last, Math.max(first, Math.round((s0 + (l.scene.transition[i]! * TICKS_PER_SECOND) / 2) * k))), 0, l.endFrame));
+        requestAnimationFrame(() => window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: { c: "effects", tab: "transition", open: true, focus: false } })));
       }
     }
     if (fx.addTrack) l.onCommand?.({ c: "addTrack", kind: fx.addTrack });
