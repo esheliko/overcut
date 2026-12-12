@@ -126,12 +126,17 @@ export async function createWasmEngine(opts: { spawnExportWorker: () => WorkerLi
  * For the export Worker (`export/worker-entry.ts`): loads the engine inside the worker and opens the project snapshot. Lives here because this file is the
  * only one allowed to import the wasm package (`npm run check:boundaries`). Must not reference the worker URL (that would make the worker bundle itself).
  */
-/** Wraps the wasm `stretch_audio` (planar in, planar out). */
-const stretcherOf = (wasm: { stretch_audio(p: Float32Array, c: number, r: number, n: number, d: number): Float32Array }): Stretcher => (planar, rate, num, den) => {
+/** Wraps the wasm `stretch_audio` / `stretch_audio_ramped` (planar in, planar out). */
+const stretcherOf = (wasm: {
+  stretch_audio(p: Float32Array, c: number, r: number, n: number, d: number): Float32Array;
+  stretch_audio_ramped(p: Float32Array, c: number, r: number, n: number, d: number, ramp: string, duration: number): Float32Array;
+}): Stretcher => (planar, rate, num, den, ramp) => {
   const len = planar[0]?.length ?? 0;
   const flat = new Float32Array(len * planar.length);
   planar.forEach((c, i) => flat.set(c, i * len));
-  const out = wasm.stretch_audio(flat, planar.length, rate, num, den);
+  const out = ramp
+    ? wasm.stretch_audio_ramped(flat, planar.length, rate, num, den, JSON.stringify(ramp.ramp), ramp.duration)
+    : wasm.stretch_audio(flat, planar.length, rate, num, den);
   const n = planar.length ? out.length / planar.length : 0;
   return planar.map((_, i) => out.slice(i * n, (i + 1) * n));
 };

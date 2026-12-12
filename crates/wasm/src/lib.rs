@@ -146,6 +146,36 @@ pub fn stretch_audio(planar: &[f32], channels: u32, rate: u32, num: u32, den: u3
     app_audio::stretch::stretch(&chans, rate, num, den).concat()
 }
 
+/// The same stretch while the pace follows a speed ramp (`app_audio::stretch::stretch_ramped`, M5 CI-03). `ramp_json`: the clip's
+/// `SpeedRamp`; `duration`: the clip's timeline length in ticks (its source window is `duration * num / den`). A malformed ramp stretches at the constant speed.
+#[wasm_bindgen]
+pub fn stretch_audio_ramped(
+    planar: &[f32],
+    channels: u32,
+    rate: u32,
+    num: u32,
+    den: u32,
+    ramp_json: &str,
+    duration: f64,
+) -> Vec<f32> {
+    let n = channels.max(1) as usize;
+    let len = planar.len() / n;
+    let chans: Vec<&[f32]> = (0..n).map(|c| &planar[c * len..(c + 1) * len]).collect();
+    match serde_json::from_str::<app_model::SpeedRamp>(ramp_json) {
+        Ok(ramp) => app_audio::stretch::stretch_ramped(
+            &chans,
+            rate,
+            num,
+            den,
+            &ramp,
+            duration as i64,
+            (duration * f64::from(num) / f64::from(den.max(1))) as i64,
+        ),
+        Err(_) => app_audio::stretch::stretch(&chans, rate, num, den),
+    }
+    .concat()
+}
+
 /// Noise reduction (`app_audio::denoise`, M3 T1-08) of a clip's whole source window. `planar`: `channels` equal-length channels one after
 /// the other; the result has the same layout and length. `strength` `0..=1` (0 = unchanged).
 #[wasm_bindgen]
