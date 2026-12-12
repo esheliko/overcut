@@ -184,6 +184,18 @@
   .insp-sec-b { gap: 2px; padding-block: 0 8px; }
   .insp-sec-t { min-block-size: 36px; }
   .insp-sec .insp-sub { min-block-size: 28px; }
+  /* Audit 3 (G11: "a tiny window, I scroll for Scale, Opacity, Blend"): with a mouse too, one row per value, label | slider | number | diamond,
+     CapCut desktop's layout (touch had it already): about 32 px a value instead of 54, so Transform, Opacity and Blend fit a 1280x800 panel. */
+  .insp-sec .insp-field { flex-wrap: wrap; align-items: center; column-gap: 4px; padding-inline: 4px 0; }
+  .insp-sec .insp-fl { display: contents; }
+  .insp-sec .insp-fl > .insp-name { order: 1; flex: 0 0 66px; min-inline-size: 0; }
+  .insp-sec .insp-field input.insp-slider { order: 2; flex: 1 1 0; inline-size: auto; min-inline-size: 40px; }
+  .insp-sec .insp-fl input { order: 3; flex: 0 0 50px; inline-size: 50px; }
+  .insp-sec .insp-fl > em { order: 4; flex: none; inline-size: 1em; }
+  .insp-sec .insp-diamond { order: 5; }
+  .insp-sec .insp-fieldreset { order: 6; }
+  .insp-sec .insp-note { order: 7; }
+  .insp-sec .insp-sub { flex-basis: 100%; }
 }
 .insp-sec-key { color: var(--muted); }
 .insp-sec-key[aria-pressed="true"] { color: var(--accent); background: var(--surface-3); }
