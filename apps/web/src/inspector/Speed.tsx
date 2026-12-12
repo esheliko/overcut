@@ -93,6 +93,8 @@ export function SpeedSection(): ReactNode {
         {!frozen && <button aria-pressed={play?.reversed ?? false} disabled={readOnly} data-testid="reverse-toggle" onClick={reverse}>{t("reverse.button")}</button>}
         <button disabled={readOnly || play?.ramped} title={play?.ramped ? t("ramp.frozen") : undefined} data-testid="loop-apply" onClick={loop}>{t("loop.button")}</button>
       </div>
+      {/* Audit 3 (O9): Freeze frame and Loop went grey with the reason only in a tooltip, which a phone never shows: it is said under them. */}
+      {!frozen && play?.ramped && <p className="insp-help" data-testid="ramp-frozen-note">{t("ramp.frozen")}</p>}
       {!frozen && play?.reversed && <p className="insp-help" data-testid="reverse-note">{t("reverse.silent")}</p>}
       {/* M4 UX rethink (FP5-11, FD5-4): the ramp presets come right after the one-tap actions (FP-3 keeps those above the fold), before the
           Speed field and the hold/loop settings (they were under all of those, two swipes down; and a copy sat in the Effects tool's More tab). */}

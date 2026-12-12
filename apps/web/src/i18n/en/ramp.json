@@ -7,6 +7,7 @@
   "ramp.preset.montage": "Montage",
   "ramp.preset.hero": "Hero moment",
   "ramp.hint": "Pick a preset to speed up and slow down inside this clip. The clip keeps its length and its footage; only the pace changes.",
+  "ramp.touch": "Drag a point: up is faster, down is slower, sideways moves it in the clip. The dashed line is the clip's average pace.",
   "ramp.keys": "Drag a point, or focus it and use the arrow keys (Shift for bigger steps, Delete removes a middle point). The dashed line is the clip's average pace.",
   "ramp.rows": "Ramp points",
   "ramp.pointLabel": "Point {n}: {at}% into the clip, pace {speed}",
