@@ -204,6 +204,8 @@ export class Player {
     audioUnderruns: 0, audioSwaps: 0, audioCrossfades: 0, yieldedToAudio: 0, layerDraws: 0, scaledPictures: 0, lightPictures: 0, ladder: { rung: 0, name: "full", downs: 0, ups: 0, upAfter: 0 }, rungs: [] };
   private cache: FrameCache<DecodedFrame>;
   private warmToken = 0;
+  /** The frame the last decode-ahead look started from (playing). */
+  private warmedAt = -Infinity;
   private warmStreams = new Set<FrameStream>();
   private frameNo = 0;
   private playing = false;
@@ -430,6 +432,7 @@ export class Player {
     // Stopping the sound and starting it again while playing on at normal speed is a hole, whatever caused it: counted, never hidden.
     if (wasPlaying && this.rate === 1 && rate === 1 && this.d.audio) this.stats.audioUnderruns++;
     this.cancelWarm();
+    this.warmedAt = -Infinity;
     const gen = ++this.audioToken;
     this.rate = rate;
     this.playing = true;
@@ -493,7 +496,11 @@ export class Player {
 
   /** Timeline position now, in ticks. */
   position(): number {
-    return this.playing && this.anchored ? positionAt(this.anchor, this.clock.now(), this.d.endTicks) : frameStartTicks(this.frameNo, this.d.rate);
+    if (!this.playing || !this.anchored) return frameStartTicks(this.frameNo, this.d.rate);
+    // During the start lead (the clock starts a few ms after the anchor is set) the position holds at the start: running back before it drew an
+    // earlier frame, which restarted the decode feeds and left the first ~0.3 s of every play without pictures.
+    const now = this.clock.now();
+    return now < this.anchor.at ? this.anchor.ticks : positionAt(this.anchor, now, this.d.endTicks);
   }
 
   private offMemory: (() => void) | undefined;
@@ -571,7 +578,7 @@ export class Player {
       this.stats.times.push(this.d.fallbackClock.now());
       this.frameNo = want;
       this.d.onFrame(want);
-      if (want % 12 === 0) void this.warm(want);
+      if (want - this.warmedAt >= 12 || want < this.warmedAt) { this.warmedAt = want; void this.warm(want); }
     } catch (e) {
       this.fail(e);
     } finally {
@@ -580,15 +587,31 @@ export class Player {
     }
   }
 
-  /** Start decoding the clips that come into view in the next half second (a cut should not stall for a keyframe's worth of decode). */
+  /**
+   * Start decoding the clips that come into view in the next half second (a cut should not stall for a keyframe's worth of decode). Each feed is
+   * opened at the first frame its clip shows inside that window (found by halving), not where the window ends: a feed opened a few frames into
+   * the clip has no picture for the cut itself, so the first frames of a transition into it went missing on the first play.
+   */
   private async warm(from: number): Promise<void> {
     if (this.rate <= 0) return;
     const ahead = Math.ceil((this.d.rate.num / this.d.rate.den) * 0.5);
-    const desc = await this.d.evaluate(frameStartTicks(Math.min(this.endFrame - 1, from + ahead), this.d.rate), 0).catch(() => undefined);
+    const last = Math.min(this.endFrame - 1, from + ahead);
+    const at = (f: number) => this.d.evaluate(frameStartTicks(f, this.d.rate), 0).catch(() => undefined);
+    const desc = await at(last);
     if (!desc || !this.playing) return;
     for (const l of desc.layers) {
       const media = this.playing_(l.media);
-      if (media?.info.video && !l.reverse && !l.freeze && !this.feeds.has(l.clip)) this.feed(l.clip, media, media.frameIndexAt(l.source_time));
+      if (!media?.info.video || l.reverse || l.freeze || this.feeds.has(l.clip)) continue;
+      let lo = from;
+      let hi = last;
+      let source = l.source_time;
+      while (hi - lo > 1) {
+        const mid = (lo + hi) >> 1;
+        const seen = (await at(mid))?.layers.find((m) => m.clip === l.clip);
+        if (!this.playing) return;
+        if (seen) { hi = mid; source = seen.source_time; } else lo = mid;
+      }
+      if (!this.feeds.has(l.clip)) this.feed(l.clip, media, media.frameIndexAt(source));
     }
   }
 
@@ -615,7 +638,12 @@ export class Player {
         const idx = media.frameIndexAt(l.source_time);
         let frame: DecodedFrame | undefined;
         if (l.freeze || (backward && this.playing)) {
-          frame = await this.backReader(l.clip, media, l.freeze ? 1 : undefined).frame(idx).catch(() => undefined);
+          // A clip's edge picture held through a transition (a freeze layer) while the clip's forward feed is open: the feed holds that picture
+          // already. A backward reader instead dropped the feed and decoded the frame from its keyframe on the playback path: the preview stalled
+          // ~0.3 s at the cut on the first play and skipped the start of the transition.
+          const fwd = l.freeze && !reverse && this.playing ? this.feeds.get(l.clip) : undefined;
+          if (fwd && !fwd.closed && fwd.media === media) frame = this.take(fwd, idx);
+          frame ??= await this.backReader(l.clip, media, l.freeze ? 1 : undefined).frame(idx).catch(() => undefined);
           if (this.playing) this.stats.layerDraws++;
         } else if (reverse) {
           frame = await media.videoFrame(idx).catch(() => undefined);
@@ -957,7 +985,8 @@ export class Player {
       }
     }
     if (!f.filling && f.queue.length < f.max) void this.fill(f);
-    return f.current;
+    // Nothing shown from this feed yet but a later frame is decoded: show that rather than drop the layer (a transition would lose its partner).
+    return f.current ?? f.queue[0];
   }
 
   private dropFeed(f: Feed): void {

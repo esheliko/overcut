@@ -39,6 +39,8 @@ export type PreviewRpc =
   | { name: "upload-path"; path: "frame" | "cpu" }
   /** Test and import: reads a LUT file's text with the compositor's parser and keeps it under `key`. Answers `{ ok, dims, size }` or `{ ok: false, error }`. */
   | { name: "lut-check"; key: string; text: string }
+  /** Test hook (`?e2e` only, checked on the UI thread): the next present fails as a wgpu panic would (a trapped WebAssembly call), to check the preview recovers on WebGL2. */
+  | { name: "fail-gpu" }
   /** The picture at the playhead as a small JPEG for the project card (`docs/features/projects.md`); `null` when it is black or cannot be had. */
   | { name: "poster" }
   /** The scopes of the presented frame (T2-05, `scopes/scopeMath.ts`): `ScopeFrame`, or `null` when no frame is presented within a second. Only while the panel is open. */
@@ -89,6 +91,8 @@ export type ToPreview =
 export type FromPreview =
   | { type: "ready"; info: RendererInfo }
   | { type: "fail"; message: string }
+  /** The renderer died mid-session (a wgpu panic or GPU error trapped the engine's WebAssembly instance): the host restarts the preview on WebGL2. */
+  | { type: "gpu-lost"; message: string }
   | { type: "frame"; frame: number }
   | { type: "state"; playing: boolean; rate: number }
   /** Background scrub-strip work: overall progress 0..1 while something is being prepared, null when nothing is. */
