@@ -8,7 +8,7 @@ import { sampleProject } from "../../apps/web/src/timeline/fixture";
 import { formatDur, GUTTER_WIDE, LANE, RULER, shouldAutoFit, WHEEL_NOTCH, wheelZoomFactor, type View } from "../../apps/web/src/timeline/view";
 import { flagsOf, indicesOf } from "../../apps/web/src/timeline/edit";
 import { zoomStore } from "../../apps/web/src/timeline/zoomStore";
-import type { Project } from "@app/engine-client";
+import type { Clip, Project } from "@app/engine-client";
 
 test("ctrl + wheel: one notch zooms by about 1.28x, a hard fling never more (T-04)", () => {
   assert.ok(Math.abs(wheelZoomFactor(-100, false) - WHEEL_NOTCH) < 1e-9, "a 100 px notch is the clamp");
@@ -103,4 +103,40 @@ test("touch: a press must travel 8 px before it becomes a drag; a mouse needs 6"
     assert.equal(pointerMove(c, down.g, ev(x + slop, kind)).g.k, "press", `${kind}: ${slop} px is still a tap`);
     assert.notEqual(pointerMove(c, down.g, ev(x + slop + 1, kind)).g.k, "press", `${kind}: past ${slop} px it is a drag`);
   }
+});
+
+test("A2: Move earlier / Move later are in the clip menu only when the app can hop, and say why not", () => {
+  const base = { clips: 1, anyLinked: false, allLocked: false, still: false, sound: false, muted: false };
+  const rows = (hop?: { earlier: boolean; later: boolean }) => clipMenuItems({ ...base, hop }).filter((r) => r.id === "moveEarlier" || r.id === "moveLater");
+  assert.deepEqual(rows(), [], "not offered when the host does not say");
+  const r = rows({ earlier: false, later: true });
+  assert.deepEqual(r.map((x) => [x.id, x.disabled, x.why]), [["moveEarlier", true, "cantHop"], ["moveLater", false, undefined]]);
+  assert.equal(clipMenuItems({ ...base, clips: 0, hop: { earlier: true, later: true } }).find((x) => x.id === "moveLater")?.why, "select");
+});
+
+test("M7: volumeOps sets one level on every sound (fades kept), skips sounds already there, clamps to 0-200%", async () => {
+  const { volumeOps } = await import("../../apps/web/src/timeline/audioEdit");
+  const clip = (id: string, vol: number | undefined, fadeIn = 0) => ({ id, media: "m", start: 0, duration: 705_600_000 * 4, source_in: 0, ...(vol === undefined && !fadeIn ? {} : { audio: { volume: vol ?? 1, fade_in: fadeIn, fade_out: 0 } }) }) as unknown as Clip;
+  const ops = volumeOps([clip("a", 0.25, 705_600_000), clip("b", undefined), clip("c", 0.5)], 0.5);
+  assert.equal(ops.length, 2, "c is already at 50%");
+  const first = ops[0] as { op: string; clip: string; audio: { volume: number; fade_in: number } };
+  assert.deepEqual([first.op, first.clip, first.audio.volume, first.audio.fade_in], ["set_clip_audio", "a", 0.5, 705_600_000], "fade kept");
+  assert.equal((volumeOps([clip("a", 1)], 9)[0] as { audio: { volume: number } }).audio.volume, 2);
+  assert.deepEqual(volumeOps([clip("a", 1)], 1), []);
+});
+
+test("A7/K5: a press on the edge of a sliver of a clip selects it first (no trim handle until it is selected); a wide clip still trims", async () => {
+  const { handleAt, PICK_MIN_W } = await import("../../apps/web/src/timeline/hit");
+  const sc = buildScene(sampleProject());
+  const i = 0, dur = sc.end[i]! - sc.start[i]!;
+  const view: View = { pps: 100 / dur, scrollX: 0, scrollY: 0, width: 800, height: 300, gutter: 44, compact: false };
+  const g = view.gutter ?? 44, x = g + sc.start[i]! * view.pps + 2, y = RULER + 20;
+  const none = new Uint8Array(sc.clipCount), picked = new Uint8Array(sc.clipCount); picked[i] = 1;
+  const w = dur * view.pps;
+  assert.ok(w > PICK_MIN_W, "the sample clip is wide: its edge trims even unselected");
+  assert.equal(handleAt(sc, view, none, x, y, false, true)?.clip, i);
+  const small: View = { ...view, pps: (PICK_MIN_W - 2) / dur };
+  const xs = g + sc.start[i]! * small.pps + 2;
+  assert.equal(handleAt(sc, small, none, xs, y, false, true)?.clip === i, false, "a sliver is picked, not trimmed, on the first press");
+  assert.equal(handleAt(sc, small, picked, xs, y, false, true)?.clip, i, "once selected its edge is a handle");
 });

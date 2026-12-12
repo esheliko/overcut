@@ -208,3 +208,7 @@ Rust `voice.rs`: a 220 Hz sine pitched up/down (100%, 25%, 50%) within 1% of the
 
 ### Cost (measured 2026-12-05 in the container, release build, 4-core Xeon)
 DSP time per 0.2 s stereo chunk at 48 kHz: Higher voice 1.9 ms, Deeper voice 1.1 ms, Robot 0.21 ms, Radio 0.23 ms, Echo 0.02 ms, Small room / Big hall 0.40 ms (all under 1% of real time). The export of the 1 s test clip with Higher voice took about 1 s end to end in the smoke run (the same as without).
+
+## M5 lane K (seeing and setting sound)
+- A **thin lane** (26 px) draws the volume line and fade ramps of a changed clip squeezed into the lane, without handles. The Volume tool and Details set the values.
+- **One volume for several sounds**: More > Volume 50% / 100% / 150% sets every selected sound (a picture's linked sound counts) in ONE undo step (`volumeOps`); fades and effects are kept.
