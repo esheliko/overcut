@@ -90,7 +90,7 @@ test("presets: the compatibility ladder (Main + constant, Baseline + software, t
   const l1 = await resolvePreset(plan, { ...settings, safeLevel: 1 }, all);
   const l2 = await resolvePreset(plan, { ...settings, safeLevel: 2 }, all);
   const l3 = await resolvePreset(plan, { ...settings, safeLevel: 3 }, all);
-  assert.deepEqual([l0.video.codec.slice(0, 7), l0.video.bitrateMode, l0.video.latencyMode], ["avc1.64", "variable", "quality"]);
+  assert.deepEqual([l0.video.codec.slice(0, 7), l0.video.bitrateMode, l0.video.latencyMode], ["avc1.64", "constant", "quality"]);
   assert.deepEqual([l1.video.codec.slice(0, 7), l1.video.bitrateMode, l1.video.latencyMode, l1.video.hardwareAcceleration], ["avc1.4d", "constant", "realtime", "no-preference"]);
   assert.deepEqual([l2.video.codec.slice(0, 7), l2.video.hardwareAcceleration], ["avc1.42", "prefer-software"]);
   assert.deepEqual([l3.container, l3.videoCodec, l3.audioCodec], ["webm", "vp9", "opus"]);
@@ -106,6 +106,10 @@ test("presets: ADR 0004 order, never a combination the probe rejected", async ()
   const plan = planExport(project(), settings);
   const best = await resolvePreset(plan, settings, probe(["avc1", "vp09", "av01"], ["mp4a.40.2", "opus"]));
   assert.deepEqual([best.container, best.videoCodec, best.audioCodec, best.warnings.length], ["mp4", "avc", "aac", 0]);
+  // M5A-7: where the platform encodes AAC the MP4 gets AAC (raw frames, not ADTS), never Opus; Opus is only the fallback below.
+  assert.deepEqual([best.audio.codec, (best.audio as { aac?: unknown }).aac], ["mp4a.40.2", { format: "aac" }]);
+  const aacOnly = await resolvePreset(plan, settings, probe(["avc1"], ["mp4a.40.2"])); // a phone: H.264 + AAC, no Opus encoder
+  assert.deepEqual([aacOnly.container, aacOnly.audioCodec, aacOnly.warnings.length], ["mp4", "aac", 0]);
   const noAac = await resolvePreset(plan, settings, probe(["avc1", "vp09"], ["opus"]));
   assert.deepEqual([noAac.container, noAac.videoCodec, noAac.audioCodec], ["mp4", "avc", "opus"]); // H.264 is the default wherever it encodes
   const h264Opus = await resolvePreset(plan, settings, probe(["avc1"], ["opus"]));

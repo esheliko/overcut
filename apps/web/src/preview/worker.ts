@@ -349,6 +349,7 @@ async function rpc(r: PreviewRpc): Promise<unknown> {
     case "bench": return bench(r.width, r.height, r.frames);
     case "parity": return parity(r.frame);
     case "poster": return poster();
+    case "first-frame": return firstFrame();
     case "scope": return scopeFrame();
     case "lut-check": {
       try {
@@ -397,6 +398,36 @@ async function poster(): Promise<Blob | null> {
       if (blob.size <= POSTER_MAX) return blob;
     }
     return null;
+  } finally {
+    bmp.close();
+  }
+}
+
+/**
+ * The first frame of the project (frame 0) for the export sheet: seeks there, takes the presented frame, puts the playhead back. Not while playing.
+ * Kept at the project's own shape (the sheet's frame has that shape), at most 480 wide. `null` when black or when nothing arrives within a second.
+ */
+async function firstFrame(): Promise<Blob | null> {
+  if (!player || !canvas || player.isPlaying) return null;
+  const back = player.frame;
+  const bmp = await new Promise<ImageBitmap | null>((resolve) => {
+    const timer = setTimeout(() => { pendingCapture = undefined; resolve(null); }, 1000);
+    pendingCapture = (p) => void p.then((b) => { clearTimeout(timer); resolve(b); }, () => { clearTimeout(timer); resolve(null); });
+    player?.seek(0);
+  });
+  if (back !== 0 && player && !player.isPlaying) player.seek(back);
+  if (!bmp) return null;
+  try {
+    const k = Math.min(1, 480 / bmp.width);
+    const w = Math.max(1, Math.round(bmp.width * k)), h = Math.max(1, Math.round(bmp.height * k));
+    const c = new OffscreenCanvas(w, h);
+    const g = c.getContext("2d", { willReadFrequently: true })!;
+    g.imageSmoothingQuality = "high";
+    g.drawImage(bmp, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h).data;
+    let lit = false;
+    for (let i = 0; i < d.length; i += 64) if (d[i]! > 24 || d[i + 1]! > 24 || d[i + 2]! > 24) { lit = true; break; }
+    return lit ? await c.convertToBlob({ type: "image/jpeg", quality: 0.72 }) : null;
   } finally {
     bmp.close();
   }

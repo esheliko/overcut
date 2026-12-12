@@ -213,10 +213,12 @@ test("share: only offered when the browser can take the file; closing the sheet 
 
 test("preset hints never promise more than the output delivers", () => {
   const tiny: Source = { width: 160, height: 120, fps: 30, seconds: 5 };
-  assert.deepEqual(presetHint("youtube", tiny), { key: "export.preset.youtube.capped", values: { size: "160×120" } });
-  assert.deepEqual(presetHint("small", tiny), { key: "export.preset.small.capped", values: { size: "160×120" } });
+  // M5A-21: every line carries `about` (the plain size), the pixel size stays in the values.
+  assert.deepEqual([presetHint("youtube", tiny).key, presetHint("youtube", tiny).values.size], ["export.preset.youtube.capped", "160×120"]);
+  assert.deepEqual([presetHint("small", tiny).key, presetHint("small", tiny).values.size], ["export.preset.small.capped", "160×120"]);
+  assert.match(presetHint("youtube", tiny).values.about!, /^\d+(\.\d+)? (KB|MB)$/);
   assert.equal(presetHint("youtube", { ...HD, width: 3840, height: 2160 }).key, "export.preset.youtube.hint");
-  assert.deepEqual(presetHint("youtube", HD), { key: "export.preset.youtube.hint", values: { size: "1920×1080" } });
+  assert.deepEqual([presetHint("youtube", HD).key, presetHint("youtube", HD).values.size], ["export.preset.youtube.hint", "1920×1080"]);
   assert.equal(presetHint("small", HD).key, "export.preset.small.hint");
   assert.equal(presetHint("small", SMALL).key, "export.preset.small.hint"); // 720p source: exactly 720p
   // 9:16 from a wide or square project has bars; from a portrait project it fills the frame
@@ -312,7 +314,7 @@ test("project canvas: a canvas that is not 9:16 gets the bars note on the 9:16 c
   for (const id of ["x", "whatsapp", "discord", "youtube", "small", "original"] as const) assert.equal(needsBars(id, HD), false);
   assert.equal(presetHint("vertical", HD).key, "export.preset.vertical.bars");
   assert.equal(presetHint("vertical", PHONE).key, "export.preset.vertical.hint");
-  assert.deepEqual(presetHint("discord", clip(10), "en").values, { size: "1280×720", cap: "10 MB" });
+  assert.deepEqual(presetHint("discord", clip(10), "en").values, { size: "1280×720", about: "3.93 MB", cap: "10 MB" });
 });
 
 test("presets are labelled as targets: caps in the table are sane and every capped preset has one", () => {
@@ -338,16 +340,17 @@ test("export presets at 720p and 360p: YouTube, X and Facebook each get their ow
   const P720: Source = { width: 1280, height: 720, fps: 30, seconds: 60 };
   const lineOf = (id: "youtube" | "x" | "facebook", src: Source) => {
     const h = presetHint(id, src);
-    return en[h.key]!.replace("{size}", h.values.size!).replace("{cap}", h.values.cap ?? "").replace("{from}", h.values.from ?? "");
+    return en[h.key]!.replace("{size}", h.values.size!).replace("{about}", "ABOUT").replace("{cap}", h.values.cap ?? "").replace("{from}", h.values.from ?? "");
   };
   // Audit 2: a 720p project is made Full HD by these presets, and the line says so.
-  assert.equal(lineOf("youtube", P720), "Full HD 1920×1080, made larger from your 1280×720 project");
-  assert.equal(lineOf("x", P720), "Full HD 1920×1080 · aims under 512 MB · made larger from your 1280×720 project");
-  assert.equal(lineOf("facebook", P720), "Feed and Reels, Full HD 1920×1080, made larger from your 1280×720 project");
+  // M5A-21: plain sizes first; the pixel sizes and "made larger" are in the size chip's tooltip, not in the first line.
+  assert.equal(lineOf("youtube", P720), "Full HD · about ABOUT");
+  assert.equal(lineOf("x", P720), "Full HD · about ABOUT · aims under 512 MB");
+  assert.equal(lineOf("facebook", P720), "Feed and Reels, Full HD · about ABOUT");
   const P360: Source = { width: 640, height: 360, fps: 30, seconds: 60 }; // too small to enlarge: the old honest line
-  assert.equal(lineOf("youtube", P360), "Full HD at most · no file-size cap set · stays 640×360");
-  assert.equal(lineOf("x", P360), "Full HD at most · aims under 512 MB · stays 640×360");
-  assert.equal(lineOf("facebook", P360), "Feed and Reels · Full HD at most · no file-size cap set · stays 640×360");
+  assert.equal(lineOf("youtube", P360), "Keeps your smaller size · about ABOUT");
+  assert.equal(lineOf("x", P360), "Keeps your smaller size · about ABOUT · aims under 512 MB");
+  assert.equal(lineOf("facebook", P360), "Feed and Reels · keeps your smaller size · about ABOUT");
   assert.equal(new Set([lineOf("youtube", P720), lineOf("x", P720), lineOf("facebook", P720)]).size, 3);
 });
 
@@ -356,7 +359,7 @@ test("export format copy: MP4 never says 'plays everywhere' next to a limited ma
   const en = enCatalog;
   assert.equal(en["export.format.mp4-h264"], "MP4 · works in most apps and phones"); // r16: plain words, no codec names
   assert.equal(en["export.format.mp4-h264.opus"], "MP4"); // Opus in MP4: no "works in most apps" claim; UX r17 (M2.1-UX-17): no sound warning before export either, the note after the export says what plays
-  assert.match(en["export.warn.limited"]!, /^Plays in browsers, VLC and most phones\. Some older apps \(e\.g\. QuickTime\) may play it without sound\.$/);
+  assert.match(en["export.warn.limited"]!, /iPhones, WhatsApp and some TVs may play it without sound/);
   assert.equal(en["export.format.webm-vp9"], "WebM · for browsers and VLC");
   assert.ok(!/everywhere/i.test(en["export.format.mp4-h264"]));
   assert.ok(!("export.format.limited" in en), "the 'limited support' suffix is gone: the warning note says it instead");

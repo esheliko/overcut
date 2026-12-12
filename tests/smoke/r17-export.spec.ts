@@ -116,7 +116,7 @@ test("UX-16: Advanced is chip rows: sizes by plain name up to the project's (mar
   for (const id of ["export-resolution", "export-fps", "export-format", "export-quality"]) await expect(page.getByTestId(id)).toHaveAttribute("role", "radiogroup");
   for (const chip of await dialog.locator(".ex-adv-chips .ex-chip").all()) expect((await chip.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.getByTestId("export-resolution-1280x720").click();
-  await expect(page.getByTestId("export-summary")).toContainText("1280×720");
+  await expect(page.getByTestId("export-summary")).toContainText("720p");
   // arrow keys move the choice (a radio group)
   await page.getByTestId("export-fps-same").focus();
   await page.keyboard.press("ArrowRight");

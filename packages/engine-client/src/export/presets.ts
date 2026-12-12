@@ -52,8 +52,8 @@ export function defaultVideoBitrate(codec: VideoCodecName, w: number, h: number,
 const AUDIO_CODEC_STRING: Record<AudioCodecName, string> = { aac: "mp4a.40.2", opus: "opus" };
 
 /**
- * The encoder config for `codec`. `level` (`ExportSettings.safeLevel`) walks down a ladder of what phone encoders accept: 0 = High profile, variable
- * bitrate, quality latency (best picture); 1 = Main profile, constant bitrate, realtime (what MediaCodec encoders on Android take most reliably);
+ * The encoder config for `codec`. `level` (`ExportSettings.safeLevel`) walks down a ladder of what phone encoders accept: 0 = High profile, constant
+ * bitrate (M5A-6: the file lands near the size the sheet says, whatever the footage; a variable rate overshot by up to 60% on busy footage), quality latency; 1 = Main profile, constant bitrate, realtime (what MediaCodec encoders on Android take most reliably);
  * 2 = Baseline and the software encoder (slow but it exists everywhere). Level 3 drops H.264 altogether (see `resolvePreset`).
  */
 export function videoConfig(codec: VideoCodecName, plan: ExportPlan, s: ExportSettings, level = 0): VideoEncoderConfig {
@@ -65,7 +65,7 @@ export function videoConfig(codec: VideoCodecName, plan: ExportPlan, s: ExportSe
     height: plan.height,
     framerate: fps,
     bitrate: s.videoBitrate ?? defaultVideoBitrate(codec, plan.width, plan.height, fps),
-    bitrateMode: level >= 1 ? "constant" : "variable",
+    bitrateMode: codec === "avc" || level >= 1 ? "constant" : "variable", // M5A-6: H.264 (the family-phone format) is constant at every level; VP9 / AV1 keep variable (constant broke VP9 alpha)
     latencyMode: level >= 1 ? "realtime" : "quality",
     hardwareAcceleration: level >= 2 && s.hardware !== "prefer-hardware" ? "prefer-software" : hardware,
   };
@@ -74,7 +74,11 @@ export function videoConfig(codec: VideoCodecName, plan: ExportPlan, s: ExportSe
 }
 
 function audioConfig(codec: AudioCodecName, plan: ExportPlan, s: ExportSettings): AudioEncoderConfig {
-  return { codec: AUDIO_CODEC_STRING[codec], sampleRate: plan.sampleRate, numberOfChannels: 2, bitrate: s.audioBitrate ?? (codec === "aac" ? 192_000 : 128_000) };
+  const cfg: AudioEncoderConfig = { codec: AUDIO_CODEC_STRING[codec], sampleRate: plan.sampleRate, numberOfChannels: 2, bitrate: s.audioBitrate ?? (codec === "aac" ? 192_000 : 128_000) };
+  // M5A-7: AAC the way MP4 stores it (raw frames, the AudioSpecificConfig in the metadata), not ADTS, whatever a browser's default is. Only a platform encoder
+  // ever answers (ADR 0004: never bundled); a browser that does not know the field ignores it.
+  if (codec === "aac") (cfg as AudioEncoderConfig & { aac?: { format: "aac" } }).aac = { format: "aac" };
+  return cfg;
 }
 
 interface Candidate {
@@ -89,7 +93,7 @@ interface Candidate {
 const AUTO_ORDER: Candidate[] = [
   { container: "mp4", video: "avc", audio: "aac" },
   // H.264 wins even without an AAC encoder (Opus audio): the person asked for MP4 by default; the warning says what that costs.
-  { container: "mp4", video: "avc", audio: "opus", warning: "This device cannot add AAC audio, so the MP4 has Opus audio. Some phones, TVs and editors may not play it." },
+  { container: "mp4", video: "avc", audio: "opus", warning: "This device cannot make AAC sound, so the MP4 has Opus sound. iPhones, WhatsApp and some TVs may play it without sound." },
   { container: "webm", video: "vp9", audio: "opus" },
   { container: "mp4", video: "vp9", audio: "opus", warning: "This MP4 uses VP9 and Opus: it plays in browsers but many devices cannot open it." },
   { container: "webm", video: "av1", audio: "opus" },
