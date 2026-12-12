@@ -2,12 +2,13 @@
  *  OPFS (memory where there is none), least-recently-used out first, at most `POSTER_CAP_BYTES` (a poster is ~15 KB: about 2,000 of them).
  *  Derived data: losing it only costs the picture. Filmstrip thumbnails use the same idea in `thumbs.ts` (their cache, 256 MB, is keyed by the same id). */
 import type { MediaRef } from "@app/engine-client";
+import { memoryCaps } from "../memory";
 import { MediaCache, defaultStore, fingerprint } from "./cache";
 
 export const POSTER_CAP_BYTES = 32 * 1024 * 1024;
 
 let cache: MediaCache | null = null;
-const poster = (): MediaCache => (cache ??= new MediaCache(defaultStore("overcut-posters"), POSTER_CAP_BYTES));
+const poster = (): MediaCache => (cache ??= new MediaCache(defaultStore("overcut-posters"), Math.min(POSTER_CAP_BYTES, memoryCaps().posterBytes)));
 const keyOf = (m: Pick<MediaRef, "hash" | "uri">) => `poster/${fingerprint(m)}`;
 
 /** Remembers a poster picture. Never throws. */

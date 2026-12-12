@@ -5,6 +5,7 @@
  */
 import type { MediaHandle } from "@app/engine-client";
 import { MediaCache, MemoryStore, OpfsStore, type BlobStore } from "../../media/cache";
+import { memoryCaps, registerMemoryClient } from "../../memory";
 import { buildStrip } from "./builder";
 import { deviceTier, needsStrip, planStrip, type Decision, type StripSpec, type Tier } from "./policy";
 import { StripReader, type StripPic } from "./reader";
@@ -57,6 +58,13 @@ export class StripManager {
   private running: Entry | undefined;
   private enabled = true;
   private capBytes = STRIP_CAP_DEFAULT;
+  /** The cap the user's setting asked for; the effective cap is also bounded by the device tier (memory policy). */
+  private requested = STRIP_CAP_DEFAULT;
+
+  private applyCap(): void {
+    this.capBytes = Math.min(this.requested, memoryCaps().stripBytes);
+    void this.cache.setLimit(this.capBytes);
+  }
   private cache: MediaCache;
   private generation = 0;
   private served = 0;
@@ -66,7 +74,9 @@ export class StripManager {
 
   constructor(private deps: ManagerDeps) {
     this.tier = deps.tier ?? defaultTier();
+    this.capBytes = Math.min(this.requested, memoryCaps().stripBytes);
     this.cache = this.makeCache();
+    registerMemoryClient({ name: "strip", apply: () => this.applyCap(), shed: () => undefined }); // disk-backed: only the cap follows the tier
   }
 
   private makeCache(): MediaCache {
@@ -86,8 +96,8 @@ export class StripManager {
 
   /** The storage cap (bytes); the least recently used segments go first when it is passed. */
   setCap(bytes: number): void {
-    this.capBytes = Math.max(32 * 1024 * 1024, bytes);
-    void this.cache.setLimit(this.capBytes);
+    this.requested = Math.max(32 * 1024 * 1024, bytes);
+    this.applyCap();
   }
 
   /** A media item is open: remember it and, when a strip already exists on disk or the rule says the clip needs one, make it. */
@@ -195,7 +205,7 @@ export class StripManager {
         onStoreFailure: () => {
           if (this.memoryFallback) return undefined;
           this.memoryFallback = true;
-          this.cache = new MediaCache(new MemoryStore(), Math.min(this.capBytes, 128 * 1024 * 1024));
+          this.cache = new MediaCache(new MemoryStore(), Math.min(this.capBytes, memoryCaps().memoryStoreBytes));
           return this.cache;
         },
       });
