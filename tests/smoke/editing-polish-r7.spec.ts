@@ -40,7 +40,6 @@ async function selectFirst(page: Page): Promise<void> {
 }
 
 const sel = (page: Page, ids: string[]) => page.evaluate((ids) => (window as unknown as { __overcutStore: { setSelection(s: Set<string>): void } }).__overcutStore.setSelection(new Set(ids)), ids);
-const tracksOf = async (page: Page) => (await project(page)).sequences[0]!.tracks as (Track & { id: string })[];
 
 
 /** A 30 s tone as a WAV file: music that runs on past a 3 s video. */

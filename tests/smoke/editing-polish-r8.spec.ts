@@ -7,7 +7,6 @@ import { resolve } from "node:path";
  */
 const A_FILE = resolve("crates/media/tests/fixtures", "flash_click.mp4"); // 3 s, picture + sound
 const B_FILE = resolve("crates/media/tests/fixtures", "h264_aac.mp4"); // picture + sound
-const TONE_FILE = resolve("crates/media/tests/fixtures", "tone.wav"); // sound only: music
 const sec = (t: number) => Math.round((t / 705_600_000) * 100) / 100;
 const phoneOf = (info: { project: { name: string } }) => info.project.name === "phone";
 
@@ -27,13 +26,6 @@ async function boot(page: Page, phone: boolean, files: string[], videos = files.
   await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
   const close = page.getByRole("button", { name: "Close panel" }).first();
   if (phone && (await close.isVisible())) await close.click({ timeout: 5_000 }).catch(() => undefined); // it may be closing by itself
-}
-
-async function selectFirst(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const s = (window as unknown as { __overcutStore: { getState(): { project: { sequences: { tracks: { kind: string; clips: { id: string }[] }[] }[] } }; setSelection(s: Set<string>): void } }).__overcutStore;
-    s.setSelection(new Set([s.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!.id]));
-  });
 }
 
 const sel = (page: Page, ids: string[]) => page.evaluate((ids) => (window as unknown as { __overcutStore: { setSelection(s: Set<string>): void } }).__overcutStore.setSelection(new Set(ids)), ids);
