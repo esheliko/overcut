@@ -42,7 +42,7 @@ async function setUp(page: Page, music: string): Promise<{ musicClip: Clip; musi
   const ops: unknown[] = [];
   // Pictures at 3, 6, 9 s (the imported one stays at 0); the music after them, out of their way.
   ids.forEach((id, i) => ops.push({ op: "insert_clip", track: v1.id, clip: { id, media: vmedia, start: (i + 1) * 3 * T, source_in: 0, duration: 3 * T } }));
-  ops.push({ op: "set_clip", clip: musicClip.id, start: 13 * T, source_in: 0, duration: musicClip.duration });
+  ops.push({ op: "set_clip", clip: musicClip.id, start: 13 * T, source_in: 0, duration: (p.media.find((m) => m.kind === "audio") as unknown as { duration: number }).duration }); // M5 BL-4: the import cut the song to the 3 s picture; the whole song goes back for the beats
   await page.evaluate((ops) => (window as unknown as Win).__overcutStore.apply([{ op: "batch", ops }]), ops);
   await expect.poll(async () => (await project(page)).sequences[0]!.tracks.find((t) => t.id === v1.id)!.clips.length).toBe(4);
   void musicTrack;

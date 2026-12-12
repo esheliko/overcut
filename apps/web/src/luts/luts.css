@@ -2,3 +2,6 @@
 .lut-field { grid-template-columns: minmax(64px, 28%) minmax(0, 1fr); }
 .lut-problem { color: var(--danger, #ff6b6b); opacity: 1; overflow-wrap: anywhere; }
 @media (max-width: 400px) { .lut-field { grid-template-columns: minmax(0, 1fr); } }
+.lut-confirm { flex-wrap: wrap; align-items: center; }
+.lut-confirm .fx-note { flex: 1 1 100%; margin: 0; }
+.lut-confirm button, .lut-pick .fx-row > button { min-block-size: 44px; }

@@ -58,10 +58,10 @@ async function firstImport(page: Page, label: string) {
       expect(meets(n.box, s.lanes), `${label}: ${n.id} over a lane`).toBe(false);
       for (const t of s.tools) expect(meets(n.box, t), `${label}: ${n.id} over a toolbar control at ${Math.round(t.x)},${Math.round(t.y)}`).toBe(false);
     }
-    if (seen.includes("canvas-toast") && seen.includes("tl-fit-toast") && s.notices.length === 0) break;
+    if (seen.includes("canvas-toast") && seen.includes("tl-fit-done") && s.notices.length === 0) break;
     await page.waitForTimeout(150);
   }
-  expect(seen, `${label}: both notices, one after the other`).toEqual(expect.arrayContaining(["canvas-toast", "tl-fit-toast"]));
+  expect(seen, `${label}: both notices, one after the other`).toEqual(expect.arrayContaining(["canvas-toast", "tl-fit-done"]));
 }
 
 // ---- M2.1-UX-30 ----

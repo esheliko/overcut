@@ -5,6 +5,7 @@ import { useI18n } from "./i18n";
 import { Icon } from "./icons";
 import { clipCount, timelineEnd } from "./media/plan";
 import { useImportPicker } from "./media/MediaBin";
+import { sampleClipFile } from "./onboarding/Guide";
 import type { Source } from "./media/sources";
 import { setPosterSource } from "./posterSource";
 import type { ScopeFrame } from "./scopes/scopeMath";
@@ -231,6 +232,13 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
   const loopRef = useRef(false);
   loopRef.current = loop;
   const { open, field } = useImportPicker(onImport, "preview-input");
+  // BL-8 (B0-21): a first-time user sees "Try a sample" on the empty editor, not only in Projects. Fails soft: the note says to import a clip instead.
+  const [sampleBusy, setSampleBusy] = useState(false);
+  const [sampleFailed, setSampleFailed] = useState(false);
+  const trySample = useCallback(async () => {
+    setSampleBusy(true); setSampleFailed(false);
+    try { onImport([{ file: await sampleClipFile(t("guide.sample.clipName")) }]); } catch { setSampleFailed(true); } finally { setSampleBusy(false); }
+  }, [onImport, t]);
   const noGpu = useRef(t("preview.noGpu"));
   noGpu.current = t("preview.noGpu");
   const cb = useRef({ onPlaying });
@@ -499,10 +507,16 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
               <Icon name="film" size={30} />
               <span>{t("preview.hint")}</span>
               {!hasMedia && (
-                <button className="chip-btn" disabled={!engine} onClick={open} data-testid="preview-import" data-guide="import">
-                  <Icon name="upload" size={18} /><span>{t("media.import")}</span>
-                </button>
+                <>
+                  <button className="chip-btn" disabled={!engine} onClick={open} data-testid="preview-import" data-guide="import">
+                    <Icon name="upload" size={18} /><span>{t("media.import")}</span>
+                  </button>
+                  <button className="chip-btn" disabled={!engine || sampleBusy} onClick={() => void trySample()} title={t("guide.sample.tryHint")} data-testid="preview-sample">
+                    <Icon name="film" size={18} /><span>{t("guide.sample.try")}</span>
+                  </button>
+                </>
               )}
+              {sampleFailed && <span role="alert" data-testid="preview-sample-failed">{t("guide.sample.failed")}</span>}
             </div>
           )}
           {soundOnly && (

@@ -2,7 +2,7 @@
 import { LivePicture } from "./LivePicture";
 import { rememberFocus } from "../a11y/restoreFocus";
 import { h264Percent, parseH264Failure, probeExportFormats, probeTransparentExport, type DesktopCodecs, type ExportFormatOption, type ExportFormats, type H264FailureCode, type H264Progress } from "@app/engine-client";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { announce } from "../a11y/announcer";
 import { useI18n } from "../i18n";
 import { useBackClose } from "../layout/backStack";
@@ -85,7 +85,7 @@ function PreviewFrame({ shot, width, height, badge, children, audio }: { shot: s
   // A sound-only export (T2-07) has no picture: a waveform stands in for it.
   if (audio) return <div className="ex-frame ex-audio-frame" data-testid="export-frame"><WaveGlyph />{badge}</div>;
   return (
-    <div className="ex-frame" data-testid="export-frame" style={{ aspectRatio: `${width} / ${height}` }}>
+    <div className="ex-frame" data-testid="export-frame" style={{ aspectRatio: `${width} / ${height}`, "--ar": width / height } as CSSProperties}>
       {shot ? <img src={shot} alt="" draggable={false} /> : <Icon name="film" size={28} />}
       {badge}
       {children}

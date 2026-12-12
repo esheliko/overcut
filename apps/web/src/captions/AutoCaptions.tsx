@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { modelBytes, modelStore, newId, openSpeech, setModelStore, SpeechError, urlModelStore, type SpeechPhase, type SpeechResult } from "@app/engine-client";
 import { useI18n } from "../i18n";
+import type { Source } from "../media/sources";
 import { Icon } from "../icons";
 import { useProjectStore, useStore } from "../store/projectStore";
 import { announce } from "../a11y/announcer";
@@ -30,7 +31,7 @@ const hook: CaptionsHook | null =
     : null;
 if (hook) (window as unknown as { __overcutCaptions: CaptionsHook }).__overcutCaptions = hook;
 
-export function AutoCaptions({ fileOf }: { fileOf(id: string): Promise<File | null> }): ReactNode {
+export function AutoCaptions({ fileOf, onImport }: { fileOf(id: string): Promise<File | null>; onImport?(s: Source[]): void }): ReactNode {
   const { t } = useI18n();
   const store = useStore();
   const project = useProjectStore((s) => s.project);
@@ -57,6 +58,7 @@ export function AutoCaptions({ fileOf }: { fileOf(id: string): Promise<File | nu
   // Keyboard focus survives the run: the button is disabled while it runs, so focus moves to Cancel, then back to the button when it ends
   // (unless something else took it, e.g. Details on the first cue).
   const runBtn = useRef<HTMLButtonElement>(null);
+  const subsInput = useRef<HTMLInputElement>(null);
   const cancelBtn = useRef<HTMLButtonElement>(null);
   const hadFocus = useRef(false);
   const lost = () => !document.activeElement || document.activeElement === document.body;
@@ -127,6 +129,20 @@ export function AutoCaptions({ fileOf }: { fileOf(id: string): Promise<File | nu
         <span>{t("captions.run")}</span>
       </button>
       <p className="captions-hint">{t("captions.hint")}</p>
+      {onImport && (
+        // BL-8 (B0-24): subtitles you already have (.srt, .vtt) come in as a subtitle track, the same importer as dropping the file.
+        <>
+          <button type="button" className="captions-import" disabled={!project || readOnly} data-testid="captions-import" onClick={() => subsInput.current?.click()}>
+            <Icon name="upload" size={20} />
+            <span>{t("captions.import")}</span>
+          </button>
+          <input ref={subsInput} type="file" accept=".srt,.vtt" multiple hidden data-testid="captions-import-input" onChange={(e) => {
+            const files = Array.from(e.target.files ?? []);
+            e.target.value = "";
+            if (files.length > 0) onImport(files.map((file) => ({ file })));
+          }} />
+        </>
+      )}
       {download && state.kind === "idle" && (
         <p className="captions-hint" data-testid="captions-download">
           {t("captions.firstTime", { size: download })}

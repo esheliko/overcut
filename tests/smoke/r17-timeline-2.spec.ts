@@ -121,8 +121,7 @@ test("(e, g) 'Trim to the video' fits the zoom when the project shrinks, and one
   await ready(page);
   await importFiles(page, CLIP, 1);
   await importFiles(page, SONG(), 2);
-  await expect(page.getByTestId("tl-fit-action")).toBeVisible();
-  await page.getByTestId("tl-fit-action").click();
+  // M5 BL-4: the song is trimmed on import; no offer to click.
   await expect.poll(async () => ends(await tracks(page))).toBe(3 * TICKS);
   // (e): the 3 s project now fills at least half of the lanes' width.
   const b = (await cv(page).boundingBox())!, g = Number(await cv(page).getAttribute("data-gutter"));
