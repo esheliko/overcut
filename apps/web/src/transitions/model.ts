@@ -24,6 +24,12 @@ export function ease(e: Easing, t: number): number {
 
 export const transitionsOf = (catalog: readonly EffectManifest[]): EffectManifest[] => catalog.filter((m) => m.kind === "transition");
 
+/** Audit 7 (Avi: "Fade is what I asked for and there is no Fade"; Maya: one half-hidden row at 1280x800): the transitions people use most, shown
+ *  first as "Popular" when nothing is searched or filtered, Dissolve (the classic fade) leading. Ids without the pack prefix. */
+export const POPULAR = ["dissolve", "dip-colour", "slide", "zoom-in", "whip", "iris-circle"] as const;
+export const popularOf = (list: readonly EffectManifest[]): EffectManifest[] =>
+  POPULAR.map((p) => list.find((m) => m.id.replace(/^[^.]*\./, "") === p)).filter((m): m is EffectManifest => !!m);
+
 /** Categories in first-seen (pack) order. */
 export function categoriesOf(list: readonly EffectManifest[]): string[] {
   const seen: string[] = [];

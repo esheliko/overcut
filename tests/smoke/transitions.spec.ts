@@ -7,18 +7,20 @@ import { expect, test } from "@playwright/test";
 test("transition picker: 20 cards, search, categories, parameters, keyboard, no horizontal scroll", async ({ page }) => {
   await page.goto("/#transitions");
   const picker = page.getByTestId("transition-picker");
-  await expect(picker.locator(".tp-card")).toHaveCount(20, { timeout: 30_000 });
+  await expect(picker.locator(".tp-groups .tp-card")).toHaveCount(20, { timeout: 30_000 });
   const choice = async () => JSON.parse((await page.getByTestId("transition-choice").textContent()) || "null") as { id: string; values: number[]; duration: number; easing: string } | null;
 
+  // Audit 7: a Popular row (6 cards) sits above the search; the catalogue below keeps all 20.
+  await expect(page.getByTestId("transition-popular").locator(".tp-card")).toHaveCount(6);
   // Grouped by category: one heading per category.
-  await expect(picker.locator(".tp-gh")).toHaveCount(6);
+  await expect(picker.locator(".tp-groups .tp-gh")).toHaveCount(6);
 
   // Search and categories narrow the grid.
   await page.getByTestId("transition-search").fill("clock");
-  await expect(picker.locator(".tp-card")).toHaveCount(1);
+  await expect(picker.locator(".tp-groups .tp-card")).toHaveCount(1);
   await page.getByTestId("transition-search").fill("");
   await page.getByTestId("transition-cat-shape").click();
-  await expect(picker.locator(".tp-card")).toHaveCount(3);
+  await expect(picker.locator(".tp-groups .tp-card")).toHaveCount(3);
   await page.getByTestId("transition-cat-all").click();
 
   // Picking hands over the defaults; duration and easing follow.

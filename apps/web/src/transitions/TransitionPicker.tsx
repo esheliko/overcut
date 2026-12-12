@@ -4,7 +4,7 @@ import { useI18n } from "../i18n";
 import { NumberField } from "../inspector/NumberField";
 import { Icon } from "../icons";
 import {
-  DURATION_DEFAULT, DURATION_MAX, DURATION_MIN, EASINGS, categoriesOf, clampDuration, defaultValues, filterTransitions, hexToRgba, rgbToHex, sliceOf, transitionsOf, withParam,
+  DURATION_DEFAULT, DURATION_MAX, DURATION_MIN, EASINGS, categoriesOf, clampDuration, popularOf, defaultValues, filterTransitions, hexToRgba, rgbToHex, sliceOf, transitionsOf, withParam,
   type Easing, type TransitionChoice,
 } from "./model";
 import "./transitions.css";
@@ -99,6 +99,22 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
           </div>
           {chosen.params.map((p, i) => <ParamRow key={`${chosen.id}.${p.id}`} p={p} v={sliceOf(chosen, values, i)} set={(n) => setParam(i, n)} />)}
         </div>
+      )}
+      {/* Audit 7 (A4, M3): Popular sits above the search, always, so Dissolve (the fade people ask for) is in sight the moment the list opens and
+          the layout does not jump while typing. */}
+      {popularOf(list).length > 0 && (
+        <section className="tp-group tp-popular" aria-labelledby="tp-g-popular" data-testid="transition-popular">
+          <h3 id="tp-g-popular" className="tp-gh">{t("transitions.popular")}</h3>
+          <ul className="tp-grid">
+            {popularOf(list).map((m) => (
+              <li key={m.id}>
+                <button type="button" className="tp-card" aria-pressed={m.id === id} title={m.description} onClick={(e) => pick(m, e.currentTarget)} data-testid={`transition-pop-${m.id.replace(/^[^.]*\./, "")}`}>
+                  <b>{m.name}</b>{m.id.endsWith(".dissolve") && <span>{t("transitions.fadeHint")}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       <label className="tp-search">
         <Icon name="search" />
