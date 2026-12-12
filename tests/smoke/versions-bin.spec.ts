@@ -94,6 +94,8 @@ test("bin: type filter, sort, tags (undoable) and tag filter", async ({ page }) 
 
   // tag one item: it shows on the card, the tag filter appears, Undo removes it
   await page.keyboard.press("Escape"); // UX r15 D2: close the Filter popover (on a phone it floats over the cards)
+  const view = page.getByTestId("bin-view-toggle"); // M5 B0-10: a phone opens on the list, whose rows put Tags in the ⋯ menu; the grid has the button
+  if ((await view.getAttribute("aria-pressed")) === "true" && !(await items.filter({ hasText: "dot.png" }).getByTestId("bin-tag-edit").isVisible())) await view.click();
   await items.filter({ hasText: "dot.png" }).getByTestId("bin-tag-edit").click();
   await page.getByTestId("tag-input").fill("  B-roll ");
   await page.getByTestId("tag-add").click();

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openFx } from "./fx-open";
 import { resolve } from "node:path";
+import { reveal, stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * M4 lane J (UX-4..7): effect sliders are wide enough to drag, keyboard focus lands on a new effect's first control, chroma key starts on pure green and
@@ -34,7 +35,7 @@ async function open(page: Page, phone: boolean): Promise<void> {
     await s.apply({ op: "split", clip: c.id, at: 352_800_000, new_id: id });
   }, SECOND);
   await select(page, 0);
-  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  if (phone) await stripTool(page, "edit");
 }
 
 test("effects: sliders are wide, focus lands on the new effect, a preset replaces the stack, copy and paste move it", async ({ page }, info) => {
@@ -102,5 +103,6 @@ test("colour and looks: the section stays open on the next clip and looks show a
   await expect(page.getByTestId("colour")).toBeVisible();
   await select(page, 1);
   await expect(page.getByTestId("colour")).toBeVisible();
+  await reveal(page.locator(".col-look-thumb")); // M5 B0-16: open its part of the phone sheet
   await expect(page.locator(".col-look-thumb").first()).toBeVisible({ timeout: 30_000 });
 });

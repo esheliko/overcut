@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openFx } from "./fx-open";
 import { resolve } from "node:path";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * LUTs and blend modes (M4 T1-07 / T1-08, `docs/features/effects.md`): a `.cube` file is imported in Details > Effects, read by the compositor's Rust
@@ -40,7 +41,7 @@ test("LUT: import a .cube, the clip keeps a reference, the preview changes; a ba
     const s = (window as unknown as Win).__overcutStore;
     s.setSelection(new Set([s.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!.id]));
   });
-  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  if (phone) await stripTool(page, "edit");
   const before = await centre(page);
   expect(Math.max(...before)).toBeGreaterThan(40);
 

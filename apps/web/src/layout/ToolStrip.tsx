@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { COMMAND_EVENT } from "../commands/palette";
 import type { Command } from "../commands/registry";
 import { useI18n } from "../i18n";
@@ -6,7 +6,11 @@ import { Icon } from "../icons";
 import { speedTarget } from "../inspector/speedModel";
 import { soundTarget } from "../inspector/audioModel";
 import { useProjectStore, useStore } from "../store/projectStore";
-import { requestDetails, stripTools, type StripId } from "./toolStrip";
+import { requestDetails, stripMore, stripTools, type StripId, type StripTool } from "./toolStrip";
+import { useBackClose } from "./backStack";
+import "./strip.css";
+import { setCropMode } from "../preview/cropMode";
+import { selectedVideoClip } from "../inspector/Inspector";
 import { attachOps, detachOps } from "../timeline/detach";
 import { indicesOf, groupOps, ungroupOps } from "../timeline/edit";
 import { buildScene } from "../timeline/scene";
@@ -79,7 +83,24 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
   const canvasName = useMemo(() => { const v = sequenceView(project); return t("canvas.open", { summary: canvasSummary(v.size, v.rate) }); }, [project, t]);
   const nameOf = (x: { id: StripId; label: string; short?: string }) => (x.id === CANVAS ? canvasName : x.short ? t(x.label) : undefined);
   const still = selection.size > 0 && (speedTarget(project, selection)?.still ?? false);
-  const tools = stripTools({ count: selection.size, linked, overlay: canOverlay, detach, attach, group, grouped, sound, picture, still });
+  const sel = { count: selection.size, linked, overlay: canOverlay, detach, attach, group, grouped, sound, picture, still };
+  const tools = stripTools(sel);
+  const more = stripMore(sel);
+  // M5 B0-13: More opens the clip's other tools in a panel over the strip; a tool, a tap outside, Escape, Back or a new selection closes it.
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
+  if (moreOpen && more.length === 0) setMoreOpen(false);
+  useEffect(() => { setMoreOpen(false); }, [selection]);
+  useBackClose(moreOpen, () => setMoreOpen(false));
+  useEffect(() => {
+    if (!moreOpen) return;
+    const away = (e: PointerEvent) => { const el = e.target as Node; if (!moreRef.current?.contains(el) && !nav.current?.querySelector('[data-testid="strip-more"]')?.contains(el)) setMoreOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); setMoreOpen(false); nav.current?.querySelector<HTMLElement>('[data-testid="strip-more"]')?.focus(); } };
+    document.addEventListener("pointerdown", away, true);
+    window.addEventListener("keydown", esc);
+    requestAnimationFrame(() => moreRef.current?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true }));
+    return () => { document.removeEventListener("pointerdown", away, true); window.removeEventListener("keydown", esc); };
+  }, [moreOpen]);
   const act: Record<StripId, () => void> = {
     media: onMedia,
     text: () => onText?.(),
@@ -88,7 +109,7 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
     record: () => onRecord?.(),
     effects: () => { setAudioAsk(false); onEffects?.(); },
     // Edit always opens the Video tab (never whatever Speed or Crop left behind); tapping it again closes the sheet.
-    edit: () => { setAudioAsk(false); if (editOpen && editTab === "video" && !audioAsk) onEdit(); else requestDetails({ tab: "video" }); },
+    edit: () => { setAudioAsk(false); setCropMode(null); if (editOpen && editTab === "video" && !audioAsk) onEdit(); else requestDetails({ tab: "video" }); },
     // Tapping Volume again closes the sheet, like Edit.
     volume: () => { if (editOpen && audioAsk) { setAudioAsk(false); onEdit(); } else { setAudioAsk(true); requestDetails({ tab: "audio" }); } },
     canvas: onCanvas,
@@ -96,33 +117,47 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
     split: () => send({ c: "split" }),
     back: () => store.setSelection(new Set()),
     speed: () => { setAudioAsk(false); requestDetails({ tab: "speed" }); },
-    crop: () => { setAudioAsk(false); requestDetails({ tab: "video", focus: "crop" }); },
+    // M5 B0-26: Crop opens the on-picture crop tool (the picture's handles crop it, a short Crop panel below), not the whole Edit panel.
+    crop: () => { setAudioAsk(false); const c = selectedVideoClip(project, selection); if (c && !c.text) setCropMode(c.id); requestDetails({ tab: "video", focus: "crop" }); },
     duplicate: () => send({ c: "duplicate" }),
     delete: () => send({ c: "delete" }),
     detach: () => send({ c: "detachAudio" }),
     attach: () => send({ c: "attachAudio" }),
     group: () => send({ c: "group" }),
     ungroup: () => send({ c: "ungroup" }),
-    keyframe: () => send({ c: "keyframe" }),
+    // M5 B0-18: the strip's Keyframe opens the keyframe control (the Transform diamond with previous / next key) on the Edit sheet, at the clip;
+    // the keyboard's Shift+D still adds an opacity key at once.
+    keyframe: () => { setAudioAsk(false); setCropMode(null); requestDetails({ tab: "video", focus: "keyframe" }); },
     replace: () => send({ c: "replace" }),
     extend: () => send({ c: "extend" }),
     beats: () => send({ c: "beats", act: "detect" }),
+    more: () => setMoreOpen((o) => !o),
   };
+  const button = (x: StripTool, inMenu = false) => (
+    <button key={x.id} className={x.compact ? "tool tool-back" : "tool"} data-testid={`strip-${x.id}`} role={inMenu ? "menuitem" : undefined}
+      aria-pressed={inMenu ? undefined : x.id === "media" ? mediaOpen : x.id === "text" ? textOpen : x.id === "captions" ? captionsOpen : x.id === "audio" ? audioOpen : x.id === "record" ? recordOpen : x.id === "effects" ? effectsOpen : x.id === "edit" ? editOpen && editTab === "video" && !audioAsk : x.id === "volume" ? editOpen && audioAsk : x.id === "speed" ? editOpen && editTab === "speed" : x.id === "crop" ? editOpen && editTab === "crop" : undefined}
+      aria-expanded={x.id === "more" ? moreOpen : undefined} aria-haspopup={x.id === "more" ? "menu" : undefined}
+      disabled={x.id === "speed" && still} aria-label={nameOf(x)} title={x.compact ? t(x.label) : x.id === CANVAS ? t("canvas.hint") : undefined}
+      onClick={() => { if (inMenu) setMoreOpen(false); act[x.id](); }}>
+      <Icon name={x.icon} size={24} />
+      <span>{t(x.short ?? x.label)}</span>
+    </button>
+  );
   // EP-6: a new set of tools starts at its first tool. The strip kept its old scroll when the selection came or went, so after a deselect Media,
   // Audio and Text were off-screen to the left (and the Back button after a select); people tapped the wrong tool.
   const mode = selection.size > 0 ? "clip" : "global";
   useLayoutEffect(() => { const el = nav.current; if (el) el.scrollLeft = 0; }, [mode]);
   return (
+    <>
     <nav ref={nav} className="tools tool-strip" aria-label={t("tools.nav")} data-mode={selection.size > 0 ? "clip" : "global"} data-testid="tool-strip">
-      {tools.map((x) => (
-        <button key={x.id} className={x.compact ? "tool tool-back" : "tool"} data-testid={`strip-${x.id}`}
-          aria-pressed={x.id === "media" ? mediaOpen : x.id === "text" ? textOpen : x.id === "captions" ? captionsOpen : x.id === "audio" ? audioOpen : x.id === "record" ? recordOpen : x.id === "effects" ? effectsOpen : x.id === "edit" ? editOpen && editTab === "video" && !audioAsk : x.id === "volume" ? editOpen && audioAsk : x.id === "speed" ? editOpen && editTab === "speed" : x.id === "crop" ? editOpen && editTab === "crop" : undefined}
-          disabled={x.id === "speed" && still} aria-label={nameOf(x)} title={x.compact ? t(x.label) : x.id === CANVAS ? t("canvas.hint") : undefined} onClick={act[x.id]}>
-          <Icon name={x.icon} size={24} />
-          <span>{t(x.short ?? x.label)}</span>
-        </button>
-      ))}
+      {tools.map((x) => button(x))}
     </nav>
+    {moreOpen && (
+      <div ref={moreRef} className="strip-more" role="menu" aria-label={t("strip.more.label")} data-testid="strip-more-menu">
+        {more.map((x) => button(x, true))}
+      </div>
+    )}
+    </>
   );
 }
 

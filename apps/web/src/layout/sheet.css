@@ -1,0 +1,12 @@
+/* M5 B0-3 / B0-16 / B0-17 (SheetParts.tsx): a long tool's parts as sub-tabs in a phone tool sheet only. Docked panels (tablet, desktop) show every
+   part and no sub-tab row, exactly as before. */
+.segmented.sheet-parts { display: none; } /* beats .segmented { display: flex } in styles.css */
+.library[data-detent] .segmented.sheet-parts { display: flex; flex-wrap: nowrap; margin: 0 0 var(--space-2); padding: 2px; overflow-x: auto; scrollbar-width: none; } /* no 16 px gap for the close button: the parts sit under the tool's own tabs */
+.library[data-detent] .sheet-parts::-webkit-scrollbar { display: none; }
+.library[data-detent] .sheet-parts > button { flex: 1 0 auto; white-space: nowrap; }
+.library[data-detent] [data-sheet-part]:not([data-on]) { display: none; }
+.part-wrap { display: contents; gap: inherit; } /* children that say gap: inherit (.insp-denoise) still get the section's gap */
+.library[data-detent] .sheet-parts { order: -1; } /* first in a flex column whose other rows are re-ordered (Audio puts Mute under the fades) */
+/* Audio: Volume and both fades stay the sheet's first row (M3 FP-4, 320x568), so its parts sit under Mute (order 2, before the fade hint); in the
+   Clean up part, whose rows come after, that is the top. */
+.library[data-detent] [data-testid="audio-section"] > .segmented.sheet-parts { order: 2; }

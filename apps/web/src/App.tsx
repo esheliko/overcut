@@ -86,6 +86,8 @@ import { VoiceOverHost, VoiceOverPanel } from "./record/VoiceOver";
 import { RECORD_EVENT } from "./record/events";
 import { pressRecord, setRecordHost } from "./record/controller";
 import { TextSection } from "./text/TextSection";
+import { CropPanel } from "./inspector/CropPanel";
+import { useCropMode } from "./preview/cropMode";
 import { EffectsTool } from "./effects/EffectsTool";
 import { EFFECTS_EVENT } from "./effects/effectsTool";
 import { useEffectCommands } from "./effects/useEffectCommands";
@@ -185,6 +187,8 @@ function Library({ tool, bin, onCollapse, onTool }: { tool: Tool; bin: BinProps;
 /** Details tabs follow what is selected (UX r16, `inspector/detailsModel.ts`): a picture gets Video | Speed, a photo Photo | Duration, a sound Audio | Speed. */
 /** The first crop field, once the panel has drawn (best effort: a collapsed group simply keeps focus where it was). */
 const focusCrop = () => { setTimeout(() => document.querySelector<HTMLElement>('[data-testid="insp-crop_left"]')?.focus(), 120); };
+/** M5 B0-18: the Transform keyframe control (its diamond, then the rows' previous / next key) at the top of the panel, focused. */
+const focusKeyframe = () => { setTimeout(() => { const d = document.querySelector<HTMLElement>('[data-testid="insp-key-transform"]'); d?.closest(".insp-sec")?.scrollIntoView({ block: "start" }); d?.focus({ preventScroll: true }); }, 120); };
 function Details({ onCollapse }: { onCollapse?: () => void }) {
   const { t, dir } = useI18n();
   const project = useProjectStore((s) => s.project);
@@ -207,11 +211,14 @@ function Details({ onCollapse }: { onCollapse?: () => void }) {
       setTab(d.tab);
       takeDetailsRequest();
       if (d.focus === "crop") focusCrop();
+      if (d.focus === "keyframe") focusKeyframe();
     };
     window.addEventListener(DETAILS_EVENT, on);
     return () => window.removeEventListener(DETAILS_EVENT, on);
   });
-  useEffect(() => { if (first.current?.focus === "crop") focusCrop(); first.current = null; }, []);
+  useEffect(() => { if (first.current?.focus === "crop") focusCrop(); if (first.current?.focus === "keyframe") focusKeyframe(); first.current = null; }, []);
+  const cropping = useCropMode(); // M5 B0-26: the phone's Crop shows the short Crop panel while the crop tool is on
+  const cropClip = cropping ? selectedVideoClip(project, selection) : null;
   const wanted = picks.kind === kind ? picks.tab : null;
   const tab: DetailTab = wanted && tabs.includes(wanted) ? wanted : withSound ? "video" : tabFor(kind, wanted);
   const roving = useRovingTabindex(tabs.length, { rtl: dir === "rtl", onMove: (i) => setTab(tabs[i]!) });
@@ -228,7 +235,7 @@ function Details({ onCollapse }: { onCollapse?: () => void }) {
         </div>
       )}
       <div className="panel-body insp-body" ref={body}>
-        {picked.length === 0 && gap ? <GapSection gap={gap} /> : tab === "text" ? <TextSection /> : tab === "speed" ? <SpeedSection /> : tab === "duration" ? <DurationSection /> : tab === "audio" && withSound ? <AudioSection /> : <Inspector />}
+        {picked.length === 0 && gap ? <GapSection gap={gap} /> : tab === "text" ? <TextSection /> : tab === "speed" ? <SpeedSection /> : tab === "duration" ? <DurationSection /> : tab === "audio" && withSound ? <AudioSection /> : cropClip && cropClip.id === cropping && tab === "video" ? <CropPanel clip={cropClip} /> : <Inspector />}
       </div>
       <div className="insp-fade" aria-hidden="true" />
     </>
@@ -1187,7 +1194,7 @@ function Editor({ store }: { store: ProjectStore }) {
 
         {!roomy && sheet && active.id === "media" && <div className="sheet-scrim" data-testid="sheet-scrim" aria-hidden="true" onClick={closeSheet} />}
         <section className="library" data-open={sheet} data-tool={active.id} data-detent={!roomy && sheet ? detent : undefined} data-collapsed={roomy && libCollapsed ? "true" : undefined} aria-label={activeLabel} data-testid="panel-tool">
-          {!roomy && sheet && <SheetHandle detent={detent} onDetent={setDetent} onClose={closeSheet} media={active.id === "media"} />}
+          {!roomy && sheet && <SheetHandle detent={detent} onDetent={setDetent} onClose={closeSheet} media={active.id === "media"} tool={active.id} />}
           <button className="sheet-close icon-btn" aria-label={t("panel.close")} onClick={() => setSheet(false)}><Icon name="close" size={18} /></button>
           {roomy && libCollapsed && <button className="icon-btn panel-expand" aria-label={t("panel.expand", { panel: activeLabel })} title={t("panel.expand", { panel: activeLabel })} onClick={() => setLibCollapsed(false)} data-testid="panel-expand"><Icon name="chevronRight" size={18} /></button>}
           {active.id === "edit" ? <Details /> : <Library tool={active} bin={binProps} onCollapse={() => setLibCollapsed(true)} onTool={setTool} />}

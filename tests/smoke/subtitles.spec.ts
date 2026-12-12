@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { reveal } from "./phone-tools"; // M5 B0-17: a phone sheet shows one part of a long tool at a time
 
 /**
  * M3 T1-05 / T2-06 (`docs/features/subtitles.md`): import an .srt, edit one cue (its words, the track's colour, its start), export the video
@@ -78,7 +79,9 @@ test("subtitles: import an .srt, edit a cue, export with the subtitle burned in 
   // Edit the cue: new words (Hebrew), a red track style, a later start.
   await words.fill("Hola שלום");
   await words.blur();
+  await reveal(page.getByTestId("text-colour")); // M5 B0-17: open its part of the phone sheet
   await page.getByTestId("text-colour").fill("#ff0000");
+  await reveal(page.getByTestId("cue-start")); // M5 B0-17: back to the words part
   await page.getByTestId("cue-start").fill("0.1");
   await page.getByTestId("cue-start").press("Enter");
   await expect.poll(async () => {
@@ -202,6 +205,7 @@ test("subtitles: import focuses the first cue; burn-in off exports a clean video
   await page.keyboard.type("!");
   await expect(words).toHaveValue("Hello world!");
   await words.blur();
+  await reveal(page.getByTestId("text-colour-swatch-red")); // M5 B0-17: open its part of the phone sheet
   await page.getByTestId("text-colour-swatch-red").click(); // #ff3b30: the red the frame check counts
   await expect.poll(async () => JSON.stringify((await doc(page)).sequences[0]!.tracks.find((t) => t.subtitle_style)?.subtitle_style?.colour), { timeout: 10_000 }).toBe("[255,59,48]");
   await expect.poll(async () => redCount((await shotAt(page, FRAME)).data), { timeout: 20_000 }).toBeGreaterThan(100);

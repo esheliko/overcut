@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { reveal } from "./phone-tools"; // M5 B0-17: a phone sheet shows one part of a long tool at a time
 
 /**
  * Editing polish round 7 (docs/m4/editing-polish.md), room and reach, from the third persona audit (docs/m4/editing-polish/omer.md, grace.md):
@@ -117,6 +118,7 @@ test("O10 / O9: a picked speed ramp shows its whole graph, in touch words on a p
   await selectFirst(page);
   if (phone) await page.getByTestId("strip-speed").click();
   else await page.getByRole("tab", { name: "Speed" }).first().click();
+  await reveal(page.locator("[data-testid^=ramp-preset-]")); // M5 B0-17: open its part of the phone sheet
   await page.locator("[data-testid^=ramp-preset-]").nth(1).click();
   const graph = page.getByTestId("ramp-graph");
   await expect(graph).toBeInViewport({ ratio: 0.9 });
@@ -129,6 +131,7 @@ test("O10 / O9: a picked speed ramp shows its whole graph, in touch words on a p
   }
   if (phone) await expect(page.getByTestId("ramp-keys")).toContainText("Drag a point");
   else await expect(page.getByTestId("ramp-keys")).toContainText("arrow keys");
+  await reveal(page.getByTestId("ramp-frozen-note")); // M5 B0-17: open its part of the phone sheet
   await expect(page.getByTestId("ramp-frozen-note")).toBeVisible();
 });
 
@@ -160,6 +163,7 @@ test("O12: Add text puts the cursor in its words, and Size has a slider next to 
   const slider = page.getByTestId("text-slider-size"), size = page.getByTestId("text-size");
   await expect(slider).toBeAttached();
   const before = Number(await size.inputValue());
+  await reveal(slider); // M5 B0-17: open its part of the phone sheet
   await slider.focus();
   await page.keyboard.press("ArrowRight");
   await expect.poll(async () => Number(await size.inputValue())).toBe(before + 1);

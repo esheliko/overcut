@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { originShift } from "./timeline-geometry";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit opens from the strip's More with a clip selected
 
 /**
  * M3 wave 5, phone layout (W1A-4, W1A-5, W2A-5, B-07, B-08; docs/features/editor-layouts.md "M3 W5"). On a phone or a tablet a tool sheet never
@@ -93,13 +94,15 @@ for (const size of PHONES) {
       expect((await measure(page)).sheet).toBeNull();
       for (const tool of ["text", "audio", "captions", "edit"] as const) {
         if (tool === "edit") await selectVideo(page);
-        await page.getByTestId(`strip-${tool}`).click();
+        await stripTool(page, tool); // M5 B0-13: Edit opens from More with a clip selected
         // Editing polish EP-12: a tool sheet opens at half (it opened at the peek, about 120 px of controls); half keeps the picture at its size.
         await expect(page.locator('.library[data-open="true"][data-detent="half"]')).toBeVisible();
         await expect(page.getByTestId("sheet-scrim"), "a reflowing sheet has no dimmed backdrop over the work").toHaveCount(0);
         const opened = await measure(page);
         keepsWork(opened, closed, `${tool} half`); // the ruler and a whole lane stay above it
-        expect(Math.abs(opened.canvas.height - closed.height), `${tool} half: the picture keeps its size`).toBeLessThanOrEqual(1);
+        // M5 B0-2 (stale: half kept the picture at its size, EP-12): a sheet is as tall as its content needs, so a long tool may take some of the
+        // picture, down to 40 % of the height above the sheet (or 160 px); a short one leaves it whole.
+        expect(Math.abs(opened.canvas.height - closed.height) <= 1 || opened.canvas.height >= 0.4 * (opened.sheet?.y ?? opened.vh) - 1 || opened.canvas.height >= 159.5, `${tool} half: the picture keeps its size, or 40 % of the room above the sheet`).toBe(true);
         await page.getByTestId("sheet-handle").focus();
         await page.keyboard.press("ArrowDown");
         await expect(page.locator('.library[data-open="true"][data-detent="peek"]')).toBeVisible();
@@ -176,8 +179,10 @@ for (const size of PHONES) {
       const bb = (await back.boundingBox())!;
       expect(bb.width).toBeLessThanOrEqual(56);
       c = await cue();
-      expect(c.over, "the clip strip is wider than a phone").toBe(true);
-      expect(c.more).toContain("end");
+      // M5 B0-13 (stale: the clip strip was 13 tools and scrolled): five tools, More and Tools fit a phone from 360 px (no scroll, no cue); a
+      // 320 px screen scrolls the last one in, with the cue.
+      if (size.width >= 360) expect(c.over, "the clip strip fits a phone").toBe(false);
+      if (c.over) expect(c.more).toContain("end"); else expect(c.more).toBe("");
       for (const b of await strip.locator("button").all()) {
         const r = (await b.boundingBox())!;
         expect(Math.min(r.width, r.height), await b.getAttribute("data-testid") ?? "").toBeGreaterThanOrEqual(44);

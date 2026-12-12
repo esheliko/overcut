@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { resolve } from "node:path";
 import { originShift } from "./timeline-geometry";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * M2 transform inspector: select the picture clip, edit position / rotation in the Details panel (a docked panel on desktop, the tool sheet on a
@@ -24,13 +25,13 @@ test("inspector: fields edit the selected clip's transform, undo reverts, reset 
   const dg = await originShift(page);
   if (phone) await page.touchscreen.tap(box.x + dg + 68, box.y + 56);
   else await page.mouse.click(box.x + dg + 68, box.y + 56);
-  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  if (phone) await stripTool(page, "edit");
 
   // On a phone the tool sheet covers the Undo button: close it, undo, reopen (as the project-store spec does for the Media sheet).
   const undo = async () => {
     if (phone) await page.getByRole("button", { name: "Close panel" }).click();
     await page.getByRole("button", { name: UNDO }).click();
-    if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+    if (phone) await stripTool(page, "edit");
   };
   const x = page.getByTestId("insp-position_x");
   const rot = page.getByTestId("insp-rotation");
@@ -130,7 +131,7 @@ test("phone Edit sheet at 320 px: no duplicate Play row, and the picture and the
   const box = (await page.getByTestId("timeline-canvas").boundingBox())!;
   const dg = await originShift(page);
   await page.touchscreen.tap(box.x + dg + 68, box.y + 56);
-  await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  await stripTool(page, "edit");
   await expect(page.getByTestId("mini-transport")).toHaveCount(0); // r16: the player bar is the only Play
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running")); // the sheet has slid in
   const sheetTop = (await page.locator('.library[data-open="true"]').boundingBox())!.y;

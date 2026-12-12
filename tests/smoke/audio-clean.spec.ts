@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { originShift } from "./timeline-geometry";
+import { reveal, stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * M3 wave 4 audio (`docs/features/clip-audio.md`, `docs/features/mixer.md`), desktop and phone:
@@ -88,9 +89,10 @@ test("reduce noise: the Audio tab's switch, its strength, kept across edits; the
   const dg = await originShift(page);
   if (phone) await page.touchscreen.tap(box.x + dg + 68, box.y + 56);
   else await page.mouse.click(box.x + dg + 68, box.y + 56);
-  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  if (phone) await stripTool(page, "edit");
   await page.getByRole("tab", { name: "Audio" }).click();
 
+  await reveal(page.getByTestId("audio-denoise-switch")); // M5 B0-16: open its part of the phone sheet
   const sw = page.getByTestId("audio-denoise-switch");
   await sw.scrollIntoViewIfNeeded();
   await expect(sw).toHaveAttribute("aria-pressed", "false");
@@ -109,15 +111,18 @@ test("reduce noise: the Audio tab's switch, its strength, kept across edits; the
   await shot(page, phone, "reduce noise", info.outputPath(`reduce-noise-${phone ? "360x640" : "1280x800"}.png`));
 
   // A volume change keeps it.
+  await reveal(page.getByTestId("audio-volume")); // M5 B0-16: the Volume part of the phone sheet
   await page.getByTestId("audio-volume").fill("90");
   await page.getByTestId("audio-volume").blur();
   await expect.poll(async () => await sound(page)).toEqual({ volume: 0.9, denoise: 0.8 });
   // Off, then on again: the strength comes back.
+  await reveal(sw); // and back to Clean up and effects
   await sw.click();
   await expect(sw).toHaveAttribute("aria-pressed", "false");
   await expect.poll(async () => (await sound(page))?.denoise).toBeUndefined();
   await sw.click();
   await expect(page.getByTestId("audio-denoise")).toHaveValue("80");
+  await reveal(page.getByTestId("audio-volume")); // M5 B0-16: the Volume part of the phone sheet
   await page.getByTestId("audio-volume").fill("100");
   await page.getByTestId("audio-volume").blur();
   await expect.poll(async () => await sound(page)).toEqual({ denoise: 0.8 });
