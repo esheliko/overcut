@@ -57,6 +57,7 @@ declare module "@app/wasm-pkg" {
   export function capabilities(probe_json: string): string;
   /** Pitch-keeping time stretch by `num/den`; `planar` and the result hold `channels` equal-length channels one after the other. */
   export function stretch_audio(planar: Float32Array, channels: number, rate: number, num: number, den: number): Float32Array;
+  export function stretch_audio_ramped(planar: Float32Array, channels: number, rate: number, num: number, den: number, ramp_json: string, duration: number): Float32Array;
   /** Noise reduction (`app_audio::denoise`) at `strength` 0..=1; `planar` and the result hold `channels` equal-length channels one after the other. */
   export function denoise_audio(planar: Float32Array, channels: number, rate: number, strength: number): Float32Array;
   /** Sound presets (`app_audio::fx`) in order (`fx_json`: `[{"preset":"podcast","amount":1}]`); `planar` and the result hold `channels` equal-length channels one after the other. */

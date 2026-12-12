@@ -637,6 +637,9 @@ export interface AudioSegment {
   track_fx?: AudioFx;
   /** The clip's voice effect (M3 T3-04): after the presets, before the stretch (`ClipStretchCache`). */
   voice?: VoiceFx;
+  /** The clip's speed ramp (M5 CI-03) and its timeline length in ticks: the clip's source window is stretched along the picture's time map. */
+  ramp?: SpeedRamp;
+  clip_duration?: number;
 }
 
 /** Where the voice plays in the window (window-relative samples `[start, end)`, sorted, never overlapping): what music tracks duck under. */
