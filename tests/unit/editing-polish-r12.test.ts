@@ -50,26 +50,26 @@ test("K2: lift (Delete) removes 3-7 s on every unlocked track and leaves the gap
   const cs = play(p, ops);
   assert.deepEqual(span(cs, "v1"), [0, 3]);
   assert.deepEqual(span(cs, "a1"), [0, 3]);
-  assert.deepEqual(span(cs, "m1"), [0, 3]);
+  assert.deepEqual(span(cs, "m1"), [0, 30], "the music plays on through the cut (audit 7, M1)");
   const rights = cs.filter((c) => c.start === sec(7)).map((c) => c.track);
-  assert.equal(rights.length, 3, "the picture, its sound and the song each keep their piece after 7 s");
+  assert.equal(rights.length, 2, "the picture and its sound keep their piece after 7 s");
   // the picture and its sound after the cut are linked to each other, not to the left pieces
   const v = cs.find((c) => c.start === sec(7) && c.track === p.sequences[0]!.tracks[0]!.id)!, a = cs.find((c) => c.start === sec(7) && c.track === p.sequences[0]!.tracks[1]!.id)!;
   assert.ok(v.link && v.link === a.link && v.link !== "L2");
 });
 
-test("K2: extract (Shift+Delete) closes the gap on every track, so picture and sound stay in sync", () => {
+test("K2: extract (Shift+Delete) closes the gap on picture tracks and their sound, so they stay in sync; the music plays on", () => {
   const p = project(), sc = buildScene(p);
   const cs = play(p, rangeCutOps(sc, { start: sec(3), end: sec(7) }, true, newId));
   const ends = cs.map((c) => [c.track, c.start / TICKS, c.end / TICKS]).sort();
   const t = p.sequences[0]!.tracks.map((x) => x.id);
-  assert.deepEqual(ends, [[t[0], 0, 3], [t[0], 3, 6], [t[1], 0, 3], [t[1], 3, 6], [t[2], 0, 3], [t[2], 3, 26]].sort());
+  assert.deepEqual(ends, [[t[0], 0, 3], [t[0], 3, 6], [t[1], 0, 3], [t[1], 3, 6], [t[2], 0, 30]].sort());
 });
 
 test("K2: a locked track is left alone; nothing in the range = no ops", () => {
   const p = project(true), sc = buildScene(p);
   const cs = play(p, rangeCutOps(sc, { start: sec(3), end: sec(7) }, true, newId));
-  assert.deepEqual(span(cs, "m1"), [0, 30]);
+  assert.deepEqual(span(cs, "v1"), [0, 3]);
   assert.deepEqual(rangeCutOps(buildScene(project()), { start: sec(40), end: sec(50) }, true, newId), []);
   assert.deepEqual(rangeCutOps(buildScene(project()), { start: sec(5), end: sec(5) }, false, newId), []);
 });

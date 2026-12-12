@@ -3,7 +3,9 @@
 .tp-search { display: flex; align-items: center; gap: 8px; padding: 0 12px; min-height: 46px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface-2); }
 .tp-search:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tp-search input { flex: 1; min-width: 0; min-height: 44px; border: 0; background: none; color: var(--fg); font: inherit; outline: none; }
-.tp-cats { display: flex; flex-wrap: wrap; gap: 6px; }
+.tp-cats { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; } /* audit 7 (M3): one scrolling row; three wrapped rows pushed every transition out of a 1280x800 panel */
+.tp-cats::-webkit-scrollbar { display: none; }
+.tp-cats .tp-cat { flex: none; }
 .tp-cat, .tp-card { min-height: 44px; border: 1px solid var(--line); background: var(--surface-2); color: var(--fg); font: inherit; cursor: pointer; }
 .tp-cat { padding: 0 14px; border-radius: 22px; }
 .tp-cat[aria-pressed="true"], .tp-card[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft, var(--surface-3, var(--surface-2))); box-shadow: inset 0 0 0 1px var(--accent); }

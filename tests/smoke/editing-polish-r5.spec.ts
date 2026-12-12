@@ -91,7 +91,7 @@ test("R24/L17: a music clip's Volume offers Lower under voices (the track's duck
   await expect(page.getByTestId("audio-duck")).toHaveCount(0);
 });
 
-test("L11: dragging a picked clip scrolls and says once, in a notice, how to move it; an unpicked one says nothing", async ({ page }, info) => {
+test("L11: dragging a clip scrolls and says once, in a notice, how to move it (audit 7: picked or not)", async ({ page }, info) => {
   test.skip(!phoneOf(info), "a finger drag");
   await boot(page, true, [A_FILE, B_FILE]);
   const toast = page.locator(".toast[data-host]");
@@ -108,13 +108,10 @@ test("L11: dragging a picked clip scrolls and says once, in a notice, how to mov
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await page.waitForTimeout(300);
   };
-  await drag(); // not picked: a plain scroll, nothing said
-  await expect(page.getByTestId("hold-hint")).toHaveCount(0);
-  await page.evaluate(() => (window as unknown as { __overcutStore: { setSelection(s: Set<string>): void } }).__overcutStore.setSelection(new Set()));
-  await selectFirst(page);
-  await page.waitForTimeout(300);
   const before = (await lane(page, "video")).map((c) => c.start).join();
-  await drag(); // picked: still a scroll (the clip does not move), and the hint
+  // Audit 7 (A2): the first drag that starts on any clip scrolls (the clip does not move) and says how to move one, once; it waited for a
+  // selected clip, which a first-timer dragging a clip never had.
+  await drag();
   await expect(page.getByTestId("hold-hint")).toContainText("hold it for a moment, then drag");
   expect((await lane(page, "video")).map((c) => c.start).join()).toBe(before);
   await page.reload();
