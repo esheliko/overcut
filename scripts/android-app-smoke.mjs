@@ -40,7 +40,8 @@ class Cdp {
       this.ws = new WebSocket(this.url);
       this.ws.onclose = () => { this.closed = true; for (const w of this.wait.values()) w.no(new Error('the devtools socket closed (the page or the app went away)')); this.wait.clear(); };
       this.ws.onopen = ok; this.ws.onerror = () => no(new Error('devtools socket failed'));
-      this.ws.onmessage = (m) => { const d = JSON.parse(m.data); const w = d.id && this.wait.get(d.id); if (w) { this.wait.delete(d.id); if (d.error) w.no(new Error(d.error.message)); else w.ok(d.result); } };
+      this.logs = [];
+      this.ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.method === 'Runtime.exceptionThrown') this.logs.push('EXC ' + (d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text).slice(0, 300)); if (d.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(d.params.type)) this.logs.push(d.params.type + ' ' + d.params.args.map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 300)); const w = d.id && this.wait.get(d.id); if (w) { this.wait.delete(d.id); if (d.error) w.no(new Error(d.error.message)); else w.ok(d.result); } };
     });
   }
   send(method, params = {}) { const id = ++this.id; return new Promise((ok, no) => { this.wait.set(id, { ok, no }); this.ws.send(JSON.stringify({ id, method, params })); }); }
@@ -118,7 +119,7 @@ await step('install the APK and launch it', async () => {
   page = new Cdp(target.webSocketDebuggerUrl);
   await page.open();
   const origin = new URL(target.url).origin;
-  await page.send('Page.enable');
+  await page.send('Page.enable'); await page.send('Runtime.enable');
   await page.send('Page.navigate', { url: `${origin}/?e2e=bare` }); // the test hooks (store, preview) exist only with ?e2e
   await sleep(1500);
   await page.until(`!!window.__overcut && !!window.__overcutStore && document.querySelector('[data-testid=engine]')?.getAttribute('data-backend') != null`, 90_000, 'the engine to start');
@@ -137,10 +138,11 @@ await step('open-with an mp4 imports it (MB-04 door)', async () => {
   const b64 = await page.ev(`window.__overcut.engine.saveProject(${store}.project).then((b) => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); })`);
   writeFileSync(`${OUT}/Saved.overcut`, Buffer.from(b64, 'base64'));
   log('ls: ' + sh(`ls -ln ${EXT}`).trim().replace(/\n/g, ' | '));
-  await page.ev(`(() => { window.__inc = { events: 0, seen: [] }; window.addEventListener('overcut-incoming', () => { window.__inc.events++; }); setInterval(() => { const l = OverCutAndroid.incomingList(); if (l !== '[]' && window.__inc.seen.at(-1) !== l) window.__inc.seen.push(l); }, 20); })()`);
+  await page.ev(`(() => { window.__inc = { events: 0, seen: [] }; window.addEventListener('overcut-incoming', () => { window.__inc.events++; }); setInterval(() => { const l = OverCutAndroid.incomingList(); if (l !== '[]' && window.__inc.seen.at(-1) !== l) { window.__inc.seen.push(l); try { const it = JSON.parse(l)[0]; const r = OverCutAndroid.readIncoming(it.id, 0, 16); window.__inc.read = { type: typeof r, len: r.length }; } catch (e) { window.__inc.read = { err: String(e) }; } } }, 4); })()`);
   view('clip.mp4', 'video/mp4');
   try { await page.until(`${summary}.includes('1 clip')`, 90_000, 'the clip on the timeline'); }
   catch (e) {
+    log('page console: ' + JSON.stringify(page.logs.slice(-12)));
     log('after the door: ' + JSON.stringify(await page.ev(`({ media: ${store}.project.media.length, summary: ${summary}.slice(0, 60), inc: window.__inc, url: location.href })`).catch((x) => String(x))));
     // Keep the rest of the run meaningful: bring the clip in through the page's own import, then report this door as failed.
     const b64 = readFileSync(CLIP).toString('base64');
@@ -176,7 +178,10 @@ await step('an effect is visible on the picture (vignette darkens the corner)', 
   const pick = '[data-testid="fx-pick-overcut.vignette"]';
   if (!(await page.ev(`!!document.querySelector(${JSON.stringify(pick)})?.getBoundingClientRect().width`))) await page.tap('[data-testid=fx-add]');
   await page.tap(pick);
-  await page.until(`(${videoClips}[0].effects ?? []).length === 1`, 15_000, 'the vignette on the clip');
+  const added = `(${videoClips}[0].effects ?? []).length === 1`;
+  try { await page.until(added, 4_000, 'the vignette after the tap'); }
+  catch { facts.effectTapNeededClick = true; await page.ev(`document.querySelector(${JSON.stringify(pick)})?.click()`); }
+  await page.until(added, 15_000, 'the vignette on the clip');
   shot('04-effect');
   const after = await sample();
   facts.effectLuma = { before, after };
