@@ -317,10 +317,10 @@ Tests: tests/unit/editing-polish-r12.test.ts, tests/smoke/editing-polish-r12.spe
 
 ## Wrap-up and backlog (2026-12-12, the owner closed the pass after round 12)
 Rounds 1-12 are merged (PRs 427-433). A final audit 7 ran on the round 12 build (Avi, a first-timer on a 390x844 phone: docs/m4/editing-polish/avi.md;
-Maya, a YouTuber on a 1280x800 laptop: maya.md). It found no P0, and every journey was finished. Round 13 was started and then stopped by the owner, so it was not shipped. Its
-three fixes (A4/M3 Popular transitions above the search with Dissolve "a soft fade" first and the category chips in one row; M1 an In/Out cut leaves
-the music whole; A2 the hold-to-move hint on the first drag that starts on any clip) are kept as a git bundle,
-/mnt/project-files/m4/editing-polish/r13-unshipped.bundle (branch ep-r13; tests in tests/smoke/editing-polish-r13.spec.ts).
+Maya, a YouTuber on a 1280x800 laptop: maya.md). It found no P0, and every journey was finished. Round 13 shipped three of its finished fixes and
+then the pass closed: A4/M3 Popular transitions above the search, with Dissolve ("a soft fade") first and the category chips in one row; M1 an
+In/Out cut leaves the music whole; A2 the hold-to-move hint on the first drag that starts on any clip (tests: tests/smoke/editing-polish-r13.spec.ts,
+tests/unit/editing-polish-r12.test.ts).
 
 Decided by the owner: Ctrl+K stays the command palette. Shortcuts keep one meaning everywhere and never change with context.
 
@@ -328,11 +328,11 @@ Open, in the order we would take them (ids point into the audit reports):
 1. **P1, the timeline under sheets.** On a phone the Edit, Text, Transition and Audio sheets leave a 46-90 px strip of timeline (A3, N6, D3). Needs an
    owner call on the sheet height against the picture's size.
 2. **P1, transitions.** Thumbnails or previews, Dissolve/"Fade" first, a usable list height at 1280x800, and a 44 px cut marker that stays visible
-   after a transition is set (A4, A5, M3, M4, N4, D5). Part of this is in the round 13 bundle.
-3. **P1, the In/Out cut also cuts the music** (M1): fixed in the round 13 bundle.
+   after a transition is set (A4, A5, M3, M4, N4, D5). Popular first and the one-row chips shipped in round 13; on a 360x640 phone the Popular tiles still start below the sheet's peek.
+3. **P1, the In/Out cut also cut the music** (M1): fixed in round 13.
 4. **P1, import places everything** (M2, S8): the song, a second video glued after the first, and a transition at once. Round 4 chose to place a batch;
    the alternative is to keep b-roll and music in Media until asked.
-5. **P1, moving a clip on touch** (A2): hold-to-move is not discoverable. The hint is in the round 13 bundle; "Move earlier / later" buttons are open.
+5. **P1, moving a clip on touch** (A2): hold-to-move is not discoverable. The hint now comes on any clip (round 13); "Move earlier / later" buttons are open.
 6. **P1, Go to time "3" = frame 3** (A1, N9): bare digits are Premiere digit entry (round 11), "3s" is seconds. Phone users expect seconds.
 7. **P2, notices** that stay across steps and cover the toolbar or lanes (A10, A11, M15, N7, D6, S20).
 8. **P2, lanes and targets:** thin V2/T1/A2 lanes, waveforms gone (M9, K7, S15); 24 px Mute/Solo (A18, M14, D18, S16); the tiny piece between two
@@ -364,3 +364,4 @@ Open, in the order we would take them (ids point into the audit reports):
 - 2026-12-12 13:20-14:15 IST: rounds 1-10 merged (PRs 427-431); audit 6 (Noa p360, Daniel 1280x800) on the round 10 build: 57 complaints; round 11 (N1, N2, N17, N9, K10, N14).
 - 2026-12-12 14:15-15:00 IST: PR 432 (round 11) merged; round 12 (K2, K1/K5, K4, K6, N3).
 - 2026-12-12 14:30-15:20 IST: PR 432 and PR 433 (round 12) merged; final audit 7 (Avi p390, Maya 1280x800): no P0; round 13 stopped by the owner, kept as a bundle; backlog above.
+- 2026-12-12 15:15-15:30 IST: round 13 (A4/M3, M1, A2) shipped as one PR, then closed.
