@@ -69,7 +69,7 @@ test("M5A-1: Length on the phone strip makes the clip shorter and longer in seco
   await expect(page.getByTestId("strip-length")).toBeFocused();
 });
 
-test("M5A-29: nothing selected, the phone strip is six tools and More with whole labels; Canvas, Edit and Add as overlay are under More", async ({ page }) => {
+test("M5A-29: nothing selected, the phone strip is six tools and More with whole labels; Edit and Add as overlay are under More, Split is in the timeline's bar", async ({ page }) => {
   test.skip(!phone(), "the phone strip");
   for (const width of [360, 390]) {
     await page.setViewportSize({ width, height: 700 });
@@ -77,7 +77,7 @@ test("M5A-29: nothing selected, the phone strip is six tools and More with whole
     const strip = page.getByTestId("tool-strip");
     await expect(strip).toHaveAttribute("data-mode", "global");
     const ids = await strip.locator("button").evaluateAll((bs) => bs.map((b) => b.getAttribute("data-testid")));
-    expect(ids).toEqual(["strip-media", "strip-audio", "strip-text", "strip-effects", "strip-captions", "strip-split", "strip-more"]);
+    expect(ids).toEqual(["strip-media", "strip-audio", "strip-text", "strip-effects", "strip-captions", "strip-canvas", "strip-more"]);
     expect(await strip.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `${width}: no sideways scroll`).toBe(true);
     // Every label is whole: its text is no wider than its button.
     const cut = await strip.locator("button > span").evaluateAll((ss) => ss.filter((s) => s.scrollWidth > (s.parentElement as HTMLElement).clientWidth + 1).map((s) => s.textContent));
@@ -86,7 +86,16 @@ test("M5A-29: nothing selected, the phone strip is six tools and More with whole
   await page.getByTestId("strip-more").click();
   const menu = page.getByTestId("strip-more-menu");
   await expect(menu).toHaveAccessibleName("More tools");
-  for (const id of ["canvas", "edit", "overlay"]) await expect(menu.getByTestId(`strip-${id}`)).toBeVisible();
+  for (const id of ["edit", "overlay"]) await expect(menu.getByTestId(`strip-${id}`)).toBeVisible();
+  await page.keyboard.press("Escape");
+  // Split at the playhead is one tap in the timeline's bar while nothing is selected, and gives way to the clip strip's own Split.
+  const bar = page.getByTestId("tl-split");
+  await expect(bar).toBeVisible();
+  expect((await bar.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+  await expect(page.getByRole("button", { name: "Split at playhead" })).toHaveCount(1);
+  await select(page, (await firstVideo(page)).id);
+  await expect(bar).toBeHidden();
+  await expect(page.getByTestId("strip-split")).toBeVisible();
 });
 
 test("M5A-10: a second split in a row says in plain words that the part between is selected", async ({ page }) => {

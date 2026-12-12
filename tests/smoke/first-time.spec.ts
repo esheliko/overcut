@@ -15,7 +15,7 @@ test("first import: rail shows only working tools, the zoom fits the clip, undo 
   // No dead promises: only tools that work (Media, and Edit for the clip transform from M2) in the rail; the Details panel is docked on wide screens.
   const rail = page.getByRole("navigation", { name: "Tools" }).getByRole("button");
   if (phone) {
-    await expect(rail).toHaveCount(7); // nothing selected: Media, Audio, Text, Effects, Captions, Split, More (M5 lane N, M5A-29: Canvas, Edit and Add as overlay are under More; Voice-over is inside Audio)
+    await expect(rail).toHaveCount(7); // nothing selected: Media, Audio, Text, Effects, Captions, Canvas, More (M5 lane N, M5A-29: Edit and Add as overlay are under More, Split at the playhead is in the timeline's bar; Voice-over is inside Audio)
     await expect(rail.first()).toHaveText("Media");
     await expect(rail.last()).toHaveText("More");
   } else await expect(rail).toHaveText(["Media", "Audio", "Text", "Captions", "Effects"]); // full UX pass: Voice-over opens from Audio. // Details is docked on a wide screen: the rail switches Media, Audio (the mixer), Text and Captions (M3), Effects (M4 UX-2)

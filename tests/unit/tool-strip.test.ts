@@ -5,13 +5,11 @@ import { detentHeights, keepAbove, mediaDetentHeights } from "../../apps/web/src
 
 const ids = (o: StripSel) => stripTools(o).map((t) => t.id);
 
-// M5 lane N (M5A-29, stale since: nine tools scrolled and "Captio" was cut at 360 px): six tools and More; Canvas (on the strip while the project is empty), Edit, Add as overlay open from More.
-test("nothing selected: six global tools and More, Media first; Split, Edit and the overlay under More", () => {
-  assert.deepEqual(ids({ count: 0, linked: false, overlay: true }), ["media", "audio", "text", "effects", "captions", "split", "more"]);
-  assert.deepEqual(ids({ count: 0, linked: false, overlay: true, empty: true }), ["media", "audio", "text", "effects", "captions", "canvas", "more"], "empty project: Canvas, not Split");
-  assert.deepEqual(stripMore({ count: 0, linked: false, overlay: true, empty: true }).map((t) => t.id), ["edit", "overlay"]);
-  assert.deepEqual(stripMore({ count: 0, linked: false, overlay: true }).map((t) => t.id), ["canvas", "edit", "overlay"]);
-  assert.deepEqual(stripMore({ count: 0, linked: false, overlay: false }).map((t) => t.id), ["canvas", "edit"]);
+// M5 lane N (M5A-29, stale since: nine tools scrolled and "Captio" was cut at 360 px): six tools and More; Edit and Add as overlay open from More; Split is in the timeline's bar.
+test("nothing selected: six global tools and More, Media first; Edit and the overlay under More", () => {
+  assert.deepEqual(ids({ count: 0, linked: false, overlay: true }), ["media", "audio", "text", "effects", "captions", "canvas", "more"]);
+  assert.deepEqual(stripMore({ count: 0, linked: false, overlay: true }).map((t) => t.id), ["edit", "overlay"]);
+  assert.deepEqual(stripMore({ count: 0, linked: false, overlay: false }).map((t) => t.id), ["edit"]);
   assert.ok(!ids({ count: 0, linked: false, overlay: true }).includes("record")); // full UX pass: Voice-over opens from Audio
   assert.ok(!ids({ count: 0, linked: false, overlay: false }).includes("overlay"));
 });

@@ -13,10 +13,12 @@ test("clip actions: an icon toolbar on desktop, a tool strip on the phone, both 
 
   if (phone) {
     await expect(strip).toHaveAttribute("data-mode", "global");
-    // M5 lane N (M5A-29, stale since: Canvas and Edit were on the strip and scrolled past 360 px): Media and Split on it, Canvas and Edit under More.
-    for (const id of ["media", "split", "more"]) await expect(page.getByTestId(`strip-${id}`)).toBeVisible();
+    // M5 lane N (M5A-29, stale since: Split and Edit were on the strip and scrolled past 360 px): Media and Canvas on it, Edit under More,
+    // Split at the playhead in the timeline's bar.
+    for (const id of ["media", "canvas", "more"]) await expect(page.getByTestId(`strip-${id}`)).toBeVisible();
+    await expect(page.getByTestId("tl-split")).toBeVisible();
     await page.getByTestId("strip-more").click();
-    for (const id of ["canvas", "edit"]) await expect(page.getByTestId(`strip-${id}`)).toBeVisible();
+    await expect(page.getByTestId("strip-edit")).toBeVisible();
     await page.keyboard.press("Escape");
   } else {
     // Unavailable actions stay in place, really disabled, and the tooltip says why.

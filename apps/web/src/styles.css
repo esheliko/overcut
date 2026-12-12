@@ -1029,6 +1029,13 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 /* Narrow timelines (a split-view tablet, a phone column): the clip tools give way to the More menu and the phone strip */
 @container editor (max-width: 719px) { .tl-bar .tl-op { display: none; } .tl-bar .tb:has(> .tl-op) { display: none; } }
 @media (max-width: 720px) { .tl-bar .tl-op, .tl-bar .tb:has(> .tl-op), .tl-bar .sep.tl-op { display: none; } .tl-bar .tl-toggle { display: none; } }
+/* M5 lane N (M5A-29): a portrait phone with nothing selected keeps "Split" (at the playhead) in the timeline's bar, so the bottom strip holds seven whole
+   labels; a selected clip's strip has Split itself, so this one gives way. */
+@container editor (max-width: 719px) and (min-height: 501px) {
+  .tl-bar .tb:has(> .tl-split-free) { display: inline-flex; }
+  .tl-bar .tb .tb-btn.tl-split-free { display: inline-grid; grid-auto-flow: column; width: auto; padding-inline: 10px; }
+  .tl-bar .tl-split-free .tb-text { display: inline; }
+}
 
 /* The phone's bottom tool strip (icon above label, scrolls sideways; its mode switches with the selection) */
 .tool-strip { scroll-snap-type: x proximity; scroll-padding-inline: 8px; }

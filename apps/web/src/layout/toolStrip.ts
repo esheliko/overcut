@@ -56,12 +56,12 @@ const T: Record<StripId, StripTool> = {
 };
 
 /** Nothing selected: the tools on the strip itself; Split (at the playhead), Edit and Add as overlay open from More. */
-const GLOBAL_FIRST: StripTool[] = [T.media, T.audio, T.text, T.effects, T.captions];
+const GLOBAL_FIRST: StripTool[] = [T.media, T.audio, T.text, T.effects, T.captions, T.canvas];
 
 /** M5 B0-13: how many of a clip's tools the strip shows before More (CapCut's bar showed five of twelve and hid the rest behind a scroll). */
 export const STRIP_FIRST = 5;
 
-export type StripSel = { count: number; linked: boolean; overlay: boolean; /** No clip on the timeline yet: Canvas (pick the shape first) instead of Split. */ empty?: boolean; detach?: boolean; attach?: boolean; group?: boolean; grouped?: boolean; sound?: boolean; picture?: boolean; still?: boolean };
+export type StripSel = { count: number; linked: boolean; overlay: boolean; detach?: boolean; attach?: boolean; group?: boolean; grouped?: boolean; sound?: boolean; picture?: boolean; still?: boolean };
 
 /** Every tool for the selected clip(s), most used first (UX r15 PHONE-6, M4 UX-2, audit 6 N2/N17). */
 export function clipTools(sel: StripSel): StripTool[] {
@@ -93,15 +93,15 @@ function firstFive(sel: StripSel): StripTool[] {
  *  and Effects are not offered and Beats is (N2, D13). */
 export function stripTools(sel: StripSel): StripTool[] {
   // Full UX pass: Voice-over opens from Audio (its first two buttons are Add music and Voice-over), like CapCut; one entry fewer to scroll past.
-  // M5 lane N (M5A-29, Rina at 360 px: "Captio" cut, Split / Canvas / Edit past the arrow): six tools and More share the width, nothing scrolls.
-  // An empty project shows Canvas there (choose the shape before importing); once a clip is in, Split takes that slot and Canvas moves under More.
-  if (sel.count === 0) return [...GLOBAL_FIRST, sel.empty ? T.canvas : T.split, T.more];
+  // M5 lane N (M5A-29, Rina at 360 px: "Captio" cut, Split / Canvas / Edit past the arrow): six tools and More share the width, nothing scrolls; Split moved to the timeline's bar.
+  // Split at the playhead is in the timeline's bar while nothing is selected (Timeline.tsx tl-split-free), so it is not here.
+  if (sel.count === 0) return [...GLOBAL_FIRST, T.more];
   return [...firstFive(sel), ...(stripMore(sel).length > 0 ? [T.more] : []), T.back];
 }
 
 /** M5 B0-13: the selected clip's tools that are not on the strip, in the order they had there (they open from More). */
 export function stripMore(sel: StripSel): StripTool[] {
-  if (sel.count === 0) return [...(sel.empty ? [] : [T.canvas]), T.edit, ...(sel.overlay ? [T.overlay] : [])];
+  if (sel.count === 0) return [T.edit, ...(sel.overlay ? [T.overlay] : [])];
   const shown = new Set(firstFive(sel).map((x) => x.id));
   return clipTools(sel).filter((x) => !shown.has(x.id));
 }
