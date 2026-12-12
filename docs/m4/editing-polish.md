@@ -196,6 +196,33 @@ Reports: docs/m4/editing-polish/omer.md, grace.md (on the round 5 build). Round 
 | O19, O20, O21, G12, G13 | Transitions and looks discoverability ("+" on cuts, thumbnails, Colour from the clip): open, EP-20 / EP-22. |
 | O2, O8, O9, O22, O23, O24, O27, O28, O29, G4, G6, G18, G20-G30 | P2/P3 polish: logged, open. |
 
+Round 7 (room and reach) closed, each with a smoke test that fails on the round 6 build (tests/smoke/editing-polish-r7.spec.ts):
+| ID | Status |
+|---|---|
+| G11 | Fixed: on a laptop each Details value is one row (name, slider, number, unit, key, reset), about 32 px instead of 54: Transform, Opacity and Blend fit 1280x800. |
+| G17, O18 | Fixed: music's Volume, End with the video and both fades come first (one row each on a laptop); Lower under voices after them. |
+| O26 | Fixed: at 360 px the three export kinds share one row and the black-after-the-video warning has its two buttons on one row ("Show it"). |
+| O10, O9 | Fixed: a picked ramp scrolls its graph into view, its end points sit wholly on screen, touch words on a phone; why Freeze frame and Loop are off is said. |
+| O19 | Fixed: each bare cut of the main track has a small transition button (CapCut's square): a tap opens the Transition tab for the clip after the cut; a mouse drag there still trims. |
+| O12 (part) | Fixed: Add text puts the cursor in the words (selected); Size, Spacing, Line and Width have sliders. Pinch / drag of the words on the picture: open. |
+| O3 | Fixed: a finger drag on the clips follows the finger 1:1 from its first pixel (8 px were dropped); only a flick (300 px/s) coasts. |
+
+### Audit 4 (Yael: p360 TikTok montage; Marcus: 1280x800 bakery ad), every complaint
+Reports: docs/m4/editing-polish/yael.md, marcus.md (on the round 7 build). Round 8 tests: tests/smoke/editing-polish-r8.spec.ts, tests/unit/editing-polish-r8.test.ts, Rust tests in crates/timeline and crates/text.
+| ID | Status |
+|---|---|
+| M2 | Fixed (P1, a bug): a picture, a title or an adjustment layer has no source time, so its start trims earlier freely (engine `trim_in` and ripple trim keep its source point; UI range unbounded). A logo added 4 frames late stayed late. |
+| Y4 | Fixed (P1): a title never breaks a word in half; a word wider than its box overflows it (only a run wider than twice the picture is cut). |
+| M5 | Fixed: turning a title's Box on drops the outline and makes a 75% box. |
+| M4 | Fixed: the title's value names are 96 px wide ("Letter spacing" reads whole). Marcus's missing names did not reproduce on the round 7 build. |
+| Y11 | Fixed: after End with the video the row stays, greyed "Ends with the video", so nothing jumps up under the next tap. |
+| Y3 | Eased: the cut button's touch target is 26 px (was 32), so taps beside it select the clip. It hides beside a selected clip, as in CapCut (that clip's trim handle is there). |
+| M8 | Fixed: Lower under voices says Off / On in words, On in the accent colour; its help has no track names. |
+| Y1, M3 | Timeline room with 4-5 lanes: open, needs the owner (thin secondary lanes like CapCut, or a timeline that grows with lanes; M2.1-UX-2 chose a fixed preview). |
+| M1 | Open: titles are always bold (every bundled font is a bold cut); a Regular weight needs new fonts. |
+| Y2, Y18, M7 | Sheets: the transition sheet is tall and grows after a pick; the list reflows under the pointer. Open. |
+| Y5-Y10, Y12-Y28, M6, M9-M26 | P2/P3: logged in the reports, open. |
+
 ## Log
 - 2026-12-12 00:00-00:50 IST: research, three persona audits (above), this plan.
 - 2026-12-12 01:00-02:20 IST: round 1 built and checked against the baseline build with the same steps.
@@ -204,3 +231,6 @@ Reports: docs/m4/editing-polish/omer.md, grace.md (on the round 5 build). Round 
 - 2026-12-12 04:10-05:40 IST: round 4 built; each fix checked against the round 3 build with the same test.
 - 2026-12-12 05:40-06:40 IST: R8 and round 5 (notices, Lower under voices, hold hint, add-track row); each fix fails on the round 4 build and passes now (tests/smoke/editing-polish-r5.spec.ts). Audit 3 (fresh personas) on the round 5 build.
 - 2026-12-12 06:40-07:20 IST: round 6 from audit 3 (O1, G2, O5, O17, G15, G1, G7, O25); each smoke test fails on the round 5 build.
+- 2026-12-12 07:55-08:35 IST: round 7 (room and reach: G11, G17/O18, O26, O10/O9, O19, O12, O3); each test fails on the round 6 build.
+- 2026-12-12 08:35-08:45 IST: audit 4 (Yael p360, Marcus 1280x800) on the round 7 build: 54 complaints, 7 P1.
+- 2026-12-12 08:45-09:10 IST: round 8 (M2, Y4, M5, M4, Y11, Y3, M8); Y1/M3 and M1 left for the owner.
