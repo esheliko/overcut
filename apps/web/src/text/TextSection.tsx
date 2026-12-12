@@ -1,3 +1,4 @@
+import { NumberField } from "../inspector/NumberField";
 import { LengthRow } from "../inspector/LengthRow";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Op, TextContent } from "@app/engine-client";
@@ -83,8 +84,8 @@ export function TextSection(): ReactNode {
     <div className="insp-field text-num" key={id} {...(readOnly ? {} : touchSlide(slide, { begin: end, set: (v) => apply({ k, v }), end }))}>
       <label className="insp-fl">
         <span>{label}</span>
-        <input type="number" inputMode="decimal" min={range.min} max={range.max} step={1} value={value} disabled={readOnly} data-testid={`text-${id}`}
-          onFocus={end} onBlur={end} onChange={(e) => { const v = e.currentTarget.valueAsNumber; if (Number.isFinite(v)) apply({ k, v }); }} />
+        <NumberField min={range.min} max={range.max} step={1} value={value} disabled={readOnly} data-testid={`text-${id}`}
+          onFocus={end} onBlur={end} onCommit={(v) => { apply({ k, v }); end(); }} />
         <em>{unit}</em>
       </label>
       <input type="range" className="insp-slider" data-testid={`text-slider-${id}`} aria-label={label} disabled={readOnly} min={range.min} max={range.max} step={1}
@@ -138,8 +139,8 @@ export function TextSection(): ReactNode {
         <ColourField label={t("text.strokeColour")} value={hexOf(content.stroke.colour)} disabled={readOnly} testid="text-stroke-colour" onEnd={end} onPick={(v) => apply({ k: "stroke", on: true, colour: v })} />
         <label className="insp-field text-num">
           <span>{t("text.strokeWidth")}</span>
-          <input type="number" inputMode="decimal" min={STROKE_RANGE.min} max={STROKE_RANGE.max} step={1} value={f.stroke} disabled={readOnly} data-testid="text-stroke-width" onFocus={end} onBlur={end}
-            onChange={(e) => { const v = e.currentTarget.valueAsNumber; if (Number.isFinite(v)) apply({ k: "stroke", on: true, width: v }); }} />
+          <NumberField min={STROKE_RANGE.min} max={STROKE_RANGE.max} step={1} value={f.stroke} disabled={readOnly} data-testid="text-stroke-width" onFocus={end} onBlur={end}
+            onCommit={(v) => { apply({ k: "stroke", on: true, width: v }); end(); }} />
           <em>%</em>
         </label>
       </>}
@@ -147,8 +148,8 @@ export function TextSection(): ReactNode {
         <ColourField label={t("text.boxColour")} value={hexOf(content.background.colour)} disabled={readOnly} testid="text-box-colour" onEnd={end} onPick={(v) => apply({ k: "box", on: true, colour: v })} />
         <label className="insp-field text-num">
           <span>{t("text.boxOpacity")}</span>
-          <input type="number" inputMode="decimal" min={0} max={100} step={5} value={Math.round(content.background.opacity * 100)} disabled={readOnly} data-testid="text-box-opacity" onFocus={end} onBlur={end}
-            onChange={(e) => { const v = e.currentTarget.valueAsNumber; if (Number.isFinite(v)) apply({ k: "box", on: true, opacity: v }); }} />
+          <NumberField min={0} max={100} step={5} value={Math.round(content.background.opacity * 100)} disabled={readOnly} data-testid="text-box-opacity" onFocus={end} onBlur={end}
+            onCommit={(v) => { apply({ k: "box", on: true, opacity: v }); end(); }} />
           <em>%</em>
         </label>
       </>}

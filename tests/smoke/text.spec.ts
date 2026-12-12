@@ -75,8 +75,24 @@ test("text tool: add a title, type Hebrew, recolour and resize it; preview and e
   await words.fill("Hello שלום");
   await reveal(page.getByTestId("text-colour")); // M5 B0-17: open its part of the phone sheet
   await page.getByTestId("text-colour").fill("#ff0000");
-  await page.getByTestId("text-size").fill("20");
-  await page.getByTestId("text-size").blur();
+  // CI-04: typing "1" then "20" key by key applies nothing until the field commits, so no 1% title flashes.
+  const sizeOf = () => page.evaluate(async () => {
+    const { session } = (window as unknown as { __overcut: { session: { editing: { project(): Promise<{ sequences: { tracks: { kind: string; clips: { text?: { size?: number } }[] }[] }[] }> } } } }).__overcut;
+    return (await session.editing.project()).sequences[0]!.tracks.find((t) => t.kind === "text")?.clips[0]?.text?.size;
+  });
+  const sizeField = page.getByTestId("text-size");
+  const was = await sizeOf();
+  await sizeField.click();
+  await sizeField.press("ControlOrMeta+a");
+  await sizeField.pressSequentially("1");
+  await page.waitForTimeout(300);
+  expect(await sizeOf()).toBe(was);
+  await sizeField.pressSequentially("2");
+  await sizeField.press("Enter");
+  await expect.poll(sizeOf).toBeCloseTo(0.12, 5);
+  await sizeField.press("ControlOrMeta+a");
+  await sizeField.pressSequentially("20");
+  await sizeField.blur();
 
   // The document holds the title on a text track with what was typed.
   await expect.poll(() => page.evaluate(async () => {
