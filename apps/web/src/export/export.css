@@ -172,3 +172,7 @@
 @media (max-height: 600px) { .ex-save-where { display: none; } }
 /* M5A-8: "Tell me when it's done" is the first row of the sticky action row (full width), so the footer cannot hide it. */
 .export-dialog[data-phase="running"] .export-actions > .export-notify-ask { flex: 1 1 100%; }
+
+/* FD5-3 / FP5-7: a transparent export shows the checkerboard behind the dialog's picture, so the switch visibly does something */
+.ex-frame[data-alpha="true"] { background: repeating-conic-gradient(#808080 0 25%, #c0c0c0 0 50%) 0 0 / 14px 14px; }
+.ex-frame[data-alpha="true"] > img { opacity: 0.88; }
