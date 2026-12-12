@@ -308,12 +308,44 @@ Tests: tests/unit/editing-polish-r12.test.ts, tests/smoke/editing-polish-r12.spe
 | K4 | Fixed (second half): with a selection the playhead is not inside, S cuts only the main track's clip there, never the song. The first half (S with nothing selected cuts the picture and its own sound) is the round 5 rule and stays. |
 | K6 | Fixed: a Media card's "+" (and Enter, double-click) adds at the playhead, at the nearest cut, then moves the playhead to the new clip's end, so repeated taps still play in order. "Add as overlay" for media already on the timeline is in the card's ⋯ menu. |
 | N3 | Fixed: on touch the drawn trim handle is 16 px (was 10 px) over the 44 px grab zone; clip names start clear of it. |
-| K3 | Open, owner: Ctrl+K opens the palette (Premiere uses it for Add edit). |
+| K3 | Decided by the owner: Ctrl+K stays the command palette (shortcuts never change meaning with context). |
 
 | | Round 12, now |
 |---|---|
 | 360x640, a selected clip: 16 px trim handles | ![](img/ep-r12-handles-360x640.png) |
 | 1280x800, I at 2 s, O at 5 s, Shift+Delete: 3 s gone on picture and sound, note with Undo | ![](img/ep-r12-range-1280x800.png) |
+
+## Wrap-up and backlog (2026-12-12, the owner closed the pass after round 12)
+Rounds 1-12 are merged (PRs 427-433). A final audit 7 ran on the round 12 build (Avi, a first-timer on a 390x844 phone: docs/m4/editing-polish/avi.md;
+Maya, a YouTuber on a 1280x800 laptop: maya.md). It found no P0, and every journey was finished. Round 13 was started and then stopped by the owner, so it was not shipped. Its
+three fixes (A4/M3 Popular transitions above the search with Dissolve "a soft fade" first and the category chips in one row; M1 an In/Out cut leaves
+the music whole; A2 the hold-to-move hint on the first drag that starts on any clip) are kept as a git bundle,
+/mnt/project-files/m4/editing-polish/r13-unshipped.bundle (branch ep-r13; tests in tests/smoke/editing-polish-r13.spec.ts).
+
+Decided by the owner: Ctrl+K stays the command palette. Shortcuts keep one meaning everywhere and never change with context.
+
+Open, in the order we would take them (ids point into the audit reports):
+1. **P1, the timeline under sheets.** On a phone the Edit, Text, Transition and Audio sheets leave a 46-90 px strip of timeline (A3, N6, D3). Needs an
+   owner call on the sheet height against the picture's size.
+2. **P1, transitions.** Thumbnails or previews, Dissolve/"Fade" first, a usable list height at 1280x800, and a 44 px cut marker that stays visible
+   after a transition is set (A4, A5, M3, M4, N4, D5). Part of this is in the round 13 bundle.
+3. **P1, the In/Out cut also cuts the music** (M1): fixed in the round 13 bundle.
+4. **P1, import places everything** (M2, S8): the song, a second video glued after the first, and a transition at once. Round 4 chose to place a batch;
+   the alternative is to keep b-roll and music in Media until asked.
+5. **P1, moving a clip on touch** (A2): hold-to-move is not discoverable. The hint is in the round 13 bundle; "Move earlier / later" buttons are open.
+6. **P1, Go to time "3" = frame 3** (A1, N9): bare digits are Premiere digit entry (round 11), "3s" is seconds. Phone users expect seconds.
+7. **P2, notices** that stay across steps and cover the toolbar or lanes (A10, A11, M15, N7, D6, S20).
+8. **P2, lanes and targets:** thin V2/T1/A2 lanes, waveforms gone (M9, K7, S15); 24 px Mute/Solo (A18, M14, D18, S16); the tiny piece between two
+   cuts (A7, K5); Fit with a long song (A9, D7); the empty half-timeline before the centre playhead (A8).
+9. **P2, audio you can see:** no volume line or fade ramp on clips (M8, K13), no per-track meters or dB (K12), no multi-clip volume (M7).
+10. **P2, cutaways:** Overlay ignores the selected clip; no one-click "as overlay at the playhead" for media already placed (M5, K6), no whole-second
+    snap on trims (M6), overlays and titles do not follow a speed change (M12).
+11. **P2, titles:** size shown as "8 %" (A12), no words on title clips (A13), no outline/shadow suggestion (A14), a lower third without Name/Role
+    fields (M10, K10), bold-only fonts (M1 of audit 4, owner).
+12. **P2, export:** the 1080p default upscales a 720p project; WhatsApp sits under a scroll (A19, N5, D19); no YouTube preset (M16); "Save" does
+    not say where (A21).
+13. **P2/P3, the rest:** the phone strip hides half its tools behind an arrow (A15, D12), small labels (A16), Go to time box cut off (A17), no history
+    list (M11), the focus frame round the timeline (M17), Split shortcut not shown (M18), and the audit 6 items N8, N11-N29, K7-K28 not listed here.
 
 ## Log
 - 2026-12-12 00:00-00:50 IST: research, three persona audits (above), this plan.
@@ -331,3 +363,4 @@ Tests: tests/unit/editing-polish-r12.test.ts, tests/smoke/editing-polish-r12.spe
 - 2026-12-12 11:50-12:50 IST: audit 5 (Dana p390, Sam iPad portrait) on the round 9 build: 51 complaints, 8 P1; round 10 fixes D1-D4, S2, S3, S5, S15, D8/S17; verification walk (verify-r10.md): 6 fixed, 3 partly (S2, S3, S15), new N1 and N3 fixed with S1; each smoke step fails on the round 9 build.
 - 2026-12-12 13:20-14:15 IST: rounds 1-10 merged (PRs 427-431); audit 6 (Noa p360, Daniel 1280x800) on the round 10 build: 57 complaints; round 11 (N1, N2, N17, N9, K10, N14).
 - 2026-12-12 14:15-15:00 IST: PR 432 (round 11) merged; round 12 (K2, K1/K5, K4, K6, N3).
+- 2026-12-12 14:30-15:20 IST: PR 432 and PR 433 (round 12) merged; final audit 7 (Avi p390, Maya 1280x800): no P0; round 13 stopped by the owner, kept as a bundle; backlog above.
