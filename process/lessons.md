@@ -89,10 +89,10 @@ Rule: A milestone branch cut from another branch merges its parent again as soon
 Why: m5 was cut from m4 at 15:30 IST; #438 (tsconfig by glob, the L-04 fix) landed on m4 an hour later, so lane B on m5 still hit the one-line include list: 4 conflicts and 4 CI restarts (#439, 8 pushes).
 Check: the lead's check-in runs `git log origin/<milestone>..origin/<parent>` and syncs when it is not empty.
 
-### L-14 · tests, behaviour, merge-train · Seen 3 (M5 lane I #451, lane H #452, #461)
-Rule: A PR that replaces a behaviour greps `tests/` for the old test ids and strings and fixes those specs in the same PR. A sync from a parent branch first runs locally the parent's new or changed smoke specs.
+### L-14 · tests, behaviour, merge-train · Seen 6 (M5 lane I #451, lane H #452, #461, lanes L #465, N #470, Q #468)
+Rule: A PR that replaces a behaviour or moves a control greps `tests/` for the old test ids and strings and fixes those specs in the same PR; a strip or shell change runs the whole phone smoke project locally before the first push. A parent sync first runs the parent's new specs.
 Why: BL-4 replaced the "Sound runs past" offer; lane I then fixed a dozen stale specs over several pushes, and the m4 sync (#461) brought in a new m4 spec that still expected the offer (plus a layout change that pushed a lane G check 4 px over the fold): one red run each.
-Check: the lead's sync step; idea: `scripts/stale-testids.mjs` lists spec test ids that no source file renders.
+Check: the lead's sync step; escalated after 3 repeats in wave 3b (briefed, still red runs): process-request #475 for `scripts/stale-testids.mjs` (lists spec test ids no source renders) in the pre-push checks.
 
 ### L-15 · tests, smoke, timing · Seen 2 (M5 #456, #460)
 Rule: A spec of short-lived UI (a notice that lasts a few seconds, a hint shown once) polls for its first sighting and records it, instead of fixed waits before a check; `getByRole` cannot see an element under `display: none`, so check hidden UI with a test id and `toBeHidden`.
