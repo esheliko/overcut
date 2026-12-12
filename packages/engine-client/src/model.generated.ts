@@ -133,8 +133,8 @@ export interface ClipTransform {
 }
 
 /** A transition into a clip: it plays over the first `duration` of the clip, blending the layer directly below (the outgoing picture) into
-this clip's (the incoming one). `easing` shapes the 0..1 progress. A transition needs a layer below it at that time (an overlapping
-clip on a track under this one); without one it draws nothing. */
+this clip's (the incoming one). `easing` shapes the 0..1 progress. With nothing below it at that time (the first clip, or one after a
+gap) it runs from an empty picture, so the clip comes in over the background (a dissolve fades in from black). */
 export interface ClipTransition {
   /** Timeline ticks from the clip's start, at least 1; a transition longer than the clip is cut at the clip's end. */
   duration: Time;
