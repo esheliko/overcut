@@ -265,7 +265,7 @@ test("UX-13: a selected gap is named in Details, and its Close gap closes it", a
   await page.mouse.click(b.x + g! + 4 * pps! - sx!, b.y + 30 + 30); // the black after the picture, on the main track
   await expect(c).toHaveAttribute("data-gap", /^3\.000-/);
   const details = page.getByTestId("gap-details");
-  await expect(details).toContainText(/Gap · \d+(\.\d)? s/);
+  await expect(details).toContainText(/After the video · \d+(\.\d)? s/); // audit 3 (G7): the black after the last picture is named for what it is
   await page.getByTestId("gap-close").click();
   await expect(c).toHaveAttribute("data-gap", "");
   await expect(details).toHaveCount(0);

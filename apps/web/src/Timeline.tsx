@@ -238,12 +238,12 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
   lengthRef.current = lengthSec;
   const sceneRef = useRef(scene);
   sceneRef.current = scene;
-  // Fit fits the picture (O1). A first import on a phone (the centred playhead shows half a screen of it at 0:00) never goes below a comfortable
+  // On a phone Fit fits the picture (O1). A first import on a phone (the centred playhead shows half a screen of it at 0:00) never goes below a comfortable
   // AUTO_MIN_PPS, the scale CapCut opens at: an 8 s clip is a thumb's width, not 66 px; Fit by hand still shows everything.
   const fitTo = useCallback((source: "fit" | "auto") => {
     const h = canvasHandle.current;
     if (!h) return;
-    const pps = fitPps(h.view, fitSeconds(sceneRef.current, lengthRef.current));
+    const pps = fitPps(h.view, h.view.centre ? fitSeconds(sceneRef.current, lengthRef.current) : lengthRef.current); // a desktop Fit shows the whole project
     zoomStore.set(source === "auto" && h.view.centre ? Math.max(pps, AUTO_MIN_PPS) : pps, source);
   }, []);
   const fit = useCallback(() => fitTo("fit"), [fitTo]);

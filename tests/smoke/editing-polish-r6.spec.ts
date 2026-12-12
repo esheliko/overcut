@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 /**
  * Editing polish round 6 (docs/m4/editing-polish.md), from the third persona audit (docs/m4/editing-polish/omer.md, grace.md):
  * O1 a first import on a phone opens at a readable zoom and Fit fits the picture, not a song running on; G2 the Length dialog types into Length;
- * G1 an overlay goes into a corner with one tap;
+ * G1 an overlay goes into a corner with one tap; G7 the black after the video is named for what it is; O25 a tall project exports for TikTok / Shorts first;
  * O5 Split with nothing selected cuts the picture and its sound, not the music; O17 a music clip says, with a button, that it runs past the video.
  */
 const A_FILE = resolve("crates/media/tests/fixtures", "flash_click.mp4"); // 3 s, picture + sound
@@ -125,4 +125,41 @@ test("G1: an overlay goes small into a corner with one tap (fitted whole, a marg
   await selectFirst(page);
   await expect(page.getByTestId("inspector-fields")).toBeVisible();
   await expect(page.getByTestId("insp-corners")).toHaveCount(0);
+});
+
+test("O25: the first export of a tall project starts on TikTok / Shorts; a remembered choice still wins", async ({ page }, info) => {
+  test.skip(phoneOf(info), "the same dialog on a phone");
+  await boot(page, false, [A_FILE]);
+  await page.evaluate(async () => {
+    const s = (window as unknown as { __overcutStore: { getState(): { project: { sequences: { id: string; frame_rate: unknown }[] } }; apply(ops: unknown[]): Promise<unknown> } }).__overcutStore;
+    const q = s.getState().project.sequences[0]!;
+    await s.apply([{ op: "set_sequence_format", sequence: q.id, frame_rate: q.frame_rate, resolution: { width: 720, height: 1280 } }]);
+    localStorage.removeItem("overcut.export");
+  });
+  await page.getByTestId("export-open").click();
+  await expect(page.getByTestId("export-preset-vertical")).toBeChecked();
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => localStorage.setItem("overcut.export", JSON.stringify({ preset: "small" })));
+  await page.getByTestId("export-open").click();
+  await expect(page.getByTestId("export-preset-small")).toBeChecked();
+});
+
+test("G7: the black after the last picture says what it is (sound running on) and offers Trim to the video, not Close gap", async ({ page }, info) => {
+  test.skip(phoneOf(info), "a mouse click on the lane");
+  await boot(page, false, [B_FILE, TONE_FILE], 1);
+  await expect.poll(async () => (await tracksOf(page)).length, { timeout: 20_000 }).toBe(3);
+  const v = (await lane(page, "video"))[0]!;
+  const music = (await tracksOf(page)).find((t) => t.kind === "audio" && t.clips.some((c) => !(c as Clip & { link?: string | null }).link))!.clips[0]!;
+  const end = v.start + Math.round(Math.min(v.duration, music.duration) / 2);
+  await page.evaluate(({ id, end }) => (window as unknown as { __overcutStore: { apply(ops: unknown[]): Promise<unknown> } }).__overcutStore.apply([{ op: "trim_out", clip: id, end }]), { id: v.id, end });
+  await sel(page, []);
+  const canvas = page.getByTestId("timeline-canvas");
+  await page.keyboard.press("0"); // fit
+  const box = (await canvas.boundingBox())!;
+  const pps = Number(await canvas.getAttribute("data-pps")), g = Number(await canvas.getAttribute("data-gutter")), sx = Number(await canvas.getAttribute("data-scrollx"));
+  const tail = (end + (music.start + music.duration - end) / 2) / 705_600_000; // the middle of the black after the picture
+  const vRow = (await tracksOf(page)).findIndex((t) => t.kind === "video");
+  await page.mouse.click(box.x + g + tail * pps - sx, box.y + 30 + vRow * 60 + 30);
+  await expect(page.getByTestId("gap-details")).toContainText("After the video");
+  await expect(page.getByTestId("gap-close")).toHaveText("Trim to the video");
 });

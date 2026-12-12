@@ -909,7 +909,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
             if (nv) { v.pps = nv.pps; v.scrollX = nv.scrollX; zoomStore.set(v.pps, "user"); invalidate(); l.onAnnounce?.({ key: "timeline.say.zoomedSelection" }); }
             break;
           }
-          zoomStore.set(cmd.how === "fit" ? fitPps(v, fitSeconds(l.scene, lengthSec())) : clampPps(cmd.how === "in" ? v.pps * 1.25 : v.pps / 1.25), cmd.how === "fit" ? "fit" : "user");
+          zoomStore.set(cmd.how === "fit" ? fitPps(v, v.centre ? fitSeconds(l.scene, lengthSec()) : lengthSec()) : clampPps(cmd.how === "in" ? v.pps * 1.25 : v.pps / 1.25), cmd.how === "fit" ? "fit" : "user");
           break;
         }
         case "scroll": {

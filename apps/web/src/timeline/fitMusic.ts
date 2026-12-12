@@ -14,7 +14,7 @@ export function pictureEndTicks(scene: Scene): number {
   return end;
 }
 
-/** What Fit fits (audit 3, O1): the picture, when there is one. Music running on past the video (a 30 s song under 19 s of clips) made every clip a
+/** What Fit fits on a phone (audit 3, O1; a desktop Fit shows the whole project): the picture, when there is one. Music running on past the video (a 30 s song under 19 s of clips) made every clip a
  *  sliver and Fit looked like it did nothing; the tail stays a scroll away, and "Trim to the video" offers to cut it. Seconds. */
 export function fitSeconds(scene: Scene, lengthSec: number): number {
   const pic = pictureEndTicks(scene) / TICKS_PER_SECOND;
