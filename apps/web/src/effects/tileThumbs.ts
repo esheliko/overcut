@@ -1,0 +1,125 @@
+import { useEffect, useRef, useState } from "react";
+import { openRenderer, type EffectManifest, type MediaRef } from "@app/engine-client";
+import { defaultValues } from "./effectsModel";
+import { previewBackend } from "../preview/gpuChoice";
+import { fingerprint } from "../media/cache";
+import { loadPoster } from "../media/posterCache";
+import { testPicture } from "../colour/lookThumbs";
+
+/**
+ * M5A-20 (lane R): the tiles of the Looks and Effects lists show the selected clip's own picture through each effect, not a stock photo or a
+ * gradient. The picture is the clip's media poster (the bin keeps one per file on the device, so there is nothing to decode but one small JPEG),
+ * cropped to W x H; each tile is ONE small render on a scratch renderer that is never shown, a few per turn of the event loop so scrolling and
+ * typing stay smooth, the most wanted first (Looks and the popular effects), cached by media + effect for the session. Fails soft everywhere:
+ * no GPU, no poster or an effect that errors leaves that tile as it was (the stock picture for looks, the gradient swatch for effects).
+ */
+export const TILE_W = 96;
+export const TILE_H = 54;
+const BATCH = 4;
+
+interface Pic { key: string; rgba: Uint8Array }
+const pics = new Map<string, Promise<Pic>>();
+const tiles = new Map<string, Map<string, string>>(); // picture key -> effect id -> JPEG data URL
+const subs = new Set<() => void>();
+const queues = new Map<string, { todo: EffectManifest[]; running: boolean }>();
+/** Playback has the GPU first: while it plays the queue waits (App.tsx sets this), and carries on when it stops. */
+export const tileGate = { paused: false };
+/** Measured by the smoke test and the PR: ms from the first request to the first and to the last tile, per picture key. */
+export const tileStats = { firstMs: 0, lastMs: 0, rendered: 0 };
+
+/** The clip's poster as W x H RGBA (cover crop), or the stock test picture when there is none. */
+export function clipPicture(m: Pick<MediaRef, "hash" | "uri"> | null): Promise<Pic> {
+  const key = m ? fingerprint(m) : "stock";
+  let p = pics.get(key);
+  if (!p) {
+    p = (async (): Promise<Pic> => {
+      const stock: Pic = { key: "stock", rgba: testPicture(TILE_W, TILE_H) };
+      if (!m) return stock;
+      let url: string | undefined;
+      try {
+        url = await loadPoster(m);
+        if (!url) return stock;
+        const img = new Image(); // not fetch(): the page's CSP does not allow reading a blob: URL that way, an <img> is allowed
+        img.src = url;
+        await img.decode();
+        const bmp = await createImageBitmap(img);
+        const c = new OffscreenCanvas(TILE_W, TILE_H);
+        const g = c.getContext("2d");
+        if (!g) return stock;
+        const s = Math.max(TILE_W / bmp.width, TILE_H / bmp.height);
+        g.drawImage(bmp, (TILE_W - bmp.width * s) / 2, (TILE_H - bmp.height * s) / 2, bmp.width * s, bmp.height * s);
+        bmp.close();
+        return { key, rgba: new Uint8Array(g.getImageData(0, 0, TILE_W, TILE_H).data.buffer) };
+      } catch { return stock; } finally { if (url) URL.revokeObjectURL(url); }
+    })();
+    pics.set(key, p);
+  }
+  return p;
+}
+
+async function pump(pic: Pic): Promise<void> {
+  const q = queues.get(pic.key)!;
+  if (q.running) return;
+  q.running = true;
+  const t0 = performance.now();
+  let r: Awaited<ReturnType<typeof openRenderer>> | null = null;
+  try {
+    r = await openRenderer(new OffscreenCanvas(TILE_W, TILE_H), previewBackend());
+    r.resize(TILE_W, TILE_H);
+    const seq = { width: TILE_W, height: TILE_H };
+    const flat = document.createElement("canvas");
+    flat.width = TILE_W; flat.height = TILE_H;
+    const g = flat.getContext("2d");
+    if (!g) return;
+    const done = tiles.get(pic.key)!;
+    while (q.todo.length > 0) {
+      while (tileGate.paused) await new Promise<void>((res) => setTimeout(res, 250));
+      for (const m of q.todo.splice(0, BATCH)) {
+        try {
+          const bytes = await r.readback([{ source: { rgba: pic.rgba }, width: TILE_W, height: TILE_H, rotation: 0, center: [TILE_W / 2, TILE_H / 2], scale: [1, 1], angle: 0, opacity: 1, effects: [{ id: m.id, params: defaultValues(m) }] }], seq, seq);
+          g.putImageData(new ImageData(new Uint8ClampedArray(bytes.slice(0, TILE_W * TILE_H * 4)), TILE_W, TILE_H), 0, 0);
+          done.set(m.id, flat.toDataURL("image/jpeg", 0.7));
+          if (tileStats.rendered++ === 0) tileStats.firstMs = Math.round(performance.now() - t0);
+        } catch { /* this tile keeps its stock look */ }
+      }
+      tileStats.lastMs = Math.round(performance.now() - t0);
+      subs.forEach((f) => f());
+      await new Promise<void>((res) => setTimeout(res, 0)); // let input and painting through between batches
+    }
+  } catch { q.todo.length = 0; } finally { r?.dispose(); q.running = false; }
+}
+
+/** Effects that can be drawn as a tile: plain effects with no file to read (a LUT) and no mask. */
+export const tileable = (m: EffectManifest): boolean => m.kind === "effect" && m.category !== "mask" && !m.params.some((p) => p.type === "lut");
+
+/**
+ * Tiles (effect id -> JPEG data URL) for `manifests` made from the picture of `media` (null: the stock picture). What is ready shows at once and the
+ * rest arrives a few at a time, in the order given; the clip changing starts over from the cache. Re-renders when more tiles arrive.
+ */
+export function useTileThumbs(media: Pick<MediaRef, "hash" | "uri"> | null, manifests: readonly EffectManifest[]): ReadonlyMap<string, string> {
+  const [, tick] = useState(0);
+  const [pic, setPic] = useState<Pic | null>(null);
+  const fp = media ? fingerprint(media) : "stock";
+  const mediaRef = useRef(media);
+  mediaRef.current = media;
+  useEffect(() => {
+    let live = true;
+    void clipPicture(mediaRef.current).then((p) => { if (live) setPic(p); });
+    return () => { live = false; };
+  }, [fp]);
+  const ids = manifests.map((m) => m.id).join("|");
+  useEffect(() => {
+    if (!pic || manifests.length === 0) return;
+    const done = tiles.get(pic.key) ?? new Map<string, string>();
+    tiles.set(pic.key, done);
+    const q = queues.get(pic.key) ?? { todo: [], running: false };
+    queues.set(pic.key, q);
+    for (const m of manifests) if (tileable(m) && !done.has(m.id) && !q.todo.some((x) => x.id === m.id)) q.todo.push(m);
+    void pump(pic);
+    const f = () => tick((n) => n + 1);
+    subs.add(f);
+    return () => { subs.delete(f); };
+  }, [pic, ids]);
+  return (pic && tiles.get(pic.key)) || EMPTY;
+}
+const EMPTY: ReadonlyMap<string, string> = new Map();

@@ -8,13 +8,14 @@ import { newGestureKey } from "../inspector/transformModel";
 import { relativeTicks, ticksPerFrame } from "../inspector/keyframeModel";
 import { useEffectCatalog } from "../effects/catalog";
 import { Controls } from "../effects/EffectsSection";
-import { MAX_EFFECTS, addEffectOp, newEffect, presetOf, removeEffectOp, type Preset } from "../effects/effectsModel";
+import { MAX_EFFECTS, addEffectOp, newEffect, pictureClips, presetOf, removeEffectOp, type Preset } from "../effects/effectsModel";
+import { applyToAll } from "../effects/applyAll";
 import { loadPresets, savePresets, withPreset, withoutPreset } from "../effects/presets";
-import { LOOK_GROUPS, LOOK_TAG, QUICK_TOOLS, applyLookOps, colourOnClip, colourTools, groupedLooks, isQuickTool, lookOnClip, lookStrengthOp, myLooks, quickOp, quickPos, removeLookOps, savedLookOps, starterLooks, strengthOf, type LookGroup } from "./colourModel";
+import { LOOK_GROUPS, LOOK_TAG, QUICK_TOOLS, applyLookOps, colourOnClip, colourTools, groupedLooks, isQuickTool, lookOnClip, lookStrengthOp, lookToClipsOps, myLooks, quickOp, quickPos, removeLookOps, savedLookOps, starterLooks, strengthOf, type LookGroup } from "./colourModel";
 import { setCompare, useCompare } from "./compare";
 import { toggleScopes, useScopeView } from "../scopes/scopeSource";
 import { firstControlOf, useFocusAfter } from "../effects/focusAfter";
-import { lookThumbs } from "./lookThumbs";
+import { useTileThumbs } from "../effects/tileThumbs";
 import { useReveal } from "../effects/revealHook";
 import { SheetPartTabs, useSheetParts } from "../layout/SheetParts";
 import "./colour.css";
@@ -32,12 +33,12 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
   const scopes = useScopeView();
   const catalog = useEffectCatalog();
   const readOnly = useProjectStore((s) => s.readOnly);
+  const project = useProjectStore((s) => s.project);
   const playhead = useProjectStore((s) => s.playhead);
   const rate = useProjectStore((s) => s.project?.sequences[0]?.frame_rate);
   const gesture = useRef<number | undefined>(undefined);
   const root = useRef<HTMLDivElement>(null);
   const focusAfter = useFocusAfter(root);
-  const [thumbs, setThumbs] = useState<Map<string, string>>(new Map());
   const [presets, setPresets] = useState<Preset[]>(() => loadPresets());
   const [naming, setNaming] = useState<string | null>(null);
   /** The saved look last applied on this clip, with its strength 0..1 (W2-5); the slider re-applies it scaled. */
@@ -45,6 +46,8 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
   const allTools = colourTools(catalog);
   const tools = allTools.filter((m) => !isQuickTool(m.id)); // EP-16: the quick four are sliders in Adjust, not chips
   const looks = starterLooks(catalog);
+  const media = project?.media.find((m) => m.id === clip.media) ?? null;
+  const thumbs = useTileThumbs(media, looks); // M5A-20: each look drawn from this clip's own picture
   const [group, setGroup] = useState<LookGroup | null>(null);
   const shownLooks = groupedLooks(looks, group);
   const [moreOf, setMoreOf] = useState<string | null>(null);
@@ -60,12 +63,6 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
   const reveal = useReveal();
   // M4 UX rethink: a change brings the clip under the playhead, so the preview shows the look being picked.
   const send = (op: Parameters<typeof store.apply>[0], undo: string, key?: number) => void Promise.resolve(store.apply(op, key, undo)).then(() => reveal(clip));
-  useEffect(() => {
-    if (looks.length === 0) return;
-    let live = true;
-    void lookThumbs(looks).then((m) => { if (live) setThumbs(m); });
-    return () => { live = false; };
-  }, [looks.length]);
   const full = (clip.effects?.length ?? 0) >= MAX_EFFECTS;
   const active = lookOnClip(clip, looks);
   const onClipTools = colourOnClip(clip, allTools);
@@ -79,6 +76,16 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
     const id = newId();
     if (!was) added.current.set(q.id, id);
     send(quickOp(clip, q.manifest, was, pos, q.span, id), t("colour.undo.quick", { name: t(q.label) }), gesture.current);
+  };
+  /** M5A-2: the picked look (at its strength) on every picture clip, one undo step; the note says how many and carries Undo. */
+  const allClips = pictureClips(project);
+  const lookToAll = () => {
+    if (!active) return;
+    const m = looks.find((x) => x.id === active.effect.effect);
+    if (!m) return;
+    const ops = lookToClipsOps(allClips, m, looks, strengthOf(active.effect), newId);
+    const n = ops.filter((o) => o.op === "add_effect").length;
+    void applyToAll(store, ops, n, t(n === 1 ? "effects.all.lookDone.one" : "effects.all.lookDone", { name: m.name, n }), t("effects.all.undoLook"), t("effects.all.undo"), t("effects.all.none")).then(() => reveal(clip));
   };
   const lookName = active ? looks.find((m) => m.id === active.effect.effect)?.name ?? "" : "";
 
@@ -211,6 +218,12 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
               <Icon name="trash" size={16} />
             </button>
           </div>
+        )}
+        {active && allClips.length > 1 && (
+          <button type="button" className="fx-main col-all" data-testid="col-look-all" disabled={readOnly} title={t("effects.all.hint")} onClick={lookToAll} {...parts.on("looks")}>
+            <Icon name="copy" size={16} />
+            <span>{t("effects.all.clips")}</span>
+          </button>
         )}
         {present.length > 0 && (
           <ul className="fx-list" aria-label={t("colour.onClip")} {...parts.on("tools")}>

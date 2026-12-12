@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import type { EffectManifest } from "@app/engine-client";
+import type { EffectManifest, MediaRef } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
-import { CATEGORY_ORDER, groupByCategory, pickerGroups } from "./effectsModel";
+import { CATEGORY_ORDER, POPULAR_EFFECTS, groupByCategory, pickerGroups } from "./effectsModel";
 import { loadRecent, noteRecent } from "./presets";
 import { swatchOf } from "./swatches";
+import { useTileThumbs } from "./tileThumbs";
 
 const swStyle = (id: string): CSSProperties | undefined => { const sw = swatchOf(id); return sw ? ({ "--sw": sw } as CSSProperties) : undefined; };
 import "../transitions/transitions.css";
@@ -15,8 +16,11 @@ const KNOWN = new Set(["blur", "colour", "light", "look", "stylize", "key", "dis
  * The effect list, grouped under a heading per manifest `category`, with a search field and category chips like the transition picker (M4 UX-2:
  * 63 entries were one long scroll). The search and the chips stay above the scrolling list. `focusSearch`: a keyboard command opened it.
  */
-export function EffectPicker({ catalog, onPick: pickIt, focusSearch }: { catalog: readonly EffectManifest[]; onPick: (m: EffectManifest) => void; focusSearch?: boolean }): ReactNode {
+export function EffectPicker({ catalog, onPick: pickIt, focusSearch, media = null }: { catalog: readonly EffectManifest[]; onPick: (m: EffectManifest) => void; focusSearch?: boolean; media?: Pick<MediaRef, "hash" | "uri"> | null }): ReactNode {
   const { t } = useI18n();
+  // M5A-20: tiles show the clip's own picture through the effect, the popular ones first (what the sheet shows at once), then the rest.
+  const order = useMemo(() => { const pop = new Set(POPULAR_EFFECTS); return [...catalog.filter((m) => pop.has(m.id)), ...catalog.filter((m) => !pop.has(m.id))]; }, [catalog]);
+  const thumbs = useTileThumbs(media, order);
   const onPick = (m: EffectManifest) => { noteRecent(m.id); pickIt(m); };
   /** Lane R (FP4-7): what this device added last comes first, so the second clip's stack is one tap, not a scroll through 63 entries. */
   const [recentIds] = useState(() => loadRecent());
@@ -55,7 +59,8 @@ export function EffectPicker({ catalog, onPick: pickIt, focusSearch }: { catalog
             <ul className="fx-group-list">
               {recent.map((m) => (
                 <li key={m.id}>
-                  <button type="button" className="fx-pick" data-cat={m.category} style={swStyle(m.id)} data-testid={`fx-recent-${m.id}`} title={m.description ?? undefined} onClick={() => onPick(m)}>
+                  <button type="button" className="fx-pick" data-cat={m.category} data-thumb={thumbs.has(m.id) || undefined} style={swStyle(m.id)} data-testid={`fx-recent-${m.id}`} title={m.description ?? undefined} onClick={() => onPick(m)}>
+                    {thumbs.get(m.id) && <img className="fx-pick-thumb" src={thumbs.get(m.id)} alt="" draggable={false} />}
                     <span className="fx-pick-name">{m.name}</span>
                     {m.description && <span className="fx-pick-desc">{m.description}</span>}
                   </button>
@@ -70,7 +75,8 @@ export function EffectPicker({ catalog, onPick: pickIt, focusSearch }: { catalog
             <ul className="fx-group-list">
               {g.items.map((m) => (
                 <li key={m.id}>
-                  <button type="button" className="fx-pick" data-cat={m.category} style={swStyle(m.id)} data-testid={`fx-pick-${m.id}`} title={m.description ?? undefined} onClick={() => onPick(m)}>
+                  <button type="button" className="fx-pick" data-cat={m.category} data-thumb={thumbs.has(m.id) || undefined} style={swStyle(m.id)} data-testid={`fx-pick-${m.id}`} title={m.description ?? undefined} onClick={() => onPick(m)}>
+                    {thumbs.get(m.id) && <img className="fx-pick-thumb" src={thumbs.get(m.id)} alt="" draggable={false} />}
                     <span className="fx-pick-name">{m.name}</span>
                     {m.description && <span className="fx-pick-desc">{m.description}</span>}
                   </button>

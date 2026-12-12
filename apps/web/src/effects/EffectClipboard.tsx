@@ -5,6 +5,7 @@ import { announce } from "../a11y/announcer";
 import { COMMAND_EVENT } from "../commands/palette";
 import { clipboardState } from "../commands/availability";
 import type { Command } from "../commands/registry";
+import { postNotice } from "../layout/notices";
 import { useStore } from "../store/projectStore";
 import { copiedEffects, presetToClipsOps, type Preset } from "./effectsModel";
 
@@ -29,9 +30,12 @@ export function EffectClipboard(): ReactNode {
         held = from ? copiedEffects(from) : null;
         clipboardState.effects = held !== null;
         announce(t(held ? "effects.copy.done" : "effects.copy.none"), "polite");
+        const n = held?.effects.length ?? 0;
+        if (held) postNotice({ key: "fx-copied", text: t(n === 1 ? "effects.copied.one" : "effects.copied", { n }), ms: 2500, testid: "fx-copied-note" }); // M5A-2: a visible "Copied"
       } else if (held && clips.length > 0 && !s.readOnly) {
         void store.apply(presetToClipsOps(clips, held, newId), undefined, t("effects.paste.undo"));
         announce(t("effects.paste.done", { n: clips.length }), "polite");
+        postNotice({ key: "fx-copied", text: t(clips.length === 1 ? "effects.pasted.one" : "effects.pasted", { n: clips.length }), ms: 2500, testid: "fx-copied-note" });
       }
     };
     window.addEventListener(COMMAND_EVENT, on);

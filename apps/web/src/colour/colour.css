@@ -64,3 +64,11 @@
 /* M5 B0-1 after the M4 drawer fix (the phone tool body lost its second inline padding, so three Looks tiles are wider): a flatter thumbnail keeps the
    first row of tiles whole above the fold of a 360x640 sheet. */
 .library[data-detent] .col-look-thumb { aspect-ratio: 72 / 34; }
+/* M5 lane R (Looks length): in a phone sheet the 20 looks were seven rows of picture-plus-name tiles (~570 px, nearly three sheets). Now four to a
+   row, each tile the picture with its name laid over its foot (CapCut's filters), five rows (~320 px). The name stays the button's accessible name. */
+.library[data-detent] .col-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.library[data-detent] .fx-main.col-look { position: relative; padding: 0; gap: 0; block-size: 56px; min-block-size: 44px; overflow: hidden; background: var(--surface-3); }
+.library[data-detent] .col-look-thumb { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; aspect-ratio: auto; border-radius: 0; }
+.library[data-detent] .col-look-name { position: absolute; inset-inline: 0; inset-block-end: 0; padding: 12px 3px 2px; text-align: center; color: #fff; font-size: 10px; font-weight: 600; line-height: 1.1; background: linear-gradient(transparent, rgb(0 0 0 / 0.78)); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.library[data-detent] .fx-main.col-look[aria-pressed="true"] { box-shadow: none; outline: 2px solid var(--accent); outline-offset: -2px; }
+.library[data-detent] .fx-main.col-look[aria-pressed="true"] .col-look-name { background: linear-gradient(transparent, var(--accent) 140%); color: #000; }

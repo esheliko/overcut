@@ -208,3 +208,41 @@
   .library[data-detent] .fx-picker > .fx-note { grid-column: 1 / -1; }
   .library[data-detent] .fx-slider { touch-action: pan-y; }
 }
+
+/* ---- M5 lane R: "Apply to all" sits right under what was picked (M5A-2, M5A-12): a full-width 44 px row. ---- */
+.fx-all, .col-all { inline-size: 100%; justify-content: center; }
+
+/* M5A-15 (lane R): on a tablet the panel body is taller than its content and the grid spread its rows over the extra height ("Add effect" was a
+   204x210 block): rows keep their own height and stack from the top. */
+.fx { align-content: start; }
+
+/* M5A-3 (lane R): a narrow tool (a landscape phone's docked panel is about 200 px wide) cannot fit four tab names: the tab row scrolls sideways
+   with every tab at its own width (>= 44 px high), its end fades as the cue, and the picked tab is scrolled into view (EffectsTool.tsx). The
+   sticky band behind the row moves from ::before to a box-shadow, which a scrolling box does not clip. */
+@container fxt (max-inline-size: 290px) {
+  .fxt .segmented { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; box-shadow: 0 0 0 4px var(--surface); }
+  .fxt .segmented::-webkit-scrollbar { display: none; }
+  .fxt .segmented button { flex: 0 0 auto; min-inline-size: max-content; min-block-size: 44px; padding-inline: 12px; font-size: var(--text-sm); }
+  .fxt-top > .segmented::before, .fxt-top > .segmented::after { display: none; }
+  .fxt-top > .segmented { background: var(--surface-2); mask-image: linear-gradient(to left, transparent, #000 24px); }
+  [dir="rtl"] .fxt-top > .segmented { mask-image: linear-gradient(to right, transparent, #000 24px); }
+}
+
+/* M5A-16 (lane R): the phone sheet opens at its peek, and the Transition tab spent its first view on a padded frame and a "Popular" heading: the
+   first row of tiles was cut at the sheet's edge. The padding goes, the heading is read out (not drawn) and the gaps close, so a whole row
+   shows with the next one starting, as in the Effects tab. */
+@container editor (max-width: 719px) {
+  .library[data-detent] .fx-trans { gap: 6px; }
+  .library[data-detent] .tp { padding: 0; gap: 8px; }
+  .library[data-detent] .tp-stick { margin: 0; padding-inline: 0; }
+  .library[data-detent] .tp-popular > .tp-gh { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
+  .library[data-detent] .tp-card { min-block-size: 48px; padding: 6px 10px; }
+}
+
+/* M5A-20 (lane R): an effect tile whose picture is ready is that picture (the clip's own, through the effect) with the name over its foot, like the
+   Looks tiles; until then it keeps its gradient swatch. */
+.fx-pick[data-thumb]::before { display: none; }
+.fx-pick[data-thumb] { overflow: hidden; align-content: end; }
+.fx-pick-thumb { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; }
+.fx-pick[data-thumb] .fx-pick-name { position: relative; margin: 0 -6px -6px; padding: 14px 6px 4px; color: #fff; background: linear-gradient(transparent, rgb(0 0 0 / 0.78)); }
+@media (pointer: coarse) { .fxt .segmented button { min-block-size: 44px; } } /* a finger: every tab is a full touch target in a docked panel too */
