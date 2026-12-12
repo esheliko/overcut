@@ -167,20 +167,22 @@ test("L2-L4: a 720x1280 project: TikTok / Reels / Shorts is the second tile and 
   await expect(tiktok).toContainText("Your choice: 1080×1920 · 60 fps");
 });
 
-test("L6: Add effect with the list already open shows the list (it used to close it, so the tap seemed to do nothing)", async ({ page }, info) => {
+test("L6: with the effect list open, the button says it hides the list (it said Add effect and closed the list, so the tap seemed to do nothing)", async ({ page }, info) => {
   const phone = phoneOf(info);
   test.setTimeout(90_000);
   await boot(page, phone, [A_FILE]);
   await selectFirst(page);
   if (phone) await page.getByTestId("strip-effects").click();
   else await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Effects" }).click();
-  const wrap = page.getByTestId("fx-picker-wrap");
-  if (!(await wrap.count())) await page.getByTestId("fx-add").click(); // a desktop panel may open on the stack: the first tap opens the list
+  const add = page.getByTestId("fx-add"), wrap = page.getByTestId("fx-picker-wrap");
+  if ((await add.getAttribute("aria-expanded")) !== "true") await add.click();
   await expect(wrap).toHaveCount(1);
-  await page.getByTestId("fx-add").click();
-  await expect(wrap).toHaveCount(1); // still open
-  await expect(wrap).toBeInViewport();
-  await expect(page.getByTestId("fx-empty")).toHaveCount(0);
+  await expect(add).toHaveText("Hide the list");
+  await add.click();
+  await expect(wrap).toHaveCount(0);
+  await expect(add).toHaveText("Add effect");
+  await add.click();
+  await expect(wrap).toHaveCount(1);
 });
 
 function wav(seconds: number): Buffer {

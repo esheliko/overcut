@@ -273,15 +273,16 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
 
   const fmts = formatsOf(choice);
   const format = fmts ? pickFormat(choice, fmts.options, fmts.auto) : null;
-  const edit = (patch: Partial<Choice>) => { setCustom({ ...withoutCap(choice), ...patch }); setPreset("custom"); }; // any manual change drops a platform's size cap
+  const edit = (patch: Partial<Choice>) => { setCustom({ ...withoutCap(choice), ...patch }); setPreset("custom"); setShapeOnly(false); }; // any manual change drops a platform's size cap
   // Audit 2 (L2): the tile picked last stays lit when the size or frame rate is changed above it, and its line then says what will be written.
   const [base, setBase] = useState<PresetId>(() => (preset === "custom" ? "original" : preset));
-  const pickPreset = (id: PresetId) => { setPreset(id); setBase(id); setCustom(presetChoice(id, src)); };
+  const [shapeOnly, setShapeOnly] = useState(false); // the custom choice differs from `base` only in size or frame rate (an Advanced change unlights the tile, as before)
+  const pickPreset = (id: PresetId) => { setPreset(id); setBase(id); setShapeOnly(false); setCustom(presetChoice(id, src)); };
   /** A size or frame rate chip: when the result is exactly what a tile writes, that tile is picked (1080p on a 720p phone project is the TikTok tile). */
   const editShape = (patch: Partial<Choice>) => {
     const next = { ...withoutCap(choice), ...patch };
     const hit = offeredAll.find((id) => presetKey(presetChoice(id, src)) === presetKey(next));
-    if (hit) pickPreset(hit); else edit(patch);
+    if (hit) pickPreset(hit); else { edit(patch); setShapeOnly(preset !== "custom" || shapeOnly); }
   };
   const shape = (c: Choice) => `${c.width}×${c.height}`;
   const letterbox = preset !== "custom" && needsBars(preset, src);
@@ -379,12 +380,12 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
       <fieldset className="export-presets">
         <legend>{t("export.presets")}</legend>
         {groups.map(({ id, same }) => {
-          const lit = tileOf(preset === "custom" ? base : preset) === id;
+          const lit = preset === "custom" ? shapeOnly && tileOf(base) === id : tileOf(preset) === id;
           const hint = lit && preset === "custom" ? { key: "export.preset.yours", values: { size: shape(choice), fps: outFps } } : presetHint(id, src, locale);
           const alias = same.length ? t("export.preset.same", { names: same.map((o) => t(`export.preset.${o}`)).join(", ") }) : "";
           return (
             <label key={id} className="export-chip-choice" data-checked={lit} title={`${t(`export.preset.${id}`)}: ${t(hint.key, hint.values)}${alias ? `. ${alias}` : ""}`}>
-              <input type="radio" name="export-preset" value={id} checked={lit} onChange={() => pickPreset(id)} data-testid={`export-preset-${id}`} />
+              <input type="radio" name="export-preset" value={id} checked={lit} onChange={() => pickPreset(id)} onClick={() => { if (preset === "custom") pickPreset(id); }} data-testid={`export-preset-${id}`} />
               <span className="ex-ic" aria-hidden="true"><Icon name={PRESET_ICON[id]} size={20} /></span>
               <span className="ex-tx"><strong>{t(`export.preset.${id}`)}</strong><span>{t(hint.key, hint.values)}</span>{alias && <span className="ex-same" data-testid={`export-same-${id}`}>{alias}</span>}</span>
               <span className="ex-check" aria-hidden="true"><Icon name="check" size={12} strokeWidth={3} /></span>
