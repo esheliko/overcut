@@ -28,6 +28,7 @@ export type PreviewRpc =
   | { name: "strip" }
   /** Proxy jobs and where each media item's pictures come from (`proxy/`, docs/features/proxies.md). */
   | { name: "proxy" }
+  | { name: "memory"; /** Test hook: shed first, then report (no refill in between). */ shed?: "soft" | "hard" }
   | { name: "bench"; width: number; height: number; frames: number }
   | { name: "parity"; frame: number }
   /** The presented canvas as RGBA (test only): `{ width, height, data }`. Seek and wait for the exact frame first. */
@@ -66,6 +67,8 @@ export type ToPreview =
   | { type: "proxy-config"; modes: Record<string, "auto" | "on" | "off">; capBytes: number }
   /** "Clear proxies": stop every build and delete every proxy on this device (they are rebuilt when the policy still asks for them). */
   | { type: "proxy-clear" }
+  /** Memory policy (apps/web/src/memory): the page's device tier (a Worker cannot see the `?mem=` flag) and its pressure signals (hidden page). */
+  | { type: "memory"; tier?: "low" | "mid" | "high"; shed?: "soft" | "hard" }
   /** The media card's "Retry": queue a failed or stopped lighter copy again now (W3-1). */
   | { type: "proxy-retry"; id: string }
   /** Preview quality (`quality.ts`, `ladder.ts`): `full` = paused frames and stills from the original; `ladder` = adapt playback pictures to the device. */
