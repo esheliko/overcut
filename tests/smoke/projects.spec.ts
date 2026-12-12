@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { canvasOpen } from "./canvas-open";
 
 /** PM-06 projects list: create two projects, switch between them, rename, duplicate, delete (docs/features/projects.md). Needs a build with the engine. */
 const ready = async (page: Page) => {
@@ -27,10 +28,10 @@ test("projects list: two projects, switch, rename, duplicate, delete, and it is 
   await ready(page); // a first start opens its one (new) project straight away
 
   // Project 1: give it a 9:16 canvas so the two projects are visibly different.
-  await page.getByTestId("canvas-open").click();
+  await canvasOpen(page).click();
   await page.getByTestId("canvas-shape-9:16").click();
   await page.getByTestId("canvas-apply").click();
-  await expect(page.getByTestId("canvas-open")).toHaveAccessibleName(/^Canvas: 9:16/);
+  await expect(canvasOpen(page)).toHaveAccessibleName(/^Canvas: 9:16/);
   await page.getByLabel("Project name").fill("Alpha");
   await page.getByLabel("Project name").blur();
 
@@ -44,7 +45,7 @@ test("projects list: two projects, switch, rename, duplicate, delete, and it is 
 
   // Project 2: new, default 16:9.
   await page.getByTestId("projects-new").click();
-  await expect(page.getByTestId("canvas-open")).toHaveAccessibleName(/^Canvas: 16:9/, { timeout: 20_000 });
+  await expect(canvasOpen(page)).toHaveAccessibleName(/^Canvas: 16:9/, { timeout: 20_000 });
   await expect(page.getByLabel("Project name")).toHaveValue(/^Project \S+/); // r15: a new project is auto-named by date, so two never look the same
   const autoName = await page.getByLabel("Project name").inputValue();
 
@@ -53,7 +54,7 @@ test("projects list: two projects, switch, rename, duplicate, delete, and it is 
   await expect(cards(page)).toHaveCount(2);
   await card(page, "Alpha").getByTestId("project-open").click();
   await expect(page.getByLabel("Project name")).toHaveValue("Alpha");
-  await expect(page.getByTestId("canvas-open")).toHaveAccessibleName(/^Canvas: 9:16/, { timeout: 20_000 });
+  await expect(canvasOpen(page)).toHaveAccessibleName(/^Canvas: 9:16/, { timeout: 20_000 });
 
   // Rename project 2 from the list.
   await menu(page, "Projects");

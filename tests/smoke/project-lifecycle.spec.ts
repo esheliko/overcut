@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { canvasOpen } from "./canvas-open";
 
 /** PM-01 canvas settings, PM-07 save / open `.overcut`, and New project (docs/features/canvas.md, docs/features/project-file.md). Needs a build with the engine. */
 const FLASH = resolve("crates/media/tests/fixtures/flash_click.mp4"); // 3 s, 30 fps, picture + sound
@@ -29,7 +30,7 @@ test("canvas settings are a project edit (undo), survive an import, and new proj
   await ready(page);
 
   // 1. Canvas: 9:16 at 25 fps. The preview changes shape; Undo names the change and takes it back.
-  const open = page.getByTestId("canvas-open");
+  const open = canvasOpen(page);
   await open.click();
   const dialog = page.getByTestId("canvas-dialog");
   await expect(dialog).toBeVisible();

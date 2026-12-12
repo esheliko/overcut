@@ -209,7 +209,7 @@ test("a clip already on the timeline keeps its \"+\" (add it again, T-01); the t
   await expect(page.getByRole("button", { name: /Add vp9_opus\.webm/ })).toHaveCount(1); // still there: a second click adds it again
 });
 
-test("tablet portrait (820x1180): the Media panel is full width above the preview; a name and its meta are whole, meta on one line", async ({ page }) => {
+test("tablet portrait (820x1180): the Media panel sits beside the preview (EP-13); a name and its meta are whole, meta on one line", async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 0) < 720, "tablet layout only");
   await page.setViewportSize({ width: 820, height: 1180 });
   await ready(page);
@@ -217,8 +217,10 @@ test("tablet portrait (820x1180): the Media panel is full width above the previe
   await expect(page.getByTestId("bin-item")).toHaveCount(2);
   const lib = (await page.locator(".library").boundingBox())!;
   const stage = (await page.locator(".stage").boundingBox())!;
-  expect(lib.width).toBeGreaterThanOrEqual(600); // not the 240 px column that cut names and wrapped the meta one token per line
-  expect(stage.y).toBeGreaterThan(lib.y); // the preview sits under the Media panel
+  // Editing polish EP-13: rail | panel | preview side by side, so the preview keeps one size whatever the tool (the stack squeezed it to 280x160).
+  // The panel is at least 288 px, not the 240 px column that cut names and wrapped the meta one token per line.
+  expect(lib.width).toBeGreaterThanOrEqual(288);
+  expect(lib.x + lib.width).toBeLessThanOrEqual(stage.x + 1);
   const card = page.getByTestId("bin-item").filter({ hasText: "vp9_opus.webm" });
   expect(await card.locator("strong").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true); // the name is not cut
   const meta = (await card.locator(".bin-text > span").filter({ hasText: "·" }).first().boundingBox())!; // the meta line

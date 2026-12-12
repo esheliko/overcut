@@ -90,6 +90,22 @@ Everything else in the three audits (P2/P3) is tracked by its source id and fold
 
 Tests: `tests/unit/editing-polish-r1.test.ts`, `tests/unit/editing-polish-r1-keys.test.ts`, `tests/smoke/editing-polish-r1-keys.spec.ts`; stale specs updated with the reason in each.
 
+## Round 2: room to work (EP-12, EP-13, part of EP-14)
+| ID | Before | Now |
+|---|---|---|
+| EP-12 | A phone tool sheet opened at its peek above the tool strip: about 120 px of controls at 360x640 (1.3 rows of Edit), and the picture shrank to 149 px. | A tool sheet opens at half and lies over the tool strip (CapCut's model). Half reaches up to the ruler and one lane under the player row, so the picture keeps its full size (191 px at 360x640), the playhead and the selected clip stay in view, and the panel gets about 240 px (Position X, Y and Scale whole). Peek and full are a drag away. The player row is time, Play, Undo, Redo, full screen; the step buttons and the shape chip left it (tap the time to go to a frame; Canvas is in the strip and names the canvas). The timeline toolbar's Undo/Redo step aside. Deselecting closes an Edit sheet so the strip comes back. "Details" no longer takes a row. |
+| EP-13 | Portrait tablet stacked the panel above the preview: the picture was 280x160 with Edit open and changed size with every tool; 9:16 was about 115 px wide; Fit was cut off at x 765-809. | Rail, panel and preview side by side, as on a laptop: one preview size whatever the tool (370x208 for 16:9, a 9:16 picture fills the height) and the timeline gets the rows the stack took. Panel sliders get their own row (they were 52 px wide). The player row drops the total and the step buttons under 480 px of stage. Overlay moves into More at 720-899 px, so Fit fits. |
+| EP-14 (part) | The phone track column was 60 px. | 44 px, with a compact name pill and the switches under it. The lane-per-sound, the empty drop lane and pinch zoom (EP-23) move to round 3. |
+
+| | Before | After |
+|---|---|---|
+| 360x640, a clip in Edit | ![](img/ep-r2-edit-before-360x640.png) | ![](img/ep-r2-edit-after-360x640.png) |
+| 768x1024, a clip in Edit | ![](img/ep-r2-edit-before-768x1024.png) | ![](img/ep-r2-edit-after-768x1024.png) |
+
+1280x800 is unchanged (the before and after screenshots are identical).
+
+Tests: `tests/unit/editing-polish-r2.test.ts`. Specs updated, with the reason in each: the shape chip to `tests/smoke/canvas-open.ts` (13 specs), sheets opening at half (m3-phone-layout, r17-phone, r17-panels), the phone player row (ux-pass, r17-shell), and Volume closing via the sheet's close button (audio-reach).
+
 ## Log
 - 2026-12-12 00:00-00:50 IST: research, three persona audits (above), this plan.
 - 2026-12-12 01:00-02:20 IST: round 1 built and checked against the baseline build with the same steps.

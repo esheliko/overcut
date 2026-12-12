@@ -10,6 +10,8 @@ import { requestDetails, stripTools, type StripId } from "./toolStrip";
 import { attachOps, detachOps } from "../timeline/detach";
 import { indicesOf, groupOps, ungroupOps } from "../timeline/edit";
 import { buildScene } from "../timeline/scene";
+import { canvasSummary } from "../canvas";
+import { sequenceView } from "../PreviewPanel";
 
 type Props = {
   /** The Media tool's sheet is open. */
@@ -42,6 +44,7 @@ type Props = {
   canOverlay: boolean;
 };
 
+const CANVAS: StripId = "canvas";
 const send = (c: Command) => window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: c }));
 
 /** The phone's bottom tool strip, CapCut style: icon above label, scrolls sideways, every target 44 px or more. With nothing selected it holds the global tools;
@@ -72,6 +75,9 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
   const [audioAsk, setAudioAsk] = useState(false);
   if (audioAsk && !editOpen) setAudioAsk(false);
   const picture = useMemo(() => !!project?.sequences[0]?.tracks.some((tr) => (tr.kind === "video" || tr.kind === "text") && tr.clips.some((c) => selection.has(c.id))), [project, selection]);
+  // EP-12: the player row's shape chip left the phone, so Canvas here names the canvas as the chip did ("Canvas: 9:16 · 1080 × 1920 · 30 fps...").
+  const canvasName = useMemo(() => { const v = sequenceView(project); return t("canvas.open", { summary: canvasSummary(v.size, v.rate) }); }, [project, t]);
+  const nameOf = (x: { id: StripId; label: string; short?: string }) => (x.id === CANVAS ? canvasName : x.short ? t(x.label) : undefined);
   const tools = stripTools({ count: selection.size, linked, overlay: canOverlay, detach, attach, group, grouped, sound, picture });
   const still = selection.size > 0 && (speedTarget(project, selection)?.still ?? false);
   const act: Record<StripId, () => void> = {
@@ -110,7 +116,7 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
       {tools.map((x) => (
         <button key={x.id} className={x.compact ? "tool tool-back" : "tool"} data-testid={`strip-${x.id}`}
           aria-pressed={x.id === "media" ? mediaOpen : x.id === "text" ? textOpen : x.id === "captions" ? captionsOpen : x.id === "audio" ? audioOpen : x.id === "record" ? recordOpen : x.id === "effects" ? effectsOpen : x.id === "edit" ? editOpen && editTab === "video" && !audioAsk : x.id === "volume" ? editOpen && audioAsk : x.id === "speed" ? editOpen && editTab === "speed" : x.id === "crop" ? editOpen && editTab === "crop" : undefined}
-          disabled={x.id === "speed" && still} aria-label={x.short ? t(x.label) : undefined} title={x.compact ? t(x.label) : undefined} onClick={act[x.id]}>
+          disabled={x.id === "speed" && still} aria-label={nameOf(x)} title={x.compact ? t(x.label) : x.id === CANVAS ? t("canvas.hint") : undefined} onClick={act[x.id]}>
           <Icon name={x.icon} size={24} />
           <span>{t(x.short ?? x.label)}</span>
         </button>

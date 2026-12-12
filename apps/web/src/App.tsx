@@ -934,7 +934,10 @@ function Editor({ store }: { store: ProjectStore }) {
     // Edit starts small so the picture and one lane stay in view; Media at a peek that ends under the ruler (transport and playhead visible, M2.1-UX-20).
     // Effects too (M4 UX rethink; it opened at half, where the timeline toolbar and its Undo step aside, so a look could not be undone while trying
     // looks; its tabs are now the sheet's header, so the peek goes to the clip). A drag up shows more of the catalogue.
-    if (opening) setDetent("peek");
+    // Editing polish EP-12: a tool sheet opens at "half", which on a phone now covers the timeline's lower lanes, its toolbar and the tool strip from
+    // under the ruler and one lane (CapCut's model: the picture stays as large as it was, the panel gets the bottom of the screen). Undo and Redo moved
+    // into the player row, so they stay in view. Media keeps its peek under the ruler (M2.1-UX-20).
+    if (opening) setDetent(id === "media" ? "peek" : "half");
   };
   const closeSheet = useCallback(() => setSheet(false), []);
   const [railFocus, setRailFocus] = useState<string | null>(null); // FD-7: the rail tool that holds its one Tab stop (null: the open tool)
@@ -957,7 +960,7 @@ function Editor({ store }: { store: ProjectStore }) {
       seekIntoSelection();
       if (wide) { setInspCollapsed(false); return; }
       setTool("edit");
-      if (roomy) setLibCollapsed(false); else { setSheet(true); setDetent("peek"); }
+      if (roomy) setLibCollapsed(false); else { setSheet(true); setDetent("half"); }
     };
     window.addEventListener(DETAILS_EVENT, open);
     return () => window.removeEventListener(DETAILS_EVENT, open);
@@ -967,7 +970,7 @@ function Editor({ store }: { store: ProjectStore }) {
     const open = (e: Event) => {
       if (e.type === COMMAND_EVENT && (e as CustomEvent<Command>).detail?.c !== "mixer") return;
       setTool("audio");
-      if (roomy) setLibCollapsed(false); else { setSheet(true); setDetent("peek"); }
+      if (roomy) setLibCollapsed(false); else { setSheet(true); setDetent("half"); }
       setTimeout(() => document.querySelector<HTMLElement>('[data-testid="mixer"] input, [data-testid="mixer"] button')?.focus({ preventScroll: true }), 60);
     };
     window.addEventListener(MIXER_EVENT, open);
@@ -986,7 +989,7 @@ function Editor({ store }: { store: ProjectStore }) {
       if (panel === "details" && wide) { setInspCollapsed(false); focusIn('[data-testid="panel-inspector"]'); return; }
       setTool(panel === "details" ? "edit" : panel);
       if (panel === "details") setEditTab("video");
-      if (roomy) setLibCollapsed(false); else { setSheet(true); setDetent("peek"); }
+      if (roomy) setLibCollapsed(false); else { setSheet(true); setDetent("half"); }
       focusIn('[data-testid="panel-tool"]');
     };
     const onKey = (e: KeyboardEvent) => {
@@ -1007,7 +1010,7 @@ function Editor({ store }: { store: ProjectStore }) {
   useEffect(() => {
     const open = () => {
       setTool("effects");
-      if (roomy) setLibCollapsed(false); else { setSheet(true); setDetent("peek"); } // M4 UX rethink: like every tool, so Undo stays in view
+      if (roomy) setLibCollapsed(false); else { setSheet(true); setDetent("half"); } // M4 UX rethink: like every tool, so Undo stays in view
     };
     window.addEventListener(EFFECTS_EVENT, open);
     return () => window.removeEventListener(EFFECTS_EVENT, open);
@@ -1016,7 +1019,7 @@ function Editor({ store }: { store: ProjectStore }) {
   useEffect(() => {
     const go = () => {
       setTool("record");
-      if (roomy) setLibCollapsed(false); else { setSheet(true); setDetent("peek"); }
+      if (roomy) setLibCollapsed(false); else { setSheet(true); setDetent("half"); }
       void pressRecord();
     };
     window.addEventListener(RECORD_EVENT, go);
@@ -1057,6 +1060,14 @@ function Editor({ store }: { store: ProjectStore }) {
   useKeyboardInset(true); // the sheet and the dialogs ride above the on-screen keyboard (--kb)
   const activeId = wide && tool === "edit" ? "media" : tool;
   const active = TOOLS.find((x) => x.id === activeId && shown(x)) ?? TOOLS[0]!;
+  // EP-12: on a phone the sheet lies over the tool strip, so an Edit sheet left open when its clip is deselected (Back, a tap on empty timeline, the
+  // guide) closes and gives the strip back; it had only "Nothing selected" to show and hid Text, Audio and the other global tools.
+  const hadSelection = useRef(hasSelection);
+  useEffect(() => {
+    const had = hadSelection.current;
+    hadSelection.current = hasSelection;
+    if (had && !hasSelection && !roomy && sheet && active.id === "edit") setSheet(false);
+  }, [hasSelection, roomy, sheet, active.id]);
   const activeLabel = t(`tool.${active.id}.label`);
   const rail = TOOLS.filter((x) => shown(x) && !x.inside && !(wide && x.id === "edit"));
   const railStop = rail.some((x) => x.id === railFocus) ? railFocus! : (active.inside ?? activeId);

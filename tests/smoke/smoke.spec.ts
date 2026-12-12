@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { originShift, centred, scrubTo } from "./timeline-geometry";
+import { canvasOpen } from "./canvas-open";
 const UNDO = /^Undo( (?!recovery).+)?$/, REDO = /^Redo( .+)?$/; // the label names the step ("Undo import of clip.mp4")
 
 test("the app loads and the WebAssembly engine answers", async ({ page }) => {
@@ -75,10 +76,10 @@ test("transport and timeline: play advances the playhead, the canvas timeline pa
 
 test("canvas: an empty project's preview takes the chosen shape from the canvas settings", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByTestId("canvas-open")).toBeEnabled({ timeout: 30_000 });
+  await expect(canvasOpen(page)).toBeEnabled({ timeout: 30_000 });
   const canvas = page.locator(".canvas");
   const wide = (await canvas.boundingBox())!;
-  await page.getByTestId("canvas-open").click();
+  await canvasOpen(page).click();
   await page.getByTestId("canvas-shape-9:16").click();
   await page.getByTestId("canvas-apply").click();
   await expect.poll(async () => (await canvas.boundingBox())!.height > (await canvas.boundingBox())!.width).toBe(true);
@@ -262,7 +263,11 @@ test("the timeline toolbar is ONE row that fits at 320 and 390 px: undo, redo, t
     await page.goto("/");
     await expect(page.getByTestId("tl-more")).toBeVisible();
     const rows = new Set<number>();
-    for (const b of [page.getByRole("button", { name: /^Undo/ }), page.getByRole("button", { name: /^Redo/ }), page.getByTestId("tl-tool"), page.getByTestId("tl-more")]) {
+    // EP-12: on a phone Undo and Redo moved to the player row (the toolbar keeps the tool picker, More and Fit); they are checked on their own row.
+    const undo = page.getByRole("button", { name: /^Undo/ }), redo = page.getByRole("button", { name: /^Redo/ });
+    // Both widths are the phone layout, whatever the pointer.
+    for (const b of [undo, redo]) { await expect(b).toBeVisible(); const box = (await b.boundingBox())!; expect(box.x + box.width).toBeLessThanOrEqual(width); if (info.project.name === "phone") expect(box.width).toBeGreaterThanOrEqual(44); }
+    for (const b of [page.getByTestId("tl-tool"), page.getByTestId("tl-more")]) {
       await expect(b).toBeVisible();
       const box = (await b.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0);

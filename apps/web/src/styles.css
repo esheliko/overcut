@@ -275,6 +275,9 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
 /* A narrow stage (a laptop with both side panels open): still ONE row (full UX pass, 2026-12-11; it was two rows, 52 px taken from the picture), like
    CapCut's player: the time | step, Play, step | the switches. Jump to start / end leave the bar (Home / End, the palette); the shape chip keeps its icon. */
 @container stage (max-width: 640px) { .player-bar .transport > :is(:first-child, :last-child) { display: none; } .player-bar .ratio { padding: 0; min-inline-size: 36px; justify-content: center; } .player-bar .ratio span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); } }
+/* EP-13: a stage under 480 px (the portrait tablet's side by side) is the phone's row: the time | Play | the switches. The total and the step buttons
+   leave (tap the time to go to a frame, EP-8); they overlapped the time at 394 px. */
+@container stage (max-width: 480px) { .player-bar .tc-total { display: none; } .player-bar .transport > .step-hold { display: none; } }
 /* B-08 / BP-8: between 641 and 1060 px of stage (tablet portrait) the right-hand items (status, Full quality, loop, full screen, shape) can be wider than
    their third of the bar; the column now grows to fit them and the transport moves aside, instead of the items sliding under "Jump to end". */
 @container stage (min-width: 641px) and (max-width: 1060px) { .player-bar { grid-template-columns: minmax(0, 1fr) auto minmax(min-content, 1fr); } }
@@ -316,18 +319,20 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
   /* Touch: a 44 px grab area, and the preview's bottom row sits above it so the transport buttons stay clear */
   @container editor (min-width: 720px) { .splitter { block-size: 44px; margin-block-start: -34px; } .splitter > span { inset-block-start: 20px; opacity: 0.7; } .stage { padding-block-end: 30px; } }
 }
-/* Tablet in portrait (820 px wide): the Media panel stacks above the preview, full width, so each card has room for its name, meta on one line and its buttons. The tool rail stays on the left; the timeline keeps the bottom. */
+/* Editing polish EP-13 (2026-12-12): a portrait tablet keeps the desktop's side by side, rail | tool panel | preview over the timeline. The panel used to
+   stack above the preview, which shrank to 280 x 160 with Edit open and changed size with every tool (V29, V30); a 9:16 picture was about 115 px wide.
+   Now the preview has one size whatever the panel, a vertical picture fills its height, and the timeline gets the rows the stack took (auto row, split.ts). */
 @container editor (min-width: 720px) and (max-width: 1099px) and (orientation: portrait) {
-  /* The tool panel is capped (it scrolls, with a fade at the cut) so the preview keeps its height and the timeline at least about a third */
-  .workspace { grid-template-rows: auto minmax(260px, 1fr) var(--tl-row, var(--tl-auto, clamp(260px, 38%, 460px))); grid-template-columns: 84px minmax(0, 1fr); grid-template-areas: "tools library" "tools stage" "timeline timeline"; }
-  .workspace[data-rail="none"] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "library" "stage" "timeline"; }
-  .library { max-block-size: clamp(170px, 34dvh, 360px); } /* M2.1-UX-3: one full row of cards (the timeline gives back the band it left empty) */
-  .library[data-collapsed="true"] { max-block-size: 56px; flex-direction: row; justify-content: flex-start; padding-inline: 8px; }
-  /* M4 UX-3 (FT4-3): Edit and Effects are read and tuned in this band, so they get more of it (the preview gives 30 px of its floor, the timeline
-     keeps its rows) and Edit drops its "Details" title (the rail's pressed Edit and the tabs say where you are). */
-  .workspace:has(> .library:is([data-tool="edit"], [data-tool="effects"]):not([data-collapsed="true"])) { grid-template-rows: auto minmax(230px, 1fr) var(--tl-row, var(--tl-auto, clamp(260px, 38%, 460px))); }
-  .library:is([data-tool="edit"], [data-tool="effects"]):not([data-collapsed="true"]) { max-block-size: clamp(170px, 40dvh, 440px); }
-  .library[data-tool="edit"] > .panel-head { display: none; }
+  .workspace { --lib-w: clamp(288px, 37%, 360px); }
+  .library[data-tool="edit"] > .panel-head { display: none; } /* the rail's pressed Edit and the tabs say where you are (M4 UX-3) */
+}
+/* The panel is about 290 px there, too narrow for label | slider | number | diamond on one touch row (the slider was 52 px and the reset wrapped under
+   it): the name, number and diamond share the first row and the slider gets the whole second row. */
+@media (pointer: coarse) {
+  @container editor (min-width: 720px) and (max-width: 1099px) and (orientation: portrait) {
+    .library .insp-sec .insp-fl > .insp-name { flex: 1 1 0; }
+    .library .insp-sec .insp-field input.insp-slider { order: 8; flex: 1 1 100%; inline-size: 100%; }
+  }
 }
 /* Laptop and desktop: details panel on the right */
 @container editor (min-width: 1100px) {
@@ -461,6 +466,27 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
   .workspace[data-sheet] .player-bar { grid-template-rows: var(--target); padding-block-end: var(--space-1); }
   .workspace[data-sheet] .player-bar :is(.proxy-hint, .prep-ring) { display: none; }
   .workspace:is([data-sheet="half"], [data-sheet="full"]) { --pv-sheet: max(var(--pv-floor), min(var(--pv-h), calc(var(--above) - 154px))); } /* M3 FP-3: the peek's floor (160 px or 40 % of the area), not a 56 px stamp; sheet.ts keeps the sheet under it */
+}
+/* EP-12: the player row's Undo / Redo exist on phones only; there the timeline toolbar's pair steps aside. The row is the time | Play | Undo, Redo,
+   full screen (CapCut). The frame-step buttons left it (a time can be typed by tapping the time, EP-8) and so did the shape chip (Canvas is in the strip). */
+.pb-undo { display: none; }
+@container editor ((max-width: 719px) and (min-height: 501px)) {
+  .pb-undo { display: flex; grid-area: fs; justify-self: end; margin-inline-end: var(--target); }
+  .tl-bar :is(.tb:has(> .tl-undo), .sep.tl-undo) { display: none; }
+  .player-bar .step-hold, .player-bar .ratio { display: none; }
+}
+/* Editing polish EP-12 (2026-12-12): a phone tool sheet sits on the bottom edge, over the tool strip (CapCut: the panel takes the bottom toolbar's
+   place and comes back with its own close). At "half", where every tool opens, its top is just under the player row: the picture stays as large as
+   with no sheet, and the panel gets the timeline's room less the ruler and one lane (it had about 110 px for its controls at 360 x 640, now
+   about 240). Undo and Redo are in the player row, so they stay in view. "full" gives the panel the picture's room down to its floor; the peek still shows one lane above the sheet.
+   --sheet-h (SheetHandle) now includes the strip's height. */
+@container editor (max-width: 719px) and (min-height: 501px) {
+  .workspace[data-sheet] { --above: calc(var(--vvh, 100dvh) - var(--top, 52px) - env(safe-area-inset-top) - var(--sheet-h, 0px)); }
+  .workspace[data-sheet] .library[data-open="true"] { bottom: max(0px, var(--kb, 0px)); z-index: 30; padding-block-end: env(safe-area-inset-bottom); }
+  .workspace[data-sheet] .timeline { margin-block-end: max(0px, calc(var(--sheet-h, 0px) - var(--strip-h, 0px))); }
+  .workspace[data-sheet="half"] { --pv-sheet: var(--pv-h); }
+  .workspace[data-sheet="full"] { --pv-sheet: var(--pv-floor); }
+  .workspace:is([data-sheet="half"], [data-sheet="full"]) .tl-bar { display: none; } /* Select, More and Fit wait for the sheet to close; the ruler (playhead, scrub) and one lane stay above the sheet */
 }
 @container editor (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) { .splitter { display: none; } .ratio span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); } .ratio { padding: 0; justify-content: center; } }
 @keyframes slide-in { from { transform: translateX(-24px); opacity: 0; } }
@@ -922,6 +948,7 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 
 /* Small sheet: no heading (the tool bar says where you are), the Reset row scrolls with the fields instead of covering them */
 .library[data-detent="peek"] .panel-head { display: none; }
+.library[data-detent="half"][data-tool="edit"] > .panel-head { display: none; } /* EP-12: at half too, Edit's tabs say where you are; "Details" took a row */
 .insp-info { align-self: start; align-content: start; }
 .insp-body { align-content: start; } /* hint, then project info, packed at the top (the grid used to stretch its rows: a big gap, tall Speed rows) */
 .insp-info > div { align-items: baseline; flex-wrap: wrap; }
@@ -1017,18 +1044,13 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 .ratio-tile:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 2px; }
 .ratio-glyph { display: block; border: 2px solid currentColor; border-radius: 3px; }
 
-/* UX r15 FIRST-4 / FIRST-21: portrait tablet (720-1099 px wide, portrait). The tool panel above the preview is short, so the empty Media drop zone becomes one compact row (icon, words, formats) that is fully visible;
-   the timeline toolbar keeps a usable 72 px zoom slider (it no longer shrinks to a 20 px sliver) and, if it is still too wide, scrolls inside itself instead of clipping; the status chip leaves below 1100 px. */
+/* UX r15 FIRST-21: tablets (720-1099 px wide). The timeline toolbar keeps a usable 72 px zoom slider (it no longer shrinks to a 20 px sliver) and, if it is still too wide, scrolls inside itself instead of clipping; the status chip leaves below 1100 px. */
 @container editor (min-width: 900px) and (max-width: 1099px) { .tl-sel { display: none; } } /* landscape tablet: the selection pill was cut off (FIRST-21); the 820 px layout keeps it (it fits, tl-tools.spec) */
+@container editor (min-width: 720px) and (max-width: 899px) { .tl-bar .tl-overlay { display: none; } } /* EP-13: Overlay is in More there, so Fit fits */
 @container editor (min-width: 720px) and (max-width: 1099px) {
   .zoom input { flex: none; inline-size: 72px; }
   .tl-bar { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
   .tl-bar::-webkit-scrollbar { display: none; }
-}
-@container editor (min-width: 720px) and (max-width: 1099px) and (orientation: portrait) {
-  .library .dropzone-big { min-block-size: 0; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; text-align: start; gap: 4px 14px; padding: 12px 16px; }
-  .library .dropzone-big .drop-icon { inline-size: 44px; block-size: 44px; flex: none; }
-  .library .dropzone-big .drop-formats { margin-block-start: 0; justify-content: flex-start; flex-basis: 100%; }
 }
 
 /* r15: the smooth-scrubbing progress is a small ring in the player bar (appears after a delay, only above 0 %); a full-screen preview shows nothing but the picture and the bar. */

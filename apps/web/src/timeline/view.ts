@@ -7,7 +7,7 @@ export const MAX_SPAN_SEC = 36000;
 /** Default gutter (px). The canvas widens it for track headers: `GUTTER_WIDE` with a mouse, `GUTTER_COMPACT` on a phone (view.gutter). */
 export const GUTTER = 48;
 export const GUTTER_WIDE = 172;
-export const GUTTER_COMPACT = 60;
+export const GUTTER_COMPACT = 44; // EP-14: was 60 (17 % of a 360 px phone); the header is the 44 px target that opens the track menu
 export const RULER = 30;
 /** Lane height (r14: was 52). One height for every track: per-kind heights would put hit-testing, drag rows and scrolling on a cumulative table (see docs/m2/ux-r14-a-look.md). */
 export const LANE = 60;
