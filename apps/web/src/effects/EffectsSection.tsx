@@ -180,8 +180,10 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
       {effects.length === 0 && !picking && <p className="fx-note" data-testid="fx-empty">{t("effects.empty")}</p>}
       <div className="fx-row fx-addrow">
         <button type="button" className="fx-main fx-grow" data-testid="fx-add" aria-expanded={picking} disabled={readOnly || effects.length >= MAX_EFFECTS || catalog.length === 0} onClick={() => setPicking((p) => !p)}>
-          <Icon name="plus" size={16} />
-          <span>{t("effects.add")}</span>
+          {/* Audit 2 L6: with the list open below (often under the fold of a half-height sheet) the button said "Add effect" and a tap CLOSED the list,
+              so it seemed to do nothing. Open, it says what a tap does: hide the list. */}
+          {picking ? <span className="fx-flip"><Icon name="chevronDown" size={16} /></span> : <Icon name="plus" size={16} />}
+          <span>{t(picking ? "effects.hideList" : "effects.add")}</span>
         </button>
         {/* M4 UX rethink: copy and paste sit with the stack they copy (they were in a "More" tab, and before that palette-only, FP5-6). */}
         <button type="button" className="fx-main" data-testid="fx-copy" disabled={effects.length === 0} aria-label={t("fxtool.more.copy")} title={t("fxtool.more.copy")} onClick={() => fire("copy")}>

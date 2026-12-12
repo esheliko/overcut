@@ -10,10 +10,11 @@ import { audioHit } from "./audioEdit";
 import { headerPart, IND, SW, switchX, type Toggle } from "./header";
 import { TrackSwitches } from "./TrackSwitches";
 import { toggleTrack } from "./tracks";
-import { BIN_DRAG_TYPE } from "../media/sources";
+import { BIN_DRAG_SOUND, BIN_DRAG_TYPE } from "../media/sources";
+import { mainInsert } from "../media/plan";
 import { snapDrop } from "./arrange";
 import { snapPx } from "./snapStore";
-import { applySelect, edgeSpeed, IDLE, longPress, markPreview, sameLayout, pointerDown, pointerMove, pointerUp, scrolled, scrollsAtEdge, type Effects, type Gesture, type PEvent } from "./interact";
+import { applySelect, edgeSpeedFrom, IDLE, longPress, markPreview, sameLayout, pointerDown, pointerMove, pointerUp, scrolled, scrollsAtEdge, type Effects, type Gesture, type PEvent } from "./interact";
 import type { MediaLayer } from "./media-layer";
 import { canvasCommand, isModifierKey, type Command } from "./shortcuts";
 import { jumpTarget, markerAt } from "./markers";
@@ -90,6 +91,16 @@ const cursorFor = (g: Gesture): string => g.k === "move" || g.k === "tdrag" || (
 /** Canvas timeline: ruler, tracks, clips, playhead. State that changes every frame lives in refs, not React state. */
 /** Height (px) of the strip at the top of the first picture lane where a dropped card makes a new track above it. */
 const NEW_TRACK_STRIP = 14;
+
+/** R7: a picture dropped on the main track (the first unlocked video track) goes in between clips, so the guide shows that point, not the pointer's time. */
+function mainDropTick(sc: Scene, row: number, tick: number): number {
+  let main = -1; // rows list the video tracks top down, so the main track is the unlocked picture row lowest in the model's stack
+  for (let t = 0; t < sc.trackCount; t++) if (sc.trackKind[t] === 0 && !sc.trackLocked[t] && (main < 0 || sc.trackModel[t]! < sc.trackModel[main]!)) main = t;
+  if (row !== main || main < 0) return tick;
+  const clips: { start: number; duration: number }[] = [];
+  for (let j = sc.trackFirst[main]!; j < sc.trackFirst[main + 1]!; j++) clips.push({ start: sc.tStart[j]!, duration: sc.tDur[j]! });
+  return mainInsert(clips, tick).at;
+}
 
 export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, endFrame, playing, onFrame, summary, selected = NO_SEL, onSelect, onEdit, onCommand, onAnnounce, onNotice, onReady, media, onDropMedia, onTrackMenu, onMarkerMenu, onClipMenu, onGapMenu, tool = "select", onLane }: Props) {
   const { t } = useI18n();
@@ -504,7 +515,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
       if (e.altKey) { ui.current.guideSec = null; ui.current.lane = -1; ui.current.newTrack = 0; invalidate(); return; }
     } else showHint("");
     const d = dropAt(e);
-    ui.current.guideSec = d.delta / TICKS_PER_SECOND;
+    ui.current.guideSec = (e.dataTransfer.types.includes(BIN_DRAG_SOUND) ? d.delta : mainDropTick(live.current.scene, d.row, d.delta)) / TICKS_PER_SECOND;
     ui.current.lane = d.row;
     ui.current.newTrack = d.zone === "top" ? 1 : d.zone === "bottom" ? 2 : 0;
     invalidate();
@@ -654,7 +665,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     const ev = lastEv.current, v = view.current;
     if (!ev || gesture.current.mode !== "edit" || !scrollsAtEdge(gest.current)) return;
     const dt = Math.min(64, now - prev) / 1000;
-    const sx = edgeSpeed(ev.x, gut(v), v.width), sy = edgeSpeed(ev.y, RULER, v.height);
+    const g0 = gesture.current, sx = edgeSpeedFrom(ev.x, g0.sx, gut(v), v.width), sy = edgeSpeedFrom(ev.y, g0.sy, RULER, v.height);
     if (sx !== 0 || sy !== 0) {
       const [x0, y0] = [v.scrollX, v.scrollY];
       v.scrollX += sx * dt; v.scrollY += sy * dt;
@@ -670,7 +681,8 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   };
   const kickEdge = (ev: PEvent) => {
     lastEv.current = ev;
-    if (!edgeRaf.current && scrollsAtEdge(gest.current) && (edgeSpeed(ev.x, gut(view.current), view.current.width) !== 0 || edgeSpeed(ev.y, RULER, view.current.height) !== 0))
+    const g0 = gesture.current;
+    if (!edgeRaf.current && scrollsAtEdge(gest.current) && (edgeSpeedFrom(ev.x, g0.sx, gut(view.current), view.current.width) !== 0 || edgeSpeedFrom(ev.y, g0.sy, RULER, view.current.height) !== 0))
       edgeRaf.current = requestAnimationFrame(edgeStep(performance.now()));
   };
 

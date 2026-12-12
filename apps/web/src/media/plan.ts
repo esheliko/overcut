@@ -89,11 +89,13 @@ export function mediaRef(id: string, name: string, uri: string, probed: Probed, 
  * The ops that record an import: the media entry and, for the first picture, the sequence's frame rate and size. Applied together with
  * the timeline insert (first import) as one undo step.
  */
-export function importOps(p: Project, ref: MediaRef, probed: Probed): Op[] {
+/** `mayAdopt`: whether this file may set the canvas; by default when it is the project's first picture. An import batch with a video passes false for its
+ *  photos, so the first VIDEO sets it (audit 2 R1: a title photo picked first turned the project 4:3). */
+export function importOps(p: Project, ref: MediaRef, probed: Probed, mayAdopt = sequenceIsUnset(p)): Op[] {
   const ops: Op[] = [{ op: "add_media", media: ref }];
   const seq = p.sequences[0];
   // The first picture sets size and frame rate ("match first clip") except for what the user fixed in the canvas settings.
-  const from = seq && sequenceIsUnset(p) ? sequenceFrom(probed) : null;
+  const from = seq && mayAdopt ? sequenceFrom(probed) : null;
   const adopt = seq && from ? adoptedFormat(seq, from) : null;
   if (seq && adopt) ops.push({ op: "set_sequence_format", sequence: seq.id, ...adopt });
   return ops;
@@ -134,6 +136,28 @@ export function landingStart(p: Project, media: MediaRef, o: { start?: number; p
   const free = lane.clips.every((c) => want + len <= c.start || c.start + c.duration <= want);
   const last = lane.clips[lane.clips.length - 1];
   return free ? want : last ? last.start + last.duration : 0;
+}
+
+/**
+ * Audit 2, R7: where a picture dropped on the main track at `tick` goes in, CapCut's way: before the first clip whose middle is later than the drop,
+ * so the clips from there on move later. `k` is how many clips come after it (0: it goes at the end); `at` is where it starts.
+ * `clips` are the main track's clips in time order.
+ */
+export function mainInsert(clips: readonly { start: number; duration: number }[], tick: number): { at: number; k: number } {
+  let k = 0;
+  for (const c of clips) if (c.start + c.duration / 2 > tick) k++;
+  const last = clips[clips.length - 1];
+  return { at: k === 0 ? (last ? last.start + last.duration : 0) : clips[clips.length - k]!.start, k };
+}
+
+/** R7: `ops` (a picture added at the end of the main track) plus ONE linked `reorder` that moves it in at `tick` (`mainInsert`); its sound comes along.
+ *  Null when it already lands where it was dropped (the end), or the picture does not go on the main track. One undo step. */
+export function dropInsertOps(p: Project, ops: Op[], tick: number): Op[] | null {
+  const main = mainVideoTrack(p);
+  const ins = ops.find((o): o is Extract<Op, { op: "insert_clip" }> => o.op === "insert_clip" && o.track === main?.id);
+  if (!main || !ins) return null;
+  const { k } = mainInsert(main.clips, tick);
+  return k > 0 ? [...ops, { op: "reorder", clips: [ins.clip.id], n: -k, links: true }] : null;
 }
 
 /** The tracks a media item goes on: the first unlocked video and audio track, except that `target` (a dropped-on lane) takes the slot of its own kind. */

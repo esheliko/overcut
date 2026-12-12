@@ -104,6 +104,12 @@ export const edgeSpeed = (pos: number, lo: number, hi: number): number => {
   if (pos > hi - EDGE_ZONE) return EDGE_MAX * Math.min(1, (pos - (hi - EDGE_ZONE)) / EDGE_ZONE);
   return 0;
 };
+/** Audit 2 L1: edge auto-scroll only once the drag has travelled TOWARD that edge from where it was pressed. A trim grabbed at a clip end near the
+ *  phone's right edge (inside the 48 px zone) and dragged left scrolled the timeline away under the finger, so the trim missed or came out short. */
+export const edgeSpeedFrom = (pos: number, start: number, lo: number, hi: number): number => {
+  const v = edgeSpeed(pos, lo, hi);
+  return (v > 0 && pos <= start + TOUCH_SLOP) || (v < 0 && pos >= start - TOUCH_SLOP) ? 0 : v;
+};
 /** The gestures that auto-scroll when dragged near an edge: a clip move, a trim, an edit-tool drag, a marquee, a track-reorder drag. */
 export const scrollsAtEdge = (g: Gesture): boolean => g.k === "move" || g.k === "trim" || g.k === "tool" || g.k === "marquee" || g.k === "tdrag";
 /** The gesture after the view scrolled by (dx, dy) px under a still pointer: its press origin moves the other way, so the drag keeps growing by what was scrolled. */

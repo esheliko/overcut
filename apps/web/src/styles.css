@@ -281,6 +281,10 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
 /* B-08 / BP-8: between 641 and 1060 px of stage (tablet portrait) the right-hand items (status, Full quality, loop, full screen, shape) can be wider than
    their third of the bar; the column now grows to fit them and the transport moves aside, instead of the items sliding under "Jump to end". */
 @container stage (min-width: 641px) and (max-width: 1060px) { .player-bar { grid-template-columns: minmax(0, 1fr) auto minmax(min-content, 1fr); } }
+/* Audit 2 R25: at 390 px of stage (iPad portrait, side by side) Loop, Safe areas, Full screen and the shape chip are wider than their third, and
+   Play sat 15 px over Loop. Under 480 px both sides keep their content's width, so Play moves a little off centre instead of covering a button.
+   (A wider narrow stage keeps Play fixed while a status comes and goes, UX-1.) */
+@container stage (max-width: 480px) { .player-bar { grid-template-columns: minmax(min-content, 1fr) auto minmax(min-content, 1fr); } }
 .stage { position: relative; }
 
 /* Form-factor profiles. The shell is a size container, so the layout follows the space the app really has (split view, foldable, embedded), not the window.

@@ -220,6 +220,8 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
       action: { label: t("timeline.fit.action"), testid: "tl-fit-action", run: () => fitRun.current() } });
   }, [fitText, t]);
   useEffect(() => { if (!fitOffer) dropNotice("fit"); }, [fitOffer]);
+  // Audit 2 R13: the sound no longer runs past the pictures (a photo or a clip came in after it): the offer goes instead of standing there, wrong.
+  useEffect(() => { if (!fitText) { dropNotice("fit"); setFitOffer(null); } }, [fitText]);
   useEffect(() => () => dropNotice("fit"), []);
   const [clipMenu, setClipMenu] = useState<DOMRect | null>(null);
   const [gapMenu, setGapMenu] = useState<DOMRect | null>(null); // M2.1-UX-34 (i): right-click or long-press on a gap
@@ -841,7 +843,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
             { id: "history", disabled: off, label: t("timeline.history"), testid: "tl-history", onSelect: () => setDialog("history") },
           ]} />}
       {dialog === "history" && <Suspense fallback={null}><HistoryDialog onClose={closeDialog} onJumped={(what) => { speak(say("history.jumped", { what })); onNotice(t("history.jumped", { what })); }} /></Suspense>}
-      {dialog === "timing" && oneClip && <Suspense fallback={null}><TimingDialog scene={scene} clip={oneClip[0]!} fps={fps} onClose={closeDialog}
+      {dialog === "timing" && oneClip && <Suspense fallback={null}><TimingDialog scene={scene} clip={oneClip[0]!} fps={fps} magnetic={rippleOn && onMagnetic(scene, oneClip[0]!)} onClose={closeDialog}
         onApply={(ops, field, name) => commit(mirrorTrims(scene, ops), say("timeline.say.timed", { field, name }))} /></Suspense>}
       {gapMenu && <ToolbarMenu name={t("timeline.gapMenu")} anchor={gapMenu} onClose={closeGapMenu} testid="tl-gap-menu"
         items={[{ id: "closeGap", label: t("details.gap.close"), testid: "tl-gap-close", onSelect: () => run({ c: "delete" }) }]} />}
