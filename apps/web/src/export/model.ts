@@ -240,7 +240,7 @@ export function pickFormat(c: Choice, options: readonly ExportFormatOption[], au
 }
 
 /**
- * W5-6: the dialog says "Up to about", so the figure must hold as an upper bound. The encoder overshoots its target a little (rate control) and the
+ * W5-6 / M5A-6: the dialog says "About" and the encoder runs at a constant bitrate (`videoConfig`), so the figure holds both ways. The encoder overshoots its target a little (rate control) and the
  * container adds its tables: measured in the wave-5 audit, 12 s MP4 1080p 9.59 MB against 9.52 MB (+0.7%), 720p 2.76 MB against 2.68 MB (+3%).
  * 6% plus 16 kB covers both with room (a tiny 5 s 160x120 file stays under 200 kB) (`tests/unit/export-dialog.test.ts`).
  */
@@ -412,23 +412,28 @@ export function saveName(internal: string, projectName?: string | null, date: Da
 }
 
 /** The chip's second line, as a message key plus values, so it never promises more than the output delivers. */
-export function presetHint(id: PresetId, src: Source, locale?: string): { key: string; values: Record<string, string> } {
+export function presetHint(id: PresetId, src: Source, locale?: string, format: ExportFormatOption = PHONE_FORMAT): { key: string; values: Record<string, string> } {
   const c = presetChoice(id, src);
   const size = `${c.width}×${c.height}`;
+  // M5A-21: the first thing a tile says is how big the file will be ("about 9 MB"), not its pixels; `size` stays in the values for the details and tests.
+  const about = formatBytes(estimateBytes(c, src, format), locale);
   const short = Math.min(src.width, src.height);
   const up = presetEnlarges(src, PLATFORMS[id]?.short ?? 0);
   const from: Record<string, string> = up ? { from: `${src.width}×${src.height}` } : {};
   switch (id) {
-    case "original": return { key: "export.preset.original.hint", values: { size } };
-    case "youtube": return { key: up ? "export.preset.youtube.up" : short < 1080 ? "export.preset.youtube.capped" : "export.preset.youtube.hint", values: { size, ...from } };
-    case "small": return { key: short < 720 ? "export.preset.small.capped" : "export.preset.small.hint", values: { size } };
-    case "vertical": return { key: needsBars(id, src) ? "export.preset.vertical.bars" : up ? "export.preset.vertical.up" : "export.preset.vertical.hint", values: { size, ...from } };
-    case "facebook": return { key: up ? "export.preset.facebook.up" : short < 1080 ? "export.preset.facebook.capped" : "export.preset.facebook.hint", values: { size, ...from } };
-    case "x": return { key: up && Math.min(c.width, c.height) === UPSCALE_TO ? "export.preset.x.up" : short < 1080 ? "export.preset.x.capped" : "export.preset.x.hint", values: { size, cap: formatBytes(PLATFORMS[id]!.capBytes!, locale), ...from } };
+    case "original": return { key: "export.preset.original.hint", values: { size, about } };
+    case "youtube": return { key: up ? "export.preset.youtube.up" : short < 1080 ? "export.preset.youtube.capped" : "export.preset.youtube.hint", values: { size, about, ...from } };
+    case "small": return { key: short < 720 ? "export.preset.small.capped" : "export.preset.small.hint", values: { size, about } };
+    case "vertical": return { key: needsBars(id, src) ? "export.preset.vertical.bars" : up ? "export.preset.vertical.up" : "export.preset.vertical.hint", values: { size, about, ...from } };
+    case "facebook": return { key: up ? "export.preset.facebook.up" : short < 1080 ? "export.preset.facebook.capped" : "export.preset.facebook.hint", values: { size, about, ...from } };
+    case "x": return { key: up && Math.min(c.width, c.height) === UPSCALE_TO ? "export.preset.x.up" : short < 1080 ? "export.preset.x.capped" : "export.preset.x.hint", values: { size, about, cap: formatBytes(PLATFORMS[id]!.capBytes!, locale), ...from } };
     case "whatsapp":
-    case "discord": return { key: "export.preset.capped.hint", values: { size, cap: formatBytes(PLATFORMS[id]!.capBytes!, locale) } };
+    case "discord": return { key: "export.preset.capped.hint", values: { size, about, cap: formatBytes(PLATFORMS[id]!.capBytes!, locale) } };
   }
 }
+
+/** The format a tile's size is figured for when the dialog gives none: MP4 with H.264 and AAC, what the family's phones make and play. The dialog passes the format it will really write, so a tile and the figure at the top agree. */
+const PHONE_FORMAT: ExportFormatOption = { id: "mp4-h264", container: "mp4", videoCodec: "h264", audioCodec: "aac", warnings: [] };
 
 // ---- desktop app: what the native encoder offers (docs/features/desktop.md) ----
 /**
