@@ -16,6 +16,7 @@ import { toggleScopes, useScopeView } from "../scopes/scopeSource";
 import { firstControlOf, useFocusAfter } from "../effects/focusAfter";
 import { lookThumbs } from "./lookThumbs";
 import { useReveal } from "../effects/revealHook";
+import { SheetPartTabs, useSheetParts } from "../layout/SheetParts";
 import "./colour.css";
 
 /**
@@ -23,6 +24,8 @@ import "./colour.css";
  * mixer, colour wheels) added to the clip as ordinary effects with their controls right here, and the Looks browser: 20 starter looks with one
  * strength slider, plus "my looks" (the clip's whole effect stack saved on this device). Every change is one op; a slider drag is one undo step.
  */
+const COLOUR_PARTS = ["adjust", "looks", "tools", "mine"] as const;
+
 export function ColourSection({ clip }: { clip: Clip }): ReactNode {
   const { t } = useI18n();
   const store = useStore();
@@ -115,10 +118,15 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
     if (key === undefined) focusAfter('[data-testid="col-mine-strength-slider"]');
   };
 
+  // M5 B0-3: in a phone sheet Colour is four parts (it was one 1535 px scroll): Adjust first (round 3: Colour opens on its sliders), then Looks,
+  // Tools and My looks. A docked panel shows them all, as before.
+  const parts = useSheetParts(COLOUR_PARTS, "adjust");
   return (
     <div className="col" data-testid="colour" ref={root}>
+      <SheetPartTabs parts={COLOUR_PARTS} part={parts.part} onPart={parts.setPart} label={t("colour.parts")} testId="col-part"
+        names={{ adjust: t("colour.quick"), looks: t("colour.looks"), tools: t("colour.part.tools"), mine: t("colour.mine") }} />
       {/* EP-16: the four corrections people reach for (CapCut's Adjust), always here as sliders; each tool's other values open under More. */}
-      <div className="fx-sub col-adjust" data-testid="col-adjust">
+      <div className="fx-sub col-adjust" data-testid="col-adjust" {...parts.on("adjust")}>
         <div className="col-top">
           <h4>{t("colour.quick")}</h4>
           {/* EP-16 before/after: hold to see the clip without its effects and looks (the preview shows "Before"); let go to see them again. */}
@@ -181,7 +189,7 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
       {(active || present.length > 0) && <div className="fx-sub col-on" data-testid="col-on">
         <h4>{t("colour.onThisClip")}</h4>
         {active && (
-          <div className="fx-field col-strength" data-testid="col-strength">
+          <div className="fx-field col-strength" data-testid="col-strength" {...parts.on("looks")}>
             <span className="fx-label">{t("colour.mineStrength", { name: lookName })}</span>
             <input
               type="range" className="fx-slider" data-testid="col-strength-slider" aria-label={t("colour.mineStrength", { name: lookName })} disabled={readOnly}
@@ -201,7 +209,7 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
           </div>
         )}
         {present.length > 0 && (
-          <ul className="fx-list" aria-label={t("colour.onClip")}>
+          <ul className="fx-list" aria-label={t("colour.onClip")} {...parts.on("tools")}>
             {present.map(({ effect: e, manifest: m }) => (
               <li key={e.id} className="fx-card" data-testid={`col-card-${m.id}`} data-effect-id={e.id}>
                 <div className="fx-head">
@@ -217,7 +225,7 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
         )}
       </div>}
       {/* Lane R (FP4-5): looks before the tools, as pictures: what most people come here for; the colour tools for fine correction follow. */}
-      <div className="fx-sub col-first" data-testid="col-looks">
+      <div className="fx-sub col-first" data-testid="col-looks" {...parts.on("looks")}>
         <h4>{t("colour.looks")}</h4>
         {looks.length > 0 && (
           <div className="col-groups" role="group" aria-label={t("colour.group.label")} data-testid="col-look-groups">
@@ -240,7 +248,7 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
         )}
       </div>
 
-      <div className="fx-sub" data-testid="col-tools">
+      <div className="fx-sub" data-testid="col-tools" {...parts.on("tools")}>
         <h4>{t("colour.tools")}</h4>
         {tools.length === 0 ? <p className="fx-note">{t("colour.loading")}</p> : (
           <ul className="col-chips" aria-label={t("colour.toolsLabel")}>
@@ -257,7 +265,7 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
         {present.length === 0 && <p className="fx-note" data-testid="col-empty">{t("colour.none")}</p>}
       </div>
 
-      <div className="fx-sub" data-testid="col-mine">
+      <div className="fx-sub" data-testid="col-mine" {...parts.on("mine")}>
         <h4>{t("colour.mine")}</h4>
         {naming === null ? (
           <button type="button" className="fx-main" data-testid="col-save" disabled={(clip.effects?.length ?? 0) === 0} onClick={() => setNaming("")}>{t("colour.save")}</button>

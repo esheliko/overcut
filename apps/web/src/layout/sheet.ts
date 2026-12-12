@@ -48,6 +48,20 @@ export function phoneToolHeights(vh: number, strip: number, room: number, give: 
   return { peek: r(peek), half: r(half), full: r(Math.max(half + 40, half + give)) };
 }
 
+/** The shortest sheet that still holds a handle, a tab row and one 44 px row of controls (B0-2). */
+export const MIN_FIT = 120;
+
+/**
+ * M5 B0-2: a phone tool sheet is sized to its content, like CapCut's panels. `natural` is the sheet's height with nothing scrolled away (measured by
+ * `SheetHandle`); no detent is taller than that, so a short tool (Speed's presets, a mask list) leaves the timeline its lanes instead of an empty band.
+ * A tall tool keeps the detents as they are (the picture's size and the lane above the sheet do not change). 0 = not measured yet.
+ */
+export function fitHeights(heights: Record<Detent, number>, natural: number): Record<Detent, number> {
+  if (!(natural > 0)) return heights;
+  const cap = Math.max(MIN_FIT, Math.ceil(natural));
+  return { peek: Math.min(heights.peek, cap), half: Math.min(heights.half, cap), full: Math.min(heights.full, cap) };
+}
+
 /**
  * Where a drag that ended at height `h` with vertical velocity `v` (px per ms, positive = moving down) settles: the detent nearest to where the
  * sheet was heading (the position it would reach 180 ms later), or "close" when that is well below the peek height.

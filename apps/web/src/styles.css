@@ -1030,7 +1030,7 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 @container editor (max-width: 719px) and (min-height: 501px) { .tool-strip { gap: 2px; padding-inline: 8px; } .tool-strip .tool { flex: 0 0 auto; max-inline-size: none; margin-inline: 0; min-width: 68px; } }
 .tool-strip .tool:disabled { opacity: var(--disabled-opacity); }
 .tool-strip .tool.tool-back { min-width: 52px; flex: 0 0 52px; padding-inline: 0; } /* W1A-4: "‹ Tools", still a narrow slot */
-.tool-strip[data-mode="clip"] .tool:first-child { color: var(--fg); border-inline-end: 1px solid var(--line); border-radius: 0; margin-inline-end: 4px; }
+.tool-strip[data-mode="clip"] .tool.tool-back { color: var(--fg); border-inline-start: 1px solid var(--line); border-radius: 0; margin-inline-start: 4px; } /* M5 B0-13: "‹ Tools" is last, after More */
 .tool-strip .tool:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: -2px; }
 
 /* UX r15 lane A: toolbar and menus */

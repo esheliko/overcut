@@ -19,6 +19,8 @@ export function EffectPicker({ catalog, onPick: pickIt, focusSearch }: { catalog
   const [recentIds] = useState(() => loadRecent());
   const [query, setQuery] = useState("");
   const [cat, setCat] = useState<string | null>(null);
+  /** M5 B0-1: in a phone sheet the search is a button at the start of the chip row until it is wanted, so the first effects show at once. */
+  const [find, setFind] = useState(!!focusSearch);
   const search = useRef<HTMLInputElement>(null);
   const all = useMemo(() => groupByCategory(catalog), [catalog]);
   const name = (c: string) => (KNOWN.has(c) ? t(`effects.category.${c}`) : c.charAt(0).toUpperCase() + c.slice(1));
@@ -26,13 +28,15 @@ export function EffectPicker({ catalog, onPick: pickIt, focusSearch }: { catalog
   const recent = cat === null && !query.trim() ? recentIds.flatMap((id) => catalog.filter((m) => m.id === id && m.kind === "effect" && m.category !== "mask")) : [];
   useEffect(() => { if (focusSearch) search.current?.focus({ preventScroll: false }); }, [focusSearch]);
   return (
-    <div className="fx-picker-wrap" data-testid="fx-picker-wrap">
+    <div className="fx-picker-wrap" data-testid="fx-picker-wrap" data-find={find || query ? "on" : "off"}>
       <label className="tp-search">
         <Icon name="search" />
         <input ref={search} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("effects.search")} aria-label={t("effects.search")} data-testid="fx-search"
           onKeyDown={(e) => { if (e.key === "Enter") { const first = groups[0]?.items[0]; if (first) { e.preventDefault(); onPick(first); } } }} />
       </label>
       <div className="tp-cats fx-cats" role="group" aria-label={t("effects.categories")}>
+        <button type="button" className="tp-cat tp-find" aria-pressed={find || !!query} aria-label={t("effects.search")} title={t("effects.search")} data-testid="fx-find"
+          onClick={() => { if (find || query) { setFind(false); setQuery(""); } else { setFind(true); requestAnimationFrame(() => search.current?.focus()); } }}><Icon name="search" /></button>
         <button type="button" className="tp-cat" aria-pressed={cat === null} onClick={() => setCat(null)} data-testid="fx-cat-all">{t("effects.cat.all")}</button>
         {all.map((g) => <button key={g.category} type="button" className="tp-cat" aria-pressed={cat === g.category} onClick={() => setCat(cat === g.category ? null : g.category)} data-testid={`fx-cat-${g.category}`}>{name(g.category)}</button>)}
       </div>

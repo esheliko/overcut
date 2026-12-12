@@ -8,7 +8,10 @@ import { clipSpan, formatSpeed, FREEZE_PRESETS, freezeAtFrame, loopOps, MAX_HOLD
 import { withKey } from "../commands/keymap";
 import { RampSection } from "../speed/RampSection";
 import { NumberField } from "./NumberField";
+import { SheetPartTabs, useSheetParts } from "../layout/SheetParts";
 import "./inspector.css";
+
+const SPEED_PARTS = ["speed", "ramp"] as const;
 
 const PRESET_COMMAND: Partial<Record<number, string>> = { 0.5: "clip.speedHalf", 1: "clip.speedNormal", 2: "clip.speed2x" };
 
@@ -31,6 +34,7 @@ export function SpeedSection(): ReactNode {
   const [times, setTimes] = useState(2);
   const target = speedTarget(project, selection);
   const play = playTarget(project, selection);
+  const parts = useSheetParts(SPEED_PARTS, play?.ramped ? "ramp" : "speed");
   if (!target) return <p className="insp-empty">{t("speed.none")}</p>;
   if (target.still) return <p className="insp-empty">{t("speed.still")}</p>;
   const current = speedOf(target.clip);
@@ -78,6 +82,11 @@ export function SpeedSection(): ReactNode {
   const frozen = play?.frozen ?? false;
   return (
     <div className="insp" data-testid="speed-section">
+      {/* M5 B0-17: in a phone sheet Speed is two parts, the speeds and one-tap actions, then the ramp with its curve (it was 280 px down, under
+          the presets); a docked panel shows both, as before. */}
+      <SheetPartTabs parts={frozen ? ["speed"] : SPEED_PARTS} part={parts.part} onPart={parts.setPart} label={t("details.tab.speed")} testId="speed-part"
+        names={{ speed: t("speed.part.speed"), ramp: t("speed.part.ramp") }} />
+      <div className="part-wrap" {...parts.on("speed")}>
       {frozen && <p className="insp-help" data-testid="freeze-note">{t("freeze.isFreeze")}</p>}
       {!frozen && (
       <div className="insp-row" role="group" aria-label={t("speed.presets")}>
@@ -98,7 +107,9 @@ export function SpeedSection(): ReactNode {
       {!frozen && play?.reversed && <p className="insp-help" data-testid="reverse-note">{t("reverse.silent")}</p>}
       {/* M4 UX rethink (FP5-11, FD5-4): the ramp presets come right after the one-tap actions (FP-3 keeps those above the fold), before the
           Speed field and the hold/loop settings (they were under all of those, two swipes down; and a copy sat in the Effects tool's More tab). */}
-      {!frozen && <RampSection clip={target.clip} />}
+      </div>
+      {!frozen && <div className="part-wrap" {...parts.on("ramp")}><RampSection clip={target.clip} /></div>}
+      <div className="part-wrap" {...parts.on("speed")}>
       {!frozen && <>
       <div className="insp-field">
         <label className="insp-fl">
@@ -156,6 +167,7 @@ export function SpeedSection(): ReactNode {
           />
           <em>×</em>
         </label>
+      </div>
       </div>
       <p className="insp-help insp-warn" role="status" data-testid="speed-message">{message}</p>
     </div>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent } from "react";
 import { useI18n } from "../i18n";
 import { LANE, RULER } from "../timeline/view";
-import { DETENTS, detentHeights, mediaDetentHeights, phoneToolHeights, settle, stepDetent, type Detent } from "./sheet";
+import { DETENTS, detentHeights, fitHeights, mediaDetentHeights, phoneToolHeights, settle, stepDetent, type Detent } from "./sheet";
 
 /** What "half" measured last (EP-12): the room under the player row, and how much the picture can give up for "full". Measured only at half, where the
  *  picture has its no-sheet size; the other detents reuse it. */
@@ -21,17 +21,40 @@ function toolHeights(vh: number, detent: Detent): Record<Detent, number> {
 }
 
 /**
+ * M5 B0-2: the open sheet's height with nothing scrolled away. The sheet is laid out once at its content's height (no paint happens in between) and put
+ * back; its transition is off for that instant so nothing animates. Fails soft: 0 (not measured) keeps the detents as they are.
+ */
+export function naturalHeight(el: HTMLElement): number {
+  try {
+    const s = el.style;
+    s.setProperty("transition", "none", "important");
+    s.setProperty("height", "auto", "important");
+    s.setProperty("max-block-size", "none", "important");
+    const h = el.getBoundingClientRect().height;
+    s.removeProperty("height");
+    s.removeProperty("max-block-size");
+    void el.offsetHeight; // settle at the detent's height before the transition comes back, so the restore does not animate
+    s.removeProperty("transition");
+    return h;
+  } catch { return 0; }
+}
+
+/**
  * The grab handle of the phone tool sheet: drag it to any height (the sheet follows the finger), let go and it snaps to the detent the motion was
  * heading for (small / half / full; flick down from small to close). Keyboard: up / down arrows change the detent, Escape closes. The parent
  * `.library` carries the height in `--sheet-h` and the detent in `data-detent` (styles.css); the transition is off while dragging.
  */
-export function SheetHandle({ detent, onDetent, onClose, media = false }: { detent: Detent; onDetent(d: Detent): void; onClose(): void; /** The Media sheet: its peek ends under the timeline ruler (sheet.ts). */ media?: boolean }) {
+export function SheetHandle({ detent, onDetent, onClose, media = false, tool = "" }: { detent: Detent; onDetent(d: Detent): void; onClose(): void; /** The Media sheet: its peek ends under the timeline ruler (sheet.ts). */ media?: boolean; /** Which tool the sheet holds: a new tool is measured afresh (B0-2). */ tool?: string }) {
   const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
+  /** B0-2: the tallest natural height seen while this tool is open. It only grows while the tool stays open, so flipping between a short and a long
+   *  tab does not make the picture and the timeline bounce; a new tool starts again. */
+  const fit = useRef({ tool, h: 0 });
+  if (fit.current.tool !== tool) fit.current = { tool, h: 0 };
   const drag = useRef<{ id: number; y: number; h: number; samples: { y: number; t: number }[]; moved: boolean } | null>(null);
   const sheet = () => ref.current?.parentElement ?? null;
   const heights = () => {
-    if (!media) return toolHeights(window.innerHeight, detent);
+    if (!media) return fitHeights(toolHeights(window.innerHeight, detent), fit.current.h);
     // The Media sheet does not reflow the shell, so the ruler stays where it is: the room under it is measured, not assumed.
     const ruler = document.querySelector<HTMLElement>('[data-testid="timeline-canvas"]')?.getBoundingClientRect();
     const el = ref.current?.parentElement;
@@ -54,8 +77,22 @@ export function SheetHandle({ detent, onDetent, onClose, media = false }: { dete
     const cv = media && typeof ResizeObserver !== "undefined" ? document.querySelector<HTMLElement>('[data-testid="timeline-canvas"]') : null;
     const ro = cv ? new ResizeObserver(() => { if (!sheet()?.dataset.dragging) set(); }) : null;
     if (cv) ro?.observe(cv);
-    return () => { cancelAnimationFrame(again); window.clearTimeout(settled); ro?.disconnect(); const el = sheet(); window.removeEventListener("resize", set); el?.style.removeProperty("--sheet-h"); el?.parentElement?.style.removeProperty("--sheet-h"); };
-  }, [detent, media]);
+    // B0-2: a tool sheet follows its content. Measured when it opens and whenever its content changes (a tab, a section opening, a list filling in);
+    // only while the handle is shown (the landscape drawer has none) and never during a drag.
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      const el = sheet();
+      if (!el || el.dataset.dragging || !ref.current || ref.current.offsetParent === null) return;
+      const h = naturalHeight(el);
+      if (h > fit.current.h + 1) { fit.current.h = h; set(); }
+    };
+    const queue = () => { if (!raf) raf = requestAnimationFrame(measure); };
+    const mo = !media && typeof MutationObserver === "function" ? new MutationObserver(queue) : null;
+    const body = sheet();
+    if (mo && body) { mo.observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-open", "aria-expanded", "aria-selected", "hidden", "data-on"] }); queue(); }
+    return () => { cancelAnimationFrame(again); cancelAnimationFrame(raf); mo?.disconnect(); window.clearTimeout(settled); ro?.disconnect(); const el = sheet(); window.removeEventListener("resize", set); el?.style.removeProperty("--sheet-h"); el?.parentElement?.style.removeProperty("--sheet-h"); };
+  }, [detent, media, tool]);
   // Escape closes the sheet from anywhere (a dialog or menu that is open handles its own Escape first: it stops the event).
   useEffect(() => {
     const on = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")) onClose(); };

@@ -165,7 +165,7 @@ function MissingFrame({ missing, reopen, rate, onRelink }: { missing: ReadonlyMa
 }
 
 /** The drag handles of the selected clip. Hidden while playing and for a moment after the playhead moved (scrubbing), so they never cover the picture being watched. */
-function HandlesLayer({ clip, rate, size, boxRef, picture, hidden, onEdit }: { clip: Clip; rate: Rate; size: { width: number; height: number }; boxRef: { current: HTMLElement | null }; picture?: { width: number; height: number }; hidden: boolean; onEdit(next: Parameters<ReturnType<typeof useTransformEdit>>[1], key: number, what: "position" | "scale" | "rotation"): void }) {
+function HandlesLayer({ clip, rate, size, boxRef, picture, hidden, onEdit }: { clip: Clip; rate: Rate; size: { width: number; height: number }; boxRef: { current: HTMLElement | null }; picture?: { width: number; height: number }; hidden: boolean; onEdit(next: Parameters<ReturnType<typeof useTransformEdit>>[1], key: number, what: "position" | "scale" | "rotation" | "crop"): void }) {
   const frame = useProjectStore((s) => s.playhead);
   const [moving, setMoving] = useState(false);
   const last = useRef(frame);

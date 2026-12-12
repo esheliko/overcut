@@ -42,3 +42,8 @@
 @media (pointer: coarse) { .col-quick-field > input.col-quick-slider { block-size: 44px; min-block-size: 44px; } }
 /* EP-16: "Before" on the picture while Compare is held (only the Colour section can start it, so it lives here; over video, like .pick-hint). */
 .compare-badge { position: absolute; inset-block-end: 10px; inset-inline-start: 50%; translate: -50% 0; padding: 2px 8px; border-radius: 999px; background: rgb(0 0 0 / 0.65); color: #fff; font-size: var(--text-xs); font-weight: 600; pointer-events: none; }
+/* M5 B0-3: in a phone tool sheet Colour is four parts (SheetParts.tsx). "On this clip" splits between them: the look's strength under Looks, the
+   added tools under Tools; its heading and the part's own heading (the sub-tab names it) are not repeated. */
+.library[data-detent] .col-on > h4, .library[data-detent] .col > .sheet-parts ~ [data-sheet-part] > h4:first-child { display: none; }
+.library[data-detent] .col-on:not(:has(> [data-on])) { display: none; }
+.library[data-detent] .col-on { border-block-start: 0; padding-block-start: 0; }

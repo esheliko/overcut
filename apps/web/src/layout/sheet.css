@@ -1,0 +1,8 @@
+/* M5 B0-3 / B0-16 / B0-17 (SheetParts.tsx): a long tool's parts as sub-tabs in a phone tool sheet only. Docked panels (tablet, desktop) show every
+   part and no sub-tab row, exactly as before. */
+.sheet-parts { display: none; }
+.library[data-detent] .sheet-parts { display: flex; flex-wrap: nowrap; position: sticky; inset-block-start: 0; z-index: 2; margin-inline: 0; overflow-x: auto; scrollbar-width: none; }
+.library[data-detent] .sheet-parts::-webkit-scrollbar { display: none; }
+.library[data-detent] .sheet-parts > button { flex: 1 0 auto; white-space: nowrap; }
+.library[data-detent] [data-sheet-part]:not([data-on]) { display: none; }
+.part-wrap { display: contents; }
