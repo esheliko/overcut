@@ -31,6 +31,8 @@ export interface Scene {
   speedNum: Float64Array;
   speedDen: Float64Array;
   mediaDur: Float64Array;
+  /** Per clip: 1 = no source time to run out of (a picture, a title, an adjustment layer): its start trims earlier freely (audit 4, M2). */
+  timeless: Uint8Array;
   /** Per clip: volume (linear, 1 = as recorded) and fade in / out in ticks (clip volume and fades, round 16). Only audio-track clips draw them. */
   volume: Float64Array;
   tFadeIn: Float64Array;
@@ -118,6 +120,7 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
     speedNum: new Float64Array(total),
     speedDen: new Float64Array(total),
     mediaDur: new Float64Array(total),
+    timeless: new Uint8Array(total),
     volume: new Float64Array(total),
     tFadeIn: new Float64Array(total),
     tFadeOut: new Float64Array(total),
@@ -174,6 +177,7 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
       scene.speedNum[i] = c.speed?.num ?? 1;
       scene.speedDen[i] = c.speed?.den ?? 1;
       scene.mediaDur[i] = mediaLen.get(c.media) ?? 0;
+      scene.timeless[i] = c.text || c.adjustment || mediaById.get(c.media)?.kind === "image" ? 1 : 0;
       scene.volume[i] = c.audio?.volume ?? 1;
       scene.tFadeIn[i] = c.audio?.fade_in ?? 0;
       scene.tFadeOut[i] = c.audio?.fade_out ?? 0;
