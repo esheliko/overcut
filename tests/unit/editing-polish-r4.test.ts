@@ -56,3 +56,14 @@ test("R7: the drop adds the clip at the end and ONE linked reorder moves it in (
   const onOther = ops.map((o) => (o.op === "insert_clip" ? { ...o, track: "elsewhere" } : o));
   assert.equal(dropInsertOps(p, onOther, 0), null); // not on the main track (an overlay lane): no reorder
 });
+
+test("L1: edge auto-scroll waits until the drag heads toward that edge (a trim grabbed near the phone's right edge and dragged left stays put)", async () => {
+  const { edgeSpeedFrom, edgeSpeed } = await import("../../apps/web/src/timeline/interact");
+  const w = 390;
+  assert.ok(edgeSpeed(370, 44, w) > 0); // the plain zone: scrolls even when the finger moves left
+  assert.equal(edgeSpeedFrom(366, 372, 44, w), 0); // pressed at 372, now 6 px to the left: no scroll
+  assert.equal(edgeSpeedFrom(376, 372, 44, w), 0); // within the slop toward the edge: not yet
+  assert.ok(edgeSpeedFrom(385, 372, 44, w) > 0); // heading right, past the slop: scrolls
+  assert.ok(edgeSpeedFrom(60, 200, 44, w) < 0); // a drag that came from the middle into the left zone scrolls left
+  assert.equal(edgeSpeedFrom(200, 200, 44, w), 0); // outside both zones
+});

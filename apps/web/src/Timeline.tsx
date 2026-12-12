@@ -220,6 +220,8 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
       action: { label: t("timeline.fit.action"), testid: "tl-fit-action", run: () => fitRun.current() } });
   }, [fitText, t]);
   useEffect(() => { if (!fitOffer) dropNotice("fit"); }, [fitOffer]);
+  // Audit 2 R13: the sound no longer runs past the pictures (a photo or a clip came in after it): the offer goes instead of standing there, wrong.
+  useEffect(() => { if (!fitText) { dropNotice("fit"); setFitOffer(null); } }, [fitText]);
   useEffect(() => () => dropNotice("fit"), []);
   const [clipMenu, setClipMenu] = useState<DOMRect | null>(null);
   const [gapMenu, setGapMenu] = useState<DOMRect | null>(null); // M2.1-UX-34 (i): right-click or long-press on a gap

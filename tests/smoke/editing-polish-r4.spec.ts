@@ -110,3 +110,108 @@ test("R7: a card dropped early on V1 goes in there (the clips after it move on),
   await page.keyboard.press("ControlOrMeta+z"); // one undo step
   await expect.poll(async () => (await lane(page, "video")).map((c) => c.id)).toEqual(before.map((c) => c.id));
 });
+
+const STILL = resolve("crates/media/tests/fixtures", "still_blue_portrait.jpg"); // 200x300, portrait
+
+test("R1: a photo picked before a video does not set the canvas; the video does, and the notice names it", async ({ page }, info) => {
+  const phone = phoneOf(info);
+  test.setTimeout(90_000);
+  await page.goto("/?e2e=bare");
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" }).click();
+  await page.getByTestId("media-input").setInputFiles([STILL, A_FILE]); // the photo first, as the title card
+  await expect.poll(async () => (await lane(page, "video")).length, { timeout: 30_000 }).toBe(2);
+  const res = await page.evaluate(() => (window as unknown as { __overcutStore: { getState(): { project: { sequences: { resolution: { width: number; height: number } }[] } } } }).__overcutStore.getState().project.sequences[0]!.resolution);
+  expect(res).toEqual({ width: 320, height: 180 }); // the video's 16:9, not the photo's 2:3
+  await expect(page.getByTestId("canvas-toast")).toHaveCount(0); // 16:9 is the default shape: nothing changed, nothing to say
+});
+
+test("R14: every card's picture shows after a reload (a photo's came back broken)", async ({ page }, info) => {
+  test.skip(phoneOf(info), "the same bin code; the desktop bin stays open after the reload");
+  test.setTimeout(90_000);
+  await page.goto("/");
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  await page.getByTestId("media-input").setInputFiles([A_FILE, STILL]);
+  await expect(page.getByTestId("bin-item")).toHaveCount(2, { timeout: 30_000 });
+  const loaded = () => page.evaluate(() => [...document.querySelectorAll("[data-testid=bin-item] img")].map((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0));
+  await expect.poll(loaded, { timeout: 20_000 }).toEqual([true, true]);
+  await page.waitForTimeout(1500); // the posters are written to the device in the background
+  await page.reload();
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  await expect(page.getByTestId("bin-item")).toHaveCount(2, { timeout: 30_000 });
+  await expect.poll(loaded, { timeout: 20_000 }).toEqual([true, true]);
+  await page.waitForTimeout(1000); // later edits re-read the project: a picture must not break then either
+  expect(await loaded()).toEqual([true, true]);
+});
+
+test("L2-L4: a 720x1280 project: TikTok / Reels / Shorts is the second tile and makes Full HD; the 1080p chip lights it, 60 fps keeps it lit", async ({ page }, info) => {
+  const phone = phoneOf(info);
+  test.setTimeout(90_000);
+  await boot(page, phone, [A_FILE]);
+  await page.evaluate(async () => {
+    const s = (window as unknown as { __overcutStore: { getState(): { project: { sequences: { id: string }[] } }; apply(op: unknown): Promise<unknown> } }).__overcutStore;
+    await s.apply({ op: "set_sequence_format", sequence: s.getState().project.sequences[0]!.id, frame_rate: { num: 30, den: 1 }, resolution: { width: 720, height: 1280 } });
+  });
+  await page.getByTestId("export-open").click();
+  const tiles = page.locator(".export-presets input[type=radio]");
+  await expect(tiles.first()).toHaveAttribute("data-testid", "export-preset-original", { timeout: 20_000 });
+  await expect(tiles.nth(1)).toHaveAttribute("data-testid", "export-preset-vertical");
+  const tiktok = page.locator(".export-chip-choice", { has: page.getByTestId("export-preset-vertical") });
+  await expect(tiktok).toContainText("1080×1920, made larger from your 720×1280 project");
+  await expect(tiktok).toContainText("Same file as YouTube 1080p");
+  await page.getByTestId("export-resolution").getByText(/^1080p/).click();
+  await expect(tiktok).toHaveAttribute("data-checked", "true"); // was: no tile lit, every tile still saying 720x1280
+  await expect(page.getByTestId("export-summary")).toContainText("1080×1920");
+  await page.getByTestId("export-fps").getByText("60", { exact: true }).click();
+  await expect(tiktok).toHaveAttribute("data-checked", "true");
+  await expect(tiktok).toContainText("Your choice: 1080×1920 · 60 fps");
+});
+
+test("L6: Add effect with the list already open shows the list (it used to close it, so the tap seemed to do nothing)", async ({ page }, info) => {
+  const phone = phoneOf(info);
+  test.setTimeout(90_000);
+  await boot(page, phone, [A_FILE]);
+  await selectFirst(page);
+  if (phone) await page.getByTestId("strip-effects").click();
+  else await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Effects" }).click();
+  const wrap = page.getByTestId("fx-picker-wrap");
+  if (!(await wrap.count())) await page.getByTestId("fx-add").click(); // a desktop panel may open on the stack: the first tap opens the list
+  await expect(wrap).toHaveCount(1);
+  await page.getByTestId("fx-add").click();
+  await expect(wrap).toHaveCount(1); // still open
+  await expect(wrap).toBeInViewport();
+  await expect(page.getByTestId("fx-empty")).toHaveCount(0);
+});
+
+function wav(seconds: number): Buffer {
+  const rate = 8000, n = rate * seconds, b = Buffer.alloc(44 + n * 2);
+  b.write("RIFF", 0); b.writeUInt32LE(36 + n * 2, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(Math.sin((i / rate) * 2 * Math.PI * 330) * 6000), 44 + i * 2);
+  return b;
+}
+
+test("L5 + R13: music 1 s longer than the video is said as that, the button is plain Export; the timeline's offer leaves once a clip makes the video longer", async ({ page }, info) => {
+  const phone = phoneOf(info);
+  test.setTimeout(120_000);
+  await boot(page, phone, [A_FILE]); // 3 s
+  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" }).click();
+  await page.getByTestId("media-input").setInputFiles({ name: "song.wav", mimeType: "audio/wav", buffer: wav(4) });
+  await expect.poll(async () => (await lane(page, "audio")).length, { timeout: 30_000 }).toBe(2);
+  if (phone && (await page.getByRole("button", { name: "Close panel" }).isVisible())) await page.getByRole("button", { name: "Close panel" }).click();
+  await expect(page.getByTestId("tl-fit-toast")).toBeVisible({ timeout: 10_000 });
+  // A second clip makes the pictures longer than the song: the "Sound runs 1 s past the video" offer must not stay up, wrong (it lived out its 5 s).
+  await page.evaluate(async () => {
+    const s = (window as unknown as { __overcutStore: { getState(): { project: { sequences: { tracks: { id: string; kind: string; clips: { id: string; media: string; start: number; duration: number }[] }[] }[] } }; apply(o: unknown): Promise<unknown> } }).__overcutStore;
+    const v1 = s.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!;
+    const a = v1.clips[0]!;
+    await s.apply({ op: "insert_clip", track: v1.id, clip: { id: "ab".repeat(16), media: a.media, start: a.start + a.duration, source_in: 0, duration: a.duration } });
+  });
+  await expect(page.getByTestId("tl-fit-toast")).toHaveCount(0, { timeout: 1_500 });
+  await page.getByRole("button", { name: /^Undo/ }).first().click(); // the song runs past again
+  await expect.poll(async () => (await lane(page, "video")).length).toBe(1);
+  await page.getByTestId("export-open").click();
+  await expect(page.getByTestId("export-warning")).toContainText("The sound runs 1 s past your last clip, so the end is black");
+  await expect(page.getByTestId("export-fit-music")).toBeVisible();
+  await expect(page.getByTestId("export-go")).toHaveText("Export");
+});

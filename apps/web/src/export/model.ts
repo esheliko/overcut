@@ -7,6 +7,10 @@ import type { AudioExportFormat } from "@app/engine-client";
 export type PresetId = "original" | "youtube" | "vertical" | "x" | "facebook" | "whatsapp" | "discord" | "small";
 export type QualityId = "high" | "medium" | "low";
 export const PRESET_IDS: readonly PresetId[] = ["original", "youtube", "vertical", "x", "facebook", "whatsapp", "discord", "small"];
+/** Audit 2 (L3): the tiles in the order this project needs them: for a tall project "TikTok / Reels / Shorts" comes right after Original, so the tile
+ *  people look for leads (and names the merged tile; YouTube is then listed under it). */
+export const presetOrder = (src: Pick<Source, "width" | "height">): readonly PresetId[] =>
+  src.height > src.width ? ["original", "vertical", ...PRESET_IDS.filter((id) => id !== "original" && id !== "vertical")] : PRESET_IDS;
 export const QUALITIES: readonly QualityId[] = ["high", "medium", "low"];
 /** Video bitrate as a share of the default for the size (ADR 0004: bits per pixel). */
 export const QUALITY_FACTOR: Record<QualityId, number> = { high: 1, medium: 0.6, low: 0.35 };
@@ -108,7 +112,20 @@ const CAP_AUDIO_BPS = 192_000; // worst case (AAC), so the choice does not depen
 const capVideoBps = (capBytes: number, seconds: number, audioBps: number) =>
   Math.max(0, (((capBytes * CAP_MARGIN - ESTIMATE_MARGIN.bytes) / ESTIMATE_MARGIN.factor) * 8) / Math.max(0.1, seconds) - audioBps);
 
-/** The preset's concrete choice for this project. Presets only ever shrink: a 720p project exported as "YouTube 1080p" stays 720p. A capped preset also steps the size down until the cap leaves a watchable bitrate. */
+/**
+ * Audit 2 (L2-L4): a Full HD platform preset (YouTube, TikTok / Reels / Shorts, Facebook, X) makes a 480p-to-1080p project Full HD, as CapCut does: people
+ * pick "TikTok" to get the 1080x1920 those apps expect, and a phone's 720p clip used to come out 720p from every tile. "Original" and "Small file" never
+ * enlarge, and a tiny project (under 480p) is not blown up.
+ */
+export const presetEnlarges = (src: Pick<Source, "width" | "height">, short: number): boolean => {
+  const s = Math.min(src.width, src.height);
+  return short === UPSCALE_TO && s < short && s >= UPSCALE_FROM;
+};
+/** The smallest project short side a Full HD preset enlarges. */
+export const UPSCALE_FROM = 480;
+
+/** The preset's concrete choice for this project. Presets shrink a bigger project; a Full HD platform preset also enlarges a 480p-1080p one (`presetEnlarges`).
+ *  A capped preset also steps the size down until the cap leaves a watchable bitrate. */
 export function presetChoice(id: PresetId, src: Source): Choice {
   if (id === "original") return { ...scaledSize(src, null), fps: null, format: "auto", quality: "high" };
   if (id === "small") return { ...scaledSize(src, 720), fps: src.fps > 30.01 ? 30 : null, format: "auto", quality: "medium" };
@@ -117,15 +134,16 @@ export function presetChoice(id: PresetId, src: Source): Choice {
   const rate = fps ?? src.fps;
   if (p.tall) {
     // A 9:16 frame as wide as the project allows, at most 1080 wide. A different shape is placed inside it (bars; reframing comes later).
-    const w = even(Math.min(p.short, src.width));
+    const w = even(presetEnlarges(src, p.short) ? p.short : Math.min(p.short, src.width));
     return { width: w, height: even((w * 16) / 9), fps, format: "auto", quality: "high" };
   }
-  let size = scaledSize(src, p.short);
+  const up = presetEnlarges(src, p.short);
+  let size = scaledSize(src, p.short, up);
   if (p.capBytes) {
     const budget = capVideoBps(p.capBytes, src.seconds, CAP_AUDIO_BPS);
     const steps = [p.short, 720, 480, 360, 240].filter((s) => s <= p.short);
     for (const short of [...new Set(steps)]) {
-      size = scaledSize(src, short);
+      size = scaledSize(src, short, up && short === p.short);
       if (budget / (size.width * size.height * rate) >= MIN_BPP) break; // the last step stays when nothing reaches it
     }
   }
@@ -133,7 +151,7 @@ export function presetChoice(id: PresetId, src: Source): Choice {
 }
 
 /** What a preset writes, as one comparable string: two presets with the same key give the same file for this project. */
-const presetKey = (c: Choice): string => [c.width, c.height, c.fps ?? "same", c.format, c.quality, c.capBytes ?? "nocap"].join("|");
+export const presetKey = (c: Choice): string => [c.width, c.height, c.fps ?? "same", c.format, c.quality, c.capBytes ?? "nocap"].join("|");
 
 /**
  * Presets that would give the same file for this project are one choice: the first of each group (in `ids` order) is shown, the others are listed
@@ -385,13 +403,15 @@ export function presetHint(id: PresetId, src: Source, locale?: string): { key: s
   const c = presetChoice(id, src);
   const size = `${c.width}×${c.height}`;
   const short = Math.min(src.width, src.height);
+  const up = presetEnlarges(src, PLATFORMS[id]?.short ?? 0);
+  const from: Record<string, string> = up ? { from: `${src.width}×${src.height}` } : {};
   switch (id) {
     case "original": return { key: "export.preset.original.hint", values: { size } };
-    case "youtube": return { key: short < 1080 ? "export.preset.youtube.capped" : "export.preset.youtube.hint", values: { size } };
+    case "youtube": return { key: up ? "export.preset.youtube.up" : short < 1080 ? "export.preset.youtube.capped" : "export.preset.youtube.hint", values: { size, ...from } };
     case "small": return { key: short < 720 ? "export.preset.small.capped" : "export.preset.small.hint", values: { size } };
-    case "vertical": return { key: needsBars(id, src) ? "export.preset.vertical.bars" : "export.preset.vertical.hint", values: { size } };
-    case "facebook": return { key: short < 1080 ? "export.preset.facebook.capped" : "export.preset.facebook.hint", values: { size } };
-    case "x": return { key: short < 1080 ? "export.preset.x.capped" : "export.preset.x.hint", values: { size, cap: formatBytes(PLATFORMS[id]!.capBytes!, locale) } };
+    case "vertical": return { key: needsBars(id, src) ? "export.preset.vertical.bars" : up ? "export.preset.vertical.up" : "export.preset.vertical.hint", values: { size, ...from } };
+    case "facebook": return { key: up ? "export.preset.facebook.up" : short < 1080 ? "export.preset.facebook.capped" : "export.preset.facebook.hint", values: { size, ...from } };
+    case "x": return { key: up && Math.min(c.width, c.height) === UPSCALE_TO ? "export.preset.x.up" : short < 1080 ? "export.preset.x.capped" : "export.preset.x.hint", values: { size, cap: formatBytes(PLATFORMS[id]!.capBytes!, locale), ...from } };
     case "whatsapp":
     case "discord": return { key: "export.preset.capped.hint", values: { size, cap: formatBytes(PLATFORMS[id]!.capBytes!, locale) } };
   }

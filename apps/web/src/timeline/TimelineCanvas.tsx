@@ -14,7 +14,7 @@ import { BIN_DRAG_SOUND, BIN_DRAG_TYPE } from "../media/sources";
 import { mainInsert } from "../media/plan";
 import { snapDrop } from "./arrange";
 import { snapPx } from "./snapStore";
-import { applySelect, edgeSpeed, IDLE, longPress, markPreview, sameLayout, pointerDown, pointerMove, pointerUp, scrolled, scrollsAtEdge, type Effects, type Gesture, type PEvent } from "./interact";
+import { applySelect, edgeSpeedFrom, IDLE, longPress, markPreview, sameLayout, pointerDown, pointerMove, pointerUp, scrolled, scrollsAtEdge, type Effects, type Gesture, type PEvent } from "./interact";
 import type { MediaLayer } from "./media-layer";
 import { canvasCommand, isModifierKey, type Command } from "./shortcuts";
 import { jumpTarget, markerAt } from "./markers";
@@ -665,7 +665,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     const ev = lastEv.current, v = view.current;
     if (!ev || gesture.current.mode !== "edit" || !scrollsAtEdge(gest.current)) return;
     const dt = Math.min(64, now - prev) / 1000;
-    const sx = edgeSpeed(ev.x, gut(v), v.width), sy = edgeSpeed(ev.y, RULER, v.height);
+    const g0 = gesture.current, sx = edgeSpeedFrom(ev.x, g0.sx, gut(v), v.width), sy = edgeSpeedFrom(ev.y, g0.sy, RULER, v.height);
     if (sx !== 0 || sy !== 0) {
       const [x0, y0] = [v.scrollX, v.scrollY];
       v.scrollX += sx * dt; v.scrollY += sy * dt;
@@ -681,7 +681,8 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   };
   const kickEdge = (ev: PEvent) => {
     lastEv.current = ev;
-    if (!edgeRaf.current && scrollsAtEdge(gest.current) && (edgeSpeed(ev.x, gut(view.current), view.current.width) !== 0 || edgeSpeed(ev.y, RULER, view.current.height) !== 0))
+    const g0 = gesture.current;
+    if (!edgeRaf.current && scrollsAtEdge(gest.current) && (edgeSpeedFrom(ev.x, g0.sx, gut(view.current), view.current.width) !== 0 || edgeSpeedFrom(ev.y, g0.sy, RULER, view.current.height) !== 0))
       edgeRaf.current = requestAnimationFrame(edgeStep(performance.now()));
   };
 

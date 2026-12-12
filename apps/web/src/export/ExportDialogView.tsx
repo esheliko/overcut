@@ -15,7 +15,7 @@ import { OPENH264_HOST_URL, recordNetworkEvent } from "../privacy/networkLog";
 import { buildCrashReport } from "../errorScreen/crash";
 import { ReportActions } from "../errorScreen/ReportActions";
 import { setTransparentPreview } from "../preview/transparentPreview";
-import { QUALITIES, PRESET_IDS, mergePresets, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateBytes, formatBytes, formatGapSeconds, newEta, stepEta, ETA_MIN_FRACTION, formatClock, fpsSteps, loadRemembered, loadLoudness, loudnessSettings, saveLoudness, LOUDNESS_CHOICES, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionSteps, videoBitrate, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type LoudnessChoice, type PresetId, type Source, type StartSettings } from "./model";
+import { QUALITIES, PRESET_IDS, mergePresets, presetKey, presetOrder, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateBytes, formatBytes, formatGapSeconds, newEta, stepEta, ETA_MIN_FRACTION, formatClock, fpsSteps, loadRemembered, loadLoudness, loudnessSettings, saveLoudness, LOUDNESS_CHOICES, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionSteps, videoBitrate, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type LoudnessChoice, type PresetId, type Source, type StartSettings } from "./model";
 import type { ExportState } from "./useExport";
 import { QueuePanel, type QueueRow } from "./QueuePanel";
 import { ImageSetup, KindTabs, type DialogKind } from "./ImageSetup";
@@ -257,7 +257,7 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
   }, [keys, desktop, codecRev]);
   const formatsOf = (c: Choice) => formats[fmtKey(c.width, c.height, outputFps(c, src))];
   const ready = keys.every(([k]) => formats[k]);
-  const offeredAll = PRESET_IDS.filter((id) => (formatsOf(presetChoice(id, src))?.options.length ?? 0) > 0);
+  const offeredAll = presetOrder(src).filter((id) => (formatsOf(presetChoice(id, src))?.options.length ?? 0) > 0);
   // Presets that write the same file for this project are one tile; the others are named on it. A remembered merged preset selects its tile.
   const offeredKey = offeredAll.join(",");
   const groups = useMemo(() => mergePresets(offeredKey ? (offeredKey.split(",") as PresetId[]) : [], src), [offeredKey, src]);
@@ -274,7 +274,15 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
   const fmts = formatsOf(choice);
   const format = fmts ? pickFormat(choice, fmts.options, fmts.auto) : null;
   const edit = (patch: Partial<Choice>) => { setCustom({ ...withoutCap(choice), ...patch }); setPreset("custom"); }; // any manual change drops a platform's size cap
-  const pickPreset = (id: PresetId) => { setPreset(id); setCustom(presetChoice(id, src)); };
+  // Audit 2 (L2): the tile picked last stays lit when the size or frame rate is changed above it, and its line then says what will be written.
+  const [base, setBase] = useState<PresetId>(() => (preset === "custom" ? "original" : preset));
+  const pickPreset = (id: PresetId) => { setPreset(id); setBase(id); setCustom(presetChoice(id, src)); };
+  /** A size or frame rate chip: when the result is exactly what a tile writes, that tile is picked (1080p on a 720p phone project is the TikTok tile). */
+  const editShape = (patch: Partial<Choice>) => {
+    const next = { ...withoutCap(choice), ...patch };
+    const hit = offeredAll.find((id) => presetKey(presetChoice(id, src)) === presetKey(next));
+    if (hit) pickPreset(hit); else edit(patch);
+  };
   const shape = (c: Choice) => `${c.width}×${c.height}`;
   const letterbox = preset !== "custom" && needsBars(preset, src);
   const advAsked = useRef(false); // the person opened "Advanced" (not a remembered custom preset opening it with the dialog)
@@ -330,7 +338,8 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
       )}
       {gaps.count > 0 && (
         <div className="ex-alert" role="status" data-testid="export-warning">
-          <p><strong>{t("export.gap.title", { count: gaps.count, seconds: formatGapSeconds(gaps.seconds) })}</strong></p>
+          {/* Audit 2 L5: the only black is the music running on after the last picture: say that, not "a gap", which read as something the person broke. */}
+          <p><strong>{gaps.count === 1 && gaps.music ? t("export.gap.tail", { seconds: formatGapSeconds(gaps.seconds) }) : t("export.gap.title", { count: gaps.count, seconds: formatGapSeconds(gaps.seconds) })}</strong></p>
           <div className="ex-alert-acts">
             {gaps.music && onFitMusic && <button type="button" className="export-secondary ex-alert-btn" onClick={onFitMusic} data-testid="export-fit-music">{t("export.gap.fitMusic")}</button>}
             <button type="button" className="export-secondary ex-alert-btn" onClick={onShowGap} data-testid="export-show-gap">{t("export.gap.show")}</button>
@@ -353,13 +362,13 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
       {/* EP-19 (editing polish round 3): size and frame rate are on the first screen; they were under Advanced, at the bottom of a scrolling sheet that
           already looked finished, so people never saw 1080p or 60 fps. Format, quality and loudness stay under Advanced. */}
       <div className="export-fields ex-adv-chips ex-first-chips">
-        <Chips label={t("export.field.resolution")} testid="export-resolution" value={`${choice.width}x${choice.height}`} onChange={(v) => { const [w, h] = v.split("x").map(Number); edit({ width: w!, height: h! }); }}
+        <Chips label={t("export.field.resolution")} testid="export-resolution" value={`${choice.width}x${choice.height}`} onChange={(v) => { const [w, h] = v.split("x").map(Number); editShape({ width: w!, height: h! }); }}
           options={[
             ...resolutionSteps(src).filter((r) => (formatsOf({ ...choice, width: r.width, height: r.height })?.options.length ?? 1) > 0 || (r.width === choice.width && r.height === choice.height))
               .map((r) => ({ value: `${r.width}x${r.height}`, label: r.project ? t("export.res.same", { name: r.name }) : r.name, title: r.up ? t("export.res.up", { size: shape({ ...choice, ...r }) }) : shape({ ...choice, ...r }) })),
             ...(resolutionSteps(src).some((r) => r.width === choice.width && r.height === choice.height) ? [] : [{ value: `${choice.width}x${choice.height}`, label: shape(choice) }]),
           ]} />
-        <Chips label={t("export.field.fps")} testid="export-fps" value={choice.fps === null ? "same" : String(choice.fps)} onChange={(v) => edit({ fps: v === "same" ? null : Number(v) })}
+        <Chips label={t("export.field.fps")} testid="export-fps" value={choice.fps === null ? "same" : String(choice.fps)} onChange={(v) => editShape({ fps: v === "same" ? null : Number(v) })}
           options={[
             ...fpsSteps(src.fps).map((f) => (f === null
               ? { value: "same", label: t("export.fps.same", { fps }), title: t("export.fps.value", { fps }) }
@@ -370,11 +379,12 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
       <fieldset className="export-presets">
         <legend>{t("export.presets")}</legend>
         {groups.map(({ id, same }) => {
-          const hint = presetHint(id, src, locale);
+          const lit = tileOf(preset === "custom" ? base : preset) === id;
+          const hint = lit && preset === "custom" ? { key: "export.preset.yours", values: { size: shape(choice), fps: outFps } } : presetHint(id, src, locale);
           const alias = same.length ? t("export.preset.same", { names: same.map((o) => t(`export.preset.${o}`)).join(", ") }) : "";
           return (
-            <label key={id} className="export-chip-choice" data-checked={tileOf(preset) === id} title={`${t(`export.preset.${id}`)}: ${t(hint.key, hint.values)}${alias ? `. ${alias}` : ""}`}>
-              <input type="radio" name="export-preset" value={id} checked={tileOf(preset) === id} onChange={() => pickPreset(id)} data-testid={`export-preset-${id}`} />
+            <label key={id} className="export-chip-choice" data-checked={lit} title={`${t(`export.preset.${id}`)}: ${t(hint.key, hint.values)}${alias ? `. ${alias}` : ""}`}>
+              <input type="radio" name="export-preset" value={id} checked={lit} onChange={() => pickPreset(id)} data-testid={`export-preset-${id}`} />
               <span className="ex-ic" aria-hidden="true"><Icon name={PRESET_ICON[id]} size={20} /></span>
               <span className="ex-tx"><strong>{t(`export.preset.${id}`)}</strong><span>{t(hint.key, hint.values)}</span>{alias && <span className="ex-same" data-testid={`export-same-${id}`}>{alias}</span>}</span>
               <span className="ex-check" aria-hidden="true"><Icon name="check" size={12} strokeWidth={3} /></span>
@@ -414,7 +424,7 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
       {format && formatNote(format, fmts?.options ?? []) && <p className="export-note" data-testid="export-format-note">{t(formatNote(format, fmts?.options ?? [])!)}</p>}
       <div className="export-footer">
         {offline.clips > 0 && <p className="ex-why" id="export-why" data-testid="export-why">{t("export.offline.why", { count: offline.clips })}</p>}
-        <button className="primary export-go" onClick={go} disabled={!format || offline.clips > 0} aria-describedby={offline.clips > 0 ? "export-why" : undefined} data-testid="export-go"><Icon name="export" size={20} /><span>{gaps.count > 0 ? t("export.go.anyway") : t("export.go")}</span></button>
+        <button className="primary export-go" onClick={go} disabled={!format || offline.clips > 0} aria-describedby={offline.clips > 0 ? "export-why" : undefined} data-testid="export-go"><Icon name="export" size={20} /><span>{gaps.count > 0 && !(gaps.count === 1 && gaps.music) ? t("export.go.anyway") : t("export.go")}</span></button>
       </div>
     </>
   );

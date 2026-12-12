@@ -179,7 +179,11 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
       </ul>
       {effects.length === 0 && !picking && <p className="fx-note" data-testid="fx-empty">{t("effects.empty")}</p>}
       <div className="fx-row fx-addrow">
-        <button type="button" className="fx-main fx-grow" data-testid="fx-add" aria-expanded={picking} disabled={readOnly || effects.length >= MAX_EFFECTS || catalog.length === 0} onClick={() => setPicking((p) => !p)}>
+        <button type="button" className="fx-main fx-grow" data-testid="fx-add" aria-expanded={picking} disabled={readOnly || effects.length >= MAX_EFFECTS || catalog.length === 0} onClick={(e) => {
+          // Audit 2 L6: the list is often open already, below the fold of a half-height sheet; a second tap used to CLOSE it, so "Add effect" seemed to do nothing.
+          if (!picking) { setPicking(true); return; }
+          e.currentTarget.closest(".fx-addrow")?.parentElement?.querySelector("[data-testid=fx-picker-wrap]")?.scrollIntoView({ block: "start", behavior: "smooth" });
+        }}>
           <Icon name="plus" size={16} />
           <span>{t("effects.add")}</span>
         </button>

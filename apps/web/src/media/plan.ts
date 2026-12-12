@@ -89,11 +89,13 @@ export function mediaRef(id: string, name: string, uri: string, probed: Probed, 
  * The ops that record an import: the media entry and, for the first picture, the sequence's frame rate and size. Applied together with
  * the timeline insert (first import) as one undo step.
  */
-export function importOps(p: Project, ref: MediaRef, probed: Probed): Op[] {
+/** `mayAdopt`: whether this file may set the canvas; by default when it is the project's first picture. An import batch with a video passes false for its
+ *  photos, so the first VIDEO sets it (audit 2 R1: a title photo picked first turned the project 4:3). */
+export function importOps(p: Project, ref: MediaRef, probed: Probed, mayAdopt = sequenceIsUnset(p)): Op[] {
   const ops: Op[] = [{ op: "add_media", media: ref }];
   const seq = p.sequences[0];
   // The first picture sets size and frame rate ("match first clip") except for what the user fixed in the canvas settings.
-  const from = seq && sequenceIsUnset(p) ? sequenceFrom(probed) : null;
+  const from = seq && mayAdopt ? sequenceFrom(probed) : null;
   const adopt = seq && from ? adoptedFormat(seq, from) : null;
   if (seq && adopt) ops.push({ op: "set_sequence_format", sequence: seq.id, ...adopt });
   return ops;

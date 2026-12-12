@@ -23,12 +23,18 @@ const probeOf = (video: string[], audio: string[]): CodecProbe => ({
 });
 const OPT = (id: "mp4-h264" | "webm-vp9" | "webm-av1", warnings: string[] = []) => ({ id, container: id.startsWith("mp4") ? "mp4" : "webm", videoCodec: id.split("-")[1], audioCodec: id === "mp4-h264" ? "aac" : "opus", warnings }) as never;
 
-test("presets only shrink, keep the shape, and use whole-number even sizes", () => {
+test("presets keep the shape and use whole-number even sizes; a Full HD platform preset makes a 720p project Full HD (audit 2, L2-L4)", () => {
   assert.deepEqual(scaledSize(HD, 720), { width: 1280, height: 720 });
-  assert.deepEqual(scaledSize(SMALL, 1080), { width: 1280, height: 720 }); // never upscale
+  assert.deepEqual(scaledSize(SMALL, 1080), { width: 1280, height: 720 }); // scaledSize itself never upscales unless asked
   assert.deepEqual(scaledSize({ width: 1000, height: 563 }, 480), { width: 852, height: 480 });
   const y = presetChoice("youtube", SMALL);
-  assert.deepEqual([y.width, y.height, y.fps, y.quality], [1280, 720, null, "high"]);
+  assert.deepEqual([y.width, y.height, y.fps, y.quality], [1920, 1080, null, "high"]); // was 1280x720: "YouTube 1080p" gave 720p
+  const tall = { width: 720, height: 1280, fps: 30, seconds: 30 };
+  assert.deepEqual([presetChoice("vertical", tall).width, presetChoice("vertical", tall).height], [1080, 1920]); // TikTok from a phone's 720p clip
+  assert.deepEqual([presetChoice("facebook", tall).width, presetChoice("facebook", tall).height], [1080, 1920]);
+  assert.deepEqual([presetChoice("original", tall).width, presetChoice("small", tall).width], [720, 720]); // Original and Small never enlarge
+  const tiny = presetChoice("youtube", { width: 320, height: 240, fps: 30, seconds: 5 });
+  assert.deepEqual([tiny.width, tiny.height], [320, 240]); // under 480p: not blown up
   const o = presetChoice("original", HD);
   assert.deepEqual([o.width, o.height, o.fps, o.format], [1920, 1080, null, "auto"]);
 });
@@ -327,17 +333,22 @@ test("a remembered capped preset is by name only; an old stored 'vertical' keeps
 });
 
 // E4: for a 720p project the three platform presets must not read the same. Each line names what that platform's preset does.
-test("export presets at 720p: YouTube, X and Facebook each get their own true line", () => {
+test("export presets at 720p and 360p: YouTube, X and Facebook each get their own true line", () => {
   const en = enCatalog;
   const P720: Source = { width: 1280, height: 720, fps: 30, seconds: 60 };
-  const line = (id: "youtube" | "x" | "facebook") => {
-    const h = presetHint(id, P720);
-    return en[h.key]!.replace("{size}", h.values.size!).replace("{cap}", h.values.cap ?? "");
+  const lineOf = (id: "youtube" | "x" | "facebook", src: Source) => {
+    const h = presetHint(id, src);
+    return en[h.key]!.replace("{size}", h.values.size!).replace("{cap}", h.values.cap ?? "").replace("{from}", h.values.from ?? "");
   };
-  assert.equal(line("youtube"), "Full HD at most · no file-size cap set · stays 1280×720");
-  assert.equal(line("x"), "Full HD at most · aims under 512 MB · stays 1280×720");
-  assert.equal(line("facebook"), "Feed and Reels · Full HD at most · no file-size cap set · stays 1280×720");
-  assert.equal(new Set([line("youtube"), line("x"), line("facebook")]).size, 3);
+  // Audit 2: a 720p project is made Full HD by these presets, and the line says so.
+  assert.equal(lineOf("youtube", P720), "Full HD 1920×1080, made larger from your 1280×720 project");
+  assert.equal(lineOf("x", P720), "Full HD 1920×1080 · aims under 512 MB · made larger from your 1280×720 project");
+  assert.equal(lineOf("facebook", P720), "Feed and Reels, Full HD 1920×1080, made larger from your 1280×720 project");
+  const P360: Source = { width: 640, height: 360, fps: 30, seconds: 60 }; // too small to enlarge: the old honest line
+  assert.equal(lineOf("youtube", P360), "Full HD at most · no file-size cap set · stays 640×360");
+  assert.equal(lineOf("x", P360), "Full HD at most · aims under 512 MB · stays 640×360");
+  assert.equal(lineOf("facebook", P360), "Feed and Reels · Full HD at most · no file-size cap set · stays 640×360");
+  assert.equal(new Set([lineOf("youtube", P720), lineOf("x", P720), lineOf("facebook", P720)]).size, 3);
 });
 
 // E1: MP4 is the format we name first; WebM is said plainly, and the copy never contradicts itself.
