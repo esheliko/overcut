@@ -67,6 +67,7 @@ import { haptic } from "./timeline/haptics";
 import { TrackMenu, type TrackAction, type TrackMenuTarget } from "./timeline/TrackMenu";
 import { addTrack, removeTrack, renameTrack, reorderTrack, toggleTrack } from "./timeline/tracks";
 import { useProjectStore, useStore } from "./store/projectStore";
+import { speedFollowPlan } from "./timeline/speedFollow";
 /** Touch screens have nothing to drop files from: the empty-timeline hint only mentions what they can do. */
 /** The phone bar (<= 480 px) drops the zoom buttons and the clip tools, so the More menu carries them there; wider bars show them, and More does not repeat them (customer r15: "too long, I don't understand a thing there"). */
 /** The snapping and ripple switches leave the bar at 720 px and below (CSS); they come back as rows of the More menu. */
@@ -318,6 +319,21 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
     postNotice({ key: "fit-done", text: t("timeline.fit.done", { time: fitDone }), ms: ACTION_TOAST_MS, testid: "tl-fit-done", onEnd: () => setFitDone(null),
       action: { label: t("timeline.fit.undo"), testid: "tl-fit-undo", run: () => undoRedo("undo") } });
   }, [fitDone, t]);
+  // Lane L (M12): after a new speed change, overlays and titles that sit over the clip are offered the same scaling (one undo step; ignored on undo / redo).
+  useEffect(() => {
+    let prev = store.getState();
+    const off = store.subscribe(() => {
+      const cur = store.getState();
+      const was = prev;
+      prev = cur;
+      if (!was.project || !cur.project || was.project.id !== cur.project.id || cur.undoSteps.length !== was.undoSteps.length + 1 || cur.redoSteps.length > 0) return;
+      const plan = speedFollowPlan(was.project, cur.project, live.current.scene.frameTicks);
+      if (!plan) return;
+      postNotice({ key: "speed-follow", text: t("timeline.speedFollow", { count: plan.count }), ms: ACTION_TOAST_MS, testid: "tl-speed-follow",
+        action: { label: t("timeline.speedFollow.go"), testid: "tl-speed-follow-go", run: () => { void store.apply(plan.ops, undefined, t("timeline.speedFollow.undoLabel")).then(() => announce(t("timeline.speedFollow.done", { count: plan.count }))).catch(() => onNotice(t("timeline.say.failed"))); } } });
+    });
+    return () => { off(); dropNotice("speed-follow"); };
+  }, [store, t, onNotice]);
   const applyFit = useCallback((plan: FitPlan) => {
     const endSec = pictureEndTicks(live.current.scene) / TICKS_PER_SECOND;
     commit(plan.ops, say("timeline.say.fitted", { count: plan.clips.length }), (out) => {

@@ -113,3 +113,9 @@ Tests: `tests/unit/share.test.ts` (platform detection from user agents, copy sup
 
 ## M3 final phone audit (FP-6): the done card on a short phone
 At most 719 px wide and 700 px tall the done card's head is one line of facts (size, length, format) over the file name on one line, without the picture (180 px on a 9:16 project); its notes are small print, and Save .srt / .vtt and the chapter buttons are 44 px rows that never wrap. So the sound note, both subtitle buttons and the three chapter buttons sit above the sticky footer without a scroll at 320x568, 360x640, 390x664 and 390x844 (taller phones keep the picture). `tests/smoke/chapters.spec.ts` "done card ...: subtitles and chapters both above the footer on a 9:16 project".
+
+## First screen: Original, WhatsApp visible, Save says where (M5 lane L; A19, N5, D19, A21)
+- A first export (nothing remembered) never enlarges the project: a tall project starts on TikTok / Reels / Shorts only when that is not an upscale (`firstPreset`, `model.ts`), else on Original; a 720x1280 project opens on Original 720x1280. Choosing a Full HD tile still enlarges, as before, and says so.
+- "Where is it going?" comes before size and frame rate. Order: Original, then YouTube (wide) or TikTok (tall), then WhatsApp (`presetOrder`). On a phone no taller than 700 px the picture is smaller and the "Your project" line is hidden, so WhatsApp's name is on the first screen at 360x640. Size and frame rate follow directly, outside Advanced (the EP-19 spec now asserts that, no longer "above the fold").
+- YouTube was already a tile (merged with Original or TikTok when it writes the same file).
+- The done card says where Save puts the file (`export-save-where`): Downloads (browser), the gallery's OverCut album (Android), the share sheet's Save Video / Save to Files (iPhone), "asks where" (desktop app). It gives way to the result note after saving. Smoke `export-defaults.spec.ts`.

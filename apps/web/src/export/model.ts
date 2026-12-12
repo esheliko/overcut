@@ -9,8 +9,16 @@ export type QualityId = "high" | "medium" | "low";
 export const PRESET_IDS: readonly PresetId[] = ["original", "youtube", "vertical", "x", "facebook", "whatsapp", "discord", "small"];
 /** Audit 2 (L3): the tiles in the order this project needs them: for a tall project "TikTok / Reels / Shorts" comes right after Original, so the tile
  *  people look for leads (and names the merged tile; YouTube is then listed under it). */
-export const presetOrder = (src: Pick<Source, "width" | "height">): readonly PresetId[] =>
-  src.height > src.width ? ["original", "vertical", ...PRESET_IDS.filter((id) => id !== "original" && id !== "vertical")] : PRESET_IDS;
+export const presetOrder = (src: Pick<Source, "width" | "height">): readonly PresetId[] => {
+  // Lane L (N5, A19): WhatsApp is where most of these files go, so it is the next tile after the one a project starts on (on a phone it is then on the
+  // first screen, with no scroll).
+  const lead: PresetId[] = src.height > src.width ? ["original", "vertical", "whatsapp"] : ["original", "youtube", "whatsapp"];
+  return [...lead, ...PRESET_IDS.filter((id) => !lead.includes(id))];
+};
+/** The tile a first export (nothing remembered) opens on: a tall project starts on TikTok / Reels / Shorts (audit 3, O25) unless that would enlarge it
+ *  (a 720x1280 project would come out 1080x1920 with no new detail: A19, N5, D19), then on Original. A wide project starts on Original. */
+export const firstPreset = (src: Source): PresetId =>
+  src.height > src.width && !presetEnlarges(src, PLATFORMS.vertical?.short ?? 0) ? "vertical" : "original";
 export const QUALITIES: readonly QualityId[] = ["high", "medium", "low"];
 /** Video bitrate as a share of the default for the size (ADR 0004: bits per pixel). */
 export const QUALITY_FACTOR: Record<QualityId, number> = { high: 1, medium: 0.6, low: 0.35 };

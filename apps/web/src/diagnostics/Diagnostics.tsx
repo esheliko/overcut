@@ -1,3 +1,4 @@
+import { activeRenderer } from "../preview/rendererInfo";
 import { createEngine, type Capabilities, type CodecSupport } from "@app/engine-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n";
@@ -42,6 +43,7 @@ function CapabilityTable({ caps, t }: { caps: Capabilities; t: TFn }) {
   const device = [p.os ?? p.platform, p.arch].filter(Boolean).join(" ");
   const yn = (b: boolean, no: string) => (b ? t("diag.yes") : no);
   const chip = a ? [a.vendor, a.architecture, a.description].filter(Boolean).join(" ") : "";
+  const running = activeRenderer();
   const maxTex = caps.webgpu.limits.maxTextureDimension2D;
   return (
     <>
@@ -63,6 +65,7 @@ function CapabilityTable({ caps, t }: { caps: Capabilities; t: TFn }) {
       <h3>{t("diag.section.graphics")}</h3>
       <dl className="diag-table" role="table" aria-label={t("diag.section.graphics")}>
         <Row label={t("diag.gfx.webgpu")} value={caps.webgpu.available ? t("diag.gfx.available") : caps.webgpu.error ? t("diag.gfx.unavailableWhy", { why: caps.webgpu.error }) : t("diag.gfx.unavailable")} tone={caps.webgpu.available ? "good" : "bad"} />
+        <Row label={t("diag.gfx.running")} value={running ? t(running.backend === "webgpu" ? "diag.gfx.runningWebgpu" : "diag.gfx.runningWebgl2") : t("diag.gfx.runningNone")} />
         {a && <Row label={t("diag.gfx.chip")} value={a.fallback ? t("diag.gfx.software", { name: chip }) : chip || t("diag.gfx.unnamed")} tone={a.fallback ? "bad" : undefined} />}
         {maxTex ? <Row label={t("diag.gfx.largest")} value={t("diag.gfx.largestValue", { px: maxTex })} /> : null}
         <Row label={t("diag.gfx.webgl2")} value={caps.webgl2.available ? (caps.webgl2.renderer ? t("diag.gfx.availableNamed", { name: caps.webgl2.renderer }) : t("diag.gfx.available")) : t("diag.gfx.unavailable")} tone={caps.webgl2.available ? "good" : "bad"} />

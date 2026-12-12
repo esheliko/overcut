@@ -13,7 +13,7 @@ import { mainTrack } from "./ripple";
 import { pictureGaps } from "./gaps";
 import { hintBelow, hintFoot } from "./hintSlot";
 import { drawAudioHandles, drawAudioLines, newAudioPreview, type AudioPreview } from "./audioDraw";
-import { drawFilmstrip, drawWaveform, type MediaLayer } from "./media-layer";
+import { drawFilmstrip, drawPoster, drawWaveform, type MediaLayer } from "./media-layer";
 
 export interface Palette {
   bg: string; surface: string; line: string; lineStrong: string; fg: string; muted: string; accent: string;
@@ -86,6 +86,11 @@ const HEAD_KEYLINE = "rgba(0,0,0,0.5)";
 const R = 6;
 const speedLabels = new Map<number, string>();
 /** "2×" for a clip whose speed is not 1 (cached by ratio: nothing allocated per frame once seen). */
+/** The badge under a clip's name: its constant speed ("2x"), "ramp" for a speed ramp (M5A-24), or both ("2x ramp"). */
+function badgeLabel(scene: Scene, i: number): string {
+  const sn = scene.speedNum[i]!, sd = scene.speedDen[i]!;
+  return scene.ramped[i] ? (sn === sd ? "ramp" : `${speedLabel(sn, sd)} ramp`) : speedLabel(sn, sd);
+}
 function speedLabel(num: number, den: number): string {
   const key = num * 65536 + den;
   let s = speedLabels.get(key);
@@ -355,13 +360,13 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
     // Speed badge (bottom left, under the name): only clips that do not play at 1x.
     for (i = thin ? last : first; i < last; i++) { // a thin lane has no row for badges under the name
       const sn = scene.speedNum[i]!, sd = scene.speedDen[i]!;
-      if (sn === sd) continue;
+      if (sn === sd && !scene.ramped[i]) continue;
       const x = timeToX(v, scene.start[i]!) + 1;
       const w = (scene.end[i]! - scene.start[i]!) * v.pps - 2;
       const tx = (x < gut(v) ? gut(v) : x) + labIn; // clear of the trim handle
       const room = x + w - tx - 6;
       if (room < 30 || (sel !== null && sel[i] === 2)) continue;
-      const text = speedLabel(sn, sd);
+      const text = badgeLabel(scene, i);
       const tw = Math.min(room, nameWidth(ctx, text));
       ctx.fillStyle = p.chipBg;
       ctx.beginPath(); rr(ctx, tx - 5, y + h - 25, tw + 10, 17, 5); ctx.fill();
@@ -379,7 +384,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
         const w = (scene.end[i]! - scene.start[i]!) * v.pps - 2;
         let tx = (x < gut(v) ? gut(v) : x) + labIn; // clear of the trim handle
         const sn = scene.speedNum[i]!, sd = scene.speedDen[i]!;
-        if (sn !== sd) tx += nameWidth(ctx, speedLabel(sn, sd)) + 16; // after the speed badge
+        if (sn !== sd || scene.ramped[i]) tx += nameWidth(ctx, badgeLabel(scene, i)) + 16; // after the speed badge
         const room = x + w - tx - 6;
         const text = fxLabel(n, mk);
         const tw = nameWidth(ctx, text);
@@ -863,6 +868,12 @@ function drawReorder(ctx: CanvasRenderingContext2D, scene: Scene, v: View, p: Pa
     slotView.pps = (s.w - 2) / dur; slotView.scrollX = gut(v) + scene.start[i]! * slotView.pps - x;
     ghost(ctx, slotView, p, r.track, scene.start[i]!, scene.end[i]!, false, "", s.w < 40, scene.clipKind[i]!, media, scene, i, true);
     ctx.globalAlpha = 1;
+    if (media && s.w >= 40 && scene.clipKind[i] !== CK_SOUND && scene.clipKind[i] !== CK_MUSIC) { // M5A-9: a picture per tile (its first frame), and the name where it fits
+      ctx.save(); ctx.beginPath(); rr(ctx, x + 2, y + 4, s.w - 4, h - 9, R - 1); ctx.clip();
+      const shown = drawPoster(ctx, media, scene, i, x + 2, x + s.w - 2, y);
+      ctx.restore();
+      if (shown && s.w >= 72) { ctx.font = FONT_CLIP; ctx.textAlign = "left"; ctx.textBaseline = "top"; const text = fitName(ctx, scene.name[i]!, s.w - 22); ctx.fillStyle = p.chipBg; ctx.beginPath(); rr(ctx, x + 6, y + 8, nameWidth(ctx, text) + 10, 17, 5); ctx.fill(); ctx.fillStyle = p.clipInk; ctx.fillText(text, x + 11, y + 10.5); }
+    }
   }
   const lead = r.clips[r.from]!, lw = Math.max(s.w, 56), lx = Math.max(gut(v), Math.min(W - lw, r.x - lw / 2));
   slotView.pps = (lw - 2) / Math.max(0.001, scene.end[lead]! - scene.start[lead]!); slotView.scrollX = gut(v) + scene.start[lead]! * slotView.pps - lx;

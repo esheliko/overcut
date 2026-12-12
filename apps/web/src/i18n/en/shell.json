@@ -222,6 +222,7 @@
   "track.switch.mute": "Mute {name}",
   "track.switch.solo": "Solo {name}",
   "strip.more": "More",
+  "strip.more.tip": "Tip: press and hold a clip on the timeline, then drag it to move it.",
   "strip.more.label": "More clip tools",
   "strip.more.global": "More tools",
   "preview.cropFrame": "Picture being cropped. Drag its edges or corners."

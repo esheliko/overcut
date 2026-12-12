@@ -28,7 +28,8 @@ test("duplicate, copy and paste, numeric timing and the history panel go through
   for (const id of ["tl-duplicate", "tl-copy", "tl-cut", "tl-paste", "tl-timing", "tl-history"]) { // 44 px on touch, inside the viewport
     const b = (await page.getByTestId(id).boundingBox())!;
     expect(b.x + b.width).toBeLessThanOrEqual(page.viewportSize()!.width);
-    if (phone) { expect(b.width).toBeGreaterThanOrEqual(44); expect(b.height).toBeGreaterThanOrEqual(44); }
+    // Measured to hundredths: while the menu is still opening its rows read 43.9999 (a transform's rounding), which is not a 43 px target.
+    if (phone) { expect(Math.round(b.width * 100) / 100).toBeGreaterThanOrEqual(44); expect(Math.round(b.height * 100) / 100).toBeGreaterThanOrEqual(44); }
   }
   await page.keyboard.press("Escape");
 

@@ -17,7 +17,7 @@ import { OPENH264_HOST_URL, recordNetworkEvent } from "../privacy/networkLog";
 import { buildCrashReport } from "../errorScreen/crash";
 import { ReportActions } from "../errorScreen/ReportActions";
 import { setTransparentPreview } from "../preview/transparentPreview";
-import { QUALITIES, PRESET_IDS, mergePresets, presetKey, presetOrder, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateBytes, formatBytes, formatGapSeconds, newEta, stepEta, ETA_MIN_FRACTION, formatClock, fpsSteps, hasRemembered, loadRemembered, loadLoudness, loudnessSettings, saveLoudness, LOUDNESS_CHOICES, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionSteps, videoBitrate, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type LoudnessChoice, type PresetId, type Source, type StartSettings } from "./model";
+import { QUALITIES, PRESET_IDS, mergePresets, presetKey, presetOrder, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateBytes, formatBytes, formatGapSeconds, newEta, stepEta, ETA_MIN_FRACTION, formatClock, fpsSteps, firstPreset, hasRemembered, loadRemembered, loadLoudness, loudnessSettings, saveLoudness, LOUDNESS_CHOICES, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionSteps, videoBitrate, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type LoudnessChoice, type PresetId, type Source, type StartSettings } from "./model";
 import type { ExportState } from "./useExport";
 import { QueuePanel, type QueueRow } from "./QueuePanel";
 import { ImageSetup, KindTabs, type DialogKind } from "./ImageSetup";
@@ -237,7 +237,7 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
   const { t } = useI18n();
   // Audit 3 (O25): nothing chosen yet on this device and a tall project: start on TikTok / Shorts (Full HD), what a phone video is made for,
   // not "Original" (a 720p file nobody picked). A remembered choice still wins.
-  const remembered = useMemo(() => (!hasRemembered() && src.height > src.width ? { preset: "vertical" as const } : loadRemembered()) as ReturnType<typeof loadRemembered>, []); // once, when the dialog opens
+  const remembered = useMemo(() => (!hasRemembered() && firstPreset(src) !== "original" ? { preset: firstPreset(src) } : loadRemembered()) as ReturnType<typeof loadRemembered>, []); // once, when the dialog opens
   const [preset, setPreset] = useState<PresetId | "custom">(() => (remembered.preset === "custom" && !usableCustom(remembered.custom, src) ? "original" : remembered.preset));
   const [custom, setCustom] = useState<Choice>(() => usableCustom(remembered.custom, src) ?? presetChoice("original", src));
   const choice = preset === "custom" ? custom : presetChoice(preset, src);
@@ -364,6 +364,23 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
           <p className="ex-source">{t("export.summary", { size: `${src.width}×${src.height}`, fps, length: formatClock(src.seconds) })}</p>
         </div>
       </div>
+      {/* Lane L (A19, N5, D19): "Where is it going?" comes first, so WhatsApp is on the first screen of a phone; size and frame rate follow. */}
+      <fieldset className="export-presets">
+        <legend>{t("export.presets")}</legend>
+        {groups.map(({ id, same }) => {
+          const lit = preset === "custom" ? shapeOnly && tileOf(base) === id : tileOf(preset) === id;
+          const hint = lit && preset === "custom" ? { key: "export.preset.yours", values: { size: shape(choice), fps: outFps } } : presetHint(id, src, locale);
+          const alias = same.length ? t("export.preset.same", { names: same.map((o) => t(`export.preset.${o}`)).join(", ") }) : "";
+          return (
+            <label key={id} className="export-chip-choice" data-checked={lit} title={`${t(`export.preset.${id}`)}: ${t(hint.key, hint.values)}${alias ? `. ${alias}` : ""}`}>
+              <input type="radio" name="export-preset" value={id} checked={lit} onChange={() => pickPreset(id)} onClick={() => { if (preset === "custom") pickPreset(id); }} data-testid={`export-preset-${id}`} />
+              <span className="ex-ic" aria-hidden="true"><Icon name={PRESET_ICON[id]} size={20} /></span>
+              <span className="ex-tx"><strong>{t(`export.preset.${id}`)}</strong><span>{t(hint.key, hint.values)}</span>{alias && <span className="ex-same" data-testid={`export-same-${id}`}>{alias}</span>}</span>
+              <span className="ex-check" aria-hidden="true"><Icon name="check" size={12} strokeWidth={3} /></span>
+            </label>
+          );
+        })}
+      </fieldset>
       {/* EP-19 (editing polish round 3): size and frame rate are on the first screen; they were under Advanced, at the bottom of a scrolling sheet that
           already looked finished, so people never saw 1080p or 60 fps. Format, quality and loudness stay under Advanced. */}
       <div className="export-fields ex-adv-chips ex-first-chips">
@@ -381,22 +398,6 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
             ...(choice.fps !== null && !fpsSteps(src.fps).includes(choice.fps) ? [{ value: String(choice.fps), label: String(choice.fps), title: t("export.fps.value", { fps: choice.fps }) }] : []),
           ]} />
       </div>
-      <fieldset className="export-presets">
-        <legend>{t("export.presets")}</legend>
-        {groups.map(({ id, same }) => {
-          const lit = preset === "custom" ? shapeOnly && tileOf(base) === id : tileOf(preset) === id;
-          const hint = lit && preset === "custom" ? { key: "export.preset.yours", values: { size: shape(choice), fps: outFps } } : presetHint(id, src, locale);
-          const alias = same.length ? t("export.preset.same", { names: same.map((o) => t(`export.preset.${o}`)).join(", ") }) : "";
-          return (
-            <label key={id} className="export-chip-choice" data-checked={lit} title={`${t(`export.preset.${id}`)}: ${t(hint.key, hint.values)}${alias ? `. ${alias}` : ""}`}>
-              <input type="radio" name="export-preset" value={id} checked={lit} onChange={() => pickPreset(id)} onClick={() => { if (preset === "custom") pickPreset(id); }} data-testid={`export-preset-${id}`} />
-              <span className="ex-ic" aria-hidden="true"><Icon name={PRESET_ICON[id]} size={20} /></span>
-              <span className="ex-tx"><strong>{t(`export.preset.${id}`)}</strong><span>{t(hint.key, hint.values)}</span>{alias && <span className="ex-same" data-testid={`export-same-${id}`}>{alias}</span>}</span>
-              <span className="ex-check" aria-hidden="true"><Icon name="check" size={12} strokeWidth={3} /></span>
-            </label>
-          );
-        })}
-      </fieldset>
       {letterbox && <p className="export-note">{t("export.verticalNote")}</p>}
       {subtitles && (
         <label className="ex-toggle" data-testid="export-burn-row">
@@ -675,7 +676,7 @@ function Done({ state, src, shot, locale, onClose, onAgain, sidecar }: { state: 
       {(result.stats.safeLevel ?? 0) > 0 && <p className="export-note">{t("export.warn.compat")}</p>}
       {result.warnings.some((w) => w.startsWith("The saved export could not be continued")) && <p className="export-note">{t("export.warn.restarted")}</p>}
       {failed && <p className="export-error" role="alert" data-testid="export-save-error">{t("export.err.save")}</p>}
-      {note && <p className="export-note" role="status" data-testid="export-note">{note}</p>}
+      {note ? <p className="export-note" role="status" data-testid="export-note">{note}</p> : <p className="export-note ex-save-where" data-testid="export-save-where">{t(`export.saveWhere.${caps.platform}`)}</p>}
       {sidecar && result.mime.startsWith("video/") && <SidecarActions sidecar={sidecar} videoName={file.name} />}
       {result.mime.startsWith("video/") && (result.chapters?.length ?? 0) > 0 && <ChapterActions chapters={result.chapters!} videoName={file.name} />}
       <div className="export-footer export-done-footer">

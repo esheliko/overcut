@@ -32,6 +32,8 @@ export interface Scene {
   tSrcIn: Float64Array;
   speedNum: Float64Array;
   speedDen: Float64Array;
+  /** 1 when the clip has a speed ramp (M5A-24: the timeline shows a "ramp" badge, like "2x"). */
+  ramped: Uint8Array;
   mediaDur: Float64Array;
   /** Per clip: 1 = no source time to run out of (a picture, a title, an adjustment layer): its start trims earlier freely (audit 4, M2). */
   timeless: Uint8Array;
@@ -122,6 +124,7 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
     tSrcIn: new Float64Array(total),
     speedNum: new Float64Array(total),
     speedDen: new Float64Array(total),
+    ramped: new Uint8Array(total),
     mediaDur: new Float64Array(total),
     timeless: new Uint8Array(total),
     volume: new Float64Array(total),
@@ -180,6 +183,7 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
       scene.tSrcIn[i] = c.source_in;
       scene.speedNum[i] = c.speed?.num ?? 1;
       scene.speedDen[i] = c.speed?.den ?? 1;
+      scene.ramped[i] = c.ramp ? 1 : 0;
       scene.mediaDur[i] = mediaLen.get(c.media) ?? 0;
       scene.timeless[i] = c.text || c.adjustment || mediaById.get(c.media)?.kind === "image" ? 1 : 0;
       scene.volume[i] = c.audio?.volume ?? 1;

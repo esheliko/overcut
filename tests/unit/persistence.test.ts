@@ -94,7 +94,7 @@ test("edits are durable once whenDurable resolves, and a session that never clos
   await a.session.whenDurable();
   // crash: no close(). A fresh engine (the page reloaded) opens the same storage.
   const b = await openProjectSession(fakeEngine(), storage, opts);
-  assert.deepEqual(b.recovered, { replayed: 5, dropped: 0, fullHistory: true, canUndo: true, canRedo: false });
+  assert.deepEqual(b.recovered, { replayed: 5, dropped: 0, fullHistory: true, canUndo: true, canRedo: false, undoSteps: 5, redoSteps: 0 });
   assert.equal(edits(b.project).length, 5);
   // the journal keeps growing from where it stopped: a second crash recovers 7 records, not 2
   await b.session.editing.apply(op(6));
