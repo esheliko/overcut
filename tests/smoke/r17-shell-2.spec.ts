@@ -171,7 +171,7 @@ test("UX-32: landscape 844 x 390 with Edit open: every player button is 44 px an
   await page.getByRole("button", { name: "Edit", exact: true }).first().click();
   await page.waitForTimeout(600);
   const boxes = await page.locator(".player-bar button").evaluateAll((els) => els.map((e) => { const b = e.getBoundingClientRect(); return { n: e.getAttribute("aria-label") ?? "", x: b.x, y: b.y, width: b.width, height: b.height }; }).filter((b) => b.width > 0));
-  expect(boxes.length).toBeGreaterThanOrEqual(5); // full UX pass: a phone bar is step, Play, step and Full screen (Loop is in More), and the shape
+  expect(boxes.length).toBeGreaterThanOrEqual(4); // EP-13: under 480 px of stage the step buttons leave the row (tap the time to go to a frame)
   for (const b of boxes) { expect(b.width, b.n).toBeGreaterThanOrEqual(43.5); expect(b.height, b.n).toBeGreaterThanOrEqual(43.5); }
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) expect(meets(boxes[i]!, boxes[j]!), `${boxes[i]!.n} over ${boxes[j]!.n}`).toBe(false);
   await page.context().close();

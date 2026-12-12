@@ -130,6 +130,7 @@ test("time field: the timecode is a button that becomes a same-size field; Premi
 });
 
 test("a held frame-step button repeats steadily: about 10 frames per second at first, never more than 30", async ({ page }, info) => {
+  test.skip(phoneOf(info), "EP-12 (round 2): a phone's player row has no step buttons; tablets and desktops keep them");
   test.setTimeout(60_000);
   await boot(page, phoneOf(info));
   await page.getByRole("button", { name: "Go to time" }).click();

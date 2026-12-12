@@ -130,7 +130,7 @@ test("portrait tablet 768x1024: the empty Media drop zone fits its panel, the pa
   const drop = await boxOf("import-empty");
   const stage = await boxOf("panel-preview");
   expect(drop.y + drop.height).toBeLessThanOrEqual(lib.y + lib.height + 1); // the drop zone is not cut off
-  expect(lib.y + lib.height).toBeLessThanOrEqual(stage.y + 1); // Media does not sit over the preview
+  expect(lib.x + lib.width).toBeLessThanOrEqual(stage.x + 1); // Media does not sit over the preview (EP-13: beside it, no longer above it)
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   // The timeline toolbar does not clip its zoom controls: the Fit button is fully inside the window.
   const fit = (await page.getByRole("button", { name: "Fit timeline to the window" }).boundingBox())!;

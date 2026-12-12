@@ -116,7 +116,7 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
       {tools.map((x) => (
         <button key={x.id} className={x.compact ? "tool tool-back" : "tool"} data-testid={`strip-${x.id}`}
           aria-pressed={x.id === "media" ? mediaOpen : x.id === "text" ? textOpen : x.id === "captions" ? captionsOpen : x.id === "audio" ? audioOpen : x.id === "record" ? recordOpen : x.id === "effects" ? effectsOpen : x.id === "edit" ? editOpen && editTab === "video" && !audioAsk : x.id === "volume" ? editOpen && audioAsk : x.id === "speed" ? editOpen && editTab === "speed" : x.id === "crop" ? editOpen && editTab === "crop" : undefined}
-          disabled={x.id === "speed" && still} aria-label={nameOf(x)} title={x.compact ? t(x.label) : undefined} onClick={act[x.id]}>
+          disabled={x.id === "speed" && still} aria-label={nameOf(x)} title={x.compact ? t(x.label) : x.id === CANVAS ? t("canvas.hint") : undefined} onClick={act[x.id]}>
           <Icon name={x.icon} size={24} />
           <span>{t(x.short ?? x.label)}</span>
         </button>

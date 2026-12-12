@@ -118,7 +118,8 @@ test("a transition across a cut on one track is kept at the picker's length (M4 
     return c.id;
   });
   expect(ids).toBeTruthy();
-  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  // EP-12: the Edit sheet may still be open over the strip (Edit is under it); open it only when it is not.
+  if (phone && !(await page.locator('.library[data-open="true"][data-tool="edit"]').isVisible())) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
   // The phone sheet is still settling after the split: click through the DOM instead of waiting for it to hold still.
   await openFx(page, "transition");
   await page.getByTestId("transition-wipe").evaluate((el) => (el as HTMLElement).click());
@@ -201,7 +202,8 @@ test("several clips selected: one effect goes on all of them in one undo step; t
     s.setSelection(new Set([c.id, "0000000000000000000000000000aa02"]));
     return [c.id, "0000000000000000000000000000aa02"];
   });
-  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  // EP-12: the Edit sheet from openClip is still open (at half it lies over the strip, so Edit is under it); open it only when it is not.
+  if (phone && !(await page.locator('.library[data-open="true"][data-tool="edit"]').isVisible())) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
   await page.getByTestId("insp-fx-link").evaluate((el) => (el as HTMLElement).click()); // M4 UX rethink: Details leads to the Effects tool
   await page.getByTestId("fxm-add").evaluate((el) => (el as HTMLElement).click());
   await expect(page.getByTestId("fx-group-colour")).toBeAttached();
