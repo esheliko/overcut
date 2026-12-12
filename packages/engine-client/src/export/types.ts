@@ -58,7 +58,7 @@ export interface ExportSettings {
   /**
    * Compatibility level (0 = the normal preset). The host raises it by itself when a worker crashes or an encoder fails, then starts over with
    * more conservative encoder settings: 1 = Main profile H.264, constant bitrate, realtime latency; 2 = Baseline H.264, software encoder;
-   * 3 = no H.264 (VP9 + Opus in WebM). See `presets.ts`. Normally left unset.
+   * 3 = no H.264 (VP9 + Opus in WebM). See `presets.ts`. Level 1 and up also composite on WebGL2, never WebGPU. Normally left unset.
    */
   safeLevel?: 0 | 1 | 2 | 3;
   /**

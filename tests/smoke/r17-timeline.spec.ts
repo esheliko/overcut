@@ -127,9 +127,10 @@ test("'Trim to the video' is also in the audio clip's menu and the palette; Dele
 for (const device of ["phone", "tablet"] as const) {
   test.describe(device, () => {
     if (device === "tablet") test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true });
-    // Editing polish EP-1: the touch zone reaches 16 px inside (it was 23: a scroll that began 20 px inside a selected clip trimmed it), so the
-    // inside grab is now 14 px; outside stays 20.
-    test(`touch: the selected clip trims from 14 px inside AND 20 px outside its end at a cut (UX-9, ${device})`, async ({ page }) => {
+    // Editing polish EP-1: the touch zone reaches 16 px inside (it was 23: a scroll that began 20 px inside a selected clip trimmed it). M4 sim9 P1
+    // (updated, this test asserted the old rule): a swipe that began on the NEXT clip, 10 px past the selected clip's end, trimmed it from 6.0 s
+    // to 1.9 s. The zone now hugs the drawn 16 px handle and never reaches onto the neighbour: a grab on the handle trims, one past the cut scrolls.
+    test(`touch: the selected clip trims from its handle, and a swipe that starts on the next clip never trims it (UX-9, sim9 P1, ${device})`, async ({ page }) => {
       test.setTimeout(120_000);
       test.skip(device === "phone" ? !isPhone() : isPhone(), "one run per device");
       await ready(page);
@@ -156,7 +157,7 @@ for (const device of ["phone", "tablet"] as const) {
         return a === (await cv(page).getAttribute("data-scrollx")) && e.x > b.x + 40 && e.x < b.x + b.width - 40;
       };
       await expect.poll(settled).toBe(true);
-      for (const dx of [-14, 20]) {
+      for (const dx of [-14, -4]) {
         await select(page, [first.id]);
         await expect.poll(settled).toBe(true);
         const e = await at(page, 3, 0);
@@ -165,6 +166,26 @@ for (const device of ["phone", "tablet"] as const) {
         await page.keyboard.press("ControlOrMeta+Z");
         await expect.poll(dur).toBe(first.duration);
       }
+      for (const dx of [6, 10, 20]) { // on the next clip: a plain swipe scrolls, as the tip says
+        await select(page, [first.id]);
+        await expect.poll(settled).toBe(true);
+        const e = await at(page, 3, 0);
+        await touchDrag(page, e.x + dx, e.y, -36);
+        await page.waitForTimeout(150);
+        expect(await dur(), `swipe from ${dx} px past the end`).toBe(first.duration);
+      }
+      // A vertical swipe that starts on the handle scrolls too: a trim needs the finger to leave it sideways.
+      await select(page, [first.id]);
+      await expect.poll(settled).toBe(true);
+      const e = await at(page, 3, 0);
+      const cdp = await page.context().newCDPSession(page);
+      const t = (type: "touchStart" | "touchMove" | "touchEnd", px: number, py: number) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: px, y: py }] });
+      await t("touchStart", e.x - 8, e.y);
+      for (let k = 1; k <= 8; k++) { await t("touchMove", e.x - 8 - k, e.y - k * 5); await page.waitForTimeout(16); }
+      await t("touchEnd", e.x - 16, e.y - 40);
+      await cdp.detach();
+      await page.waitForTimeout(150);
+      expect(await dur(), "a vertical swipe on the handle").toBe(first.duration);
     });
   });
 }
