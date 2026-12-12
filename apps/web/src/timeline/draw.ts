@@ -87,6 +87,15 @@ const R = 6;
 const speedLabels = new Map<number, string>();
 /** "2×" for a clip whose speed is not 1 (cached by ratio: nothing allocated per frame once seen). */
 /** The badge under a clip's name: its constant speed ("2x"), "ramp" for a speed ramp (M5A-24), or both ("2x ramp"). */
+const NEST_LABELS = new Map<string, string>();
+/** FD5-5: a nested clip carries a speaker mark (its inner sound is mixed in), before any fx label. Cached: no allocation once seen. */
+function nestLabel(n: number, mk: number, nest: number): string {
+  if (!nest) return fxLabel(n, mk);
+  const key = `${n}:${mk}`;
+  let s = NEST_LABELS.get(key);
+  if (s === undefined) { s = n === 0 && mk === 0 ? "\u266A sound" : `\u266A ${fxLabel(n, mk)}`; NEST_LABELS.set(key, s); }
+  return s;
+}
 function badgeLabel(scene: Scene, i: number): string {
   const sn = scene.speedNum[i]!, sd = scene.speedDen[i]!;
   return scene.ramped[i] ? (sn === sd ? "ramp" : `${speedLabel(sn, sd)} ramp`) : speedLabel(sn, sd);
@@ -377,8 +386,8 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
     // without opening it. Dimmed while every effect is switched off. Labels are cached strings: nothing allocated per frame once seen.
     if (!audio && !thin) {
       for (i = first; i < last; i++) {
-        const n = scene.fx[i]!, mk = scene.masks[i]!;
-        if (n === 0 && mk === 0) continue;
+        const n = scene.fx[i]!, mk = scene.masks[i]!, nest = scene.nested[i]!;
+        if (n === 0 && mk === 0 && nest === 0) continue;
         if (sel !== null && sel[i] === 2) continue;
         const x = timeToX(v, scene.start[i]!) + 1;
         const w = (scene.end[i]! - scene.start[i]!) * v.pps - 2;
@@ -386,10 +395,10 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
         const sn = scene.speedNum[i]!, sd = scene.speedDen[i]!;
         if (sn !== sd || scene.ramped[i]) tx += nameWidth(ctx, badgeLabel(scene, i)) + 16; // after the speed badge
         const room = x + w - tx - 6;
-        const text = fxLabel(n, mk);
+        const text = nestLabel(n, mk, nest);
         const tw = nameWidth(ctx, text);
         if (room < tw) continue;
-        ctx.globalAlpha = n > 0 && scene.fxOn[i] === 0 && mk === 0 ? 0.5 : 1;
+        ctx.globalAlpha = n > 0 && scene.fxOn[i] === 0 && mk === 0 && !nest ? 0.5 : 1;
         ctx.fillStyle = p.chipBg;
         ctx.beginPath(); rr(ctx, tx - 5, y + h - 25, tw + 10, 17, 5); ctx.fill();
         ctx.fillStyle = p.clipInk;
