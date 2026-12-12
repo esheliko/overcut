@@ -1,9 +1,10 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { announce } from "../a11y/announcer";
 import { formatBytes } from "../export/model";
 import { useI18n } from "../i18n";
 import { Modal } from "../ProjectDialogs";
 import { modelManager, type ModelView } from "./manager";
+import { isMetered, markMeteredAsked, meteredAsked } from "./metered";
 import { modelBytes as entryBytes } from "@app/engine-client";
 import "./models.css";
 
@@ -31,6 +32,13 @@ function ModelRow({ v }: { v: ModelView }) {
     : v.status === "partial" ? t("models.state.partial", { percent: Math.min(99, Math.floor((v.stored / Math.max(1, entryBytes(e))) * 100)) })
     : t(`models.state.${v.status}`);
   const canResume = v.status === "partial" || (v.status === "failed" && v.stored > 0);
+  // B0-7: on mobile data or Data Saver the first Download asks once ("Wi-Fi recommended"); the hint is on the row before the tap.
+  const metered = isMetered();
+  const [asking, setAsking] = useState(false);
+  const start = () => {
+    if (metered && !meteredAsked()) return setAsking(true);
+    void modelManager.download(e.id);
+  };
   const del = async () => {
     const freed = await modelManager.remove(e.id);
     announce(t("models.deleted", { name, size: formatBytes(freed, locale) }));
@@ -47,6 +55,16 @@ function ModelRow({ v }: { v: ModelView }) {
         <div><dt>{t("models.languages")}</dt><dd>{langs}</dd></div>
       </dl>
       {hosts && <p className="export-fine">{t("models.from", { host: hosts })}</p>}
+      {metered && !asking && (v.status === "missing" || v.status === "partial" || v.status === "failed") && <p className="export-fine" data-testid="model-wifi">{t("models.wifi", { size })}</p>}
+      {asking && (
+        <div className="model-ask" role="group" aria-label={t("models.wifiAsk", { size })} data-testid="model-wifi-ask">
+          <p>{t("models.wifiAsk", { size })}</p>
+          <div className="export-actions">
+            <button className="export-go" data-testid="model-wifi-go" onClick={() => { markMeteredAsked(); setAsking(false); void modelManager.download(e.id); }}>{t("models.wifiGo")}</button>
+            <button className="export-secondary" data-testid="model-wifi-wait" onClick={() => setAsking(false)}>{t("models.wifiWait")}</button>
+          </div>
+        </div>
+      )}
       <p className="model-state" role="status" data-testid="model-state">{state}</p>
       {v.status === "downloading" && (
         <div className="export-bar" role="progressbar" aria-label={t("models.progress", { name })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(v)}>
@@ -55,8 +73,8 @@ function ModelRow({ v }: { v: ModelView }) {
       )}
       {v.status === "failed" && v.error && <p className="export-error" role="alert" data-testid="model-error">{t(`models.error.${v.error}`)}</p>}
       <div className="export-actions model-actions">
-        {v.status === "missing" && <button className="export-go" data-testid="model-download" aria-label={t("models.downloadAria", { name, size })} onClick={() => void modelManager.download(e.id)}>{t("models.download", { size })}</button>}
-        {(canResume || (v.status === "failed" && v.stored === 0)) && <button className="export-go" data-testid="model-download" aria-label={canResume ? t("models.resumeAria", { name }) : t("models.downloadAria", { name, size })} onClick={() => void modelManager.download(e.id)}>{canResume ? t("models.resume") : t("models.download", { size })}</button>}
+        {v.status === "missing" && <button className="export-go" data-testid="model-download" aria-label={t("models.downloadAria", { name, size })} onClick={start}>{t("models.download", { size })}</button>}
+        {(canResume || (v.status === "failed" && v.stored === 0)) && <button className="export-go" data-testid="model-download" aria-label={canResume ? t("models.resumeAria", { name }) : t("models.downloadAria", { name, size })} onClick={start}>{canResume ? t("models.resume") : t("models.download", { size })}</button>}
         {v.status === "downloading" && <button className="export-secondary" data-testid="model-cancel" aria-label={t("models.cancelAria", { name })} onClick={() => modelManager.cancel(e.id)}>{t("models.cancel")}</button>}
         {(v.status === "ready" || v.stored > 0) && v.status !== "downloading" && <button className="export-secondary export-danger" data-testid="model-delete" aria-label={t("models.deleteAria", { name })} onClick={() => void del()}>{t("models.delete")}</button>}
       </div>

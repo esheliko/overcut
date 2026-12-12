@@ -11,6 +11,8 @@ import "./theme/fonts.css";
 import "./theme/tokens.css";
 import "./styles.css";
 import "./interaction-states.css";
+import { UpdateNotice } from "./update/UpdateNotice";
+import { markUpdateWaiting, watchRegistration } from "./update/state";
 
 // Set theme, language and direction before the first paint so there is no flash of the wrong theme.
 applyTheme(loadPref());
@@ -41,12 +43,12 @@ const forced = params.has("e2e") && params.has("force-error") ? Number(params.ge
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    {bench ? <Suspense fallback={null}>{createElement(bench)}</Suspense> : harness ? <Suspense fallback={null}>{createElement(harness)}</Suspense> : <I18nProvider>{onDiagnostics ? <Suspense fallback={null}><Diagnostics /></Suspense> : <ErrorBoundary>{forced !== null && <ForcedError delay={forced} />}<App /></ErrorBoundary>}</I18nProvider>}
+    {bench ? <Suspense fallback={null}>{createElement(bench)}</Suspense> : harness ? <Suspense fallback={null}>{createElement(harness)}</Suspense> : <I18nProvider>{onDiagnostics ? <Suspense fallback={null}><Diagnostics /></Suspense> : <ErrorBoundary>{forced !== null && <ForcedError delay={forced} />}<App /><UpdateNotice /></ErrorBoundary>}</I18nProvider>}
   </StrictMode>,
 );
 
 if ("serviceWorker" in navigator && import.meta.env.PROD && !("__TAURI_INTERNALS__" in window)) {
-  addEventListener("load", () => void navigator.serviceWorker.register("/sw.js").then(cacheLoadedAssets).catch(() => undefined));
+  addEventListener("load", () => void navigator.serviceWorker.register("/sw.js").then((reg) => { watchRegistration(reg, navigator.serviceWorker); return cacheLoadedAssets(); }).catch(() => undefined));
 }
 
 /**
@@ -67,3 +69,6 @@ async function cacheLoadedAssets(): Promise<void> {
     }
   }).observe({ type: "resource", buffered: true });
 }
+
+// Smoke tests (`?e2e`): show the "new version is ready" line without building a second version of the app.
+if (params.has("e2e")) (window as unknown as { __overcutUpdateWaiting: () => void }).__overcutUpdateWaiting = () => markUpdateWaiting({ postMessage: () => undefined } as unknown as ServiceWorker);

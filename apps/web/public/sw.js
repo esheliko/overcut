@@ -12,8 +12,10 @@ try {
 const SHELL = ["/", "/manifest.webmanifest", "/icon.svg"];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // No skipWaiting here (M5 MB-05): a new build waits until the page asks (the person tapped "Reload", apps/web/src/update), so an update never swaps files under an edit or an export. The very first install has nothing to wait for and activates at once.
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)));
 });
+self.addEventListener("message", (e) => { if (e.data && e.data.type === "SKIP_WAITING") self.skipWaiting(); });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });

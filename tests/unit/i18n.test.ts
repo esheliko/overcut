@@ -148,7 +148,7 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     // M3 W2A-3: the export's Burn in subtitles switch.
     "export.burn",
     // M3 T1-02: the AI models section (app menu).
-    "models.", "menu.models",
+    "models.", "menu.models", "update.",
     // M3 W5 (W1A-4): the phone clip strip's "Tools" label on Back.
     "strip.back.short",
     // M3 T1-11: the Captions check (CAP) on /diagnostics.
