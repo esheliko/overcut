@@ -162,6 +162,9 @@
 /* The chip row says that it scrolls: its end fades, and a mouse gets a thin scroll bar to drag. */
 .fx-cats { max-block-size: none; overflow-y: hidden; mask-image: linear-gradient(to left, transparent, #000 28px); }
 [dir="rtl"] .fx-cats { mask-image: linear-gradient(to right, transparent, #000 28px); }
+/* M4 sim 9 (P2): the transition chips say it too ("Shape" was cut with no cue). */
+.tp-cats { mask-image: linear-gradient(to left, transparent, #000 28px); padding-inline-end: 24px; }
+[dir="rtl"] .tp-cats { mask-image: linear-gradient(to right, transparent, #000 28px); }
 @media (pointer: fine) { .fx-cats { scrollbar-width: thin; padding-block-end: 4px; } .fx-cats::-webkit-scrollbar { display: block; block-size: 6px; } }
 
 /* Laptop and tablet: the tool has its own scroller under the tab row, so nothing slides under the tabs (sim8: a half-hidden card title and a
@@ -190,18 +193,18 @@
   .library[data-detent] .fx-cats .tp-find { display: inline-grid; place-items: center; inline-size: 44px; padding: 0; }
   .library[data-detent] .fx-picker-wrap[data-find="off"] > .tp-search { display: none; }
   .library[data-detent] .fx[data-bare] > .fx-addrow { display: none; }
-  .library[data-detent] .fx-picker { display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--fx-rows, 2), 52px); justify-content: start; gap: 6px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; padding-block-end: 2px; }
-  .library[data-detent] .fx-picker::-webkit-scrollbar { display: none; }
+  /* M4 sim 9 (P2): the tiles fit the sheet's width (a sideways strip cut Vignette, Digital glitch and Noir at the edge): columns of at least 96 px,
+     the category as a small heading across the row; the sheet scrolls down to the rest. */
+  .library[data-detent] .fx-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; overflow: visible; padding-block-end: 2px; }
   .library[data-detent] :is(.fx-group, .fx-group-list, .fx-group-list > li) { display: contents; }
-  .library[data-detent] .fx-group-title { grid-row: span var(--fx-rows, 2); writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; align-self: stretch; justify-self: center; inline-size: auto; block-size: auto; margin: 0; white-space: nowrap; }
-  .library[data-detent] .fx-pick { inline-size: 100px; min-block-size: 44px; block-size: 52px; gap: 4px; padding: 5px 6px; }
+  .library[data-detent] .fx-group-title { grid-column: 1 / -1; margin: 4px 0 0; }
+  .library[data-detent] .fx-pick { inline-size: 100%; min-block-size: 44px; block-size: 52px; gap: 4px; padding: 5px 6px; }
   .library[data-detent] .fx-pick::before { block-size: 14px; }
   .library[data-detent] .fx-pick-name { -webkit-line-clamp: 1; white-space: nowrap; display: block; text-overflow: ellipsis; }
+  /* M4 sim 9 (P1): after a pick the effect's settings replace the catalogue; Add effect stays whole at the sheet's foot (below the stack, as before). */
+  .library[data-detent] .fxt-body .fx-addrow { position: sticky; inset-block-end: 0; z-index: 2; padding-block: 6px; background: var(--surface); box-shadow: 0 -6px 10px -6px rgb(0 0 0 / 0.45), calc(-1 * var(--panel-pad, 12px)) 0 0 var(--surface), var(--panel-pad, 12px) 0 0 var(--surface); }
   .library[data-detent] .fxt-body { padding: 0; }
   .library[data-detent] .fx-picker-wrap { gap: 6px; }
-  .library[data-detent] .fx-picker > .fx-note { grid-row: span var(--fx-rows, 2); }
+  .library[data-detent] .fx-picker > .fx-note { grid-column: 1 / -1; }
   .library[data-detent] .fx-slider { touch-action: pan-y; }
 }
-/* A tall phone (390 x 844) has a taller sheet: three rows of tiles. */
-@container editor (max-width: 719px) and (min-height: 780px) { .library[data-detent] .fx-picker { --fx-rows: 3; } }
-@container editor (max-width: 719px) and (min-height: 820px) { .library[data-detent] .fx-picker { --fx-rows: 4; } }

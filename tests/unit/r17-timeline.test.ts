@@ -5,7 +5,7 @@ import { addTrackOp, newProject, newTrack, type Project } from "@app/engine-clie
 import { buildKeymap, findConflicts, PRESETS, resolveKey, type KeyLike } from "../../apps/web/src/commands/registry";
 import { fitToVideoPlan, newOverrun, pictureEndTicks } from "../../apps/web/src/timeline/fitMusic";
 import { handleAt, HANDLE_INSIDE_TOUCH } from "../../apps/web/src/timeline/hit";
-import { pointerDown, type Ctx } from "../../apps/web/src/timeline/interact";
+import { pointerDown, pointerMove, type Ctx } from "../../apps/web/src/timeline/interact";
 import { jumpTarget, rulerLabelUnderMarker } from "../../apps/web/src/timeline/markers";
 import { buildScene, TICKS_PER_SECOND as TICKS } from "../../apps/web/src/timeline/scene";
 import { mixHex, soundLaneOrdinal, waveInk } from "../../apps/web/src/timeline/soundLane";
@@ -72,7 +72,7 @@ test("the offer (sim8 D5): not for the first import into an empty project, nor f
 
 const view = (pps: number): View => ({ width: 1000, height: 400, pps, scrollX: 0, scrollY: 0, compact: false }) as View;
 
-test("touch: the selected clip's trim zone is 44 px, 16 inside and the rest outside, and keeps it at a cut (B-7, C-7, EP-1)", () => {
+test("touch: the selected clip's trim zone is the drawn handle, 18 px inside, and never reaches onto the next clip at a cut (B-7, EP-1, sim9 P1)", () => {
   const p = songOverClip();
   p.sequences[0]!.tracks[0]!.clips.push(clip("v2", "mv", 5, 5)); // a cut at 5 s
   const sc = buildScene(p), v = view(40);
@@ -82,11 +82,33 @@ test("touch: the selected clip's trim zone is 44 px, 16 inside and the rest outs
   const edge = timeToX(v, 5), y = RULER + sc.clipTrack[v1]! * LANE + LANE / 2;
   // Updated for editing polish EP-1: "mostly inside" (23 px) let a scroll that began 20 px inside a selected clip trim it (a P0 in the vlogger audit);
   // the zone is still 44 px, now 16 inside (the 10 px drawn handle and a margin) and 28 outside.
-  assert.equal(HANDLE_INSIDE_TOUCH, 16);
-  for (const dx of [-14, -10, 0, 10, 20, 27]) assert.deepEqual(handleAt(sc, v, sel, edge + dx, y, true), { clip: v1, edge: "end" }, `grab at ${dx} px`);
+  // Updated for M4 sim9 P1 (this asserted 28 px outside): a swipe that began 10 px onto the next clip trimmed the selected one from 6.0 s to 1.9 s.
+  assert.equal(HANDLE_INSIDE_TOUCH, 18);
+  for (const dx of [-16, -10, -2, 0]) assert.deepEqual(handleAt(sc, v, sel, edge + dx, y, true), { clip: v1, edge: "end" }, `grab at ${dx} px`);
+  for (const dx of [2, 10, 20, 27]) assert.equal(handleAt(sc, v, sel, edge + dx, y, true), null, `${dx} px onto the next clip scrolls`);
   assert.equal(handleAt(sc, v, sel, edge - 20, y, true), null); // the body further in scrolls (touch) or lifts with a long press
   // a mouse keeps its 16 px zone, halved outside at a cut
   assert.equal(handleAt(sc, v, sel, edge + 12, y, false), null);
+});
+
+test("touch: a trim starts only when the finger leaves the handle mostly sideways; a vertical swipe on it scrolls (sim9 P1)", () => {
+  const p = songOverClip();
+  p.sequences[0]!.tracks[0]!.clips.push(clip("v2", "mv", 5, 5));
+  const sc = buildScene(p), v = view(40);
+  const v1 = sc.id.indexOf(id("v1"));
+  const sel = new Uint8Array(sc.clipCount); sel[v1] = 1;
+  const edge = timeToX(v, 5), y = RULER + sc.clipTrack[v1]! * LANE + LANE / 2;
+  const c = { scene: sc, view: v, selected: new Set([id("v1")]), selFlags: sel, anchor: v1, tool: "select", multi: false } as unknown as Ctx;
+  const ev = (x: number, yy: number) => ({ x, y: yy, kind: "touch", shift: false, additive: false }) as never;
+  const down = pointerDown(c, ev(edge - 8, y)).g;
+  assert.equal(down.k, "trim");
+  assert.equal(pointerMove(c, down, ev(edge - 10, y - 4)).g.k, "trim", "inside the slop: still waiting");
+  assert.equal(pointerMove(c, down, ev(edge - 12, y - 30)).g.k, "pan", "mostly vertical: scrolls");
+  const side = pointerMove(c, down, ev(edge - 40, y - 6)).g;
+  assert.equal(side.k, "trim");
+  assert.ok(side.k === "trim" && side.value < side.orig, "mostly sideways: trims");
+  const mouse = pointerDown(c, { x: edge - 4, y, kind: "mouse", shift: false, additive: false } as never).g;
+  assert.ok(mouse.k === "trim" && mouse.sy === undefined, "a mouse trim needs no arming");
 });
 
 test("the volume line does not steal an edge trim (C-2)", () => {

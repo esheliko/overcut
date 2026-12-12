@@ -100,6 +100,31 @@ test("O19: a tap on the button at a cut of the main track opens the Transition t
   }
 });
 
+test("O19 / sim9 P2: a mouse click 11 px either side of the cut's small transition button still opens it (24 px target); a drag there still trims", async ({ page }, info) => {
+  test.skip(phoneOf(info), "the mouse target");
+  await boot(page, false, [A_FILE, B_FILE]);
+  await page.keyboard.press("Escape");
+  const second = (await lane(page, "video"))[1]!.id;
+  const tab = page.getByTestId("fx-tab-transition");
+  for (const dx of [11, -11]) {
+    await sel(page, []);
+    await expect(tab).toHaveCount(0);
+    const p = await cutPoint(page);
+    await page.mouse.move(p.x + dx, p.y);
+    await expect(page.getByTestId("timeline-canvas"), `hover ${dx} px off`).toHaveAttribute("title", /Add a transition/);
+    await page.mouse.click(p.x + dx, p.y);
+    await expect(tab, `click ${dx} px off`).toHaveAttribute("aria-selected", "true");
+    await expect.poll(async () => page.evaluate(() => [...(window as unknown as { __overcutStore: { getState(): { selection: Set<string> } } }).__overcutStore.getState().selection]), { message: `selection ${dx}` }).toContain(second);
+    await page.keyboard.press("Escape");
+  }
+  // A drag 6 px right of the cut still trims the clip after it (DESK-1): the wider button takes only a click.
+  await sel(page, []);
+  const before = JSON.stringify(await lane(page, "video"));
+  const q = await cutPoint(page);
+  await page.mouse.move(q.x + 6, q.y); await page.mouse.down(); await page.mouse.move(q.x + 20, q.y, { steps: 6 }); await page.mouse.up();
+  await expect.poll(async () => JSON.stringify(await lane(page, "video"))).not.toBe(before);
+});
+
 test("G11 / G17: on a laptop a Details value is one row, and music's Volume and fades come before Lower under voices", async ({ page }, info) => {
   test.skip(phoneOf(info), "the mouse layout; touch had one row already");
   await boot(page, false, [A_FILE, TONE_FILE], 1);

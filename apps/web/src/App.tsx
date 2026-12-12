@@ -1169,7 +1169,7 @@ function Editor({ store }: { store: ProjectStore }) {
         <section className="library" data-open={sheet} data-tool={active.id} data-detent={!roomy && sheet ? detent : undefined} data-collapsed={roomy && libCollapsed ? "true" : undefined} aria-label={activeLabel} data-testid="panel-tool">
           {!roomy && sheet && <SheetHandle detent={detent} onDetent={setDetent} onClose={closeSheet} media={active.id === "media"} />}
           <button className="sheet-close icon-btn" aria-label={t("panel.close")} onClick={() => setSheet(false)}><Icon name="close" size={18} /></button>
-          {roomy && libCollapsed && <button className="icon-btn panel-expand" aria-label={t("panel.expand", { panel: activeLabel })} title={t("panel.expand", { panel: activeLabel })} onClick={() => setLibCollapsed(false)} data-testid="panel-expand"><Icon name="chevronRight" size={18} /></button>}
+          {roomy && libCollapsed && <button className="icon-btn panel-expand" aria-label={t("panel.expand", { panel: activeLabel })} title={t("panel.expand", { panel: activeLabel })} onClick={() => setLibCollapsed(false)} data-testid="panel-expand"><Icon name="chevronRight" size={18} /><span className="panel-expand-label" aria-hidden="true">{activeLabel}</span></button>}
           {active.id === "edit" ? <Details /> : <Library tool={active} bin={binProps} onCollapse={() => setLibCollapsed(true)} onTool={setTool} />}
         </section>
 
@@ -1177,7 +1177,7 @@ function Editor({ store }: { store: ProjectStore }) {
 
         {wide && DETAILS_READY && (
           <section className="inspector" data-collapsed={inspFolded ? "true" : undefined} aria-label={t("details.title")} data-testid="panel-inspector">
-            {inspFolded && <button className="icon-btn panel-expand" aria-label={t("panel.expand", { panel: t("details.title") })} title={t("panel.expand", { panel: t("details.title") })} onClick={() => { if (inspCollapsed) setInspCollapsed(false); else setFxDetails(true); }} data-testid="panel-expand"><Icon name="chevronLeft" size={18} /></button>}
+            {inspFolded && <button className="icon-btn panel-expand" aria-label={t("panel.expand", { panel: t("details.title") })} title={t("panel.expand", { panel: t("details.title") })} onClick={() => { if (inspCollapsed) setInspCollapsed(false); else setFxDetails(true); }} data-testid="panel-expand"><Icon name="chevronLeft" size={18} /><span className="panel-expand-label" aria-hidden="true">{t("details.title")}</span></button>}
             <Details onCollapse={() => { setFxDetails(false); setInspCollapsed(true); }} />
           </section>
         )}

@@ -171,17 +171,25 @@ content slid under the sticky tabs, the chips ran off the panel unseen, Details 
 the phone sheet showed no effect until scrolled; the catalogue opened on blurs.
 - **Laptop (>= 1100 px)**: while Effects is open its panel is 380 px (`data-lib="wide"` on the workspace) and Details folds to its 52 px strip
   (`inspFolded` in `App.tsx`: same clip, so nothing is lost; the picture grows from 549 x 309 to 676 x 380). The strip's button, Alt+6, the
-  palette's Details and every "open Details" request (Speed, Crop) bring Details back until another tool is picked; Details then takes its
+  palette's Details and every "open Details" request (Speed, Crop) bring Details back until another tool is picked (the strip's button shows
+  the panel's name, "Details", written down the strip under its arrow: sim 9 found a bare "<" unclear); Details then takes its
   column again and the panel goes back to 320 px. The person's own collapse (`useCollapsed`) is untouched. Ultrawide keeps Details open.
 - **Own scroller (720 px and up)**: the tool body scrolls under a static tab row (`.fxt-body`), so nothing slides under the tabs; the panel's
   "Effects" title row is gone (the tabs say where you are, as Edit); a new effect is scrolled in from its name row (`focusAfter.ts`).
-- **Tiles**: the catalogue is a grid of tiles (a swatch per category and the name; the description is read out and searched, not drawn):
-  ~12 in view on a laptop instead of 3. The chip row fades at its end and shows a thin scroll bar to a mouse, so more chips are evident.
-- **Phone sheet**: a sideways-scrolling strip of tiles, two rows (three from 780 px tall, four from 820), with the category as a vertical label,
-  under one chip row; search is a chip (`fx-find`) that opens the field at the top of the sheet (above the keyboard); with no effect yet the
+- **Tiles**: the catalogue is a grid of tiles (a swatch and the name; the description is read out and searched, not drawn):
+  ~12 in view on a laptop instead of 3. Each tile's swatch hints at what the effect does (`effects/swatches.ts`: Noir grey, Sepia brown,
+  Teal and orange, RGB split, a checkerboard for Pixelate...; an effect not in the map gets its category's swatch). The chip rows (effects and
+  transitions) fade at their end and show a thin scroll bar to a mouse, so more chips are evident.
+- **Phone sheet**: a grid of tiles that fits the sheet's width (columns of at least 96 px, the category as a heading across the row; sim 9: the
+  sideways strip cut tiles at the edge and read as broken), scrolled with the sheet, under one chip row. After a pick the effect's settings
+  replace the catalogue and "Add effect" sticks to the sheet's foot, whole, below the stack (sim 9); search is a chip (`fx-find`) that opens the field at the top of the sheet (above the keyboard); with no effect yet the
   "Hide the list" / Copy / Paste row is not shown (the sheet's close does that; M5 B0-1). 7 effects show at 360 x 640 (was 0) with the
   sheet's height, the picture and the main lane unchanged (`layout/sheet*.ts` not touched). Sliders in the sheet are `touch-action: pan-y`, so a
   vertical swipe over one scrolls the sheet.
+- **Transition pick (sim 9)**: the Duration row sticks right under the tabs (at 0 in the laptop's own scroller, no band through which half a
+  slider showed). After a pick the view shows the whole transition block from its top when the picked card still fits; else the card's group
+  from its heading, just under the Duration row (the settings above scroll away whole, not cut); else the card is held where it was clicked
+  but never under the sticky rows. The Duration slider is named "Duration".
 - **Newcomers first** (`pickerGroups`, `POPULAR_EFFECTS`, `CATEGORY_ORDER` in `effectsModel.ts`): with nothing typed and no chip the list opens on
   "Popular" (Noir, Faded vintage, Warm film, Teal and orange, Vivid pop, Gaussian blur, Vignette, Digital glitch, VHS, Film grain, Old film, Zoom
   pulse), then Looks, Colour, Retro, Glitch, Blur and sharpen, Light, Stylise, Motion, Warp, Green screen. Each effect shows once (popular ones

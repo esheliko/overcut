@@ -1,5 +1,6 @@
 import { openRenderer, type EffectManifest } from "@app/engine-client";
 import { defaultValues } from "../effects/effectsModel";
+import { previewBackend } from "../preview/gpuChoice";
 
 /**
  * UX-7: a small picture per starter look, so looks can be compared by eye instead of one tap at a time (FD4-10 / FP4-5). One shared test picture
@@ -30,7 +31,7 @@ export function testPicture(): Uint8Array {
 
 async function render(looks: readonly EffectManifest[]): Promise<Map<string, string>> {
   const out = new Map<string, string>();
-  const r = await openRenderer(new OffscreenCanvas(W, H), "auto");
+  const r = await openRenderer(new OffscreenCanvas(W, H), previewBackend()); // WebGL2 once WebGPU failed on this device
   try {
     r.resize(W, H);
     const rgba = testPicture();
