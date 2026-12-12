@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { canvasOpen } from "./canvas-open";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /** M2 UX round 12, lane "phone": Back closes the top sheet or dialog, the Media sheet has a backdrop, a missing file is said out loud, the Projects list is compact on a phone,
  *  failures stay until dismissed, and the tool picker explains its words. Needs a build with the engine. */
@@ -179,7 +180,7 @@ test("phone landscape: the backdrop reaches the bottom (no tool bar there) and l
   const b = (await scrim.boundingBox())!;
   expect(b.y + b.height).toBeGreaterThanOrEqual(389);
   expect(b.x).toBeGreaterThanOrEqual(72); // the rail stays out of it
-  await tools(page).getByRole("button", { name: "Edit" }).click(); // switching tool still works with the sheet open
+  await stripTool(page, "edit"); // switching tool still works with the sheet open
   await expect(page.getByTestId("panel-tool")).toHaveAttribute("aria-label", "Edit");
 });
 

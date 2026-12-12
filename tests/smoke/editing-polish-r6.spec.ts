@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * Editing polish round 6 (docs/m4/editing-polish.md), from the third persona audit (docs/m4/editing-polish/omer.md, grace.md):
@@ -53,7 +54,7 @@ test("G2: the Length dialog has the cursor in Length: type 2, Enter, and the cli
   const phone = phoneOf(info);
   await boot(page, phone, [A_FILE, B_FILE]);
   await selectFirst(page);
-  if (phone) await page.getByTestId("strip-edit").click();
+  if (phone) await stripTool(page, "edit");
   await page.getByTestId("insp-length").click();
   await expect(page.getByTestId("timing-duration")).toBeFocused();
   await page.keyboard.type("2");

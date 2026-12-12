@@ -32,6 +32,7 @@ test("no button falls back to the browser's grey style; main actions are accent-
   const phone = (page.viewportSize()?.width ?? 0) < 720;
   const mediaTab = page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" });
   if (phone && !(await page.getByTestId("bin-tag-edit").first().isVisible())) await mediaTab.click(); // the sheet closes after an import on a phone
+  if (phone) if ((await page.getByTestId("bin-view-toggle").getAttribute("aria-pressed")) === "true") await page.getByTestId("bin-view-toggle").click(); // M5 B0-10: a phone opens Media on the list, whose rows put Tags in the ⋯ menu; the grid keeps the button
   await expect(page.getByTestId("bin-tag-edit").first()).toBeVisible();
   expect(await browserChrome(page)).toEqual([]); // editor, media bin (Tags) included
   await page.getByTestId("bin-tag-edit").first().click();

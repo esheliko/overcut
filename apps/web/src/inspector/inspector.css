@@ -279,12 +279,12 @@
     .library[data-detent] .insp-fades .insp-fieldreset[data-default] { display: none; }
   }
   /* Mute under the three values, so Volume and both fades fit the peek; on a tablet's docked Details too (M3 FP-7: Fade out was cut by its edge). */
-  [data-testid="audio-section"] > .insp-row { order: 1; }
-  [data-testid="audio-section"] > .insp-row.insp-endvid { order: 0; } /* End with the video stays between Volume and the fades (G17/O18) */
-  [data-testid="audio-section"] > .insp-help { order: 2; }
-  [data-testid="audio-section"] > .insp-denoise { order: 3; } /* Reduce noise (T1-08): switch, Strength and hint stay one block, after Mute */
-  [data-testid="audio-section"] > .insp-fx { order: 4; } /* Sound preset (T2-03) after Reduce noise */
-  .library[data-detent] [data-testid="audio-section"] > :is(.insp-row, .insp-denoise, .insp-fx) { padding-block-start: var(--space-1); }
+  [data-testid="audio-section"] > .insp-row, [data-testid="audio-section"] > .part-wrap > .insp-row { order: 1; }
+  [data-testid="audio-section"] > .insp-row.insp-endvid, [data-testid="audio-section"] > .part-wrap > .insp-row.insp-endvid { order: 0; } /* End with the video stays between Volume and the fades (G17/O18) */
+  [data-testid="audio-section"] > .insp-help, [data-testid="audio-section"] > .part-wrap > .insp-help { order: 2; }
+  [data-testid="audio-section"] > .insp-denoise, [data-testid="audio-section"] > .part-wrap > .insp-denoise { order: 3; } /* Reduce noise (T1-08): switch, Strength and hint stay one block, after Mute */
+  [data-testid="audio-section"] > .insp-fx, [data-testid="audio-section"] > .part-wrap > .insp-fx { order: 4; } /* Sound preset (T2-03) after Reduce noise */
+  .library[data-detent] [data-testid="audio-section"] > :is(.insp-row, .insp-denoise, .insp-fx), .library[data-detent] [data-testid="audio-section"] > .part-wrap > :is(.insp-row, .insp-denoise, .insp-fx) { padding-block-start: var(--space-1); }
 }
 /* M2.1-UX-25 (A-20): the clip is entirely off the picture: Position X and Y are tinted (the note under Position Y says why). M2.1-UX-33: the tint used
    --icon-warn, which is an icon (an SVG URL), not a colour, so it never showed; it is the danger hue, the one warning colour the tokens have. */
@@ -342,3 +342,13 @@
 .insp-corner-mark-bl::after { bottom: 2px; left: 2px; }
 .insp-corner-mark-br::after { bottom: 2px; right: 2px; }
 .insp-corner-label { color: var(--muted); font-size: var(--text-sm); margin-inline-start: var(--space-1); }
+/* M5 B0-26: the on-picture crop tool (preview/TransformHandles.tsx in crop mode). Eight handles on the visible picture's edges and corners pull the
+   crop in or out; the frame is drawn in the foreground colour so it reads as a crop frame, not the move / scale gizmo. */
+.th[data-crop] { box-shadow: 0 0 0 2px var(--fg), 0 0 0 3px var(--accent); }
+.th-crop { position: absolute; inline-size: var(--target); block-size: var(--target); margin: calc(var(--target) / -2) 0 0 calc(var(--target) / -2); pointer-events: auto; touch-action: none; display: grid; place-items: center; }
+.th-crop::after { content: ""; inline-size: var(--space-3); block-size: var(--space-3); border-radius: 2px; background: var(--fg); box-shadow: 0 0 0 1px var(--accent); }
+.th-crop:is(.th-crop-n, .th-crop-s)::after { inline-size: var(--space-5); block-size: var(--space-1); }
+.th-crop:is(.th-crop-e, .th-crop-w)::after { inline-size: var(--space-1); block-size: var(--space-5); }
+.th-crop-nw { left: 0; top: 0; cursor: nwse-resize; } .th-crop-n { left: 50%; top: 0; cursor: ns-resize; } .th-crop-ne { left: 100%; top: 0; cursor: nesw-resize; }
+.th-crop-e { left: 100%; top: 50%; cursor: ew-resize; } .th-crop-se { left: 100%; top: 100%; cursor: nwse-resize; } .th-crop-s { left: 50%; top: 100%; cursor: ns-resize; }
+.th-crop-sw { left: 0; top: 100%; cursor: nesw-resize; } .th-crop-w { left: 0; top: 50%; cursor: ew-resize; }

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /** UX r16 lane B: the export gap warning and the offline-file preflight, Details tabs by clip kind, one selection wording, Save and rename. */
 const FIX = resolve("crates/media/tests/fixtures");
@@ -82,7 +83,7 @@ test("Details tabs follow the clip: a sound gets Audio (no Video), a photo gets 
   }, what);
   await page.waitForFunction(() => !!(window as unknown as { __overcutStore?: unknown }).__overcutStore);
   await select("sound");
-  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  if (phone) await stripTool(page, "edit");
   const tabs = page.getByRole("tablist", { name: "Clip properties" });
   const names = async () => (await tabs.getByRole("tab").allInnerTexts()).map((x) => x.trim());
   await expect.poll(names).toEqual(["Audio", "Speed"]); // a sound: Audio first, no Video tab

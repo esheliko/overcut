@@ -1,0 +1,12 @@
+/* M5 B0-13: a clip's strip is its five most used tools, More and "‹ Tools" (last). On a phone in portrait the seven share the width (at least 44 px
+   each; a 320 px screen scrolls the last one in, with the scroll cue), so nothing is hidden behind a sideways scroll at 360 px and up. */
+@container editor (max-width: 719px) and (min-height: 501px) {
+  .tool-strip[data-mode="clip"] .tool { flex: 1 1 0; min-width: var(--target); padding-inline: 2px; }
+  .tool-strip[data-mode="clip"] .tool.tool-back { flex: 1 1 0; min-width: var(--target); }
+  .tool-strip[data-mode="clip"] .tool > span { white-space: nowrap; }
+}
+/* More: the rest of the clip's tools in one panel over the strip, four to a row. */
+.strip-more { position: fixed; z-index: var(--z-menu); inset-inline: var(--space-2); bottom: calc(env(safe-area-inset-bottom) + var(--strip-h) + var(--space-2)); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); animation: rise var(--dur-base) ease-out; }
+.strip-more .tool { min-width: 0; min-height: 60px; inline-size: 100%; }
+.strip-more .tool > span { text-align: center; overflow-wrap: anywhere; line-height: 1.15; }
+@media (prefers-reduced-motion: reduce) { .strip-more { animation: none; } }

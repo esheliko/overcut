@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { originShift } from "./timeline-geometry";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * T2-03 classic edits from the editor. Two videos with sound (A: 3 s, then B) on V1 + A1. Each edit is checked on the project and undone with one
@@ -86,7 +87,7 @@ test("replace keeps timing and links; one undo restores it", async ({ page }, in
   const [, second] = await lane(page, "video");
   await playheadTo(page, 3); // B starts at 3 s; on a phone the centred playhead brings it on screen
   const p = await v1At(page, sec(second!.start) + 0.3);
-  if (phone) { await page.touchscreen.tap(p.x, p.y); await page.getByTestId("strip-replace").click(); }
+  if (phone) { await page.touchscreen.tap(p.x, p.y); await stripTool(page, "replace"); }
   else { await page.mouse.click(p.x, p.y, { button: "right" }); await page.getByTestId("tl-clip-replace").click(); }
   const menu = page.getByTestId("tl-replace-menu");
   await expect(menu).toBeVisible();
@@ -142,7 +143,7 @@ test("extend edit moves the selected clip's edge to the playhead, its sound alon
   const trimmed = JSON.stringify(await tracks(page));
   await page.keyboard.press("Alt+Shift+ArrowRight"); // 30 frames: the playhead to 2 s, the selection stays
   await expect(page.getByTestId("timeline-canvas")).toHaveAttribute("aria-valuenow", "60");
-  if (phone) await page.getByTestId("strip-extend").click(); else await page.keyboard.press("e");
+  if (phone) await stripTool(page, "extend"); else await page.keyboard.press("e");
   await expect.poll(async () => (await lane(page, "video"))[0]!.duration).toBe(2 * TPS);
   const [v, a] = [(await lane(page, "video"))[0]!, (await lane(page, "audio"))[0]!];
   expect([a.start, a.duration, a.link]).toEqual([v.start, v.duration, v.link]); // its sound came along
@@ -153,7 +154,7 @@ test("extend edit moves the selected clip's edge to the playhead, its sound alon
   if (phone) await page.touchscreen.tap(b.x, b.y); else await page.mouse.click(b.x, b.y);
   await expect(page.getByTestId("tl-clip-list").locator("li", { hasText: "selected" })).toHaveCount(2);
   await expect(page.getByTestId("timeline-canvas")).toHaveAttribute("aria-valuenow", "60");
-  if (phone) await page.getByTestId("strip-extend").click(); else await page.keyboard.press("e");
+  if (phone) await stripTool(page, "extend"); else await page.keyboard.press("e");
   await expect(page.getByTestId("toast")).toContainText("Not possible:");
   await expect(page.getByTestId("toast")).not.toContainText(/Batch|cause:|OutOfRange|\{/);
   expect(JSON.stringify(await tracks(page))).toBe(trimmed);

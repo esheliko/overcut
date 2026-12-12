@@ -219,5 +219,8 @@
   "strip.beats": "Beats",
   "strip.volume.label": "Volume and fades",
   "track.switch.mute": "Mute {name}",
-  "track.switch.solo": "Solo {name}"
+  "track.switch.solo": "Solo {name}",
+  "strip.more": "More",
+  "strip.more.label": "More clip tools",
+  "preview.cropFrame": "Picture being cropped. Drag its edges or corners."
 }

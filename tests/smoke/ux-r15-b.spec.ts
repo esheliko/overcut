@@ -87,11 +87,14 @@ test("phone: the clip strip leads with Split and Delete, Back deselects instead 
   await page.touchscreen.tap(box.x + (await originShift(page)) + 108, box.y + 56);
   await expect(strip).toHaveAttribute("data-mode", "clip");
   const ids = await strip.locator("button").evaluateAll((bs) => bs.map((b) => b.getAttribute("data-testid")));
-  expect(ids.slice(0, 3)).toEqual(["strip-back", "strip-split", "strip-delete"]);
+  // M5 B0-13 (stale: Back, Split, Delete led): Split first, Delete in the first five, More, then Tools last; the seven fit without a swipe.
+  expect(ids[0]).toBe("strip-split");
+  expect(ids.indexOf("strip-delete")).toBeLessThan(5);
+  expect(ids.slice(-2)).toEqual(["strip-more", "strip-back"]);
   const del = await page.getByTestId("strip-delete").boundingBox();
   expect(del && del.x + del.width <= 390).toBe(true); // Delete is on screen without a swipe
   const back = await page.getByTestId("strip-back").boundingBox();
-  expect(back && back.width <= 56 && back.height >= 44).toBe(true); // compact chevron, not a full slot
+  expect(back && back.x + back.width <= 390.5 && back.width >= 44 && back.height >= 44).toBe(true); // Tools is on screen too
   // System Back: deselect first, and the app is still there.
   await page.goBack();
   await expect(strip).toHaveAttribute("data-mode", "global");
@@ -100,7 +103,7 @@ test("phone: the clip strip leads with Split and Delete, Back deselects instead 
   await page.touchscreen.tap(box.x + (await originShift(page)) + 108, box.y + 56);
   await page.getByTestId("strip-speed").click();
   await expect(page.getByTestId("strip-speed")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByTestId("strip-edit")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator('[data-testid="strip-edit"][aria-pressed="true"]')).toHaveCount(0); // M5 B0-13 (stale: Edit was on the clip strip): Edit is under More
   await page.getByRole("button", { name: "Close panel" }).click();
   await page.getByTestId("strip-back").click();
   // Ratio from the strip (UX r17 M2.1-UX-18: one shape row, staged like the dialog's other fields, then Apply).

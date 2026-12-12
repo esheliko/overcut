@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { resolve } from "node:path";
 import { originShift } from "./timeline-geometry";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /** Phone: each value is one row (label | slider | number | reset | keyframe diamond); the diamond must not wrap to a line of its own. */
 const FLASH = resolve("crates/media/tests/fixtures/flash_click.mp4");
@@ -14,7 +15,7 @@ test("phone: the keyframe diamond sits on the same row as its value, right after
   await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true");
   const box = (await page.getByTestId("timeline-canvas").boundingBox())!;
   await page.touchscreen.tap(box.x + (await originShift(page)) + 68, box.y + 56);
-  await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  await stripTool(page, "edit");
   // Poll: the sheet is still opening right after the tap.
   const offRow = async (key: string) => {
     const n = (await page.getByTestId(`insp-${key}`).boundingBox())!;

@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { originShift } from "./timeline-geometry";
+import { reveal, stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * M3 T2-03 **sound presets** (`docs/features/clip-audio.md`, `docs/features/mixer.md`), desktop and phone:
@@ -91,9 +92,10 @@ test("sound preset: pick Podcast in the Audio tab, set its amount, keep it acros
   const dg = await originShift(page);
   if (phone) await page.touchscreen.tap(box.x + dg + 68, box.y + 56);
   else await page.mouse.click(box.x + dg + 68, box.y + 56);
-  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  if (phone) await stripTool(page, "edit");
   await page.getByRole("tab", { name: "Audio" }).click();
 
+  await reveal(page.getByTestId("audio-fx-preset")); // M5 B0-16: open its part of the phone sheet
   const pick = page.getByTestId("audio-fx-preset");
   await pick.scrollIntoViewIfNeeded();
   await expect(pick).toHaveValue("");
@@ -109,11 +111,13 @@ test("sound preset: pick Podcast in the Audio tab, set its amount, keep it acros
   await pick.evaluate((el) => el.scrollIntoView({ block: "center" }));
   await shot(page, phone, "sound preset", info.outputPath(`preset-${phone ? "360x640" : "1280x800"}.png`));
   // A volume change keeps the preset.
+  await reveal(page.getByTestId("audio-volume")); // M5 B0-16: the Volume part of the phone sheet
   await page.getByTestId("audio-volume").fill("90");
   await page.getByTestId("audio-volume").blur();
   await expect.poll(async () => await sound(page)).toEqual({ volume: 0.9, fx: { preset: "podcast", amount: 0.5 } });
   await page.getByTestId("audio-volume").fill("100");
   await page.getByTestId("audio-volume").blur();
+  await reveal(amount); // and back to Clean up and effects
   await amount.fill("100");
   await amount.blur();
   await expect.poll(async () => await sound(page)).toEqual({ fx: { preset: "podcast", amount: 1 } });

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { originShift } from "./timeline-geometry";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * Editing polish round 4 (docs/m4/editing-polish.md), from the second persona audit (audit2/ruth.md, lior.md):
@@ -42,7 +43,7 @@ test("R6: typing -38 into Position Y gives -38 (the minus sign was dropped while
   test.setTimeout(90_000);
   await boot(page, phone, [A_FILE]);
   await selectFirst(page);
-  if (phone) await page.getByTestId("strip-edit").click();
+  if (phone) await stripTool(page, "edit");
   const y = page.getByTestId("insp-position_y");
   await expect(y).toBeVisible();
   await expect(y).not.toHaveAttribute("inputmode", "decimal"); // iOS's decimal pad has no minus key
@@ -60,7 +61,7 @@ test("R4 + R5: a plain 2 in Length means 2 seconds, and the next clip follows (n
   test.setTimeout(90_000);
   await boot(page, phone, [A_FILE, B_FILE]);
   await selectFirst(page);
-  if (phone) await page.getByTestId("strip-edit").click();
+  if (phone) await stripTool(page, "edit");
   await page.getByTestId("insp-length").click();
   await expect(page.getByTestId("timing-dialog")).toBeVisible();
   await expect(page.getByTestId("timing-dialog")).toContainText("Type seconds");

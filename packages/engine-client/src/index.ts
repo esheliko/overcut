@@ -40,6 +40,7 @@ export { applyEditPatch, type ClipSplice, type EditPatch, type SequencePatch, ty
 
 /** True inside a Tauri shell (desktop or mobile app), false in a plain browser. Which backend answers is `platform.ts`'s call, not this. */
 export const isTauri = (): boolean => currentShell().kind !== "browser";
+export { mobileDoors, hasAndroidDoors, INCOMING_EVENT, type MobileDoors, type AndroidBridge, type DoorsGlobals } from "./mobile-doors";
 export { currentShell, detectShell, hasNativeEngine, hasNativeStorage, type ShellGlobals, type ShellInfo, type ShellKind } from "./platform";
 
 /** A fresh captions Worker per job (M3 T1-02): mixes the sequence's sound, then runs Whisper (web) or hands the audio to the shell (desktop). */

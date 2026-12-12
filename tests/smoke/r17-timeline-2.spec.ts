@@ -36,7 +36,10 @@ async function importFiles(page: Page, files: Parameters<ReturnType<Page["getByT
   if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" }).click();
   await page.getByTestId("media-input").setInputFiles(files);
   await expect(page.locator("#tl-summary")).toContainText(`${clips} clip`, { timeout: 30_000 });
-  if (phone) await page.getByRole("button", { name: "Close panel" }).click({ timeout: 3000 }).catch(() => undefined);
+  // M5 lane G (stale): the Media sheet closes by itself once the clip lands, so this click used to wait its whole 3 s for nothing, and the trim
+  // hint (3 s since M5 BL-2) was nearly gone when the test looked for it (red on CI). Close it only when it is still open.
+  const close = page.getByRole("button", { name: "Close panel" });
+  if (phone && (await close.isVisible())) await close.click({ timeout: 3000 }).catch(() => undefined);
 }
 const tracks = async (page: Page) => (await page.evaluate(() => (window as unknown as { __overcutStore: Store }).__overcutStore.getState().project)).sequences[0]!.tracks;
 const ends = (ts: P["sequences"][number]["tracks"], kind?: string) => Math.max(0, ...ts.filter((t) => !kind || t.kind === kind).flatMap((t) => t.clips.map((c) => c.start + c.duration)));

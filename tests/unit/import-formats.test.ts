@@ -13,5 +13,5 @@ test("every format chip on the drop zone is something the importer classifies as
 test("the phone's Back is the one compact slot, labelled Tools (W1A-4); every tool shows a label", () => {
   const tools = stripTools({ count: 1, linked: true, overlay: true });
   assert.equal(tools.filter((t) => t.compact).map((t) => t.id).join(), "back");
-  assert.equal(tools[0]!.short, "strip.back.short");
+  assert.equal(tools.at(-1)!.short, "strip.back.short"); // M5 B0-13 (stale: Back was first): Tools is the last slot
 });

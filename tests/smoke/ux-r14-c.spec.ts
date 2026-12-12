@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { resolve } from "node:path";
 import { originShift } from "./timeline-geometry";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /** UX r14 lane C: Details sections (slider + number, one undo per drag, per-section reset), the media bin's grid / list view and "On timeline" pill, the export dialog's preview frame and merged presets. */
 const FLASH = resolve("crates/media/tests/fixtures/flash_click.mp4");
@@ -24,7 +25,7 @@ test("details sections: slider + number, a drag is one undo step, per-section re
   const dg = await originShift(page);
   if (phone) await page.touchscreen.tap(box.x + dg + 68, box.y + 56);
   else await page.mouse.click(box.x + dg + 68, box.y + 56);
-  if (phone) await tools.getByRole("button", { name: "Edit" }).click();
+  if (phone) await stripTool(page, "edit");
 
   const opacity = page.getByTestId("insp-opacity");
   const slider = page.getByTestId("insp-slider-opacity");
@@ -66,7 +67,7 @@ test("details sections: slider + number, a drag is one undo step, per-section re
   // One undo returns the whole drag.
   if (phone) await page.getByRole("button", { name: "Close panel" }).click();
   await page.getByRole("button", { name: UNDO }).click();
-  if (phone) await tools.getByRole("button", { name: "Edit" }).click();
+  if (phone) await stripTool(page, "edit");
   await expect(opacity).toHaveValue("100");
 
   // Typing in the number moves the slider; the section reset puts both back.
@@ -100,6 +101,10 @@ test("media bin: grid and list view, the On timeline pill", async ({ page }, inf
   await expect(page.getByTestId("bin-on-timeline")).toBeVisible();
   await expect(page.getByTestId("bin-on-timeline")).toContainText("On the timeline");
   const toggle = page.getByTestId("bin-view-toggle"); // pressed = list
+  if (phone) { // M5 B0-10 (stale: every size opened on the grid): a phone opens on the list, whole names; the grid is one tap away
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await toggle.click();
+  }
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   const gridH = (await page.getByTestId("bin-item").boundingBox())!.height;
   await toggle.click();

@@ -648,7 +648,7 @@ function Done({ state, src, shot, locale, onClose, onAgain, sidecar }: { state: 
         if (path) { setSavedAt(path); setNote(t("export.savedTo", { path })); }
       } else if (what === "save") {
         const r = await saveFile(file);
-        if (r !== "dismissed") setNote(t(r === "saved" ? "export.saved" : caps.platform === "android" ? "export.downloaded.android" : caps.platform === "ios" ? "export.downloaded.ios" : "export.downloaded", { name: file.name }));
+        if (r !== "dismissed") setNote(t(r === "saved" ? "export.saved" : r === "gallery" ? "export.savedGallery" : caps.platform === "android" ? "export.downloaded.android" : caps.platform === "ios" ? "export.downloaded.ios" : "export.downloaded", { name: file.name }));
       } else if ((await shareFile(file, file.name)) === "shared") setNote(t("export.shared"));
     } catch {
       setFailed(true);

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { reveal } from "./phone-tools"; // M5 B0-16: a phone sheet shows one part of a long tool at a time
 
 /**
  * M3 T1-06 / T2-01 (`docs/features/subtitles.md`, `docs/features/text.md`): Karaoke on auto-caption cues (cues with word times) lights the
@@ -117,11 +118,13 @@ test("karaoke: one tap on auto-caption cues lights the spoken word in the previe
     await store.apply([{ op: "set_clip_text", clip: c.id, text: { ...c.text, words: [{ text: "Hello", start: 0, end: S / 2 }, { text: " world", start: S / 2, end: S }] } }]);
   }, S);
   // Bigger words to measure (the track's size field: every cue of the track).
+  await reveal(page.getByTestId("text-size")); // M5 B0-16: open its part of the phone sheet
   await page.getByTestId("text-size").fill("12");
   await page.getByTestId("text-size").blur();
 
   // One tap: Karaoke. The track (and its cue) get the yellow highlight and caption line breaks; the cue keeps its word times.
   const karaoke = page.getByTestId("caption-style-karaoke");
+  await reveal(karaoke); // M5 B0-17: open its part of the phone sheet
   await karaoke.scrollIntoViewIfNeeded();
   await karaoke.click();
   await expect(karaoke).toHaveAttribute("aria-pressed", "true");
@@ -130,6 +133,7 @@ test("karaoke: one tap on auto-caption cues lights the spoken word in the previe
     const c = tr.clips[0]!.text!;
     return JSON.stringify([tr.subtitle_style!.highlight, tr.subtitle_style!.balance, c.highlight, c.words?.length]);
   }, { timeout: 10_000 }).toBe(JSON.stringify([[255, 212, 0], true, [255, 212, 0], 2]));
+  await reveal(page.getByTestId("caption-highlight")); // M5 B0-17: open its part of the phone sheet
   await expect(page.getByTestId("caption-highlight")).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/caption-styles-${info.project.name}.png` });
 
@@ -171,6 +175,7 @@ test("text animation: choose Fade in, letter by letter, in the Text panel; previ
 
   // In: Fade, letter by letter, over 1 s.
   const preset = page.getByTestId("text-motion-in-preset");
+  await reveal(preset); // M5 B0-17: open its part of the phone sheet
   await preset.scrollIntoViewIfNeeded();
   await preset.selectOption("fade");
   await page.getByTestId("text-motion-in-by").selectOption("character");

@@ -103,5 +103,9 @@
   "text.styles.renameOk": "OK",
   "text.styles.delete": "Delete",
   "text.styles.deleteOf": "Delete style {name}",
-  "text.styles.deleted": "Style {name} deleted"
+  "text.styles.deleted": "Style {name} deleted",
+  "text.part.type": "Words",
+  "text.part.style": "Style",
+  "text.part.layout": "Layout",
+  "text.part.motion": "Motion"
 }

@@ -119,6 +119,7 @@
   "export.save": "Save",
   "export.share": "Share",
   "export.saved": "Saved {name}",
+  "export.savedGallery": "Saved {name} to your gallery (the OverCut album).",
   "export.downloaded": "Downloaded {name}. Look in your Downloads folder.",
   "export.shared": "Shared.",
   "export.again": "Export again",
