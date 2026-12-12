@@ -13,7 +13,7 @@ import { createRemoteMedia, type NativeCall } from "./nativeMedia";
 import { StripManager } from "./strip/manager";
 import { ProxyManager } from "./proxy/manager";
 import { remoteNativeProxyStore, type NativeProxyCall } from "./proxy/native";
-import { computeScopes, renderDensity, vectorTint, LEVELS, VEC, type ScopeFrame } from "../scopes/scopeMath";
+import { computeScopes, paradeTint, renderDensity, vectorTint, LEVELS, VEC, type ScopeFrame } from "../scopes/scopeMath";
 import { chooseUploadPath, median, parseChoice, uploadKey, UPLOAD_PATHS, type UploadChoice, type UploadPath } from "./uploadPath";
 
 reportWorkerNetwork(); // visible network log (XT-06)
@@ -382,6 +382,7 @@ const SCOPE_LONG = 256;
 let scopeCanvas: OffscreenCanvas | undefined;
 let scopeWave: Uint8ClampedArray<ArrayBuffer> | undefined;
 let scopeVec: Uint8ClampedArray<ArrayBuffer> | undefined;
+let scopeParade: Uint8ClampedArray<ArrayBuffer> | undefined;
 
 /**
  * The scopes of the frame the preview presents (T2-05): the presented canvas is copied once (`createImageBitmap`, taken right after the present),
@@ -411,10 +412,13 @@ async function scopeFrame(): Promise<ScopeFrame | null> {
     if (!scopeVec) scopeVec = new Uint8ClampedArray(VEC * VEC * 4);
     renderDensity(d.waveform, w, LEVELS, scopeWave);
     renderDensity(d.vector, VEC, VEC, scopeVec, vectorTint);
+    if (!scopeParade || scopeParade.length !== 3 * w * LEVELS * 4) scopeParade = new Uint8ClampedArray(3 * w * LEVELS * 4);
+    renderDensity(d.parade, 3 * w, LEVELS, scopeParade, paradeTint(3 * w));
     return {
       source: { width: bmp.width, height: bmp.height },
       waveform: { width: w, height: LEVELS, rgba: scopeWave },
       vector: { width: VEC, height: VEC, rgba: scopeVec },
+      parade: { width: 3 * w, height: LEVELS, rgba: scopeParade },
       hist: d.hist, stats: d.stats, ms: performance.now() - t0,
     };
   } finally {

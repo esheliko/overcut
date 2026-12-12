@@ -19,6 +19,9 @@ const session = (): Storage | undefined => { try { return sessionStorage; } catc
 /** The projects home's "Try the sample": the next empty project that opens loads the sample (`Guide` picks it up). */
 export const requestSample = (): void => write(session(), SAMPLE_PENDING_KEY, "1");
 
+/** The built-in sample clip as a file, for "Try a sample" on the empty editor (BL-8). Rejects when it cannot be fetched (offline before first load). */
+export const sampleClipFile = (name: string): Promise<File> => sampleFile(SAMPLE_CLIP, name, "video/mp4");
+
 async function sampleFile(path: string, name: string, type: string): Promise<File> {
   const r = await fetch(new URL(path, document.baseURI));
   if (!r.ok) throw new Error(String(r.status));

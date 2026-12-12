@@ -21,7 +21,7 @@ import { COMMAND_EVENT, EXPORT_EVENT, PALETTE_EVENT, PLAY_RANGE_EVENT } from "./
 import { requestRecord } from "./record/events";
 import { selectionText } from "./inspector/detailsModel"; // the same words and number as the Details header
 import { closeSelectedGapOps, gapSelection } from "./timeline/gaps";
-import { fitSeconds, fitToVideoPlan, newOverrun, overrunLabel, pictureEndTicks, type FitPlan } from "./timeline/fitMusic";
+import { fitSeconds, fitToVideoPlan, importFitPlan, newOverrun, pictureEndTicks, type FitPlan } from "./timeline/fitMusic";
 import { opsLabelKey, SAY_LABELS } from "./timeline/historyLabels";
 import { ACTION_TOAST_MS } from "./projectConfirm";
 import "./timeline/r17.css";
@@ -201,30 +201,20 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
     speak(say("timeline.say.gapSelected", { seconds: Math.round((g.end - g.start) * 10) / 10, time: timecode(Math.round(g.start * FPS)) }));
   }), [speak]);
   const closeMarkerList = useCallback(() => setMarkerList(null), []);
-  // UX r17 (C-1, lead decision): music added past the last picture offers ONE toast action, "Trim to the video". Nothing changes on its own. The clips the
-  // project opened with are only remembered (no offer); an offer goes after ACTION_TOAST_MS, after the action, or once the clips no longer run on.
-  const [fitOffer, setFitOffer] = useState<readonly string[] | null>(null);
+  // M5 BL-4 (CapCut behaviour): music added to a project that already has video is cut at the video's end on its own, with a 2 s fade-out; the project
+  // keeps the video's length and the song's tail stays on the clip (drag its end back, or Undo in the note). Clips the project opened with are only remembered.
+  const fitRun = useRef<(plan: FitPlan) => void>(() => undefined);
   const seenClips = useRef<{ project: string; ids: Set<string> } | null>(null);
   useEffect(() => {
     if (!project) return;
     const s = seenClips.current;
-    if (!s || s.project !== project.id) { const ids = new Set<string>(); newOverrun(scene, ids); seenClips.current = { project: project.id, ids }; setFitOffer(null); return; }
+    if (!s || s.project !== project.id) { const ids = new Set<string>(); newOverrun(scene, ids); seenClips.current = { project: project.id, ids }; return; }
     const over = newOverrun(scene, s.ids);
-    if (over.length > 0) setFitOffer(over.map((i) => scene.id[i]!));
+    if (over.length === 0) return;
+    const find = (id: string) => { for (const sq of project.sequences) for (const tr of sq.tracks) { const c = tr.clips.find((x) => x.id === id); if (c) return c; } return undefined; };
+    const plan = importFitPlan(scene, over, find);
+    if (plan.ops.length > 0) fitRun.current(plan);
   }, [project, scene]);
-  const fitNow = fitOffer ? fitToVideoPlan(scene, indicesOf(scene, new Set(fitOffer))) : null;
-  // The offer is a notice in the app's one queue (M2.1-UX-30): its 5 s start when it shows (after a canvas offer, say), it leaves after them or on its action.
-  const fitText = fitNow && fitNow.ops.length > 0 ? t("timeline.fit.offer", { seconds: overrunLabel(scene.endSec - pictureEndTicks(scene) / TICKS_PER_SECOND) }) : null;
-  const fitRun = useRef<() => void>(() => undefined);
-  fitRun.current = () => { if (fitNow) applyFit(fitNow); };
-  useEffect(() => {
-    if (!fitText) return;
-    postNotice({ key: "fit", text: fitText, ms: ACTION_TOAST_MS, testid: "tl-fit-toast", optional: true, onEnd: () => setFitOffer(null),
-      action: { label: t("timeline.fit.action"), testid: "tl-fit-action", run: () => fitRun.current() } });
-  }, [fitText, t]);
-  useEffect(() => { if (!fitOffer) dropNotice("fit"); }, [fitOffer]);
-  // Audit 2 R13: the sound no longer runs past the pictures (a photo or a clip came in after it): the offer goes instead of standing there, wrong.
-  useEffect(() => { if (!fitText) { dropNotice("fit"); setFitOffer(null); } }, [fitText]);
   useEffect(() => () => dropNotice("fit"), []);
   const [clipMenu, setClipMenu] = useState<DOMRect | null>(null);
   const [gapMenu, setGapMenu] = useState<DOMRect | null>(null); // M2.1-UX-34 (i): right-click or long-press on a gap
@@ -311,7 +301,6 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
   }, [fitDone, t]);
   const applyFit = useCallback((plan: FitPlan) => {
     const endSec = pictureEndTicks(live.current.scene) / TICKS_PER_SECOND;
-    setFitOffer(null);
     commit(plan.ops, say("timeline.say.fitted", { count: plan.clips.length }), (out) => {
       if (!out.changed) return;
       const h = canvasHandle.current;
@@ -319,6 +308,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
       setFitDone(formatTick(Math.round(endSec), 1));
     });
   }, [commit]);
+  fitRun.current = applyFit;
 
   const undoRedo = useCallback((which: "undo" | "redo") => {
     const p = live.current.proj;

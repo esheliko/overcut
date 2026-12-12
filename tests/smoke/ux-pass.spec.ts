@@ -62,7 +62,7 @@ test("the 'sound runs past the video' notice never lies on a toolbar control (it
   while (Date.now() < end) {
     // The one notice host: a shown fit offer is placed (not waiting) and has its text; its box must meet no toolbar control.
     const hit = await page.evaluate(() => {
-      const t = document.querySelector<HTMLElement>('.toast[data-testid="tl-fit-toast"]');
+      const t = document.querySelector<HTMLElement>('.toast[data-testid="tl-fit-done"]');
       if (!t || !t.textContent || t.dataset.wait !== undefined || getComputedStyle(t).visibility === "hidden") return null;
       const a = t.getBoundingClientRect();
       const over = [...document.querySelectorAll<HTMLElement>(".tl-bar button, .tl-bar .tl-sel")].filter((c) => {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CLIP_HIGH, LEVELS, VEC, chroma709, computeScopes, renderDensity, summarise } from "../../apps/web/src/scopes/scopeMath";
+import { CLIP_HIGH, LEVELS, VEC, chroma709, computeScopes, paradeTint, renderDensity, summarise } from "../../apps/web/src/scopes/scopeMath";
 
 const solid = (w: number, h: number, rgb: [number, number, number]): Uint8ClampedArray => {
   const d = new Uint8ClampedArray(w * h * 4);
@@ -76,3 +76,18 @@ test("renders density into a reused buffer: empty cells clear, busy cells are br
     assert.equal(out[15], 0);
     assert.equal(LEVELS, 256);
   });
+
+test("CI-01 RGB parade: each channel is its own waveform, side by side", () => {
+  const w = 4, h = 2;
+  const s = computeScopes(solid(w, h, [255, 128, 0]), w, h);
+  assert.equal(s.parade.length, 3 * w * LEVELS);
+  for (let x = 0; x < w; x++) {
+    assert.equal(s.parade[x], h, "red 255 on the top row of the red third");
+    assert.equal(s.parade[(255 - 128) * 3 * w + w + x], h, "green 128");
+    assert.equal(s.parade[255 * 3 * w + 2 * w + x], h, "blue 0 on the bottom row of the blue third");
+  }
+  let total = 0;
+  for (const c of s.parade) total += c;
+  assert.equal(total, 3 * w * h, "every pixel counted once per channel");
+  assert.deepEqual([paradeTint(12)(0), paradeTint(12)(5), paradeTint(12)(11)].map((c) => c.indexOf(Math.max(...c))), [0, 1, 2]);
+});

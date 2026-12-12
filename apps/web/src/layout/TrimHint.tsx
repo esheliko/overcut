@@ -13,9 +13,9 @@ const HINT_H = 44;
 /** Set once the hint has been shown: it never comes back, not after a reload, not in another project. */
 export const TRIM_HINT_KEY = "overcut.hint.trim";
 
-/** Every clip's id and length: a trim or a split changes it. */
+/** Every picture clip's id and length: a trim or a split changes it. Sound clips are left out (M5 BL-4: music that comes in with the video is cut to it by itself, which is not the person's trim). */
 export const clipShape = (p: Project | null | undefined): string =>
-  (p?.sequences ?? []).flatMap((s) => s.tracks.flatMap((t) => t.clips.map((c) => `${c.id}:${c.duration}`))).sort().join(",");
+  (p?.sequences ?? []).flatMap((s) => s.tracks.filter((t) => t.kind !== "audio").flatMap((t) => t.clips.map((c) => `${c.id}:${c.duration}`))).sort().join(",");
 /** A clip that was there before has a new length (a trim, or the left part of a split): not just more clips arriving (a second file of the same import). */
 const trimmed = (before: string, now: string): boolean => {
   if (before === now) return false;

@@ -67,10 +67,10 @@ async function firstImport(page: Page, label: string) {
       for (const c of s.controls) expect(meets(n.box, c.box), `${label}: ${n.id} over the control "${c.label}" at ${Math.round(c.box.x)},${Math.round(c.box.y)}`).toBe(false);
       for (const m of s.notices.slice(i + 1)) expect(meets(n.box, m.box), `${label}: ${n.id} over ${m.id}`).toBe(false);
     }
-    if (["canvas-toast", "tl-fit-toast", "trim-hint"].every((id) => seen.includes(id)) && s.notices.length === 0) break;
+    if (["canvas-toast", "tl-fit-done", "trim-hint"].every((id) => seen.includes(id)) && s.notices.length === 0) break;
     await page.waitForTimeout(120);
   }
-  expect(seen, `${label}: both notices and the hint, one after the other`).toEqual(expect.arrayContaining(["canvas-toast", "tl-fit-toast", "trim-hint"]));
+  expect(seen, `${label}: both notices and the hint, one after the other`).toEqual(expect.arrayContaining(["canvas-toast", "tl-fit-done", "trim-hint"]));
 }
 
 // ---- M2.1-UX-38 ----
