@@ -57,6 +57,8 @@ export function hitTest(scene: Scene, v: View, x: number, y: number, edgePx = 8)
 /** Total width of a trim handle's grab zone in CSS px: 44 for touch (the minimum touch target), 16 for a mouse or pen. */
 export const HANDLE_TOUCH = 44;
 export const HANDLE_MOUSE = 16;
+/** Narrower than this (px) an unselected clip's edges are not trim handles for a mouse press: the first press selects the piece. */
+export const PICK_MIN_W = 24;
 
 /** The seam under (x, y): the boundary between two clips on one track that touch (the first one's end is the second one's start),
  *  or null. Only seams with a selected clip on either side count, unless `any` (mouse): then every seam counts. The nearest seam wins. */
@@ -111,6 +113,7 @@ function handleOn(scene: Scene, v: View, selected: Uint8Array, x: number, track:
   for (let i = firstEndingAfter(scene, lo, hi, t - reach); i < hi && scene.start[i]! - reach <= t; i++) {
     if (!any && !selected[i]) continue;
     const w = (scene.end[i]! - scene.start[i]!) * v.pps;
+    if (any && !selected[i] && w < PICK_MIN_W) continue; // A7/K5: a sliver between two cuts is picked first (a press selects it), its edges trim once it is selected
     const inside = touch ? Math.min(HANDLE_INSIDE_TOUCH, w / 3) : Math.min(HANDLE_INSIDE, zone / 2, w / 3), far = zone - inside;
     const cutBefore = i > lo && scene.tStart[i - 1]! + scene.tDur[i - 1]! === scene.tStart[i]!;
     const cutAfter = i + 1 < hi && scene.tStart[i]! + scene.tDur[i]! === scene.tStart[i + 1]!;
