@@ -160,9 +160,14 @@ test("UX-22: the bin card says what the smooth-editing copy does in plain words 
   const h0 = (await card.boundingBox())!.height;
   const heights: number[] = [];
   while (await progress.count()) { heights.push((await card.boundingBox())!.height); await page.waitForTimeout(150); if (heights.length > 600) break; }
-  await expect(page.getByTestId("bin-proxy-switch")).toHaveText("Smooth editing copy", { timeout: 60_000 });
-  heights.push((await card.boundingBox())!.height);
-  for (const h of heights) expect(Math.abs(h - h0)).toBeLessThanOrEqual(0.5);
+  for (const h of heights) expect(Math.abs(h - h0)).toBeLessThanOrEqual(0.5); // while it is made the card never changes height
+  expect((await card.boundingBox())!.height).toBeLessThanOrEqual(h0 + 0.5); // M5 FU-13b: when it is done the status row leaves (the switch lives in Details), the card never grows
+  // M5 FU-13b: the card keeps no switch; it is in the clip's Details, in plain words.
+  await expect(page.getByTestId("bin-proxy-switch")).toHaveCount(0);
+  const cv = page.getByTestId("timeline-canvas");
+  const tl = (await cv.boundingBox())!;
+  await page.mouse.click(tl.x + Number(await cv.getAttribute("data-gutter")) + 20, tl.y + 60);
+  await expect(page.getByTestId("insp-proxy-switch")).toHaveText("Smooth editing copy", { timeout: 30_000 });
 });
 
 test("UX-24: the first clip shows one trim hint, once: gone after Close, not back after a reload or the next clip", async ({ page }, info) => {

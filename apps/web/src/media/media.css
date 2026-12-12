@@ -146,3 +146,14 @@
 /* FU-13 (B0-11): on a narrow grid card the switch's name wraps to a second line instead of ending in "Smooth edi…"; the row grows with it. */
 .bin .bin-list[data-view="grid"] .bin-proxy-row { block-size: auto; }
 .bin .bin-list[data-view="grid"] .bin-proxy-switch > span:not(.bin-proxy-knob) { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2; }
+
+/* M5 FU-13b (B0-11): on touch, a grid card's actions (tag, overlay, menu, +) sit in a row under the name, not on the poster; the poster stays clear and the
+   badge and name are not covered. Mouse keeps the corner buttons that appear on hover. */
+@media (pointer: coarse) {
+  .bin .bin-list[data-view="grid"] > .bin-card { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--space-1); padding-inline-end: var(--space-1); }
+  .bin .bin-list[data-view="grid"] > .bin-card > .bin-thumb, .bin .bin-list[data-view="grid"] > .bin-card > .bin-text { flex: 0 0 100%; }
+  .bin .bin-list[data-view="grid"] > .bin-card > .bin-text { padding-inline: 8px; }
+  .bin .bin-list[data-view="grid"] > .bin-card > .bin-act { position: static; inset: auto; translate: none; flex: none; margin-inline-start: 0; background: none; backdrop-filter: none; }
+  .bin .bin-list[data-view="grid"] > .bin-card > .bin-act:last-child, .bin .bin-list[data-view="grid"] > .bin-card > .bin-menu-btn { margin-inline-start: 0; }
+  .bin .bin-list[data-view="grid"] > .bin-card > :is(.bin-act):nth-last-child(1) { margin-inline-start: auto; }
+}

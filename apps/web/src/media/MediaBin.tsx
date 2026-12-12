@@ -110,7 +110,7 @@ export function binNeighbour(from: HTMLElement, key: string): HTMLElement | null
   return row;
 }
 
-function Card({ item, tags, onTimeline, uses, selected, stop, onSelect, onAdd, onAddOverlay, onRemove, onRelink, onAllow, onEditTags, onMenu, fileOf }: { fileOf?: (id: string) => Promise<File | null>; item: BinItem; tags: readonly string[]; onTimeline: boolean; uses: number; selected: boolean; /** The one tab stop of the grid (roving tabindex): arrows move between cards, Enter adds, T edits tags. */ stop: boolean; onSelect: (id: string) => void; onEditTags?: (id: string) => void; /** The card's menu (T2-03): right-click, a long press, the menu key. */ onMenu?: (id: string, at: DOMRect) => void } & Pick<Props, "onAdd" | "onAddOverlay" | "onRemove" | "onRelink" | "onAllow">) {
+function Card({ compact, item, tags, onTimeline, uses, selected, stop, onSelect, onAdd, onAddOverlay, onRemove, onRelink, onAllow, onEditTags, onMenu, fileOf }: { compact?: boolean; fileOf?: (id: string) => Promise<File | null>; item: BinItem; tags: readonly string[]; onTimeline: boolean; uses: number; selected: boolean; /** The one tab stop of the grid (roving tabindex): arrows move between cards, Enter adds, T edits tags. */ stop: boolean; onSelect: (id: string) => void; onEditTags?: (id: string) => void; /** The card's menu (T2-03): right-click, a long press, the menu key. */ onMenu?: (id: string, at: DOMRect) => void } & Pick<Props, "onAdd" | "onAddOverlay" | "onRemove" | "onRelink" | "onAllow">) {
   const { t } = useI18n();
   const press = useRef<{ timer: number; x: number; y: number } | null>(null);
   /** The file behind the card, fetched when the pointer arrives so the drag out of the window (MB-10) has it synchronously at dragstart. */
@@ -165,7 +165,7 @@ function Card({ item, tags, onTimeline, uses, selected, stop, onSelect, onAdd, o
         <strong title={item.name}>{breakable(item.name)}</strong>
         {item.status === "probing" && <span role="status">{t("media.reading")}</span>}
         {!!item.keeping && <span className="bin-keeping" data-testid="bin-keeping">{t("media.keeping", { percent: Math.round(item.keeping * 100) })}</span>}
-        {ready && item.kind === "video" && <ProxyLine id={item.id} selected={selected} />}
+        {ready && item.kind === "video" && <ProxyLine id={item.id} selected={selected} compact={compact} />}
         {ready && (
           <span className="bin-line">
             {onTimeline && <span className="bin-on-timeline" data-testid="bin-on-timeline" title={`${t("media.onTimeline")}${uses > 1 ? ` ×${uses}` : ""}`}><Icon name="check" size={12} strokeWidth={3} aria-hidden="true" /><span className="bin-on-label">{t("media.onTimeline")}{uses > 1 ? ` ×${uses}` : ""}</span></span>}
@@ -291,14 +291,15 @@ function FilterPop({ anchor, label, onClose, children }: { anchor: RefObject<HTM
  * The lighter editing copy of one video (docs/features/proxies.md): "Making a lighter copy for smooth editing… 34%" while it is made (quiet, no modal),
  * and the switch "Make a lighter copy for editing" (shown once the item has a proxy, work, or a choice, and on the selected card).
  */
-function ProxyLine({ id, selected }: { id: string; selected: boolean }) {
+function ProxyLine({ id, selected, compact }: { id: string; selected: boolean; compact?: boolean }) {
   const { t } = useI18n();
   const p = proxyItem(useProxyStatus(), id);
   if (!p) return null;
   const active = p.state === "queued" || p.state === "building" || p.state === "waiting";
   const on = p.mode === "on" || (p.mode === "auto" && (p.reason === "resolution" || p.reason === "decode-cost") && p.state !== "unsupported");
   const stopped = p.state === "failed" && on; // W3-1: a build that stopped says so and offers Retry (it also retries by itself a few times)
-  const showSwitch = selected || active || p.mode !== "auto" || p.state === "ready" || stopped;
+  // M5 FU-13b: a grid card (tablet, laptop) keeps only what is happening (progress, a stopped build); the switch lives in the clip's Details (ProxyRow).
+  const showSwitch = compact ? active : selected || active || p.mode !== "auto" || p.state === "ready" || stopped;
   const inUse = p.source === "proxy";
   const tip = `${t(inUse ? "media.proxy.inUse" : "media.proxy.toggle")}. ${t("media.proxy.toggleHint")}`; // starts with the label, which a narrow card may end in an ellipsis
   return (
@@ -482,7 +483,7 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
   ] : [];
   const previewItem = previewing ? items.find((i) => i.id === previewing && i.status === "ready") : undefined;
   const stopId = (shown.some((i) => i.id === rove && i.status === "ready") ? rove : shown.find((i) => i.status === "ready")?.id) ?? null;
-  const card = (i: BinItem) => <Card key={i.id} item={i} stop={stopId === i.id} tags={meta.get(i.id)?.tags ?? []} onTimeline={uses.has(i.id)} uses={uses.get(i.id) ?? 0} selected={selected === i.id} onSelect={(id) => { setSelected(id); setRove(id); }} onAdd={onAdd} onAddOverlay={onAddOverlay} onRemove={onRemove} onRelink={onRelink} onAllow={onAllow} onEditTags={meta.has(i.id) ? setEditing : undefined} onMenu={openMenu} fileOf={onPreview} />;
+  const card = (i: BinItem) => <Card key={i.id} compact={view === "grid"} item={i} stop={stopId === i.id} tags={meta.get(i.id)?.tags ?? []} onTimeline={uses.has(i.id)} uses={uses.get(i.id) ?? 0} selected={selected === i.id} onSelect={(id) => { setSelected(id); setRove(id); }} onAdd={onAdd} onAddOverlay={onAddOverlay} onRemove={onRemove} onRelink={onRelink} onAllow={onAllow} onEditTags={meta.has(i.id) ? setEditing : undefined} onMenu={openMenu} fileOf={onPreview} />;
   const pending = shown.filter((i) => !meta.has(i.id));
   const settled = shown.filter((i) => meta.has(i.id));
   const long = settled.length > WINDOW_FROM; // a long bin is the windowed list (only the rows in view exist in the DOM); posters in a grid would all be rendered

@@ -22,6 +22,7 @@ import { KeyframeGraph } from "../keyframes/KeyframeGraph";
 import { requestEffects } from "../effects/effectsTool";
 import { useEffectCatalog } from "../effects/catalog";
 import { LengthRow } from "./LengthRow";
+import { ProxyRow } from "./ProxyRow";
 import "./inspector.css";
 
 /** The one selected video clip, or null (nothing, several, or an audio clip). */
@@ -474,6 +475,7 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
           <SpeedSection />
         </Section>
       )}
+      {!clip.adjustment && !clip.nested && clip.media && <ProxyRow media={clip.media} />}
       <div className="insp-row">
         <button disabled={readOnly || isIdentity(tr)} onClick={() => edit(clip.id, RESET)} data-testid="insp-reset">{t("inspector.reset")}</button>
       </div>
