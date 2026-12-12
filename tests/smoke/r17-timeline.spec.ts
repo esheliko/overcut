@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 /** UX r17 lane L3 (timeline and editing): "Trim to the video", touch trim zones at a cut (phone and tablet), the volume line never steals an edge trim,
@@ -239,4 +240,15 @@ test("the marker list: Alt+M and the palette open it, times read like the transp
     await expect(page.getByTestId("marker-jump").nth(1)).toContainText("00:00:02:00");
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test("sim8 D5: a video and music imported together into an empty project offer no 'Trim to the video' (nobody edited yet); music added later does, once", async ({ page }) => {
+  test.setTimeout(120_000);
+  await ready(page);
+  await importFiles(page, [{ name: "clip.mp4", mimeType: "video/mp4", buffer: readFileSync(resolve(FIX, "flash_click.mp4")) }, { name: "song.wav", mimeType: "audio/wav", buffer: song(8) }], 2);
+  const toast = page.getByTestId("tl-fit-toast");
+  for (let i = 0; i < 12; i++) { await expect(toast).toHaveCount(0); await page.waitForTimeout(250); }
+  if (isPhone() && (await page.getByRole("button", { name: "Close panel" }).isVisible())) await page.getByRole("button", { name: "Close panel" }).click();
+  await importFiles(page, { name: "song2.wav", mimeType: "audio/wav", buffer: song(9) }, 3);
+  await expect(toast).toBeVisible({ timeout: 10_000 });
 });
