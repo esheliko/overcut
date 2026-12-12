@@ -125,7 +125,8 @@ for (const view of VIEWS) {
       await scan(page, "versions", found);
       await closeTop();
 
-      // 10. canvas dialog
+      // 10. canvas dialog (EP-12: on a phone it opens from the strip's Canvas, which shows with no clip selected: step back to the tools first)
+      if (await page.locator(".tool-back").isVisible()) await page.locator(".tool-back").click();
       await canvasOpen(page).click();
       await expect(page.getByTestId("canvas-apply")).toBeVisible();
       await scan(page, "canvas dialog", found);
