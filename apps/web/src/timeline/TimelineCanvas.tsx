@@ -753,7 +753,9 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     g.sx = p.x; g.sy = p.y; g.moved = false; g.vx = 0; g.vy = 0; g.lastT = e.timeStamp;
     const r = pointerDown(ctxNow(), pev(e, p));
     // Audit 2 (L11): a finger dragging a clip that is already picked scrolls (EP-1: touch never edits by accident); say once how to move it.
-    g.onPicked = e.pointerType === "touch" && r.g.k === "press" && r.g.then === "pan" && r.g.tapClip >= 0 && live.current.selected.has(live.current.scene.id[r.g.tapClip]!);
+    // Audit 7 (Avi A2: "I never would have found that you must press and hold the clip to move it"): the one-time hint comes on the first drag that
+    // started on any clip and scrolled instead (it waited for a selected clip, which a first-timer dragging a clip never had).
+    g.onPicked = e.pointerType === "touch" && r.g.k === "press" && r.g.then === "pan" && r.g.tapClip >= 0;
     if (view.current.centre && r.g.k === "scrub") { g.mode = "pan"; c.dataset.pointer = ""; c.focus({ preventScroll: true }); return; } // centre mode: dragging the ruler scrolls (scrubs) like the lanes; a tap does not jump
     g.mode = r.g.k === "scrub" ? "scrub" : r.g.k === "pan" ? "pan" : r.g.k === "idle" ? "none" : "edit";
     run(r);

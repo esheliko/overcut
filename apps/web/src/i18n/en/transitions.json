@@ -3,6 +3,8 @@
   "transitions.search": "Search transitions",
   "transitions.categories": "Categories",
   "transitions.cat.all": "All",
+  "transitions.popular": "Popular",
+  "transitions.fadeHint": "A soft fade",
   "transitions.cat.basic": "Basic",
   "transitions.cat.slide": "Slide",
   "transitions.cat.wipe": "Wipe",
