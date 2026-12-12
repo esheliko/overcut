@@ -77,7 +77,7 @@
   "export.estimate": "About {size} · {format}",
   "export.estimate.size": "About {size}",
   "export.preset.same": "Same file as {names}",
-  "export.warn.limited": "This device cannot make AAC sound, so this video has Opus sound. It plays in browsers, VLC and Android, but iPhones, WhatsApp and some TVs may play it without sound. Exporting on an iPhone, iPad or Mac (Safari) gives sound everywhere.",
+  "export.warn.limited": "This device made Opus sound: iPhones, WhatsApp and some TVs may play it without sound.",
   "export.go": "Export",
   "export.go.anyway": "Export anyway",
   "export.canvasSet": "Canvas set to {ratio} from {name}",

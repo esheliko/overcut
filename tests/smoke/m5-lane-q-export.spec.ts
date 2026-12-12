@@ -36,7 +36,16 @@ test("M5A-28: the export sheet shows the first frame even when the playhead is a
   await boot(page);
   await expect(page.getByTestId("preview-canvas")).toBeVisible();
   await page.waitForTimeout(500);
-  const firstLuma = await lumaOf(page, '[data-testid="preview-canvas"]'); // playhead at 0
+  // The first frame as the preview Worker renders it (the canvas itself can read back blank on a GPU-less runner).
+  const firstLuma = await page.evaluate(async () => {
+    const h = (window as unknown as { __overcutPreview: { player: { seek(f: number): void }; shot(): Promise<{ data: Uint8ClampedArray }> } }).__overcutPreview;
+    h.player.seek(0);
+    await new Promise((r) => setTimeout(r, 400));
+    const { data } = await h.shot();
+    let sum = 0; for (let i = 0; i < data.length; i += 4) sum += (data[i]! + data[i + 1]! + data[i + 2]!) / 3;
+    return sum / (data.length / 4);
+  });
+  expect(firstLuma).toBeGreaterThan(20);
   await page.getByRole("slider", { name: "Playhead position" }).press("End");
   await page.waitForTimeout(500);
   await page.getByTestId("export-open").click();
