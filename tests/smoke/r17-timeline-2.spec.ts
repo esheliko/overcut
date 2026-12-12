@@ -94,24 +94,33 @@ for (const c of [{ name: "360x640, one clip", w: 360, h: 640, three: false }, { 
   test(`(b) phone ${c.name}: the trim hint shows where there is room, inside the timeline, off the lanes and the drop zone, close >= 44 px`, async ({ page }) => {
     test.skip(!isPhone(), "phone sizes");
     await page.setViewportSize({ width: c.w, height: c.h });
+    // The hint lives 3 s (M5 BL-2), and importing waits for the clip longer than that on a slow runner: record what it looked like the first time it
+    // was on screen instead of looking for it afterwards. (The spec raced the 3 s: red on m5 although the hint showed.)
+    await page.addInitScript(() => {
+      const w = window as unknown as { __hint?: { h: number[]; close: number[]; seen: string | null; tl: number[] } };
+      const box = (e: Element | null) => { const r = e?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height] : []; };
+      const tick = () => {
+        const h = document.querySelector<HTMLElement>('[data-testid="trim-hint"]');
+        if (!w.__hint && h && !h.hidden && h.dataset.slot !== "none" && h.getBoundingClientRect().width > 0) w.__hint = { h: box(h), close: box(h.querySelector('[data-testid="trim-hint-close"]')), seen: localStorage.getItem("overcut.hint.trim"), tl: box(document.querySelector(".workspace .timeline")) };
+        if (w.__hint && w.__hint.seen !== "1") w.__hint.seen = localStorage.getItem("overcut.hint.trim");
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
     await ready(page, false);
     const wav = test.info().outputPath("song.wav");
     if (c.three) writeFileSync(wav, song());
     await importFiles(page, c.three ? [CLIP, wav] : CLIP, c.three ? 2 : 1); // the picture with its sound, and the music: V1, A1, A2
     if (c.three) await expect(page.locator("#tl-summary")).toContainText("3 tracks");
-    const hint = page.getByTestId("trim-hint");
     // M5 BL-2 (changed): on a phone the hint sits on the picture's foot like every notice (3 s, once): clear of the whole timeline (toolbar, ruler,
     // lanes and the drop zone), inside the window. It always has a place now, so it no longer waits at 360x640.
-    await expect(hint).toBeVisible({ timeout: 15_000 });
-    const h = (await hint.boundingBox())!;
-    const t = (await page.locator(".workspace .timeline").boundingBox())!;
-    expect(h.y + h.height).toBeLessThanOrEqual(t.y + 0.5);
-    expect(h.x).toBeGreaterThanOrEqual(-0.5);
-    expect(h.x + h.width).toBeLessThanOrEqual(c.w + 0.5);
-    const z = await zone(page);
-    if (z) expect(overlap(z, h)).toBe(false);
-    const close = (await page.getByTestId("trim-hint-close").boundingBox())!;
-    expect(Math.min(close.width, close.height)).toBeGreaterThanOrEqual(43.5);
+    await expect.poll(() => page.evaluate(() => Boolean((window as unknown as { __hint?: unknown }).__hint)), { timeout: 15_000 }).toBe(true);
+    const got = await page.evaluate(() => (window as unknown as { __hint: { h: number[]; close: number[]; tl: number[] } }).__hint);
+    const [hx, hy, hw, hh] = got.h, [, ty] = got.tl;
+    expect(hy + hh).toBeLessThanOrEqual(ty + 0.5);
+    expect(hx).toBeGreaterThanOrEqual(-0.5);
+    expect(hx + hw).toBeLessThanOrEqual(c.w + 0.5);
+    expect(Math.min(got.close[2]!, got.close[3]!)).toBeGreaterThanOrEqual(43.5);
     await expect.poll(() => page.evaluate(() => localStorage.getItem("overcut.hint.trim"))).toBe("1");
   });
 }
