@@ -1,5 +1,6 @@
 /** Canvas painter for the timeline. `drawTimeline` allocates nothing per frame: typed arrays and constants only,
  *  one fillStyle per track pass (no paths: software rasterizers are slow on thousands of sub-rects), ruler labels cached by second. Only clips intersecting the viewport are touched (binary search per visible track). */
+import { trimCues, slotLayout, CUE } from "./touch";
 import { readColors, readToken } from "../theme/tokens";
 import { CK_MUSIC, CK_OVERLAY, CK_PHOTO, CK_SOUND, CK_VIDEO, firstEndingAfter, TICKS_PER_SECOND, type Scene } from "./scene";
 import { centreX, clipDetail, contentHeight, formatDur, formatTick, gut, LANE, laneAt, laneH, laneY, MARKER_NAME_PPS, minorDivisions, NAME_MIN, RULER, tickStep, timeToX, type View } from "./view";
@@ -177,10 +178,14 @@ export interface Overlay {
   press: { clip: number };
   /** Audit 3 (O19): the transition buttons on the main track's cuts: 0 = not drawn (tests, read-only), 1 = mouse size, 2 = touch size. */
   joins: 0 | 1 | 2;
+  /** M5 lane C (B0-15): the main track collapsed to equal slots while a clip is carried to a new place: `from` is the carried slot, `to` where it would land, `x` the finger. Null = none. */
+  reorder: { track: number; clips: number[]; from: number; to: number; x: number } | null;
+  /** M5 lane C (MB-08): a clip edge the pen hovers over (the trim handle it would grab): clip index (-1 none) and which edge. One record, mutated. */
+  hover: { clip: number; end: boolean };
 }
 /** How long a touch must rest on a clip to pick it up (the canvas's long-press timer). */
 export const PICKUP_MS = 250;
-export const newOverlay = (): Overlay => ({ selected: null, ghosts: null, ghostDSec: 0, ghostTracks: null, trimClip: -1, trimEnd: false, trimSec: 0, trimRight: -1, ghostLabel: null, lane: -1, newTrack: 0, marquee: null, guideSec: null, trackDrag: null, markerDrag: null, press: { clip: -1 }, joins: 0, cue: { sec: 0, t0: -1, kind: "" }, audio: newAudioPreview() });
+export const newOverlay = (): Overlay => ({ selected: null, ghosts: null, ghostDSec: 0, ghostTracks: null, trimClip: -1, trimEnd: false, trimSec: 0, trimRight: -1, ghostLabel: null, lane: -1, newTrack: 0, marquee: null, guideSec: null, trackDrag: null, markerDrag: null, press: { clip: -1 }, joins: 0, reorder: null, hover: { clip: -1, end: false }, cue: { sec: 0, t0: -1, kind: "" }, audio: newAudioPreview() });
 
 const NO_UI: Overlay = newOverlay();
 
@@ -565,6 +570,25 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
     }
   }
 
+  if (ui.hover.clip >= 0 && ui.hover.clip < scene.clipCount) { // MB-08: a pen hovering over a clip edge: the handle it would grab lights up
+    const i = ui.hover.clip, tr = scene.clipTrack[i]!, y = laneY(v, tr), lh = laneH(v, tr);
+    const hx = Math.round(timeToX(v, ui.hover.end ? scene.end[i]! : scene.start[i]!));
+    if (hx >= gut(v) && hx <= W) { ctx.save(); ctx.globalAlpha = 0.95; ctx.fillStyle = p.accent; ctx.fillRect(ui.hover.end ? hx - 4 : hx, y + 3, 4, lh - 7); ctx.restore(); }
+  }
+  if (ui.reorder !== null) drawReorder(ctx, scene, v, p, ui.reorder, media, W);
+  else if (v.compact && ui.ghosts === null && ui.trimClip < 0 && ui.marquee === null && ui.selected !== null) { // B0-5: a selected clip's edge is off screen: a 44 px button at that side brings it in reach
+    for (const c of trimCues(scene, v, ui.selected)) {
+      const x = c.side === "right" ? W - CUE : gut(v);
+      ctx.save(); ctx.globalAlpha = 0.92; ctx.fillStyle = p.surface; ctx.strokeStyle = p.accent; ctx.lineWidth = 2;
+      ctx.beginPath(); rr(ctx, x + 2, c.y + 2, CUE - 4, CUE - 4, 10); ctx.fill(); ctx.stroke();
+      const cx = x + CUE / 2 + (c.side === "right" ? 2 : -2), cy = c.y + CUE / 2, d = c.side === "right" ? 1 : -1;
+      ctx.globalAlpha = 1; ctx.strokeStyle = p.accent; ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.lineJoin = "round";
+      ctx.beginPath(); ctx.moveTo(cx - 5 * d, cy - 8); ctx.lineTo(cx + 3 * d, cy); ctx.lineTo(cx - 5 * d, cy + 8); ctx.stroke();
+      ctx.fillStyle = p.accent; ctx.fillRect(cx + (c.side === "right" ? 7 : -9), cy - 8, 2, 16);
+      ctx.restore();
+    }
+  }
+
   if (ui.guideSec !== null) {
     const gx = Math.round(timeToX(v, ui.guideSec)) + 0.5;
     if (gx >= gut(v) && gx <= v.width) {
@@ -800,8 +824,34 @@ export function drawBubble(ctx: CanvasRenderingContext2D, v: View, dpr: number, 
   ctx.restore();
 }
 
+const slotView: View = { pps: 1, scrollX: 0, scrollY: 0, width: 0, height: 0 };
+/** The collapsed main track while a clip is carried to a new place (B0-15): equal slots across the lane, the carried one lifted under the finger, a dashed slot where it will land. */
+function drawReorder(ctx: CanvasRenderingContext2D, scene: Scene, v: View, p: Palette, r: NonNullable<Overlay["reorder"]>, media: MediaLayer | undefined, W: number) {
+  const y = laneY(v, r.track), h = laneH(v, r.track), s = slotLayout(v, r.clips.length);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(gut(v), y, W - gut(v), h); ctx.clip();
+  ctx.fillStyle = p.bg; ctx.fillRect(gut(v), y, W - gut(v), h - 1);
+  const order = r.clips.filter((_, k) => k !== r.from); order.splice(r.to, 0, r.clips[r.from]!);
+  Object.assign(slotView, { gutter: v.gutter, width: W, height: v.height, scrollY: v.scrollY, lanes: v.lanes, compact: v.compact });
+  for (let k = 0; k < order.length; k++) {
+    const i = order[k]!, x = s.x0 + k * s.w, dur = Math.max(0.001, scene.end[i]! - scene.start[i]!);
+    if (k === r.to) { // where the carried clip will land
+      ctx.strokeStyle = p.accent; ctx.lineWidth = 2; ctx.setLineDash([5, 4]); ctx.beginPath(); rr(ctx, x + 1.5, y + 4, s.w - 3, h - 9, R); ctx.stroke(); ctx.setLineDash([]);
+      continue;
+    }
+    slotView.pps = (s.w - 2) / dur; slotView.scrollX = gut(v) + scene.start[i]! * slotView.pps - x;
+    ghost(ctx, slotView, p, r.track, scene.start[i]!, scene.end[i]!, false, "", s.w < 40, scene.clipKind[i]!, media, scene, i, true);
+    ctx.globalAlpha = 1;
+  }
+  const lead = r.clips[r.from]!, lw = Math.max(s.w, 56), lx = Math.max(gut(v), Math.min(W - lw, r.x - lw / 2));
+  slotView.pps = (lw - 2) / Math.max(0.001, scene.end[lead]! - scene.start[lead]!); slotView.scrollX = gut(v) + scene.start[lead]! * slotView.pps - lx;
+  ghost(ctx, slotView, p, r.track, scene.start[lead]!, scene.end[lead]!, false, "", false, scene.clipKind[lead]!, media, scene, lead);
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
 /** A translucent copy of a clip at its previewed position. */
-function ghost(ctx: CanvasRenderingContext2D, v: View, p: Palette, track: number, startSec: number, endSec: number, audio: boolean, name = "", plain = false, kind = -1, media?: MediaLayer, scene?: Scene, ci = -1) {
+function ghost(ctx: CanvasRenderingContext2D, v: View, p: Palette, track: number, startSec: number, endSec: number, audio: boolean, name = "", plain = false, kind = -1, media?: MediaLayer, scene?: Scene, ci = -1, quiet = false) {
   const x = timeToX(v, startSec) + 1, w = Math.max(2, (endSec - startSec) * v.pps - 2);
   if (x + w < gut(v) || x > v.width) return;
   const y = laneY(v, track), h = laneH(v, track), thin = h < LANE;
@@ -822,7 +872,7 @@ function ghost(ctx: CanvasRenderingContext2D, v: View, p: Palette, track: number
       ctx.restore();
     }
   }
-  ctx.strokeStyle = p.accent;
+  ctx.strokeStyle = quiet ? p.lineStrong : p.accent; // quiet: a clip that only sits in a strip (the reorder slots) keeps a neutral keyline
   ctx.lineWidth = 2;
   ctx.beginPath(); rr(ctx, x + 1, y + 4, w - 2, h - 9, R - 1); ctx.stroke();
   // The name (and length) ride along, so what is being carried stays readable.

@@ -245,6 +245,7 @@
   "timeline.say.clip": "{name}, {track}, {from} to {to}",
   "timeline.say.moved": "{count, plural, one {Moved {name}} other {Moved # clips}}",
   "timeline.say.laneMoved": "Moved to {track}",
+  "timeline.say.reorderRefused": "Can't move it there: a clip stays with its sound",
   "timeline.say.cantHop": "No neighbouring clip to swap with",
   "timeline.say.noTrack": "Select a clip (or click a track) first",
   "timeline.say.noLane": "No free track there for this clip",

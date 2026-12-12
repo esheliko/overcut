@@ -22,6 +22,7 @@ import { COMMAND_EVENT } from "../commands/palette";
 import { onHintBelow } from "./hintSlot";
 import { toolCursor } from "./cursors";
 import { CUE_MS, onCue } from "./commitCue";
+import { cueAt, cueScroll, isPalm, newPalm, notePen, trimCues } from "./touch";
 import { haptic } from "./haptics";
 import { TICKS_PER_SECOND, type Scene } from "./scene";
 import type { Tool } from "./ripple";
@@ -142,6 +143,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   const drawCount = useRef({ full: 0, layer: 0, blit: 0, fullMs: 0, blitMs: 0 });
   const ui = useRef<Overlay>(withJoins(newOverlay()));
   const flags = useRef<Uint8Array>(new Uint8Array(0));
+  const reorderAt = useRef(-1);
   const gest = useRef<Gesture>(IDLE);
   const resetPreview = () => {
     const o = ui.current;
@@ -229,7 +231,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     const l = live.current;
     drawTimeline(ctx, l.scene, v, sec, dpr.current, palette.current, stats.current, ui.current, media);
     paintGap(ctx, v);
-    if (v.centre) { // the lead before tick 0 is empty: no ruler ticks or lanes at negative times
+    if (v.centre && ui.current.reorder === null) { // (the collapsed reorder strip spans the whole lane, lead included) the lead before tick 0 is empty: no ruler ticks or lanes at negative times
       const x0 = Math.min(v.width, timeToX(v, 0));
       if (x0 > gut(v)) { ctx.setTransform(dpr.current, 0, 0, dpr.current, 0, 0); ctx.fillStyle = palette.current.surface; ctx.fillRect(gut(v), 0, x0 - gut(v), v.height); }
     }
@@ -302,6 +304,8 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     c.dataset.pps = view.current.pps.toFixed(view.current.pps < 10 ? 3 : 1); // test hook: the current zoom
     c.dataset.gutter = String(gut(view.current)); // test hook: width of the track-header column
     c.dataset.scrollx = String(Math.round(view.current.scrollX)); // test hook: horizontal scroll (edge auto-scroll)
+    c.dataset.cues = view.current.compact ? trimCues(live.current.scene, view.current, flags.current).map((q) => q.side).join(",") : ""; // test hook: the off-screen-edge buttons ("left,right")
+    c.dataset.reorder = gest.current.k === "reorder" ? `${gest.current.from}>${gest.current.to}` : ""; // test hook: the collapsed reorder strip
     c.dataset.scrolly = String(Math.round(view.current.scrollY)); // test hook: vertical scroll (the add-track row in reach, R19)
     // Test/diagnostic hook: how much real media has landed (smoke asserts imported clips leave the placeholder state).
     if (media) { c.dataset.waveTiles = String(media.waveforms.stats.tilesRendered); c.dataset.thumbs = String(media.thumbs.stats.generated + media.thumbs.stats.fromCache); }
@@ -484,6 +488,10 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   // Pointers. Editing gestures (select, move, trim, marquee, tap) run through the pure state machine in interact.ts; the canvas keeps
   // panning (touch drag), momentum, pinch-zoom and ruler scrubbing. A mouse drag on empty track space is a marquee; a tap seeks and deselects.
   const ptr = useRef(new Map<number, { x: number; y: number }>());
+  /** MB-08: pen / palm state. `kinds` = pointer type per live pointer; `palms` = touch pointers ignored for good (a palm or a touch beside a pen) until they lift. */
+  const palm = useRef(newPalm());
+  const kinds = useRef(new Map<number, string>());
+  const palms = useRef(new Set<number>());
   const gesture = useRef({ mode: "none" as "none" | "scrub" | "pan" | "pinch" | "edit", onPicked: false, sx: 0, sy: 0, moved: false, vx: 0, vy: 0, lastT: 0, dist: 0, cx: 0, fling: 0, cx0: 0, t0: 0 });
   const local = (e: { clientX: number; clientY: number }) => { const r = canvas.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   const seekAt = (x: number) => {
@@ -619,7 +627,8 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     const o = ui.current;
     let trimTo: number | null = null;
     if (g.k !== "move") snapped.current = null;
-    o.ghosts = null; o.ghostTracks = null; o.ghostLabel = null; o.lane = -1; o.trimClip = -1; o.trimRight = -1; o.marquee = null; o.guideSec = null; o.trackDrag = null; o.markerDrag = g.k === "marker" && g.moved ? { id: g.id, sec: g.value / TICKS_PER_SECOND } : null;
+    if (g.k !== "reorder") reorderAt.current = -1;
+    o.ghosts = null; o.ghostTracks = null; o.ghostLabel = null; o.lane = -1; o.trimClip = -1; o.trimRight = -1; o.marquee = null; o.guideSec = null; o.trackDrag = null; o.reorder = null; o.markerDrag = g.k === "marker" && g.moved ? { id: g.id, sec: g.value / TICKS_PER_SECOND } : null;
     markPreview(flags.current, g);
     const au = o.audio; // a volume line / fade handle drag: the painter shows the dragged values
     if (g.k === "audio" && g.moved) { au.clip = g.clip; au.part = g.part === "vol" ? 1 : g.part === "in" ? 2 : 3; au.volume = g.to.volume; au.fadeIn = g.to.fadeIn; au.fadeOut = g.to.fadeOut; } else { au.clip = -1; au.part = 0; }
@@ -654,6 +663,11 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
         if (g.seam) { o.trimClip = l; o.trimEnd = true; o.trimSec = o.guideSec; o.trimRight = r; } // the two-sided ghost of a seam drag (#105)
       }
       else { o.ghosts = [i]; o.ghostDSec = g.tool === "slide" ? d : 0; o.ghostLabel = t(g.tool === "slide" ? "timeline.tool.slideLabel" : "timeline.tool.slipLabel", { amount: `${d < 0 ? "−" : "+"}${Math.abs(d).toFixed(2)}` }); }
+    } else if (g.k === "reorder") {
+      const sc = live.current.scene, main = sc.clipTrack[g.lead]!, first = sc.trackFirst[main]!;
+      o.reorder = { track: main, clips: Array.from({ length: g.count }, (_, k) => first + k), from: g.from, to: g.to, x: g.x };
+      if (g.to !== reorderAt.current) haptic(); // the slot under the finger changed: one tick
+      reorderAt.current = g.to;
     } else if (g.k === "marquee") o.marquee = { x0: g.x0, y0: g.y0, x1: g.x1, y1: g.y1 };
     else if (g.k === "tdrag") o.trackDrag = { from: g.from, to: g.to, y: g.y };
     // The time bubble (T-06): where a carried clip's start or a trimmed edge will land, or the playhead while scrubbing the ruler.
@@ -710,12 +724,25 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
 
   const onDown = (e: React.PointerEvent) => {
     if (e.pointerType === "mouse" && e.button !== 0) return; // a right click opens the track menu (contextmenu), it does not press
+    // MB-08: a pen is a precise pointer and the hand holding it rests on the glass. A touch while the pen is down or was near (500 ms), or with a palm-sized contact, does nothing.
+    if (e.pointerType === "pen") {
+      notePen(palm.current, e.timeStamp, 1);
+      ui.current.hover.clip = -1;
+      for (const [id, k] of kinds.current) if (k === "touch" && ptr.current.delete(id)) { // a finger already down when the pen lands was the palm: drop it, cancel what it started
+        palms.current.add(id); stopHold(); gest.current = IDLE; syncPreview(IDLE); gesture.current.mode = "none";
+      }
+    } else if (isPalm(palm.current, e.nativeEvent, e.timeStamp)) { palms.current.add(e.pointerId); return; }
+    kinds.current.set(e.pointerId, e.pointerType);
     stopFling(); flushPan();
     const c = canvas.current!;
     try { c.setPointerCapture(e.pointerId); } catch { /* synthetic or already-ended pointer: keep working without capture */ }
     const p = local(e);
     ptr.current.set(e.pointerId, p);
     const g = gesture.current;
+    if (e.pointerType === "touch" && ptr.current.size === 1) { // B0-5: the off-screen-edge button of the selected clip: a tap brings that edge in reach, one thumb, no pinching
+      const cue = cueAt(trimCues(live.current.scene, view.current, flags.current), view.current, p.x, p.y);
+      if (cue) { view.current.scrollX = cueScroll(view.current, cue); scrollFree.current = true; g.mode = "none"; haptic(); invalidate(); return; }
+    }
     const lane = trackAtY(live.current.scene, view.current, p.y);
     if (lane >= 0) live.current.onLane?.(live.current.scene.trackId[lane]!);
     if (ptr.current.size === 2) {
@@ -760,7 +787,15 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     return true;
   };
   const onMove = (e: React.PointerEvent) => {
+    if (e.pointerType === "pen") notePen(palm.current, e.timeStamp); // hovering or drawing: the palm rests near
+    if (palms.current.has(e.pointerId)) return;
     if (!ptr.current.has(e.pointerId)) {
+      if (e.pointerType === "pen") { // MB-08: hover feedback where the pen reports hover: the clip edge it would grab lights up
+        const p = local(e), h = handleAt(live.current.scene, view.current, flags.current, p.x, p.y, false, true), o = ui.current.hover;
+        const clip = h && p.x >= gut(view.current) ? h.clip : -1, end = h?.edge === "end";
+        if (o.clip !== clip || (clip >= 0 && o.end !== end)) { o.clip = clip; o.end = end; invalidate(); }
+        return;
+      }
       if (e.pointerType === "mouse") { // hover: show the resize cursor over any clip edge (a trim handle)
         const p = local(e);
         const sc = live.current.scene, v = view.current;
@@ -834,6 +869,9 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     postNotice({ key: "hold-hint", text: t("timeline.holdHint"), ms: 4000, testid: "hold-hint" });
   };
   const onUp = (e: React.PointerEvent) => {
+    if (e.pointerType === "pen") notePen(palm.current, e.timeStamp, -1);
+    kinds.current.delete(e.pointerId);
+    if (palms.current.delete(e.pointerId)) return;
     stopHold();
     const g = gesture.current;
     flushPan();
@@ -866,6 +904,9 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     if (ptr.current.size === 0) g.mode = "none";
   };
   const onCancel = (e: React.PointerEvent) => {
+    if (e.pointerType === "pen") notePen(palm.current, e.timeStamp, -1);
+    kinds.current.delete(e.pointerId);
+    if (palms.current.delete(e.pointerId)) return;
     stopHold(); flushPan();
     ptr.current.delete(e.pointerId);
     if (gesture.current.mode === "scrub") { bubble.current = null; setCursor(""); invalidatePlayhead(); }
@@ -995,6 +1036,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
         onPointerMove={onMove}
         onPointerUp={onUp}
         onPointerCancel={onCancel}
+        onPointerLeave={(e) => { if (e.pointerType === "pen" && ui.current.hover.clip >= 0) { ui.current.hover.clip = -1; invalidate(); } }}
         onContextMenu={(e) => {
           e.currentTarget.dataset.pointer = ""; // a mouse-opened menu must not leave the keyboard focus frame around the timeline (V-20)
           const p = local(e), v = view.current, t = trackAtY(live.current.scene, v, p.y);
