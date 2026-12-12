@@ -1,7 +1,7 @@
 /**
  * Audit 6 (K2: "I set I and O around the stumble, then Delete said Nothing selected"): with nothing selected, Delete lifts the In/Out range (its
  * content goes, a gap stays) and Shift+Delete extracts it (the gap closes on every unlocked track, so picture and sound stay in sync), like
- * Premiere's Lift and Extract. Pure: one op list = one undo step. Clips that cross an edge are split there first; locked tracks are left alone.
+ * Premiere's Lift and Extract. Music (a sound linked to no picture) is left whole and in place. Pure: one op list = one undo step. Clips that cross an edge are split there first; locked tracks are left alone.
  */
 import type { Op } from "@app/engine-client";
 import type { Scene } from "./scene";
@@ -19,6 +19,9 @@ export function rangeCutOps(scene: Scene, range: { start: number; end: number },
     const lo = scene.trackFirst[t]!, hi = scene.trackFirst[t + 1]!;
     for (let i = lo; i < hi; i++) {
       const s = scene.tStart[i]!, e = s + scene.tDur[i]!, l = scene.link[i]!;
+      // Audit 7 (Maya M1: "the song got cut in two and jumped 1.5 s"): music, a sound tied to no picture, keeps playing through the cut, as
+      // Split leaves it whole (round 5); only pictures, titles and the pictures' own sound are cut and moved.
+      if (scene.trackKind[t] === 1 && !l) continue;
       if (s >= b) { if (extract) moves.push({ clip: scene.id[i]!, track: scene.trackId[t]!, start: s - (b - a) }); continue; }
       if (e <= a) continue;
       cut = true;
