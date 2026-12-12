@@ -265,10 +265,9 @@ test("the timeline toolbar is ONE row that fits at 320 and 390 px: undo, redo, t
     const rows = new Set<number>();
     // EP-12: on a phone Undo and Redo moved to the player row (the toolbar keeps the tool picker, More and Fit); they are checked on their own row.
     const undo = page.getByRole("button", { name: /^Undo/ }), redo = page.getByRole("button", { name: /^Redo/ });
-    if (info.project.name === "phone") {
-      for (const b of [undo, redo]) { await expect(b).toBeVisible(); const box = (await b.boundingBox())!; expect(box.x + box.width).toBeLessThanOrEqual(width); expect(box.width).toBeGreaterThanOrEqual(44); }
-    }
-    for (const b of info.project.name === "phone" ? [page.getByTestId("tl-tool"), page.getByTestId("tl-more")] : [undo, redo, page.getByTestId("tl-tool"), page.getByTestId("tl-more")]) {
+    // Both widths are the phone layout, whatever the pointer.
+    for (const b of [undo, redo]) { await expect(b).toBeVisible(); const box = (await b.boundingBox())!; expect(box.x + box.width).toBeLessThanOrEqual(width); if (info.project.name === "phone") expect(box.width).toBeGreaterThanOrEqual(44); }
+    for (const b of [page.getByTestId("tl-tool"), page.getByTestId("tl-more")]) {
       await expect(b).toBeVisible();
       const box = (await b.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0);
