@@ -492,7 +492,7 @@
       }
     },
     "ClipTransition": {
-      "description": "A transition into a clip: it plays over the first `duration` of the clip, blending the layer directly below (the outgoing picture) into\nthis clip's (the incoming one). `easing` shapes the 0..1 progress. A transition needs a layer below it at that time (an overlapping\nclip on a track under this one); without one it draws nothing.",
+      "description": "A transition into a clip: it plays over the first `duration` of the clip, blending the layer directly below (the outgoing picture) into\nthis clip's (the incoming one). `easing` shapes the 0..1 progress. With nothing below it at that time (the first clip, or one after a\ngap) it runs from an empty picture, so the clip comes in over the background (a dissolve fades in from black).",
       "type": "object",
       "properties": {
         "duration": {

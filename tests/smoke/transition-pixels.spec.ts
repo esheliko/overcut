@@ -141,3 +141,58 @@ test("the first play through a fresh Slide shows the slide, without re-decoding 
   const split = (s: number[][]) => s.some(isRed) && s.some(isBlue);
   expect(run.seen.some(split), JSON.stringify(run.seen.slice(0, 60))).toBe(true);
 });
+
+/**
+ * Owner, 2026-12-12 night: "Dissolve was applied to a clip, its start was played, and nothing seemed to happen." A transition on a clip with
+ * nothing before it (the only clip, the first one, one after a gap) was skipped by the compositor (no outgoing layer), and the picked card kept
+ * the focus, so Space pressed the card again (the playhead jumped back to the middle of the transition) instead of playing. Now such a
+ * transition runs from an empty picture (a dissolve fades in from black), and Space after a picked card plays.
+ */
+test("a Dissolve on a clip with nothing before it fades in from black, and Space plays it", async ({ page }, info) => {
+  const phone = info.project.name === "phone";
+  await page.goto("/?e2e=bare");
+  await page.waitForFunction(() => !!(window as unknown as { __overcut?: unknown }).__overcut, undefined, { timeout: 30_000 });
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" }).click();
+  await page.getByTestId("media-input").setInputFiles([RED]);
+  await expect(page.locator("#tl-summary")).toContainText("1 clip", { timeout: 30_000 });
+  await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
+  if (phone) await page.keyboard.press("Escape");
+  const [a] = await clips(page);
+  await seek(page, 40);
+  await expect.poll(async () => isRed(await pixel(page)), { timeout: 15_000 }).toBe(true);
+
+  await page.evaluate((id) => (window as unknown as Win).__overcutStore.setSelection(new Set([id])), a!.id);
+  await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Effects", exact: true }).click();
+  await page.getByTestId("fx-tab-transition").click();
+  await page.getByTestId("transition-dissolve").first().click();
+  await expect.poll(async () => (await clips(page))[0]!.transition?.effect).toBe("overcut.dissolve");
+
+  // Paused half way through: the clip is part way in from black (before the fix: full red, the transition ignored).
+  await expect.poll(() => page.evaluate(() => (window as unknown as Win).__overcutStore.getState().playhead)).toBe(15);
+  const dim = (p: number[]) => p[0]! > 40 && p[0]! < 225 && p[2]! < 60;
+  await expect.poll(async () => dim(await pixel(page)), { timeout: 15_000 }).toBe(true);
+  await seek(page, 0);
+  await expect.poll(async () => (await pixel(page))[0]! < 30, { timeout: 15_000 }).toBe(true);
+
+  // The picked card gave the focus back: Space plays from the start (it does not pick the card again) and the picture rises from black to red.
+  if (!phone) await expect(page.getByTestId("transition-dissolve").first()).not.toBeFocused();
+  if (phone) await page.keyboard.press("Escape");
+  if (!phone) await page.keyboard.press("Space");
+  const seen = await page.evaluate(async (phone) => {
+    const w = window as unknown as Win;
+    const px = () => w.__overcutPreview.rpc({ name: "pixel", u: 0.5, v: 0.5 }) as Promise<number[]>;
+    const pos = () => w.__overcutPreview.rpc({ name: "position" }) as Promise<{ frame: number; playing: boolean }>;
+    if (phone) w.__overcutPreview.player.toggle();
+    const out: number[][] = [];
+    const until = performance.now() + 8000;
+    while (performance.now() < until) {
+      out.push(await px());
+      if ((await pos()).frame >= 40) break;
+    }
+    if ((await pos()).playing) w.__overcutPreview.player.toggle();
+    return out;
+  }, phone);
+  expect(seen.some(dim), JSON.stringify(seen.slice(0, 40))).toBe(true);
+  expect(seen.some(isRed), JSON.stringify(seen.slice(-10))).toBe(true);
+});
