@@ -81,15 +81,25 @@ const statesMissing = async (page: Page): Promise<string[]> => {
   const missing: string[] = [];
   for (let i = 0; i < n; i++) {
     const el = page.locator(`[data-hp="${i}"]`);
-    const box = await el.boundingBox();
-    if (!box) continue;
-    const look = () => el.evaluate((e, props) => { const s = getComputedStyle(e) as unknown as Record<string, string>; return props.map((p) => s[p]).join("|"); }, PROPS);
-    await page.mouse.move(0, 0);
-    const rest = await look();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    const hover = await look();
-    await page.mouse.down();
-    const press = await look();
+    // A control that leaves by itself mid-sweep (a timed notice's action, a panel that swaps when the pointer moves) is skipped, not waited on:
+    // on a slow runner the 4 s "Canvas set to" notice ran out while the sweep was still on it and the next call waited for the whole test timeout.
+    let box, rest, hover, press;
+    try {
+      box = await el.boundingBox({ timeout: 2000 });
+      if (!box) continue;
+      const look = () => el.evaluate((e, props) => { const s = getComputedStyle(e) as unknown as Record<string, string>; return props.map((p) => s[p]).join("|"); }, PROPS, { timeout: 2000 });
+      await page.mouse.move(0, 0);
+      rest = await look();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      hover = await look();
+      await page.mouse.down();
+      press = await look();
+    } catch (e) {
+      await page.mouse.move(0, 0);
+      await page.mouse.up();
+      if ((await el.count()) === 0) continue; // it left the page: nothing to judge
+      throw e;
+    }
     await page.mouse.move(0, 0); // release away from it: no click
     await page.mouse.up();
     if (rest === hover || hover === press) {
