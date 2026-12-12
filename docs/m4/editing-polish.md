@@ -174,7 +174,7 @@ tests (`tests/unit/editing-polish-r4.test.ts`, `export-dialog`, `ux-r17-export`)
 | L13, L14, R18 | Notices over the timeline on the phone: next round (EP-6 rest), with R23 ("Go to clip" bar). |
 | L15, R12, R17, R26, R27, R28, R29, R30 | Wording and discoverability: next round. |
 | L18, R10, R11, R3, R9 | Text defaults, overlay size, card buttons over the picture, Instagram 4:5 tile, pick order: EP-21 / EP-22 (round 5). |
-| R8 | Captions download size and plain model names said before the tap: next round. |
+| R8 | Fixed after round 4: Captions says "First time only: it downloads the speech model once (152 MB). After that it works offline." before the tap, and hides it once the model is in (captions.spec step). |
 | L19, L20, L21, L23, R21, R22 | P3 / speed: logged; R21 (export time) is the test machine's software encoder. |
 
 ## Log
