@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { originShift } from "./timeline-geometry";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * T2-02: detach a clip's sound into a clip of its own, move that sound, attach it back (it lines up again), then undo everything: the project
@@ -44,7 +45,7 @@ test("detach the sound, move it, attach it back, undo all: the project is as it 
   // 1. Detach: select the picture (its sound comes along), then the clip menu row (desktop) or the strip's Detach (phone).
   await tap(x(1.5), v1);
   await expect(page.getByTestId("tl-clip-list").locator("li", { hasText: "selected" })).toHaveCount(2);
-  if (phone) await page.getByTestId("strip-detach").click();
+  if (phone) await stripTool(page, "detach");
   else {
     await page.mouse.click(x(1.5), v1, { button: "right" });
     await page.getByTestId("tl-clip-detachAudio").click();
@@ -75,7 +76,7 @@ test("detach the sound, move it, attach it back, undo all: the project is as it 
 
   // 3. Attach back with only the sound selected (a phone selects one clip): it moves into line and links to its picture.
   await expect(page.getByTestId("tl-clip-list").locator("li", { hasText: "selected" })).toHaveCount(1);
-  if (phone) await page.getByTestId("strip-attach").click();
+  if (phone) await stripTool(page, "attach");
   else {
     await page.mouse.click(x(2), a1, { button: "right" });
     await page.getByTestId("tl-clip-attachAudio").click();

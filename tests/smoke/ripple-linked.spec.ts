@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { originShift } from "./timeline-geometry";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * H-01 (audit PHONE-1): with Magnetic on, ripple-trimming the first clip moves the next clip's picture AND its linked sound by the same amount.
@@ -172,7 +173,7 @@ test("H-03 speed: 2x on the soundless clip with 'move later clips' moves the nex
   const { x, y } = await lane(page);
   if (phone) await page.touchscreen.tap(x(0.5), y);
   else await page.mouse.click(x(0.5), y);
-  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  if (phone) await stripTool(page, "edit");
   await page.getByRole("tab", { name: "Speed" }).click();
   await expect(page.getByTestId("speed-ripple")).toBeChecked(); // follows Magnetic (on)
   await page.getByTestId("speed-preset-2").click();

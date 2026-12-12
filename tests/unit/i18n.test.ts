@@ -108,6 +108,7 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "crash.save", "crash.includeNames", "crash.keep", "crash.privacy.", "crash.kept.", "crash.session",
     "freeze.", "reverse.", "loop.", "speed.cannot", "speed.noRoomOther", "speed.beyond",
     "export.transparent", // M4 T2-06
+    "speed.part.", "audio.part.", "crop.", "strip.more", "preview.undo.crop", "preview.cropFrame", // M5 lane G: phone sheet parts, More, on-picture Crop
     "inspector.length", "colour.quick", "colour.undo.quick", "colour.compare", "colour.group.", "overlay.device", "export.res.up", "export.preset.vertical.up", "export.preset.youtube.up", "export.preset.facebook.up", "export.preset.x.up", "export.preset.yours", "export.gap.tail", "captions.firstTime", "audio.duck", "timeline.holdHint", "timeline.join.", "audio.endWithVideo", "inspector.corner", "details.gap.tail", "export.gap.showTail", "audio.endsWithVideo", // editing polish EP-17, audit 2
     // M2.1 W5: plain words for every engine edit error (W5-2), Select several (W5-3).
     "timeline.err.", "timeline.multi.",

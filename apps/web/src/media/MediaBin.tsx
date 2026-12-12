@@ -423,7 +423,9 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
     for (const [id, n] of video) m.set(id, n);
     return m;
   }, [project]);
-  const [viewPref, setViewState] = useState<"list" | "grid">(() => { try { return localStorage.getItem("overcut.binView") === "list" ? "list" : "grid"; } catch { return "grid"; } });
+  // M5 B0-10: a phone opens the bin as a list (one file per row: the whole name, the + beside the picture, never on it); the 2-up grid cut names and put
+  // two 44 px buttons on each poster. A choice made with the toggle is kept, on any screen.
+  const [viewPref, setViewState] = useState<"list" | "grid">(() => { try { const v = localStorage.getItem("overcut.binView"); return v === "list" || v === "grid" ? v : narrowScreen() ? "list" : "grid"; } catch { return "grid"; } });
   const setView = (v: "list" | "grid") => { setViewState(v); try { localStorage.setItem("overcut.binView", v); } catch { /* private mode: the choice just is not remembered */ } };
   const [filter, setFilter] = useState<BinFilter>(DEFAULT_FILTER);
   const [editing, setEditing] = useState<string | null>(null);
@@ -570,4 +572,9 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
 function breakable(name: string) {
   const parts = name.split(/(?<=[_.-])/);
   return parts.map((p, i) => (i === 0 ? p : <span key={i}><wbr />{p}</span>));
+}
+
+/** A phone-width window (the phone profiles start under 720 px, `layout/profiles.ts`). */
+function narrowScreen(): boolean {
+  try { return typeof window !== "undefined" && window.innerWidth < 720; } catch { return false; }
 }

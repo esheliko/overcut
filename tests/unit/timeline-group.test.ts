@@ -6,7 +6,7 @@ import { TICKS, insertOps, mediaRef, type Probed } from "../../apps/web/src/medi
 import { clipMenuItems } from "../../apps/web/src/timeline/clipMenu";
 import { batchOp, expandLinks, groupOps, groupReps, linkedTrimOps, matesOf, trimRange, ungroupOps } from "../../apps/web/src/timeline/edit";
 import { buildScene } from "../../apps/web/src/timeline/scene";
-import { stripTools } from "../../apps/web/src/layout/toolStrip";
+import { stripMore, stripTools } from "../../apps/web/src/layout/toolStrip";
 import { newProject } from "../../packages/engine-client/src/project";
 import type { Project } from "../../packages/engine-client/src";
 
@@ -64,7 +64,7 @@ test("the clip menu and the phone strip offer Group and Ungroup", () => {
   const rows = clipMenuItems({ ...base, group: null, grouped: false });
   assert.deepEqual(rows.filter((r) => r.id === "group" || r.id === "ungroup").map((r) => [r.id, r.disabled, r.why]), [["group", false, undefined], ["ungroup", true, "ungrouped"]]);
   assert.ok(!clipMenuItems(base).some((r) => r.id === "group"), "not offered when the caller does not ask");
-  const ids = (s: Parameters<typeof stripTools>[0]) => stripTools(s).map((t) => t.id);
+  const ids = (s: Parameters<typeof stripTools>[0]) => [...stripTools(s), ...stripMore(s)].map((t) => t.id); // M5 B0-13: on the strip or under its More
   assert.ok(ids({ count: 2, linked: false, overlay: false, group: true }).includes("group"));
   assert.ok(ids({ count: 1, linked: false, overlay: false, grouped: true }).includes("ungroup"));
   assert.ok(!ids({ count: 1, linked: false, overlay: false }).includes("group"));

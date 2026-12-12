@@ -5,9 +5,13 @@ import { useI18n } from "../i18n";
 import { currentKeymap } from "../commands/keymap";
 import { resolveKey } from "../commands/registry";
 import { newGestureKey, setFields, snapMove, snapRotation, valuesOf, type NumKey, type SnapGuides } from "../inspector/transformModel";
+import { cropDrag, useCropMode } from "./cropMode";
 import "../inspector/inspector.css";
 
-type Mode = "move" | "scale" | "rotate";
+type Mode = "move" | "scale" | "rotate" | "crop";
+/** M5 B0-26: which crop edges a crop handle pulls (corners pull two). */
+type Edges = { l?: boolean; t?: boolean; r?: boolean; b?: boolean };
+const CROP_EDGES: Record<string, Edges> = { nw: { l: true, t: true }, n: { t: true }, ne: { r: true, t: true }, e: { r: true }, se: { r: true, b: true }, s: { b: true }, sw: { l: true, b: true }, w: { l: true } };
 interface Drag {
   mode: Mode;
   key: number;
@@ -20,6 +24,8 @@ interface Drag {
   box: DOMRect;
   /** The picture's axis-aligned box in canvas pixels when the drag began (centre and half sizes): what a move snaps. */
   rc: { cx: number; cy: number; hw: number; hh: number };
+  /** A crop drag: the edges it pulls. */
+  edges?: Edges;
 }
 
 interface Props {
@@ -35,7 +41,7 @@ interface Props {
   /** The playhead in ticks from the clip's start: an animated clip shows (and is dragged from) its values at that moment. */
   rel?: number;
   /** `what`: which handle gesture made the edit, so history names it ("clip position", "clip scale", "clip rotation"; M2.1-UX-14). */
-  onEdit(next: ReturnType<typeof setFields>, key: number, what: "position" | "scale" | "rotation"): void;
+  onEdit(next: ReturnType<typeof setFields>, key: number, what: "position" | "scale" | "rotation" | "crop"): void;
 }
 
 /**
@@ -49,6 +55,8 @@ export function TransformHandles({ clip, canvas, picture, block, boxRef, rel, on
   const burst = useRef<{ key: number; v: ReturnType<typeof valuesOf>; x: number; y: number; timer: number } | null>(null);
   useEffect(() => () => { if (burst.current) window.clearTimeout(burst.current.timer); }, []);
   const [guides, setGuides] = useState<SnapGuides>({});
+  // M5 B0-26: the phone strip's Crop turns this clip's handles into crop handles (a title has nothing to crop).
+  const cropping = useCropMode() === clip.id && !block;
   const tr = clip.transform;
   const v = valuesOf(tr, rel);
   const display = picture ?? canvas;
@@ -86,7 +94,7 @@ export function TransformHandles({ clip, canvas, picture, block, boxRef, rel, on
   const kw = rect ? (vw / 2) * (rect.width / canvas.width) : 0, kh = rect ? (vh / 2) * (rect.width / canvas.width) : 0;
   const corner = { nw: [-1, -1], ne: [1, -1], se: [1, 1], sw: [-1, 1] } as const;
 
-  const start = (mode: Mode) => (e: RPointerEvent<HTMLElement>) => {
+  const start = (mode: Mode, edges?: Edges) => (e: RPointerEvent<HTMLElement>) => {
     const box = boxRef.current?.getBoundingClientRect();
     if (!box || e.button > 0) return;
     e.preventDefault();
@@ -95,7 +103,7 @@ export function TransformHandles({ clip, canvas, picture, block, boxRef, rel, on
     e.currentTarget.setPointerCapture(e.pointerId);
     const pivotX = box.left + (0.5 + v.position_x) * box.width;
     const pivotY = box.top + (0.5 + v.position_y) * box.height;
-    drag.current = { mode, key: newGestureKey(), px: e.clientX, py: e.clientY, cx: pivotX, cy: pivotY, v, box, rc: { cx: cxs, cy: cys, hw: (Math.abs(vw * c) + Math.abs(vh * s)) / 2, hh: (Math.abs(vw * s) + Math.abs(vh * c)) / 2 } };
+    drag.current = { mode, edges, key: newGestureKey(), px: e.clientX, py: e.clientY, cx: pivotX, cy: pivotY, v, box, rc: { cx: cxs, cy: cys, hw: (Math.abs(vw * c) + Math.abs(vh * s)) / 2, hh: (Math.abs(vw * s) + Math.abs(vh * c)) / 2 } };
   };
   const move = (e: RPointerEvent<HTMLElement>) => {
     const d = drag.current;
@@ -111,6 +119,15 @@ export function TransformHandles({ clip, canvas, picture, block, boxRef, rel, on
       }
       setGuides((g) => (g.x === hit.x && g.y === hit.y ? g : hit));
       patch = { position_x: px, position_y: py };
+    } else if (d.mode === "crop") {
+      // The pointer's move along the picture's own (rotated) axes, as a share of the picture's shown size; a flipped picture's source edges are swapped.
+      const k = d.box.width / canvas.width, W = Math.max(1, w * k), H = Math.max(1, h * k);
+      const dx = e.clientX - d.px, dy = e.clientY - d.py;
+      const fh = !!tr?.flip_h, fv = !!tr?.flip_v;
+      const ax = (dx * c + dy * s) / W, ay = (-dx * s + dy * c) / H;
+      const at = { l: fh ? d.v.crop_right : d.v.crop_left, r: fh ? d.v.crop_left : d.v.crop_right, t: fv ? d.v.crop_bottom : d.v.crop_top, b: fv ? d.v.crop_top : d.v.crop_bottom };
+      const n = cropDrag(at, d.edges ?? {}, ax, ay);
+      patch = { crop_left: fh ? n.r : n.l, crop_right: fh ? n.l : n.r, crop_top: fv ? n.b : n.t, crop_bottom: fv ? n.t : n.b };
     } else if (d.mode === "scale") {
       const d0 = Math.hypot(d.px - d.cx, d.py - d.cy) || 1;
       const k = Math.hypot(e.clientX - d.cx, e.clientY - d.cy) / d0;
@@ -122,7 +139,7 @@ export function TransformHandles({ clip, canvas, picture, block, boxRef, rel, on
       deg = snapRotation(deg, e.shiftKey); // right angles within 3 degrees, 15-degree steps with Shift
       patch = { rotation: deg };
     }
-    onEdit(setFields(tr, patch), d.key, d.mode === "move" ? "position" : d.mode === "scale" ? "scale" : "rotation");
+    onEdit(setFields(tr, patch), d.key, d.mode === "move" ? "position" : d.mode === "scale" ? "scale" : d.mode === "crop" ? "crop" : "rotation");
   };
   const nudge = (e: RKeyboardEvent<HTMLElement>) => {
     const cmd = resolveKey(e.nativeEvent, "preview", currentKeymap())?.command;
@@ -186,12 +203,17 @@ export function TransformHandles({ clip, canvas, picture, block, boxRef, rel, on
     <>
     {guides.x !== undefined && <div className="th-guide th-guide-v" data-testid="snap-guide-x" style={{ left: pc(guides.x * canvas.width, canvas.width) }} />}
     {guides.y !== undefined && <div className="th-guide th-guide-h" data-testid="snap-guide-y" style={{ top: pc(guides.y * canvas.height, canvas.height) }} />}
-    <div className="th" aria-hidden={false} style={{ left: pc(cxs, canvas.width), top: pc(cys, canvas.height), width: pc(vw, canvas.width), height: pc(vh, canvas.height), transform: `translate(-50%, -50%) rotate(${p.angle}rad)` }}>
-      <div className="th-body" data-testid="transform-body" role="group" tabIndex={0} aria-label={tr18("preview.pictureFrame")} onKeyDown={nudge} onPointerDown={start("move")} {...evt} />
+    <div className="th" aria-hidden={false} data-crop={cropping || undefined} style={{ left: pc(cxs, canvas.width), top: pc(cys, canvas.height), width: pc(vw, canvas.width), height: pc(vh, canvas.height), transform: `translate(-50%, -50%) rotate(${p.angle}rad)` }}>
+      <div className="th-body" data-testid="transform-body" role="group" tabIndex={0} aria-label={tr18(cropping ? "preview.cropFrame" : "preview.pictureFrame")} onKeyDown={cropping ? undefined : nudge} onPointerDown={cropping ? undefined : start("move")} {...evt} />
+      {cropping ? (Object.keys(CROP_EDGES)).map((k) => {
+        const [mx, my] = ({ nw: [-1, -1], n: [0, -1], ne: [1, -1], e: [1, 0], se: [1, 1], s: [0, 1], sw: [-1, 1], w: [-1, 0] } as Record<string, [number, number]>)[k]!;
+        return <span key={k} className={`th-crop th-crop-${k}`} data-testid={`crop-handle-${k}`} style={kept(mx * kw, my * kh)} onPointerDown={start("crop", CROP_EDGES[k])} {...evt} />;
+      }) : <>
       {(["nw", "ne", "se", "sw"] as const).map((k) => (
         <span key={k} className={`th-h th-${k}`} data-testid={`transform-scale-${k}`} style={kept(corner[k][0] * kw, corner[k][1] * kh)} onPointerDown={start("scale")} {...evt} />
       ))}
       <span className="th-rot" data-testid="transform-rotate" style={kept(0, -kh - 30)} onPointerDown={start("rotate")} {...evt} />
+      </>}
     </div>
     </>
   );

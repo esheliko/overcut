@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { originShift } from "./timeline-geometry";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /** UX r15 lane C: MP3 / WAV import, the compact Details panel (one Transform section, a group keyframe diamond, the curve easing menu), the Projects button and auto-named projects, the export's file name and keep-awake note. */
 const FIX = resolve("crates/media/tests/fixtures");
@@ -31,7 +32,6 @@ test("MP3 and WAV import as audio clips, with a real waveform source and no erro
 test("Details: Transform holds Opacity, one diamond keys the group, easing is a curve menu", async ({ page }, info) => {
   const phone = info.project.name === "phone";
   await ready(page);
-  const tools = page.getByRole("navigation", { name: "Tools" });
   await openMedia(page, phone);
   await page.getByTestId("media-input").setInputFiles(file("flash_click.mp4"));
   await expect(page.locator("#tl-summary")).toContainText("1 clip");
@@ -40,7 +40,7 @@ test("Details: Transform holds Opacity, one diamond keys the group, easing is a 
   const dg = await originShift(page);
   if (phone) await page.touchscreen.tap(box.x + dg + 68, box.y + 56);
   else await page.mouse.click(box.x + dg + 68, box.y + 56);
-  if (phone) await tools.getByRole("button", { name: "Edit" }).click();
+  if (phone) await stripTool(page, "edit");
 
   // One Transform section; no second "Opacity" header above an "Opacity" row.
   await expect(page.getByTestId("insp-sec-opacity")).toHaveCount(0);

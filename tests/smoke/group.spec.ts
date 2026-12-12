@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { originShift } from "./timeline-geometry";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * T2-01: group three clips (each a picture with its sound), move them by one member, trim one edge (every member trims), undo step by step
@@ -51,7 +52,7 @@ test("group three clips, move and trim them as one, undo each step, ungroup", as
   // 1. Select all three and group them.
   await page.keyboard.press("ControlOrMeta+a");
   await expect(selected).toHaveCount(6);
-  if (phone) await page.getByTestId("strip-group").click();
+  if (phone) await stripTool(page, "group");
   else {
     await page.mouse.click(x(1), v1, { button: "right" });
     await page.getByTestId("tl-clip-group").click();
@@ -104,7 +105,7 @@ test("group three clips, move and trim them as one, undo each step, ungroup", as
   await expect.poll(() => tracks(page)).toBe(grouped);
   await tap(x(1), v1);
   await expect(selected).toHaveCount(6);
-  if (phone) await page.getByTestId("strip-ungroup").click();
+  if (phone) await stripTool(page, "ungroup");
   else {
     await page.mouse.click(x(1), v1, { button: "right" });
     await page.getByTestId("tl-clip-ungroup").click();

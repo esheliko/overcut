@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * M2-048 rest: the keyframe graph in the Details panel (docked on desktop, the Edit sheet on a phone). Open it on an animated clip, drag a key (mouse on
@@ -52,9 +53,9 @@ test("keyframe graph: drag a key, set and shape an easing, undo, then copy keys 
   const undo = async () => {
     if (phone) await page.getByRole("button", { name: "Close panel" }).click();
     await page.getByRole("button", { name: UNDO }).click();
-    if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+    if (phone) await stripTool(page, "edit");
   };
-  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  if (phone) await stripTool(page, "edit");
 
   // Open the graph: it shows opacity (the animated property) with both keys.
   await page.getByTestId("insp-graph").click();

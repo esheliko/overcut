@@ -10,6 +10,9 @@ import type { AudioPreset, VoiceEffect } from "@app/engine-client";
 import { DEFAULT_DUCK_DB, duckOp, formatDb } from "../mixer/mixerModel";
 import { COMMAND_EVENT } from "../commands/palette";
 import type { Command } from "../commands/registry";
+import { SheetPartTabs, useSheetParts } from "../layout/SheetParts";
+
+const AUDIO_PARTS = ["volume", "sound"] as const;
 
 type Field = "volume" | "fadeIn" | "fadeOut" | "denoise" | "fxAmount" | "voiceAmount";
 
@@ -33,6 +36,7 @@ export function AudioSection(): ReactNode {
   const slide = useRef<Parameters<typeof touchSlide>[0]["current"]>(null); // a touch drag along a slider track (touchSlide.ts)
   const [note, setNote] = useState("");
   const target = soundTarget(project, selection);
+  const parts = useSheetParts(AUDIO_PARTS, "volume");
   if (!target) return <p className="insp-empty" data-testid="audio-none">{t("audio.none")}</p>;
   const clip = target.clip;
   const cur = audioOf(clip);
@@ -104,6 +108,11 @@ export function AudioSection(): ReactNode {
   const voiceAmount: Row = { f: "voiceAmount", label: t("audio.voice.amount"), unit: "%", value: percent(cur.voice?.amount ?? 1), min: 0, max: 100, step: 1, reset: percent(cur.voice ? defaultVoiceAmount(cur.voice.effect) : 1) };
   return (
     <div className="insp" data-testid="audio-section" data-muted={muted || undefined}>
+      {/* M5 B0-3: in a phone sheet the sound is two parts, Volume and fades (with Mute and Lower under voices), then Clean up, Sound preset and Voice
+          effect (it was one 587 px scroll); a docked panel shows both, as before. */}
+      <SheetPartTabs parts={AUDIO_PARTS} part={parts.part} onPart={parts.setPart} label={t("details.tab.audio")} testId="audio-part"
+        names={{ volume: t("audio.part.volume"), sound: t("audio.part.sound") }} />
+      <div className="part-wrap" {...parts.on("volume")}>
       <div className="insp-row">
         <button type="button" aria-pressed={muted} disabled={readOnly || sounds.length === 0} data-testid="audio-mute" onClick={toggleMute}>
           <Icon name="audio" size={16} /> {t(muted ? "audio.unmute" : "audio.mute")}
@@ -133,6 +142,8 @@ export function AudioSection(): ReactNode {
           <p className="insp-help" data-testid="audio-duck-hint">{t("audio.duck.hint")}</p>
         </div>
       )}
+      </div>
+      <div className="part-wrap" {...parts.on("sound")}>
       <div className="insp-denoise" data-testid="audio-denoise-group">
       <div className="insp-row">
         <button type="button" aria-pressed={cleaning} disabled={readOnly} data-testid="audio-denoise-switch" onClick={toggleDenoise}>
@@ -163,6 +174,7 @@ export function AudioSection(): ReactNode {
         </label>
         {cur.voice ? renderRow(voiceAmount) : null}
         <p className="insp-help" data-testid="audio-voice-hint">{t("audio.voice.hint")}</p>
+      </div>
       </div>
     </div>
   );
