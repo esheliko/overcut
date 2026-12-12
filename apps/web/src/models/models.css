@@ -12,3 +12,5 @@
 .model-row[data-status="ready"] .model-state { color: var(--ok); }
 .model-row[data-status="failed"] .model-state { color: var(--danger); }
 .model-actions > * { min-block-size: 44px; }
+.model-ask { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface-3); }
+.model-ask p { margin: 0; font-size: var(--text-sm); }

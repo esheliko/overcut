@@ -1,0 +1,7 @@
+.update-line {
+  position: fixed; inset-inline: 0; inset-block-end: max(8px, env(safe-area-inset-bottom)); margin-inline: auto; inline-size: fit-content; max-inline-size: calc(100vw - 16px);
+  z-index: 40; display: flex; align-items: center; gap: 12px; padding: 4px 6px 4px 14px; border-radius: 999px; font-size: 0.875rem;
+  background: var(--surface-2); color: var(--fg); border: 1px solid var(--line); box-shadow: 0 2px 10px rgb(0 0 0 / 0.35);
+}
+.update-line button { min-block-size: var(--target, 44px); min-inline-size: var(--target, 44px); padding-inline: 14px; border-radius: 999px; border: 0; background: var(--accent); color: var(--bg, #fff); font: inherit; font-weight: 600; cursor: pointer; }
+@media (max-width: 480px) { .update-line { inset-inline: 8px; inline-size: auto; justify-content: space-between; } }
