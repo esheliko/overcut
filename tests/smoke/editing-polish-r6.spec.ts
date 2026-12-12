@@ -100,8 +100,8 @@ test("G1: an overlay goes small into a corner with one tap (fitted whole, a marg
   test.skip(phoneOf(info), "the desktop Overlay button; the phone shares the same Details row");
   await boot(page, false, [A_FILE]);
   await page.getByTestId("media-input").setInputFiles([B_FILE]); // into the bin: the project has a picture already
-  await page.getByText("h264_aac.mp4").first().click();
-  await page.getByRole("button", { name: /overlay/i }).first().click();
+  // The tile's own Overlay button (the toolbar's Overlay opens a chooser instead).
+  await page.getByRole("button", { name: /^Add as overlay: h264_aac\.mp4/ }).click();
   await expect.poll(async () => (await tracksOf(page)).filter((t) => t.kind === "video").length, { timeout: 20_000 }).toBe(2);
   const ov = await page.evaluate(() => {
     const s = (window as unknown as { __overcutStore: { getState(): { project: Proj }; setSelection(s: Set<string>): void } }).__overcutStore;
