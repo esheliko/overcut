@@ -69,7 +69,7 @@ export function TrimHint({ toastUp }: { toastUp: boolean }) {
       else if (!touchRow() && top + HINT_H <= r.bottom - 4) next = { x: r.left + g + (r.width - g) / 2, y: top, w, slot: "below" };
       else {
         // No room in the notice row or under the lanes: a free notice slot (never on a lane, a control, the picture or the transport), else it waits.
-        const p = ready ? noticeSlot(el!, tracks) : null;
+        const p = ready ? noticeSlot(el!, tracks, false) : null; // it stays until used: not on the picture
         next = p ? { x: p.x + el!.offsetWidth / 2, y: p.y, w, slot: "free" } : { x: r.left + r.width / 2, y: r.top, w, slot: "none" };
       }
       setAt((o) => (o && next && o.x === next.x && o.y === next.y && o.w === next.w && o.slot === next.slot ? o : next));
