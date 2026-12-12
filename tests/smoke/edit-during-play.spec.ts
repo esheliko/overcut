@@ -152,7 +152,7 @@ test("editing while playing a 20-track project: no audio underrun, no hole in th
  */
 test("FD-2: a trim drag while playing does not stop playback; the trim lands", async ({ page }, info) => {
   test.setTimeout(90_000);
-  const phone = info.project.name === "phone";
+  const phone = info.project.name.endsWith("phone");
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/?e2e=bare");

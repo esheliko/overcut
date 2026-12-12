@@ -1,4 +1,4 @@
-import { devices, expect, test, type CDPSession, type Page } from "@playwright/test";
+import { devices, expect, test, type CDPSession, type Locator, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 
 /** T2-05 (issue #250): on a phone in portrait the playhead is fixed in the middle of the clip area and the timeline scrolls under it (docs/features/timeline-view.md).
@@ -111,6 +111,17 @@ async function tapClip(page: Page, cdp: CDPSession, box: { x: number; y: number 
   await page.waitForTimeout(100);
 }
 
+/** The element's box once it has not moved or resized for three animation frames in a row. */
+async function settledBox(page: Page, el: Locator) {
+  await expect.poll(async () => el.evaluate((n) => new Promise<boolean>((res) => {
+    const r = () => { const b = n.getBoundingClientRect(); return `${b.x}|${b.y}|${b.width}|${b.height}`; };
+    let last = r(), same = 0;
+    const tick = () => { const now = r(); same = now === last ? same + 1 : 0; last = now; if (same >= 3) res(true); else requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  })), { timeout: 15_000 }).toBe(true);
+  return (await el.boundingBox())!;
+}
+
 test("desktop and a narrow mouse window keep the free playhead: a click on the ruler moves the line to the pointer", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "mouse only");
   for (const width of [1280, 400]) {
@@ -120,7 +131,11 @@ test("desktop and a narrow mouse window keep the free playhead: a click on the r
     const cv = page.getByTestId("timeline-canvas");
     await expect(cv).toHaveAttribute("data-pps", /\d/);
     await expect(cv).toHaveAttribute("data-centre", "");
-    const box = (await cv.boundingBox())!;
+    // At 400 px the picture panel shrinks (368 -> 276 px) when the first frame is on screen and the empty-canvas hint goes, which moves the timeline
+    // up by 92 px (measured, layout-shift entries). Under load that happens after a box read taken at "engine up" and the click lands below the
+    // ruler. So wait for the loaded picture, then for the box to stay the same on three frames running.
+    await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
+    const box = await settledBox(page, cv);
     const [g, pps] = await Promise.all(["data-gutter", "data-pps"].map(async (k) => Number(await cv.getAttribute(k))));
     const x = box.x + g! + 2 * pps!; // 2 s, the view at rest is not scrolled
     await page.mouse.click(x, box.y + 12);
