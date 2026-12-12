@@ -2,7 +2,7 @@
  *  one fillStyle per track pass (no paths: software rasterizers are slow on thousands of sub-rects), ruler labels cached by second. Only clips intersecting the viewport are touched (binary search per visible track). */
 import { readColors, readToken } from "../theme/tokens";
 import { CK_MUSIC, CK_OVERLAY, CK_PHOTO, CK_SOUND, CK_VIDEO, firstEndingAfter, TICKS_PER_SECOND, type Scene } from "./scene";
-import { centreX, clipDetail, contentHeight, formatDur, formatTick, gut, LANE, laneAt, laneH, laneY, MARKER_NAME_PPS, minorDivisions, RULER, tickStep, timeToX, type View } from "./view";
+import { centreX, clipDetail, contentHeight, formatDur, formatTick, gut, LANE, laneAt, laneH, laneY, MARKER_NAME_PPS, minorDivisions, NAME_MIN, RULER, tickStep, timeToX, type View } from "./view";
 import { addTrackRect, eachJoin, JOIN_DRAW } from "./hit";
 import { BEAT_COLOUR, rulerLabelUnderMarker } from "./markers";
 import { IND, SW, swTop, switchX, TOGGLES, togglesFor, type Toggle } from "./header";
@@ -309,10 +309,11 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
     ctx.font = FONT_CLIP;
     ctx.textBaseline = "top";
     const nameY = thin ? Math.round((h - 17) / 2) : 8; // a thin lane centres its name chip
+    const nameMin = thin ? 40 : NAME_MIN; // audit 5 (S15): a thin lane has only the name to show, so a 3 s title at a zoomed-out 17 px/s still says its words
     ctx.beginPath();
     for (i = first; i < last; i++) {
       const x = timeToX(v, scene.start[i]!) + 1, w = (scene.end[i]! - scene.start[i]!) * v.pps - 2;
-      if (clipDetail(w) !== "name" || (sel !== null && sel[i] === 2)) continue;
+      if (w < nameMin || (sel !== null && sel[i] === 2)) continue;
       const tx = (x < gut(v) ? gut(v) : x) + 14; // clear of the trim handle
       const room = x + w - tx - (w >= DUR_MIN_W ? DUR_W : 0) - 4;
       if (room <= 24) continue;
@@ -323,7 +324,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
     ctx.fillStyle = p.clipInk;
     for (i = first; i < last; i++) {
       const x = timeToX(v, scene.start[i]!) + 1, w = (scene.end[i]! - scene.start[i]!) * v.pps - 2;
-      if (clipDetail(w) !== "name" || (sel !== null && sel[i] === 2)) continue;
+      if (w < nameMin || (sel !== null && sel[i] === 2)) continue;
       const tx = (x < gut(v) ? gut(v) : x) + 14; // clear of the trim handle
       const room = x + w - tx - (w >= DUR_MIN_W ? DUR_W : 0) - 4;
       if (room <= 24) continue;

@@ -336,6 +336,10 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
   @container editor (min-width: 720px) and (max-width: 1099px) and (orientation: portrait) {
     .library .insp-sec .insp-fl > .insp-name { flex: 1 1 0; }
     .library .insp-sec .insp-field input.insp-slider { order: 8; flex: 1 1 100%; inline-size: 100%; }
+    /* Audit 5 (S5): a title's Size, Letter spacing and Line spacing rows put the slider over the name and the number (the name was 0 px wide): the same two rows. */
+    .library .text-sec .text-num { flex-wrap: wrap; row-gap: 0; block-size: auto; align-content: flex-start; padding-block-end: 6px; }
+    .library .text-sec .text-num > .insp-fl { flex: 1 1 100%; }
+    .library .text-sec .text-num > input.insp-slider { flex: 1 1 100%; inline-size: 100%; block-size: 32px; min-block-size: 32px; margin-block: -6px 0; }
   }
 }
 /* Laptop and desktop: details panel on the right */
@@ -887,6 +891,8 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
    notice row: notices and the first-run hint sit in it, never on the toolbar, a lane or a control (NoticeHost rowSlot). A reserved row: a notice
    coming or the strip appearing never moves the lanes. A phone keeps every px for its lanes: there the row is the timeline's foot when it is free. */
 .workspace[data-notice-row] .tl-overview[hidden] { display: block; visibility: hidden; }
+/* Audit 5 (D3, D24): on a phone with a tool sheet at half or full, the overview strip went under the one lane left in view and took 44 of its px; the lanes keep them. */
+@container editor (max-width: 719px) and (min-height: 501px) { .workspace:is([data-sheet="half"], [data-sheet="full"]) .tl-overview { display: none; } }
 
 /* Zoom slider (V-17): a 12 px thumb on a thin track, so the slider is not the most accent-heavy thing in the bar; 16 px with a coarse pointer. */
 .zoom input[type="range"] { -webkit-appearance: none; appearance: none; background: transparent; height: 24px; margin: 0 4px; }

@@ -242,6 +242,26 @@ Y1 and M3 (audit 4): with a title, an overlay and music the lanes scrolled insid
 - Tests: tests/unit/editing-polish-r9.test.ts, tests/smoke/editing-polish-r9.spec.ts (both fail on the round 8 build).
 - Screenshots (before / after, 360x640 and 1280x800): /mnt/project-files/m4/editing-polish/r9/shots/.
 
+## Audit 5 (Dana: p390 travel reel; Sam: iPad portrait 768x1024 class video) and round 10
+Reports: docs/m4/editing-polish/dana.md, sam.md (on the round 9 build): 51 complaints, 8 P1. Round 10 tests: tests/unit/editing-polish-r10.test.ts,
+tests/smoke/editing-polish-r10.spec.ts (each smoke step fails on the round 9 build).
+| ID | Status |
+|---|---|
+| D1 | Fixed (P1): a trim grabbed inside the phone's edge zone raced away (a 12 px drag cut 2.6 s). The zone now starts 16 px past where the finger pressed and ramps from there: the same drag trims exactly 0.5 s at 24 px/s. |
+| D2, N2 | Fixed (P1): a title whose widest word is wider than the picture says so under Size, with "Fit to the picture" (one tap, sets the size that fits). Measured in the UI with the engine's own font files (text/textFit.ts). |
+| D3 | Fixed (P1): on a phone, a half or full tool sheet hides the overview strip, so the timeline keeps its lanes (T1, V1 and A1 in view at 390x844). |
+| D4 | Fixed (P1): after a pick, Duration sticks under the Effects tabs while the cards scroll; opening the picker by touch no longer focuses the search (no keyboard over the list). |
+| S2 | Fixed (P1): the "Name · Role" lower third starts with two lines (name, role). |
+| S3 | Fixed (P1): a picture dragged to the title lane (or a title to a picture lane) is no longer lit as a drop and slides in its own lane, instead of failing with a message about sound tracks. |
+| S5 | Fixed: on a tablet the text values read name and number on one row, slider under them (the number no longer sits on the knob). |
+| S15 | Fixed: a thin lane shows a clip's name from 40 px wide (a 3 s title at 17 px/s said nothing). |
+| D8, S17 | Eased: a clip too narrow to show its name (under 56 px) has no transition squares beside it; zoom in or use the Effects tool. |
+| S1 | Open (P1): a title's selection frame is the whole picture's size, not the words'; it needs the engine's text bounds (a new Engine call). |
+| S4, S14 | Open (P1/P2): lane naming and order with two overlays (V4, T1, V2), and a 214 px timeline on an iPad portrait: a lane-model question for the owner. |
+| D18, S16 | Open: Mute/Solo are 24 px in the header column; 44 px needs a wider column or a long-press menu. |
+| M1, S6 | Open: titles are always bold (every bundled font is a bold cut). |
+| D5-D7, D9-D17, D19-D24, S7-S13, S18-S27 | P2/P3: logged in the reports, open. |
+
 ## Log
 - 2026-12-12 00:00-00:50 IST: research, three persona audits (above), this plan.
 - 2026-12-12 01:00-02:20 IST: round 1 built and checked against the baseline build with the same steps.
@@ -255,3 +275,4 @@ Y1 and M3 (audit 4): with a title, an overlay and music the lanes scrolled insid
 - 2026-12-12 08:45-09:10 IST: round 8 (M2, Y4, M5, M4, Y11, Y3, M8, M7, M6); Y1/M3 and M1 left for the owner.
 - 2026-12-12 09:10-09:50 IST: full smoke on the round 8 build (621 passed, 7 known container failures/flakes), verification walk by fresh personas, M2 left-edge drag fixed.
 - 2026-12-12 11:13-11:42 IST: round 9, thin side lanes (the owner's pick on the timeline-room card); 66 timeline smoke files on the round 9 build: 413 passed, none failed.
+- 2026-12-12 11:50-12:50 IST: audit 5 (Dana p390, Sam iPad portrait) on the round 9 build: 51 complaints, 8 P1; round 10 fixes D1-D4, S2, S3, S5, S15, D8/S17; each smoke step fails on the round 9 build.

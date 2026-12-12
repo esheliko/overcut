@@ -5,6 +5,7 @@ import { useI18n } from "../i18n";
 import { useProjectStore, useStore } from "../store/projectStore";
 import { newGestureKey } from "../inspector/transformModel";
 import { touchSlide } from "../inspector/touchSlide";
+import { canvasMeasure, fitOf, loadMeasureFont } from "./textFit";
 import { editText, fieldsOf, hexOf, LINE_RANGE, selectedTextClip, SIZE_RANGE, SPACING_RANGE, STROKE_RANGE, WRAP_RANGE, type TextEdit } from "./textModel";
 import { subtitleTrackOf, trackStyleOf } from "../subtitles/subtitleModel";
 import { CueTimes } from "../subtitles/CueTimes";
@@ -103,6 +104,7 @@ export function TextSection(): ReactNode {
         {FONTS.map((x) => <button key={x} aria-pressed={(content.font ?? "sans") === x} disabled={readOnly} data-testid={`text-font-${x}`} className={`text-font-${x}`} onClick={() => apply({ k: "font", v: x }, false)}>{t(`text.font.${x}`)}</button>)}
       </div>
       {num("size", t("text.size"), f.size, SIZE_RANGE, "size")}
+      <TooWide content={content} res={project?.sequences[0]?.resolution} readOnly={readOnly} onFit={(v) => apply({ k: "size", v }, false)} />
       <ColourField label={t("text.colour")} value={hexOf(content.colour)} disabled={readOnly} testid="text-colour" onEnd={end} onPick={(v) => apply({ k: "colour", v })} />
       <div className="insp-row" role="group" aria-label={t("text.align")}>
         {ALIGNS.map((x) => <button key={x} aria-pressed={(content.align ?? "center") === x} disabled={readOnly} data-testid={`text-align-${x}`} onClick={() => apply({ k: "align", v: x }, false)}>{t(`text.align.${x}`)}</button>)}
@@ -137,5 +139,29 @@ export function TextSection(): ReactNode {
       <SavedStyles />
       {failed && <p className="insp-empty" role="status">{t("text.failed")}</p>}
     </div>
+  );
+}
+
+/** Audit 5 (D2, N2): says when the widest word of the title runs off the picture (it is cut at the frame), with a one-tap fit. Measured with the engine's
+ *  own font files (textFit.ts); nothing shows until the font is in, or where it cannot load. */
+function TooWide({ content, res, readOnly, onFit }: { content: TextContent; res: { width: number; height: number } | undefined; readOnly: boolean; onFit(pct: number): void }): ReactNode {
+  const { t } = useI18n();
+  const [fit, setFit] = useState<{ ratio: number; fitPct: number } | null>(null);
+  const font = content.font ?? "sans", w = res?.width ?? 0, h = res?.height ?? 0;
+  useEffect(() => {
+    let live = true;
+    if (!w || !h) { setFit(null); return; }
+    void loadMeasureFont(font, `${import.meta.env.BASE_URL}fonts/`).then((ok) => {
+      const m = ok ? canvasMeasure(font) : null;
+      if (live) setFit(m ? fitOf(content, w, h, m) : null);
+    });
+    return () => { live = false; };
+  }, [content, font, w, h]);
+  if (!fit || fit.ratio <= 1.0) return null;
+  return (
+    <p className="insp-hint text-too-wide" role="status" data-testid="text-too-wide">
+      <span>{t("text.tooWide")}</span>
+      <button type="button" disabled={readOnly} data-testid="text-fit" onClick={() => onFit(fit.fitPct)}>{t("text.fitWidth")}</button>
+    </p>
   );
 }

@@ -154,7 +154,9 @@ export function laneChanger(scene: Scene, sel: readonly number[], track: number)
   const dest: number[] = [];
   for (const i of movers) {
     const to = kindRow(scene, kind, kindOrdinal(scene, scene.clipTrack[i]!) + d);
-    if (to < 0) return null;
+    // Audit 5 (S3): a title track draws like a picture lane but takes only titles (the engine refuses anything else, with a message about sound tracks):
+    // no lane change, so the lane is not lit as a drop and the clip slides in its own lane.
+    if (to < 0 || scene.trackText[to] !== scene.trackText[scene.clipTrack[i]!]) return null;
     dest.push(to);
   }
   return { movers, dest };

@@ -82,3 +82,6 @@
 .text-styles .text-style-apply { flex: 1 1 auto; display: flex; align-items: center; gap: 8px; min-width: 0; text-align: start; }
 .text-style-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .text-style-sample { flex: 0 0 auto; padding: 2px 6px; border-radius: 4px; font-weight: 700; background: #3a3f47; }
+/* Audit 5 (D2): a word wider than the picture. The note and its one-tap fit, in the warning colour. */
+.text-sec .text-too-wide { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-2) var(--space-3); border-radius: 8px; background: color-mix(in srgb, var(--warn, #e0a030) 14%, transparent); color: var(--fg); font-size: 13px; }
+.text-sec .text-too-wide button { min-block-size: var(--target, 44px); }

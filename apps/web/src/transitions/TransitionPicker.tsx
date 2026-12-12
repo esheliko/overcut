@@ -25,6 +25,21 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
   const [duration, setDuration] = useState(initial?.duration ?? DURATION_DEFAULT);
   const [easing, setEasing] = useState<Easing>(initial?.easing ?? "ease-in-out");
   const search = useRef<HTMLInputElement>(null);
+  const stick = useRef<HTMLDivElement>(null);
+  // The Duration row sticks under the Effects tool's own sticky tab row (whose height differs between a phone sheet and a side panel).
+  const hasChoice = id !== null;
+  useLayoutEffect(() => {
+    const el = stick.current;
+    const top = el?.closest(".fxt")?.querySelector<HTMLElement>(".fxt-top");
+    if (!el || !top || typeof ResizeObserver !== "function") return;
+    const bar = getComputedStyle(top).display === "contents" ? (top.firstElementChild as HTMLElement | null) : top;
+    if (!bar) return;
+    const set = () => { el.style.insetBlockStart = `${bar.offsetHeight + (bar === top ? 0 : 8)}px`; };
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(bar);
+    return () => ro.disconnect();
+  }, [hasChoice]);
   useEffect(() => { if (focusSearch && loaded) search.current?.focus(); }, [focusSearch, loaded]);
 
   useEffect(() => {
@@ -71,10 +86,11 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
     <section className="tp" data-testid="transition-picker" aria-label={t("transitions.title")}>
       {/* M4 UX rethink (was FP5-2's fold): the chosen transition's Duration, Ease and settings come first, the cards to change it follow, so
           the settings are never under the list and there is no "Choose another" or "Close the list" step. */}
+      {/* Audit 5 (D4): Duration stays in sight (stuck to the top of the panel) while the person scrolls the cards to try another. */}
+      {chosen && <div ref={stick} className="tp-stick" data-testid="transition-stick"><RangeRow id="tp-duration" label={t("transitions.duration")} min={DURATION_MIN} max={DURATION_MAX} step={0.1} value={duration} unit="s" digits={1} onChange={setDur} testId="transition-duration" /></div>}
       {chosen && (
         <div className="tp-opts" data-testid="transition-options">
           {chosen.description && <p className="tp-empty">{chosen.description}</p>}
-          <RangeRow id="tp-duration" label={t("transitions.duration")} min={DURATION_MIN} max={DURATION_MAX} step={0.1} value={duration} unit="s" digits={1} onChange={setDur} testId="transition-duration" />
           <div className="tp-row tp-wide">
             <label htmlFor="tp-easing">{t("transitions.easing")}</label>
             <select id="tp-easing" value={easing} onChange={(e) => setEase(e.target.value as Easing)} data-testid="transition-easing">

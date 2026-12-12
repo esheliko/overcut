@@ -11,13 +11,16 @@ import { addToClipsOps } from "./effectsModel";
 import { requestEffects } from "./effectsTool";
 import { requestDetails } from "../layout/toolStrip";
 
+/** Audit 5 (D4): on a touch screen a focused search pops the keyboard over the list the person came to see; only a mouse/keyboard user gets the cursor there. */
+const coarse = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+
 export function useEffectCommands(): void {
   const { t } = useI18n();
   const store = useStore();
   useEffect(() => {
     const on = (e: Event) => {
       const c = (e as CustomEvent<Command>).detail;
-      if (c?.c === "effects") return void requestEffects({ tab: c.tab, open: c.open, focus: c.open });
+      if (c?.c === "effects") return void requestEffects({ tab: c.tab, open: c.open, focus: c.open && !coarse() });
       if (c?.c === "ramp") return void requestDetails({ tab: "speed" }); // the ramp presets head the Speed tab (M4 UX rethink)
       if (c?.c !== "addEffect") return;
       const m = catalogNow().find((x) => x.id === c.effect);

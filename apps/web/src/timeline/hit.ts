@@ -131,6 +131,8 @@ function handleOn(scene: Scene, v: View, selected: Uint8Array, x: number, track:
 export const JOIN_DRAW = 18;
 export const JOIN_HALF_TOUCH = 13; // audit 4 (Y3): 16 opened the Transition tab on taps meant for the clip beside it
 export const JOIN_HALF_MOUSE = 10;
+/** The narrowest clip (px) that gets a transition button beside it: the width that shows its name (view.ts NAME_MIN). */
+export const JOIN_ROOM = 56;
 /** The cuts that show a transition button: on the main track, where two clips touch and no transition is set yet (a set one shows its bow-tie,
  *  which is the same target). On touch not beside a selected clip, whose trim handle owns that spot. Calls `f(right)` with the clip after the cut. */
 export function eachJoin(scene: Scene, v: View, selected: Uint8Array | null, touch: boolean, width: number, f: (right: number, x: number) => void): void {
@@ -141,8 +143,9 @@ export function eachJoin(scene: Scene, v: View, selected: Uint8Array | null, tou
   for (let i = Math.max(lo, firstEndingAfter(scene, lo, hi, t0)); i + 1 < hi && scene.start[i]! < t1; i++) {
     if (scene.tStart[i]! + scene.tDur[i]! !== scene.tStart[i + 1]!) continue;
     if (touch && selected && (selected[i] || selected[i + 1])) continue;
-    // Two clips narrower than the button each: no room for it (zoom in to reach it, or use the Effects tool).
-    if ((scene.end[i]! - scene.start[i]!) * v.pps < JOIN_DRAW + 6 || (scene.end[i + 1]! - scene.start[i + 1]!) * v.pps < JOIN_DRAW + 6) continue;
+    // A clip too narrow to show its name has no button on either side (audit 5, D8/S17: after two splits three squares sat on a 1 s piece, over its
+    // name, and taps meant for the clip opened transitions). Zoom in to reach it, or use the Effects tool.
+    if ((scene.end[i]! - scene.start[i]!) * v.pps < JOIN_ROOM || (scene.end[i + 1]! - scene.start[i + 1]!) * v.pps < JOIN_ROOM) continue;
     const x = gut(v) + scene.end[i]! * v.pps - v.scrollX;
     if (x < gut(v) || x > width) continue;
     f(i + 1, x);
