@@ -273,3 +273,30 @@ export function copiedEffects(clip: Pick<Clip, "effects">): Preset | null {
 export function clearClipsOps(clips: readonly Pick<Clip, "id" | "effects">[]): Op[] {
   return clips.flatMap((c) => (c.effects ?? []).map((e) => removeEffectOp(c.id, e.id)));
 }
+
+/**
+ * M4 drawer rethink: what a newcomer looks for first (sim8: the catalogue opened on blurs; looks hid under Colour). Ids the catalogue lacks are
+ * skipped, so an older engine still works.
+ */
+export const POPULAR_EFFECTS: readonly string[] = [
+  "overcut.look-noir", "overcut.look-faded-vintage", "overcut.look-warm-film", "overcut.look-teal-orange", "overcut.look-vivid-pop",
+  "overcut.blur-gaussian", "overcut.vignette", "overcut.digital-glitch", "overcut.vhs", "overcut.grain", "overcut.old-film", "overcut.zoom-pulse",
+];
+/** Category order in the catalogue and its chips: the friendly ones first, the technical ones (key, distort) last; unknown ones after them. */
+export const CATEGORY_ORDER: readonly string[] = ["look", "colour", "retro", "glitch", "blur", "light", "stylize", "motion", "distort", "key", "basic"];
+const rank = (c: string) => { const i = CATEGORY_ORDER.indexOf(c); return i < 0 ? CATEGORY_ORDER.length : i; };
+
+/**
+ * The picker's groups. Nothing typed and no chip: a "popular" group first, then every category in `CATEGORY_ORDER` without the popular ones (each
+ * effect shows once, so its `fx-pick-<id>` stays unique). The "popular" chip: that group alone. A category chip or a search: as `filterEffects`.
+ */
+export function pickerGroups<T extends { id: string; kind: string; category: string; name: string; description?: string | null }>(catalog: readonly T[], category: string | null, query: string, catName: (c: string) => string = (c) => c): { category: string; items: T[] }[] {
+  const byRank = (g: { category: string; items: T[] }[]) => [...g].sort((a, b) => rank(a.category) - rank(b.category));
+  const searching = query.trim() !== "";
+  if (searching || (category !== null && category !== "popular")) return byRank(groupByCategory(filterEffects(catalog, category === "popular" ? null : category, query, catName)));
+  const popular = POPULAR_EFFECTS.flatMap((id) => catalog.filter((m) => m.id === id && m.kind === "effect"));
+  const head = popular.length ? [{ category: "popular", items: popular }] : [];
+  if (category === "popular") return head;
+  const taken = new Set(popular.map((m) => m.id));
+  return [...head, ...byRank(groupByCategory(catalog.filter((m) => !taken.has(m.id))))];
+}

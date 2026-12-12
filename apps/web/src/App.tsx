@@ -359,6 +359,9 @@ function Editor({ store }: { store: ProjectStore }) {
   const [detent, setDetent] = useState<Detent>("half"); // phone only: how tall that sheet is (small / half / full)
   const [libCollapsed, setLibCollapsed] = useCollapsed("library");
   const [inspCollapsed, setInspCollapsed] = useCollapsed("inspector");
+  /** M4 drawer rethink: while Effects is open on a laptop its panel is wider and Details (the same clip) folds to its strip, so the picture does not
+   * shrink; the strip's button brings Details back until another tool is picked. Not saved (useCollapsed keeps the person's own choice). */
+  const [fxDetails, setFxDetails] = useState(false);
   const workspaceRef = useRef<HTMLElement>(null);
   const [name, setName] = useState<string | null>(null); // null = the localized default name
   const [dialog, setDialog] = useState<null | "canvas" | "privacy" | "collect" | "versions" | "shortcuts" | "help" | "helpKeys" | { title: string; body: string; confirm: string; danger: boolean; run(): Promise<void> }>(null);
@@ -1000,7 +1003,7 @@ function Editor({ store }: { store: ProjectStore }) {
       const d = (e as CustomEvent<DetailsRequest>).detail;
       setEditTab(d?.focus === "crop" ? "crop" : d?.tab === "speed" ? "speed" : "video");
       seekIntoSelection();
-      if (wide) { setInspCollapsed(false); return; }
+      if (wide) { setInspCollapsed(false); setFxDetails(true); return; }
       setTool("edit");
       if (roomy) setLibCollapsed(false); else { setSheet(true); setDetent("half"); }
     };
@@ -1028,7 +1031,7 @@ function Editor({ store }: { store: ProjectStore }) {
       all.find((el) => !(el as HTMLButtonElement).disabled && el.getClientRects().length > 0 && !el.matches(".panel-collapse, .sheet-close, .panel-expand"))?.focus({ preventScroll: false });
     }, 60);
     const open = (panel: PanelId) => {
-      if (panel === "details" && wide) { setInspCollapsed(false); focusIn('[data-testid="panel-inspector"]'); return; }
+      if (panel === "details" && wide) { setInspCollapsed(false); setFxDetails(true); focusIn('[data-testid="panel-inspector"]'); return; }
       setTool(panel === "details" ? "edit" : panel);
       if (panel === "details") setEditTab("video");
       if (roomy) setLibCollapsed(false); else { setSheet(true); setDetent("half"); }
@@ -1105,6 +1108,9 @@ function Editor({ store }: { store: ProjectStore }) {
   // M5 BL-2: the canvas offer is for the moment after the import; opening another tool is the "next action" that ends it.
   const toolSeen = useRef(activeId);
   useEffect(() => { if (toolSeen.current !== activeId) { toolSeen.current = activeId; dropNotice("canvas"); } }, [activeId]);
+  const fxWide = wide && active.id === "effects" && !libCollapsed;
+  const inspFolded = inspCollapsed || (fxWide && !fxDetails && profile !== "ultrawide");
+  useEffect(() => { if (active.id !== "effects") setFxDetails(false); }, [active.id]);
   // EP-12: on a phone the sheet lies over the tool strip, so an Edit sheet left open when its clip is deselected (Back, a tap on empty timeline, the
   // guide) closes and gives the strip back; it had only "Nothing selected" to show and hid Text, Audio and the other global tools.
   const hadSelection = useRef(hasSelection);
@@ -1175,7 +1181,7 @@ function Editor({ store }: { store: ProjectStore }) {
         </div>
       </header>
 
-      <main className="workspace" ref={workspaceRef} data-sheet={!roomy && sheet && active.id !== "media" ? detent : undefined} data-tracks={(project?.sequences[0]?.tracks.length ?? 0) >= MANY_TRACKS ? "many" : undefined} data-lanes-cut={lanesCut ? "" : undefined} data-notice-row={profile === "tablet" && coarse ? "" : undefined} data-inspector={wide && DETAILS_READY} data-rail={railHidden ? "none" : undefined} data-lib={roomy && libCollapsed ? "collapsed" : undefined} data-insp={inspCollapsed ? "collapsed" : undefined}>
+      <main className="workspace" ref={workspaceRef} data-sheet={!roomy && sheet && active.id !== "media" ? detent : undefined} data-tracks={(project?.sequences[0]?.tracks.length ?? 0) >= MANY_TRACKS ? "many" : undefined} data-lanes-cut={lanesCut ? "" : undefined} data-notice-row={profile === "tablet" && coarse ? "" : undefined} data-inspector={wide && DETAILS_READY} data-rail={railHidden ? "none" : undefined} data-lib={roomy && libCollapsed ? "collapsed" : fxWide && inspFolded ? "wide" : undefined} data-insp={inspFolded ? "collapsed" : undefined}>
         {/* Inside the main landmark (M2.1-UX-32, axe "region"): the hidden heading and the first-clip hint (both are out of the grid's flow). */}
         <h1 className="sr-only" data-testid="editor-h1">{t("editor.heading", { name: name ?? t("app.untitled") })}</h1>
         {hasProject && <TrimHint toastUp={!!toast} />}
@@ -1203,9 +1209,9 @@ function Editor({ store }: { store: ProjectStore }) {
         {openId !== null ? <PreviewPanel missing={missingMedia} reopen={reopenIds} onRelink={binProps.onRelink} handlesOn engine={core} fileOf={media.fileOf} readyIds={media.readyIds} hasMedia={media.items.length > 0} onImport={binProps.onImport} playing={playing} onCanvas={() => setDialog("canvas")} onPlaying={setPlaying} pictureOf={(id) => { const m = media.items.find((x) => x.id === id); return m?.width && m?.height ? { width: m.width, height: m.height } : undefined; }} /> : <section className="stage" aria-label={t("preview.label")} data-testid="panel-preview"><div className="stage-view"><div className="canvas" style={{ aspectRatio: "1.78" }} /></div><div className="player-bar" /></section>}
 
         {wide && DETAILS_READY && (
-          <section className="inspector" data-collapsed={inspCollapsed ? "true" : undefined} aria-label={t("details.title")} data-testid="panel-inspector">
-            {inspCollapsed && <button className="icon-btn panel-expand" aria-label={t("panel.expand", { panel: t("details.title") })} title={t("panel.expand", { panel: t("details.title") })} onClick={() => setInspCollapsed(false)} data-testid="panel-expand"><Icon name="chevronLeft" size={18} /></button>}
-            <Details onCollapse={() => setInspCollapsed(true)} />
+          <section className="inspector" data-collapsed={inspFolded ? "true" : undefined} aria-label={t("details.title")} data-testid="panel-inspector">
+            {inspFolded && <button className="icon-btn panel-expand" aria-label={t("panel.expand", { panel: t("details.title") })} title={t("panel.expand", { panel: t("details.title") })} onClick={() => { if (inspCollapsed) setInspCollapsed(false); else setFxDetails(true); }} data-testid="panel-expand"><Icon name="chevronLeft" size={18} /></button>}
+            <Details onCollapse={() => { setFxDetails(false); setInspCollapsed(true); }} />
           </section>
         )}
         {roomy && <Splitter workspace={workspaceRef} fitLanes={profile === "tablet"} desk={wide} />}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Animated, Project } from "../../packages/engine-client/src/model.generated";
 import type { EffectManifest } from "../../packages/engine-client/src/types";
-import { addToClipsOps, clearClipsOps, groupByCategory, presetToClipsOps, MAX_EFFECTS, applyPresetOps, choiceOfTransition, cutHandleTicks, touchingAfter, filterEffects, defaultValues, easingOfPicker, pickerEasingOf, touchingBefore, transitionOfChoice, editedValue, keyAt, newEffect, presetOf, replaceWithPresetOps, slotsOf, toggledKey, valueAt, withKey, withoutKey } from "../../apps/web/src/effects/effectsModel";
+import { addToClipsOps, clearClipsOps, groupByCategory, pickerGroups, POPULAR_EFFECTS, presetToClipsOps, MAX_EFFECTS, applyPresetOps, choiceOfTransition, cutHandleTicks, touchingAfter, filterEffects, defaultValues, easingOfPicker, pickerEasingOf, touchingBefore, transitionOfChoice, editedValue, keyAt, newEffect, presetOf, replaceWithPresetOps, slotsOf, toggledKey, valueAt, withKey, withoutKey } from "../../apps/web/src/effects/effectsModel";
 import { clipToOffer } from "../../apps/web/src/effects/effectsTool";
 import { MAX_PRESETS, PRESETS_KEY, loadPresets, savePresets, withPreset, withoutPreset } from "../../apps/web/src/effects/presets";
 
@@ -147,6 +147,20 @@ test("the picker groups effects by category (looks last, transitions left out)",
   const g = groupByCategory([m("a", "look"), m("b", "colour"), m("c", "light"), m("d", "colour"), m("t", "basic", "transition")]);
   assert.deepEqual(g.map((x) => x.category), ["colour", "light", "look"]);
   assert.deepEqual(g[0]!.items.map((x) => x.id), ["b", "d"]);
+});
+
+test("the catalogue opens on popular effects, then friendly categories first, each effect once", () => {
+  const m = (id: string, category: string, name = id) => ({ id, category, kind: "effect", name, description: "" });
+  const cat = [m("overcut.blur-radial", "blur"), m("overcut.blur-gaussian", "blur", "Gaussian blur"), m("overcut.chroma-key", "key"), m("overcut.look-noir", "look", "Noir"), m("overcut.look-sepia", "look")];
+  const all = pickerGroups(cat, null, "");
+  assert.deepEqual(all.map((g) => g.category), ["popular", "look", "blur", "key"]);
+  assert.deepEqual(all[0]!.items.map((x) => x.id), ["overcut.look-noir", "overcut.blur-gaussian"]); // POPULAR_EFFECTS order
+  const ids = all.flatMap((g) => g.items.map((x) => x.id));
+  assert.equal(new Set(ids).size, ids.length); // no effect twice (its test id stays unique)
+  assert.deepEqual(pickerGroups(cat, "popular", "").map((g) => g.category), ["popular"]);
+  assert.deepEqual(pickerGroups(cat, "blur", "").flatMap((g) => g.items.map((x) => x.id)), ["overcut.blur-radial", "overcut.blur-gaussian"]); // a chip shows its whole category
+  assert.deepEqual(pickerGroups(cat, null, "gaussian").map((g) => g.category), ["blur"]); // a search is not split into popular
+  assert.ok(POPULAR_EFFECTS.length >= 8);
 });
 
 test("a multi-clip batch gives every clip its own instance, skips a full stack, and clears them all", () => {
