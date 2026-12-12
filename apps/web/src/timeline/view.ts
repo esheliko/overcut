@@ -52,8 +52,12 @@ export function maxScrollX(v: View, lengthSec: number) {
   if (v.centre) return Math.max(minScrollX(v), centreScroll(v, lengthSec));
   return Math.max(0, lengthSec * v.pps + END_PAD - (v.width - gut(v)));
 }
+/** The "+ Video" / "+ Audio" row under the last track (wide headers only, `addTrackRect`): 10 + 44 + 10 px. */
+export const ADD_ROW = 64;
+/** How tall the lanes' content is: the tracks, and the add-track row under them where it is drawn (audit 2, R19: it was cut off and out of reach). */
+export const contentHeight = (v: View, trackCount: number): number => trackCount * LANE + (v.compact ? 0 : ADD_ROW);
 export function maxScrollY(v: View, trackCount: number) {
-  return Math.max(0, trackCount * LANE - (v.height - RULER));
+  return Math.max(0, contentHeight(v, trackCount) - (v.height - RULER));
 }
 
 /** Mutates `v`: keeps scroll inside the content. */

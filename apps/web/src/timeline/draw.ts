@@ -2,7 +2,7 @@
  *  one fillStyle per track pass (no paths: software rasterizers are slow on thousands of sub-rects), ruler labels cached by second. Only clips intersecting the viewport are touched (binary search per visible track). */
 import { readColors, readToken } from "../theme/tokens";
 import { CK_MUSIC, CK_OVERLAY, CK_PHOTO, CK_SOUND, CK_VIDEO, firstEndingAfter, TICKS_PER_SECOND, type Scene } from "./scene";
-import { centreX, clipDetail, formatDur, formatTick, gut, LANE, MARKER_NAME_PPS, minorDivisions, RULER, tickStep, timeToX, type View } from "./view";
+import { centreX, clipDetail, contentHeight, formatDur, formatTick, gut, LANE, MARKER_NAME_PPS, minorDivisions, RULER, tickStep, timeToX, type View } from "./view";
 import { addTrackRect } from "./hit";
 import { BEAT_COLOUR, rulerLabelUnderMarker } from "./markers";
 import { IND, SW, switchX, TOGGLES, togglesFor, type Toggle } from "./header";
@@ -608,11 +608,17 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
     ctx.strokeStyle = p.accent; ctx.lineWidth = 2; ctx.strokeRect(1, y + 1, gut(v) - 2, LANE - 2);
     ctx.globalAlpha = 1;
   }
-  const total = scene.trackCount * LANE, viewH = H - RULER;
+  const total = contentHeight(v, scene.trackCount), viewH = H - RULER;
   if (total > viewH) { // a thin scroll thumb: there are more tracks than fit
     const th = Math.max(24, (viewH * viewH) / total), ty = RULER + (v.scrollY / (total - viewH)) * (viewH - th);
     ctx.fillStyle = p.lineStrong;
     ctx.fillRect(W - 4, ty, 3, th);
+    // Audit 2 (R16, L10): "my music track vanished". More below: the foot of the lanes fades out, the way a list shows it scrolls.
+    if (total - v.scrollY - viewH > 2) {
+      const g = ctx.createLinearGradient(0, H - 18, 0, H);
+      g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,0.55)");
+      ctx.fillStyle = g; ctx.fillRect(0, H - 18, W, 18);
+    }
   }
 
   // Ruler (sticky): adaptive ticks with a hierarchy (full-height labelled ticks, a taller middle tick, short minor ticks).

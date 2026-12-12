@@ -25,7 +25,7 @@ import { CUE_MS, onCue } from "./commitCue";
 import { haptic } from "./haptics";
 import { TICKS_PER_SECOND, type Scene } from "./scene";
 import type { Tool } from "./ripple";
-import { centreScroll, centreTime, centreX, clamp, clampPps, clampScroll, decayVelocity, fitPps, GUTTER_COMPACT, GUTTER_WIDE, gut, LANE, RULER, timeToX, viewForRange, wantsCentre, wheelZoomFactor, xToTime, zoomAt, zoomCentre, zoomKeeping, type View } from "./view";
+import { centreScroll, centreTime, centreX, clamp, clampPps, clampScroll, contentHeight, decayVelocity, fitPps, GUTTER_COMPACT, GUTTER_WIDE, gut, LANE, RULER, timeToX, viewForRange, wantsCentre, wheelZoomFactor, xToTime, zoomAt, zoomCentre, zoomKeeping, type View } from "./view";
 import { zoomStore } from "./zoomStore";
 import { trimEdgeFrame, trimPreview } from "./trimPreview";
 import { trimBubbleText } from "./trimText";
@@ -292,6 +292,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     c.dataset.pps = view.current.pps.toFixed(view.current.pps < 10 ? 3 : 1); // test hook: the current zoom
     c.dataset.gutter = String(gut(view.current)); // test hook: width of the track-header column
     c.dataset.scrollx = String(Math.round(view.current.scrollX)); // test hook: horizontal scroll (edge auto-scroll)
+    c.dataset.scrolly = String(Math.round(view.current.scrollY)); // test hook: vertical scroll (the add-track row in reach, R19)
     // Test/diagnostic hook: how much real media has landed (smoke asserts imported clips leave the placeholder state).
     if (media) { c.dataset.waveTiles = String(media.waveforms.stats.tilesRendered); c.dataset.thumbs = String(media.thumbs.stats.generated + media.thumbs.stats.fromCache); }
     const t0 = performance.now(), dc = drawCount.current;
@@ -460,7 +461,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
         zoomAt(v, v.pps * wheelZoomFactor(dy, e.ctrlKey && !e.metaKey), x);
         zoomStore.set(v.pps, "user");
       } else {
-        const vertical = !e.shiftKey && live.current.scene.trackCount * LANE > v.height - RULER && Math.abs(dy) > Math.abs(dx);
+        const vertical = !e.shiftKey && contentHeight(v, live.current.scene.trackCount) > v.height - RULER && Math.abs(dy) > Math.abs(dx);
         if (vertical) v.scrollY += dy;
         else { v.scrollX += e.shiftKey ? dy || dx : dx || dy; scrollFree.current = true; }
       }

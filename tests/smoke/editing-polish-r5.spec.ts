@@ -6,6 +6,7 @@ import { originShift } from "./timeline-geometry";
  * Editing polish round 5 (docs/m4/editing-polish.md), the rest of the second persona audit (docs/m4/editing-polish/lior.md, ruth.md):
  * L13/L14/R18 a notice never lands on the timeline a person is working on: with a phone sheet up it goes on the picture's foot, at once.
  * L11 a finger dragging a clip that is already picked scrolls, and says once how to move it (hold, then drag).
+ * R19 the "+ Video / + Audio" row under the tracks can be scrolled to (it was cut off and out of reach).
  * R24/L17 "lower the music under voices" is on the music clip's own Volume, not only in Audio > Track levels.
  */
 const A_FILE = resolve("crates/media/tests/fixtures", "flash_click.mp4"); // 3 s, picture + sound
@@ -117,4 +118,23 @@ test("L11: dragging a picked clip scrolls and says once, in a notice, how to mov
   await page.reload();
   await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
   expect(await page.evaluate(() => localStorage.getItem("overcut.hint.hold"))).toBe("1"); // once, ever
+});
+
+test("R19: on a 1280x800 laptop the '+ Video / + Audio' row under three tracks can be scrolled into view and used", async ({ page }, info) => {
+  test.skip(phoneOf(info), "the wide track headers (a phone adds tracks from the header menu)");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await boot(page, false, [A_FILE, TONE_FILE], 1);
+  await expect.poll(async () => (await project(page)).sequences[0]!.tracks.length, { timeout: 20_000 }).toBe(3);
+  const canvas = page.getByTestId("timeline-canvas");
+  const box = (await canvas.boundingBox())!;
+  const RULER = 30, LANE = 60;
+  const rowBottom = async () => box.y + RULER + 3 * LANE - Number(await canvas.getAttribute("data-scrolly")) + 10 + 44;
+  expect(await rowBottom(), "the row is cut off at rest (a short timeline)").toBeGreaterThan(box.y + box.height);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 400);
+  await expect.poll(rowBottom).toBeLessThanOrEqual(box.y + box.height);
+  const g = Number(await canvas.getAttribute("data-gutter"));
+  const w = Math.floor((g - 28) / 2);
+  await page.mouse.click(box.x + 10 + w + 8 + w / 2, (await rowBottom()) - 22); // "+ Audio"
+  await expect.poll(async () => (await project(page)).sequences[0]!.tracks.length).toBe(4);
 });
