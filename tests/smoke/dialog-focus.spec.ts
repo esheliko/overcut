@@ -25,7 +25,10 @@ test("Esc on the Export dialog puts focus back on the Export button", async ({ p
 
 test("Esc on the Tags dialog puts focus back on the Tags button of that item", async ({ page }) => {
   await ready(page);
-  if ((page.viewportSize()?.width ?? 0) < 720) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" }).click();
+  if ((page.viewportSize()?.width ?? 0) < 720) {
+    await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" }).click();
+    if ((await page.getByTestId("bin-view-toggle").getAttribute("aria-pressed")) === "true") await page.getByTestId("bin-view-toggle").click(); // M5 B0-10: a phone opens Media on the list, whose rows put Tags in the ⋯ menu; the grid keeps the button
+  }
   const tagBtn = page.getByTestId("bin-tag-edit").first();
   await tagBtn.click();
   await expect(page.getByTestId("tags-dialog")).toBeVisible();

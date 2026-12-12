@@ -50,16 +50,35 @@ export function phoneToolHeights(vh: number, strip: number, room: number, give: 
 
 /** The shortest sheet that still holds a handle, a tab row and one 44 px row of controls (B0-2). */
 export const MIN_FIT = 120;
+/** M5 B0-2: a tool sheet whose content is taller than its "half" grows to this much room (when the picture can spare it) before it scrolls: at 360 x 640
+ *  "half" was 242 px, and a sheet's tabs plus one row of tiles did not fit. */
+export const MIN_ROOM = 300;
+/** M5 B0-2: the share of the height above a tool sheet the picture keeps when the sheet grows to fit its content. The brief's floor is 40 %; the
+ *  owner found the M4 effects drawer "claustrophobic", so a growing sheet stops when the picture is 45 % of the height above it (the M4 drawer left it 25-30 %). */
+export const PICTURE_SHARE = 0.45;
+/** The picture height that is `share` of the height above the sheet, with `top` px of top bar above it and `keep` px below it (player row, ruler, one
+ *  lane): p >= share (top + p + keep), so p >= share / (1 - share) (top + keep). */
+export const pictureMin = (top: number, keep: number, share = PICTURE_SHARE): number => (share / (1 - share)) * (top + keep);
+
+/** What the shell measured around a tool sheet (SheetHandle): the window height, the workspace's top edge, the px between the picture and the sheet that
+ *  stay (player row, ruler, one lane) and the picture's sheet-closed height. */
+export interface SheetRoom { vh: number; top: number; keep: number; picture: number }
 
 /**
  * M5 B0-2: a phone tool sheet is sized to its content, like CapCut's panels. `natural` is the sheet's height with nothing scrolled away (measured by
- * `SheetHandle`); no detent is taller than that, so a short tool (Speed's presets, a mask list) leaves the timeline its lanes instead of an empty band.
- * A tall tool keeps the detents as they are (the picture's size and the lane above the sheet do not change). 0 = not measured yet.
+ * `SheetHandle`). No detent is taller than that, so a short tool (Speed's presets, Crop) leaves the timeline its lanes instead of an empty band. A tool
+ * taller than "half" grows up to MIN_ROOM, as far as the picture can give (`room`): it keeps 55 % of the height above the sheet (pictureMin) and its
+ * own floor (160 px or 64 % of its height); the ruler and one lane stay above the sheet. "full" never takes the picture below the same bound.
+ * 0 = not measured yet (the detents as they were).
  */
-export function fitHeights(heights: Record<Detent, number>, natural: number): Record<Detent, number> {
-  if (!(natural > 0)) return heights;
-  const cap = Math.max(MIN_FIT, Math.ceil(natural));
-  return { peek: Math.min(heights.peek, cap), half: Math.min(heights.half, cap), full: Math.min(heights.full, cap) };
+export function fitHeights(heights: Record<Detent, number>, natural: number, room?: SheetRoom): Record<Detent, number> {
+  const cap = room && room.picture > 0 ? Math.max(heights.peek, room.vh - room.top - room.keep - Math.max(Math.min(160, 0.64 * room.picture), pictureMin(room.top, room.keep))) : Infinity;
+  const full = Math.min(heights.full, Math.max(heights.half, cap));
+  if (!(natural > 0)) return { ...heights, full: Math.round(full) };
+  const want = Math.max(MIN_FIT, Math.ceil(natural));
+  const half = want <= heights.half ? want : Math.max(heights.half, Math.min(want, MIN_ROOM, cap));
+  const r = Math.round;
+  return { peek: r(Math.min(heights.peek, half)), half: r(half), full: r(Math.max(half, Math.min(full, want))) };
 }
 
 /**

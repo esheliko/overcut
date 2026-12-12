@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { magneticStore } from "../timeline/magneticStore";
 import { useI18n } from "../i18n";
 import { useProjectStore, useStore } from "../store/projectStore";
@@ -9,9 +9,15 @@ import { withKey } from "../commands/keymap";
 import { RampSection } from "../speed/RampSection";
 import { NumberField } from "./NumberField";
 import { SheetPartTabs, useSheetParts } from "../layout/SheetParts";
+import { COMMAND_EVENT } from "../commands/palette";
 import "./inspector.css";
 
 const SPEED_PARTS = ["speed", "ramp"] as const;
+/** M5 B0-17: the palette's "Speed ramp" opens the Speed tab (useEffectCommands.ts); in a phone sheet it lands on the Ramp part. The command can come
+ *  before this tab mounts, so it is remembered until then. */
+const RAMP_PART = "overcut:speed-ramp-part";
+let rampWanted = false;
+if (typeof window !== "undefined") window.addEventListener(COMMAND_EVENT, (e) => { if ((e as CustomEvent<{ c?: string }>).detail?.c === "ramp") { rampWanted = true; window.dispatchEvent(new Event(RAMP_PART)); } });
 
 const PRESET_COMMAND: Partial<Record<number, string>> = { 0.5: "clip.speedHalf", 1: "clip.speedNormal", 2: "clip.speed2x" };
 
@@ -34,7 +40,14 @@ export function SpeedSection(): ReactNode {
   const [times, setTimes] = useState(2);
   const target = speedTarget(project, selection);
   const play = playTarget(project, selection);
-  const parts = useSheetParts(SPEED_PARTS, play?.ramped ? "ramp" : "speed");
+  const parts = useSheetParts(SPEED_PARTS, rampWanted || play?.ramped ? "ramp" : "speed");
+  const { setPart } = parts;
+  useEffect(() => {
+    rampWanted = false;
+    const on = () => { rampWanted = false; setPart("ramp"); };
+    window.addEventListener(RAMP_PART, on);
+    return () => window.removeEventListener(RAMP_PART, on);
+  }, [setPart]);
   if (!target) return <p className="insp-empty">{t("speed.none")}</p>;
   if (target.still) return <p className="insp-empty">{t("speed.still")}</p>;
   const current = speedOf(target.clip);

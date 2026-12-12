@@ -132,8 +132,3 @@
 .fx-trans-at { display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-sm); background: var(--surface-2); }
 .fx-trans-at .fx-chip { flex: 1 1 0; min-inline-size: 0; min-block-size: 44px; padding: 4px 8px; border: 0; border-radius: calc(var(--radius-sm) - 2px); background: transparent; color: var(--muted); font: inherit; font-size: var(--text-sm); }
 .fx-trans-at .fx-chip[aria-pressed="true"] { background: var(--surface-3); color: var(--fg); font-weight: 600; }
-/* M5 B0-1: a phone tool sheet with no effect yet opens on the list, so "Hide the list", Copy (nothing to copy) and Paste (nothing to paste) do not
-   take the row above the first effects; they come back once there is something to hide, copy or paste. */
-.library[data-detent] .fx[data-bare] > .fx-addrow { display: none; }
-/* The transition's hint ("Plays over the clip underneath...") follows the cards in a phone sheet, so the first row of cards shows at once. */
-.library[data-detent] .fx-trans > [data-testid="fx-transition-none"] { order: 2; }

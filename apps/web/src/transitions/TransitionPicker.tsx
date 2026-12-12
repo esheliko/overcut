@@ -20,8 +20,6 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState("");
   const [cat, setCat] = useState<string | null>(null);
-  /** M5 B0-1: in a phone sheet the search is a button at the start of the chip row until it is wanted (a keyboard command opens it). */
-  const [find, setFind] = useState(!!focusSearch);
   const [id, setId] = useState<string | null>(initial?.id ?? null);
   const [values, setValues] = useState<number[]>(initial?.values ?? []);
   const [duration, setDuration] = useState(initial?.duration ?? DURATION_DEFAULT);
@@ -85,7 +83,7 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
   if (failed) return <p className="tp-empty" role="status" data-testid="transition-picker">{t("transitions.error")}</p>;
   if (!loaded) return <p className="tp-empty" role="status" data-testid="transition-picker">{t("transitions.loading")}</p>;
   return (
-    <section className="tp" data-testid="transition-picker" aria-label={t("transitions.title")} data-find={find || query ? "on" : "off"} data-all={cat === null && !query.trim() ? "" : undefined}>
+    <section className="tp" data-testid="transition-picker" aria-label={t("transitions.title")}>
       {/* M4 UX rethink (was FP5-2's fold): the chosen transition's Duration, Ease and settings come first, the cards to change it follow, so
           the settings are never under the list and there is no "Choose another" or "Close the list" step. */}
       {/* Audit 5 (D4): Duration stays in sight (stuck to the top of the panel) while the person scrolls the cards to try another. */}
@@ -123,11 +121,6 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
         <input ref={search} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("transitions.search")} aria-label={t("transitions.search")} data-testid="transition-search" />
       </label>
       <div className="tp-cats" role="group" aria-label={t("transitions.categories")}>
-        {/* M5 B0-1 / B0-3, phone sheet only (transitions.css): the search as a button, and the chips as tabs: Popular (no "All": the whole pack was a
-            1385 px scroll), then one category at a time. A docked panel keeps the search field, All and the full list. */}
-        <button type="button" className="tp-cat tp-find" aria-pressed={find || !!query} aria-label={t("transitions.search")} title={t("transitions.search")} data-testid="transition-find"
-          onClick={() => { if (find || query) { setFind(false); setQuery(""); } else { setFind(true); requestAnimationFrame(() => search.current?.focus()); } }}><Icon name="search" /></button>
-        <button type="button" className="tp-cat tp-cat-pop" aria-pressed={cat === null && !query.trim()} onClick={() => { setCat(null); setQuery(""); setFind(false); }} data-testid="transition-cat-popular">{t("transitions.popular")}</button>
         <button type="button" className="tp-cat" aria-pressed={cat === null} onClick={() => setCat(null)} data-testid="transition-cat-all">{t("transitions.cat.all")}</button>
         {cats.map((c) => <button key={c} type="button" className="tp-cat" aria-pressed={cat === c} onClick={() => setCat(c)} data-testid={`transition-cat-${c}`}>{catName(c)}</button>)}
       </div>

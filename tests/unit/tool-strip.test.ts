@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { stripTools } from "../../apps/web/src/layout/toolStrip";
+import { STRIP_FIRST, clipTools, stripMore, stripTools, type StripSel } from "../../apps/web/src/layout/toolStrip";
 import { detentHeights, keepAbove, mediaDetentHeights } from "../../apps/web/src/layout/sheet";
 
-const ids = (o: { count: number; linked: boolean; overlay: boolean }) => stripTools(o).map((t) => t.id);
+const ids = (o: StripSel) => stripTools(o).map((t) => t.id);
 
 test("nothing selected: the global tools, Media and Edit always there", () => {
   assert.deepEqual(ids({ count: 0, linked: false, overlay: true }), ["media", "audio", "text", "effects", "captions", "overlay", "split", "canvas", "edit"]);
@@ -11,35 +11,42 @@ test("nothing selected: the global tools, Media and Edit always there", () => {
   assert.ok(!ids({ count: 0, linked: false, overlay: false }).includes("overlay"));
 });
 
-test("a clip selected: back first, then the clip's tools; Detach only for a linked clip", () => {
-  const alone = ids({ count: 1, linked: false, overlay: true });
-  assert.equal(alone[0], "back");
-  for (const id of ["edit", "split", "speed", "crop", "duplicate", "delete", "keyframe"]) assert.ok(alone.includes(id as never), id);
-  // r15 PHONE-6: Split and Delete sit in the first visible slots, right after the compact Back.
-  assert.deepEqual(alone.slice(0, 3), ["back", "split", "delete"]);
-  assert.ok(!alone.includes("detach" as never));
-  assert.ok(ids({ count: 1, linked: true, overlay: true }).includes("detach"));
+// M5 B0-13 (stale since lane G: Back was first, then Split and Delete): five most used first, More, and Tools (Back) last.
+const all = (o: Parameters<typeof stripTools>[0]) => [...stripTools(o), ...stripMore(o)].map((t) => t.id);
+
+test("M5 B0-13: a clip selected shows Split, Speed, Volume, Effects, Delete, then More and Tools last; the rest open from More", () => {
+  const video = { count: 1, linked: true, overlay: true, sound: true, picture: true };
+  assert.deepEqual(ids(video), ["split", "speed", "volume", "effects", "delete", "more", "back"]);
+  assert.deepEqual(stripMore(video).map((t) => t.id), ["edit", "crop", "duplicate", "replace", "extend", "detach", "keyframe"]);
+  assert.deepEqual(stripMore(video).map((t) => t.id), clipTools(video).map((t) => t.id).filter((id) => !ids(video).includes(id)), "More keeps the strip's old order");
+  for (const id of ["edit", "split", "speed", "crop", "duplicate", "delete", "keyframe"]) assert.ok(all({ count: 1, linked: false, overlay: true }).includes(id as never), id);
+  assert.ok(!all({ count: 1, linked: false, overlay: true }).includes("detach" as never));
+  assert.ok(all({ count: 1, linked: true, overlay: true }).includes("detach"));
+  assert.deepEqual(stripMore({ count: 0, linked: false, overlay: true }), []);
 });
 
-test("M3 B-01: a clip with sound gets Volume right after Delete (in the strip's first screen); a silent picture does not", () => {
-  const sound = stripTools({ count: 1, linked: false, overlay: true, sound: true }).map((t) => t.id);
-  assert.deepEqual(sound.slice(0, 4), ["back", "split", "delete", "volume"]);
-  assert.ok(!ids({ count: 1, linked: false, overlay: true }).includes("volume" as never));
+test("M5 B0-13: a clip that lacks one of the five gets Edit, Crop or Duplicate before Delete, so the row stays five", () => {
+  assert.deepEqual(ids({ count: 1, linked: false, overlay: true, picture: true, still: true }), ["split", "effects", "edit", "crop", "delete", "more", "back"], "a photo: no Speed, no Volume");
+  assert.deepEqual(ids({ count: 1, linked: false, overlay: true }), ["split", "speed", "effects", "edit", "delete", "more", "back"], "a silent picture");
+  assert.deepEqual(ids({ count: 1, linked: false, overlay: true, sound: true, picture: false }), ["split", "speed", "volume", "beats", "delete", "more", "back"], "music: Beats in place of Effects");
+});
+
+test("M3 B-01: a clip with sound gets Volume on the strip's first screen; a silent picture does not", () => {
+  assert.ok(!all({ count: 1, linked: false, overlay: true }).includes("volume" as never));
   assert.ok(!stripTools({ count: 0, linked: false, overlay: true, sound: true }).some((t) => t.id === "volume"), "nothing selected: no Volume");
   const vol = stripTools({ count: 1, linked: true, overlay: true, sound: true }).find((t) => t.id === "volume")!;
   assert.equal(vol.icon, "audio");
   assert.equal(vol.short, "strip.volume");
 });
 
-test("M4 UX-2: Effects is on the strip with nothing selected and, for a picture or title, right after the edits (first screenful)", () => {
+test("M4 UX-2: Effects is on the strip with nothing selected and, for a picture or title, on the clip strip's first screen", () => {
   assert.equal(ids({ count: 0, linked: false, overlay: true }).indexOf("effects"), 3, "after Text: the global tools' first screen");
-  assert.deepEqual(ids({ count: 1, linked: false, overlay: true }).slice(0, 5), ["back", "split", "delete", "effects", "speed"]);
-  assert.deepEqual(stripTools({ count: 1, linked: true, overlay: true, sound: true, picture: true }).map((t) => t.id).slice(0, 5), ["back", "split", "delete", "volume", "effects"]);
-  assert.ok(!stripTools({ count: 1, linked: false, overlay: true, sound: true, picture: false }).some((t) => t.id === "effects"), "a sound alone has no picture to change");
+  assert.ok(ids({ count: 1, linked: false, overlay: true }).indexOf("effects") < STRIP_FIRST);
+  assert.ok(!all({ count: 1, linked: false, overlay: true, sound: true, picture: false }).some((t) => t === "effects"), "a sound alone has no picture to change");
 });
 
 test("every strip tool has a label key and an icon name", () => {
-  for (const t of [...stripTools({ count: 0, linked: false, overlay: true }), ...stripTools({ count: 2, linked: true, overlay: true })]) { assert.ok(t.label); assert.ok(t.icon); }
+  for (const t of [...stripTools({ count: 0, linked: false, overlay: true }), ...stripTools({ count: 2, linked: true, overlay: true }), ...stripMore({ count: 2, linked: true, overlay: true })]) { assert.ok(t.label); assert.ok(t.icon); }
 });
 
 test("the Edit sheet opens at about 25-28 % (one whole lane, the ruler and the playhead stay in view: M2.1-UX-19) and each detent is at least as tall as the one before", () => {

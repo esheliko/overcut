@@ -121,6 +121,21 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
   // M5 B0-3: in a phone sheet Colour is four parts (it was one 1535 px scroll): Adjust first (round 3: Colour opens on its sliders), then Looks,
   // Tools and My looks. A docked panel shows them all, as before.
   const parts = useSheetParts(COLOUR_PARTS, "adjust");
+  /** EP-16 before/after: hold to see the clip without its effects and looks (the preview shows "Before"); let go to see them again. M5 B0-16: a
+   *  phone sheet shows it again at the end of the Looks filters (picking a look is when it is wanted most; the Adjust row is another part). */
+  const compareButton = (where: "adjust" | "looks") => (
+  <button
+    type="button" className={`fx-main col-compare${where === "looks" ? " col-compare-looks" : ""}`} data-testid={where === "looks" ? "col-compare-looks" : "col-compare"} aria-pressed={comparing} disabled={!hasFx} title={t("colour.compare.hint")} aria-label={t("colour.compare.hint")}
+    onPointerDown={(e) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture?.(e.pointerId); setCompare(clip.id); }}
+    onPointerUp={() => setCompare(null)} onPointerCancel={() => setCompare(null)} onLostPointerCapture={() => setCompare(null)}
+    onKeyDown={(e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); setCompare(clip.id); } }}
+    onKeyUp={(e) => { if (e.key === " " || e.key === "Enter") setCompare(null); }}
+    onBlur={() => setCompare(null)} onContextMenu={(e) => e.preventDefault()}
+  >
+    <Icon name="compare" size={16} />
+    <span>{t("colour.compare")}</span>
+  </button>
+  );
   return (
     <div className="col" data-testid="colour" ref={root}>
       <SheetPartTabs parts={COLOUR_PARTS} part={parts.part} onPart={parts.setPart} label={t("colour.parts")} testId="col-part"
@@ -129,18 +144,7 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
       <div className="fx-sub col-adjust" data-testid="col-adjust" {...parts.on("adjust")}>
         <div className="col-top">
           <h4>{t("colour.quick")}</h4>
-          {/* EP-16 before/after: hold to see the clip without its effects and looks (the preview shows "Before"); let go to see them again. */}
-          <button
-            type="button" className="fx-main col-compare" data-testid="col-compare" aria-pressed={comparing} disabled={!hasFx} title={t("colour.compare.hint")} aria-label={t("colour.compare.hint")}
-            onPointerDown={(e) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture?.(e.pointerId); setCompare(clip.id); }}
-            onPointerUp={() => setCompare(null)} onPointerCancel={() => setCompare(null)} onLostPointerCapture={() => setCompare(null)}
-            onKeyDown={(e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); setCompare(clip.id); } }}
-            onKeyUp={(e) => { if (e.key === " " || e.key === "Enter") setCompare(null); }}
-            onBlur={() => setCompare(null)} onContextMenu={(e) => e.preventDefault()}
-          >
-            <Icon name="compare" size={16} />
-            <span>{t("colour.compare")}</span>
-          </button>
+          {compareButton("adjust")}
           <button type="button" className="fx-btn col-scopes" aria-pressed={scopes.open} data-testid="col-scopes" aria-label={t(scopes.open ? "scopes.close" : "scopes.open")} title={t(scopes.open ? "scopes.close" : "scopes.open")} onClick={toggleScopes}>
             <Icon name="activity" size={16} />
           </button>
@@ -232,6 +236,7 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
             {[null, ...LOOK_GROUPS].map((g) => (
               <button key={g ?? "all"} type="button" className="col-group" data-testid={`col-group-${g ?? "all"}`} aria-pressed={group === g} onClick={() => setGroup(g)}>{t(`colour.group.${g ?? "all"}`)}</button>
             ))}
+            {compareButton("looks")}
           </div>
         )}
         {looks.length === 0 ? <p className="fx-note">{t("colour.loading")}</p> : (

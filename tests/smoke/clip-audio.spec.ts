@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { originShift } from "./timeline-geometry";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * Clip volume and fades (AU-01, round 16): the Details Audio tab changes the sound of the selected clip (volume, fade out, Mute clip, one undo step per
@@ -49,7 +50,7 @@ test("audio tab: volume, fade out and Mute clip edit the sound of the selected p
   const dg = await originShift(page);
   if (phone) await page.touchscreen.tap(box.x + dg + 68, box.y + 56);
   else await page.mouse.click(box.x + dg + 68, box.y + 56);
-  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  if (phone) await stripTool(page, "edit");
   await page.getByRole("tab", { name: "Audio" }).click();
   await expect(page.getByTestId("audio-volume")).toHaveValue("100");
   expect(await soundAudio(page)).toBeUndefined(); // a plain clip writes nothing
@@ -78,7 +79,7 @@ test("audio tab: volume, fade out and Mute clip edit the sound of the selected p
   await expect(page.getByTestId("audio-volume")).toHaveValue("100");
   if (phone) await page.getByRole("button", { name: "Close panel" }).click();
   await page.getByRole("button", { name: UNDO }).click(); // the reset of the volume
-  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  if (phone) await stripTool(page, "edit");
   if (phone) await page.getByRole("tab", { name: "Audio" }).click();
   await expect(page.getByTestId("audio-volume")).toHaveValue("50");
 });

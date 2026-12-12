@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { originShift } from "./timeline-geometry";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * UX round 17, lane L2 (phone sheets, media and Details): on a phone you see what you are editing while you edit it, the Media sheet leaves the
@@ -29,7 +30,7 @@ const rect = (page: Page, sel: string) => page.locator(sel).first().evaluate((e)
 async function openEdit(page: Page) {
   const box = (await page.getByTestId("timeline-canvas").boundingBox())!;
   await page.touchscreen.tap(box.x + (await originShift(page)) + 68, box.y + 60);
-  await tools(page).getByRole("button", { name: "Edit", exact: true }).click();
+  await stripTool(page, "edit");
   const sheet = page.locator('.library[data-open="true"][data-detent="half"]'); // EP-12: a tool sheet opens at half (it opened at the peek)
   await expect(sheet).toBeVisible();
   await expect.poll(async () => Math.round((await rect(page, ".canvas")).height)).toBeGreaterThan(0);

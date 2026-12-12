@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { originShift } from "./timeline-geometry";
 import { canvasOpen } from "./canvas-open";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * M2 UX r12 (a11y lane): axe-core (WCAG 2.0/2.1/2.2 A and AA) on every surface, in dark, light and high-contrast, at a phone (390x844) and a desktop (1440x900) size.
@@ -75,7 +76,7 @@ for (const view of VIEWS) {
       await scan(page, "editor with a selected clip", found);
 
       // 3. Details / Edit
-      if (phone) { await tools.getByRole("button", { name: "Edit" }).click(); await expect(page.getByTestId("insp-position_x")).toBeVisible(); await page.waitForTimeout(600); /* the sheet slides in: scan the settled colours */ await scan(page, "edit sheet", found); await page.getByRole("button", { name: "Close panel" }).click(); }
+      if (phone) { await stripTool(page, "edit"); await expect(page.getByTestId("insp-position_x")).toBeVisible(); await page.waitForTimeout(600); /* the sheet slides in: scan the settled colours */ await scan(page, "edit sheet", found); await page.getByRole("button", { name: "Close panel" }).click(); }
       else await scan(page, "details panel", found, "[data-testid=panel-inspector]");
 
       // 4. context menu

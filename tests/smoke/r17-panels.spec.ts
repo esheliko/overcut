@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { originShift } from "./timeline-geometry";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * UX round 17, lane L5b (M2.1-UX-33, panel follow-ups after the re-audit): the phone Media and Edit sheets show their content, bin cards read cleanly,
@@ -37,7 +38,7 @@ async function openMedia(page: Page) {
 async function openEdit(page: Page) {
   const box = (await page.getByTestId("timeline-canvas").boundingBox())!;
   await page.touchscreen.tap(box.x + (await originShift(page)) + 68, box.y + 60);
-  await tools(page).getByRole("button", { name: "Edit", exact: true }).click();
+  await stripTool(page, "edit");
   await expect(page.locator('.library[data-open="true"][data-detent="half"]')).toBeVisible(); // EP-12: a tool sheet opens at half
   await page.waitForTimeout(400);
 }
@@ -126,6 +127,9 @@ test("UX-33c: at 320x568 with the Edit sheet open, a small picture is not buried
   }, pic);
   expect(hits[40]).toBe("transform-body");
   expect(hits.filter((x) => x === "transform-body").length / hits.length, hits.join(",")).toBeGreaterThanOrEqual(0.6);
+  // M5 B0-2: full keeps a larger picture now (45 % of the room above the sheet), so the portrait import's "Change" canvas offer can sit on a corner
+  // handle for its few seconds: wait it out (notices are not this test's subject).
+  await expect(page.getByTestId("canvas-toast-change")).toHaveCount(0, { timeout: 20_000 });
   for (const k of ["nw", "ne", "se", "sw"]) {
     const h = page.getByTestId(`transform-scale-${k}`);
     const b = (await h.boundingBox())!;

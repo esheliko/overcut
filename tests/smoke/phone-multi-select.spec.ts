@@ -1,6 +1,7 @@
 import { devices, expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { originShift } from "./timeline-geometry";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * W5-3: on a phone, several clips are selected by touch alone ("Select several" in the timeline's More menu, then a tap per clip), grouped with the
@@ -60,7 +61,7 @@ test("iPhone 13: Select several, tap three clips, Group, move them together by t
   if (process.env.W5_SHOTS) await page.screenshot({ path: `${process.env.W5_SHOTS}/multi-select-phone.png` }); // review screenshot (W5_SHOTS=<dir>)
 
   // 3. Group from the strip, then move the group 1 s later with a long press and drag.
-  await page.getByTestId("strip-group").click();
+  await stripTool(page, "group");
   await expect.poll(async () => new Set((await clips(page)).map((c) => c.group ?? "")).size).toBe(1);
   const before = (await clips(page)).map((c) => c.start).sort((a, b) => a - b);
   const cdp = await page.context().newCDPSession(page);

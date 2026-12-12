@@ -138,3 +138,8 @@
     .bin-bar > .bin-import { flex: 1 1 var(--target); }
   }
 }
+/* M5 B0-10: a phone's Media sheet opens in the list (whole names, the + beside the picture, MediaBin.tsx). Its rows keep the 44 px menu button
+   (Preview, Remove, tags, Insert / Overwrite: M2.1-UX-20; a long press is not something anyone finds) in place of the tag button, whose action the
+   menu holds: four buttons left a video's name three letters wide at 360 px. */
+.library[data-detent] .bin .bin-list:not([data-view="grid"]) .bin-menu-btn { display: inline-grid; }
+.library[data-detent] .bin .bin-list:not([data-view="grid"]) .bin-tag-btn:not(.bin-overlay-btn) { display: none; }

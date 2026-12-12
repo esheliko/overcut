@@ -495,8 +495,10 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
   .workspace[data-sheet] { --above: calc(var(--vvh, 100dvh) - var(--top, 52px) - env(safe-area-inset-top) - var(--sheet-h, 0px)); }
   .workspace[data-sheet] .library[data-open="true"] { bottom: max(0px, var(--kb, 0px)); z-index: 30; padding-block-end: env(safe-area-inset-bottom); }
   .workspace[data-sheet] .timeline { margin-block-end: max(0px, calc(var(--sheet-h, 0px) - var(--strip-h, 0px))); }
-  .workspace[data-sheet="half"] { --pv-sheet: var(--pv-h); }
-  .workspace[data-sheet="full"] { --pv-sheet: var(--pv-floor); }
+  /* M5 B0-2: half and full share one rule: the picture is what the sheet leaves above it besides --sheet-keep (player row, ruler, one lane; measured by
+     SheetHandle), between its floor and its sheet-closed size. A sheet at the old half keeps the whole picture; a taller one (content that needs it,
+     or a drag to full) takes from the picture, never below 40 % of the height above the sheet (sheet.ts fitHeights). */
+  .workspace:is([data-sheet="half"], [data-sheet="full"]) { --pv-sheet: clamp(var(--pv-floor), calc(var(--above) - var(--sheet-keep, 0px)), var(--pv-h)); }
   .workspace:is([data-sheet="half"], [data-sheet="full"]) .tl-bar { display: none; } /* Select, More and Fit wait for the sheet to close; the ruler (playhead, scrub) and one lane stay above the sheet */
 }
 @container editor (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) { .splitter { display: none; } .ratio span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); } .ratio { padding: 0; justify-content: center; } }

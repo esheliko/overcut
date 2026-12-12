@@ -59,7 +59,7 @@ export const STRIP_FIRST = 5;
 export type StripSel = { count: number; linked: boolean; overlay: boolean; detach?: boolean; attach?: boolean; group?: boolean; grouped?: boolean; sound?: boolean; picture?: boolean; still?: boolean };
 
 /** Every tool for the selected clip(s), most used first (UX r15 PHONE-6, M4 UX-2, audit 6 N2/N17). */
-function clipTools(sel: StripSel): StripTool[] {
+export function clipTools(sel: StripSel): StripTool[] {
   const pic = sel.picture !== false, onlySound = !pic && !!sel.sound;
   return [T.split, ...(sel.still ? [] : [T.speed]), ...(sel.sound ? [T.volume] : []), ...(pic ? [T.effects] : []), ...(onlySound && sel.count === 1 ? [T.beats] : []), T.delete, T.edit, ...(pic ? [T.crop] : []), T.duplicate, T.replace, T.extend, ...((sel.detach ?? sel.linked) ? [T.detach] : []), ...(sel.attach ? [T.attach] : []), ...(sel.group ? [T.group] : []), ...(sel.grouped ? [T.ungroup] : []), T.keyframe];
 }

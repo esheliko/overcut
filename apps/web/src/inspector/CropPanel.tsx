@@ -6,22 +6,10 @@ import { useProjectStore } from "../store/projectStore";
 import { setFields, toggleFlip, valuesOf } from "./transformModel";
 import { pictureSize } from "../media/pictureSizes";
 import { relativeTicks } from "./keyframeModel";
-import { setCropMode } from "../preview/cropMode";
+import { CROP_RATIOS, RATIO_NAME, cropToRatio, keyOf, setCropMode } from "../preview/cropMode";
 import { useTransformEdit } from "./Inspector";
 import "./inspector.css";
 
-/** The shapes a crop can snap to in one tap, as width / height (null: free). */
-export const CROP_RATIOS = [null, 16 / 9, 9 / 16, 1, 4 / 5] as const;
-const RATIO_NAME: Record<string, string> = { free: "crop.ratio.free", "1.778": "16:9", "0.563": "9:16", "1.000": "1:1", "0.800": "4:5" };
-const keyOf = (r: number | null) => (r === null ? "free" : r.toFixed(3));
-
-/** The centred crop that gives a picture of `pic` (width / height) the shape `ratio`; free = no crop. Pure. */
-export function cropToRatio(pic: number, ratio: number | null): { crop_left: number; crop_top: number; crop_right: number; crop_bottom: number } {
-  if (ratio === null || !(pic > 0) || !(ratio > 0)) return { crop_left: 0, crop_top: 0, crop_right: 0, crop_bottom: 0 };
-  if (pic > ratio) { const side = (1 - ratio / pic) / 2; return { crop_left: side, crop_top: 0, crop_right: side, crop_bottom: 0 }; }
-  const side = (1 - pic / ratio) / 2;
-  return { crop_left: 0, crop_top: side, crop_right: 0, crop_bottom: side };
-}
 
 /**
  * M5 B0-26: what the phone's Crop opens. The picture's own edges and corners crop it (the handles turn into crop handles, preview/cropMode.ts) and this

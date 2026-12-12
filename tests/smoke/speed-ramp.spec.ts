@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { mkdirSync } from "node:fs";
 import { originShift } from "./timeline-geometry";
+import { reveal, stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /** M4 T3-03: speed ramps from the Speed tab: a preset, a keyboard edit of a point, a typed value, Remove ramp, and undo. Desktop mouse, phone touch. */
 const FLASH = resolve("crates/media/tests/fixtures/flash_click.mp4");
@@ -27,10 +28,11 @@ test("speed ramp: preset, keyboard point edit, typed pace, remove, undo", async 
   const dg = await originShift(page);
   if (phone) await page.touchscreen.tap(box.x + dg + 68, box.y + 56);
   else await page.mouse.click(box.x + dg + 68, box.y + 56);
-  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  if (phone) await stripTool(page, "edit");
   await page.getByRole("tab", { name: "Speed" }).click();
 
   const before = await ramped(page);
+  await reveal(page.getByTestId("ramp-hint")); // M5 B0-16: open its part of the phone sheet
   await expect(page.getByTestId("ramp-hint")).toBeVisible();
   await page.getByTestId("ramp-preset-bullet").scrollIntoViewIfNeeded();
   await page.getByTestId("ramp-preset-bullet").click();

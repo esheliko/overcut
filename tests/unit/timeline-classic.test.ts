@@ -6,7 +6,7 @@ import { TICKS, insertOps, mediaRef, type Probed } from "../../apps/web/src/medi
 import { extendOps, placeOps, placementTracks, replaceOps, sourceOf, targetClip, type Source } from "../../apps/web/src/timeline/classicEdits";
 import { binChoice, binHasAudio, setBinState } from "../../apps/web/src/timeline/binChoice";
 import { clipMenuItems } from "../../apps/web/src/timeline/clipMenu";
-import { stripTools } from "../../apps/web/src/layout/toolStrip";
+import { stripMore, stripTools } from "../../apps/web/src/layout/toolStrip";
 import { commandById, PRESETS, buildKeymap, findConflicts } from "../../apps/web/src/commands/registry";
 import { newProject } from "../../packages/engine-client/src/project";
 import type { Op, Project } from "../../packages/engine-client/src";
@@ -132,7 +132,7 @@ test("the bin's choice: the picked ready card, else the newest ready one; sound 
 test("clip menu, phone strip and keys offer the classic edits; defaults and presets stay conflict-free", () => {
   const rows = clipMenuItems({ clips: 1, anyLinked: true, allLocked: false, still: false, sound: true, muted: false }).map((r) => r.id);
   assert.ok(rows.includes("replace") && rows.includes("extend"));
-  const strip = stripTools({ count: 1, linked: true, overlay: true }).map((x) => x.id);
+  const strip = [...stripTools({ count: 1, linked: true, overlay: true }), ...stripMore({ count: 1, linked: true, overlay: true })].map((x) => x.id); // M5 B0-13: under More
   assert.ok(strip.includes("replace") && strip.includes("extend"));
   assert.deepEqual([commandById("edit.insert")?.keys, commandById("edit.overwrite")?.keys, commandById("edit.extend")?.keys, commandById("clip.replace")?.keys], [[], ["D"], ["E"], []]); // EP-9 (stale: W was insert here): W is trim end in the default keys, insert only in the Final Cut preset
   for (const preset of PRESETS) assert.deepEqual(findConflicts(buildKeymap({ preset: preset.id, overrides: {} })), [], preset.id);

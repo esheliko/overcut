@@ -27,3 +27,16 @@ export function cropDrag(start: { l: number; t: number; r: number; b: number }, 
   if (edges.b) b = Math.min(Math.max(0, start.b - ay), MAX - t);
   return { l, t, r, b };
 }
+
+/** The shapes a crop can snap to in one tap, as width / height (null: free). */
+export const CROP_RATIOS = [null, 16 / 9, 9 / 16, 1, 4 / 5] as const;
+export const RATIO_NAME: Record<string, string> = { free: "crop.ratio.free", "1.778": "16:9", "0.563": "9:16", "1.000": "1:1", "0.800": "4:5" };
+export const keyOf = (r: number | null) => (r === null ? "free" : r.toFixed(3));
+
+/** The centred crop that gives a picture of `pic` (width / height) the shape `ratio`; free = no crop. Pure. */
+export function cropToRatio(pic: number, ratio: number | null): { crop_left: number; crop_top: number; crop_right: number; crop_bottom: number } {
+  if (ratio === null || !(pic > 0) || !(ratio > 0)) return { crop_left: 0, crop_top: 0, crop_right: 0, crop_bottom: 0 };
+  if (pic > ratio) { const side = (1 - ratio / pic) / 2; return { crop_left: side, crop_top: 0, crop_right: side, crop_bottom: 0 }; }
+  const side = (1 - pic / ratio) / 2;
+  return { crop_left: 0, crop_top: side, crop_right: 0, crop_bottom: side };
+}

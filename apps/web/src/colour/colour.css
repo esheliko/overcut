@@ -47,3 +47,16 @@
 .library[data-detent] .col-on > h4, .library[data-detent] .col > .sheet-parts ~ [data-sheet-part] > h4:first-child { display: none; }
 .library[data-detent] .col-on:not(:has(> [data-on])) { display: none; }
 .library[data-detent] .col-on { border-block-start: 0; padding-block-start: 0; }
+.library[data-detent] .col-top > h4 { visibility: hidden; } /* the Adjust sub-tab names it; Compare and the scopes keep their place on the right */
+/* Compare (hold to see the clip before) again at the end of the Looks filters, stuck to the row's end while the chips scroll: picking a look is when it
+   is wanted most, and the Adjust row is another part. Docked panels keep the one Compare above Adjust. */
+.col-compare-looks { display: none; }
+.library[data-detent] .col-compare-looks { display: inline-grid; place-items: center; flex: 0 0 auto; position: sticky; inset-inline-end: 0; margin-inline-start: auto; inline-size: 44px; min-block-size: 44px; padding: 0; opacity: 1; background: var(--surface-2); box-shadow: -10px 0 8px -2px var(--surface); }
+.library[data-detent] .col-compare-looks > span { display: none; } /* icon only: its name is its accessible name and tooltip */
+.library[data-detent] .col-compare-looks:disabled { color: var(--muted); }
+/* In a phone sheet Compare and the scopes follow Adjust's four sliders (they compare what was just set), so Brightness is the first row under the tabs. */
+.library[data-detent] .col-adjust > .col-top { order: 1; }
+/* The part tabs already divide the parts: no rule or gap above the first row (Brightness shows whole at 360x640). */
+.library[data-detent] .col > .sheet-parts ~ [data-sheet-part] { border-block-start: 0; padding-block-start: 0; }
+/* Looks in a phone sheet: three to a row (smaller tiles, like CapCut's filters), so a whole row shows under the filters at 360x640. */
+.library[data-detent] .col-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }

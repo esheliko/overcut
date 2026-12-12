@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { openFx } from "./fx-open";
+import { reveal, stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * M4 UX rethink (`docs/m4/ux-rethink.md`): one home for how a clip looks (the Effects tool: Effects, Transition, Colour, Mask; Details keeps one row
@@ -33,7 +34,7 @@ test("one home: Details has one row to the Effects tool, its four tabs hold effe
   const phone = info.project.name === "phone";
   await start(page, phone);
   await select(page, 0);
-  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  if (phone) await stripTool(page, "edit");
   await expect(page.getByTestId("insp-fx-link")).toBeAttached();
   for (const gone of ["insp-effects", "insp-colour", "insp-masks"]) await expect(page.getByTestId(gone)).toHaveCount(0);
   await expect(page.getByTestId("insp-fx-summary")).toHaveText("None yet");
@@ -96,8 +97,10 @@ test("applied first: a look's strength and the colour tools on the clip come bef
   await page.getByTestId("col-quick-overcut.colour-exposure").press("ArrowRight"); // EP-16: the Adjust sliders sit at the top
   await expect(page.getByTestId("col-on")).toBeAttached();
   const y = async (sel: string) => (await page.locator(sel).first().boundingBox())!.y;
+  // M5 B0-16 (stale on a phone): a phone sheet shows Colour in parts; the look's strength leads the Looks part, Adjust is a part of its own.
+  await reveal(page.getByTestId("col-strength-slider"));
   expect(await y("[data-testid=col-strength-slider]")).toBeLessThan(await y("[data-testid=col-looks]"));
-  expect(await y("[data-testid=col-quick-row-overcut\\.colour-exposure]")).toBeLessThan(await y("[data-testid=col-looks]"));
+  if (!phone) expect(await y("[data-testid=col-quick-row-overcut\\.colour-exposure]")).toBeLessThan(await y("[data-testid=col-looks]"));
   // The strength row: its value and remove button do not lie on the slider (FD5-6).
   const slider = (await page.getByTestId("col-strength-slider").boundingBox())!;
   const remove = (await page.getByTestId("col-look-remove").boundingBox())!;
@@ -106,6 +109,7 @@ test("applied first: a look's strength and the colour tools on the clip come bef
   const body = (await page.locator(".fxt-body").first().boundingBox())!;
   const fx = (await pictures(page))[0]!.effects!.find((e) => e.effect === "overcut.colour-exposure")!;
   await click(page, "col-quick-more-overcut.colour-exposure"); // EP-16: Exposure's own sliders open under its Adjust row
+  await reveal(page.getByTestId(`fx-slider-${fx.id}-0`)); // M5 B0-16: the card opens in the Tools part of a phone sheet
   const exp = (await page.getByTestId(`fx-slider-${fx.id}-0`).boundingBox())!;
   expect(exp.width).toBeGreaterThanOrEqual(body.width * 0.7);
   expect(exp.height).toBeGreaterThanOrEqual(43.5);
@@ -132,8 +136,11 @@ test("the speed ramp follows the one-tap actions in Speed, and the palette's 'ra
     await expect(page.getByTestId(where)).toBeAttached();
   }
   const y = async (id: string) => (await page.getByTestId(id).boundingBox())!.y;
-  expect(await y("ramp-preset-easeIn")).toBeGreaterThan(await y("freeze-frame")); // FP-3: the one-tap actions stay above the fold
-  expect(await y("ramp-preset-easeIn")).toBeLessThan(await y("speed-field"));
+  if (phone) await expect(page.getByTestId("ramp-preset-easeIn")).toBeVisible(); // M5 B0-17: a phone sheet's "ramp" lands on the Ramp part
+  else {
+    expect(await y("ramp-preset-easeIn")).toBeGreaterThan(await y("freeze-frame")); // FP-3: the one-tap actions stay above the fold
+    expect(await y("ramp-preset-easeIn")).toBeLessThan(await y("speed-field"));
+  }
   await expect(page.getByTestId("ramp-section")).toHaveCount(1);
 });
 

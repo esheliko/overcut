@@ -39,17 +39,3 @@
 .tp-stick .tp-range { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "label slider num unit"; gap: 0 8px; }
 /* A narrow side panel (a laptop's 270 px Effects column) keeps the two-row layout: one row would leave the slider under 100 px. */
 @container fxt (max-inline-size: 320px) { .tp-stick .tp-range { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "label num unit" "slider slider slider"; gap: 0 4px; } }
-/* M5 B0-1 / B0-3: in a phone tool sheet the search is a button at the start of the chip row (shown once wanted), the chips come first and act as
-   tabs (Popular, then one category at a time: the whole pack was a 1385 px scroll), and the chosen transition's Ease and settings follow the cards.
-   Duration stays stuck at the top. A docked panel (tablet, desktop) keeps its search field, All and the full list. */
-.tp-find, .tp-cat-pop { display: none; }
-.library[data-detent] :is(.tp-find, .tp-cat-pop) { display: inline-flex; align-items: center; justify-content: center; }
-.library[data-detent] .tp-find { inline-size: 44px; padding: 0; }
-.library[data-detent] :is(.tp, .fx-picker-wrap)[data-find="off"] > .tp-search { display: none; }
-.library[data-detent] .tp [data-testid="transition-cat-all"] { display: none; }
-.library[data-detent] .tp > .tp-stick { order: -3; }
-.library[data-detent] .tp > .tp-search { order: -2; }
-.library[data-detent] .tp > .tp-cats { order: -1; }
-.library[data-detent] .tp[data-all] > .tp-groups, .library[data-detent] .tp:not([data-all]) > .tp-popular { display: none; }
-.library[data-detent] .tp > .tp-popular > .tp-gh { display: none; } /* the pressed Popular chip says it */
-.library[data-detent] .tp > .tp-opts { order: 5; border-block-end: 0; border-block-start: 1px solid var(--line); padding-block: 12px 0; }

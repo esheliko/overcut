@@ -79,6 +79,6 @@
   "audio.voice.amountUndo": "Voice effect amount",
   "audio.voice.saidOn": "{effect} on",
   "audio.voice.saidOff": "Voice effect off",
-  "audio.part.volume": "Volume and fades",
+  "audio.part.volume": "Volume",
   "audio.part.sound": "Clean up and effects"
 }
