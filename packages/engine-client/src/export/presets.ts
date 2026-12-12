@@ -65,7 +65,7 @@ export function videoConfig(codec: VideoCodecName, plan: ExportPlan, s: ExportSe
     height: plan.height,
     framerate: fps,
     bitrate: s.videoBitrate ?? defaultVideoBitrate(codec, plan.width, plan.height, fps),
-    bitrateMode: "constant",
+    bitrateMode: codec === "avc" || level >= 1 ? "constant" : "variable", // M5A-6: H.264 (the family-phone format) is constant at every level; VP9 / AV1 keep variable (constant broke VP9 alpha)
     latencyMode: level >= 1 ? "realtime" : "quality",
     hardwareAcceleration: level >= 2 && s.hardware !== "prefer-hardware" ? "prefer-software" : hardware,
   };
