@@ -13,7 +13,7 @@
 //
 // usage: node scripts/android-app-smoke.mjs --apk out/overcut-x86_64.apk [--out android-smoke]
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync, appendFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, appendFileSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
@@ -73,6 +73,11 @@ async function step(name, fn) {
   catch (e) {
     results.push({ name, ok: false, seconds: Math.round((Date.now() - t) / 1000), error: String(e.message ?? e) });
     log(`FAIL  ${name}: ${e.message ?? e}`);
+    try {
+      const lc = adb('logcat', '-d', '-t', '1500').split('\n').filter((l) => /overcut|AndroidRuntime|FATAL|Permission|EACCES|FileNotFound|chromium.*(ERROR|CONSOLE)/i.test(l)).slice(-25);
+      writeFileSync(`${OUT}/logcat-${results.length}.txt`, lc.join('\n'));
+      console.log('  logcat:\n    ' + lc.map((l) => l.slice(0, 260)).join('\n    '));
+    } catch { /* no logcat */ }
     try { writeFileSync(`${OUT}/fail-${results.length}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 << 20 })); } catch { /* the emulator itself is gone */ }
   }
 }
@@ -84,7 +89,7 @@ const store = '(window.__overcutStore.getState())';
 const summary = `(document.querySelector('#tl-summary')?.textContent ?? '')`;
 const videoClips = `(${store}.project.sequences[0].tracks.filter((t) => t.kind === 'video').flatMap((t) => t.clips))`;
 const resumed = () => sh('dumpsys activity activities').split('\n').filter((l) => /topResumedActivity|ResumedActivity/.test(l)).join(' ');
-const view = (file, mime, ...extra) => sh(`am start -n ${PKG}/.MainActivity -a android.intent.action.VIEW -d file://${EXT}/${file} -t ${mime} ${extra.join(' ')}`);
+const view = (file, mime, ...extra) => log('am: ' + sh(`am start -n ${PKG}/.MainActivity -a android.intent.action.VIEW -d file://${EXT}/${file} -t ${mime} ${extra.join(' ')}`).trim().replace(/\n/g, ' | '));
 const luma = (px, w, x, y) => { const i = (y * w + x) * 4; return (px[i] + px[i + 1] + px[i + 2]) / 3; };
 
 log('boot state: ' + sh('getprop ro.build.version.sdk').trim() + ' / ' + sh('getprop ro.product.cpu.abi').trim());
@@ -129,8 +134,17 @@ await step('open-with an mp4 imports it (MB-04 door)', async () => {
   facts.emptyProjectBytes = await page.ev(`window.__overcut.engine.saveProject(${store}.project).then((b) => b.length)`);
   const b64 = await page.ev(`window.__overcut.engine.saveProject(${store}.project).then((b) => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); })`);
   writeFileSync(`${OUT}/Saved.overcut`, Buffer.from(b64, 'base64'));
+  log('ls: ' + sh(`ls -ln ${EXT}`).trim().replace(/\n/g, ' | '));
   view('clip.mp4', 'video/mp4');
-  await page.until(`${summary}.includes('1 clip')`, 60_000, 'the clip on the timeline');
+  try { await page.until(`${summary}.includes('1 clip')`, 45_000, 'the clip on the timeline'); }
+  catch (e) {
+    log('after the door: ' + JSON.stringify(await page.ev(`({ media: ${store}.project.media.length, summary: ${summary}, incoming: OverCutAndroid.incomingList(), url: location.href })`).catch((x) => String(x))));
+    // Keep the rest of the run meaningful: bring the clip in through the page's own import, then report this door as failed.
+    const b64 = readFileSync(CLIP).toString('base64');
+    await page.ev(`(() => { const bin = atob(${JSON.stringify(b64)}); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); const dt = new DataTransfer(); dt.items.add(new File([u], 'clip.mp4', { type: 'video/mp4' })); const i = document.querySelector('[data-testid=media-input]'); i.files = dt.files; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await page.until(`${summary}.includes('1 clip')`, 45_000, 'the clip after the fallback import');
+    throw new Error('the open-with door did not deliver (fell back to the page import): ' + e.message);
+  }
   await page.until(`document.querySelector('.canvas')?.getAttribute('data-loaded') === 'true'`, 30_000, 'the picture');
   shot('02-imported');
 });
