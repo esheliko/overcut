@@ -3,6 +3,7 @@
  * (Web Audio does not exist in workers; its output position is the master clock, sampled here and sent to the Worker), and mirrors the little
  * player state the UI reads (`frame`, `isPlaying`, `speed`) from the Worker's messages. The UI thread only receives state.
  */
+import { installPageSignals, memoryTier } from "../memory";
 import type { RendererInfo } from "@app/engine-client";
 import { createWebAudio } from "./audio";
 import type { AudioOut } from "./player";
@@ -77,6 +78,8 @@ export class PreviewHost {
     this.worker.addEventListener("message", (e: MessageEvent<FromPreview>) => this.onMessage(e.data));
     this.worker.addEventListener("error", (e) => this.onReady?.reject(new Error(e.message || "preview worker failed")));
     this.send({ type: "init", canvas: offscreen, prefer }, [offscreen]);
+    this.send({ type: "memory", tier: memoryTier() });
+    this.offMemory = installPageSignals((shed) => this.send({ type: "memory", shed }));
     this.sendStrip();
     this.stripListener = () => this.sendStrip();
     window.addEventListener(SCRUB_PREP_EVENT, this.stripListener);
@@ -99,6 +102,7 @@ export class PreviewHost {
     });
   }
   private offThumb: (() => void) | undefined;
+  private offMemory: (() => void) | undefined;
   private stripListener: (() => void) | undefined;
   private sendStrip(): void { this.send({ type: "strip-config", ...scrubPrepConfig() }); }
   private proxyListener: (() => void) | undefined;
@@ -144,6 +148,7 @@ export class PreviewHost {
     this.send({ type: "dispose" });
     this.disposed = true;
     this.offThumb?.();
+    this.offMemory?.();
     if (this.stripListener) window.removeEventListener(SCRUB_PREP_EVENT, this.stripListener);
     if (this.proxyListener) window.removeEventListener(PROXY_CONFIG_EVENT, this.proxyListener);
     if (this.clearListener) window.removeEventListener(PROXY_CLEAR_EVENT, this.clearListener);

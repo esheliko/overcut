@@ -1,5 +1,6 @@
 /** Filmstrip thumbnails: small WebP frames at a few zoom-dependent intervals, generated lazily for what is on screen,
  *  cached on disk by media fingerprint (`thumb/<fp>/<interval>/<k>.webp`) and in memory as ImageBitmaps. */
+import { checkHeap, isAllocationFailure, memoryCaps, registerMemoryClient, reportAllocationFailure } from "../memory";
 import type { MediaRef } from "@app/engine-client";
 import type { MediaCache } from "./cache";
 import type { MediaHost } from "./host";
@@ -17,7 +18,6 @@ export function intervalFor(pps: number, thumbWidthPx: number): number {
   return INTERVALS.length - 1;
 }
 
-const MAX_BITMAPS = 600;
 const MAX_PARALLEL = 3;
 const MAX_QUEUE = 48;
 
@@ -35,7 +35,20 @@ export class ThumbService {
   /** Milliseconds since `bmp` arrived (large for one that has been there a while). */
   age(bmp: ImageBitmap, now: number): number { const t = this.born.get(bmp); return t === undefined ? 1e9 : now - t; }
 
-  constructor(private host: MediaHost, private cache: MediaCache) {}
+  private maxBitmaps = memoryCaps().thumbBitmaps;
+
+  constructor(private host: MediaHost, private cache: MediaCache) {
+    registerMemoryClient({
+      name: "thumbnails",
+      apply: (caps) => { this.maxBitmaps = caps.thumbBitmaps; if (this.count > this.maxBitmaps) this.shrink(this.maxBitmaps); },
+      shed: (_level, keep) => this.shrink(Math.floor(this.count * keep)),
+    });
+  }
+
+  /** Close bitmaps (oldest first) until at most `to` remain. They are re-read from the cache or re-made when the timeline asks again. */
+  private shrink(to: number): void {
+    for (const m of this.bitmaps.values()) for (const [k, b] of m) { if (this.count <= to) return; b.close(); m.delete(k); this.count--; }
+  }
 
   /** The bitmap for slot `k` of interval index `iv` (time k * INTERVALS[iv]), or null while it loads (and schedules it). */
   get(media: MediaRef, fp: string, iv: number, k: number): ImageBitmap | null {
@@ -79,10 +92,11 @@ export class ThumbService {
       if (!m) this.bitmaps.set(fp, (m = new Map()));
       m.set(key, bmp);
       this.born.set(bmp, performance.now());
-      if (++this.count > MAX_BITMAPS) this.evict(fp);
+      if (++this.count > this.maxBitmaps) this.evict(fp);
+      checkHeap();
       emitThumb(media.id, k * INTERVALS[iv]!, bmp);
       this.onChange();
-    } catch { /* a frame that cannot be produced stays a placeholder */ }
+    } catch (err) { if (isAllocationFailure(err)) reportAllocationFailure("thumbnail"); /* a frame that cannot be produced stays a placeholder */ }
     finally { this.pending.delete(id); }
   }
 
@@ -98,7 +112,7 @@ export class ThumbService {
   private evict(keep: string) {
     for (const [fp, m] of this.bitmaps) {
       if (fp === keep && this.bitmaps.size > 1) continue;
-      for (const [k, b] of m) { b.close(); m.delete(k); this.count--; if (this.count <= MAX_BITMAPS * 0.8) return; }
+      for (const [k, b] of m) { b.close(); m.delete(k); this.count--; if (this.count <= this.maxBitmaps * 0.8) return; }
     }
   }
 }
