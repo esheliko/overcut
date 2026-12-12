@@ -90,8 +90,9 @@ test("UX-38: on touch a notice sits in the notice row at the timeline's foot (a 
   const p = isPhone() ? page : await shaped(browser, 1024, 768, false);
   await ready(p);
   await p.getByTestId("media-input").setInputFiles([PORTRAIT, SONG()]);
-  const toast = p.locator(".toast[data-slot='row']");
+  const toast = p.locator(".toast[data-slot='row'][data-placed]"); // placed: before that it waits unseen at its CSS spot
   await expect(toast).toBeVisible({ timeout: 30_000 });
+  await p.waitForTimeout(400); // its slide-in
   const tl = (await p.locator(".workspace .timeline").boundingBox())!, n = (await toast.boundingBox())!;
   if (!isPhone()) {
     const row = (await p.locator(".workspace[data-notice-row] .tl-overview").boundingBox())!;
