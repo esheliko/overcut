@@ -23,6 +23,8 @@ export interface Caps {
   /** Disk-backed derived caches (OPFS). Not RAM, but the memory fallback store (no OPFS) counts against RAM, so it uses `memoryStoreBytes`. */
   stripBytes: number;
   posterBytes: number;
+  /** Undo steps the engine keeps (0 = unlimited). A step costs ~0.2 KB for typical edits (docs/PERFORMANCE.md), so these are far above what anyone undoes; they only bound a runaway session. */
+  undoSteps: number;
   /** Cap for any derived cache that falls back to a `MemoryStore`. */
   memoryStoreBytes: number;
   /** Segments the proxy / strip builders may build at once (their decoders + encoders hold surfaces). */
@@ -31,9 +33,9 @@ export interface Caps {
 
 /** Caps per tier. `high` equals what the app used before this table existed, so desktop behaviour does not change. */
 export const CAPS: Record<Tier, Caps> = {
-  low: { frameBytes: 48 * MB, frameCount: 4, thumbBitmaps: 150, workerThumbs: 80, waveTileBytes: 16 * MB, stripBytes: 128 * MB, posterBytes: 16 * MB, memoryStoreBytes: 32 * MB, parallelBuilds: 1 },
-  mid: { frameBytes: 96 * MB, frameCount: 12, thumbBitmaps: 300, workerThumbs: 200, waveTileBytes: 32 * MB, stripBytes: 256 * MB, posterBytes: 32 * MB, memoryStoreBytes: 64 * MB, parallelBuilds: 2 },
-  high: { frameBytes: 192 * MB, frameCount: 12, thumbBitmaps: 600, workerThumbs: 300, waveTileBytes: 64 * MB, stripBytes: 512 * MB, posterBytes: 32 * MB, memoryStoreBytes: 128 * MB, parallelBuilds: 2 },
+  low: { frameBytes: 48 * MB, frameCount: 4, thumbBitmaps: 150, workerThumbs: 80, waveTileBytes: 16 * MB, stripBytes: 128 * MB, posterBytes: 16 * MB, memoryStoreBytes: 32 * MB, undoSteps: 300, parallelBuilds: 1 },
+  mid: { frameBytes: 96 * MB, frameCount: 12, thumbBitmaps: 300, workerThumbs: 200, waveTileBytes: 32 * MB, stripBytes: 256 * MB, posterBytes: 32 * MB, memoryStoreBytes: 64 * MB, undoSteps: 1000, parallelBuilds: 2 },
+  high: { frameBytes: 192 * MB, frameCount: 12, thumbBitmaps: 600, workerThumbs: 300, waveTileBytes: 64 * MB, stripBytes: 512 * MB, posterBytes: 32 * MB, memoryStoreBytes: 128 * MB, undoSteps: 0, parallelBuilds: 2 },
 };
 
 export function capsFor(tier: Tier): Caps { return CAPS[tier]; }

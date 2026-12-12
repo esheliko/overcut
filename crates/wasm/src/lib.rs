@@ -39,6 +39,11 @@ impl Editor {
         self.0.undo_json()
     }
 
+    /// Keep at most `limit` undo steps (0 = unlimited); returns how many were dropped. Memory policy: the page calls it after opening a project.
+    pub fn set_undo_limit(&mut self, limit: u32) -> u32 {
+        self.0.set_undo_limit(limit as usize) as u32
+    }
+
     pub fn redo(&mut self) -> Result<String, String> {
         self.0.redo_json()
     }

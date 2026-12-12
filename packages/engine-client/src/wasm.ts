@@ -32,6 +32,7 @@ export async function createWasmEngine(opts: { spawnExportWorker: () => WorkerLi
     apply: (opsJson, coalesce) => open().apply(opsJson, coalesce),
     undo: () => open().undo(),
     redo: () => open().redo(),
+    setUndoLimit: (limit) => open().set_undo_limit(limit),
     project: () => open().project(),
     journal: () => open().journal(),
     evaluate: (sequence, ticks, audioSamples) => open().evaluate(sequence, ticks, audioSamples),
