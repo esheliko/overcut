@@ -94,3 +94,50 @@ test("a picked Dissolve shows on the paused picture at once, and while playing t
   expect((await clips(page)).length).toBe(2);
   await expect.poll(async () => isMix(await pixel(page)), { timeout: 15_000 }).toBe(true);
 });
+
+/**
+ * M4 sim 9 (Tal, phone): the FIRST play through a fresh Slide skipped it (the preview stalled ~0.3 s at the cut, then cut straight to the next
+ * clip; a second play showed it). The outgoing clip's edge picture, held through the transition, was decoded again from its keyframe by a
+ * backward reader on the playback path (which also dropped the clip's running decode feed) instead of being taken from that feed. Fresh page,
+ * first play from 1 s before the cut: no backward reader is opened, and a presented frame is split between red and blue (the slide itself).
+ */
+test("the first play through a fresh Slide shows the slide, without re-decoding the held edge picture", async ({ page }, info) => {
+  const phone = info.project.name === "phone";
+  await page.goto("/?e2e=bare");
+  await page.waitForFunction(() => !!(window as unknown as { __overcut?: unknown }).__overcut, undefined, { timeout: 30_000 });
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" }).click();
+  await page.getByTestId("media-input").setInputFiles([RED, BLUE]);
+  await expect(page.locator("#tl-summary")).toContainText("2 clips", { timeout: 30_000 });
+  await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
+  if (phone) await page.keyboard.press("Escape");
+  const [, b] = await clips(page);
+  await page.evaluate((id) => (window as unknown as Win).__overcutStore.setSelection(new Set([id])), b!.id);
+  await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Effects", exact: true }).click();
+  await page.getByTestId("fx-tab-transition").click();
+  await page.getByTestId("transition-pop-slide").click();
+  await expect.poll(async () => (await clips(page))[1]!.transition?.effect).toBe("overcut.slide");
+  if (phone) await page.keyboard.press("Escape");
+
+  await seek(page, 30);
+  await expect.poll(async () => isRed(await pixel(page)), { timeout: 15_000 }).toBe(true);
+  const run = await page.evaluate(async () => {
+    const w = window as unknown as Win;
+    const at = (u: number) => w.__overcutPreview.rpc({ name: "pixel", u, v: 0.5 }) as Promise<number[]>;
+    const pos = () => w.__overcutPreview.rpc({ name: "position" }) as Promise<{ frame: number; playing: boolean }>;
+    const readers = async () => ((await w.__overcutPreview.rpc({ name: "stats" })) as { reverse: unknown[] }).reverse.length;
+    const before = await readers();
+    w.__overcutPreview.player.toggle();
+    const seen: number[][][] = [];
+    const until = performance.now() + 8000;
+    while (performance.now() < until) {
+      seen.push([await at(0.15), await at(0.5), await at(0.85)]);
+      if ((await pos()).frame >= 100) break;
+    }
+    if ((await pos()).playing) w.__overcutPreview.player.toggle();
+    return { seen, opened: (await readers()) - before };
+  });
+  expect(run.opened, "backward readers opened while playing forward through the transition").toBe(0);
+  const split = (s: number[][]) => s.some(isRed) && s.some(isBlue);
+  expect(run.seen.some(split), JSON.stringify(run.seen.slice(0, 60))).toBe(true);
+});
