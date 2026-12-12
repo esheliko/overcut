@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 /**
  * Editing polish round 6 (docs/m4/editing-polish.md), from the third persona audit (docs/m4/editing-polish/omer.md, grace.md):
  * O1 a first import on a phone opens at a readable zoom and Fit fits the picture, not a song running on; G2 the Length dialog types into Length;
+ * G1 an overlay goes into a corner with one tap;
  * O5 Split with nothing selected cuts the picture and its sound, not the music; O17 a music clip says, with a button, that it runs past the video.
  */
 const A_FILE = resolve("crates/media/tests/fixtures", "flash_click.mp4"); // 3 s, picture + sound
@@ -93,4 +94,35 @@ test("O17: a music clip running past the video says so in its Volume, and one ta
   await expect(btn).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(async () => (await tracksOf(page)).flatMap((t) => t.clips).find((c) => c.id === music.id)!.duration).toBe(music.duration);
+});
+
+test("G1: an overlay goes small into a corner with one tap (fitted whole, a margin from both edges), one undo step", async ({ page }, info) => {
+  test.skip(phoneOf(info), "the desktop Overlay button; the phone shares the same Details row");
+  await boot(page, false, [A_FILE]);
+  await page.getByTestId("media-input").setInputFiles([B_FILE]); // into the bin: the project has a picture already
+  await page.getByText("h264_aac.mp4").first().click();
+  await page.getByRole("button", { name: /overlay/i }).first().click();
+  await expect.poll(async () => (await tracksOf(page)).filter((t) => t.kind === "video").length, { timeout: 20_000 }).toBe(2);
+  const ov = await page.evaluate(() => {
+    const s = (window as unknown as { __overcutStore: { getState(): { project: Proj }; setSelection(s: Set<string>): void } }).__overcutStore;
+    const vt = s.getState().project.sequences[0]!.tracks.filter((t) => t.kind === "video");
+    const c = vt[vt.length - 1]!.clips[0]!;
+    s.setSelection(new Set([c.id]));
+    return c.id;
+  });
+  const corners = page.getByTestId("insp-corners");
+  await expect(corners).toBeVisible();
+  await page.getByTestId("insp-corner-tr").click();
+  type T = { position_x?: { value: number }; position_y?: { value: number }; scale_x?: { value: number } };
+  const tf = async () => (await tracksOf(page)).flatMap((t) => t.clips).find((c) => c.id === ov)!.transform as T | undefined;
+  await expect.poll(async () => (await tf())?.scale_x?.value ?? 1).toBeLessThan(0.5);
+  const t = (await tf())!;
+  expect(t.position_x!.value).toBeGreaterThan(0.25); // right
+  expect(t.position_y!.value).toBeLessThan(-0.25); // top
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await tf())?.scale_x?.value ?? 1).toBe(1);
+  // The main track's clip has no corner row: it is the picture, not something on it.
+  await selectFirst(page);
+  await expect(page.getByTestId("inspector-fields")).toBeVisible();
+  await expect(page.getByTestId("insp-corners")).toHaveCount(0);
 });

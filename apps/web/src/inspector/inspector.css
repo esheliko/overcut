@@ -302,3 +302,14 @@
 .insp-toprow > .insp-fitrow button { padding-inline: 6px; min-inline-size: 0; }
 .insp-toprow > .insp-len-bare { flex: 0 0 auto; margin-inline-start: auto; min-block-size: 44px; display: inline-flex; align-items: center; gap: 4px; }
 @media (pointer: fine) { .insp-toprow > .insp-fitrow button, .insp-toprow > .insp-len-bare { min-height: 36px; min-block-size: 36px; } } /* a mouse needs no 44 px row (WCAG 2.5.8 asks 24): Transform stays whole at 1280x800 */
+
+/* Audit 3 (G1): one-tap corner places for an overlay. Each button draws the canvas with a small filled box in its corner. */
+.insp-corners { display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
+.insp-corners > button { inline-size: var(--target, 44px); block-size: var(--target, 44px); padding: 0; position: relative; flex: none; }
+.insp-corner-mark { position: absolute; inset: 12px 9px; border: 1.5px solid currentColor; border-radius: 3px; opacity: 0.8; }
+.insp-corner-mark::after { content: ""; position: absolute; inline-size: 9px; block-size: 7px; border-radius: 1px; background: var(--accent); }
+.insp-corner-mark-tl::after { top: 2px; left: 2px; }
+.insp-corner-mark-tr::after { top: 2px; right: 2px; }
+.insp-corner-mark-bl::after { bottom: 2px; left: 2px; }
+.insp-corner-mark-br::after { bottom: 2px; right: 2px; }
+.insp-corner-label { color: var(--muted); font-size: var(--text-sm); margin-inline-start: var(--space-1); }

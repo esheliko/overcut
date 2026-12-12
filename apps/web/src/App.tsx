@@ -1,4 +1,5 @@
 import { EffectClipboard } from "./effects/EffectClipboard";
+import { setPictureSizes } from "./media/pictureSizes";
 import { LEGACY_PROJECT_ID, createEngine, newProject, summarize, summarizeExtra, type ProjectEntry, type SnapshotKind, type Engine, type EngineBackend, type EngineInfo, type Op, type Project } from "@app/engine-client";
 import { installKeepFocus } from "./a11y/keepFocus";
 import { errorText, openFailureKind } from "./openError";
@@ -528,6 +529,7 @@ function Editor({ store }: { store: ProjectStore }) {
     return () => setRecordHost(null);
   }, [store, importSources]);
   // Phone: the Media sheet covers the timeline, so it closes when an import landed on the timeline (the person sees the result); an import that only reached the bin keeps the sheet and says so (toast).
+  useEffect(() => setPictureSizes(media.items), [media.items]); // the corner buttons place a picture by its own shape (audit 3, G1)
   const readyCount = media.items.filter((i) => i.status === "ready").length;
   /** "Add media at playhead" / "Add as overlay on a new track": the selected clip's media, else the newest card in the bin (T-01). */
   /** The overlay just added is the thing to size next: select it (picture and its linked sound), so its on-canvas handles and Details show at once. */

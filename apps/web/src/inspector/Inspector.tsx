@@ -5,7 +5,9 @@ import { useI18n } from "../i18n";
 import { Icon } from "../icons";
 import { useProjectStore, useStore } from "../store/projectStore";
 import { intentOf, touchSlide } from "./touchSlide";
-import { isIdentity, newGestureKey, setField, setFit, toggleFlip, valuesOf, RESET, rangeOf, type NumKey, fullyOff } from "./transformModel";
+import { cornerPlacement, isIdentity, newGestureKey, setField, setFields, setFit, toggleFlip, valuesOf, RESET, rangeOf, type Corner, type NumKey, fullyOff } from "./transformModel";
+import { pictureSize } from "../media/pictureSizes";
+import { announce } from "../a11y/announcer";
 import { SpeedSection } from "./Speed";
 import { AudioControls } from "./AudioControls";
 import { pickedClips, selectionCount, selectionText } from "./detailsModel";
@@ -166,6 +168,8 @@ function keepDraft(text: string, shown: string | number, step: number | string |
   return Math.abs(n - Number(shown)) <= (Number(step) || 1);
 }
 
+const CORNERS: readonly Corner[] = ["tl", "tr", "bl", "br"];
+
 function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof selectedVideoClip>>; rate: Project["sequences"][number]["frame_rate"] }): ReactNode {
   const { t } = useI18n();
   const store = useStore();
@@ -188,6 +192,12 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
   const [draft, setDraft] = useState<{ key: NumKey; text: string } | null>(null);
   const [clamped, setClamped] = useState<{ key: NumKey; text: string } | null>(null); // F-01: the field a typed number was limited on, and why
   const tr = clip.transform;
+  // Audit 3 (G1): an overlay (a picture above the main track) gets one-tap corner places, the logo / face-cam spot.
+  const seq = project?.sequences[0];
+  const firstVideo = seq?.tracks.find((x) => x.kind === "video");
+  const overlay = !!seq && seq.tracks.some((x) => x.kind === "video" && x !== firstVideo && x.clips.some((c) => c.id === clip.id));
+  const seqSize = seq?.resolution ?? { width: 1920, height: 1080 };
+  const placedAnimated = ["position_x", "position_y", "scale_x", "scale_y", "rotation"].some((p) => tr?.[p as NumKey]?.keys?.length);
   const tol = ticksPerFrame(rate) / 2;
   const onClip = rel >= 0 && rel < clip.duration;
   const v = valuesOf(tr, rel);
@@ -427,6 +437,17 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
           </button>
         }
       >
+        {overlay && (
+          <div className="insp-row insp-corners" role="group" aria-label={t("inspector.corner")} data-testid="insp-corners">
+            {CORNERS.map((c) => (
+              <button key={c} type="button" disabled={readOnly || placedAnimated} aria-label={t(`inspector.corner.${c}`)} title={t(`inspector.corner.${c}`)} data-testid={`insp-corner-${c}`}
+                onClick={() => { edit(clip.id, setFit(setFields(tr, cornerPlacement(c, seqSize, pictureSize(clip.media))), "contain")); announce(t("inspector.corner.said", { where: t(`inspector.corner.${c}`) }), "polite"); }}>
+                <span aria-hidden="true" className={`insp-corner-mark insp-corner-mark-${c}`} />
+              </button>
+            ))}
+            <span className="insp-corner-label">{t("inspector.corner")}</span>
+          </div>
+        )}
         {TRANSFORM_KEYS.map((k) => field(byKey(k)))}
         <label className="insp-blend">
           <span>{t("inspector.blend")}</span>
