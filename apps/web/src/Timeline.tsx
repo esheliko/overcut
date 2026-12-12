@@ -21,7 +21,8 @@ import { COMMAND_EVENT, EXPORT_EVENT, PALETTE_EVENT, PLAY_RANGE_EVENT } from "./
 import { requestRecord } from "./record/events";
 import { selectionText } from "./inspector/detailsModel"; // the same words and number as the Details header
 import { closeSelectedGapOps, gapSelection } from "./timeline/gaps";
-import { fitSeconds, fitToVideoPlan, newOverrun, overrunLabel, pictureEndTicks, type FitPlan } from "./timeline/fitMusic";
+import { firstImportMedia } from "./media/importBatch";
+import { fitSeconds, fitToVideoPlan, newOverrun, overrunLabel, pictureEndTicks, type FitPlan, type OverrunMemory } from "./timeline/fitMusic";
 import { opsLabelKey, SAY_LABELS } from "./timeline/historyLabels";
 import { ACTION_TOAST_MS } from "./projectConfirm";
 import "./timeline/r17.css";
@@ -204,12 +205,14 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
   // UX r17 (C-1, lead decision): music added past the last picture offers ONE toast action, "Trim to the video". Nothing changes on its own. The clips the
   // project opened with are only remembered (no offer); an offer goes after ACTION_TOAST_MS, after the action, or once the clips no longer run on.
   const [fitOffer, setFitOffer] = useState<readonly string[] | null>(null);
-  const seenClips = useRef<{ project: string; ids: Set<string> } | null>(null);
+  // Sim8 D5: the first import into an empty project is only remembered too (nobody edited yet, `media/importBatch`), the camera's own sound never counts, and a sound is offered for once.
+  const seenClips = useRef<{ project: string; mem: OverrunMemory } | null>(null);
   useEffect(() => {
     if (!project) return;
     const s = seenClips.current;
-    if (!s || s.project !== project.id) { const ids = new Set<string>(); newOverrun(scene, ids); seenClips.current = { project: project.id, ids }; setFitOffer(null); return; }
-    const over = newOverrun(scene, s.ids);
+    if (!s || s.project !== project.id) { const mem: OverrunMemory = { ids: new Set(), offered: new Set() }; newOverrun(scene, mem, true); seenClips.current = { project: project.id, mem }; setFitOffer(null); return; }
+    for (const m of firstImportMedia()) s.mem.offered.add(m);
+    const over = newOverrun(scene, s.mem);
     if (over.length > 0) setFitOffer(over.map((i) => scene.id[i]!));
   }, [project, scene]);
   const fitNow = fitOffer ? fitToVideoPlan(scene, indicesOf(scene, new Set(fitOffer))) : null;

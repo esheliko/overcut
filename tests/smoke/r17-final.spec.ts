@@ -53,7 +53,10 @@ const scene = (page: Page) => page.evaluate(([RULER, LANE]) => {
 /** A first import of a portrait video and 30 s of music, sampled every 120 ms until both notices (canvas, "Trim to the video") and the hint came and went. */
 async function firstImport(page: Page, label: string) {
   await ready(page);
-  await page.getByTestId("media-input").setInputFiles([PORTRAIT, SONG()]);
+  // Sim8 D5: music imported WITH the first pictures is not offered a trim (nobody edited yet); music added to the edit right after is.
+  await page.getByTestId("media-input").setInputFiles([PORTRAIT]);
+  await expect(page.getByTestId("canvas-toast")).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId("media-input").setInputFiles([SONG()]);
   const seen: string[] = [];
   const until = Date.now() + 20_000;
   while (Date.now() < until) {
