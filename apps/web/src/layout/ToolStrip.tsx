@@ -51,6 +51,9 @@ type Props = {
 const CANVAS: StripId = "canvas";
 const send = (c: Command) => window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: c }));
 
+/** Set once the one-time "press and hold a clip to move it" line in More has been shown (FU-14). */
+export const MORE_TIP_KEY = "overcut.hint.more";
+
 /** The phone's bottom tool strip, CapCut style: icon above label, scrolls sideways, every target 44 px or more. With nothing selected it holds the global tools;
  *  with a clip selected it switches to that clip's tools and the first one steps back out (clears the selection). */
 export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onText, textOpen = false, onCaptions, captionsOpen = false, onAudio, audioOpen = false, onRecord, recordOpen = false, onEffects, effectsOpen = false, onEdit, onCanvas, canOverlay }: Props) {
@@ -133,6 +136,16 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
     beats: () => send({ c: "beats", act: "detect" }),
     more: () => setMoreOpen((o) => !o),
   };
+  // FU-14: the first time More opens on a touch screen, one line says that a press and hold picks a clip up to move it (nobody finds that by guessing). Shown once, ever.
+  const [tip, setTip] = useState(false);
+  useEffect(() => {
+    if (!moreOpen) { setTip(false); return; }
+    try {
+      if (localStorage.getItem(MORE_TIP_KEY) === "1" || typeof matchMedia !== "function" || !matchMedia("(pointer: coarse)").matches) return;
+      localStorage.setItem(MORE_TIP_KEY, "1");
+      setTip(true);
+    } catch { /* no storage: never nag */ }
+  }, [moreOpen]);
   const button = (x: StripTool, inMenu = false) => (
     <button key={x.id} className={x.compact ? "tool tool-back" : "tool"} data-testid={`strip-${x.id}`} role={inMenu ? "menuitem" : undefined}
       aria-pressed={inMenu ? undefined : x.id === "media" ? mediaOpen : x.id === "text" ? textOpen : x.id === "captions" ? captionsOpen : x.id === "audio" ? audioOpen : x.id === "record" ? recordOpen : x.id === "effects" ? effectsOpen : x.id === "edit" ? editOpen && editTab === "video" && !audioAsk : x.id === "volume" ? editOpen && audioAsk : x.id === "speed" ? editOpen && editTab === "speed" : x.id === "crop" ? editOpen && editTab === "crop" : undefined}
@@ -155,6 +168,7 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
     {moreOpen && (
       <div ref={moreRef} className="strip-more" role="menu" aria-label={t("strip.more.label")} data-testid="strip-more-menu">
         {more.map((x) => button(x, true))}
+        {tip && <p className="strip-more-tip" data-testid="strip-more-tip">{t("strip.more.tip")}</p>}
       </div>
     )}
     </>

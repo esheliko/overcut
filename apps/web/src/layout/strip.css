@@ -7,6 +7,7 @@
 }
 /* More: the rest of the clip's tools in one panel over the strip, four to a row. */
 .strip-more { position: fixed; z-index: var(--z-menu); inset-inline: var(--space-2); bottom: calc(env(safe-area-inset-bottom) + var(--strip-h) + var(--space-2)); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); animation: rise var(--dur-base) ease-out; }
+.strip-more-tip { grid-column: 1 / -1; margin: 0; padding: var(--space-1) var(--space-2); font-size: var(--text-xs); color: var(--muted); text-align: center; }
 .strip-more .tool { min-width: 0; min-height: 60px; inline-size: 100%; }
 .strip-more .tool > span { text-align: center; overflow-wrap: anywhere; line-height: 1.15; }
 @media (prefers-reduced-motion: reduce) { .strip-more { animation: none; } }

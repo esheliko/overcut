@@ -136,6 +136,23 @@ export function drawWaveform(ctx: CanvasRenderingContext2D, layer: MediaLayer, s
   ctx.globalAlpha = a0;
 }
 
+/** M5A-9: one picture of clip `i` (its first frame, from whichever thumbnail interval is already cached) filling the slot [x0, x1) of the lane at `y`. The reorder slots use a
+ *  zoom the real timeline never asked thumbnails for, so the filmstrip there is blank placeholders; any cached frame of the clip beats a blank tile. False when none is cached. */
+export function drawPoster(ctx: CanvasRenderingContext2D, layer: MediaLayer, scene: Scene, i: number, x0: number, x1: number, y: number): boolean {
+  const m = layer.lean ? undefined : scene.mediaById.get(scene.media[i]!);
+  if (!m || x1 - x0 < 4) return false;
+  const fp = fingerprint(m), src = scene.srcIn[i]!;
+  const found: { width: number; height: number }[] = [];
+  for (let iv = 0; iv < INTERVALS.length && found.length === 0; iv++) { const b = layer.thumbs.get(m, fp, iv, Math.max(0, Math.floor(src / INTERVALS[iv]!))); if (b) found.push(b as { width: number; height: number }); }
+  const bmp = found[0];
+  if (!bmp) return false;
+  const slotAspect = (x1 - x0) / FILM_H, imgAspect = bmp.width / bmp.height;
+  let cw = bmp.width, ch = bmp.height, cx = 0, cy = 0;
+  if (slotAspect > imgAspect) { ch = bmp.width / slotAspect; cy = (bmp.height - ch) / 2; } else { cw = bmp.height * slotAspect; cx = (bmp.width - cw) / 2; }
+  ctx.drawImage(bmp as CanvasImageSource, cx, cy, cw, ch, x0, y + FILM_Y, x1 - x0, FILM_H);
+  return true;
+}
+
 /** Filmstrip for clip `i`; slots without a bitmap yet are drawn as `p.videoTile` rectangles. */
 export function drawFilmstrip(ctx: CanvasRenderingContext2D, layer: MediaLayer, scene: Scene, i: number, x: number, a: number, b: number, y: number, v: View, p: Palette) {
   const m = layer.lean ? undefined : scene.mediaById.get(scene.media[i]!); // lean: no bitmaps, just the placeholder slots
