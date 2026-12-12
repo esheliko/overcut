@@ -44,6 +44,17 @@ test("M2: a picture added as an overlay at 1 s can start at 0 (it was stuck wher
   const pic = async () => { const vt = (await tracksOf(page)).filter((t) => t.kind === "video"); return vt.flatMap((t) => t.clips).find((c) => vt[0]!.clips.indexOf(c) < 0 || false) ?? vt[vt.length - 1]!.clips[0]!; };
   const before = await pic();
   expect(sec(before.start)).toBe(1);
+  // Dragging its left edge earlier with ripple on (the default) moves its start, its end stays (it grew at the end before).
+  await sel(page, [before.id]);
+  const cv = page.getByTestId("timeline-canvas"), b = (await cv.boundingBox())!;
+  const [g, pps, sx] = await Promise.all(["data-gutter", "data-pps", "data-scrollx"].map(async (k) => Number(await cv.getAttribute(k))));
+  const x0 = b.x + g! - sx! + 1 * pps!, y0 = b.y + 30 + 30; // the overlay's row is the top one
+  await page.mouse.move(x0 + 2, y0); await page.mouse.down(); await page.mouse.move(x0 - 0.5 * pps!, y0, { steps: 8 }); await page.mouse.up();
+  await expect.poll(async () => sec((await tracksOf(page)).flatMap((t) => t.clips).find((c) => c.id === before.id)!.start)).toBeLessThan(0.8);
+  const after = (await tracksOf(page)).flatMap((t) => t.clips).find((c) => c.id === before.id)!;
+  expect(after.start + after.duration).toBe(before.start + before.duration);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await tracksOf(page)).flatMap((t) => t.clips).find((c) => c.id === before.id)!.start).toBe(before.start);
   const ok = await page.evaluate(async (id) => {
     const s = (window as unknown as { __overcutStore: { apply(ops: unknown[]): Promise<unknown> } }).__overcutStore;
     try { await s.apply([{ op: "trim_in", clip: id, start: 0 }]); return true; } catch { return false; }

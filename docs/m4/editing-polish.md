@@ -211,7 +211,7 @@ Round 7 (room and reach) closed, each with a smoke test that fails on the round 
 Reports: docs/m4/editing-polish/yael.md, marcus.md (on the round 7 build). Round 8 tests: tests/smoke/editing-polish-r8.spec.ts, tests/unit/editing-polish-r8.test.ts, Rust tests in crates/timeline and crates/text.
 | ID | Status |
 |---|---|
-| M2 | Fixed (P1, a bug): a picture, a title or an adjustment layer has no source time, so its start trims earlier freely (engine `trim_in` and ripple trim keep its source point; UI range unbounded). A logo added 4 frames late stayed late. |
+| M2 | Fixed (P1, a bug): a picture, a title or an adjustment layer has no source time, so its start trims earlier freely (engine `trim_in` and ripple trim keep its source point; UI range unbounded; a drag of its left edge earlier moves its start with ripple on too, found by the verification walk). A logo added 4 frames late stayed late. |
 | Y4 | Fixed (P1): a title never breaks a word in half; a word wider than its box overflows it (only a run wider than twice the picture is cut). |
 | M5 | Fixed: turning a title's Box on drops the outline and makes a 75% box. |
 | M4 | Fixed: the title's value names are 96 px wide ("Letter spacing" reads whole). Marcus's missing names did not reproduce on the round 7 build. |
@@ -220,8 +220,11 @@ Reports: docs/m4/editing-polish/yael.md, marcus.md (on the round 7 build). Round
 | M8 | Fixed: Lower under voices says Off / On in words, On in the accent colour; its help has no track names. |
 | Y1, M3 | Timeline room with 4-5 lanes: open, needs the owner (thin secondary lanes like CapCut, or a timeline that grows with lanes; M2.1-UX-2 chose a fixed preview). |
 | M1 | Open: titles are always bold (every bundled font is a bold cut); a Regular weight needs new fonts. |
-| Y2, Y18, M7 | Sheets: the transition sheet is tall and grows after a pick; the list reflows under the pointer. Open. |
-| Y5-Y10, Y12-Y28, M6, M9-M26 | P2/P3: logged in the reports, open. |
+| M7, Y2 (part) | Fixed: picking a transition keeps the picked card where it was under the pointer (the list no longer reflows away). Y18 (the sheet's height): open. |
+| M6 | Fixed: the cut button's tooltip says what a click does; a search for crossfade or cross fade finds Dissolve. |
+| Y5-Y10, Y12-Y28, M9-M26 | P2/P3: logged in the reports, open. |
+
+Verification walk on the round 8 build (docs/m4/editing-polish/verify-r8.md): M4, M5, M6, M7, M8, Y11 fixed; Y4 fixed (a run wider than twice the picture is still cut); M2 was partly fixed (the left-edge drag with ripple on), now fixed; Y3 eased by design. No new P0/P1; new P2s: N2 (a title placed near the frame edge is clipped at 22%), N3 (Fit on a phone, as Y8).
 
 ## Log
 - 2026-12-12 00:00-00:50 IST: research, three persona audits (above), this plan.
@@ -233,4 +236,5 @@ Reports: docs/m4/editing-polish/yael.md, marcus.md (on the round 7 build). Round
 - 2026-12-12 06:40-07:20 IST: round 6 from audit 3 (O1, G2, O5, O17, G15, G1, G7, O25); each smoke test fails on the round 5 build.
 - 2026-12-12 07:55-08:35 IST: round 7 (room and reach: G11, G17/O18, O26, O10/O9, O19, O12, O3); each test fails on the round 6 build.
 - 2026-12-12 08:35-08:45 IST: audit 4 (Yael p360, Marcus 1280x800) on the round 7 build: 54 complaints, 7 P1.
-- 2026-12-12 08:45-09:10 IST: round 8 (M2, Y4, M5, M4, Y11, Y3, M8); Y1/M3 and M1 left for the owner.
+- 2026-12-12 08:45-09:10 IST: round 8 (M2, Y4, M5, M4, Y11, Y3, M8, M7, M6); Y1/M3 and M1 left for the owner.
+- 2026-12-12 09:10-09:50 IST: full smoke on the round 8 build (621 passed, 7 known container failures/flakes), verification walk by fresh personas, M2 left-edge drag fixed.

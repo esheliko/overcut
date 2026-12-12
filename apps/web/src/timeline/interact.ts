@@ -276,7 +276,7 @@ export function pointerMove(c: Ctx, g: Gesture, e: PEvent): R {
       const desired = g.orig + ((e.x - g.sx) / view.pps) * TPS;
       // EP-3: the edge is pulled onto the playhead, other clips' edges (the end of the video for a song), markers and 0:00, like a move.
       const reach = (snapPx() / view.pps) * TPS, mates = [g.clip, ...partnersOf(scene, g.clip)];
-      if (c.magnetic && onMagnetic(scene, g.clip)) { // a ripple trim may also grow into the next clip (it is pushed along): the range is the ripple range
+      if (c.magnetic && onMagnetic(scene, g.clip) && !earlierStart(scene, g.clip, g.edge, desired, g.orig)) { // a ripple trim may also grow into the next clip (it is pushed along): the range is the ripple range
         const rr = rippleRange(scene, g.clip, g.edge);
         if (rr) {
           // A ripple trim moves every later clip on the track, so only targets that stay put count: the playhead, markers and other tracks' edges.
@@ -328,6 +328,10 @@ export function longPress(c: Ctx, g: Gesture): R | null {
   return { g: { ...g, then: "move", lifted: true }, fx: { ...(keep ? NONE : { select: { mode: "set" as const, ids: [c.scene.id[i]!] } }), say: describeClip(c.scene, i) } };
 }
 
+/** Verification of audit 4 (M2): a picture or a title dragged by its start to before where it is simply starts earlier (it has no source to
+ *  reveal); the ripple trim kept the start and grew the clip at its end, the other way from the drag. */
+const earlierStart = (scene: Scene, i: number, edge: Edge, value: number, orig: number): boolean => edge === "start" && scene.timeless[i] === 1 && value < orig;
+
 export function pointerUp(c: Ctx, g: Gesture, e: PEvent): R {
   const { scene, view } = c;
   switch (g.k) {
@@ -359,7 +363,7 @@ export function pointerUp(c: Ctx, g: Gesture, e: PEvent): R {
     }
     case "trim": {
       if (g.value === g.orig) return { g: IDLE, fx: g.join !== undefined && Math.abs(e.x - g.sx) <= SLOP ? { transition: g.join } : NONE };
-      const ops = c.magnetic && onMagnetic(scene, g.clip) ? magneticTrimOps(scene, g.clip, g.edge, g.value) : linkedTrimOps(scene, g.clip, g.edge, g.value);
+      const ops = c.magnetic && onMagnetic(scene, g.clip) && !earlierStart(scene, g.clip, g.edge, g.value, g.orig) ? magneticTrimOps(scene, g.clip, g.edge, g.value) : linkedTrimOps(scene, g.clip, g.edge, g.value);
       return { g: IDLE, fx: { ops, say: { key: "timeline.say.trimmed", values: { edge: g.edge, name: scene.name[g.clip]! } } } };
     }
     case "audio": {
