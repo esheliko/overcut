@@ -267,6 +267,8 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
   .top-actions { gap: 4px; }
   .top-actions .primary { height: 44px; }
   .chip:not([data-state="error"]) { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); } /* still in the DOM for screen readers; the menu shows it */
+  /* M5 lane N (M5A-19, Rina: "did it keep my work?"): the save state stays as a small tick (or the saving dot) right after the name; its words stay for screen readers. */
+  .chip.save-state:not([data-state="error"]) { position: static; width: auto; height: 44px; padding: 0 2px; overflow: visible; clip-path: none; background: none; border: 0; }
   .menu-pop { min-width: min(260px, calc(100vw - 16px)); }
 }
 .player-bar { grid-template-areas: "tc transport ratio"; }
@@ -1200,3 +1202,6 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 .tc-btn:active { background: var(--surface-3); scale: 0.96; }
 .tc-field { box-sizing: border-box; padding: 0 6px; background: var(--surface, var(--bg)); border: 1px solid var(--accent); border-radius: var(--radius-sm, 6px); text-align: start; }
 .tc-field[aria-invalid="true"] { border-color: var(--danger); }
+/* M5 lane N (M5A-11): the phone's first-clip hint is one short line in the timeline's foot (the overview strip's row): no close button, it goes by itself. */
+.toast-hint[data-compact] { min-block-size: 30px; padding: 4px var(--space-3); font-size: var(--text-xs); white-space: nowrap; }
+.toast-hint[data-compact] > button { display: none; }

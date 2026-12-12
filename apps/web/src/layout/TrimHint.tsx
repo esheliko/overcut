@@ -5,7 +5,7 @@ import { useI18n } from "../i18n";
 import { Icon } from "../icons";
 import { useProjectStore } from "../store/projectStore";
 import { setHintBelow, setHintFoot } from "../timeline/hintSlot";
-import { noticeSlot, phoneShell, pictureSlot, rowSlot, touchRow } from "./NoticeHost";
+import { noticeSlot, phoneShell, rowSlot, touchRow } from "./NoticeHost";
 
 /** The hint's height: one row with its 44 px close button. */
 const HINT_H = 44;
@@ -63,10 +63,11 @@ export function TrimHint({ toastUp }: { toastUp: boolean }) {
       const w = r.width - g - 16;
       const el = ref.current;
       const ready = !!el && el.offsetWidth > 0;
-      // M5 BL-2: on a phone the hint goes on the picture's foot like every notice (never on the lanes); no room there, it waits.
+      // M5 lane N (M5A-11, Rina: "Edge? Playhead?" over her picture): on a phone the hint is one short line in the timeline's own foot (the overview
+      // strip's row, which a notice may cover), never on the picture or a lane; no room there, it waits.
       if (phoneShell()) {
-        const p = ready ? pictureSlot(el!) : null;
-        const nx: typeof at = p ? { x: p.x + el!.offsetWidth / 2, y: p.y, w: Math.min(r.width - 16, 360), slot: "row" } : { x: r.left + r.width / 2, y: r.top, w, slot: "none" };
+        const p = ready ? rowSlot(el!, tracks) : null;
+        const nx: typeof at = p ? { x: p.x + el!.offsetWidth / 2, y: p.y, w: Math.min(r.width - 8, 360), slot: "row" } : { x: r.left + r.width / 2, y: r.top, w: Math.min(r.width - 8, 360), slot: "none" };
         setAt((o) => (o && o.x === nx.x && o.y === nx.y && o.w === nx.w && o.slot === nx.slot ? o : nx));
         setHintBelow(0); setHintFoot(0);
         return;
@@ -105,8 +106,8 @@ export function TrimHint({ toastUp }: { toastUp: boolean }) {
   useEffect(() => { if (!onScreen) return; const h = setTimeout(() => { markSeen(); setShown(false); }, HINT_MS); return () => clearTimeout(h); }, [onScreen]);
   if (!shown) return null;
   return (
-    <div className="toast-hint" role="note" data-testid="trim-hint" ref={ref} data-slot={at?.slot ?? "none"} hidden={!shown || toastUp || !at} style={at ? { left: at.x, top: at.y, maxInlineSize: at.w } : undefined}>
-      <span>{t("hint.trim")}</span>
+    <div className="toast-hint" role="note" data-testid="trim-hint" ref={ref} data-compact={phoneShell() || undefined} data-slot={at?.slot ?? "none"} hidden={!shown || toastUp || !at} style={at ? { left: at.x, top: at.y, maxInlineSize: at.w } : undefined}>
+      <span>{t(phoneShell() ? "hint.trim.touch" : "hint.trim")}</span>
       <button type="button" className="icon-btn" aria-label={t("hint.close")} title={t("hint.close")} data-testid="trim-hint-close" onClick={() => { markSeen(); setShown(false); }}><Icon name="close" size={16} /></button>
     </div>
   );

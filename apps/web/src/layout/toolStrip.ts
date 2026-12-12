@@ -11,8 +11,8 @@ export function requestDetails(d: DetailsRequest): void { pending = d; window.di
 export function takeDetailsRequest(): DetailsRequest | null { const d = pending; pending = null; return d; }
 
 /** Names from `icons.tsx` (this file stays free of the React icon module so the unit tests can load it; the strip checks the names at compile time). */
-export type StripIcon = "media" | "text" | "captions" | "overlay" | "split" | "canvas" | "edit" | "chevronLeft" | "speed" | "crop" | "duplicate" | "trash" | "unlink" | "link" | "keyframe" | "film" | "toolRoll" | "audio" | "mic" | "effects" | "activity" | "more";
-export type StripId = "media" | "text" | "captions" | "audio" | "record" | "effects" | "overlay" | "split" | "canvas" | "edit" | "back" | "speed" | "crop" | "duplicate" | "delete" | "detach" | "attach" | "group" | "ungroup" | "keyframe" | "replace" | "extend" | "volume" | "beats" | "more";
+export type StripIcon = "media" | "text" | "captions" | "overlay" | "split" | "canvas" | "edit" | "chevronLeft" | "speed" | "crop" | "duplicate" | "trash" | "unlink" | "link" | "keyframe" | "film" | "toolRoll" | "audio" | "mic" | "effects" | "activity" | "more" | "timing";
+export type StripId = "media" | "text" | "captions" | "audio" | "record" | "effects" | "overlay" | "split" | "canvas" | "edit" | "back" | "speed" | "crop" | "duplicate" | "delete" | "detach" | "attach" | "group" | "ungroup" | "keyframe" | "replace" | "extend" | "volume" | "beats" | "more" | "length";
 export interface StripTool { id: StripId; icon: StripIcon; /** i18n key of the visible label (and the accessible name). */ label: string; /** i18n key of a shorter visible text when the label is long (the accessible name stays the full label). */ short?: string; /** A narrow slot (52 px) with a small label: the full label stays the accessible name and the tooltip. */ compact?: boolean; /** Registry id of the shortcut, when it has one (the tooltip shows it). */ key?: string }
 
 const T: Record<StripId, StripTool> = {
@@ -49,9 +49,14 @@ const T: Record<StripId, StripTool> = {
   volume: { id: "volume", icon: "audio", label: "strip.volume.label", short: "strip.volume" },
   // Audit 6 (N2: "nothing helps me cut to the song"): CapCut's Beats on the selected music; beat detection was only in the timeline's More menu.
   beats: { id: "beats", icon: "activity", label: "cmd.marker.detectBeats", short: "strip.beats", key: "marker.detectBeats" },
+  // M5 lane N (M5A-1, Rina 72: "nothing says shorter"): Length, seconds only, in a bar that takes the strip's place; the white ends still drag.
+  length: { id: "length", icon: "timing", label: "strip.length.label", short: "strip.length" },
   // M5 B0-13: the clip's other tools, in one panel above the strip (the strip showed 5 of 12 and scrolled the rest out of sight).
   more: { id: "more", icon: "more", label: "strip.more.label", short: "strip.more" },
 };
+
+/** Nothing selected: the tools on the strip itself; Split (at the playhead), Edit and Add as overlay open from More. */
+const GLOBAL_FIRST: StripTool[] = [T.media, T.audio, T.text, T.effects, T.captions, T.canvas];
 
 /** M5 B0-13: how many of a clip's tools the strip shows before More (CapCut's bar showed five of twelve and hid the rest behind a scroll). */
 export const STRIP_FIRST = 5;
@@ -61,17 +66,18 @@ export type StripSel = { count: number; linked: boolean; overlay: boolean; detac
 /** Every tool for the selected clip(s), most used first (UX r15 PHONE-6, M4 UX-2, audit 6 N2/N17). */
 export function clipTools(sel: StripSel): StripTool[] {
   const pic = sel.picture !== false, onlySound = !pic && !!sel.sound;
-  return [T.split, ...(sel.still ? [] : [T.speed]), ...(sel.sound ? [T.volume] : []), ...(pic ? [T.effects] : []), ...(onlySound && sel.count === 1 ? [T.beats] : []), T.delete, T.edit, ...(pic ? [T.crop] : []), T.duplicate, T.replace, T.extend, ...((sel.detach ?? sel.linked) ? [T.detach] : []), ...(sel.attach ? [T.attach] : []), ...(sel.group ? [T.group] : []), ...(sel.grouped ? [T.ungroup] : []), T.keyframe];
+  return [T.split, T.length, ...(sel.still ? [] : [T.speed]), ...(sel.sound ? [T.volume] : []), ...(pic ? [T.effects] : []), ...(onlySound && sel.count === 1 ? [T.beats] : []), T.delete, T.edit, ...(pic ? [T.crop] : []), T.duplicate, T.replace, T.extend, ...((sel.detach ?? sel.linked) ? [T.detach] : []), ...(sel.attach ? [T.attach] : []), ...(sel.group ? [T.group] : []), ...(sel.grouped ? [T.ungroup] : []), T.keyframe];
 }
 
 /**
- * M5 B0-13: the five a clip strip shows. Split, Speed, Volume, Effects (Beats for a sound on its own) and Delete, in that order (the audit's most
- * used); a photo or a silent clip, which lacks one, gets the next most used (Edit, Crop, Duplicate) before Delete, so the row is always five.
+ * M5 B0-13: the five a clip strip shows. Split, Length, Volume, Effects (Beats for a sound on its own) and Delete, in that order; a photo or a silent
+ * clip, which lacks one, gets the next most used (Speed, Edit, Crop, Duplicate) before Delete, so the row is always five. M5 lane N (M5A-1): Length took
+ * Speed's place (a first-timer's most wanted edit is "make it shorter"); Speed is More's first tool.
  */
 function firstFive(sel: StripSel): StripTool[] {
   const all = clipTools(sel);
-  const lead = all.filter((x) => x.id === "split" || x.id === "speed" || x.id === "volume" || x.id === "effects" || x.id === "beats");
-  const fill = all.filter((x) => x.id === "edit" || x.id === "crop" || x.id === "duplicate");
+  const lead = all.filter((x) => x.id === "split" || x.id === "length" || x.id === "volume" || x.id === "effects" || x.id === "beats");
+  const fill = ["speed", "edit", "crop", "duplicate"].flatMap((id) => all.filter((x) => x.id === id));
   return [...lead, ...fill].slice(0, STRIP_FIRST - 1).concat(T.delete);
 }
 
@@ -87,13 +93,14 @@ function firstFive(sel: StripSel): StripTool[] {
  *  and Effects are not offered and Beats is (N2, D13). */
 export function stripTools(sel: StripSel): StripTool[] {
   // Full UX pass: Voice-over opens from Audio (its first two buttons are Add music and Voice-over), like CapCut; one entry fewer to scroll past.
-  if (sel.count === 0) return [T.media, T.audio, T.text, T.effects, T.captions, ...(sel.overlay ? [T.overlay] : []), T.split, T.canvas, T.edit];
+  // M5 lane N (M5A-29, Rina at 360 px: "Captio" cut, Split / Canvas / Edit past the arrow): six tools and More share the width, nothing scrolls.
+  if (sel.count === 0) return [...GLOBAL_FIRST, T.more];
   return [...firstFive(sel), ...(stripMore(sel).length > 0 ? [T.more] : []), T.back];
 }
 
 /** M5 B0-13: the selected clip's tools that are not on the strip, in the order they had there (they open from More). */
 export function stripMore(sel: StripSel): StripTool[] {
-  if (sel.count === 0) return [];
+  if (sel.count === 0) return [T.split, T.edit, ...(sel.overlay ? [T.overlay] : [])];
   const shown = new Set(firstFive(sel).map((x) => x.id));
   return clipTools(sel).filter((x) => !shown.has(x.id));
 }

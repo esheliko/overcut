@@ -289,7 +289,7 @@
   "timeline.say.nothing.redo": "Nothing to redo",
   "timeline.say.failed": "That did not work",
   "timeline.say.split": "{count, plural, one {Split # clip} other {Split # clips}} at {time}",
-  "timeline.say.splitBetween": "Cut at {time}. The piece between your two cuts is selected: Delete removes it",
+  "timeline.say.splitBetween": "Split again: the part between your last two splits is selected, so Delete removes it",
   "timeline.say.nothingToSplit": "Nothing to split here. Move the playhead inside a clip, away from its edges.",
   "timeline.say.deleted": "{count, plural, one {Deleted # clip} other {Deleted # clips}}",
   "timeline.say.nothingToDelete": "Nothing selected to delete",
@@ -421,5 +421,17 @@
   "timeline.err.other": "That edit could not be made here",
   "timeline.multi.row": "Select several",
   "timeline.multi.sub": "Tap clips to add them to the selection or take them out",
-  "timeline.multi.on": "Select several is on: tap clips to add or remove them"
+  "timeline.multi.on": "Select several is on: tap clips to add or remove them",
+  "strip.length.label": "Change the clip's length",
+  "strip.length": "Length",
+  "length.shorter": "Shorter by {seconds} s",
+  "length.shorter.short": "Shorter",
+  "length.longer": "Longer by {seconds} s",
+  "length.longer.short": "Longer",
+  "length.field": "Length in seconds",
+  "length.unit": "seconds",
+  "length.hint": "or drag the white ends",
+  "length.done": "Done",
+  "timeline.say.length.longest": "That is all of this clip: it can't be longer",
+  "timeline.say.length.shortest": "It can't be shorter"
 }

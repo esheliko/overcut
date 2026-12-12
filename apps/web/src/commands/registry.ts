@@ -14,6 +14,9 @@ export type Command =
   | { c: "detachAudio" } | { c: "attachAudio" }
   /** Open "Start and length" for the one selected clip (EP-17: Details' Length row sends it). */
   | { c: "timing" }
+  /** M5 lane N (M5A-1): the phone strip's Length. `reveal`: bring the selected clip's both ends into view; `seconds`: set its length; `by`: lengthen
+   *  (or, negative, shorten) it by that many seconds. The end moves, like a dragged end (Magnetic on: the clips after it follow). */
+  | { c: "length"; reveal?: boolean; seconds?: number; by?: number }
   /** Group the selected clips so they select, move, trim and delete together, or dissolve their group (T2-01). */
   | { c: "group" } | { c: "ungroup" }
   /** Add an empty video or audio track (UX r15); switch snapping or the magnetic main track on or off; open the file picker; put keyboard focus on the timeline. */
