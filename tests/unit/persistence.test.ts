@@ -33,6 +33,7 @@ function fakeEngine() {
     },
     undo: async () => outcome(false),
     redo: async () => outcome(false),
+    setUndoLimit: async () => 0,
     project: async () => ({ edits: [...edits] }) as unknown as Project,
     journal: async () => "",
     evaluate: async () => { throw new Error("not used"); },

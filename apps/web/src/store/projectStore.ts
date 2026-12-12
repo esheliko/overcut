@@ -1,3 +1,4 @@
+import { memoryCaps } from "../memory";
 import { applyEditPatch, type Editing, type EditOutcome, type Op, type Project } from "@app/engine-client";
 import { createContext, createElement, useContext, useSyncExternalStore, type ReactNode } from "react";
 
@@ -64,6 +65,8 @@ export class ProjectStore {
   private lastCoalesce: number | undefined;
   /** Names a step made without a label from its operations (M2.1-UX-34 h: History never shows a bare "Edit"); set by the editor, which knows the words. */
   private unnamed: ((ops: Op | Op[]) => string) | null = null;
+  /** Undo steps the engine keeps (memory policy, per device tier; 0 = unlimited); `undoStack` follows it so the History panel never lists a step Undo cannot reach. */
+  private undoLimit = 0;
   private recovered = false; // the engine held history before this session's first edit
   private rev: number | null = null; // the engine revision `state.project` reflects (null until the first outcome after a read)
 
@@ -104,7 +107,10 @@ export class ProjectStore {
       this.set({ full: null, canUndo: false, canRedo: false, selection: NO_SELECTION, undoLabel: null, redoLabel: null, undoSteps: NO_STEPS, redoSteps: NO_STEPS, earlierEdits: false });
       return Promise.resolve();
     }
+    this.undoLimit = memoryCaps().undoSteps;
     return this.enqueue(async () => {
+      // Memory policy: bound the engine's undo history for this device tier (0 = unlimited). Absent on a stand-in without it.
+      if (this.undoLimit > 0) await editing.setUndoLimit?.(this.undoLimit).catch(() => 0);
       const project = await editing.project().catch(() => null); // no project open yet: stay empty until the opener calls reload()
       if (project && this.token === mine) this.set({ full: project, nest: NO_NEST, canUndo: history.canUndo ?? false, canRedo: history.canRedo ?? false, selection: this.pruned(project), undoLabel: null, redoLabel: null, undoSteps: NO_STEPS, redoSteps: NO_STEPS, earlierEdits: history.canUndo ?? false });
     });
@@ -197,6 +203,7 @@ export class ProjectStore {
     if (!changed) return;
     const merged = coalesce !== undefined && coalesce === this.lastCoalesce && this.undoStack.length > 0; // same undo step as the one before
     if (!merged) this.undoStack.push(label ?? this.unnamed?.(ops) ?? null);
+    if (this.undoLimit > 0 && this.undoStack.length > this.undoLimit) { this.undoStack.shift(); this.recovered = true; } // the engine dropped its oldest step: the panel shows one "earlier edits" row
     this.lastCoalesce = coalesce;
     this.redoStack = [];
   });

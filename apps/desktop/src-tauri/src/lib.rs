@@ -58,6 +58,11 @@ fn editor_undo(state: State<'_, EditorState>) -> Result<String, String> {
 }
 
 #[tauri::command]
+fn editor_set_undo_limit(state: State<'_, EditorState>, limit: u32) -> Result<u32, String> {
+    with_editor(&state, |e| Ok(e.set_undo_limit(limit as usize) as u32))
+}
+
+#[tauri::command]
 fn editor_redo(state: State<'_, EditorState>) -> Result<String, String> {
     with_editor(&state, |e| e.redo_json())
 }
@@ -379,6 +384,7 @@ macro_rules! handlers {
             editor_apply,
             editor_undo,
             editor_redo,
+            editor_set_undo_limit,
             editor_project,
             editor_journal,
             capabilities,

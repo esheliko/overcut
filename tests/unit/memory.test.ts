@@ -20,9 +20,10 @@ test("tiers: 4 GB Android is low, iPhone without deviceMemory is mid, laptop is 
 });
 
 test("caps shrink with the tier and high equals the old fixed numbers", () => {
-  for (const k of Object.keys(CAPS.low) as (keyof Caps)[]) {
+  for (const k of (Object.keys(CAPS.low) as (keyof Caps)[]).filter((k) => k !== "undoSteps")) { // undoSteps: 0 = unlimited, checked below
     assert.ok(CAPS.low[k] <= CAPS.mid[k] && CAPS.mid[k] <= CAPS.high[k], k);
   }
+  assert.deepEqual([CAPS.low.undoSteps, CAPS.mid.undoSteps, CAPS.high.undoSteps], [300, 1000, 0]);
   assert.equal(capsFor("high").frameBytes, 192 * 1024 * 1024);
   assert.equal(capsFor("high").frameCount, 12);
   assert.equal(capsFor("high").thumbBitmaps, 600);

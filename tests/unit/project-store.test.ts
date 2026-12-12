@@ -275,3 +275,25 @@ test("jumpTo applies every step's patch and reads nothing", async () => {
   assert.deepEqual(idsOf(s), ["b"]);
   assert.equal(e.stats.reads, 1);
 });
+
+test("memory policy: the store sets the tier's undo limit and its step list follows what the engine keeps", async () => {
+  const { setMemoryTier } = await import("../../apps/web/src/memory");
+  setMemoryTier("low"); // 300 undo steps
+  try {
+    const limits: number[] = [];
+    const s = new ProjectStore();
+    await s.attach({ ...engine(), setUndoLimit: async (n: number) => (limits.push(n), 0) } as unknown as Editing);
+    assert.deepEqual(limits, [300]);
+    for (let i = 0; i < 305; i++) await s.apply(set([`c${i}`]), undefined, `step ${i}`);
+    const st = s.getState();
+    assert.equal(st.undoSteps.length, 300, "the list never shows a step Undo cannot reach");
+    assert.equal(st.undoSteps[299], "step 304");
+    assert.equal(st.undoSteps[0], "step 5");
+    assert.equal(st.earlierEdits, true, "the panel shows one 'earlier edits' row");
+    setMemoryTier("high"); // unlimited: no call, no trimming
+    const s2 = new ProjectStore();
+    const limits2: number[] = [];
+    await s2.attach({ ...engine(), setUndoLimit: async (n: number) => (limits2.push(n), 0) } as unknown as Editing);
+    assert.deepEqual(limits2, []);
+  } finally { setMemoryTier(undefined); }
+});
