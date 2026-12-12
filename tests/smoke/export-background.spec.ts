@@ -76,6 +76,12 @@ test("background mid-export: one plain line, no restart, the file still finishes
   await setVisibility(page, "visible");
   await expect(page.getByTestId("export-awake")).toHaveText("Export paused while OverCut was in the background, continuing.");
   await expect(page.getByTestId("export-notify-ask")).toBeVisible(); // the opt-in is a button, never a prompt on load
+  // M5A-8: it sits in the action row above the footer buttons: nothing covers it, and it is a full touch target.
+  const askBox = (await page.getByTestId("export-notify-ask").boundingBox())!;
+  expect(askBox.height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-testid="export-notify-ask"]') !== null, { x: askBox.x + askBox.width / 2, y: askBox.y + askBox.height / 2 })).toBe(true);
+  const cancelBox = (await page.getByTestId("export-cancel").boundingBox())!;
+  expect(askBox.y + askBox.height, "above the Cancel row").toBeLessThanOrEqual(cancelBox.y + 1);
   await shoot(page, "paused-line");
   await expect(dialog).toHaveAttribute("data-phase", "done", { timeout: 180_000 });
   const bar = await page.evaluate(() => (window as unknown as { __bar: number[] }).__bar);

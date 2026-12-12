@@ -30,7 +30,7 @@ test("export first screen: Original at the project's size, WhatsApp visible, Sav
   await boot(page, phone);
   await page.getByTestId("export-open").click();
   await expect(page.getByTestId("export-preset-original")).toBeChecked();
-  await expect(page.getByTestId("export-summary")).toContainText("720×1280");
+  await expect(page.getByTestId("export-summary")).toContainText("720p");
   // The tiles come before the size and frame-rate chips, and WhatsApp is the third.
   const ys = await page.evaluate(() => {
     const y = (sel: string) => document.querySelector(sel)!.getBoundingClientRect().top;

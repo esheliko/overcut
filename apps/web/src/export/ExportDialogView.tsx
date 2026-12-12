@@ -12,12 +12,13 @@ import { saveFile, shareFile } from "./deliver";
 import { dragOut } from "./dragout";
 import { copyFile, detectDone } from "./share";
 import { canNotify, notifyOn, setNotify } from "./notify";
+import { captureFirstFrame } from "../posterSource";
 import { getDesktop } from "../media/sources";
 import { OPENH264_HOST_URL, recordNetworkEvent } from "../privacy/networkLog";
 import { buildCrashReport } from "../errorScreen/crash";
 import { ReportActions } from "../errorScreen/ReportActions";
 import { setTransparentPreview } from "../preview/transparentPreview";
-import { QUALITIES, PRESET_IDS, mergePresets, presetKey, presetOrder, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateBytes, formatBytes, formatGapSeconds, newEta, stepEta, ETA_MIN_FRACTION, formatClock, fpsSteps, firstPreset, hasRemembered, loadRemembered, loadLoudness, loudnessSettings, saveLoudness, LOUDNESS_CHOICES, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionSteps, videoBitrate, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type LoudnessChoice, type PresetId, type Source, type StartSettings } from "./model";
+import { QUALITIES, PRESET_IDS, mergePresets, presetKey, presetOrder, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateBytes, formatBytes, formatGapSeconds, newEta, stepEta, ETA_MIN_FRACTION, formatClock, fpsSteps, firstPreset, hasRemembered, loadRemembered, loadLoudness, loudnessSettings, saveLoudness, LOUDNESS_CHOICES, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionName, resolutionSteps, videoBitrate, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type LoudnessChoice, type PresetId, type Source, type StartSettings } from "./model";
 import type { ExportState } from "./useExport";
 import { QueuePanel, type QueueRow } from "./QueuePanel";
 import { ImageSetup, KindTabs, type DialogKind } from "./ImageSetup";
@@ -156,6 +157,11 @@ export function Dialog({ src, gaps, offline, onShowGap, onFitMusic, state, local
   const head = useRef<HTMLHeadingElement>(null);
   const running = state.phase === "running";
   const [shot] = useState<string | null>(snapshotPreview);
+  // M5A-28: the sheet's picture for a video is the video's first frame, not wherever the playhead happens to be (stills keep the playhead frame: they export it).
+  // At the start there is nothing to fetch; elsewhere the film icon stands in for a moment, never a wrong frame, and the playhead frame is the fallback.
+  const [first, setFirst] = useState<string | null | undefined>(playhead > 0 ? undefined : shot);
+  useEffect(() => { if (playhead > 0) void captureFirstFrame().then((f) => setFirst(f ?? shot)); }, [playhead, shot]);
+  const videoShot = first === undefined ? null : first;
   const lastSettings = useRef<StartSettings | null>(null);
   // While one export runs, "Export another" shows the settings again; pressing Export there queues the new one.
   const [another, setAnother] = useState(false);
@@ -194,14 +200,14 @@ export function Dialog({ src, gaps, offline, onShowGap, onFitMusic, state, local
     {soundOnly ? null : <KindTabs kind={kind} onKind={setKind} />}
     {kind === "image" ? <ImageSetup src={src} playhead={playhead} locale={locale} blocked={offline.clips > 0} shot={shot} onStart={start} />
       : kind === "audio" ? <AudioSetup src={src} locale={locale} blocked={offline.clips > 0} onStart={start} />
-      : <Setup src={src} shot={shot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onFitMusic={onFitMusic} subtitles={Boolean(sidecar)} onStart={start} />}
+      : <Setup src={src} shot={videoShot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onFitMusic={onFitMusic} subtitles={Boolean(sidecar)} onStart={start} />}
   </>;
   const audioJob = Boolean(lastSettings.current?.audioOnly) || (soundOnly && !lastSettings.current);
   let body: ReactNode;
   let title = t(kind === "image" ? "export.image.title" : kind === "audio" ? "export.audio.title" : "export.title");
   if (state.phase === "running" && another) body = <>{setup}</>;
-  else if (state.phase === "running") { title = t("export.running.title"); body = <Progress state={state} src={src} shot={shot} audio={audioJob} onCancel={onCancel} onTuck={onTuck} onAnother={() => setAnother(true)} />; }
-  else if (state.phase === "done") { title = t(state.result.mime.startsWith("audio/") ? "export.audio.doneTitle" : "export.done.title"); body = <Done state={state} src={src} shot={shot} locale={locale} onClose={onClose} onAgain={onBack} sidecar={sidecar} />; }
+  else if (state.phase === "running") { title = t("export.running.title"); body = <Progress state={state} src={src} shot={videoShot} audio={audioJob} onCancel={onCancel} onTuck={onTuck} onAnother={() => setAnother(true)} />; }
+  else if (state.phase === "done") { title = t(state.result.mime.startsWith("audio/") ? "export.audio.doneTitle" : "export.done.title"); body = <Done state={state} src={src} shot={videoShot} locale={locale} onClose={onClose} onAgain={onBack} sidecar={sidecar} />; }
   else if (state.phase === "failed") { title = t("export.failed.title"); body = <Failed error={state.error} onRetry={() => lastSettings.current && start(lastSettings.current)} onBack={onBack} />; }
   else body = <>{resume && <ResumeCard offer={resume} />}{setup}</>;
 
@@ -360,7 +366,7 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
               <span className="ex-est-fmt">{fmtName(format)}</span>
             </p>
           )}
-          <p className="export-summary" data-testid="export-summary"><strong>{formatClock(src.seconds)}</strong><span>{shape(choice)} · {t("export.fps.value", { fps: outFps })}</span></p>
+          <p className="export-summary" data-testid="export-summary"><strong>{formatClock(src.seconds)}</strong><span title={`${shape(choice)}`}>{resolutionName(Math.min(choice.width, choice.height))} · {t("export.fps.value", { fps: outFps })}</span></p>
           <p className="ex-source">{t("export.summary", { size: `${src.width}×${src.height}`, fps, length: formatClock(src.seconds) })}</p>
         </div>
       </div>
@@ -369,7 +375,7 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
         <legend>{t("export.presets")}</legend>
         {groups.map(({ id, same }) => {
           const lit = preset === "custom" ? shapeOnly && tileOf(base) === id : tileOf(preset) === id;
-          const hint = lit && preset === "custom" ? { key: "export.preset.yours", values: { size: shape(choice), fps: outFps } } : presetHint(id, src, locale);
+          const hint = lit && preset === "custom" ? { key: "export.preset.yours", values: { size: resolutionName(Math.min(choice.width, choice.height)), fps: outFps } } : presetHint(id, src, locale, format ?? undefined);
           const alias = same.length ? t("export.preset.same", { names: same.map((o) => t(`export.preset.${o}`)).join(", ") }) : "";
           return (
             <label key={id} className="export-chip-choice" data-checked={lit} title={`${t(`export.preset.${id}`)}: ${t(hint.key, hint.values)}${alias ? `. ${alias}` : ""}`}>
@@ -491,8 +497,9 @@ function Progress({ state, src, shot, audio, onCancel, onTuck, onAnother }: { st
         <span>{finishing ? "" : left}</span>
       </p>
       <p className="export-note ex-awake" data-testid="export-awake" role={away ? "alert" : undefined}>{t(away ? "export.awake.paused" : "export.awake")}</p>
-      <NotifyAsk />
+      {/* M5A-8: inside the sticky action row, so no footer can cover it at 360 x 640. */}
       <div className="export-actions">
+        <NotifyAsk />
         <button className="export-secondary" onClick={onTuck} data-testid="export-minimize">{t("export.keepEditing")}</button>
         <button className="export-secondary" onClick={onAnother} data-testid="export-another">{t("export.another")}</button>
         <button className="export-secondary export-danger" onClick={onCancel} data-testid="export-cancel">{t("export.cancel")}</button>
