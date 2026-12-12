@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Animated, Project } from "../../packages/engine-client/src/model.generated";
 import type { EffectManifest } from "../../packages/engine-client/src/types";
-import { addToClipsOps, clearClipsOps, groupByCategory, pickerGroups, POPULAR_EFFECTS, presetToClipsOps, MAX_EFFECTS, applyPresetOps, choiceOfTransition, cutHandleTicks, touchingAfter, filterEffects, defaultValues, easingOfPicker, pickerEasingOf, touchingBefore, transitionOfChoice, editedValue, keyAt, newEffect, presetOf, replaceWithPresetOps, slotsOf, toggledKey, valueAt, withKey, withoutKey } from "../../apps/web/src/effects/effectsModel";
+import { addToClipsOps, clearClipsOps, groupByCategory, pickerGroups, POPULAR_EFFECTS, presetToClipsOps, MAX_EFFECTS, applyPresetOps, choiceOfTransition, cutHandleTicks, touchingAfter, filterEffects, defaultValues, easingOfPicker, pickerEasingOf, touchingBefore, transitionOfChoice, editedValue, keyAt, newEffect, newEffectFromCatalogue, presetOf, replaceWithPresetOps, slotsOf, toggledKey, valueAt, withKey, withoutKey } from "../../apps/web/src/effects/effectsModel";
 import { clipToOffer } from "../../apps/web/src/effects/effectsTool";
 import { MAX_PRESETS, PRESETS_KEY, loadPresets, savePresets, withPreset, withoutPreset } from "../../apps/web/src/effects/presets";
 
@@ -210,4 +210,17 @@ test("M4 UX-2: an empty Effects tool offers the top clip under the playhead, els
   assert.deepEqual(clipToOffer(p, 12), { id: "v2", at: "playhead" });
   assert.deepEqual(clipToOffer(p, 25), { id: "v1", at: "first" }, "past the end: the first picture");
   assert.equal(clipToOffer(null, 0), null);
+});
+
+test("a colour tool added from the catalogue starts at a visible setting; other effects keep their defaults (owner journeys 2026-12-13)", () => {
+  const colour = { id: "overcut.colour-wheels", version: "1", name: "Colour wheels", kind: "effect", category: "colour", params: [
+    { id: "shadows", type: "colour", default: "#ffffff" }, { id: "shadows_level", type: "float", default: 0, min: -1, max: 1 },
+    { id: "mids", type: "colour", default: "#ffffff" }, { id: "mids_level", type: "float", default: 0, min: -1, max: 1 },
+  ] } as unknown as EffectManifest;
+  const e = newEffectFromCatalogue(colour, "e1");
+  assert.equal(e.values!.length, defaultValues(colour).length, "same flat layout as the defaults");
+  assert.deepEqual(e.values!.slice(0, 5).map((v) => v.value), [0.55, 0.75, 1, 1, -0.05]);
+  assert.deepEqual(e.values!.slice(5).map((v) => v.value), [1, 1, 1, 1, 0], "params without a starter keep their defaults");
+  const plain = { id: "overcut.vignette", version: "1", name: "Vignette", kind: "effect", category: "stylize", params: [{ id: "amount", type: "float", default: 0.85, min: 0, max: 1 }] } as unknown as EffectManifest;
+  assert.deepEqual(newEffectFromCatalogue(plain, "e2"), newEffect(plain, "e2"));
 });
