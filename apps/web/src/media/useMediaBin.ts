@@ -2,7 +2,7 @@ import { MediaDecodeError, fingerprintFile, fingerprintSize, newProject, type Ed
 import { useCallback, useEffect, useRef, useState } from "react";
 import { probeFile } from "./probe";
 import { FormatRefusal, looksDamaged, type FormatNote } from "./formats";
-import { TICKS, classify, landingStart, pictureEnd, sentence, clipCount, extOf, importOps, insertOps, mediaRef, newId, type Probed } from "./plan";
+import { TICKS, classify, landingStart, pictureEnd, sentence, clipCount, extOf, importOps, insertOps, dropInsertOps, mediaRef, newId, type Probed } from "./plan";
 import { allowAll, handleState, loadHandle, pathOf, saveHandle, type Source } from "./sources";
 import { askPersistent, canKeep, keepCopy, keptSupported } from "./kept";
 import { loadPoster, savePoster } from "./posterCache";
@@ -280,11 +280,19 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
 
   importRef.current = importSources;
 
-  const addToTimeline = useCallback((id: string, start?: number, track?: string): Promise<boolean> => {
+  /** `insert` (a drop on the timeline, audit 2 R7): a picture going on the main track goes in where it was dropped, not at the end; when the engine
+   *  refuses that (a sound would land on another clip) it goes at the end as before. */
+  const addToTimeline = useCallback((id: string, start?: number, track?: string, insert = false): Promise<boolean> => {
     if (!ed) return Promise.resolve(false);
     return enqueue(async () => {
-      const ops = await timelineOps(store.getState().project ?? (await ed.project()), id, start, track);
+      const cur = store.getState().project ?? (await ed.project());
+      const ops = await timelineOps(cur, id, start, track);
       if (!ops) return false;
+      const into = insert && start !== undefined ? dropInsertOps(cur, ops, start) : null;
+      if (into) {
+        const out = await store.apply(into).catch(() => null);
+        if (out?.changed) return true;
+      }
       await store.apply(ops);
       return true;
     });

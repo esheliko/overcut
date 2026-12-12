@@ -136,6 +136,28 @@ export function landingStart(p: Project, media: MediaRef, o: { start?: number; p
   return free ? want : last ? last.start + last.duration : 0;
 }
 
+/**
+ * Audit 2, R7: where a picture dropped on the main track at `tick` goes in, CapCut's way: before the first clip whose middle is later than the drop,
+ * so the clips from there on move later. `k` is how many clips come after it (0: it goes at the end); `at` is where it starts.
+ * `clips` are the main track's clips in time order.
+ */
+export function mainInsert(clips: readonly { start: number; duration: number }[], tick: number): { at: number; k: number } {
+  let k = 0;
+  for (const c of clips) if (c.start + c.duration / 2 > tick) k++;
+  const last = clips[clips.length - 1];
+  return { at: k === 0 ? (last ? last.start + last.duration : 0) : clips[clips.length - k]!.start, k };
+}
+
+/** R7: `ops` (a picture added at the end of the main track) plus ONE linked `reorder` that moves it in at `tick` (`mainInsert`); its sound comes along.
+ *  Null when it already lands where it was dropped (the end), or the picture does not go on the main track. One undo step. */
+export function dropInsertOps(p: Project, ops: Op[], tick: number): Op[] | null {
+  const main = mainVideoTrack(p);
+  const ins = ops.find((o): o is Extract<Op, { op: "insert_clip" }> => o.op === "insert_clip" && o.track === main?.id);
+  if (!main || !ins) return null;
+  const { k } = mainInsert(main.clips, tick);
+  return k > 0 ? [...ops, { op: "reorder", clips: [ins.clip.id], n: -k, links: true }] : null;
+}
+
 /** The tracks a media item goes on: the first unlocked video and audio track, except that `target` (a dropped-on lane) takes the slot of its own kind. */
 export function destTracks(p: Project, media: MediaRef, target?: string): { vt: Track | undefined; at: Track | undefined } {
   const tracks = p.sequences[0]?.tracks ?? [];

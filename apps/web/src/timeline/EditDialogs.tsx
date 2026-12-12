@@ -5,10 +5,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { rememberFocus } from "../a11y/restoreFocus";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
-import { parseTimecode, timecode } from "../timecode";
+import { parseTiming, secondsLabel, timecode } from "../timecode";
 import { timingOps, type TimingField } from "./clipboard";
 import { trimRange } from "./edit";
-import type { Scene } from "./scene";
+import { magneticTrimOps, rippleRange } from "./ripple";
+import { TICKS_PER_SECOND, type Scene } from "./scene";
 import { useProjectStore, useStore } from "../store/projectStore";
 import type { Op } from "@app/engine-client";
 
@@ -69,30 +70,33 @@ export function HistoryDialog({ onClose, onJumped }: { onClose: () => void; onJu
 const FIELDS: TimingField[] = ["start", "end", "duration"];
 const FIELD_KEY = { start: "timing.start", end: "timing.end", duration: "timing.duration" } as const;
 
-/** Type a timecode (MM:SS:FF) for the selected clip's start, end or length; each applies as one trim (one undo step). */
-export function TimingDialog({ scene, clip, fps, onApply, onClose }: { scene: Scene; clip: number; fps: number; onApply: (ops: Op[], field: TimingField, name: string) => void; onClose: () => void }) {
+/** Type seconds ("3", "2.5") or a timecode (MM:SS:FF) for the selected clip's start, end or length; each applies as one trim (one undo step). */
+/** `magnetic` (audit 2 R5): a new length or end ripples like a dragged edge, so the clips after it follow and no gap opens (or a longer clip pushes them on). */
+export function TimingDialog({ scene, clip, fps, magnetic = false, onApply, onClose }: { scene: Scene; clip: number; fps: number; magnetic?: boolean; onApply: (ops: Op[], field: TimingField, name: string) => void; onClose: () => void }) {
   const { t } = useI18n();
   const ft = scene.frameTicks;
   const rate = Math.max(1, Math.round(fps));
   const start = scene.tStart[clip]!, dur = scene.tDur[clip]!, end = start + dur;
-  const shown: Record<TimingField, string> = { start: timecode(Math.round(start / ft), rate), end: timecode(Math.round(end / ft), rate), duration: timecode(Math.round(dur / ft), rate) };
+  const shown: Record<TimingField, string> = { start: timecode(Math.round(start / ft), rate), end: timecode(Math.round(end / ft), rate), duration: secondsLabel(Math.round(dur / ft), rate) }; // R4: a length reads as seconds ("3 s"), never as 00:03:00
   const [draft, setDraft] = useState<Partial<Record<TimingField, string>>>({});
   const [error, setError] = useState<{ field: TimingField; text: string } | null>(null);
   const name = scene.name[clip]!;
   const submit = (field: TimingField) => {
     const text = (draft[field] ?? shown[field]).trim();
-    const frames = parseTimecode(text, rate);
+    const frames = parseTiming(text, rate); // R4: a plain number is seconds
     if (frames === null) { setError({ field, text: t("timing.invalid") }); return; }
-    const r = timingOps(scene.id[clip]!, { start, end }, field, frames * ft, trimRange(scene, clip, "start"), trimRange(scene, clip, "end"));
+    const rip = magnetic && field !== "start" ? rippleRange(scene, clip, "end") : null;
+    const endRange = rip ? { min: end + rip.lo, max: end + Math.min(rip.hi, 24 * 3600 * TICKS_PER_SECOND) } : trimRange(scene, clip, "end");
+    const r = timingOps(scene.id[clip]!, { start, end }, field, frames * ft, trimRange(scene, clip, "start"), endRange);
     if (!r.ok) {
-      const lo = field === "duration" ? timecode(Math.ceil((r.min - start) / ft), rate) : timecode(Math.ceil(r.min / ft), rate);
-      const hi = field === "duration" ? timecode(Math.floor((r.max - start) / ft), rate) : timecode(Math.floor(r.max / ft), rate);
+      const lo = field === "duration" ? secondsLabel(Math.ceil((r.min - start) / ft), rate) : timecode(Math.ceil(r.min / ft), rate);
+      const hi = field === "duration" ? secondsLabel(Math.floor((r.max - start) / ft), rate) : timecode(Math.floor(r.max / ft), rate);
       setError({ field, text: r.reason === "invalid" ? t("timing.invalid") : t("timing.range", { min: lo, max: hi }) });
       return;
     }
     setError(null);
     setDraft((d) => ({ ...d, [field]: undefined }));
-    if (r.ops.length > 0) onApply(r.ops, field, name);
+    if (r.ops.length > 0) onApply(rip && r.ops[0]?.op === "trim_out" ? magneticTrimOps(scene, clip, "end", r.ops[0].end) : r.ops, field, name);
   };
   return (
     <Sheet title={t("timing.title", { name })} testid="timing-dialog" onClose={onClose}>

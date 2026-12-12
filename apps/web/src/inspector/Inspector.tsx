@@ -159,6 +159,13 @@ function ProjectInfo({ project }: { project: Project }) {
 }
 
 /** The fields. Only this part follows the playhead, and only as the clip-relative time clamped to just outside the clip: while the playhead is elsewhere nothing here re-renders. */
+/** R6: the typed text stays while it is not a number yet ("-", "1.") or still says the value shown; a clamp, undo or scrub shows the real value. */
+function keepDraft(text: string, shown: string | number, step: number | string | undefined): boolean {
+  const n = Number(text);
+  if (text === "" || !Number.isFinite(n)) return true;
+  return Math.abs(n - Number(shown)) <= (Number(step) || 1);
+}
+
 function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof selectedVideoClip>>; rate: Project["sequences"][number]["frame_rate"] }): ReactNode {
   const { t } = useI18n();
   const store = useStore();
@@ -177,6 +184,8 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
   const key = useRef<number | undefined>(undefined);
   const drag = useRef<{ x: number; y: number; v: number; moved: boolean; touch: boolean; off(): void } | null>(null); // a drag-scrub in progress (`off` removes its Escape listener)
   const slide = useRef<Parameters<typeof touchSlide>[0]["current"]>(null); // a touch drag along a slider track (touchSlide.ts)
+  // R6 (editing polish audit 2): what is typed stays as typed until the field is left, so "-" (a value not yet a number) is not wiped and "-38" stays -38.
+  const [draft, setDraft] = useState<{ key: NumKey; text: string } | null>(null);
   const [clamped, setClamped] = useState<{ key: NumKey; text: string } | null>(null); // F-01: the field a typed number was limited on, and why
   const tr = clip.transform;
   const tol = ticksPerFrame(rate) / 2;
@@ -274,13 +283,13 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
           <span className="insp-name" {...scrub(false)}>{name}</span>
           <input
             type="number"
-            inputMode="decimal"
+            inputMode={lo < 0 ? undefined : "decimal"} // iOS's decimal pad has no minus key; a plain number field's keyboard does
             disabled={readOnly}
             data-testid={`insp-${f.key}`}
             step={f.step}
             min={lo * f.mul}
             max={hi * f.mul}
-            value={shown}
+            value={draft?.key === f.key && keepDraft(draft.text, shown, f.step) ? draft.text : shown}
             {...scrub(true)}
             onMouseDown={(e) => { if (document.activeElement !== e.currentTarget) e.preventDefault(); }} // no caret flash before we know whether this is a tap or a scrub
             onKeyDown={(e) => {
@@ -292,8 +301,13 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
               }
             }}
             onFocus={() => (key.current = newGestureKey())}
-            onBlur={() => { key.current = undefined; setClamped(null); }}
-            onChange={(e) => e.currentTarget.value !== "" && typed(Number(e.currentTarget.value))}
+            onBlur={() => { key.current = undefined; setClamped(null); setDraft(null); }}
+            onChange={(e) => {
+              const text = e.currentTarget.value;
+              const typing = typeof (e.nativeEvent as InputEvent).inputType === "string"; // spinner and arrow steps are not typing
+              setDraft(typing ? { key: f.key, text } : null);
+              if (text !== "" && Number.isFinite(Number(text))) typed(Number(text));
+            }}
           />
           <em>{f.unit}</em>
         </label>

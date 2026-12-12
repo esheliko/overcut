@@ -46,6 +46,26 @@ export function parseTimecode(text: string, fps = FPS): number | null {
 }
 
 /**
+ * Audit 2, R4: a plain number typed into a timing field is SECONDS ("3", "2.5", "2,5", "3 s"), the way a person means it; frames for it, rounded to the
+ * nearest whole frame. Null when the text is not a plain number (a timecode with colons goes to `parseTimecode`).
+ */
+export function parseSeconds(text: string, fps = FPS): number | null {
+  const m = /^\s*(\d{1,6})(?:[.,](\d{1,3}))?\s*(?:s|sec|secs|seconds?)?\s*$/i.exec(text);
+  if (!m) return null;
+  return Math.round(Number(`${m[1]}.${m[2] ?? "0"}`) * fps);
+}
+
+/** A length in seconds as a person reads it: "3 s", "2.5 s", "0.03 s" (two decimals at most, no trailing zeros). */
+export function secondsLabel(frames: number, fps = FPS): string {
+  return `${Math.round((Math.max(0, frames) / fps) * 100) / 100} s`;
+}
+
+/** A typed timing value: plain seconds (`parseSeconds`) or a timecode (`parseTimecode`). */
+export function parseTiming(text: string, fps = FPS): number | null {
+  return parseSeconds(text, fps) ?? parseTimecode(text, fps);
+}
+
+/**
  * A time typed into the player's "Go to time" field (EP-8), the way Premiere reads it. Digits fill from the right in pairs: frames, seconds,
  * minutes, hours, so "5" is frame 5, "100" is 1 s 0 frames, "1012" and "10:12" are 00:00:10:12, "10000" is 1 min. With colons (or `.`, `;`, `,`) each group is
  * one field, any size ("1:90" is 1 s 90 frames = 4 s). A field that overflows carries into the next one (90 frames at 30 fps is 3 s).

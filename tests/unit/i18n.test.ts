@@ -175,6 +175,9 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "colour.none": "Add a tool to correct exposure, contrast, saturation, white balance and more.",
     // EP-18: the overlay picker opens the device's picker itself, so an empty bin is no dead end.
     "overlay.none": "Import a video or photo first, then choose it here.",
+    // Audit 2 R4: a plain number in the timing fields is seconds now ("3" = 3 s, not frame 3).
+    "timing.hint": "Type minutes:seconds:frames ({fps} frames per second), for example 00:12:15. A bare number is frames.",
+    "timing.invalid": "That is not a time. Use minutes:seconds:frames, for example 00:12:15.",
     // EP-2 / EP-9: the timeline key summary names the new keys (arrows always step; Ctrl+B and C split; Q / W trim).
     "timeline.keys": "Arrow keys move the playhead; once a clip is selected (click, tap, or Enter to pick the clip at the playhead) they move the selection between clips and Alt with arrows steps the playhead. Shift with arrows steps a second. S splits at the playhead, Delete removes the selection, comma and period nudge it a frame, left and right brackets trim its start or end to the playhead, Alt with comma or period trims its end by a frame (add Shift for its start), Control or Command with Z undoes and with Shift redoes, Escape clears the selection, plus and minus zoom, 0 fits the project, Page Up and Page Down scroll, Up and Down arrows scroll tracks.",
     "export.preset.x": "X", "export.awake": "Editing is paused until it finishes. Keep this screen open.",

@@ -55,7 +55,7 @@ test("duplicate, copy and paste, numeric timing and the history panel go through
   await page.getByTestId("timing-duration").fill("00:01:00");
   await page.getByTestId("timing-set-duration").click();
   await expect(live).toContainText("Set length of");
-  await expect(page.getByTestId("timing-duration")).toHaveValue("00:01:00");
+  await expect(page.getByTestId("timing-duration")).toHaveValue("1 s"); // audit 2 R4: a length reads in seconds
   await expect(page.getByTestId("timing-end")).not.toHaveValue("");
   await page.getByTestId("timing-start").fill("59:00:00"); // a start after the clip's end is out of range
   await page.getByTestId("timing-set-start").click();
