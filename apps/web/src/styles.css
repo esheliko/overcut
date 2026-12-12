@@ -448,6 +448,9 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
   .workspace:is([data-sheet="half"], [data-sheet="full"]) .player-bar { grid-template-rows: var(--target); padding-block-end: var(--space-1); }
   .workspace:is([data-sheet="half"], [data-sheet="full"]) .player-bar :is(.proxy-hint, .prep-ring) { display: none; }
   .workspace[data-sheet] .timeline { margin-block-end: var(--sheet-h, 0px); min-block-size: 0; }
+  /* The sheet lies over the strip: hidden, so no focus can land on a button nobody sees. React handed focus back to a strip button it re-ordered when
+     a clip got selected from the Effects sheet, and the focus rule (WCAG 2.4.11) then closed the sheet under the person's finger. */
+  .workspace[data-sheet] .tool-strip { visibility: hidden; }
   .workspace[data-sheet] .library[data-open="true"] { z-index: 20; }
   /* M2.1-UX-19: the Edit sheet's tabs sit right under the handle, beside the close button, so the first three values (or Volume and both fades) show at the peek. */
   .workspace[data-sheet] .library[data-tool="edit"][data-open="true"] { padding-block-start: 10px; }

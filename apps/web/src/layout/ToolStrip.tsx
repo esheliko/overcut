@@ -14,8 +14,6 @@ import { canvasSummary } from "../canvas";
 import { sequenceView } from "../PreviewPanel";
 
 type Props = {
-  /** A tool sheet is open over the strip (phone, EP-12): the strip takes no focus. */
-  covered?: boolean;
   /** The Media tool's sheet is open. */
   mediaOpen: boolean;
   /** The Edit (Details) sheet is open. */
@@ -51,7 +49,7 @@ const send = (c: Command) => window.dispatchEvent(new CustomEvent(COMMAND_EVENT,
 
 /** The phone's bottom tool strip, CapCut style: icon above label, scrolls sideways, every target 44 px or more. With nothing selected it holds the global tools;
  *  with a clip selected it switches to that clip's tools and the first one steps back out (clears the selection). */
-export function ToolStrip({ covered = false, mediaOpen, editOpen, editTab = "video", onMedia, onText, textOpen = false, onCaptions, captionsOpen = false, onAudio, audioOpen = false, onRecord, recordOpen = false, onEffects, effectsOpen = false, onEdit, onCanvas, canOverlay }: Props) {
+export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onText, textOpen = false, onCaptions, captionsOpen = false, onAudio, audioOpen = false, onRecord, recordOpen = false, onEffects, effectsOpen = false, onEdit, onCanvas, canOverlay }: Props) {
   const { t } = useI18n();
   const nav = useRef<HTMLElement>(null);
   useStripHeight(nav);
@@ -114,9 +112,7 @@ export function ToolStrip({ covered = false, mediaOpen, editOpen, editTab = "vid
   const mode = selection.size > 0 ? "clip" : "global";
   useLayoutEffect(() => { const el = nav.current; if (el) el.scrollLeft = 0; }, [mode]);
   return (
-    // EP-12: an open tool sheet lies over the strip, so the strip is inert: no focus can land on a button nobody sees (React used to hand focus
-    // back to a strip button it re-ordered when a clip got selected, and the sheet closed under the person's finger, WCAG 2.4.11).
-    <nav ref={nav} inert={covered || undefined} className="tools tool-strip" aria-label={t("tools.nav")} data-mode={selection.size > 0 ? "clip" : "global"} data-testid="tool-strip">
+    <nav ref={nav} className="tools tool-strip" aria-label={t("tools.nav")} data-mode={selection.size > 0 ? "clip" : "global"} data-testid="tool-strip">
       {tools.map((x) => (
         <button key={x.id} className={x.compact ? "tool tool-back" : "tool"} data-testid={`strip-${x.id}`}
           aria-pressed={x.id === "media" ? mediaOpen : x.id === "text" ? textOpen : x.id === "captions" ? captionsOpen : x.id === "audio" ? audioOpen : x.id === "record" ? recordOpen : x.id === "effects" ? effectsOpen : x.id === "edit" ? editOpen && editTab === "video" && !audioAsk : x.id === "volume" ? editOpen && audioAsk : x.id === "speed" ? editOpen && editTab === "speed" : x.id === "crop" ? editOpen && editTab === "crop" : undefined}
