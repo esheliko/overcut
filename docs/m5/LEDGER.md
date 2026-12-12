@@ -4,14 +4,14 @@ The ONE list of open M5 items. Only the lead edits it. States: `open`, `proposed
 
 ## Kickoff (lead, 2026-12-12 15:30 IST; owner asks on the thread, defaults below until answered)
 1. **Exit (testable):**
-   - **SMOKE**: every M1-M4 smoke flow passes in the Android app on the emulator (API 34, 4 GB, 720x1600, CI) and in the iOS app on the simulator (CI); the owner's checklist run passes on the Galaxy S24 (Android app) and the iPhone 14 (PWA, or the iOS app if the store question is answered "pay"). Replaces the roadmap's "2 iOS, 3 Android" lab, which the owner does not have (ADR 0013). Lead default, owner may overrule.
+   - **SMOKE**: every M1-M4 smoke flow passes in the Android app on the emulator (API 34, 4 GB, 720x1600, CI) and in the iOS app on the simulator (CI); the owner's checklist run passes on the Galaxy S24 (Android app) and the iPhone 14 (PWA; no stores, owner 2026-12-12). Replaces the roadmap's "2 iOS, 3 Android" lab, which the owner does not have (ADR 0013). Lead default, owner may overrule.
    - **EXPORT**: 1080p30 export of a 5 min project in <= 5 min on the low-end Android reference (ADR 0013 calibrated proxy: S24 time scaled by the A15-class ratio).
    - **SIZE**: Android APK and iOS app < 80 MB without models, measured in CI.
    - **MEM**: edit and export a 5 min 1080p project in the 4 GB emulator without the app being killed.
    - **UX**: the final phone + tablet journey audit (same journeys as the baseline) shows no P0/P1 at the CapCut bar.
 2. **Landing branch:** `m5`, cut from the `m4` head (`17a6a538`) because M4 (PR #399) is not in `main` yet. Worker PRs target `m5`. When #399 merges, `m5` merges `main` once. One `m5` -> `main` PR at the exit.
 3. **Mobile shell (ADR 0023, proposed):** the phone apps run the web build and the wasm engine in the system webview; native code only for OS doors (share, save to gallery, open-with, keep-awake, updates).
-4. **Owner asks (open):** (a) may the M5 lead add the mobile build workflows directly (chain-of-command rule); (b) app stores: free route (Android APK on GitHub Releases, iPhone keeps the PWA) or pay Apple $99/yr + Google $25 now.
+4. **Owner answers (Eshel, 2026-12-12 18:41 IST):** (a) "Yes add ci, but make sure we are responsible and reasonable about ci time" (no repeat of CI getting slow or hitting the minutes limit): mobile builds run only on a label, tags and manual dispatch, never on every PR. (b) No app stores: the app is for Eshel and his family (Android and iOS phones, Windows and Mac laptops) until it is complete and the family is happy. Android installs a signed APK that updates in place; iPhones use the PWA; the iOS app is compile-checked in CI only.
 5. **Device runs:** run 1 on 2026-12-14 (Android app on the S24, PWA on the iPhone 14); run 2 at the exit, 2026-12-16. Windows laptop checks wait until after 2026-12-15 (owner).
 6. **Models:** lanes Sonnet 5.5 medium; lead Opus 5.5 high (owner, 2026-12-05).
 7. **Rules from the owner:** keyboard shortcuts stay stable and never change meaning by context; UI changes are shown at 360x640 and 1280x800; benchmark against CapCut.
@@ -29,6 +29,7 @@ The ONE list of open M5 items. Only the lead edits it. States: `open`, `proposed
 | ID | What | Source | Lane | State |
 |---|---|---|---|---|
 | J-0 | Baseline journey audit: every M1-M4 flow at 360x640, 390x844, 768x1024 (touch) and 1280x800; findings P0-P3 in `docs/m5/journeys-baseline.md` | /lead step 0.4 | 0 | done #440 (0 P0, 9 P1, 14 P2, 5 P3) |
+| MB-01b | Android APK in CI (label/tag/dispatch only), stable signing key from repo secrets so installs update in place, gen/ projects committed, APK on `v*` releases | owner answer 4a/4b | D2 | open (brief lane-d2-mobile-builds.md) |
 | MB-01 | Android app: `tauri android init` committed, APK built in CI (debug + release, self-signed), runs the web engine in the WebView | ROADMAP M5 | D | in PR #447 (shell half: desktop-only Rust behind cfg(desktop), platform.ts gives phones wasm + OPFS); APK build waits on the owner OK for the workflow |
 | MB-02 | iOS app: `tauri ios init` committed, simulator build in macOS CI | ROADMAP M5 | E | lane D (simulator build drafted in the same workflow, on hold) |
 | MB-03 | Install size < 80 MB (models excluded), CI check on APK and app | ROADMAP M5 exit | D, E | lane D (size check in the workflow; web build ~15 MB zipped) |
@@ -50,6 +51,7 @@ The ONE list of open M5 items. Only the lead edits it. States: `open`, `proposed
 | BL-7 | History after reload (Undo off, Redo on) (B0-19); Delete looks disabled while enabled (B0-14) | J-0 | wave 3 | open |
 | BL-8 | First run: sample on the empty state (B0-21); Import subtitles in the Captions sheet (B0-24); export preview in the real aspect (B0-25) | J-0 | wave 3 | open |
 | BL-9 | Export says "keep this page open" (B0-12) | J-0 | B | done #439 |
+| UX-0 | Every M5 journey audit uses non-technical first-timer personas too, and checks that effects and transitions visibly render while paused and scrubbing (Eshel 2026-12-12 18:35 IST: "for everyone - technical geniuses and dummy newcomers alike") | owner | final audit | open |
 | FU-1 | Edge auto-scroll while dragging a reorder slot with many clips | lane C | wave 3 | open |
 | FU-2 | Pen hover on trim handles, quick Mute/Solo on the header if the menu is slow: check on a real device | lane C | device run | open |
 | FU-3 | edit-during-play smoke failed twice in a row on m5 (phone underruns): watch, fix if it repeats | lane B | wave 3 | open |
@@ -75,4 +77,4 @@ Merged into m5: #437, #444 (A memory), #439 (B background export, share, drag ou
 Metrics (`node scripts/process-metrics.mjs --base m5 --since 2026-12-12T13:00:00Z`, 15:15 IST): 11 PRs, 2.6 pushes/PR, 2.2 verify runs/PR, 3 red (0.27/PR), 1 stall over 30 min (#448's figure counts m4 commits; no lane waited). Main cost: #439, 8 pushes from tests/tsconfig.json conflicts (L-04 seen 3, new L-13).
 
 ## Lead handoff
-**2026-12-12 17:30 IST** (lead 1). Wave 1 done. Running: D (phone shells, PR #447; workflow and DEPLOYING rows wait for the owner), G (phone sheets, BL-1, Opus). Next when a slot frees: lane H (BL-2 notices, BL-6 landscape, BL-5 tablet; layout files after G), lane I (BL-4 music trim, BL-7 history, BL-8 first run, CI-01..04 carry-ins). Owner asks open: mobile CI workflows, stores. Briefs: /mnt/project-files/m5/briefs/.
+**2026-12-12 17:30 IST** (lead 1). Wave 1 done. Running: D (phone shells, PR #447; workflow and DEPLOYING rows wait for the owner), G (phone sheets, BL-1, Opus). Owner answered both asks 18:41 IST (CI yes but lean; no stores). M4 is NOT accepted (effects/transitions); an M4 fix thread owns effects/**, transitions/** and the drawer on m4 until ~21:35 IST; merge m4 into m5 after it lands. Next when a slot frees: D2 (APK builds), lane H (BL-2 notices, BL-6 landscape, BL-5 tablet; layout files after G), lane I (BL-4 music trim, BL-7 history, BL-8 first run, CI-01..04 carry-ins). Owner asks open: mobile CI workflows, stores. Briefs: /mnt/project-files/m5/briefs/.
