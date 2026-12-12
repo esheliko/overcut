@@ -26,6 +26,7 @@ Format: Context, Decision, Consequences, Status (`proposed` -> `accepted` -> may
 | [0020](0020-op-patches.md) | Edits report what they changed (op patches, M2 UX P-4) | **accepted** (engineering; additive, no ABI bump; bars met in UX round 10) |
 | [0021](0021-media-copies.md) | Keeping copies of imported media on the device (UX r16 F) | **accepted** (owner approved: within a 2 GB / half-quota budget, with a way to free space) |
 | [0022](0022-effect-format.md) | Effect and transition format (EF-20) and the golden-frame harness (M4 spike S-EF) | accepted 2026-12-05 by the M4 lead (owner may overrule; bars met: 2/255 on Vulkan, GL, WebGL2, WebGPU) |
+| [0023](0023-mobile-shell.md) | Mobile shell: the web engine inside the system webview | proposed (M5 lead, 2026-12-12) |
 
 ## Open decisions (do not silently pick one)
 0012: kept for now (owner 2026-12-04), revisit before store listings. 0014 accepted 2026-12-04 at the M3 kickoff. 0009, 0011 and 0013 accepted 2026-11-22 (0013: Mac and Windows specs assumed; low-end Android is an emulator-based calibrated proxy). Proposed 2026-11-24 for M2 (files are written by the spike named in each row, [IMPLEMENTATION_PLAN.md](../IMPLEMENTATION_PLAN.md) section 4b.3): 0015 accepted by S9; 0020 accepted 2026-11-27; 0016-0018 are engineering decisions with a recommendation; **0019 needs the owner** (before M2-053 ships a remote endpoint; local-only crash reports need no decision). Each file ends with options and a recommendation.
