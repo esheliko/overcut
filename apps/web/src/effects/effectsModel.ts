@@ -57,6 +57,33 @@ export function newEffect(m: EffectManifest, id: string): EffectInstance {
   return { id, effect: m.id, version: m.version, values: defaultValues(m).map((value) => ({ value })) };
 }
 
+/**
+ * Owner journeys 2026-12-13: the colour tools' plain defaults change nothing, so a first-timer who adds "Contrast" or "Saturation" from the
+ * Effects catalogue saw no change at all and thought it was broken. Added from the catalogue they start at a clear, gentle setting instead
+ * (the Colour tab's sliders still start from neutral, where the person moves them). Values by param id; anything not listed keeps its default.
+ */
+const STARTER: Record<string, Record<string, number | number[]>> = {
+  "overcut.colour-contrast": { contrast: 0.25 },
+  "overcut.colour-exposure": { exposure: 0.5 },
+  "overcut.colour-saturation": { saturation: 0.35 },
+  "overcut.colour-temperature": { temperature: 0.35 },
+  "overcut.colour-tonal": { shadows: 0.35, highlights: -0.3 },
+  "overcut.colour-hsl": { red_sat: 0.3, yellow_sat: 0.3, green_sat: 0.3, cyan_sat: 0.3, blue_sat: 0.3, magenta_sat: 0.3 },
+  "overcut.colour-wheels": { shadows: [0.55, 0.75, 1, 1], shadows_level: -0.05, highs: [1, 0.85, 0.6, 1], highs_level: 0.05 },
+  "overcut.curves": { m1: 0.27, m2: 0.73 },
+};
+
+/** A new effect as the Effects catalogue adds it: plain defaults, except that a colour tool starts at a visible setting (`STARTER`). */
+export function newEffectFromCatalogue(m: EffectManifest, id: string): EffectInstance {
+  const start = STARTER[m.id];
+  if (!start) return newEffect(m, id);
+  const values = m.params.flatMap((p) => {
+    const v = start[p.id];
+    return v === undefined ? defaultOf(p) : typeof v === "number" ? [v] : [...v];
+  });
+  return { id, effect: m.id, version: m.version, values: values.map((value) => ({ value })) };
+}
+
 /** The most effects the engine accepts on one clip (`app_model::MAX_EFFECTS`). */
 export const MAX_EFFECTS = 32;
 
@@ -256,7 +283,7 @@ export function filterEffects<T extends { kind: string; category: string; name: 
 
 /** One batch (one undo step) that adds the effect to every clip that still has room; each clip gets its own instance id. */
 export function addToClipsOps(clips: readonly Pick<Clip, "id" | "effects">[], m: EffectManifest, newId: () => string): Op[] {
-  return clips.filter((c) => (c.effects?.length ?? 0) < MAX_EFFECTS).map((c) => addEffectOp(c.id, newEffect(m, newId())));
+  return clips.filter((c) => (c.effects?.length ?? 0) < MAX_EFFECTS).map((c) => addEffectOp(c.id, newEffectFromCatalogue(m, newId())));
 }
 
 /** One batch that gives every clip the preset's stack in place of its own (UX-7: applying twice must not pile the stack up twice). */
