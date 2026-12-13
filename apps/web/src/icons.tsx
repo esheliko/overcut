@@ -6,6 +6,7 @@ const c = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 1 0 $
 const PATHS = {
   media: "M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM10 9l5 3-5 3z",
   audio: `M9 18V6l10-2v12${c(6, 18, 3)}${c(16, 16, 3)}`,
+  volume: "M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11",
   text: "M5 7V5h14v2M12 5v14M9 19h6",
   captions: "M3 6h18v12H3zM7 11h4M13 11h4M7 14.5h10",
   effects: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z",

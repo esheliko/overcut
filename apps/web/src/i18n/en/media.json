@@ -84,6 +84,7 @@
   "overlay.device": "From your device",
   "overlay.use": "Use {name} as the overlay",
   "media.proxy.making": "Preparing smooth playback {percent}%",
+  "media.proxy.making.words": "Preparing smooth playback {percent} %",
   "media.proxy.toggle": "Smooth editing copy",
   "media.proxy.toggleHint": "A small copy kept on this device makes playing and scrubbing smooth. Export always uses the original.",
   "media.proxy.inUse": "Smooth editing copy in use",

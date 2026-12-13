@@ -233,11 +233,13 @@ test("a colour tool added from the catalogue starts at a visible setting; other 
   const colour = { id: "overcut.colour-wheels", version: "1", name: "Colour wheels", kind: "effect", category: "colour", params: [
     { id: "shadows", type: "colour", default: "#ffffff" }, { id: "shadows_level", type: "float", default: 0, min: -1, max: 1 },
     { id: "mids", type: "colour", default: "#ffffff" }, { id: "mids_level", type: "float", default: 0, min: -1, max: 1 },
+    { id: "other", type: "float", default: 0.5, min: 0, max: 1 },
   ] } as unknown as EffectManifest;
   const e = newEffectFromCatalogue(colour, "e1");
   assert.equal(e.values!.length, defaultValues(colour).length, "same flat layout as the defaults");
   assert.deepEqual(e.values!.slice(0, 5).map((v) => v.value), [0.4, 0.65, 1, 1, -0.05]);
-  assert.deepEqual(e.values!.slice(5).map((v) => v.value), [1, 1, 1, 1, 0], "params without a starter keep their defaults");
+  assert.deepEqual(e.values!.slice(5, 10).map((v) => v.value), [1, 0.78, 0.55, 1, 0.12], "M5F-14: the midtones move too");
+  assert.deepEqual(e.values!.slice(10).map((v) => v.value), [0.5], "params without a starter keep their defaults");
   const plain = { id: "overcut.vignette", version: "1", name: "Vignette", kind: "effect", category: "stylize", params: [{ id: "amount", type: "float", default: 0.85, min: 0, max: 1 }] } as unknown as EffectManifest;
   assert.deepEqual(newEffectFromCatalogue(plain, "e2"), newEffect(plain, "e2"));
 });

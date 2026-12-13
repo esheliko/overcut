@@ -69,7 +69,8 @@ const STARTER: Record<string, Record<string, number | number[]>> = {
   "overcut.colour-temperature": { temperature: 0.6 },
   "overcut.colour-tonal": { shadows: 0.35, highlights: -0.3 },
   "overcut.colour-hsl": { red_sat: 0.3, yellow_sat: 0.3, green_sat: 0.3, cyan_sat: 0.3, blue_sat: 0.3, magenta_sat: 0.3 },
-  "overcut.colour-wheels": { shadows: [0.4, 0.65, 1, 1], shadows_level: -0.05, highs: [1, 0.75, 0.45, 1], highs_level: 0.05 },
+  // M5F-14: the midtones move too (a warm tint and a lift), so the first pick changes most of the picture, not only its whites and blacks.
+  "overcut.colour-wheels": { shadows: [0.4, 0.65, 1, 1], shadows_level: -0.05, mids: [1, 0.78, 0.55, 1], mids_level: 0.12, highs: [1, 0.75, 0.45, 1], highs_level: 0.05 },
   "overcut.curves": { m1: 0.27, m2: 0.73 },
 };
 
