@@ -57,7 +57,7 @@
   "audio.fx.preset.remove_hum": "Remove hum (50/60 Hz)",
   "audio.fx.preset.gate": "Gate (quiet the pauses)",
   "audio.fx.amount": "Amount",
-  "audio.fx.hint": "One tap for a better sound: EQ, compression or a gate, tuned for voice or music. Amount sets how strong.",
+  "audio.fx.hint": "One step for a better sound: EQ, compression or a gate, tuned for voice or music. Amount sets how strong.",
   "audio.fx.undo": "Sound preset",
   "audio.fx.amountUndo": "Preset amount",
   "audio.fx.saidOn": "{preset} on",

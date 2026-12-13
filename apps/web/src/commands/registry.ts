@@ -444,9 +444,11 @@ export const reset = (settings: KeymapSettings, id: string): KeymapSettings =>
 const NAMES: Record<string, string> = { Comma: ",", Period: ".", BracketLeft: "[", BracketRight: "]", ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓", Space: "Space", Escape: "Esc", Delete: "Del" };
 /** M5P-15: one platform test for every key label (tooltips, menus, the cheat sheet, the palette): ⌘ on Apple devices, Ctrl elsewhere. */
 export const isApple = (): boolean => typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
+/** M5P-37: a chord for `aria-keyshortcuts` (ARIA names the keys: Meta on Apple devices, Control elsewhere). */
+export const ariaChord = (chord: string | undefined, apple: boolean = isApple()): string | undefined => chord?.replace(/\bMod\b/g, apple ? "Meta" : "Control");
 /** `Mod+Shift+Z` as shown to the user: Ctrl on most platforms, ⌘ on Apple ones. */
 export function chordLabel(chord: string, apple: boolean = isApple()): string {
   const c = parse(chord);
-  const main = NAMES[c.main] ?? (c.main.length === 1 ? c.main.toUpperCase() : c.main);
+  const main = (apple && c.main === "Delete" ? "⌫" : NAMES[c.main]) ?? (c.main.length === 1 ? c.main.toUpperCase() : c.main); // M5P-37: ⌫ on a Mac
   return [c.mod ? (apple ? "⌘" : "Ctrl") : "", c.alt ? (apple ? "⌥" : "Alt") : "", c.shift ? (apple ? "⇧" : "Shift") : "", main].filter(Boolean).join(apple ? "" : "+");
 }

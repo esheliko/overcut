@@ -116,7 +116,7 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     // M2.1 W5: plain words for every engine edit error (W5-2), Select several (W5-3).
     "timeline.err.", "timeline.multi.",
     // M5 lane AC: Trim one side (M5P-5), the Premiere preset note (M5P-7), Click / Tap words (M5P-14).
-    "timeline.solo.", "preset.premiere.note", "fxtool.empty.touch", "history.hint.touch", "masks.drawing.touch", "masks.drawLabel.touch",
+    "timeline.solo.", "preset.premiere.note", "inspector.sliderFine", "fxtool.empty.touch", "history.hint.touch", "masks.drawing.touch", "masks.drawLabel.touch",
     // M3 T1-09 / T2-04: Normalize loudness, measuring, the audio meters.
     "export.field.loudness", "export.loudness.", "export.measuring", "audio.meters", "audio.lufs", "audio.shortTerm", "audio.integrated",
     // M2-048 rest: the keyframe graph.
@@ -177,6 +177,20 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "scopes.", "cmd.view.scopes", "cmdk.view.scopes"];
   // Copy deliberately reworded after the split (M2.1 R-03): compared with its pre-split text, so any other change still fails.
   const REWORDED_AFTER_SPLIT: Record<string, string> = {
+    // M5 lane AC (M5P-38): neutral words where one string serves a mouse and a finger.
+    "audio.fx.hint": "One tap for a better sound: EQ, compression or a gate, tuned for voice or music. Amount sets how strong.",
+    "tool.filters.blurb": "One-tap colour looks.",
+    "effects.preset.none": "Save this clip's effects as a preset to put the same stack on another clip in one tap. Presets stay on this device.",
+    "effects.pick.hint": "Click the colour to key out",
+    "diag.test.hint": "Keep this page open and in front while it runs. If you are sending us the result, tap Run, wait for it to finish, then tap Copy results.",
+    "inspector.noneEmpty": "Add media to the timeline, then click a clip to change its position, size, speed and more here.",
+    "inspector.none": "Click a clip on the timeline to change its position, size, speed and more here. The project settings below can be changed now.",
+    "inspector.graph.empty": "No keyframes yet. Double-click the line, or use the diamond next to the value, to add one.",
+    "media.importHint": "Videos, photos and audio. Drop files here, or tap to choose.",
+    "models.intro": "AI features such as auto captions run on this device. A model is downloaded only when you click Download, and then works offline.",
+    "timeline.say.noTrack": "Select a clip (or click a track) first",
+    "timeline.join.add": "Add a transition here (click). Drag to trim.",
+    "timeline.join.change": "Change this transition (click). Drag to trim.",
     // M5 lane AC (M5P-14): a mouse clicks, a finger taps; the "Tap" wording moved to the .touch keys.
     "fxtool.empty": "Tap a clip on the timeline, then pick an effect, a look or a transition.",
     "history.hint": "Tap a step to go back or forward to it. Steps after the marked one are undone; a new edit replaces them.",
