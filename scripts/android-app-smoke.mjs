@@ -9,7 +9,7 @@
 // helper APK and drives Chrome and WebViews through more layers; CDP is what both do underneath, and a 60-line client has nothing to break.
 //
 // Subset: launch, open-with an mp4 (import), cut, an effect visible on the picture (pixel check), scrub + play rounds, export, keep-awake while exporting (FU-12),
-// save to gallery (MediaStore), share sheet, Share-to-OverCut, open-with a .overcut. Each step is recorded; one failing step does not hide the rest.
+// save to gallery (MediaStore), share sheet, Share-to-OverCut, open-with a .overcut, Voice-over with the microphone (M5P-2). Each step is recorded; one failing step does not hide the rest.
 //
 // usage: node scripts/android-app-smoke.mjs --apk out/overcut-x86_64.apk [--out android-smoke]
 import { execFileSync } from 'node:child_process';
@@ -316,6 +316,30 @@ await step('open-with a .overcut project opens it (MB-04 door)', async () => {
   }
   facts.afterOpenSummary = await page.ev(summary);
   shot('09-project-opened');
+});
+
+// M5P-2 / M5P-12: the manifest declares the mic and the vibrator, and Voice-over records 2 s through the WebView (wry asks the OS at the first take;
+// `pm grant` stands in for the person's tap on the system prompt, which adb cannot press reliably across Android versions).
+await step('Voice-over records 2 s with the microphone granted (M5P-2) and the manifest has VIBRATE (M5P-12)', async () => {
+  needPage();
+  const pkg = sh(`dumpsys package ${PKG}`);
+  for (const p of ['RECORD_AUDIO', 'MODIFY_AUDIO_SETTINGS', 'VIBRATE']) if (!new RegExp(`android\\.permission\\.${p}`).test(pkg)) throw new Error(`the installed app does not declare ${p}`);
+  sh(`pm grant ${PKG} android.permission.RECORD_AUDIO`);
+  facts.vibrateApi = await page.ev(`typeof navigator.vibrate === 'function'`);
+  const media0 = await page.ev(`${store}.project.media.length`);
+  await page.ev(`[...document.querySelectorAll('nav[aria-label=Tools] button')].find((b) => b.textContent.trim() === 'Audio')?.click()`);
+  await page.tap('[data-testid=audio-voiceover]');
+  await page.until(`!!document.querySelector('[data-testid=voiceover]')`, 20_000, 'the Voice-over tool');
+  await page.tap('[data-testid=record-main]');
+  if (await page.ev(`!!document.querySelector('[data-testid=record-allow]')`)) await page.tap('[data-testid=record-allow]'); // the page's own explanation comes first
+  await page.until(`document.querySelector('[data-testid=voiceover]')?.dataset.phase === 'recording' || !!document.querySelector('[data-testid=record-denied],[data-testid=record-problem]')`, 30_000, 'recording to start');
+  if (await page.ev(`!!document.querySelector('[data-testid=record-denied],[data-testid=record-problem]')`)) throw new Error('the microphone was refused: ' + (await page.ev(`document.querySelector('[data-testid=record-denied],[data-testid=record-problem]').textContent`)));
+  shot('10-voiceover-recording');
+  await sleep(2000);
+  await page.tap('[data-testid=record-main]');
+  await page.until(`${store}.project.media.length > ${media0}`, 30_000, 'the take in the bin');
+  facts.voiceOverTake = await page.ev(`${store}.project.media.at(-1).name`);
+  shot('11-voiceover-done');
 });
 
 writeFileSync(`${OUT}/result.json`, JSON.stringify({ at: new Date().toISOString(), seconds: Math.round((Date.now() - T0) / 1000), results, facts }, null, 2));
