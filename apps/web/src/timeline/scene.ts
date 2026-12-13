@@ -34,7 +34,7 @@ export interface Scene {
   speedDen: Float64Array;
   /** 1 when the clip has a speed ramp (M5A-24: the timeline shows a "ramp" badge, like "2x"). */
   ramped: Uint8Array;
-  /** 1 for a nested clip (FD5-5: the timeline marks that its inner sound plays, as the lane under it shows nothing). */
+  /** 1 for a nested clip with sound, 2 for a silent one (FD5-5: the timeline marks that its inner sound plays, as the lane under it shows nothing). */
   nested: Uint8Array;
   mediaDur: Float64Array;
   /** Per clip: 1 = no source time to run out of (a picture, a title, an adjustment layer): its start trims earlier freely (audit 4, M2). */
@@ -98,6 +98,12 @@ export function displayOrder(tracks: readonly { kind: string }[]): number[] {
   return [...video.reverse(), ...audio];
 }
 
+/** A nested clip's inner sequence has sound when an unmuted audio track holds a clip that is not at volume 0 (the "♪ sound" chip is only true then). */
+function innerHasSound(project: Project | null, id: string): boolean {
+  const inner = project?.sequences.find((q) => q.id === id);
+  if (!inner) return false;
+  return inner.tracks.some((t) => t.kind === "audio" && !t.muted && t.clips.some((c) => (c.audio?.volume ?? 1) > 0));
+}
 export function buildScene(project: Project | null, sequence = 0): Scene {
   const stack = project?.sequences[sequence]?.tracks ?? [];
   const order = displayOrder(stack);
@@ -187,7 +193,7 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
       scene.speedNum[i] = c.speed?.num ?? 1;
       scene.speedDen[i] = c.speed?.den ?? 1;
       scene.ramped[i] = c.ramp ? 1 : 0;
-      scene.nested[i] = c.nested ? 1 : 0;
+      scene.nested[i] = c.nested ? (innerHasSound(project, c.nested) ? 1 : 2) : 0;
       scene.mediaDur[i] = mediaLen.get(c.media) ?? 0;
       scene.timeless[i] = c.text || c.adjustment || mediaById.get(c.media)?.kind === "image" ? 1 : 0;
       scene.volume[i] = c.audio?.volume ?? 1;

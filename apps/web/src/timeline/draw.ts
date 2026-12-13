@@ -386,7 +386,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
     // without opening it. Dimmed while every effect is switched off. Labels are cached strings: nothing allocated per frame once seen.
     if (!audio && !thin) {
       for (i = first; i < last; i++) {
-        const n = scene.fx[i]!, mk = scene.masks[i]!, nest = scene.nested[i]!;
+        const n = scene.fx[i]!, mk = scene.masks[i]!, nest = scene.nested[i] === 1 ? 1 : 0;
         if (n === 0 && mk === 0 && nest === 0) continue;
         if (sel !== null && sel[i] === 2) continue;
         const x = timeToX(v, scene.start[i]!) + 1;

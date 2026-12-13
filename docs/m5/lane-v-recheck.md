@@ -1,0 +1,32 @@
+# M5 lane V: re-check of the open P2/P3 rows on the m5 build (2026-12-13)
+
+Method: rows from `docs/m4/journeys-final-{phone,desktop,tablet-keyboard}.md` and the editing-polish backlog (items 7-13), checked against m5 at 5ac2fe0 by driving the built app (Playwright, 360x640 and 1280x800) or reading the code path. Screenshots: `/mnt/project-files/m5/lane-v/`.
+
+| Row | Now | Evidence |
+|---|---|---|
+| Nested "♪ sound" chip (#478) | Fixed (#481) | only when an unmuted inner audio clip is above volume 0; `tests/unit/nested-sound-chip.test.ts` |
+| FP5-3, FT5-12 scopes over the sheet / timeline | Fixed | docked in the Effects tool; #481 makes the phone card 106 px and sticky |
+| FP5-7 transparent checkerboard | Fixed (#478) | |
+| FP5-8 unlabelled sliders | Not reproduced | no unlabelled input on the Edit, Effects, Colour or Mask tabs at 1280x800; the transition Duration is a labelled RangeRow |
+| FP5-9, FT5-7 palette has no mask / ramp | Fixed | commands `fx.mask`, `fx.ramp` |
+| FP5-11, FT5-13 ramp presets two swipes down | Fixed | Speed is two parts; ramp part follows the one-tap actions (`Speed.tsx`) |
+| FP4-13 Mute/Solo 24 px | Fixed on touch | the compact header is one 44 px target (`header.ts`); the mouse header keeps 22 px switches with 3 px slop |
+| FD5-6 Strength slider overlaps trash | Fixed | full-width slider, trash on the title row (screenshot, 1280x800) |
+| FD5-7 ramp leaves no mark | Half fixed | a "ramp" chip is drawn (`draw.ts`); the waveform still shows on a muted ramped or reversed clip: open |
+| FD5-13 ERR_FILE_NOT_FOUND after reload | Not reproduced | two clips, reload: no failed request and no console error |
+| FD5-15 Ctrl+A outlines one clip | Fixed | both clips outlined (screenshot); preset rename and thumbnail: open (feature) |
+| FD5-16 hint toast stays 22 s | Fixed | shown once for 3 s (`TrimHint.tsx`) |
+| FD5-9 Escape closes scopes from anywhere | Intended | Escape would change meaning by context (shortcut rule); Alt+V toggles |
+| FT5-8 Alt/Ctrl chords ignored in number fields | Intended | on Mac Alt+key types symbols, Ctrl+A/C/V/Z must stay text editing |
+| FP5-10 adjustment layer chip narrow | Open | it is 5 s long; it needs auto-zoom to the new layer, not a width change |
+| FT5-11 no chords for copy/paste effects, open/leave nested | Open | new chords need an owner choice of keys |
+| FT5-6, FT5-9, FT5-10, FP4-6, FP4-10 | Open | three tab stops per parameter, silent slider/keyframe announcements, two category chip rows, built-in presets: design work on effects/** (M4 thread's files) |
+| Backlog 7 notices | Done by lane H (#452, #460) | |
+| Backlog 8 lanes | Thin lanes (round 9) and Mute/Solo above; the tiny piece between cuts (A7), Fit with a long song (A9) and the empty half before the centre playhead (A8): open |
+| Backlog 9 audio you can see | Volume line and fade ramp exist (`audioEdit.ts`) and the mixer has per-track faders; per-track meters and multi-clip volume: open |
+| Backlog 10 cutaways | Whole-second trim snap and overlays that follow speed done by lane L (#462, #465); Overlay ignoring the selected clip: open |
+| Backlog 11 titles | Words on title clips and Name/Role fields done; "8 %" size label: open (a "% of height" unit wraps and clips in the 1280 Details panel, tried and reverted); outline suggestion, bold-only fonts: open |
+| Backlog 12 export | Lane Q (#468): true sizes, AAC, plain words |
+| Backlog 13 the rest | History list (lane L) done; phone strip arrow, small labels, Go to time box, focus frame, Split shortcut: not checked, open |
+
+Proposed ledger rows for what stays open: (1) muted/ramped clip waveform; (2) auto-zoom on a new adjustment layer; (3) title size label; (4) A7/A8/A9 timeline items; (5) per-track meters and multi-clip volume; (6) the M4-owned effects rows above.
