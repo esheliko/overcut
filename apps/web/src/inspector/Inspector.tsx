@@ -343,7 +343,7 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
           aria-label={t(state === "on" ? "inspector.removeKey" : "inspector.addKey", { name })}
           title={diamondTitle(f.key, t(state === "on" ? "inspector.removeKey" : "inspector.addKey", { name }))}
           disabled={readOnly || !onClip}
-          onClick={() => void store.apply(toggleKeyOps(clip.id, tr, props, relativeTicks(clip, store.getState().playhead, rate), tol, DEFAULT_OF[f.key]), undefined, label)}
+          onClick={() => { void store.apply(toggleKeyOps(clip.id, tr, props, relativeTicks(clip, store.getState().playhead, rate), tol, DEFAULT_OF[f.key]), undefined, label); announce(t(state === "on" ? "keyframe.say.removed" : "keyframe.say.added", { name }), "polite"); }}
         >
           <Diamond filled={state === "on"} />
         </button>
@@ -432,7 +432,7 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
             aria-label={t(groupOn ? "inspector.removeGroupKey" : "inspector.addGroupKey")}
             title={t(groupOn ? "inspector.removeGroupKey" : "inspector.addGroupKey")}
             disabled={readOnly || !onClip}
-            onClick={() => void store.apply(groupKeyOps(clip.id, tr, TRANSFORM_GROUP, relativeTicks(clip, store.getState().playhead, rate), tol), undefined, label)}
+            onClick={() => { void store.apply(groupKeyOps(clip.id, tr, TRANSFORM_GROUP, relativeTicks(clip, store.getState().playhead, rate), tol), undefined, label); announce(t(groupOn ? "keyframe.say.removed" : "keyframe.say.added", { name: t("keyframe.say.transform") }), "polite"); }}
           >
             <Diamond filled={groupOn} />
           </button>

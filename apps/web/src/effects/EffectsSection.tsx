@@ -350,7 +350,7 @@ export function Controls({ clipId, effect, manifest, rel, tol, onClip, readOnly,
   const diamond = (slot: number, name: string) => {
     const on = !!keyAt(value(slot), rel, tol);
     return (
-      <button type="button" className="fx-btn fx-diamond" data-testid={`fx-key-${effect.id}-${slot}`} aria-pressed={on} disabled={readOnly || !onClip} aria-label={t(on ? "effects.removeKey" : "effects.addKey", { name })} title={t(on ? "effects.removeKey" : "effects.addKey", { name })} onClick={() => put(slot, toggledKey(value(slot), rel, tol))}>
+      <button type="button" className="fx-btn fx-diamond" data-testid={`fx-key-${effect.id}-${slot}`} aria-pressed={on} disabled={readOnly || !onClip} aria-label={t(on ? "effects.removeKey" : "effects.addKey", { name })} title={t(on ? "effects.removeKey" : "effects.addKey", { name })} onClick={() => { put(slot, toggledKey(value(slot), rel, tol)); announce(t(on ? "keyframe.say.removed" : "keyframe.say.added", { name }), "polite"); }}>
         <Diamond filled={on} />
       </button>
     );
