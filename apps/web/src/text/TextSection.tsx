@@ -84,7 +84,7 @@ export function TextSection(): ReactNode {
     <div className="insp-field text-num" key={id} {...(readOnly ? {} : touchSlide(slide, { begin: end, set: (v) => apply({ k, v }), end }))}>
       <label className="insp-fl">
         <span>{label}</span>
-        <NumberField min={range.min} max={range.max} step={1} value={value} disabled={readOnly} data-testid={`text-${id}`}
+        <NumberField min={range.min} max={range.max} step={1} value={value} disabled={readOnly} data-testid={`text-${id}`} title={k === "size" ? t("text.size.hint") : undefined}
           onFocus={end} onBlur={end} onCommit={(v) => { apply({ k, v }); end(); }} />
         <em>{unit}</em>
       </label>
