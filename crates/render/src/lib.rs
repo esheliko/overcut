@@ -161,7 +161,7 @@ struct Level<'a, 'b> {
     n: usize,
     #[allow(dead_code)]
     image_blur: bool,
-    trans_from: &'a dyn Fn(usize) -> Option<usize>,
+    trans_from: &'a dyn Fn(usize) -> Option<Option<usize>>,
 }
 
 /// A nested clip's target (output-sized, accumulation format) and the layer bind group that reads it (premultiplied).
@@ -1528,12 +1528,19 @@ impl Compositor {
         plan.clear();
         plan.resize(n, Plan::default());
         // The layer a transition into layer `i` comes from: the one before it at the same nesting depth (a nested clip's own layers are
-        // composited into its picture first). None for an adjustment layer, for one whose partner is one, or for the image backdrop.
-        let trans_from = |i: usize| -> Option<usize> {
+        // composited into its picture first). `Some(None)` when nothing is below it (the first clip, or one after a gap): the transition
+        // then runs from an empty picture, so the clip comes in over the background (a fade in from black for a dissolve). None (drawn
+        // plainly) for an adjustment layer, for one whose partner is one, or for the image backdrop.
+        let trans_from = |i: usize| -> Option<Option<usize>> {
             layers[i].transition?;
-            let j = prev_sibling(layers, i)?;
             let adj = |l: &Layer| matches!(l.pixels, Pixels::Accumulation);
-            (!(adj(&layers[i]) || adj(&layers[j]) || (image_blur && j == 0))).then_some(j)
+            if adj(&layers[i]) {
+                return None;
+            }
+            match prev_sibling(layers, i) {
+                None => Some(None),
+                Some(j) => (!(adj(&layers[j]) || (image_blur && j == 0))).then_some(Some(j)),
+            }
         };
         // one uniform slot per effect pass (format 2: an effect may have up to 4) and per transition
         let fx_uses: usize = layers
@@ -1565,7 +1572,7 @@ impl Compositor {
                 "an effect used as a transition or the other way round"
             );
             plan[i].fx = fx_j as u32;
-            if let Some(j) = trans_from(i) {
+            if let Some(Some(j)) = trans_from(i) {
                 plan[j].outgoing = true;
             }
             if matches!(l.pixels, Pixels::Group) {
@@ -1911,8 +1918,11 @@ impl Compositor {
                 let tt = self.trans[plan[i].trans as usize]
                     .as_ref()
                     .expect("transition targets");
+                // with no outgoing layer the target stays clear: the transition runs from an empty picture
                 pass_to(enc, "transition from", &tt.views[0], &mut |pass| {
-                    self.draw_layer(pass, layers, plan, from)
+                    if let Some(from) = from {
+                        self.draw_layer(pass, layers, plan, from)
+                    }
                 });
                 pass_to(enc, "transition to", &tt.views[1], &mut |pass| {
                     self.draw_layer(pass, layers, plan, i)

@@ -87,6 +87,15 @@ const R = 6;
 const speedLabels = new Map<number, string>();
 /** "2×" for a clip whose speed is not 1 (cached by ratio: nothing allocated per frame once seen). */
 /** The badge under a clip's name: its constant speed ("2x"), "ramp" for a speed ramp (M5A-24), or both ("2x ramp"). */
+const NEST_LABELS = new Map<string, string>();
+/** FD5-5: a nested clip carries a speaker mark (its inner sound is mixed in), before any fx label. Cached: no allocation once seen. */
+function nestLabel(n: number, mk: number, nest: number): string {
+  if (!nest) return fxLabel(n, mk);
+  const key = `${n}:${mk}`;
+  let s = NEST_LABELS.get(key);
+  if (s === undefined) { s = n === 0 && mk === 0 ? "\u266A sound" : `\u266A ${fxLabel(n, mk)}`; NEST_LABELS.set(key, s); }
+  return s;
+}
 function badgeLabel(scene: Scene, i: number): string {
   const sn = scene.speedNum[i]!, sd = scene.speedDen[i]!;
   return scene.ramped[i] ? (sn === sd ? "ramp" : `${speedLabel(sn, sd)} ramp`) : speedLabel(sn, sd);
@@ -310,12 +319,13 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
       if (media) { // real waveform / filmstrip from cached tiles (media-layer.ts), clipped to the rounded body
         ctx.save();
         ctx.beginPath(); rr(ctx, a, y + 3, b - a, h - 7, R); ctx.clip();
-        if (audio) drawWaveform(ctx, media, scene, i, x, a, b, y, v, p, h);
+        if (audio) { if (scene.reversed[i]) ctx.globalAlpha = (scene.trackLive[t] ? 1 : 0.38) * 0.3; drawWaveform(ctx, media, scene, i, x, a, b, y, v, p, h); }
         else if (!thin) drawFilmstrip(ctx, media, scene, i, x, a, b, y, v, p);
         ctx.restore();
         continue;
       }
       ctx.fillStyle = tileOf(p, scene.clipKind[i]!);
+      ctx.globalAlpha = (scene.trackLive[t] ? 1 : 0.38) * (audio && scene.reversed[i] ? 0.3 : 1);
       if (audio) {
         const mid = y + 3 + (h - 7) / 2;
         // Deterministic pseudo waveform (placeholder) anchored to the clip so it does not shimmer while scrolling.
@@ -330,6 +340,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
         for (let bx = x + k * TILE_W; bx + 2 < b; bx += TILE_W) ctx.fillRect(bx, ty, Math.min(TILE_W, b - bx) - 1, th);
       }
     }
+    ctx.globalAlpha = scene.trackLive[t] ? 1 : 0.38;
     // Pass 3 (r14): a name chip at the top-left (a dark rounded pill, so the picture under it stays readable in every theme), plus a duration chip at the top-right
     // of wide clips. Chips are one path per lane and the labels are cached strings: nothing is allocated per frame once seen.
     ctx.font = FONT_CLIP;
@@ -377,8 +388,8 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
     // without opening it. Dimmed while every effect is switched off. Labels are cached strings: nothing allocated per frame once seen.
     if (!audio && !thin) {
       for (i = first; i < last; i++) {
-        const n = scene.fx[i]!, mk = scene.masks[i]!;
-        if (n === 0 && mk === 0) continue;
+        const n = scene.fx[i]!, mk = scene.masks[i]!, nest = scene.nested[i] === 1 ? 1 : 0;
+        if (n === 0 && mk === 0 && nest === 0) continue;
         if (sel !== null && sel[i] === 2) continue;
         const x = timeToX(v, scene.start[i]!) + 1;
         const w = (scene.end[i]! - scene.start[i]!) * v.pps - 2;
@@ -386,10 +397,10 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
         const sn = scene.speedNum[i]!, sd = scene.speedDen[i]!;
         if (sn !== sd || scene.ramped[i]) tx += nameWidth(ctx, badgeLabel(scene, i)) + 16; // after the speed badge
         const room = x + w - tx - 6;
-        const text = fxLabel(n, mk);
+        const text = nestLabel(n, mk, nest);
         const tw = nameWidth(ctx, text);
         if (room < tw) continue;
-        ctx.globalAlpha = n > 0 && scene.fxOn[i] === 0 && mk === 0 ? 0.5 : 1;
+        ctx.globalAlpha = n > 0 && scene.fxOn[i] === 0 && mk === 0 && !nest ? 0.5 : 1;
         ctx.fillStyle = p.chipBg;
         ctx.beginPath(); rr(ctx, tx - 5, y + h - 25, tw + 10, 17, 5); ctx.fill();
         ctx.fillStyle = p.clipInk;
@@ -532,12 +543,13 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
       ctx.setLineDash([]); ctx.globalAlpha = 1;
       ctx.fillStyle = p.muted; ctx.font = FONT; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       const cx = zx + zw / 2, cy = zy + zh / 2;
-      // M5 B0-22: nothing can be dropped on a touch-only device (no mouse that hovers): the zone says what to do there. The label has its own "+", so the drawn one is left out there.
+      // M5 B0-22: nothing can be dropped on a touch-only device (no mouse that hovers): the zone says what to do there. M5 lane N (M5A-26, Michal:
+      // "Tap + ... where is the +?"): the zone itself is the button there (a tap opens the picker, TimelineCanvas), with the drawn "+" like the mouse's.
       const touchOnly = typeof matchMedia === "function" && matchMedia("(hover: none) and (pointer: coarse)").matches && matchMedia("(any-hover: none)").matches;
-      const [long, short] = touchOnly ? ["Tap + to add media", "Tap + to add"] : ["Drop media here", "Drop here"];
+      const [long, short] = touchOnly ? ["Tap here to add media", "Add media"] : ["Drop media here", "Drop here"];
       const label = ctx.measureText(long).width + 40 <= zw ? long : short;
-      ctx.fillText(label, touchOnly ? cx : cx + 8, cy);
-      if (!touchOnly) {
+      ctx.fillText(label, cx + 8, cy);
+      {
         ctx.strokeStyle = p.muted; ctx.lineWidth = 1.5;
         const tw = ctx.measureText(label).width, px = cx - tw / 2 - 4;
         ctx.beginPath(); ctx.moveTo(px - 5, cy); ctx.lineTo(px + 5, cy); ctx.moveTo(px, cy - 5); ctx.lineTo(px, cy + 5); ctx.stroke();

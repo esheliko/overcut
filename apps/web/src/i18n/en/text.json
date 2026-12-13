@@ -16,6 +16,7 @@
   "text.font.serif": "Serif",
   "text.font.display": "Display",
   "text.size": "Size",
+  "text.size.hint": "Text height as a percent of the picture height",
   "text.tooWide": "A word is wider than the picture, so it is cut at the edges.",
   "text.fitWidth": "Fit to the picture",
   "text.colour": "Colour",

@@ -22,7 +22,7 @@ import { COMMAND_EVENT } from "../commands/palette";
 import { onHintBelow } from "./hintSlot";
 import { toolCursor } from "./cursors";
 import { CUE_MS, onCue } from "./commitCue";
-import { cueAt, cueScroll, isPalm, newPalm, notePen, trimCues } from "./touch";
+import { cueAt, cueScroll, flingRest, FLING_TAU_MS, isPalm, newPalm, notePen, trimCues } from "./touch";
 import { haptic } from "./haptics";
 import { TICKS_PER_SECOND, type Scene } from "./scene";
 import type { Tool } from "./ripple";
@@ -87,6 +87,11 @@ type Props = {
 };
 
 const TAP_SLOP = 8;
+/** Whether canvas point (x, y) is inside a drawn zone given as "x,y,w,h" (the drop zone's test hook); "" = none. */
+const inZone = (zone: string | undefined, x: number, y: number): boolean => {
+  const [zx, zy, zw, zh] = (zone ?? "").split(",").map(Number);
+  return zh !== undefined && Number.isFinite(zh) && x >= zx! && x <= zx! + zw! && y >= zy! && y <= zy! + zh;
+};
 const FLING_STALE_MS = 50;
 /** The release speed (px per ms) a pan must have to coast on: 0.3 = 300 px/s, a flick. It was 0.05, so a slow, precise drag coasted past its moment (O3). */
 const FLING_MIN = 0.3;
@@ -897,12 +902,34 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
       const sc = live.current.scene, main = mainTrack(sc), p = local(e);
       const gap = was.k === "press" && was.tapClip < 0 && r.fx.seek !== undefined && main >= 0 && trackAtY(sc, view.current, p.y) === main ? gapAt(sc, xToTime(view.current, p.x)) : null;
       applyFx(view.current.centre && was.k === "press" && r.fx.seek !== undefined ? { ...r.fx, seek: undefined } : r.fx); // centre mode: a tap on empty space deselects, it does not jump the timeline
+      // M5A-26: on touch the dashed "Tap here to add media" zone is a button: a tap on it opens the file picker.
+      if (e.pointerType === "touch" && was.k === "press" && was.tapClip < 0 && inZone(stats.current.dropZone, p.x, p.y)) window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: { c: "import" } }));
       gapSelection.set(gap); // a tap on the hatched black of the main track picks that gap (T2-06); any other tap on empty space lets it go
     } else if (g.mode === "pan" && ptr.current.size === 0) {
       // A finger that stopped before it lifted (no move for 50 ms) does not fling: its velocity is stale, and with the centred playhead a fling would scrub past the frame it chose.
       // Audit 3 (O3: "it overshoots"): only a flick coasts (FLING_MIN px/ms); a slow drag to a moment stops where the finger lifts.
       if (g.moved && e.timeStamp - g.lastT < FLING_STALE_MS && Math.hypot(g.vx, g.vy) > FLING_MIN) {
         let last = performance.now();
+        const v0 = view.current;
+        if (v0.centre && Math.abs(g.vx) > Math.abs(g.vy)) {
+          // M5A-18: with the centred playhead a sideways fling eases onto its rest point (gentler than before, and onto a cut when it ends near one).
+          const sc = live.current.scene, cuts: number[] = [];
+          for (let i = 0; i < sc.clipCount; i++) cuts.push(sc.start[i]!, sc.end[i]!);
+          const rest = flingRest(v0.scrollX, g.vx, v0.pps, centreX(v0) - gut(v0), cuts);
+          g.vy = 0;
+          const ease = (now: number) => {
+            const dt = now - last; last = now;
+            const v = view.current, d = rest.x - v.scrollX, k = 1 - Math.exp(-dt / (FLING_TAU_MS / 1.6));
+            const done = Math.abs(d) < 0.5;
+            v.scrollX = done ? rest.x : v.scrollX + d * k;
+            scrollFree.current = true; // the frame after the last step still takes the playhead from the line
+            invalidate();
+            g.fling = done ? 0 : requestAnimationFrame(ease);
+            if (done && rest.cut) haptic();
+          };
+          g.fling = requestAnimationFrame(ease);
+          return finishUp();
+        }
         const step = (now: number) => {
           const dt = now - last; last = now;
           g.vx = decayVelocity(g.vx, dt); g.vy = decayVelocity(g.vy, dt);
@@ -913,6 +940,10 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
         g.fling = requestAnimationFrame(step);
       }
     }
+    finishUp();
+  };
+  const finishUp = () => {
+    const g = gesture.current;
     if (ptr.current.size < 2 && g.mode === "pinch") g.mode = "none";
     if (ptr.current.size === 0) g.mode = "none";
   };

@@ -17,7 +17,7 @@ import { getDesktop } from "../media/sources";
 import { OPENH264_HOST_URL, recordNetworkEvent } from "../privacy/networkLog";
 import { buildCrashReport } from "../errorScreen/crash";
 import { ReportActions } from "../errorScreen/ReportActions";
-import { setTransparentPreview } from "../preview/transparentPreview";
+import { setTransparentPreview, transparentPreviewOn } from "../preview/transparentPreview";
 import { QUALITIES, PRESET_IDS, mergePresets, presetKey, presetOrder, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateBytes, formatBytes, formatGapSeconds, newEta, stepEta, ETA_MIN_FRACTION, formatClock, fpsSteps, firstPreset, hasRemembered, loadRemembered, loadLoudness, loudnessSettings, saveLoudness, LOUDNESS_CHOICES, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionName, resolutionSteps, videoBitrate, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type LoudnessChoice, type PresetId, type Source, type StartSettings } from "./model";
 import type { ExportState } from "./useExport";
 import { QueuePanel, type QueueRow } from "./QueuePanel";
@@ -82,11 +82,11 @@ function snapshotPreview(): string | null {
 }
 
 /** The output frame at its real shape (a 9:16 preset is tall), with the project's picture placed inside it as the export will place it (bars where the shape differs). */
-function PreviewFrame({ shot, width, height, badge, children, audio }: { shot: string | null; width: number; height: number; badge?: ReactNode; children?: ReactNode; audio?: boolean }) {
+function PreviewFrame({ shot, width, height, badge, children, audio, alpha }: { shot: string | null; width: number; height: number; badge?: ReactNode; children?: ReactNode; audio?: boolean; alpha?: boolean }) {
   // A sound-only export (T2-07) has no picture: a waveform stands in for it.
   if (audio) return <div className="ex-frame ex-audio-frame" data-testid="export-frame"><WaveGlyph />{badge}</div>;
   return (
-    <div className="ex-frame" data-testid="export-frame" style={{ aspectRatio: `${width} / ${height}`, "--ar": width / height } as CSSProperties}>
+    <div className="ex-frame" data-testid="export-frame" data-alpha={alpha ? "true" : undefined} style={{ aspectRatio: `${width} / ${height}`, "--ar": width / height } as CSSProperties}>
       {shot ? <img src={shot} alt="" draggable={false} /> : <Icon name="film" size={28} />}
       {badge}
       {children}
@@ -302,7 +302,7 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
 
   // M4 T2-06: "Transparent background" keeps the picture's alpha (WebM VP9). Offered only where this browser's encoder can; the preview shows a checkerboard while it is on.
   const [alphaOk, setAlphaOk] = useState<boolean | null>(desktop ? false : null);
-  const [transparent, setTransparent] = useState(false);
+  const [transparent, setTransparent] = useState(() => transparentPreviewOn()); // FD5-3/FP5-7: the choice survives closing the dialog, and the editor preview keeps its checkerboard until it is switched off
   useEffect(() => {
     if (desktop) return;
     let alive = true;
@@ -310,7 +310,7 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
     return () => { alive = false; };
   }, [desktop, choice, src]);
   const alpha = transparent && alphaOk === true;
-  useEffect(() => { setTransparentPreview(alpha); return () => setTransparentPreview(false); }, [alpha]);
+  useEffect(() => { if (alphaOk === null) return; setTransparentPreview(alpha); }, [alpha, alphaOk]);
 
   const go = () => {
     if (!format) return;
@@ -358,7 +358,7 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
         </div>
       )}
       <div className="ex-hero">
-        <PreviewFrame shot={shot} width={choice.width} height={choice.height} />
+        <PreviewFrame shot={shot} width={choice.width} height={choice.height} alpha={alpha} />
         <div className="ex-hero-tx">
           {format && (
             <p className="export-estimate" data-testid="export-estimate" title={t("export.estimate", { size: formatBytes(estimateBytes(choice, src, format), locale), format: fmtName(format) })}>

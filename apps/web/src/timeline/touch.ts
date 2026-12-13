@@ -70,3 +70,23 @@ export function slotLayout(v: View, n: number, off = 0): Slots {
 }
 /** Slot index (0..n-1) under x, clamped. */
 export const slotAt = (s: Slots, x: number): number => Math.max(0, Math.min(s.n - 1, Math.floor((x - s.x0) / s.w)));
+
+/** M5 lane N (M5A-18, Michal: "aimed at the 12 s cut, landed at 29 s"): a fling coasts gentler and shorter than before (tau 325 ms, no cap). */
+export const FLING_TAU_MS = 220;
+/** The fastest a fling coasts, px per ms: a hard flick travels at most FLING_VMAX * FLING_TAU_MS px (330) past the finger. */
+export const FLING_VMAX = 1.5;
+/** A fling that would stop this close (px) to a cut stops on the cut. */
+export const FLING_SNAP_PX = 40;
+/**
+ * Where a horizontal fling comes to rest: `scrollX` now, release speed `vx` (px/ms, capped), `offset` = the centre line's x in content px
+ * (centreX - gutter), `cuts` = clip starts and ends in seconds. Exponential coasting travels vx * tau; when that lands within FLING_SNAP_PX of a cut the
+ * rest point moves onto the cut (`cut: true`), so the playhead settles on the edit a person flicked towards. Pure.
+ */
+export function flingRest(scrollX: number, vx: number, pps: number, offset: number, cuts: ArrayLike<number>): { x: number; cut: boolean } {
+  const v = Math.max(-FLING_VMAX, Math.min(FLING_VMAX, vx));
+  const land = scrollX + v * FLING_TAU_MS;
+  const t = (land + offset) / pps;
+  let best = -1, bestD = FLING_SNAP_PX / pps;
+  for (let k = 0; k < cuts.length; k++) { const d = Math.abs(cuts[k]! - t); if (d <= bestD) { bestD = d; best = cuts[k]!; } }
+  return best >= 0 ? { x: best * pps - offset, cut: true } : { x: land, cut: false };
+}

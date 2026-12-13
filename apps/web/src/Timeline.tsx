@@ -14,7 +14,7 @@ import { Icon } from "./icons";
 import { FPS, timecode } from "./timecode";
 import { copyClips, duplicateAt, planPlacement, selectedTrack, type Held } from "./timeline/clipboard";
 import { clampN, closeStartGap, deleteOps, expandLinks, groupReps, linkedTrimOps, mirrorTrims, type Say, editable, indicesOf, moveOps, moveRoom, newClipId, snapDelta, splitFallback, splitOps, splittable, trimRange, trimTarget, linkOps, unlinkOps, groupOps, ungroupOps } from "./timeline/edit";
-import { closeGapOps, mainTrack, laneStep, magneticTrimOps, newLaneKind, onMagnetic, rollCuts, rollRangeAll, rollOps, rippleDeleteOps, slideOps, slideRange, slipOps, slipRange, snapTo, TOOLS, type Tool } from "./timeline/ripple";
+import { closeGapOps, mainTrack, laneStep, magneticTrimOps, newLaneKind, onMagnetic, rippleRange, rollCuts, rollRangeAll, rollOps, rippleDeleteOps, slideOps, slideRange, slipOps, slipRange, snapTo, TOOLS, type Tool } from "./timeline/ripple";
 import { clipboardState } from "./commands/availability";
 import { openMixer } from "./mixer/mixerModel";
 import { COMMAND_EVENT, EXPORT_EVENT, PALETTE_EVENT, PLAY_RANGE_EVENT } from "./commands/palette";
@@ -43,12 +43,13 @@ import { multiSelectStore } from "./timeline/multiSelectStore";
 import type { IconName } from "./icons";
 import { chordLabel } from "./commands/registry";
 import { currentKeymap } from "./commands/keymap";
-import { buildScene, TICKS_PER_SECOND } from "./timeline/scene";
+import { buildScene, TICKS_PER_SECOND, type Scene } from "./timeline/scene";
 import { nameSynthetic } from "./nested/adjustModel";
 import { NestBar, nestCommand } from "./nested/NestBar";
 import { selectedNested } from "./nested/nestModel";
 import { globalCommand, type Command } from "./timeline/shortcuts";
 import { AUTO_MIN_PPS, clampPps, fitPps, formatTick, gut, ppsToSlider, shouldAutoFit, sliderToPps } from "./timeline/view";
+import { CUE_INSET } from "./timeline/touch";
 import { loadZoom, saveZoom, zoomStore } from "./timeline/zoomStore";
 import { clipMenuItems } from "./timeline/clipMenu";
 import { extendOps, placeOps, replaceOps, sourceOf, targetClip } from "./timeline/classicEdits";
@@ -245,6 +246,20 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
     zoomStore.set(source === "auto" && h.view.centre ? Math.max(pps, AUTO_MIN_PPS) : pps, source);
   }, []);
   const fit = useCallback(() => fitTo("fit"), [fitTo]);
+  /** M5A-1: the phone's Length shows the clip's two ends (the white handles) on screen. With the centred playhead the playhead goes inside the clip
+   *  (its middle, unless it is already inside) and the zoom only ever goes out, just enough for both ends to sit CUE_INSET px in from the sides. */
+  const lengthScene = useRef<Scene | null>(null);
+  const revealClip = useCallback((sc: Scene, i: number) => {
+    const h = canvasHandle.current;
+    if (!h || !h.view.centre) return;
+    const v = h.view, a = sc.start[i]!, b = sc.end[i]!;
+    let p = store.getState().playhead / FPS;
+    if (p < a || p > b) { p = (a + b) / 2; store.setPlayhead(Math.round(p * FPS)); }
+    const half = Math.max(40, (v.width - gut(v)) / 2 - CUE_INSET);
+    const need = half / Math.max(1 / FPS, p - a, b - p);
+    if (need < v.pps) zoomStore.set(clampPps(need), "user");
+    h.invalidate();
+  }, [store]);
   const getHandle = useCallback(() => canvasHandle.current, []);
   const ready = useCallback((h: CanvasHandle) => { canvasHandle.current = h; onReady?.(h); }, [onReady]);
   // The first clips on an empty timeline fill the width (a 1 s clip must not be 40 px on a 30 s ruler), and an import or add that runs past the right edge
@@ -421,7 +436,13 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
         commit(ops, say(between ? "timeline.say.splitBetween" : "timeline.say.split", { count: hit.length, time: timecode(f) }), () => {
           setSelected(keep);
           lastSplit.current = between ? null : keep;
-          if (between) postNotice({ key: "split-between", text: t("timeline.say.splitBetween", { count: hit.length, time: timecode(f) }), ms: ACTION_TOAST_MS, testid: "tl-split-between", optional: true });
+          // M5A-10: a plain split says nothing on screen (the cut shows on the timeline); the one note, for the part between two splits, goes with the next split.
+          if (between) {
+            postNotice({ key: "split-between", text: t("timeline.say.splitBetween"), ms: ACTION_TOAST_MS, testid: "tl-split-between", optional: true });
+            // A7: a piece under ~40 px wide is almost invisible: zoom to it (Shift+Z; Fit goes back).
+            if ((tick / TICKS_PER_SECOND - sc.start[hit[0]!]!) * zoomStore.get() < 40) setTimeout(() => window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: { c: "zoom", how: "selection" } })), 120);
+          }
+          else dropNotice("split-between");
         });
         break;
       }
@@ -488,6 +509,28 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
         break;
       }
       case "addMedia": onAddMedia?.(cmd.overlay, tick); break;
+      case "length": { // M5 lane N (M5A-1): the phone strip's Length (seconds only, the end moves like a dragged end)
+        const reps = groupReps(sc, mine); // a linked picture and sound count as one clip
+        if (reps.length !== 1) { speak(locked ?? say("timeline.say.selectOne")); break; }
+        const i = reps[0]!;
+        if (cmd.reveal) { lengthScene.current = null; revealClip(sc, i); break; }
+        if (lengthScene.current === sc) break; // the last step is not in the scene yet: a second step now would ripple the clips after it twice
+        const start = sc.tStart[i]!, end = start + sc.tDur[i]!;
+        const mag = magneticStore.get() && onMagnetic(sc, i);
+        const rip = mag ? rippleRange(sc, i, "end") : null;
+        const r = rip ? { min: end + rip.lo, max: end + Math.min(rip.hi, 24 * 3600 * TICKS_PER_SECOND) } : trimRange(sc, i, "end");
+        const want = cmd.seconds !== undefined ? cmd.seconds * TICKS_PER_SECOND : end - start + (cmd.by ?? 0) * TICKS_PER_SECOND;
+        if (!Number.isFinite(want)) break;
+        const value = clampN(start + Math.max(1, Math.round(want / ft)) * ft, Math.max(r.min, start + ft), r.max);
+        if (value === end) { // already as long (or as short) as it can be: say why the number did not move
+          const m = say(want > end - start ? "timeline.say.length.longest" : "timeline.say.length.shortest");
+          speak(m); onNotice(t(m.key));
+          break;
+        }
+        lengthScene.current = sc;
+        commit(mag ? magneticTrimOps(sc, i, "end", value) : linkedTrimOps(sc, i, "end", value), say("timeline.say.timed", { field: "duration", name: sc.name[i]! }), undefined, value / TICKS_PER_SECOND);
+        break;
+      }
       case "timing": if (mine.length > 0) setDialog("timing"); break; // EP-17: Details' Length row (the dialog closes itself unless one clip is picked)
       case "speed": { // the Speed tab's preset from the keyboard (same edit, same undo step)
         const target = speedTarget(live.current.proj.project, sel);
@@ -732,7 +775,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
       }
       default: break;
     }
-  }, [speak, commit, undoRedo, onNotice, t, setSelected, store, onAddMedia, setSpeed, openPicker]);
+  }, [speak, commit, undoRedo, onNotice, t, setSelected, store, onAddMedia, setSpeed, openPicker, revealClip]);
 
   const trackAction = useCallback((a: TrackAction) => {
     const sc = live.current.scene;
@@ -828,7 +871,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
           <ToolButton icon="undo" label={undoText} keys={KEYS.undo} disabled={off || !proj.canUndo} className="tl-undo" onClick={() => run({ c: "undo" })} />
           <ToolButton icon="redo" label={redoText} keys={KEYS.redo} disabled={off || !proj.canRedo} className="tl-undo" onClick={() => run({ c: "redo" })} />
           <span className="sep tl-undo" aria-hidden="true" />
-          <ToolButton icon="split" label={t("timeline.split")} text={t("timeline.split.short")} keys={KEYS.split} disabled={off} className="tl-op tl-split" testid="tl-split" onClick={() => run({ c: "split" })} />
+          <ToolButton icon="split" label={t("timeline.split")} text={t("timeline.split.short")} keys={KEYS.split} disabled={off} className={none ? "tl-op tl-split tl-split-free" : "tl-op tl-split"} testid="tl-split" onClick={() => run({ c: "split" })} />
           <ToolButton icon="trash" label={t("timeline.delete")} keys={KEYS.del} reason={t("timeline.why.select")} disabled={off || none} className="tl-op" onClick={() => run({ c: "delete" })} />
           <ToolButton icon="duplicate" label={t("timeline.duplicate")} keys={KEYS.dup} reason={t("timeline.why.select")} disabled={off || none} className="tl-op" testid="tl-duplicate-btn" onClick={() => run({ c: "duplicate" })} />
           <span className="sep tl-op" aria-hidden="true" />

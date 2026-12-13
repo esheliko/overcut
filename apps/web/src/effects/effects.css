@@ -122,6 +122,15 @@
   .fxt-top > .segmented::before, .fxt-top > .segmented::after { content: ""; position: absolute; z-index: -1; pointer-events: none; }
   .fxt-top > .segmented::before { inset: -4px calc(-1 * (var(--target, 44px) + var(--space-2) + var(--panel-pad))) -8px calc(-1 * var(--panel-pad)); background: var(--surface); }
   .fxt-top > .segmented::after { inset: 0; border-radius: inherit; background: var(--surface-2); }
+  /* M5 V FP5-3: the scopes are one compact row (the trace left, the four kinds as 2x2 44 px targets right) that sticks under the tab row, so a colour
+     slider is tuned with its scope in view and the card leaves most of a 360x640 sheet to the sliders. The summary line stays for screen readers. */
+  .fxt .scopes { position: sticky; inset-block-start: 48px; z-index: 1; grid-template-columns: minmax(0, 1fr) auto 44px; align-items: start; column-gap: var(--space-1); box-shadow: 0 0 0 12px var(--surface), -40px 0 0 12px var(--surface), 40px 0 0 12px var(--surface); } /* the shadows is the opaque band that hides the sliders scrolling under the card */
+  .fxt .scopes-head { display: contents; }
+  .fxt .scopes-kinds { grid-column: 2; grid-row: 1; display: grid; grid-template-columns: repeat(2, 58px); }
+  .fxt .scopes-kind { min-inline-size: 0; padding: 0; font-size: 11px; letter-spacing: -0.01em; }
+  .fxt .scopes-head .icon-btn { grid-column: 3; grid-row: 1; }
+  .fxt .scopes-view { grid-column: 1; grid-row: 1; max-block-size: 96px; aspect-ratio: auto; block-size: 96px; }
+  .fxt .scopes-summary { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 /* Effects: Add effect takes the row, Copy and Paste sit beside it as icons (their names are the tooltip and the accessible name). */
 .fx-addrow { flex-wrap: nowrap; }

@@ -269,6 +269,11 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
   .chip:not([data-state="error"]) { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); } /* still in the DOM for screen readers; the menu shows it */
   .menu-pop { min-width: min(260px, calc(100vw - 16px)); }
 }
+/* M5 lane N (M5A-19, Rina: "did it keep my work?"): the save state stays as a small tick (or the saving dot) right after the name; its words stay for screen readers.
+   Not under 340 px, where the name needs the room (it stays in the menu there). */
+@media (min-width: 340px) and (max-width: 479px) {
+  .chip.save-state:not([data-state="error"]) { position: static; width: auto; height: 44px; padding: 0 2px; overflow: visible; clip-path: none; background: none; border: 0; }
+}
 .player-bar { grid-template-areas: "tc transport ratio"; }
 .ratio { grid-area: ratio; justify-self: end; }
 .transport .play { width: max(var(--target), 44px); height: max(var(--target), 44px); }
@@ -1024,6 +1029,13 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 /* Narrow timelines (a split-view tablet, a phone column): the clip tools give way to the More menu and the phone strip */
 @container editor (max-width: 719px) { .tl-bar .tl-op { display: none; } .tl-bar .tb:has(> .tl-op) { display: none; } }
 @media (max-width: 720px) { .tl-bar .tl-op, .tl-bar .tb:has(> .tl-op), .tl-bar .sep.tl-op { display: none; } .tl-bar .tl-toggle { display: none; } }
+/* M5 lane N (M5A-29): a portrait phone with nothing selected keeps "Split" (at the playhead) in the timeline's bar, so the bottom strip holds seven whole
+   labels; a selected clip's strip has Split itself, so this one gives way. */
+@container editor (max-width: 719px) and (min-height: 501px) {
+  .tl-bar .tb:has(> .tl-split-free) { display: inline-flex; }
+  .tl-bar .tb .tb-btn.tl-split-free { display: inline-grid; grid-auto-flow: column; width: auto; padding-inline: 10px; }
+  .tl-bar .tl-split-free .tb-text { display: inline; }
+}
 
 /* The phone's bottom tool strip (icon above label, scrolls sideways; its mode switches with the selection) */
 .tool-strip { scroll-snap-type: x proximity; scroll-padding-inline: 8px; }
@@ -1205,3 +1217,6 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 .tc-btn:active { background: var(--surface-3); scale: 0.96; }
 .tc-field { box-sizing: border-box; padding: 0 6px; background: var(--surface, var(--bg)); border: 1px solid var(--accent); border-radius: var(--radius-sm, 6px); text-align: start; }
 .tc-field[aria-invalid="true"] { border-color: var(--danger); }
+/* M5 lane N (M5A-11): the phone's first-clip hint is one short line in the timeline's foot (the overview strip's row): no close button, it goes by itself. */
+.toast-hint[data-compact] { min-block-size: 30px; padding: 4px var(--space-3); font-size: var(--text-xs); white-space: nowrap; }
+.toast-hint[data-compact] > button { display: none; }

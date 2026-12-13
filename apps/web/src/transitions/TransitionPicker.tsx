@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { createEngine, type EffectManifest, type EffectParam } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { NumberField } from "../inspector/NumberField";
@@ -97,6 +97,14 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
     if (el) anchor.current = { el, top: el.getBoundingClientRect().top, until: performance.now() + 800 };
     const v = defaultValues(m); setId(m.id); setValues(v); emit(m, v, duration, easing);
   };
+  // A card picked with the mouse or a finger gives focus back, so Space then plays the transition instead of pressing the card again (which
+  // jumped the playhead back to the middle of the transition: Eshel's "played its start, nothing happened", 2026-12-12). Enter or Space on a
+  // focused card (detail 0) keeps the keyboard where it is.
+  const pickByClick = (m: EffectManifest, e: MouseEvent<HTMLButtonElement>) => {
+    const el = e.currentTarget;
+    pick(m, el);
+    if (e.detail > 0) el.blur();
+  };
   // A removed transition (the parent's Remove) leaves no card chosen.
   const has = initial !== undefined;
   useEffect(() => { if (!has) setId(null); }, [has]);
@@ -132,7 +140,7 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
           <ul className="tp-grid">
             {popularOf(list).map((m) => (
               <li key={m.id}>
-                <button type="button" className="tp-card" aria-pressed={m.id === id} title={m.description} onClick={(e) => pick(m, e.currentTarget)} data-testid={`transition-pop-${m.id.replace(/^[^.]*\./, "")}`}>
+                <button type="button" className="tp-card" aria-pressed={m.id === id} title={m.description} onClick={(e) => pickByClick(m, e)} data-testid={`transition-pop-${m.id.replace(/^[^.]*\./, "")}`}>
                   <b>{m.name}</b>{m.id.endsWith(".dissolve") && <span>{t("transitions.fadeHint")}</span>}
                 </button>
               </li>
@@ -156,7 +164,7 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
               <ul className="tp-grid">
                 {shown.filter((m) => m.category === c).map((m) => (
                   <li key={m.id}>
-                    <button type="button" className="tp-card" aria-pressed={m.id === id} title={m.description} onClick={(e) => pick(m, e.currentTarget)} data-testid={`transition-${m.id.replace(/^[^.]*\./, "")}`}>
+                    <button type="button" className="tp-card" aria-pressed={m.id === id} title={m.description} onClick={(e) => pickByClick(m, e)} data-testid={`transition-${m.id.replace(/^[^.]*\./, "")}`}>
                       <b>{m.name}</b>
                     </button>
                   </li>

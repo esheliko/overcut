@@ -133,13 +133,14 @@ for (const c of [{ w: 390, h: 844, three: false }, { w: 390, h: 844, three: true
     const s = await scene(page);
     const h = s.notices.find((n) => n.id === "trim-hint")!.box;
     expect(meets(h, s.lanes), "not on a lane").toBe(false);
-    // M5 BL-2 (stale since): on a phone the hint sits on the picture's foot (3 s, once).
     for (const k of s.controls) expect(meets(h, k.box), `not on "${k.label}"`).toBe(false);
-    const close = (await page.getByTestId("trim-hint-close").boundingBox())!;
-    expect(Math.min(close.width, close.height)).toBeGreaterThanOrEqual(43.5);
+    // M5 lane N (M5A-11, stale since BL-2 put it on the picture): on a phone it is one plain line in the timeline's foot, never on the picture, with no
+    // close button; it goes by itself after about 3 s and is marked seen.
+    if (s.picture) expect(meets(h, s.picture), "not on the picture").toBe(false);
+    await expect(hint).toHaveText("Tap a clip, then drag its white ends to make it shorter");
+    await expect(page.getByTestId("trim-hint-close")).toBeHidden();
     await expect.poll(() => page.evaluate(() => localStorage.getItem("overcut.hint.trim"))).toBe("1");
-    await page.getByTestId("trim-hint-close").click();
-    await expect(hint).toHaveCount(0);
+    await expect(hint).toHaveCount(0, { timeout: 6_000 });
   });
 }
 

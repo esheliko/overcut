@@ -51,6 +51,7 @@ import { Palette } from "./commands/Palette";
 import { COMMAND_EVENT, PALETTE_EVENT } from "./commands/palette";
 import { currentKeymap } from "./commands/keymap";
 import { isTyping } from "./commands/typing";
+import { useKeyNotice } from "./commands/keyNotice";
 import { chordLabel, PANELS, resolveKey, type Command, type PanelId } from "./commands/registry";
 /** The palette's first key as the user sees it (Ctrl+K, or whatever it was remapped to). */
 const paletteKey = (): string => chordLabel(currentKeymap().get("app.palette")?.[0] ?? "Mod+K");
@@ -500,7 +501,8 @@ function Editor({ store }: { store: ProjectStore }) {
       const land = overlayLand.current;
       if (land) { overlayLand.current = null; land(ids); return; }
       // On a phone the Media sheet makes way for the timeline once the clip is on it; a sheet opened meanwhile (Captions tapped during the import) stays (C3-3).
-      if (binOnly.length === 0) { if (placed && !roomyRef.current && toolRef.current === "media") setSheet(false); return; }
+      // M5 lane N (M5A-14): the Audio sheet too, after Add music, so the new music track shows under the picture (it hid behind the sheet).
+      if (binOnly.length === 0) { if (placed && !roomyRef.current && (toolRef.current === "media" || toolRef.current === "audio")) setSheet(false); return; }
       // Sound-only files went on the timeline (UX r16); the videos that did not are only in the bin: say so, one tap adds them (in order, each after the last picture).
       showToast(t("media.addedToBin", { count: binOnly.length }), { label: t("media.addShort"), run: () => { void (async () => { for (const id of binOnly) await mediaRef.current?.addToTimeline(id); })(); setToast(null); } });
     },
@@ -1055,6 +1057,7 @@ function Editor({ store }: { store: ProjectStore }) {
   // M4 UX-2: the palette, a strip button or Details' hint ask for the Effects tool (`requestEffects`): its panel (docked) or sheet (phone).
   useEffectCommands();
   useNestedCommands();
+  useKeyNotice(); // M5A-25: a letter key that edits says so, with Undo
   useEffect(() => {
     const open = () => {
       setTool("effects");

@@ -43,6 +43,7 @@ test("L13: with a phone sheet up, a notice shows at once on the picture's foot, 
   test.skip(!phoneOf(info), "a phone sheet");
   await boot(page, true, [A_FILE, B_FILE]);
   await selectFirst(page);
+  await page.getByTestId("strip-more").click(); // M5 lane N: Speed (and, with nothing selected, Add as overlay) opens from More
   await page.getByTestId("strip-speed").click();
   await expect(page.locator('.library[data-open="true"]')).toBeVisible();
   await page.waitForTimeout(400); // the sheet settles
