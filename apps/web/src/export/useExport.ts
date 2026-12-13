@@ -1,13 +1,13 @@
-import { createExportQueue, type Engine, type ExportJob, type ExportProgress, type ExportResult, type ExportSettings, type QueueItem, type ResumableExport } from "@app/engine-client";
+import { createExportQueue, type Engine, type ExportJob, type ExportProgress, type ExportResult, type QueueItem, type ResumableExport } from "@app/engine-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { isCancel } from "./model";
+import { audioBitrate, fitsCap, isCancel, refitVideoBps, type StartSettings } from "./model";
 import { finishedNotice } from "./notify";
 import { setLivePicture } from "./LivePicture";
 import { withoutSubtitles } from "../subtitles/subtitleModel";
 
 export type ExportState =
   | { phase: "idle" }
-  | { phase: "running"; progress: ExportProgress | null }
+  | { phase: "running"; progress: ExportProgress | null; /** M5F-1: the first file came out over the platform's cap and is being made again, smaller. */ refit?: { cap: number; size: number } }
   | { phase: "done"; result: ExportResult; file: File }
   | { phase: "failed"; error: unknown };
 
@@ -19,10 +19,51 @@ export type ExportState =
 /** Pointer, wheel and key input that means the person is using the app: the running export leaves room for the UI for this long (R-04). */
 const INTERACTIVE_MS = 800;
 
+/**
+ * M5F-1: a job whose finished file must fit `capBytes`. The software encoder overshoots the bitrate it is asked for (up to +45 %), so the file is measured
+ * when it is done: over the cap, it is thrown away and made once more at the bitrate scaled by cap / size (`refitVideoBps`), said in plain words while it
+ * runs (`onRefit`). The result of the second try is handed over whatever its size; the dialog then offers "Make it smaller" when it still does not fit.
+ */
+function capJob(first: ExportJob, capBytes: number, again: (videoBps: number) => Promise<ExportJob>, base: { videoBitrate?: number; audioBitrate?: number }, seconds: number, onRefit: (r: { cap: number; size: number }) => void): ExportJob {
+  let cur = first;
+  let stopped = false;
+  const progress = new Set<(p: ExportProgress) => void>();
+  const picture = new Set<(b: ImageBitmap) => void>();
+  let offs: Array<() => void> = [];
+  const attach = (j: ExportJob) => {
+    for (const o of offs) o();
+    offs = [j.onProgress((p) => { for (const l of progress) l(p); })];
+    if (j.onPicture) offs.push(j.onPicture((b) => { const a = picture.values().next().value; if (a) a(b); else b.close(); }));
+  };
+  attach(first);
+  const result = first.result.then(async (r) => {
+    if (stopped || fitsCap(r.fileBytes, capBytes) || !base.videoBitrate) return r;
+    onRefit({ cap: capBytes, size: r.fileBytes });
+    const bps = refitVideoBps(base.videoBitrate, r.fileBytes, capBytes, base.audioBitrate ?? audioBitrate("aac"), seconds);
+    await r.remove().catch(() => undefined);
+    const next = await again(bps);
+    if (stopped) { next.cancel(); }
+    cur = next;
+    attach(next);
+    return next.result;
+  });
+  return {
+    id: first.id,
+    onProgress: (l) => { progress.add(l); return () => { progress.delete(l); }; },
+    cancel: () => { stopped = true; cur.cancel(); },
+    pause: first.pause ? () => cur.pause?.() : undefined,
+    yieldTo: (ms) => cur.yieldTo?.(ms),
+    onPicture: (l) => { picture.add(l); return () => { picture.delete(l); }; },
+    result,
+  };
+}
+
 export function useExport(engine: Engine | null, sources: (sequence: string) => Promise<Record<string, Blob>>, sourcesOf: (media: string[]) => Promise<Record<string, Blob>>, onPhase?: (s: ExportState) => void) {
   const queue = useMemo(() => createExportQueue(), []);
   const [items, setItems] = useState<readonly QueueItem[]>([]);
   const [outcome, setOutcome] = useState<ExportState | null>(null);
+  /** Queue items being made again because the first file was over its cap (M5F-1). */
+  const [refits, setRefits] = useState<Record<number, { cap: number; size: number }>>({});
   const [resumable, setResumable] = useState<ResumableExport[]>([]);
   const kept = useRef<ExportResult | null>(null);
   /** Finished files waiting in the queue panel (a second export finished while the first was still shown), by queue item id. */
@@ -140,7 +181,7 @@ export function useExport(engine: Engine | null, sources: (sequence: string) => 
   const running = items.find((i) => i.state === "running" || i.state === "pausing") ?? null;
   const queued = items.filter((i) => i.state === "queued").length;
   const active = running !== null || queued > 0;
-  const state: ExportState = outcome ?? (running ? { phase: "running", progress: running.progress } : { phase: "idle" });
+  const state: ExportState = outcome ?? (running ? { phase: "running", progress: running.progress, ...(refits[running.id] ? { refit: refits[running.id] } : null) } : { phase: "idle" });
 
   // The page asks before it is left: closing it would stop the export. (Editing stays open: each job exports its own snapshot, FD-3.)
   const wasActive = useRef(false);
@@ -166,7 +207,7 @@ export function useExport(engine: Engine | null, sources: (sequence: string) => 
   }, []);
 
   /** Adds an export; returns its place in the queue (1 = it starts now). */
-  const start = useCallback((sequence: string, { burnSubtitles, ...settings }: Omit<ExportSettings, "sequence" | "sources"> & { burnSubtitles?: boolean }, label?: string): number => {
+  const start = useCallback((sequence: string, { burnSubtitles, capBytes, ...settings }: StartSettings, label?: string, seconds = 0): number => {
     if (!engine) return 0;
     if (!active) { discard(); setOutcome(null); }
     let id = 0;
@@ -175,7 +216,12 @@ export function useExport(engine: Engine | null, sources: (sequence: string) => 
     const project = burnSubtitles === false ? engine.editing.project().then(withoutSubtitles) : engine.editing.project();
     const files = sources(sequence);
     project.catch(() => undefined); files.catch(() => undefined); // read when the job starts; a job cancelled before then never awaits them
-    const r = queue.add(async () => track(() => id, await engine.export.start({ ...settings, sequence, sources: await files }, { label, project: await project })), label);
+    const run = async (s: typeof settings) => engine.export.start({ ...s, sequence, sources: await files }, { label, project: await project });
+    const r = queue.add(async () => {
+      const job = await run(settings);
+      // M5F-1: a capped choice (WhatsApp, Discord) is checked when it is made and made again once, smaller, if it came out over its cap.
+      return track(() => id, capBytes && !settings.audioOnly ? capJob(job, capBytes, (bps) => run({ ...settings, videoBitrate: bps }), settings, seconds, (info) => setRefits((m) => ({ ...m, [id]: info }))) : job);
+    }, label);
     id = r.item.id;
     return r.place;
   }, [engine, sources, queue, active, discard, track]);

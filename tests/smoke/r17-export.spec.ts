@@ -173,7 +173,11 @@ test("UX-17: no sound caveat before export; the time left waits for 5%", async (
   await expect(page.getByTestId("export-go")).toBeVisible();
   const dialog = page.getByTestId("export-dialog");
   await expect(dialog).not.toContainText("may not play");
-  await expect(dialog).not.toContainText("without sound");
+  // M5F-2 (lane Y): the one place that may say it before exporting is the WhatsApp choice (where iPhones need AAC); never the figure or the format line.
+  await expect(dialog.locator(".ex-hero")).not.toContainText("without sound");
+  await expect(dialog.getByTestId("export-format-note")).toHaveCount(0);
+  const others = await dialog.locator(".export-chip-choice:not(:has([data-testid=export-preset-whatsapp]))").allInnerTexts();
+  expect(others.filter((t) => /without sound/.test(t))).toEqual([]);
   await expect(page.getByTestId("export-format-warning")).toHaveCount(0);
   // Watch every frame of the progress view: a "… left" figure never shows below 5%.
   await page.evaluate(() => {
