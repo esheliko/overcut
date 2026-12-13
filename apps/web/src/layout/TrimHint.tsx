@@ -107,7 +107,7 @@ export function TrimHint({ toastUp }: { toastUp: boolean }) {
   if (!shown) return null;
   return (
     <div className="toast-hint" role="note" data-testid="trim-hint" ref={ref} data-compact={phoneShell() || undefined} data-slot={at?.slot ?? "none"} hidden={!shown || toastUp || !at} style={at ? { left: at.x, top: at.y, maxInlineSize: at.w } : undefined}>
-      <span>{t(phoneShell() ? "hint.trim.touch" : "hint.trim")}</span>
+      <span>{t(typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? "hint.trim.touch" : "hint.trim")}</span> {/* M5F-19: the same plain sentence on every screen: Tap on touch (phone, tablet), Click with a mouse */}
       <button type="button" className="icon-btn" aria-label={t("hint.close")} title={t("hint.close")} data-testid="trim-hint-close" onClick={() => { markSeen(); setShown(false); }}><Icon name="close" size={16} /></button>
     </div>
   );

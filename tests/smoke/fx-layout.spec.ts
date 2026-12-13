@@ -28,11 +28,15 @@ for (const [w, h] of [[640, 360], [844, 390]] as const) {
   test(`M5A-3: landscape phone ${w}x${h}: the four tabs never overlap${w < 700 ? " and stay 44 px high" : ""}`, async ({ page }, info) => {
     test.skip(info.project.name === "phone", "sets its own viewport");
     await setup(page, w, h, "effects");
-    const boxes = await page.locator('[role="tab"][data-testid^="fx-tab-"]').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, h: r.height, w: r.width }; }));
+    const boxes = await page.locator('[role="tab"][data-testid^="fx-tab-"]').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, h: r.height, w: r.width }; }));
     expect(boxes.length).toBe(4);
     for (let i = 0; i < boxes.length; i++) {
-      if (w < 700) expect(boxes[i]!.h).toBeGreaterThanOrEqual(43.5); // the narrow panel scrolls its tabs at touch size; a wider one keeps its row
-      if (i > 0) expect(boxes[i]!.l).toBeGreaterThanOrEqual(boxes[i - 1]!.r - 0.5);
+      if (w < 700) expect(boxes[i]!.h).toBeGreaterThanOrEqual(43.5); // touch size in the narrow panel; a wider one keeps its row
+      // M5F-6 (stale: the narrow panel scrolled its tabs in one row, cut): the tabs now wrap into two rows of two; no two boxes overlap and each is inside the panel.
+      for (let j = 0; j < i; j++) {
+        const a = boxes[i]!, b = boxes[j]!;
+        expect(a.l >= b.r - 0.5 || b.l >= a.r - 0.5 || a.t >= b.b - 0.5 || b.t >= a.b - 0.5, `tabs ${j} and ${i} do not overlap`).toBe(true);
+      }
     }
     // Every tab name is whole inside its button, and a tab out of view scrolls in when it is picked.
     expect(await page.locator('[role="tab"][data-testid^="fx-tab-"]').evaluateAll((els) => els.every((el) => el.scrollWidth <= el.clientWidth + 1))).toBe(true);

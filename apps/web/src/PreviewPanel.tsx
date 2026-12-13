@@ -40,7 +40,7 @@ import { trimPreview } from "./timeline/trimPreview";
 import { useProjectStore, useStore } from "./store/projectStore";
 import type { Clip } from "@app/engine-client";
 import { setProxyStatus } from "./media/proxy-state";
-import { ProxyHint } from "./preview/proxy/ProxyHint";
+import { ProxyCaption, ProxyHint } from "./preview/proxy/ProxyHint";
 import { QualityControls } from "./preview/QualityControls";
 import { AudioMeters } from "./audio/AudioMeters";
 import { WaveGlyph } from "./export/WaveGlyph";
@@ -547,6 +547,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
         if ((e.target as HTMLElement).closest(".th, .tc, .loop-btn, .fs-btn, button")) return;
         store.setSelection(new Set());
       }}>
+        <ProxyCaption />
         <div ref={boxRef} className={showHandles && !playing ? "canvas framed" : "canvas"} style={{ ["--ar" as string]: ar, aspectRatio: String(ar) }} data-loaded={view.has} onPointerDownCapture={pickTitle} onDoubleClick={onCanvasDouble}>
           <canvas key={canvasGen} ref={canvasRef} className="preview-canvas" data-testid="preview-canvas" aria-label={t("preview.canvas")} role="img" />
           {comparing && <span className="compare-badge" data-testid="compare-badge">{t("colour.compare.before")}</span>}

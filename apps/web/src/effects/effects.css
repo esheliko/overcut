@@ -225,16 +225,12 @@
    204x210 block): rows keep their own height and stack from the top. */
 .fx { align-content: start; }
 
-/* M5A-3 (lane R): a narrow tool (a landscape phone's docked panel is about 200 px wide) cannot fit four tab names: the tab row scrolls sideways
-   with every tab at its own width (>= 44 px high), its end fades as the cue, and the picked tab is scrolled into view (EffectsTool.tsx). The
-   sticky band behind the row moves from ::before to a box-shadow, which a scrolling box does not clip. */
+/* M5A-3 (lane R) then M5F-6 (lane AA): a narrow tool (a landscape phone's docked panel is about 200 px wide) cannot fit four tab names on one row. They
+   scrolled sideways with "Transit" and "ffects" cut off; now they sit in two rows of two, every name whole, each 44 px high (the row still scrolls
+   with the tab's content: only the tab row sticks). */
 @container fxt (max-inline-size: 290px) {
-  .fxt .segmented { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; box-shadow: 0 0 0 4px var(--surface); }
-  .fxt .segmented::-webkit-scrollbar { display: none; }
-  .fxt .segmented button { flex: 0 0 auto; min-inline-size: max-content; min-block-size: 44px; padding-inline: 12px; font-size: var(--text-sm); }
-  .fxt-top > .segmented::before, .fxt-top > .segmented::after { display: none; }
-  .fxt-top > .segmented { background: var(--surface-2); mask-image: linear-gradient(to left, transparent, #000 24px); }
-  [dir="rtl"] .fxt-top > .segmented { mask-image: linear-gradient(to right, transparent, #000 24px); }
+  .fxt .segmented { flex-wrap: wrap; margin-inline-start: 4px; }
+  .fxt .segmented button { flex: 1 1 calc(50% - 2px); min-inline-size: 0; min-block-size: 44px; padding-inline: 2px; font-size: 12px; }
 }
 
 /* M5A-16 (lane R): the phone sheet opens at its peek, and the Transition tab spent its first view on a padded frame and a "Popular" heading: the

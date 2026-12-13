@@ -85,7 +85,9 @@ export function pictureSlot(el: HTMLElement): { x: number; y: number } | null {
   const w = el.offsetWidth, h = el.offsetHeight;
   if (!st || !w || !h || h + 16 > st.h) return null;
   const pad = 4, vw = window.innerWidth;
-  return { x: Math.round(Math.max(pad, Math.min(st.x + (st.w - w) / 2, vw - pad - w))), y: Math.round(st.y + st.h - h - 8) };
+  // M5F-6 (lane AA): inside the picture's own column, never over the landscape phone's tool rail at its left (the notice was centred on a column narrower than it).
+  const left = Math.max(pad, st.x + pad);
+  return { x: Math.round(Math.max(left, Math.min(st.x + (st.w - w) / 2, Math.min(vw, st.x + st.w) - pad - w))), y: Math.round(st.y + st.h - h - 8) };
 }
 
 /** Where the notice goes (its top-left), or null to leave it at the CSS default. Exported for the smoke tests' sake of reading the rule. */
@@ -140,7 +142,8 @@ export function NoticeHost({ place }: { place: boolean }) {
     // with no room (a short picture under a tall sheet) is dropped after the layout settled rather than drawn over the timeline.
     if (place && n && phoneShell()) {
       el.dataset.slot = "row";
-      el.style.setProperty("max-inline-size", `${Math.max(200, Math.min(window.innerWidth - 24, 360))}px`);
+      const stageW = document.querySelector(".workspace .stage-view")?.getBoundingClientRect().width ?? window.innerWidth;
+      el.style.setProperty("max-inline-size", `${Math.max(150, Math.min(window.innerWidth - 24, 360, stageW - 8))}px`);
       at = pictureSlot(el);
       if (!at) {
         if (performance.now() - shownAt.current < WAIT_MS) { el.dataset.wait = ""; return; }
