@@ -11,8 +11,8 @@ export function requestDetails(d: DetailsRequest): void { pending = d; window.di
 export function takeDetailsRequest(): DetailsRequest | null { const d = pending; pending = null; return d; }
 
 /** Names from `icons.tsx` (this file stays free of the React icon module so the unit tests can load it; the strip checks the names at compile time). */
-export type StripIcon = "media" | "text" | "captions" | "overlay" | "split" | "canvas" | "edit" | "chevronLeft" | "speed" | "crop" | "duplicate" | "trash" | "unlink" | "link" | "keyframe" | "film" | "toolRoll" | "audio" | "volume" | "mic" | "effects" | "activity" | "more" | "timing";
-export type StripId = "media" | "text" | "captions" | "audio" | "record" | "effects" | "overlay" | "split" | "canvas" | "edit" | "back" | "speed" | "crop" | "duplicate" | "delete" | "detach" | "attach" | "group" | "ungroup" | "keyframe" | "replace" | "extend" | "volume" | "beats" | "more" | "length";
+export type StripIcon = "media" | "text" | "captions" | "overlay" | "split" | "canvas" | "edit" | "chevronLeft" | "speed" | "crop" | "duplicate" | "trash" | "unlink" | "link" | "keyframe" | "film" | "toolRoll" | "audio" | "volume" | "mic" | "effects" | "activity" | "more" | "timing" | "blank";
+export type StripId = "media" | "text" | "captions" | "audio" | "record" | "effects" | "overlay" | "split" | "canvas" | "edit" | "back" | "speed" | "crop" | "duplicate" | "delete" | "detach" | "attach" | "group" | "ungroup" | "keyframe" | "replace" | "extend" | "volume" | "beats" | "more" | "length" | "blank";
 export interface StripTool { id: StripId; icon: StripIcon; /** i18n key of the visible label (and the accessible name). */ label: string; /** i18n key of a shorter visible text when the label is long (the accessible name stays the full label). */ short?: string; /** A narrow slot (52 px) with a small label: the full label stays the accessible name and the tooltip. */ compact?: boolean; /** Registry id of the shortcut, when it has one (the tooltip shows it). */ key?: string }
 
 const T: Record<StripId, StripTool> = {
@@ -53,6 +53,8 @@ const T: Record<StripId, StripTool> = {
   length: { id: "length", icon: "timing", label: "strip.length.label", short: "strip.length" },
   // M5 B0-13: the clip's other tools, in one panel above the strip (the strip showed 5 of 12 and scrolled the rest out of sight).
   more: { id: "more", icon: "more", label: "strip.more.label", short: "strip.more" },
+  // M5 lane AG (Eshel, APK 3: "a blank empty space between, before or after the videos"): a black blank at the playhead, from the global More.
+  blank: { id: "blank", icon: "blank", label: "timeline.blank.add", short: "strip.blank" },
 };
 
 /** Nothing selected: the tools on the strip itself; Split (at the playhead), Edit and Add as overlay open from More. */
@@ -101,7 +103,7 @@ export function stripTools(sel: StripSel): StripTool[] {
 
 /** M5 B0-13: the selected clip's tools that are not on the strip, in the order they had there (they open from More). */
 export function stripMore(sel: StripSel): StripTool[] {
-  if (sel.count === 0) return [T.edit, ...(sel.overlay ? [T.overlay] : [])];
+  if (sel.count === 0) return [T.blank, T.edit, ...(sel.overlay ? [T.overlay] : [])];
   const shown = new Set(firstFive(sel).map((x) => x.id));
   return clipTools(sel).filter((x) => !shown.has(x.id));
 }
