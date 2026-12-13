@@ -39,3 +39,9 @@
 .tp-stick .tp-range { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "label slider num unit"; gap: 0 8px; }
 /* A narrow side panel (a laptop's 270 px Effects column) keeps the two-row layout: one row would leave the slider under 100 px. */
 @container fxt (max-inline-size: 320px) { .tp-stick .tp-range { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "label num unit" "slider slider slider"; gap: 0 4px; } }
+
+/* M5F-17 (lane Z): a card shows the middle of its transition between the two clips around the cut; the name sits on a dark chip over it. */
+.tp-card { position: relative; overflow: hidden; }
+.tp-thumb { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; }
+.tp-card[data-thumb] { min-block-size: 64px; align-content: end; }
+.tp-card[data-thumb] b, .tp-card[data-thumb] span { position: relative; justify-self: start; padding: 1px 6px; border-radius: 4px; background: rgba(0, 0, 0, 0.62); color: #fff; }

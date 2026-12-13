@@ -276,7 +276,7 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
               block) so they stay in sight after a pick; read-only has no picker, so there they sit in the flow. */}
           {transition ? (readOnly ? transHead : null) : <p className="fx-note" data-testid="fx-transition-none">{t(into ? "effects.transition.pickNext" : cut ? "effects.transition.pick" : next ? "effects.transition.fromNothing" : "effects.transition.hint")}</p>}
           {cut && transition && handle < transition.duration && <p className="fx-note" data-testid="fx-transition-handle">{t(handle === 0 ? "effects.transition.held" : "effects.transition.handle", { seconds: (handle / TICKS_PER_SECOND).toFixed(1) })}</p>}
-          {!readOnly && <TransitionPicker key={target.id} catalog={[...catalog]} initial={transition ? choiceOfTransition(transition) : undefined} onChange={chose} focusSearch={focusSearch} head={transition ? transHead : undefined} onBegin={() => { tKey.current = undefined; }} />}
+          {!readOnly && <TransitionPicker key={target.id} catalog={[...catalog]} initial={transition ? choiceOfTransition(transition) : undefined} onChange={chose} focusSearch={focusSearch} head={transition ? transHead : undefined} onBegin={() => { tKey.current = undefined; }} mediaTo={project?.media.find((x) => x.id === target.media) ?? null} mediaFrom={(() => { const prev = touchingBefore(project, target); return prev ? project?.media.find((x) => x.id === prev.media) ?? null : null; })()} />}
         </div>
       )}
     </div>

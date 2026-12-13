@@ -123,3 +123,69 @@ export function useTileThumbs(media: Pick<MediaRef, "hash" | "uri"> | null, mani
   return (pic && tiles.get(pic.key)) || EMPTY;
 }
 const EMPTY: ReadonlyMap<string, string> = new Map();
+
+/**
+ * M5F-17 (lane Z): transition tiles. Each shows the middle of that transition between the two clips around the cut: the outgoing clip's poster
+ * under the incoming clip's poster, rendered with the transition at 50 % on the same hidden scratch renderer, lazily (a few per turn, the order
+ * given) and cached by the two pictures + transition id. No GPU, no poster or a transition that errors leaves that card word-only.
+ */
+const tTiles = new Map<string, Map<string, string>>();
+const tQueues = new Map<string, { todo: EffectManifest[]; running: boolean }>();
+
+async function pumpTransitions(key: string, a: Pic, b: Pic): Promise<void> {
+  const q = tQueues.get(key)!;
+  if (q.running) return;
+  q.running = true;
+  let r: Awaited<ReturnType<typeof openRenderer>> | null = null;
+  try {
+    r = await openRenderer(new OffscreenCanvas(TILE_W, TILE_H), previewBackend());
+    r.resize(TILE_W, TILE_H);
+    const seq = { width: TILE_W, height: TILE_H };
+    const flat = document.createElement("canvas");
+    flat.width = TILE_W; flat.height = TILE_H;
+    const g = flat.getContext("2d");
+    if (!g) return;
+    const done = tTiles.get(key)!;
+    const layer = (p: Pic) => ({ source: { rgba: p.rgba }, width: TILE_W, height: TILE_H, rotation: 0, center: [TILE_W / 2, TILE_H / 2] as [number, number], scale: [1, 1] as [number, number], angle: 0, opacity: 1 });
+    while (q.todo.length > 0) {
+      while (tileGate.paused) await new Promise<void>((res) => setTimeout(res, 250));
+      for (const m of q.todo.splice(0, BATCH)) {
+        try {
+          const bytes = await r.readback([layer(a), { ...layer(b), transition: { id: m.id, params: defaultValues(m), progress: 0.5, time: 0.5 } }], seq, seq);
+          g.putImageData(new ImageData(new Uint8ClampedArray(bytes.slice(0, TILE_W * TILE_H * 4)), TILE_W, TILE_H), 0, 0);
+          done.set(m.id, flat.toDataURL("image/jpeg", 0.7));
+        } catch { /* this card stays word-only */ }
+      }
+      subs.forEach((f) => f());
+      await new Promise<void>((res) => setTimeout(res, 0));
+    }
+  } catch { q.todo.length = 0; } finally { r?.dispose(); q.running = false; }
+}
+
+/** Tiles (transition id -> JPEG data URL) for `manifests` between the pictures of `from` (null: the stock picture) and `to`. */
+export function useTransitionTiles(from: Pick<MediaRef, "hash" | "uri"> | null, to: Pick<MediaRef, "hash" | "uri"> | null, manifests: readonly EffectManifest[]): ReadonlyMap<string, string> {
+  const [, tick] = useState(0);
+  const [pics, setPics] = useState<{ key: string; a: Pic; b: Pic } | null>(null);
+  const fa = from ? fingerprint(from) : "stock", fb = to ? fingerprint(to) : "stock";
+  const refs = useRef({ from, to });
+  refs.current = { from, to };
+  useEffect(() => {
+    let live = true;
+    void Promise.all([clipPicture(refs.current.from), clipPicture(refs.current.to)]).then(([a, b]) => { if (live) setPics({ key: `${fa}>${fb}`, a, b }); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [fa, fb]);
+  const ids = manifests.map((m) => m.id).join("|");
+  useEffect(() => {
+    if (!pics || manifests.length === 0) return;
+    const done = tTiles.get(pics.key) ?? new Map<string, string>();
+    tTiles.set(pics.key, done);
+    const q = tQueues.get(pics.key) ?? { todo: [], running: false };
+    tQueues.set(pics.key, q);
+    for (const m of manifests) if (!done.has(m.id) && !q.todo.some((x) => x.id === m.id)) q.todo.push(m);
+    void pumpTransitions(pics.key, pics.a, pics.b);
+    const f = () => tick((n) => n + 1);
+    subs.add(f);
+    return () => { subs.delete(f); };
+  }, [pics, ids]);
+  return (pics && tTiles.get(pics.key)) || EMPTY;
+}
