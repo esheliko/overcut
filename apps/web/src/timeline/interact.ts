@@ -11,7 +11,7 @@ import { headerPart, type HeaderPart } from "./header";
 import { frameTick, markerAt, moveMarkerPlan } from "./markers";
 import { reorderTrack, rowAt, toggleTrack } from "./tracks";
 import { TICKS_PER_SECOND as TPS, type Scene } from "./scene";
-import { cutAt, leavesHole, mainTrack, liftCloseOps, magneticTrimOps, onMagnetic, rippleRange, rippleTrimOps, rollCuts, rollOps, rollRangeAll, slideOps, slideRange, slipOps, slipRange, snapTo, type Range, type Tool } from "./ripple";
+import { cutAt, leavesHole, mainTrack, liftCloseOps, magneticTrimOps, onMagnetic, rippleRange, rippleTrimOps, rollCuts, rollOps, rollRange, rollRangeAll, slideOps, slideRange, slipOps, slipRange, snapTo, type Range, type Tool } from "./ripple";
 import { gut, laneH, laneTop, RULER, rowAtY, xToTime, type View } from "./view";
 import { slotAt, slotLayout } from "./touch";
 
@@ -33,6 +33,8 @@ export interface Ctx {
   anchor?: string | null;
   /** "Select several" (W5-3, `multiSelectStore`): a tap on a clip toggles it in the selection; a tap on empty space keeps the selection. */
   multi?: boolean;
+  /** "Trim one side" (M5P-5, `soloTrimStore`): on touch (no Alt key) an edge drag at a cut of a linked clip rolls that side's cut only, for J and L cuts. */
+  solo?: boolean;
 }
 
 /** Clips a Shift+click selects: from the `anchor` clip to the clicked one `to` on the same track, or, across tracks, every clip within the time range the two span
@@ -90,6 +92,7 @@ export type Gesture =
   | { k: "trim"; sx: number; clip: number; edge: Edge; orig: number; value: number; /** Tick the edge snapped to (EP-3): the painter draws a guide line there. */ guide?: number | null; /** Pressed on a cut's transition button (O19, mouse): a click opens it, a drag still trims. */ join?: number; /** Touch (sim9 P1): the press point's y while the trim is not yet armed; a drag that leaves the slop mostly vertically scrolls instead. */ sy?: number }
   /** An edit-tool drag (TL-04): ripple trim of `edge`, roll of the cut `cuts`, slip or slide of `clip`. `delta` is in timeline ticks, snapped to frames inside [lo, hi]. */
   | { k: "tool"; tool: "ripple" | "roll" | "slip" | "slide"; sx: number; clip: number; edge: Edge | null; cuts: [number, number][]; lo: number; hi: number; delta: number;
+      /** M5P-5: a roll of one side of a linked pair only (J / L cut): the engine moves no linked partner. */ solo?: boolean;
       /** A roll started by dragging the seam between two touching clips in the Select tool (#105): both clips are ghosted. */ seam?: boolean }
   /** A drag of the volume line or a fade handle of the selected audio clip (`audioEdit.ts`): one `set_clip_audio` on release = one undo step. */
   | ({ k: "audio" } & AudioDrag)
@@ -151,6 +154,8 @@ export function markPreview(f: Uint8Array, g: Gesture): void {
   else if (g.k === "tool" && (g.tool === "slip" || g.tool === "slide")) f[g.clip] = 2;
 }
 
+const pickOf = (scene: Scene, i: number): Effects => ({ select: { mode: "set", ids: [scene.id[i]!] } });
+
 /** Which tool a press uses: the toolbar's, or with Alt held (no mode switch) roll / ripple on an edge, slip on a body, slide on a body with Shift. */
 function toolDown(c: Ctx, e: PEvent): R | null {
   const { scene, view } = c;
@@ -159,11 +164,23 @@ function toolDown(c: Ctx, e: PEvent): R | null {
   const edge = handleAt(scene, view, c.selFlags, e.x, e.y, touch, true);
   const body = hitTest(scene, view, e.x, e.y, 0);
   if (tool === "select") {
+    // M5P-5 (J and L cuts, Premiere / Final Cut): Alt (or the touch toggle "Trim one side") on an edge of a LINKED clip's cut rolls that clip's own track only; the
+    // partner keeps its edge, so sound can start before the picture (J) or end after it (L). Without a linked partner Alt keeps its old meaning.
+    if (edge && (e.alt || c.solo) && partnersOf(scene, edge.clip).length > 0) {
+      const cut = cutAt(scene, edge.clip, edge.edge);
+      if (cut) {
+        if (scene.trackLocked[scene.clipTrack[edge.clip]!]) return { g: IDLE, fx: { say: { key: "timeline.locked" } } };
+        const r = rollRange(scene, cut);
+        const own = { ...pickOf(scene, edge.clip) };
+        if (r.lo === 0 && r.hi === 0) return { g: IDLE, fx: { ...own, say: { key: "timeline.say.noRoom.roll" }, visible: true } };
+        return { g: { k: "tool", tool: "roll", sx: e.x, clip: edge.clip, edge: edge.edge, cuts: [cut], lo: r.lo, hi: r.hi, delta: 0, seam: true, solo: true }, fx: own };
+      }
+    }
     if (!e.alt) return null;
     tool = edge ? (cutAt(scene, edge.clip, edge.edge) ? "roll" : "ripple") : e.shift ? "slide" : "slip";
   }
   const locked = (): R => ({ g: IDLE, fx: { say: { key: "timeline.locked" } } });
-  const pick = (i: number): Effects => ({ select: { mode: "set", ids: [scene.id[i]!] } });
+  const pick = (i: number): Effects => pickOf(scene, i);
   if (tool === "ripple" || tool === "roll") {
     if (!edge) return null;
     const i = edge.clip;
@@ -412,7 +429,7 @@ export function pointerUp(c: Ctx, g: Gesture, e: PEvent): R {
       // A slip dragged the way the footage has run out (e.g. the right half of a split, dragged later) clamps to 0: say so instead of doing nothing.
       if (g.delta === 0) return { g: IDLE, fx: g.tool === "slip" && Math.abs(e.x - g.sx) > SLOP ? { say: { key: "timeline.say.slipOtherWay" }, visible: true } : NONE };
       const name = scene.name[g.clip]!;
-      const ops = g.tool === "ripple" ? rippleTrimOps(scene, g.clip, g.edge!, g.delta) : g.tool === "roll" ? rollOps(scene, g.cuts, g.delta) : g.tool === "slip" ? slipOps(scene, g.clip, g.delta) : slideOps(scene, g.clip, g.delta);
+      const ops = g.tool === "ripple" ? rippleTrimOps(scene, g.clip, g.edge!, g.delta) : g.tool === "roll" ? rollOps(scene, g.cuts, g.delta, !g.solo) : g.tool === "slip" ? slipOps(scene, g.clip, g.delta) : slideOps(scene, g.clip, g.delta);
       const key = g.tool === "ripple" ? "timeline.say.rippled" : g.tool === "roll" ? "timeline.say.rolled" : g.tool === "slip" ? "timeline.say.slipped" : "timeline.say.slid";
       return { g: IDLE, fx: { ops, say: { key, values: { name, frames: Math.round(Math.abs(g.delta) / scene.frameTicks) } } } };
     }

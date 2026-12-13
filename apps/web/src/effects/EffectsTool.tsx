@@ -62,7 +62,7 @@ export function EffectsTool(): ReactNode {
         <div className="insp-state fxt-empty" data-testid="fx-tool-empty">
           <span className="insp-state-ic" aria-hidden="true"><Icon name="effects" size={22} /></span>
           <strong>{t("fxtool.empty.title")}</strong>
-          <p>{t(offer ? tapKey("fxtool.empty") : "fxtool.empty.noClips")}</p>
+          <p>{t(offer ? tapKey("fxtool.empty", "fxtool.empty.touch") : "fxtool.empty.noClips")}</p>
           {offer && <button type="button" className="fx-main" data-testid="fx-tool-select" onClick={() => store.setSelection(new Set([offer.id]))}>{t(offer.at === "playhead" ? "fxtool.selectAtPlayhead" : "fxtool.selectFirst")}</button>}
           {offer && <button type="button" className="fx-main" data-testid="fx-tool-adjust" onClick={() => void addAdjustment()} title={t("nested.adjust.hint")}>{t("nested.adjust.add")}</button>}
         </div>

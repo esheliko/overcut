@@ -1,3 +1,3 @@
-/** M5P-14: words that name the gesture. A mouse clicks, a finger taps: `tapKey("fxtool.empty")` is the key to look up (`<key>.touch` on a touch screen, else `<key>`). */
+/** M5P-14: words that name the gesture. A mouse clicks, a finger taps: `tapKey("fxtool.empty", "fxtool.empty.touch")` is the key to look up (both spelled out so the dead-string check sees them). */
 export const isTouchScreen = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
-export const tapKey = (key: string): string => (isTouchScreen() ? `${key}.touch` : key);
+export const tapKey = (click: string, touch: string): string => (isTouchScreen() ? touch : click);
