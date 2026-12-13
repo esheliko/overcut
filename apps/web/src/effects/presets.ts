@@ -46,6 +46,12 @@ export function withPreset(list: readonly Preset[], preset: Preset): Preset[] | 
   return rest.length >= MAX_PRESETS ? null : [...rest, preset];
 }
 
+/** The list with preset `id` renamed (trimmed, at most 60 characters); the list as it was when the name is empty or the id is unknown. */
+export function renamedPreset(list: readonly Preset[], id: string, name: string): Preset[] {
+  const n = name.trim().slice(0, 60);
+  return n && list.some((p) => p.id === id) ? list.map((p) => (p.id === id ? { ...p, name: n } : p)) : [...list];
+}
+
 export const withoutPreset = (list: readonly Preset[], id: string): Preset[] => list.filter((p) => p.id !== id);
 
 function safeStorage(): Store | null {
