@@ -260,12 +260,14 @@ try {
   try { writeFileSync(`${OUT}/events.txt`, adb('logcat', '-b', 'events', '-d')); } catch { /* none */ }
 } catch { /* no logcat */ }
 
-const peak = samples.reduce((m, s) => (s.total > m.total ? s : m), { total: 0 });
+// Samples of the 'start' and 'install' phases belong to the previous run's app (the smoke's), which the uninstall removes: they are not this app's.
+const mine = samples.filter((s) => !['start', 'install'].includes(s.phase));
+const peak = mine.reduce((m, s) => (s.total > m.total ? s : m), { total: 0 });
 const peakByProc = Object.entries(peak.kb ?? {}).map(([n, v]) => `${n} ${(v / 1024).toFixed(0)} MB`).join(', ');
-const minAvail = samples.filter((s) => s.avail).reduce((m, s) => Math.min(m, s.avail), Infinity);
-const alive = !!firstPid && lastPid === firstPid && killLines.length === 0 && samples.every((s) => !s.pid || s.pid === firstPid);
+const minAvail = mine.filter((s) => s.avail).reduce((m, s) => Math.min(m, s.avail), Infinity);
+const alive = !!firstPid && lastPid === firstPid && killLines.length === 0 && mine.every((s) => !s.pid || s.pid === firstPid);
 const byPhase = {};
-for (const s of samples) byPhase[s.phase] = Math.max(byPhase[s.phase] ?? 0, s.total);
+for (const s of mine) byPhase[s.phase] = Math.max(byPhase[s.phase] ?? 0, s.total);
 const mem = { metric: metric.name, peakPssMB: +(peak.total / 1024).toFixed(0), peakAtSec: peak.t, peakPhase: peak.phase, peakByProcess: peakByProc, peakByPhaseMB: Object.fromEntries(Object.entries(byPhase).map(([k, v]) => [k, +(v / 1024).toFixed(0)])), minSystemAvailMB: Number.isFinite(minAvail) ? +(minAvail / 1024).toFixed(0) : null, samples: samples.length, firstPid, lastPid, killLines: killLines.slice(0, 5) };
 writeFileSync(`${OUT}/meminfo-series.csv`, ['t_s,phase,total_pss_mb,sys_avail_mb,pid,' + 'by_process', ...samples.map((s) => `${s.t},${s.phase},${(s.total / 1024).toFixed(1)},${(s.avail / 1024).toFixed(0)},${s.pid},"${Object.entries(s.kb).map(([n, v]) => `${n}=${(v / 1024).toFixed(0)}`).join(' ')}"`)].join('\n'));
 writeFileSync(`${OUT}/result.json`, JSON.stringify({ at: new Date().toISOString(), seconds: Math.round((Date.now() - T0) / 1000), alive, mem, exp, results, facts: { ...facts, diagReport: undefined } }, null, 2));
