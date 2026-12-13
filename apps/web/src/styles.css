@@ -163,6 +163,9 @@ h2, p { margin: 0; }
 .tl-empty { position: absolute; inset-inline: calc(var(--gutter-w, 48px) + 12px) 12px; inset-block-start: 30px; margin: 0; z-index: 1; display: grid; place-items: center; min-block-size: 51px; padding: 8px 12px; border: 0; color: var(--muted); font-size: var(--text-sm); text-align: center; pointer-events: none; }
 /* M2.1-UX-25 (B-13): the text sits on its own small plate, so the phone's centred playhead passes behind it instead of through the words. */
 .tl-empty { inline-size: fit-content; margin-inline: auto; min-block-size: 0; margin-block-start: 10px; border-radius: var(--radius-sm); background: var(--surface); }
+/* M5P-47 (family MVP): on a phone time 0 sits at the centred playhead and the empty slot is drawn from there, so the hint goes inside that slot
+   (right of the playhead), not across the line and spilling out of its box. */
+@container editor (max-width: 719px) { .tl-empty { inset-inline: calc(var(--gutter-w, 48px) + (100% - var(--gutter-w, 48px)) / 2 + 10px) 10px; margin-inline: 0; margin-block-start: 14px; padding: 4px 8px; text-align: start; font-size: var(--text-xs); } }
 .tl-canvas:focus-visible { outline: none; }
 .tl-playhead-layer { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; } /* the time bubble: a transparent layer over the timeline canvas (display none unless a bubble is shown) */
 .tl-playhead-clip { position: absolute; top: 0; bottom: 0; right: 0; overflow: hidden; pointer-events: none; contain: strict; } /* the playhead's window: right of the track headers */
