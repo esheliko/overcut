@@ -1,4 +1,4 @@
-import type { PointerEvent } from "react";
+import { useRef, type PointerEvent } from "react";
 
 /**
  * Touch must scroll the Details panel, not edit it (owner report: swiping the edit panel on a phone kept changing rotation / opacity).
@@ -41,7 +41,7 @@ export function touchSlide(state: { current: Slide | null }, on: { begin(): void
   return {
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
       if (e.pointerType !== "touch" || e.target !== e.currentTarget) return;
-      const input = e.currentTarget.querySelector<HTMLInputElement>("input.insp-slider");
+      const input = e.currentTarget.querySelector<HTMLInputElement>('input[type="range"]');
       if (!input || input.disabled) return;
       // The whole row height is the grab band (M2.1-UX-21: was the track's own 14 px band), across the slider's width: a phone row is 44 px and its track is a
       // line near the bottom, so a thumb that lands on the name above it still edits. The row itself must be the target (not the number, a button or a label box).
@@ -66,4 +66,10 @@ export function touchSlide(state: { current: Slide | null }, on: { begin(): void
     onPointerUp: finish,
     onPointerCancel: finish,
   };
+}
+
+/** `touchSlide` with its own state: `<div {...useTouchSlide(on)}>` around one range input (M5P-4: effect, mask, colour and transition sliders too). */
+export function useTouchSlide(on: Parameters<typeof touchSlide>[1]) {
+  const state = useRef<Slide | null>(null);
+  return touchSlide(state, on);
 }

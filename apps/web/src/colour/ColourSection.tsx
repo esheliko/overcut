@@ -1,3 +1,4 @@
+import { touchSlide } from "../inspector/touchSlide";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { newId, type Clip, type EffectManifest } from "@app/engine-client";
 import { useI18n } from "../i18n";
@@ -38,6 +39,7 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
   const playhead = useProjectStore((s) => s.playhead);
   const rate = useProjectStore((s) => s.project?.sequences[0]?.frame_rate);
   const gesture = useRef<number | undefined>(undefined);
+  const slide = useRef<Parameters<typeof touchSlide>[0]["current"]>(null); // a touch drag along a slider track (M5P-4)
   const root = useRef<HTMLDivElement>(null);
   const focusAfter = useFocusAfter(root);
   const [presets, setPresets] = useState<Preset[]>(() => loadPresets());
@@ -171,7 +173,7 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
           const name = t(q.label);
           return (
             <div key={q.id} className="col-quick" data-testid={`col-quick-row-${q.id}`} data-on={!!q.have || undefined}>
-              <div className="fx-field col-quick-field">
+              <div className="fx-field col-quick-field" {...(readOnly || keyed ? {} : touchSlide(slide, { begin: () => { gesture.current = newGestureKey(); }, set: (x) => moveQuick(q, x), end: endGesture }))}>
                 <span className="fx-label">{name}</span>
                 <input
                   type="range" className="fx-slider col-quick-slider" data-testid={`col-quick-${q.id}`} aria-label={name} disabled={readOnly || keyed}
@@ -207,7 +209,7 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
       {(active || present.length > 0) && <div className="fx-sub col-on" data-testid="col-on">
         <h4>{t("colour.onThisClip")}</h4>
         {active && (
-          <div className="fx-field col-strength" data-testid="col-strength" {...parts.on("looks")}>
+          <div className="fx-field col-strength" data-testid="col-strength" {...parts.on("looks")} {...(readOnly ? {} : touchSlide(slide, { begin: () => { gesture.current = newGestureKey(); }, set: (x) => send(lookStrengthOp(clip, active.effect, x / 100), t("colour.undo.strength"), gesture.current), end: () => { gesture.current = undefined; } }))}>
             <span className="fx-label">{t("colour.mineStrength", { name: lookName })}</span>
             <input
               type="range" className="fx-slider" data-testid="col-strength-slider" aria-label={t("colour.mineStrength", { name: lookName })} disabled={readOnly}
@@ -302,7 +304,7 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
           </form>
         )}
         {mineActive && mineOn && (
-          <div className="fx-field col-strength" data-testid="col-mine-strength">
+          <div className="fx-field col-strength" data-testid="col-mine-strength" {...(readOnly ? {} : touchSlide(slide, { begin: () => { gesture.current = newGestureKey(); }, set: (x) => applyMine(mineActive, x / 100, gesture.current), end: () => { gesture.current = undefined; } }))}>
             <span className="fx-label" title={t("colour.mineStrength", { name: mineActive.name })}>{t("colour.mineStrength", { name: mineActive.name })}</span>
             <input
               type="range" className="fx-slider" data-testid="col-mine-strength-slider" aria-label={t("colour.mineStrength", { name: mineActive.name })} disabled={readOnly}

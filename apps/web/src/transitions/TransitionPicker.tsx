@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { createEngine, type EffectManifest, type EffectParam, type MediaRef } from "@app/engine-client";
 import { useI18n } from "../i18n";
+import { useTouchSlide } from "../inspector/touchSlide";
 import { NumberField } from "../inspector/NumberField";
 import { Icon } from "../icons";
 import { useTransitionTiles } from "../effects/tileThumbs";
@@ -231,8 +232,11 @@ function ParamRow({ p, v, set }: { p: EffectParam; v: number[]; set(next: number
 function RangeRow({ id, label, min, max, step, value, scale = 1, unit, digits, onChange, testId }: { id: string; label: string; min: number; max: number; step: number; value: number; scale?: number; unit: string; digits?: number; onChange(next: number): void; testId: string }) {
   const { t } = useI18n();
   const shown = (x: number) => Number((x * scale).toFixed(digits ?? 3));
+  // M5P-4: on a touch screen the track takes no finger (CSS): only a sideways drag moves it, from where it is; a vertical swipe scrolls the sheet.
+  // The picker's pointer-down capture starts the undo step, so one drag is one step.
+  const slide = useTouchSlide({ begin: () => {}, set: (x) => onChange(Math.min(max, Math.max(min, x / scale))), end: () => {} });
   return (
-    <div className="tp-row tp-range">
+    <div className="tp-row tp-range" {...slide}>
       <label htmlFor={id}>{label}</label>
       <input id={id} type="range" aria-label={label} min={min * scale} max={max * scale} step={Math.max(step * scale, 1e-6)} value={shown(value)} onChange={(e) => onChange(Number(e.target.value) / scale)} data-testid={testId} />
       <NumberField className="tp-num" min={min * scale} max={max * scale} step={Math.max(step * scale, 1e-6)} value={shown(value)} aria-label={t("transitions.valueOf", { name: label })}
