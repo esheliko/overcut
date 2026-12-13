@@ -4,7 +4,7 @@ import { trimCues, slotLayout, CUE } from "./touch";
 import { readColors, readToken } from "../theme/tokens";
 import { CK_MUSIC, CK_OVERLAY, CK_PHOTO, CK_SOUND, CK_VIDEO, firstEndingAfter, TICKS_PER_SECOND, type Scene } from "./scene";
 import { centreX, clipDetail, contentHeight, formatDur, formatTick, gut, LANE, laneAt, laneH, laneY, MARKER_NAME_PPS, minorDivisions, NAME_MIN, RULER, tickStep, timeToX, type View } from "./view";
-import { addTrackRect, eachJoin, JOIN_DRAW } from "./hit";
+import { addTrackRect, eachJoin, joinSize } from "./hit";
 import { BEAT_COLOUR, rulerLabelUnderMarker } from "./markers";
 import { IND, SW, swTop, switchX, TOGGLES, togglesFor, type Toggle } from "./header";
 import { formatSpeed } from "../inspector/speedModel";
@@ -399,7 +399,17 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
         const room = x + w - tx - 6;
         const text = nestLabel(n, mk, nest);
         const tw = nameWidth(ctx, text);
-        if (room < tw) continue;
+        if (room < tw) {
+          // M5F-12: a clip too narrow for the "fx" chip still shows a dot (dimmed while every effect is off), centred on its bottom edge.
+          if (w >= 8) {
+            const cx = Math.max(x < gut(v) ? gut(v) + 3 : x + 3, x + w / 2);
+            ctx.globalAlpha = n > 0 && scene.fxOn[i] === 0 && mk === 0 && !nest ? 0.5 : 1;
+            ctx.fillStyle = p.bg; ctx.beginPath(); ctx.arc(cx, y + h - 13, 4.5, 0, 6.2832); ctx.fill();
+            ctx.fillStyle = p.accent; ctx.beginPath(); ctx.arc(cx, y + h - 13, 3, 0, 6.2832); ctx.fill();
+            ctx.globalAlpha = 1;
+          }
+          continue;
+        }
         ctx.globalAlpha = n > 0 && scene.fxOn[i] === 0 && mk === 0 && !nest ? 0.5 : 1;
         ctx.fillStyle = p.chipBg;
         ctx.beginPath(); rr(ctx, tx - 5, y + h - 25, tw + 10, 17, 5); ctx.fill();
@@ -426,13 +436,14 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
     }
     // Audit 3 (O19): a small button on each bare cut of the main track (CapCut's square between two clips): a tap opens the Transition tab there.
     if (!audio && t === mainT && ui.joins) {
-      const s2 = ui.joins === 2 ? JOIN_DRAW + 4 : JOIN_DRAW, cy = y + h / 2;
-      eachJoin(scene, v, sel, ui.joins === 2, W, (right, x) => {
-        if (scene.transition[right]! > 0) return; // its bow-tie is drawn (above) and is the same target
+      const cy = y + h / 2;
+      eachJoin(scene, v, sel, ui.joins === 2, W, (right, x, room) => {
+        if (scene.transition[right]! > 0) return;
+        const s2 = joinSize(room, ui.joins === 2).draw; // its bow-tie is drawn (above) and is the same target
         ctx.fillStyle = p.chipBg;
         ctx.beginPath(); rr(ctx, x - s2 / 2, cy - s2 / 2, s2, s2, 4); ctx.fill();
         ctx.strokeStyle = p.clipInk; ctx.lineWidth = 1.5; ctx.stroke();
-        const a = s2 / 2 - 5;
+        const a = Math.max(3, s2 / 2 - 5);
         ctx.beginPath(); ctx.moveTo(x - a, cy - a); ctx.lineTo(x + a, cy + a); ctx.lineTo(x + a, cy - a); ctx.lineTo(x - a, cy + a); ctx.closePath(); ctx.stroke();
       });
     }

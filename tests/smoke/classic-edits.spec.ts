@@ -86,7 +86,7 @@ test("replace keeps timing and links; one undo restores it", async ({ page }, in
   const { a, b, start } = await setup(page);
   const [, second] = await lane(page, "video");
   await playheadTo(page, 3); // B starts at 3 s; on a phone the centred playhead brings it on screen
-  const p = await v1At(page, sec(second!.start) + 0.3);
+  const p = await v1At(page, sec(second!.start) + (phone ? 1 : 0.3)); // M5F-5: a touch target at the cut is 44 px wide
   if (phone) { await page.touchscreen.tap(p.x, p.y); await stripTool(page, "replace"); }
   else { await page.mouse.click(p.x, p.y, { button: "right" }); await page.getByTestId("tl-clip-replace").click(); }
   const menu = page.getByTestId("tl-replace-menu");

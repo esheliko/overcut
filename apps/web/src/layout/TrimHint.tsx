@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { lanesSpan, RULER } from "../timeline/view";
+import { compactFor, lanesSpan, RULER } from "../timeline/view";
 import type { Project } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
@@ -73,7 +73,7 @@ export function TrimHint({ toastUp }: { toastUp: boolean }) {
         return;
       }
       const row = ready ? rowSlot(el!, tracks) : null;
-      const top = r.top + RULER + lanesSpan(tracks, r.height) + 8;
+      const top = r.top + RULER + lanesSpan(tracks, r.height, compactFor(r.width)) + 8;
       let next: typeof at = null;
       if (r.height <= 0) next = null;
       else if (row) next = { x: row.x + el!.offsetWidth / 2, y: row.y, w: r.width - 16, slot: "row" };

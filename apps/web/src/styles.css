@@ -1220,3 +1220,6 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 /* M5 lane N (M5A-11): the phone's first-clip hint is one short line in the timeline's foot (the overview strip's row): no close button, it goes by itself. */
 .toast-hint[data-compact] { min-block-size: 30px; padding: 4px var(--space-3); font-size: var(--text-xs); white-space: nowrap; }
 .toast-hint[data-compact] > button { display: none; }
+
+/* M5F-4 (lane Z): on touch a slider starts only on a horizontal drag; a vertical swipe that begins on it scrolls the sheet. */
+input[type="range"] { touch-action: pan-y; }

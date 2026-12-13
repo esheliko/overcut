@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { createEngine, type EffectManifest, type EffectParam } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { NumberField } from "../inspector/NumberField";
@@ -14,7 +14,7 @@ import "./transitions.css";
  * chosen transition, generated from its manifest. It only produces a `TransitionChoice`; putting it between two clips is the timeline's job
  * (lane A's data model). Keyboard and touch both work: every control is a native button, range, select or checkbox of at least 44 px.
  */
-export function TransitionPicker({ onChange, initial, catalog: given, focusSearch }: { onChange(choice: TransitionChoice): void; initial?: TransitionChoice; catalog?: EffectManifest[]; /** A keyboard command opened it (M4 UX-2): the cursor goes to the search. */ focusSearch?: boolean }) {
+export function TransitionPicker({ onChange, initial, catalog: given, focusSearch, head, onBegin }: { /** M5F-4: a new undo step starts (a card pick, or the start of a slider drag / field edit). */ onBegin?(): void; /** M5F-3: shown at the top of the sticky block, above Duration. */ head?: ReactNode; onChange(choice: TransitionChoice): void; initial?: TransitionChoice; catalog?: EffectManifest[]; /** A keyboard command opened it (M4 UX-2): the cursor goes to the search. */ focusSearch?: boolean }) {
   const { t } = useI18n();
   const [loaded, setLoaded] = useState<EffectManifest[] | null>(given ? transitionsOf(given) : null);
   const [failed, setFailed] = useState(false);
@@ -95,7 +95,7 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
   });
   const pick = (m: EffectManifest, el?: HTMLElement) => {
     if (el) anchor.current = { el, top: el.getBoundingClientRect().top, until: performance.now() + 800 };
-    const v = defaultValues(m); setId(m.id); setValues(v); emit(m, v, duration, easing);
+    onBegin?.(); const v = defaultValues(m); setId(m.id); setValues(v); emit(m, v, duration, easing);
   };
   // A card picked with the mouse or a finger gives focus back, so Space then plays the transition instead of pressing the card again (which
   // jumped the playhead back to the middle of the transition: Eshel's "played its start, nothing happened", 2026-12-12). Enter or Space on a
@@ -119,9 +119,9 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
       {/* M4 UX rethink (was FP5-2's fold): the chosen transition's Duration, Ease and settings come first, the cards to change it follow, so
           the settings are never under the list and there is no "Choose another" or "Close the list" step. */}
       {/* Audit 5 (D4): Duration stays in sight (stuck to the top of the panel) while the person scrolls the cards to try another. */}
-      {chosen && <div ref={stick} className="tp-stick" data-testid="transition-stick"><RangeRow id="tp-duration" label={t("transitions.duration")} min={DURATION_MIN} max={DURATION_MAX} step={0.1} value={duration} unit="s" digits={1} onChange={setDur} testId="transition-duration" /></div>}
+      {chosen && <div ref={stick} className="tp-stick" data-testid="transition-stick" onPointerDownCapture={onBegin} onFocusCapture={onBegin}>{head}<RangeRow id="tp-duration" label={t("transitions.duration")} min={DURATION_MIN} max={DURATION_MAX} step={0.1} value={duration} unit="s" digits={1} onChange={setDur} testId="transition-duration" /></div>}
       {chosen && (
-        <div className="tp-opts" data-testid="transition-options">
+        <div className="tp-opts" data-testid="transition-options" onPointerDownCapture={onBegin} onFocusCapture={onBegin}>
           {chosen.description && <p className="tp-empty">{chosen.description}</p>}
           <div className="tp-row tp-wide">
             <label htmlFor="tp-easing">{t("transitions.easing")}</label>

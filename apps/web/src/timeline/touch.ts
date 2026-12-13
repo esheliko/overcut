@@ -86,7 +86,7 @@ export function flingRest(scrollX: number, vx: number, pps: number, offset: numb
   const v = Math.max(-FLING_VMAX, Math.min(FLING_VMAX, vx));
   const land = scrollX + v * FLING_TAU_MS;
   const t = (land + offset) / pps;
-  let best = -1, bestD = FLING_SNAP_PX / pps;
+  let best = -1, bestD = Math.max(FLING_SNAP_PX, Math.min(0.5 * pps, 120)) / pps; // M5F-11: within FLING_SNAP_PX, or half a second when zoomed in
   for (let k = 0; k < cuts.length; k++) { const d = Math.abs(cuts[k]! - t); if (d <= bestD) { bestD = d; best = cuts[k]!; } }
   return best >= 0 ? { x: best * pps - offset, cut: true } : { x: land, cut: false };
 }
