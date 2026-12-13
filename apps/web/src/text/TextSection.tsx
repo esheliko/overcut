@@ -80,11 +80,12 @@ export function TextSection(): ReactNode {
     void store.apply(op, undefined, t("subtitles.style.undo")).then(() => setFailed(false), () => setFailed(true));
   };
   // Audit 3 (O12: "the size is a typed number with no slider"): each number has a slider too, like Details; a drag is one undo step.
+  const sizeHint = (k: string) => (k === "size" ? t("text.size.hint") : undefined);
   const num = (id: string, label: string, value: number, range: { min: number; max: number }, k: "size" | "spacing" | "line" | "wrap", unit = "%") => (
     <div className="insp-field text-num" key={id} {...(readOnly ? {} : touchSlide(slide, { begin: end, set: (v) => apply({ k, v }), end }))}>
       <label className="insp-fl">
         <span>{label}</span>
-        <NumberField min={range.min} max={range.max} step={1} value={value} disabled={readOnly} data-testid={`text-${id}`} title={k === "size" ? t("text.size.hint") : undefined}
+        <NumberField min={range.min} max={range.max} step={1} value={value} disabled={readOnly} data-testid={`text-${id}`} title={sizeHint(k)}
           onFocus={end} onBlur={end} onCommit={(v) => { apply({ k, v }); end(); }} />
         <em>{unit}</em>
       </label>
