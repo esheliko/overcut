@@ -7,6 +7,13 @@
   .tool-strip[data-mode="clip"] .tool.tool-back { flex: 1 1 0; min-width: var(--target); }
   .tool-strip:is([data-mode="clip"], [data-mode="global"]) .tool > span { white-space: nowrap; }
 }
+/* M5F-18 (lane AA): at 320 px seven 44 px tools plus the strip's gaps and padding (8 + 8 + 6 x 2) were 336 px, so "‹ Tools" scrolled out of sight. Tighter gaps and padding
+   (4 + 6 x 0 + 308 = 312 px) keep all seven whole, nothing scrolls; the labels shrink a notch, they stay whole. */
+@container editor (max-width: 340px) and (min-height: 501px) {
+  .tool-strip:is([data-mode="clip"], [data-mode="global"]) { gap: 0; padding-inline: 2px; }
+  .tool-strip:is([data-mode="clip"], [data-mode="global"]) .tool { padding-inline: 0; font-size: 11px; }
+  .tool-strip[data-mode="clip"] .tool.tool-back { margin-inline-start: 0; }
+}
 /* More: the rest of the clip's tools in one panel over the strip, four to a row. */
 .strip-more { position: fixed; z-index: var(--z-menu); inset-inline: var(--space-2); bottom: calc(env(safe-area-inset-bottom) + var(--strip-h) + var(--space-2)); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); animation: rise var(--dur-base) ease-out; }
 .strip-more-tip { grid-column: 1 / -1; margin: 0; padding: var(--space-1) var(--space-2); font-size: var(--text-xs); color: var(--muted); text-align: center; }

@@ -115,7 +115,7 @@ h2, p { margin: 0; }
 
 /* Preview */
 .stage { container: stage / inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); }
-.stage-view { flex: 1; min-height: 0; display: grid; place-items: center; padding: 8px 12px; container-type: size; background: var(--stage); } /* r14: the picture sits on the darkest surface, darker than the chrome */
+.stage-view { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; padding: 8px 12px; container-type: size; background: var(--stage); } /* r14: the picture sits on the darkest surface, darker than the chrome */
 .canvas { position: relative; width: min(100cqw, calc(100cqh * var(--ar, 1.78))); max-height: 100cqh; display: grid; place-items: center; background: var(--stage); border-radius: 0; box-shadow: 0 0 0 1px var(--line); transition: width var(--dur-slow) ease, aspect-ratio var(--dur-slow) ease; }
 .preview-canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; background: var(--stage); }
 .rate-badge { position: absolute; top: 8px; inset-inline-end: 8px; padding: 2px 8px; border-radius: 999px; background: var(--surface-3); color: var(--fg); font: 700 12px/1.6 var(--font-mono); direction: ltr; }
@@ -382,21 +382,30 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
      A half-shown tool at the foot is the cue that there are more; the fade says it too. */
   .tools { padding: 4px; flex-direction: column; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: none; scroll-padding: 0; mask-image: linear-gradient(to bottom, currentColor calc(100% - 18px), transparent); }
   .tools::after { display: none; }
-  .tool, .tool-strip .tool, .tool-strip .tool.tool-back { width: 100%; min-width: 0; flex: 0 0 auto; min-height: 48px; margin-inline: 0; max-inline-size: none; }
+  .tool, .tool-strip .tool, .tool-strip .tool.tool-back { width: 100%; min-width: 0; flex: 0 0 auto; min-height: 44px; margin-inline: 0; max-inline-size: none; }
+  /* M5F-6: five tools, More and Back to tools fit a 360 px tall screen (7 x 44 px + 4 px): nothing sits below the edge, so no fade either. A shorter screen keeps the scroll and the fade. */
+  .tools { gap: 0; padding-block: 0; }
+  .tools .tool, .tools.tool-strip .tool.tool-back { flex: 0 0 44px; block-size: 44px; min-block-size: 44px; padding-block: 0; gap: 0; }
   .library:not([data-open="true"]) { display: none; }
   .library[data-open="true"] { display: flex; position: fixed; z-index: 20; inset-inline: auto; inset-inline-start: calc(80px + env(safe-area-inset-left)); bottom: calc(env(safe-area-inset-bottom) + 4px); top: calc(var(--top) + env(safe-area-inset-top)); width: min(340px, 52%); height: auto; padding-top: 4px; border-radius: var(--radius); border: 1px solid var(--line); box-shadow: var(--shadow); animation: slide-in var(--dur-base) ease-out; transition: none; }
   .sheet-handle, .mini-transport { display: none; }
   .sheet-close { display: inline-grid; top: 6px; }
   .sheet-scrim { inset-block-end: 0; inset-inline-start: calc(72px + env(safe-area-inset-left)); } /* no bottom tool bar on its side: the backdrop reaches the bottom and leaves the rail usable */
-  .persist-notes { top: auto; bottom: 12px; } /* side-by-side columns: the notes keep the bottom corner */
+  .persist-notes { top: auto; bottom: 12px; inset-inline: calc(80px + env(safe-area-inset-left)) 8px; margin-inline: 0; inline-size: auto; max-inline-size: none; } /* side-by-side columns: the notes keep the bottom corner, right of the tool rail (M5F-6: they covered Back to tools and More) */
   .stage { border: 0; border-radius: 0; overflow: hidden; padding-block-end: 0; }
   .panel-collapse { display: none; }
   .timeline { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 }
+@container editor (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) and (min-height: 356px) { .tools { mask-image: none; } }
 /* r16 PHONE-3: phone landscape, the sheet docks in a column of its own on the right, so the picture and the timeline are never covered. */
 @container editor (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) {
   .workspace[data-sheet] { --sheet-w: min(300px, 36cqw); grid-template-columns: 72px minmax(0, 44fr) minmax(0, 56fr) var(--sheet-w); grid-template-areas: "tools stage timeline ."; }
   .workspace[data-sheet] .library[data-open="true"] { inset-inline-start: auto; inset-inline-end: env(safe-area-inset-right); width: var(--sheet-w); }
+}
+/* M5F-6 (lane AA): with the tool panel docked the timeline column is ~190 px, less than undo, redo, the tool picker, More and Fit (More sat under the panel,
+   half cut). While a panel is open the column keeps undo, redo and More (the picker and Fit come back when it closes; pinch still zooms). */
+@container editor (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) {
+  .workspace[data-sheet] .tl-bar .tl-undo.sep, .workspace[data-sheet] .tl-bar .tb:has(> [data-testid="tl-tool"]), .workspace[data-sheet] .tl-bar .tb:has(> .tl-fit) { display: none; }
 }
 /* r16 PHONE-11: landscape phone, the rail already has Split, Delete, Speed and Crop, so the narrow timeline bar keeps undo, redo, the tool picker, More and Fit (the clip ops are rows of More). */
 @container editor (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) {

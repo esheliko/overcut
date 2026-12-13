@@ -30,7 +30,7 @@ test("M5 B0-13 / M5A-1: a clip selected shows Split, Length, Volume, Effects, De
 
 test("M5 B0-13: a clip that lacks one of the five gets Speed, Edit, Crop or Duplicate before Delete, so the row stays five", () => {
   assert.deepEqual(ids({ count: 1, linked: false, overlay: true, picture: true, still: true }), ["split", "length", "effects", "edit", "delete", "more", "back"], "a photo: no Speed, no Volume");
-  assert.deepEqual(ids({ count: 1, linked: false, overlay: true }), ["split", "length", "effects", "speed", "delete", "more", "back"], "a silent picture");
+  assert.deepEqual(ids({ count: 1, linked: false, overlay: true }), ["split", "length", "effects", "edit", "delete", "more", "back"], "a silent picture: Speed is under More like for every clip (M5F-9)");
   assert.deepEqual(ids({ count: 1, linked: false, overlay: true, sound: true, picture: false }), ["split", "length", "volume", "beats", "delete", "more", "back"], "music: Beats in place of Effects");
 });
 
@@ -38,7 +38,7 @@ test("M3 B-01: a clip with sound gets Volume on the strip's first screen; a sile
   assert.ok(!all({ count: 1, linked: false, overlay: true }).includes("volume" as never));
   assert.ok(!stripTools({ count: 0, linked: false, overlay: true, sound: true }).some((t) => t.id === "volume"), "nothing selected: no Volume");
   const vol = stripTools({ count: 1, linked: true, overlay: true, sound: true }).find((t) => t.id === "volume")!;
-  assert.equal(vol.icon, "audio");
+  assert.equal(vol.icon, "volume"); // M5F-8: a speaker, not the music note that reads as "add music"
   assert.equal(vol.short, "strip.volume");
 });
 
