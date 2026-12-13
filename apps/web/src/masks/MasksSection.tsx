@@ -1,3 +1,4 @@
+import { touchSlide } from "../inspector/touchSlide";
 import { tapKey } from "../touchWords";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { newId, type Clip, type Mask } from "@app/engine-client";
@@ -74,6 +75,7 @@ export function MasksSection({ clip }: { clip: Clip }): ReactNode {
     announce(t("masks.added", { name: t("masks.shape.freehand") }), "polite");
   };
   const edit = (m: Mask, next: Mask, key?: number) => send(setMaskOp(clip.id, next), label, key);
+  const slide = useRef<Parameters<typeof touchSlide>[0]["current"]>(null); // a touch drag along a slider track (M5P-4)
   const press = {
     onPointerDown: () => { gesture.current = newGestureKey(); },
     onPointerUp: () => { gesture.current = undefined; },
@@ -91,7 +93,7 @@ export function MasksSection({ clip }: { clip: Clip }): ReactNode {
     const animated = isAnimated(m, k);
     const on = !!keyAt(animatedOf(m, k), rel, tol);
     return (
-      <div className="fx-field" key={k} data-animated={animated || undefined}>
+      <div className="fx-field" key={k} data-animated={animated || undefined} {...(readOnly ? {} : touchSlide(slide, { begin: () => { gesture.current = newGestureKey(); }, set: (x) => typed(m, k, x / scale), end: () => { gesture.current = undefined; } }))}>
         <span className="fx-label">{name}</span>
         <input type="range" className="fx-slider" data-testid={`mask-slider-${m.id}-${k}`} aria-label={name} disabled={readOnly} min={min * scale} max={max * scale} step={Math.max(step * scale, 1e-6)} value={c * scale}
           style={{ "--p": `${max > min ? ((c - min) / (max - min)) * 100 : 0}%` } as CSSProperties} {...press} onChange={(ev) => typed(m, k, Number(ev.currentTarget.value) / scale)} />

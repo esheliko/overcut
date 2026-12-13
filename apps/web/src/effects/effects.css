@@ -256,3 +256,10 @@
 .fx-trans-now { flex-wrap: wrap; }
 .tp-stick > .fx-trans-now { margin-block-end: 4px; }
 .fx-all-pin { inline-size: auto; min-inline-size: 44px; padding-inline: 10px; gap: 6px; display: inline-flex; align-items: center; font-size: var(--text-sm); }
+
+/* M5P-4: on touch the slider track takes no finger (no jump to the touch, a vertical swipe always scrolls the sheet); a sideways drag on the row moves
+   the value from where it is (inspector/touchSlide.ts, the same as the Details sliders). */
+@media (pointer: coarse) {
+  .fx-field:has(> input[type="range"]), .tp-range { touch-action: pan-y pinch-zoom; }
+  .fx-field > input[type="range"], .tp-range > input[type="range"] { pointer-events: none; }
+}
