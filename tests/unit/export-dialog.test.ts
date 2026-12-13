@@ -59,9 +59,11 @@ test("advanced options: sizes up to the project's by plain name, the usual five 
   assert.deepEqual(resolutionSteps(SMALL)[0], { short: 1080, name: "1080p", project: false, up: true, width: 1920, height: 1080 });
   assert.deepEqual(scaledSize(SMALL, 1080, true), { width: 1920, height: 1080 });
   assert.deepEqual(resolutionSteps({ width: 3840, height: 2160 }).map((r) => r.name), ["4K", "1440p", "1080p", "720p", "480p"]);
-  assert.deepEqual(fpsSteps(30), [24, 25, null, 50, 60]);
-  assert.deepEqual(fpsSteps(29.97), [null, 24, 25, 30, 50, 60]);
-  assert.deepEqual(fpsSteps(60), [24, 25, 30, 50, null]);
+  // M5P-19: the broadcast rates are steps of their own (23.976, 29.97, 59.94).
+  assert.deepEqual(fpsSteps(30), [23.976, 24, 25, 29.97, null, 50, 59.94, 60]);
+  assert.deepEqual(fpsSteps(29.97), [23.976, 24, 25, null, 30, 50, 59.94, 60]);
+  assert.deepEqual(fpsSteps(23.976023976), [null, 24, 25, 29.97, 30, 50, 59.94, 60]);
+  assert.deepEqual(fpsSteps(60), [23.976, 24, 25, 29.97, 30, 50, 59.94, null]);
 });
 
 test("size estimate is bitrate x length (plus the W5-6 margin), scales with quality and length", () => {
@@ -314,7 +316,7 @@ test("project canvas: a canvas that is not 9:16 gets the bars note on the 9:16 c
   for (const id of ["x", "whatsapp", "discord", "youtube", "small", "original"] as const) assert.equal(needsBars(id, HD), false);
   assert.equal(presetHint("vertical", HD).key, "export.preset.vertical.bars");
   assert.equal(presetHint("vertical", PHONE).key, "export.preset.vertical.hint");
-  assert.deepEqual(presetHint("discord", clip(10), "en").values, { size: "1280×720", about: "3.93 MB", cap: "10 MB" });
+  assert.deepEqual(presetHint("discord", clip(10), "en").values, { size: "1280×720", about: "4 MB", cap: "10 MB" });
 });
 
 test("presets are labelled as targets: caps in the table are sane and every capped preset has one", () => {

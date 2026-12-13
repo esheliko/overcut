@@ -440,8 +440,12 @@ export function attachFx<T extends { layers: { fx?: LayerFxData }[]; fx?: (Layer
   return d;
 }
 
-/** Frames reach the encoder tagged as full-range sRGB, like a canvas capture. */
-const SRGB_FRAME: VideoColorSpaceInit = { primaries: "bt709", transfer: "iec61966-2-1", matrix: "rgb", fullRange: true };
+/**
+ * M5P-6: frames reach the encoder tagged as BT.709, limited (tv) range, which is what YouTube, QuickTime and TVs expect of an H.264 file: the file is then
+ * tagged `bt709 / bt709 / bt709, tv` and is converted that way. (The old tag, sRGB transfer with full range, made `yuvj420p` files whose blacks and gamma
+ * shifted on those players.) The picture itself is sRGB-encoded; BT.709's transfer curve is close enough that players show it as made.
+ */
+const SRGB_FRAME: VideoColorSpaceInit = { primaries: "bt709", transfer: "bt709", matrix: "bt709", fullRange: false };
 
 /** A `VideoFrame` that carries its alpha picture (transparent export, side-stream mode). */
 export type AlphaCarrier = VideoFrame & { alpha?: VideoFrame };

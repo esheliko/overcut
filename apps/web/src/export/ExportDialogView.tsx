@@ -18,7 +18,7 @@ import { OPENH264_HOST_URL, recordNetworkEvent } from "../privacy/networkLog";
 import { buildCrashReport } from "../errorScreen/crash";
 import { ReportActions } from "../errorScreen/ReportActions";
 import { setTransparentPreview, transparentPreviewOn } from "../preview/transparentPreview";
-import { QUALITIES, PRESET_IDS, mergePresets, presetKey, presetOrder, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateLabel, fitsCap, presetEnlarges, noWhatsappSound, refitVideoBps, smallerSize, formatBytes, formatGapSeconds, newEta, stepEta, ETA_MIN_FRACTION, formatClock, fpsSteps, firstPreset, hasRemembered, loadRemembered, loadLoudness, loudnessSettings, saveLoudness, LOUDNESS_CHOICES, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionName, resolutionSteps, videoBitrate, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type LoudnessChoice, type PresetId, type Source, type StartSettings } from "./model";
+import { QUALITIES, PRESET_IDS, mergePresets, presetKey, presetOrder, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateLabel, fitsCap, presetEnlarges, noWhatsappSound, nextPass, smallerSize, formatBytes, formatGapSeconds, newEta, stepEta, ETA_MIN_FRACTION, formatClock, fpsSteps, formatFps, inOutRange, firstPreset, hasRemembered, loadRemembered, loadLoudness, loudnessSettings, saveLoudness, LOUDNESS_CHOICES, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionName, resolutionSteps, videoBitrate, saveName, saveRemembered, usableCustom, withoutCap, type Pass, type Choice, type LoudnessChoice, type PresetId, type Source, type StartSettings } from "./model";
 import type { ExportState } from "./useExport";
 import { QueuePanel, type QueueRow } from "./QueuePanel";
 import { ImageSetup, KindTabs, type DialogKind } from "./ImageSetup";
@@ -203,19 +203,20 @@ export function Dialog({ src, gaps, offline, onShowGap, onFitMusic, state, local
       : <Setup src={src} shot={videoShot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onFitMusic={onFitMusic} subtitles={Boolean(sidecar)} onStart={start} />}
   </>;
   // M5F-1: the choice's cap, and what "Make it smaller" starts: the next size down at the bitrate the measured file says is needed (a quarter less on top).
-  const overCap = (bytes: number) => {
+  const overCap = (bytes: number, pass?: Pass) => {
     const last = lastSettings.current;
     if (!last?.capBytes || fitsCap(bytes, last.capBytes) || last.audioOnly) return undefined;
-    const size = last.width && last.height ? smallerSize(last.width, last.height) : null;
-    const bps = last.videoBitrate;
-    return { cap: last.capBytes, onSmaller: size && bps ? () => start({ ...last, ...size, videoBitrate: refitVideoBps(bps, bytes, last.capBytes!, last.audioBitrate ?? 192_000, src.seconds, 0.75) }) : null };
+    const from: Pass | null = pass ?? (last.videoBitrate ? { videoBps: last.videoBitrate, width: last.width, height: last.height } : null);
+    // The next try is sized from the bitrate and size the shown file was really made at (the last try, not the first), one size down, and under the file shown.
+    const next = from && from.width && from.height && smallerSize(from.width, from.height) ? nextPass(from, bytes, last.capBytes, last.audioBitrate ?? 192_000, src.seconds, { resize: true, ceilingBytes: bytes }) : null;
+    return { cap: last.capBytes, onSmaller: next ? () => start({ ...last, width: next.width, height: next.height, videoBitrate: next.videoBps, ceilingBytes: bytes }) : null };
   };
   const audioJob = Boolean(lastSettings.current?.audioOnly) || (soundOnly && !lastSettings.current);
   let body: ReactNode;
   let title = t(kind === "image" ? "export.image.title" : kind === "audio" ? "export.audio.title" : "export.title");
   if (state.phase === "running" && another) body = <>{setup}</>;
   else if (state.phase === "running") { title = t("export.running.title"); body = <Progress state={state} src={src} shot={videoShot} audio={audioJob} onCancel={onCancel} onTuck={onTuck} onAnother={() => setAnother(true)} />; }
-  else if (state.phase === "done") { title = t(state.result.mime.startsWith("audio/") ? "export.audio.doneTitle" : "export.done.title"); body = <Done state={state} src={src} shot={videoShot} locale={locale} onClose={onClose} onAgain={onBack} sidecar={sidecar} over={overCap(state.result.fileBytes)} />; }
+  else if (state.phase === "done") { title = t(state.result.mime.startsWith("audio/") ? "export.audio.doneTitle" : "export.done.title"); body = <Done state={state} src={src} shot={videoShot} locale={locale} onClose={onClose} onAgain={onBack} sidecar={sidecar} over={overCap(state.result.fileBytes, state.pass)} />; }
   else if (state.phase === "failed") { title = t("export.failed.title"); body = <Failed error={state.error} onRetry={() => lastSettings.current && start(lastSettings.current)} onBack={onBack} />; }
   else body = <>{resume && <ResumeCard offer={resume} />}{setup}</>;
 
@@ -247,8 +248,13 @@ function ResumeCard({ offer }: { offer: ResumeOffer }) {
 }
 
 // ---- 1. settings ----
-function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtitles, onStart }: { src: Source; shot: string | null; locale: string; gaps: DialogGaps; offline: DialogOffline; onShowGap(): void; onFitMusic?(): void; subtitles: boolean; onStart(s: StartSettings): void }) {
+function Setup({ src: srcAll, shot, locale, gaps, offline, onShowGap, onFitMusic, subtitles, onStart }: { src: Source; shot: string | null; locale: string; gaps: DialogGaps; offline: DialogOffline; onShowGap(): void; onFitMusic?(): void; subtitles: boolean; onStart(s: StartSettings): void }) {
   const { t } = useI18n();
+  // M5P-19: "Only In to Out" (off by default: the whole project, as before). On, every figure below is for the marked part: the length, the estimate, the cap.
+  const [inOut, setInOut] = useState(false);
+  const hasRange = Boolean(srcAll.range && srcAll.range.end > srcAll.range.start);
+  const inOutOn = inOut && hasRange;
+  const src = useMemo<Source>(() => (inOutOn ? { ...srcAll, seconds: srcAll.range!.end - srcAll.range!.start } : srcAll), [srcAll, inOutOn]);
   // Audit 3 (O25): nothing chosen yet on this device and a tall project: start on TikTok / Shorts (Full HD), what a phone video is made for,
   // not "Original" (a 720p file nobody picked). A remembered choice still wins.
   const remembered = useMemo(() => (!hasRemembered() && firstPreset(src) !== "original" ? { preset: firstPreset(src) } : loadRemembered()) as ReturnType<typeof loadRemembered>, []); // once, when the dialog opens
@@ -326,13 +332,16 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
     saveLoudness(loud);
     const base = buildSettings(choice, src, format);
     const settings = alpha ? { ...base, container: "webm" as const, videoCodec: "vp9" as const, audioCodec: "opus" as const, videoBitrate: videoBitrate(choice, src, "vp9", "opus"), audioBitrate: 128_000, transparent: true } : base;
-    onStart({ ...settings, ...loudnessSettings(loud), ...(subtitles ? { burnSubtitles: burn } : {}), ...(choice.capBytes !== undefined && !alpha ? { capBytes: choice.capBytes } : {}) });
+    const part = inOutOn ? inOutRange(choice, srcAll) : null;
+    onStart({ ...settings, ...(part ? { range: part.range } : null), ...loudnessSettings(loud), ...(subtitles ? { burnSubtitles: burn } : {}), ...(choice.capBytes !== undefined && !alpha ? { capBytes: choice.capBytes } : {}) });
   };
 
   const ofps = outputFps(choice, src);
-  const outFps = ofps % 1 === 0 ? String(ofps) : ofps.toFixed(2);
+  const outFps = formatFps(ofps);
   const fmtName = (o: ExportFormatOption) => t(formatLabelKey(o, Boolean(desktop)));
-  const fps = src.fps % 1 === 0 ? String(src.fps) : src.fps.toFixed(2);
+  /** M5P-19: the chip says the container and codec in few words ("WebM (VP9)"); the longer description is its tooltip. */
+  const fmtChip = (o: ExportFormatOption) => t(`export.fmtchip.${o.container === "mp4" ? "mp4" : o.id === "webm-av1" ? "webm-av1" : "webm-vp9"}`);
+  const fps = formatFps(src.fps);
 
   // Not answered yet: the final layout's skeleton (same tiles, same footer), so nothing jumps when the answer arrives.
   if (!ready) return (
@@ -384,7 +393,9 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
         {groups.map(({ id, same }) => {
           const lit = preset === "custom" ? shapeOnly && tileOf(base) === id : tileOf(preset) === id;
           const hint = lit && preset === "custom" ? { key: "export.preset.yours", values: { size: resolutionName(Math.min(choice.width, choice.height)), fps: outFps } } : presetHint(id, src, locale, format ?? undefined);
-          const alias = same.length ? t("export.preset.same", { names: same.map((o) => t(o === "youtube" && Math.min(src.width, src.height) < 1080 && !presetEnlarges(src, 1080) ? "export.preset.youtube.plain" : `export.preset.${o}`)).join(", ") }) : "";
+          // M5P-22: a tall project's TikTok file is also the YouTube one, but nobody uploads a 9:16 video there as "YouTube 1080p": the line leaves YouTube out.
+          const names = same.filter((o) => !(o === "youtube" && src.height > src.width));
+          const alias = names.length ? t("export.preset.same", { names: names.map((o) => t(o === "youtube" && Math.min(src.width, src.height) < 1080 && !presetEnlarges(src, 1080) ? "export.preset.youtube.plain" : `export.preset.${o}`)).join(", ") }) : "";
           return (
             <label key={id} className="export-chip-choice" data-checked={lit} title={`${t(`export.preset.${id}`)}: ${t(hint.key, hint.values)}${alias ? `. ${alias}` : ""}`}>
               <input type="radio" name="export-preset" value={id} checked={lit} onChange={() => pickPreset(id)} onClick={() => { if (preset === "custom") pickPreset(id); }} data-testid={`export-preset-${id}`} />
@@ -408,10 +419,16 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
           options={[
             ...fpsSteps(src.fps).map((f) => (f === null
               ? { value: "same", label: t("export.fps.same", { fps }), title: t("export.fps.value", { fps }) }
-              : { value: String(f), label: String(f), title: t("export.fps.value", { fps: f }) })),
-            ...(choice.fps !== null && !fpsSteps(src.fps).includes(choice.fps) ? [{ value: String(choice.fps), label: String(choice.fps), title: t("export.fps.value", { fps: choice.fps }) }] : []),
+              : { value: String(f), label: formatFps(f), title: t("export.fps.value", { fps: formatFps(f) }) })),
+            ...(choice.fps !== null && !fpsSteps(src.fps).includes(choice.fps) ? [{ value: String(choice.fps), label: formatFps(choice.fps), title: t("export.fps.value", { fps: formatFps(choice.fps) }) }] : []),
           ]} />
       </div>
+      {hasRange && (
+        <label className="ex-toggle" data-testid="export-inout-row">
+          <input type="checkbox" role="switch" checked={inOutOn} onChange={(e) => setInOut(e.currentTarget.checked)} data-testid="export-inout" aria-describedby="export-inout-hint" />
+          <span className="ex-tx"><strong>{t("export.inout")}</strong><span id="export-inout-hint">{inOutOn ? t("export.inout.on", { from: formatClock(srcAll.range!.start), to: formatClock(srcAll.range!.end), length: formatClock(src.seconds) }) : t("export.inout.off", { length: formatClock(srcAll.seconds) })}</span></span>
+        </label>
+      )}
       {letterbox && <p className="export-note">{t("export.verticalNote")}</p>}
       {subtitles && (
         <label className="ex-toggle" data-testid="export-burn-row">
@@ -426,7 +443,7 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
             frame rates 24 to 60 with the project's own marked; the exact pixels are in each size chip's tooltip and in the summary above. */}
         <div className="export-fields ex-adv-chips">
           {!alpha && <Chips label={t("export.field.format")} testid="export-format" value={format?.id ?? ""} onChange={(v) => edit({ format: v as Choice["format"] })}
-            options={(fmts?.options ?? []).map((o) => ({ value: o.id, label: fmtName(o) }))} />}
+            options={(fmts?.options ?? []).map((o) => ({ value: o.id, label: fmtChip(o), title: fmtName(o) }))} />}
           <Chips label={t("export.field.quality")} testid="export-quality" value={choice.quality} onChange={(v) => edit({ quality: v })}
             options={QUALITIES.map((q) => ({ value: q, label: t(`export.quality.${q}`) }))} />
           <Chips label={t("export.field.loudness")} testid="export-loudness" value={loud} onChange={(v) => setLoud(v as LoudnessChoice)}

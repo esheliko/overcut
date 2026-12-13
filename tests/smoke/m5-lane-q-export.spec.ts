@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 
 /**
@@ -82,4 +83,23 @@ test("M5A-8 and M5A-7: the notify ask is uncovered above the footer; no AAC enco
   const note = page.getByTestId("export-done-limited");
   if (aac) await expect(note).toHaveCount(0);
   else await expect(note).toContainText("iPhones, WhatsApp and some TVs may play it without sound");
+});
+
+const HAS_FFPROBE = (() => { try { execFileSync("ffprobe", ["-version"], { stdio: "ignore" }); return true; } catch { return false; } })();
+
+test("M5P-6: an H.264 export is tagged BT.709 with limited (tv) range, not sRGB transfer and full range", async ({ page }, info) => {
+  test.skip(!HAS_FFPROBE, "ffprobe is the independent reader of the tags; the CI runner has none");
+  test.setTimeout(120_000);
+  await boot(page);
+  await page.getByTestId("export-open").click();
+  await expect(page.getByTestId("export-go")).toBeEnabled({ timeout: 20_000 });
+  await page.getByTestId("export-go").click();
+  await expect(page.getByTestId("export-dialog")).toHaveAttribute("data-phase", "done", { timeout: 90_000 });
+  const download = page.waitForEvent("download");
+  await page.getByTestId("export-save").click();
+  const path = info.outputPath("tagged.mp4");
+  await (await download).saveAs(path);
+  const v = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,pix_fmt,color_range,color_space,color_transfer,color_primaries", "-of", "json", path]).toString()).streams[0] as Record<string, string>;
+  if (v.codec_name !== "h264") test.skip(true, `this browser wrote ${v.codec_name}, not H.264`);
+  expect(v).toMatchObject({ pix_fmt: "yuv420p", color_range: "tv", color_space: "bt709", color_transfer: "bt709", color_primaries: "bt709" });
 });

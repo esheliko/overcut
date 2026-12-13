@@ -7,7 +7,7 @@ import { correctGainDb, fromDb, LoudnessMeter, normalizeGainDb, toDb } from "../
 import { DEFAULT_CEILING_DB, Limiter } from "../audio-limiter";
 
 /** Integrated targets the export dialog offers, by platform family (LUFS). */
-export const LOUDNESS_TARGETS = { web: -14, podcast: -16, broadcast: -23 } as const;
+export const LOUDNESS_TARGETS = { web: -14, podcast: -16, broadcast: -23, /** M5P-19: US TV (ATSC A/85) */ ustv: -24 } as const;
 export type LoudnessTargetId = keyof typeof LOUDNESS_TARGETS;
 export const DEFAULT_LOUDNESS_TARGET = LOUDNESS_TARGETS.web;
 
