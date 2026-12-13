@@ -21,7 +21,7 @@ import { ExportError, type ExportSettings } from "./types";
  * the GPU; the default since M2 W7) or `readback` (GPU -> RGBA bytes -> VideoFrame: byte-deterministic, independent of the canvas; the fallback when
  * a canvas frame cannot be made, and what the determinism tests pin). docs/features/export.md.
  */
-const DEFAULT_CAPTURE: "readback" | "canvas" = "readback";
+const DEFAULT_CAPTURE: "readback" | "canvas" = "canvas";
 
 export interface WebEnvInput {
   jobId: string;
