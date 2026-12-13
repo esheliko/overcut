@@ -29,7 +29,7 @@
 .export-bar span { background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 70%, var(--fg))); }
 @media (prefers-reduced-motion: reduce) { .export-bar span { transition: none; } }
 .ex-hero .export-estimate { display: flex; flex-direction: column; gap: 2px; }
-.ex-hero .export-estimate strong { font-size: var(--text-xl, 1.5rem); font-weight: 700; line-height: 1.15; }
+.ex-hero .export-estimate strong { font-size: var(--text-xl, 1.5rem); font-weight: 700; line-height: 1.15; white-space: nowrap; }
 .ex-est-fmt { color: var(--muted); font-size: var(--text-sm); font-weight: 500; }
 .ex-hero-tx, .ex-hero .export-estimate { text-align: start; align-items: flex-start; }
 
@@ -200,3 +200,12 @@
   .export-dialog[data-phase="running"] .export-body > .export-actions > * { flex: none; min-inline-size: 0; padding-inline: var(--space-2); font-size: var(--text-sm); }
   .export-dialog[data-phase="running"] .export-body > .export-actions > .export-notify-ask { grid-column: 1 / -1; }
 }
+
+/* M5P-19: the Export dialog's chip rows fill their row evenly (every chip grows to share the line, none is cut or ragged at the end); the rows with the longest
+   labels (frame rate with 8 steps, format, loudness) take the full width. */
+.ex-adv-chips .ex-chips { display: flex; flex-wrap: wrap; }
+.ex-adv-chips .ex-chip { flex: 1 1 auto; }
+.ex-adv-chips > .ex-chips-field:has(> .ex-chips[data-testid="export-fps"]),
+.ex-adv-chips > .ex-chips-field:has(> .ex-chips[data-testid="export-format"]),
+.ex-adv-chips > .ex-chips-field:has(> .ex-chips[data-testid="export-quality"]),
+.ex-adv-chips > .ex-chips-field:has(> .ex-chips[data-testid="export-loudness"]) { grid-column: 1 / -1; }
