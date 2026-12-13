@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { createEngine, type EffectManifest, type EffectParam } from "@app/engine-client";
+import { createEngine, type EffectManifest, type EffectParam, type MediaRef } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { NumberField } from "../inspector/NumberField";
 import { Icon } from "../icons";
+import { useTransitionTiles } from "../effects/tileThumbs";
 import {
   DURATION_DEFAULT, DURATION_MAX, DURATION_MIN, EASINGS, categoriesOf, clampDuration, popularOf, defaultValues, filterTransitions, hexToRgba, rgbToHex, sliceOf, transitionsOf, withParam,
   type Easing, type TransitionChoice,
@@ -14,7 +15,7 @@ import "./transitions.css";
  * chosen transition, generated from its manifest. It only produces a `TransitionChoice`; putting it between two clips is the timeline's job
  * (lane A's data model). Keyboard and touch both work: every control is a native button, range, select or checkbox of at least 44 px.
  */
-export function TransitionPicker({ onChange, initial, catalog: given, focusSearch, head, onBegin }: { /** M5F-4: a new undo step starts (a card pick, or the start of a slider drag / field edit). */ onBegin?(): void; /** M5F-3: shown at the top of the sticky block, above Duration. */ head?: ReactNode; onChange(choice: TransitionChoice): void; initial?: TransitionChoice; catalog?: EffectManifest[]; /** A keyboard command opened it (M4 UX-2): the cursor goes to the search. */ focusSearch?: boolean }) {
+export function TransitionPicker({ onChange, initial, catalog: given, focusSearch, head, onBegin, mediaFrom = null, mediaTo = null }: { /** M5F-17: the media of the clip before the cut and of the clip after it: the cards show the middle of the transition between their pictures. */ mediaFrom?: Pick<MediaRef, "hash" | "uri"> | null; mediaTo?: Pick<MediaRef, "hash" | "uri"> | null; /** M5F-4: a new undo step starts (a card pick, or the start of a slider drag / field edit). */ onBegin?(): void; /** M5F-3: shown at the top of the sticky block, above Duration. */ head?: ReactNode; onChange(choice: TransitionChoice): void; initial?: TransitionChoice; catalog?: EffectManifest[]; /** A keyboard command opened it (M4 UX-2): the cursor goes to the search. */ focusSearch?: boolean }) {
   const { t } = useI18n();
   const [loaded, setLoaded] = useState<EffectManifest[] | null>(given ? transitionsOf(given) : null);
   const [failed, setFailed] = useState(false);
@@ -53,6 +54,9 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
 
   const list = loaded ?? [];
   const cats = useMemo(() => categoriesOf(list), [list]);
+  // Popular first (they show at once), then the rest.
+  const tileOrder = useMemo(() => { const pop = new Set(popularOf(list).map((m) => m.id)); return [...list.filter((m) => pop.has(m.id)), ...list.filter((m) => !pop.has(m.id))]; }, [list]);
+  const thumbs = useTransitionTiles(mediaFrom, mediaTo, tileOrder);
   const shown = useMemo(() => filterTransitions(list, cat, query), [list, cat, query]);
   const chosen = list.find((m) => m.id === id) ?? null;
   const catName = (c: string) => t(`transitions.cat.${c}`);
@@ -140,7 +144,8 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
           <ul className="tp-grid">
             {popularOf(list).map((m) => (
               <li key={m.id}>
-                <button type="button" className="tp-card" aria-pressed={m.id === id} title={m.description} onClick={(e) => pickByClick(m, e)} data-testid={`transition-pop-${m.id.replace(/^[^.]*\./, "")}`}>
+                <button type="button" className="tp-card" aria-pressed={m.id === id} title={m.description} onClick={(e) => pickByClick(m, e)} data-thumb={thumbs.has(m.id) || undefined} data-testid={`transition-pop-${m.id.replace(/^[^.]*\./, "")}`}>
+                  {thumbs.get(m.id) && <img className="tp-thumb" src={thumbs.get(m.id)} alt="" draggable={false} />}
                   <b>{m.name}</b>{m.id.endsWith(".dissolve") && <span>{t("transitions.fadeHint")}</span>}
                 </button>
               </li>
@@ -164,7 +169,8 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
               <ul className="tp-grid">
                 {shown.filter((m) => m.category === c).map((m) => (
                   <li key={m.id}>
-                    <button type="button" className="tp-card" aria-pressed={m.id === id} title={m.description} onClick={(e) => pickByClick(m, e)} data-testid={`transition-${m.id.replace(/^[^.]*\./, "")}`}>
+                    <button type="button" className="tp-card" aria-pressed={m.id === id} title={m.description} onClick={(e) => pickByClick(m, e)} data-thumb={thumbs.has(m.id) || undefined} data-testid={`transition-${m.id.replace(/^[^.]*\./, "")}`}>
+                      {thumbs.get(m.id) && <img className="tp-thumb" src={thumbs.get(m.id)} alt="" draggable={false} />}
                       <b>{m.name}</b>
                     </button>
                   </li>
