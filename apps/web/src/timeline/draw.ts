@@ -319,12 +319,13 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
       if (media) { // real waveform / filmstrip from cached tiles (media-layer.ts), clipped to the rounded body
         ctx.save();
         ctx.beginPath(); rr(ctx, a, y + 3, b - a, h - 7, R); ctx.clip();
-        if (audio) drawWaveform(ctx, media, scene, i, x, a, b, y, v, p, h);
+        if (audio) { if (scene.reversed[i]) ctx.globalAlpha = (scene.trackLive[t] ? 1 : 0.38) * 0.3; drawWaveform(ctx, media, scene, i, x, a, b, y, v, p, h); }
         else if (!thin) drawFilmstrip(ctx, media, scene, i, x, a, b, y, v, p);
         ctx.restore();
         continue;
       }
       ctx.fillStyle = tileOf(p, scene.clipKind[i]!);
+      ctx.globalAlpha = (scene.trackLive[t] ? 1 : 0.38) * (audio && scene.reversed[i] ? 0.3 : 1);
       if (audio) {
         const mid = y + 3 + (h - 7) / 2;
         // Deterministic pseudo waveform (placeholder) anchored to the clip so it does not shimmer while scrolling.
@@ -339,6 +340,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
         for (let bx = x + k * TILE_W; bx + 2 < b; bx += TILE_W) ctx.fillRect(bx, ty, Math.min(TILE_W, b - bx) - 1, th);
       }
     }
+    ctx.globalAlpha = scene.trackLive[t] ? 1 : 0.38;
     // Pass 3 (r14): a name chip at the top-left (a dark rounded pill, so the picture under it stays readable in every theme), plus a duration chip at the top-right
     // of wide clips. Chips are one path per lane and the labels are cached strings: nothing is allocated per frame once seen.
     ctx.font = FONT_CLIP;
