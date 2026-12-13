@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
+import { openFx } from "./fx-open";
 
 /**
  * M5 lane AC, M5P-4 (M5F-4 open twice): on a phone a slider moves only on a sideways drag (no jump to the finger, a vertical swipe scrolls the sheet),
@@ -62,4 +63,41 @@ test("M5P-4: the transition Duration slider ignores a vertical swipe and a tap, 
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press("Control+z");
   await expect(current).toContainText(`${Number(before).toFixed(1)} s`); // the drag was one step: Undo gives back the old length and keeps the transition
+});
+
+test("M5P-4: an effect slider ignores a vertical swipe and a tap, a sideways drag is one undo step", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "touch");
+  const CLIP = resolve("crates/media/tests/fixtures/h264_aac.mp4");
+  await page.goto("/?e2e=bare");
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" }).click();
+  await page.getByTestId("media-input").setInputFiles(CLIP);
+  await expect(page.locator("#tl-summary")).toContainText("1 clip", { timeout: 30_000 });
+  await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
+  await page.evaluate(() => {
+    const s = (window as unknown as Hook).__overcutStore;
+    s.setSelection(new Set([s.getState().project!.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!.id]));
+  });
+  await openFx(page, "effects");
+  await page.getByTestId("fx-add").click();
+  await page.getByTestId("fx-pick-overcut.vignette").click();
+  const slider = page.locator("[data-testid^=fx-slider-]").first();
+  const before = await slider.inputValue();
+  // a vertical swipe scrolls the sheet, so the slider is measured again before every gesture
+  const at = async () => { await slider.scrollIntoViewIfNeeded(); await page.waitForTimeout(250); const b = (await slider.boundingBox())!; return { b, mid: { x: b.x + b.width * 0.5, y: b.y + b.height / 2 } }; };
+  let { b, mid } = await at();
+  await swipe(page, { x: b.x + b.width * 0.9, y: mid.y }, { x: b.x + b.width * 0.9, y: mid.y }, 1);
+  expect(await slider.inputValue(), "a tap does not jump").toBe(before);
+  await swipe(page, mid, { x: mid.x + 5, y: mid.y - 80 });
+  expect(await slider.inputValue(), "a vertical swipe starting on the slider does not edit").toBe(before);
+  ({ b, mid } = await at());
+  await swipe(page, mid, { x: mid.x, y: mid.y + 60 });
+  expect(await slider.inputValue(), "a straight swipe does not jump to the finger").toBe(before);
+  ({ b, mid } = await at());
+  void b;
+  await swipe(page, mid, { x: mid.x - 50, y: mid.y + 3 });
+  await expect.poll(() => slider.inputValue()).not.toBe(before);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => slider.inputValue()).toBe(before); // one drag, one undo step
 });
