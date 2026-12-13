@@ -155,7 +155,7 @@ export function MasksSection({ clip }: { clip: Clip }): ReactNode {
       {masks.length === 0 && !mine?.drawing && <p className="fx-note" data-testid="mask-empty">{t("masks.empty")}</p>}
       {mine?.drawing ? (
         <div className="fx-sub" data-testid="mask-drawing">
-          <p className="fx-note" aria-live="polite">{t(tapKey("masks.drawing"), { n: String(mine.drawing.length), min: String(MIN_POINTS), max: String(MAX_POINTS) })}</p>
+          <p className="fx-note" aria-live="polite">{t(tapKey("masks.drawing", "masks.drawing.touch"), { n: String(mine.drawing.length), min: String(MIN_POINTS), max: String(MAX_POINTS) })}</p>
           <div className="fx-row">
             <button type="button" className="fx-main" data-testid="mask-draw-done" disabled={mine.drawing.length < MIN_POINTS} onClick={finishDrawing}>{t("masks.drawDone")}</button>
             <button type="button" className="fx-main" data-testid="mask-draw-undo" disabled={mine.drawing.length === 0} onClick={() => patchActiveMask({ drawing: mine.drawing!.slice(0, -1) })}>{t("masks.drawUndo")}</button>

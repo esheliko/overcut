@@ -53,7 +53,7 @@ export function HistoryDialog({ onClose, onJumped }: { onClose: () => void; onJu
   };
   return (
     <Sheet title={t("history.title")} testid="history-dialog" onClose={onClose}>
-      <p className="sheet-hint">{t(tapKey("history.hint"))}</p>
+      <p className="sheet-hint">{t(tapKey("history.hint", "history.hint.touch"))}</p>
       <ol className="history-list" data-testid="history-list">
         {rows.map((r, i) => (
           <li key={i}>
