@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { resolve } from "node:path";
+
+const CLIP = resolve("crates/media/tests/fixtures", "flash_click.mp4"); // 3 s, picture + sound
 
 // M5 lane AC, M5P-1: In and Out points land at the playhead's own time (and say it in the player's timecode) in a 25 and a 23.976 fps project.
 const SEC = 705_600_000;
@@ -7,8 +10,11 @@ const RATES = [{ name: "25", num: 25, den: 1, nominal: 25 }, { name: "23.976", n
 
 for (const r of RATES) {
   test(`In and Out in a ${r.name} fps project: stored ticks and notice match the playhead (M5P-1)`, async ({ page }) => {
-    await page.goto("/?sample");
+    await page.goto("/?e2e=bare");
     await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+    if (test.info().project.name === "phone") await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" }).click();
+    await page.getByTestId("media-input").setInputFiles(CLIP);
+    await expect(page.locator("#tl-summary")).toContainText("1 clip", { timeout: 30_000 });
     const live = page.locator('[data-announcer="polite"]');
     await page.evaluate(async (rate) => {
       const s = (window as unknown as Record<string, Store>).__overcutStore!;
