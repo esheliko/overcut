@@ -32,6 +32,8 @@ fn transition(uv: vec2<f32>, progress: f32) -> vec4<f32> { return mix(oc_from(uv
 
 **Engine path.** `Engine.effects.catalog()` (wasm and Tauri, same JSON). Rendering: `GpuLayer.effects: {id, params?, time?}[]` and `GpuLayer.transition: {id, progress, params?, time?}` -> `GpuRenderer.add_effect` / `set_transition` (packs values in Rust) -> `app_render::Layer { effects, transition }`. Desktop uses the same wasm renderer in its webview. Pipelines compile on first use of an id (cached per renderer); intermediates persist per layer slot, transition targets per transition index.
 
+**Catalogue starters.** The colour tools (Contrast, Exposure, Saturation, Temperature, Tonal, HSL, Colour wheels, Curves) are neutral at their manifest defaults, so added from the Effects catalogue they start at a gentle visible setting (`newEffectFromCatalogue`, `STARTER` in `effectsModel.ts`); the Colour tab's sliders still start from neutral. Found by the first-timer journeys on the deployed preview (2026-12-13): a person who added "Saturation" saw no change and thought it was broken.
+
 **Edge cases.** A transition with nothing below it (the first clip, a clip after a gap, the bottom layer) runs from an empty picture, so the clip comes in over the background: a dissolve fades in from black (Eshel's report 2026-12-12: before, it was silently skipped and a Dissolve on the first clip did nothing). An unknown id or an effect used as a transition is an error from `add_effect`/`set_transition` (the layer still draws). A layer with effects is resampled twice (upright draw, placement): no visible difference when aligned (tested within 1/255), a hair softer when rotated. Effects see only their own layer.
 
 **Adding an effect (checklist for M4 lanes).**
