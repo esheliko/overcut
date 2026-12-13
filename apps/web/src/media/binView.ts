@@ -66,7 +66,7 @@ export function viewBin<T extends BinViewItem>(items: readonly T[], meta: BinMet
   // FF-6: refused cards no longer push the clip that did import out of view (two cards fit at 1280x800): in the default order the newest
   // card comes first, the refusals right after it, still near the top.
   const reading = pending.filter((i) => i.status !== "unsupported"), refused = pending.filter((i) => i.status === "unsupported");
-  if (f.sort === "newest" && refused.length > 0 && rest.length > 0) return [...reading, rest[0]!, ...refused, ...rest.slice(1)];
+  if ((f.sort === "added" || f.sort === "newest") && refused.length > 0 && rest.length > 0) return [...reading, rest[0]!, ...refused, ...rest.slice(1)];
   return [...reading, ...refused, ...rest];
 }
 

@@ -37,6 +37,7 @@ test("FF-6: refused cards sit right after the newest card in newest-first order,
   const probing: BinItem = { ...item("p", "new.mp4", "video"), status: "probing" };
   const bad1: BinItem = { ...item("x", "bad.avi", "video"), status: "unsupported" }, bad2: BinItem = { ...item("y", "bad.mts", "video"), status: "unsupported" };
   assert.deepEqual(ids({ sort: "newest" }, [bad1, probing, bad2, ...ITEMS]), ["p", "d", "x", "y", "c", "b", "a"]);
+  assert.deepEqual(ids({}, [bad1, probing, bad2, ...ITEMS]), ["p", "a", "x", "y", "b", "c", "d"], "import order: the first clip, then the refusals");
   assert.deepEqual(ids({ sort: "name" }, [bad1, ...ITEMS]), ["x", "b", "a", "d", "c"], "other orders keep them on top");
   assert.deepEqual(ids({ sort: "newest" }, [bad1]), ["x"], "only refusals: still shown");
 });
