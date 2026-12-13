@@ -21,3 +21,10 @@ test("a nested clip is marked with sound (1) only when its inner sequence plays 
   assert.equal(buildScene(project([clip("s")], true), 0).nested[0], 2);
   assert.equal(buildScene(project([clip("s", { audio: { volume: 0 } })]), 0).nested[0], 2);
 });
+
+test("a reversed clip is flagged so its lane fades the waveform (its sound is silent while reversed)", () => {
+  const p = project([clip("s", { reverse: true })]);
+  const sc = buildScene(p, 1);
+  assert.equal(sc.reversed.some((v) => v === 1), true);
+  assert.equal(buildScene(project([clip("s")]), 1).reversed.some((v) => v === 1), false);
+});

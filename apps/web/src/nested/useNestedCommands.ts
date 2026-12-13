@@ -8,6 +8,7 @@ import { useI18n } from "../i18n";
 import { useStore } from "../store/projectStore";
 import { requestEffects } from "../effects/effectsTool";
 import { addAdjustmentOps, adjustTicks } from "./adjustModel";
+import { zoomStore } from "../timeline/zoomStore";
 import { clipShowing, innerTicks, makeNestedOps, outerTicks, selectedNested } from "./nestModel";
 
 const TICKS = 705_600_000;
@@ -54,6 +55,9 @@ export function useNest(): (act: "make" | "open" | "close") => Promise<void> {
   }, [t, store]);
 }
 
+/** Narrower than this (px) a new adjustment layer is zoomed to. */
+const NARROW_PX = 90;
+
 /** Adds an adjustment layer at the playhead, selects it and opens the Effects tool's catalogue on it (one undo step). */
 export function useAddAdjustment(): () => Promise<void> {
   const { t } = useI18n();
@@ -73,6 +77,8 @@ export function useAddAdjustment(): () => Promise<void> {
     store.setSelection(new Set([clip]));
     announce(t("nested.adjust.added"), "polite");
     requestEffects({ tab: "effects", open: true });
+    // FP5-10: a layer under ~90 px wide is hard to see and to grab to lengthen (a 5 s chip in a long project): zoom to it, as Shift+Z does (Fit goes back).
+    if (zoomStore.get() * (adjustTicks(rate) / TICKS) < NARROW_PX) setTimeout(() => window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: { c: "zoom", how: "selection" } })), 120);
   }, [t, store]);
 }
 

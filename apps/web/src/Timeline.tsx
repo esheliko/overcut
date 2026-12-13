@@ -437,7 +437,11 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
           setSelected(keep);
           lastSplit.current = between ? null : keep;
           // M5A-10: a plain split says nothing on screen (the cut shows on the timeline); the one note, for the part between two splits, goes with the next split.
-          if (between) postNotice({ key: "split-between", text: t("timeline.say.splitBetween"), ms: ACTION_TOAST_MS, testid: "tl-split-between", optional: true });
+          if (between) {
+            postNotice({ key: "split-between", text: t("timeline.say.splitBetween"), ms: ACTION_TOAST_MS, testid: "tl-split-between", optional: true });
+            // A7: a piece under ~40 px wide is almost invisible: zoom to it (Shift+Z; Fit goes back).
+            if ((tick / TICKS_PER_SECOND - sc.start[hit[0]!]!) * zoomStore.get() < 40) setTimeout(() => window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: { c: "zoom", how: "selection" } })), 120);
+          }
           else dropNotice("split-between");
         });
         break;
