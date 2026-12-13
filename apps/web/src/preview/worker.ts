@@ -4,7 +4,7 @@
  */
 import { memoryCaps, memoryStats, registerMemoryClient, setMemoryTier, shedMemory } from "../memory";
 import { loadLutText } from "../luts/library";
-import { setLutLoader, reportWorkerNetwork, openEvaluator, openMediaApi, openRenderer, layerOf, renderExportFrame, syntheticLayerOf, createTextLayers, openTextPainter, textLayerOf, textScale, textsOf, type DecodedFrame, type Evaluator, type FrameDescription, type GpuLayer, type GpuRenderer, type LayerSource, type MediaApi, type MediaHandle, type TextContent, type TextPainter } from "@app/engine-client";
+import { onDecoderStall, setLutLoader, reportWorkerNetwork, openEvaluator, openMediaApi, openRenderer, layerOf, renderExportFrame, syntheticLayerOf, createTextLayers, openTextPainter, textLayerOf, textScale, textsOf, type DecodedFrame, type Evaluator, type FrameDescription, type GpuLayer, type GpuRenderer, type LayerSource, type MediaApi, type MediaHandle, type TextContent, type TextPainter } from "@app/engine-client";
 import { epochNow, type FromPreview, type PreviewConfig, type PreviewRpc, type ToPreview } from "./protocol";
 import { Player, type AudioOut } from "./player";
 import { frameStartTicks } from "./timing";
@@ -92,6 +92,9 @@ let disturbed = false;
 let uploadState = "none";
 const rgbaSlots: Uint8Array[] = [];
 const thumbs = new ThumbStore<ImageBitmap>(memoryCaps().workerThumbs);
+// A starved decoder (Android: every hardware surface held open) lets go of every held frame, so the next scrub or Play decodes again (device run 1).
+let stalls = 0;
+onDecoderStall(() => { stalls++; shedMemory("hard", "decoder-stall"); });
 registerMemoryClient({ name: "worker-thumbnails", apply: (caps) => thumbs.setMax(caps.workerThumbs), shed: (_level, keep) => thumbs.shed(keep) });
 /** Background scrub strips for clips that seek slowly (`strip/`, docs/features/preview.md "Smooth scrubbing"). Waits while the player is busy. */
 // It also waits while a lighter copy is being made (both decode the same heavy file: together they took 17 s for 30 s of 4K, the copy alone 11 s).
@@ -341,7 +344,7 @@ async function rpc(r: PreviewRpc): Promise<unknown> {
     case "frames": return [...handles.values()].map((h) => h.stats());
     case "strip": return strips.stats();
     case "proxy": return proxies.status();
-    case "memory": if (r.shed) shedMemory(r.shed, "rpc"); return { ...memoryStats(), frames: player?.cached ?? 0, frameBytes: player?.cachedBytes ?? 0, workerThumbs: thumbs.size, openFeeds: player?.openFeeds ?? 0, caps: memoryCaps() };
+    case "memory": if (r.shed) shedMemory(r.shed, "rpc"); return { ...memoryStats(), decoderStalls: stalls, frames: player?.cached ?? 0, frameBytes: player?.cachedBytes ?? 0, workerThumbs: thumbs.size, openFeeds: player?.openFeeds ?? 0, caps: memoryCaps() };
     case "gpu": return { info: gpu?.info, alloc: gpu?.allocStats(), canvas: backing, upload, uploadState };
     case "probe": return probe(r.x, r.y);
     case "pixel": { const d = await presented(); return probe2(d, r.u, r.v); }

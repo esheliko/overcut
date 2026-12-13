@@ -8,7 +8,7 @@
 // file speaks plain Chrome DevTools Protocol to the page over that socket. Playwright's `_android` driver was not used: it installs its own
 // helper APK and drives Chrome and WebViews through more layers; CDP is what both do underneath, and a 60-line client has nothing to break.
 //
-// Subset: launch, open-with an mp4 (import), cut, an effect visible on the picture (pixel check), export, keep-awake while exporting (FU-12),
+// Subset: launch, open-with an mp4 (import), cut, an effect visible on the picture (pixel check), scrub + play rounds, export, keep-awake while exporting (FU-12),
 // save to gallery (MediaStore), share sheet, Share-to-OverCut, open-with a .overcut. Each step is recorded; one failing step does not hide the rest.
 //
 // usage: node scripts/android-app-smoke.mjs --apk out/overcut-x86_64.apk [--out android-smoke]
@@ -229,6 +229,29 @@ await step('an effect is visible on the picture (vignette darkens the corner)', 
   facts.effectLuma = { before, after };
   if (!(after.corner < before.corner * 0.85)) throw new Error(`the corner did not darken: ${before.corner.toFixed(1)} -> ${after.corner.toFixed(1)}`);
   await page.ev(`document.querySelector('[data-testid=fx-close], [data-testid=sheet-close]')?.click()`);
+});
+
+// Device run 1 (Galaxy S24): scrub and play froze after a while (the decoder ran out of surfaces). Here: several rounds of scrubs and Play,
+// each must finish its scrubs and move the playhead; the page's open-frame count and decoder stalls are printed for the log.
+await step('scrub and play keep working through 4 rounds (device run 1)', async () => {
+  const P = 'window.__overcutPreview';
+  for (let round = 0; round < 4; round++) {
+    const n0 = await page.ev(`${P}.stats().then((s) => s.scrubMs.length)`);
+    for (const f of [40 + round * 9, 150 - round * 11, 5 + round]) {
+      await page.ev(`${P}.player.seek(${f})`);
+      await sleep(250);
+    }
+    await page.until(`${P}.stats().then((s) => s.scrubMs.length > ${n0})`, 15_000, `the scrubs of round ${round + 1} to draw`);
+    const f0 = await page.ev(`${P}.player.frame`);
+    await page.tap('button.play');
+    await page.until(`${P}.player.frame > ${f0} + 15`, 15_000, `Play to move the playhead in round ${round + 1}`);
+    await page.tap('button.play');
+    await sleep(400);
+  }
+  facts.decode = await page.ev(`Promise.all([${P}.media(), ${P}.rpc({ name: 'memory' })]).then(([m, mem]) => ({ open: m.map((x) => x.open), stalls: mem.decoderStalls, frameCount: mem.caps.frameCount, streamFrames: mem.caps.streamFrames }))`);
+  console.log('decode facts', JSON.stringify(facts.decode));
+  if (facts.decode.stalls > 0) throw new Error(`a decoder stalled ${facts.decode.stalls} time(s)`);
+  shot('04b-scrub-play');
 });
 
 await step('export finishes and the screen is kept awake meanwhile (FU-12)', async () => {

@@ -54,7 +54,7 @@
   "menu.projectsFolder": "Projects folder…",
   "menu.projectsFolder.set": "Projects will be saved in {path} from the next start.",
   "menu.projectsFolder.failed": "Could not use that folder. Choose another one.",
-  "menu.diagnostics": "About OverCut",
+  "menu.diagnostics": "Device check",
   "menu.new": "New project…",
   "menu.openProject": "Open project…",
   "menu.saveProject": "Save project as…",

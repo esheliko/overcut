@@ -199,7 +199,9 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     // M3 W5 (W1A-4): the clip strip's Back says where it goes ("‹ Tools").
     "strip.back": "Back",
     // M5 lane Z (M5F-10): the split note names the time, not a clip count.
-    "timeline.say.split": "{count, plural, one {Split # clip} other {Split # clips}} at {time}" };
+    "timeline.say.split": "{count, plural, one {Split # clip} other {Split # clips}} at {time}",
+    // Device run 1 (owner): the menu item that opens the device check was "About OverCut"; it says what it opens now.
+    "menu.diagnostics": "About OverCut" };
   const old = Object.entries(merged).filter(([k]) => !ADDED_AFTER_SPLIT.some((p) => k.startsWith(p))).map(([k, v]) => [k, REWORDED_AFTER_SPLIT[k] ?? v] as [string, string]);
   assert.equal(old.length, 1052);
   const digest = createHash("sha256").update(JSON.stringify(old.sort(([a], [b]) => (a < b ? -1 : 1)))).digest("hex");

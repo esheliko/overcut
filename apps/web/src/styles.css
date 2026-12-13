@@ -447,7 +447,11 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
   .workspace[data-tracks="many"] { --pv-h: 32dvh; } /* r16 PHONE-13: the picture is as large as the layout allows (was 26dvh), the timeline still shows 3 lanes */
   .canvas { width: min(100cqw, calc(var(--pv-h) * var(--ar, 1.78))); max-height: var(--pv-h); }
   .splitter, .panel-collapse { display: none; }
-  .pv-split { display: block; grid-area: timeline; align-self: start; justify-self: stretch; position: relative; z-index: 6; block-size: 44px; margin-block-start: -22px; touch-action: none; cursor: row-resize; border-radius: 6px; }
+  .pv-split { display: block; grid-area: timeline; align-self: start; justify-self: stretch; position: relative; z-index: 1; block-size: 44px; margin-block-start: -24px; touch-action: none; cursor: row-resize; border-radius: 6px; }
+  /* Device run 1 (S24): the grab bar's 44 px band lay over the bottom of Play and the timeline toolbar's buttons, so a tap on Play's lower half
+     grabbed the bar. The bar now sits under every button around it (player bar buttons z 2, the toolbar z 2): it is grabbed in the gap and
+     beside the buttons, never instead of one. */
+  .player-bar :is(button, [role="button"]) { position: relative; z-index: 2; }
   .pv-split > span { position: absolute; inset-block-start: 20px; inset-inline-start: 50%; inline-size: 48px; block-size: 4px; margin-inline-start: -24px; border-radius: 2px; background: var(--line-strong); opacity: 0.8; transition: background var(--dur-fast); }
   .pv-split:active > span, .pv-split:focus-visible > span { background: var(--accent); }
   .pv-split:focus-visible { outline: none; }
@@ -877,7 +881,7 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 .palette-row mark { background: none; color: var(--accent); font-weight: 600; }
 .palette-why { color: var(--muted); font-size: var(--text-xs); text-align: end; }
 .palette-empty { margin: 0; padding: 16px; color: var(--muted); text-align: center; }
-@media (max-width: 480px) { .palette { margin-block-start: 8px; } .palette-btn { display: none; } }
+@media (max-width: 480px) { .palette { margin-block-start: calc(8px + env(safe-area-inset-top)); max-block-size: min(70dvh, calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom))); } .palette-btn { display: none; } } /* device run 1: under the phone's status bar, not behind it */
 @container editor (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) { .palette-btn { display: none; } } /* M5A-22: Commands lives in the ... menu on a phone on its side too */
 .marker-swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 0 6px 6px; }
 .marker-swatches .swatch { min-height: 44px; min-width: 44px; display: grid; place-items: center; background: transparent; border: 0; border-radius: var(--radius-sm); cursor: pointer; }

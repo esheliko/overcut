@@ -142,6 +142,7 @@ export { canEncodeProxy, createProxyHandle, createProxySegmentWriter, tauriProxy
 export { duckDepth, segmentGain, trackGainLinear, MIN_TRACK_GAIN_DB, MAX_TRACK_GAIN_DB, type GainSegment } from "./audio-gain";
 export * from "./model.generated";
 export { codecName } from "./decode/errors";
+export { DecoderStallError, onDecoderStall, STALL_MS } from "./decode/stall";
 export { FINGERPRINT_WINDOW, fingerprintFile, fingerprintSize, relinkMedia, type Candidate, type RelinkResult, type Sliceable } from "./media";
 export { StorageError, toStorageError, type ProjectStorage, type StorageErrorCode } from "./persist/storage";
 export { MAX_AUTO, SnapshotStore, retain, type SnapshotInfo, type SnapshotKind } from "./persist/snapshots";

@@ -100,3 +100,14 @@ test("ThumbStore.shed and setMax close bitmaps, oldest first", () => {
   assert.equal(s.size, 0);
   assert.equal(s.nearest("m", 30), undefined);
 });
+
+test("Android decoders hold few frames: the frame caches keep at most 3 there, on every tier (device run 1)", async () => {
+  const { forDecoders, ANDROID_HELD_FRAMES } = await import("../../apps/web/src/memory/policy");
+  const android = "Mozilla/5.0 (Linux; Android 16; SM-S921B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36";
+  for (const tier of ["low", "mid", "high"] as const) {
+    const c = forDecoders(capsFor(tier), android);
+    assert.ok(c.frameCount <= ANDROID_HELD_FRAMES && c.streamFrames <= ANDROID_HELD_FRAMES, tier);
+    assert.equal(c.thumbBitmaps, capsFor(tier).thumbBitmaps); // nothing else changes
+  }
+  assert.deepEqual(forDecoders(capsFor("high"), "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"), capsFor("high"));
+});
