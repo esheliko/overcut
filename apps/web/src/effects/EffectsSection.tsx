@@ -139,6 +139,21 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
   };
   const transitionName = transition ? catalog.find((m) => m.id === transition.effect)?.name ?? transition.effect : null;
 
+  const transHead = transition ? (
+    <div className="fx-trans-now" data-testid="fx-transition-pin">
+      <p className="fx-trans-name" data-testid="fx-transition-current">{t("effects.transition.current", { name: transitionName ?? "", seconds: (transition.duration / TICKS_PER_SECOND).toFixed(1) })}</p>
+      {cutsOthers > 0 && !readOnly && (
+        <button type="button" className="fx-btn fx-all-pin" data-testid="fx-transition-all" title={t("effects.all.hintCuts")} onClick={transitionToAll}>
+          <Icon name="copy" size={16} />
+          <span>{t("effects.all.cuts")}</span>
+        </button>
+      )}
+      <button type="button" className="fx-btn" data-testid="fx-transition-remove" disabled={readOnly} aria-label={t("effects.transition.remove")} title={t("effects.transition.remove")} onClick={() => { tKey.current = undefined; setTransition(null); }}>
+        <Icon name="trash" size={16} />
+      </button>
+    </div>
+  ) : null;
+
   return (
     <div className="fx" data-testid="effects" ref={root} data-bare={effects.length === 0 && picking && !clipboardState.effects ? "" : undefined}>
       {part !== "transition" && <>
@@ -257,22 +272,11 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
               <button type="button" className="fx-chip" aria-pressed={atStart} data-testid="fx-transition-start" onClick={() => { tKey.current = undefined; setAtStart(true); }}>{t("effects.transition.atStart")}</button>
             </div>
           )}
-          {transition ? (
-            <div className="fx-trans-now">
-              <p className="fx-trans-name" data-testid="fx-transition-current">{t("effects.transition.current", { name: transitionName ?? "", seconds: (transition.duration / TICKS_PER_SECOND).toFixed(1) })}</p>
-              <button type="button" className="fx-btn" data-testid="fx-transition-remove" disabled={readOnly} aria-label={t("effects.transition.remove")} title={t("effects.transition.remove")} onClick={() => { tKey.current = undefined; setTransition(null); }}>
-                <Icon name="trash" size={16} />
-              </button>
-            </div>
-          ) : <p className="fx-note" data-testid="fx-transition-none">{t(into ? "effects.transition.pickNext" : cut ? "effects.transition.pick" : next ? "effects.transition.fromNothing" : "effects.transition.hint")}</p>}
-          {transition && cutsOthers > 0 && !readOnly && (
-            <button type="button" className="fx-main fx-all" data-testid="fx-transition-all" title={t("effects.all.hintCuts")} onClick={transitionToAll}>
-              <Icon name="copy" size={16} />
-              <span>{t("effects.all.cuts")}</span>
-            </button>
-          )}
+          {/* M5F-3 (lane Z): the picked transition's name, "Apply to all cuts" and Remove are pinned with Duration (inside the picker's sticky
+              block) so they stay in sight after a pick; read-only has no picker, so there they sit in the flow. */}
+          {transition ? (readOnly ? transHead : null) : <p className="fx-note" data-testid="fx-transition-none">{t(into ? "effects.transition.pickNext" : cut ? "effects.transition.pick" : next ? "effects.transition.fromNothing" : "effects.transition.hint")}</p>}
           {cut && transition && handle < transition.duration && <p className="fx-note" data-testid="fx-transition-handle">{t(handle === 0 ? "effects.transition.held" : "effects.transition.handle", { seconds: (handle / TICKS_PER_SECOND).toFixed(1) })}</p>}
-          {!readOnly && <TransitionPicker key={target.id} catalog={[...catalog]} initial={transition ? choiceOfTransition(transition) : undefined} onChange={chose} focusSearch={focusSearch} />}
+          {!readOnly && <TransitionPicker key={target.id} catalog={[...catalog]} initial={transition ? choiceOfTransition(transition) : undefined} onChange={chose} focusSearch={focusSearch} head={transition ? transHead : undefined} onBegin={() => { tKey.current = undefined; }} />}
         </div>
       )}
     </div>

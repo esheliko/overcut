@@ -60,8 +60,8 @@ test("S3: a picture dragged onto the title lane does not change lane (the title 
   assert.ok(laneChanger(scene, [at("a")], row("V2")), "picture lanes still trade");
 });
 
-test("D8/S17: a clip too narrow to show its name gets no transition squares beside it", async () => {
-  const { eachJoin, JOIN_ROOM } = await import("../../apps/web/src/timeline/hit");
+test("D8/S17 + M5F-5: a narrow piece still has a cut button (shrunk); only a sliver has none", async () => {
+  const { eachJoin, joinSize, JOIN_ROOM } = await import("../../apps/web/src/timeline/hit");
   const video: Probed = { kind: "video", durationTicks: 20 * TICKS, width: 1920, height: 1080, rotation: 0, fps: { num: 30, den: 1 }, hasAudio: false, hasVideo: true };
   const id = (n: string) => n.padStart(32, "0");
   const p = structuredClone(newProject("x"));
@@ -71,9 +71,10 @@ test("D8/S17: a clip too narrow to show its name gets no transition squares besi
   v1.clips.push(c("a", 0, 4), c("b", 4, 1), c("c", 5, 4), c("d", 9, 4)); // b: a 1 s piece left by two splits
   const scene = buildScene(p);
   const joins = (pps: number) => { const out: number[] = []; eachJoin(scene, { pps, scrollX: 0, scrollY: 0, width: 2000, height: 300 }, null, true, 2000, (r) => out.push(r)); return out.map((r) => scene.id[r]); };
-  assert.ok(40 < JOIN_ROOM);
-  assert.deepEqual(joins(40), [id("d")], "at 40 px/s the 1 s piece (40 px) has no squares; the c|d cut keeps its own");
+  assert.deepEqual(joins(40), [id("b"), id("c"), id("d")], "at 40 px/s the 1 s piece (40 px) still has both cut buttons");
   assert.deepEqual(joins(80), [id("b"), id("c"), id("d")], "zoomed in, every cut has one");
+  assert.deepEqual(joins(10), [id("d")], "a 10 px sliver (under JOIN_ROOM) has none; the c|d cut keeps its own");
+  assert.ok(JOIN_ROOM > 0 && joinSize(48, true).half >= 16 && joinSize(200, true).half === 22 && joinSize(200, true).draw === 24, "a 24 px mark in a 44 px target when there is room");
 });
 
 test("S1: a title's drawn block (wrapped like the engine, plus its box) for the preview frame", () => {

@@ -1,5 +1,5 @@
 import { useEffect, useState, type RefObject } from "react";
-import { lanesSpan, RULER } from "../timeline/view";
+import { compactFor, lanesSpan, RULER } from "../timeline/view";
 
 /**
  * Whether the timeline shows fewer lanes than the project has (M2.1-UX-25, audit B-12: the third lane is cut off on a phone and nothing says the lanes
@@ -10,7 +10,7 @@ export function useLanesCut(root: RefObject<HTMLElement | null>, tracks: number)
   useEffect(() => {
     const cv = root.current?.querySelector<HTMLElement>('[data-testid="timeline-canvas"]');
     if (!cv || typeof ResizeObserver === "undefined") return;
-    const check = () => { const h = cv.getBoundingClientRect().height; setCut(h > 0 && RULER + lanesSpan(tracks, h) > h + 1); };
+    const check = () => { const r = cv.getBoundingClientRect(), h = r.height; setCut(h > 0 && RULER + lanesSpan(tracks, h, compactFor(r.width)) > h + 1); };
     check();
     const ro = new ResizeObserver(check);
     ro.observe(cv);
