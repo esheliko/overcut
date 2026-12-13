@@ -5,6 +5,7 @@ The ONE list of open M5 items. Only the lead edits it. States: `open`, `proposed
 ## Kickoff (lead, 2026-12-12 15:30 IST; owner asks on the thread, defaults below until answered)
 1. **Exit (testable):**
    - **SMOKE**: every M1-M4 smoke flow passes in the Android app on the emulator (API 34, 4 GB, 720x1600, CI) and in the iOS app on the simulator (CI); the owner's checklist run passes on the Galaxy S24 (Android app) and the iPhone 14 (PWA; no stores, owner 2026-12-12). Replaces the roadmap's "2 iOS, 3 Android" lab, which the owner does not have (ADR 0013). Lead default, owner may overrule.
+   - SMOKE as run (lead, 2026-12-13): the full M1-M4 smoke suite runs in Chromium at phone and desktop sizes on every PR (`verify`); inside the Android app on the emulator a 9-step subset runs on the `mobile-build` label (#473, ~3 min warm), because the whole suite in the emulator would cost 30+ CI minutes a run (owner: keep CI lean); the device runs cover the rest by hand.
    - **EXPORT**: 1080p30 export of a 5 min project in <= 5 min on the low-end Android reference (ADR 0013 calibrated proxy: S24 time scaled by the A15-class ratio).
    - **SIZE**: Android APK and iOS app < 80 MB without models, measured in CI.
    - **MEM**: edit and export a 5 min 1080p project in the 4 GB emulator without the app being killed.
@@ -61,30 +62,34 @@ The ONE list of open M5 items. Only the lead edits it. States: `open`, `proposed
 | FU-7 | DEPLOYING.md rows for the web updater | lane F, issue #446 | process | open (process-request #446) |
 | FU-8 | Smoke for removing a LUT from the library | lane I | L | done #465 |
 | FU-9 | History labels for the new actions | lane I | L | done #465 (history names survive a crash) |
-| FU-10 | Voice-over keeps its fade when music is fitted | lane I | wave 3b | lane T |
+| FU-10 | Voice-over keeps its fade when music is fitted | lane I | wave 3b | closed #477 (no defect: the fade survives a music fit; covered by a unit test) |
 | FU-11 | Colour Adjust as one-line sliders on 360x640 (Adjust and Tools are up to 2.3 sheets); Looks length | lane G | wave 3b | done #467 (Adjust one line per slider), #471 (Looks 2.1 sheets, was 2.9) |
-| FU-12 | Android doors: emulator smoke; keep the screen awake during export in the APK; re-diff gen/android after a Tauri upgrade | lane E | device run / wave 3b | lane S (emulator smoke and keep-awake); re-diff gen/android after a Tauri upgrade stays open |
+| FU-12 | Android doors: emulator smoke; keep the screen awake during export in the APK; re-diff gen/android after a Tauri upgrade | lane E | device run / wave 3b | done #473 (label-gated android-smoke job: launch, open-with, cut, effect visible, export, keep-awake, gallery, share, .overcut; iOS launch check); re-diff gen/android after a Tauri upgrade stays open |
 | FU-13 | B0-11 media cards on tablet | lane H | wave 3b | partial #467 (label wraps); the rest is FU-13b in lane T |
 | FU-14 | Long-press hint for the clip strip's More | lane G | wave 3b | done #467 (one-time "press and hold a clip to move it" tip in More) |
 | FU-15 | Add as overlay at the playhead; whole-second trim snap; overlays follow speed changes | lane K item 4 | L | done #465 (whole-second trim snap; overlays and titles follow a speed change; Add as overlay existed) |
-| FU-16 | Volume line draggable by finger (EP-1 keeps it off touch); per-track dB meters (K12) | lane K | later | open |
+| FU-16 | Volume line draggable by finger (EP-1 keeps it off touch); per-track dB meters (K12) | lane K | later | open (mixer UI: per-track meters, volume for several clips at once; lane V re-check) |
 | UX-0a | Newcomer doors and plain words: Length on the phone clip strip, plain empty states and notes, Saved tick, letter-key notice, gentler fling (M5A-1, 5, 10, 11, 14, 17-19, 25, 26, 29) | J-mid | N | done #470 |
-| UX-0b | Apply to all clips (look, effect) and all cuts (transition), Copied/Pasted notes; picker fixes (M5A-2, 3, 12, 15, 16, 20) | J-mid | R | done #471 |
+| UX-0b | Apply to all clips (look, effect) and all cuts (transition), Copied/Pasted notes; picker fixes (M5A-2, 3, 12, 15, 16, 20) | J-mid | R | done #471; colour starters visible #485 (with m4 #480) |
 | EX-M5 | Export for the family's phones: destination first, no upscaling (M5A-4), AAC sound where the platform encodes it, H.264 constant bitrate and "About X MB", plain sizes, first-frame thumbnail (M5A-6, 7, 8, 21, 28) | J-mid | L, Q | done #465, #468; real-phone check in device run 1 |
 | FU-17 | Speed is one tap further on phones (under More since #470); a photo's Crop is under More: watch the final persona run for CapCut users | lane N | final audit | open |
 | FU-18 | Effect and look tiles use the media poster, not the frame at the playhead (the timeline thumbnail service could give it) | lane R | later | open |
 | FU-19 | VP9/AV1 exports stay variable bitrate (constant broke VP9 alpha), so their size can pass "About X MB" | lane Q | later | open |
 | FU-20 | A removed LUT stays graded in the preview worker until reload; the timeline shifts 92 px late at 400 px wide; button-chrome desktop spec hung once in CI | lane L | later | open |
 | FU-21 | Device run 1 extra checks: AAC sound in Photos and WhatsApp on the iPhone; file size vs "About"; S24 "Preview runs on" WebGPU or WebGL2 with effects visible | lanes P, Q | device run | open |
-| FU-13b | Tablet media cards: smooth-copy line into the clip details, ... and + off the poster | lane P | T | open |
+| FU-13b | Tablet media cards: smooth-copy line into the clip details, ... and + off the poster | lane P | T | done #477 (smooth copy in Details, card actions off the poster) |
+| FU-22 | FT5-11 chords for copy/paste effects and open/leave a nested clip (needs an owner choice of keys; shortcuts never change meaning by context) | lane V | later | open |
+| FU-23 | FT5-6 three tab stops per effect parameter (design item; one stop per chip row done #485), FT5-10 two category chip rows | lane V | later | open |
+| FU-24 | Overlay ignores the selected clip; title outline suggestion, bold-only fonts; empty half before the centre playhead (A8); phone strip arrow, small labels, Go to time box, focus frame, Split shortcut (backlog 8, 10, 11, 13) | lane V re-check | wave 4 audit | open |
+| FU-25 | iOS in-app smoke (needs an inspectable WebView build); offscreen preview read-back fails on the emulator's GL (check Scopes and effect tiles on the S24); android-smoke on `v*` tags (~3 min) | lane S | device run / later | open |
 | CI-01 | RGB parade (PV-04) | M4 T2-05 | wave 3 | done #451 |
 | CI-02 | LUT: DOMAIN other than 0..1; remove a LUT from the library | M4 T1-08 | wave 3 | done #451 (DOMAIN resampled; remove a LUT after a confirm) |
 | CI-03 | Sound during speed ramps (muted today) | M4 T3-03 | wave 3 | done #450 |
-| CI-04 | Text and shape number fields apply on every keystroke (FH3-3..5) | M4 exit | wave 3 | lane T (wave 3c, finish 2026-12-14 14:00 IST) |
-| CI-05 | CF-1 five lanes at 1280x800 | M4 CF-1 | wave 3 | lane T (wave 3c, finish 2026-12-14 14:00 IST) |
-| CI-06 | M3 carry-ins C-09, W1-04, S6-4, S6-6, C3-6, C3-8, C3-9 and the M3 P3 set | M4 CF-2 | wave 3 | lane T (wave 3c, finish 2026-12-14 14:00 IST) |
-| CI-07 | M4 final-audit P2/P3 rows (FP5-3, FD5-1 on a device, FD5-3, FP5-7, FD5-5, FD5-7, the P3s) | docs/m4/journeys-final.md | wave 3 | lane T (wave 3c, finish 2026-12-14 14:00 IST) |
-| CI-08 | Editing-polish backlog left after round 12 | docs/m4/editing-polish.md | wave 3 | lane T (wave 3c, finish 2026-12-14 14:00 IST) |
+| CI-04 | Text and shape number fields apply on every keystroke (FH3-3..5) | M4 exit | wave 3 | done #477 (number fields commit on Enter or blur, one history step) |
+| CI-05 | CF-1 five lanes at 1280x800 | M4 CF-1 | wave 3 | done #478 (five-lane smoke at 1280x800) |
+| CI-06 | M3 carry-ins C-09, W1-04, S6-4, S6-6, C3-6, C3-8, C3-9 and the M3 P3 set | M4 CF-2 | wave 3 | moved -> later (C-09, W1-04, S6-4, S6-6, C3-6, C3-8, C3-9 need downloads, native builds or devices that containers lack; lanes T/U, lead 2026-12-13) |
+| CI-07 | M4 final-audit P2/P3 rows (FP5-3, FD5-1 on a device, FD5-3, FP5-7, FD5-5, FD5-7, the P3s) | docs/m4/journeys-final.md | wave 3 | done #478, #481 (FD5-3, FP5-7 checkerboard, FD5-5 nested sound mark only with sound, FP5-3 scopes 106 px on the phone sheet); re-check of the rest in docs/m5/lane-v-recheck.md (#483), fixes #484-#486; what stays open is FU-22..FU-24 |
+| CI-08 | Editing-polish backlog left after round 12 | docs/m4/editing-polish.md | wave 3 | done #483-#486 for items 7-12 (A7 zoom to tiny pieces, A9, A12 size tooltip, reversed waveform); unchecked bits of items 8 and 13 go to the wave 4 audit |
 | CI-09 | D-02 desktop export resume, D-03 desktop image formats | M2.1 D-02/D-03 | - | open: blocked on the native-media build (#52) and the Windows check after 2026-12-15 |
 
 ## Out of M5
@@ -108,9 +113,20 @@ transitions from black), #470 (N newcomer doors), #471 (R Apply to all). The M4 
 Metrics (`node scripts/process-metrics.mjs --base m5 --since 2026-12-12T19:40:00Z`, 00:40 IST): 10 PRs, 2.9 pushes/PR, 2.4 verify runs/PR, 3 red (0.3/PR),
 0 stalls over 30 min. Main cost: stale specs after a strip or behaviour change again (L-14 repeated in lanes L, N, Q after it was briefed: escalated).
 
+## Wave 3c (2026-12-13 IST)
+Merged into m5: #473 (S Android app smoke on the emulator, keep-awake during export), #477 (T number fields, smooth copy, tablet cards), #478 (U checkerboard,
+nested sound mark, five-lane test), #481, #483-#486 (V re-check of the open P2/P3 rows, scopes on the phone sheet, tiny-piece zoom, colour starters,
+preset rename, keyframe announcements), #482 (m4 #480 synced: colour tools start visible). The 21 "effect does nothing" flags of the local journey run
+were a metric false positive (M4 thread fixed the metric); every effect changes the picture on screen.
+Metrics (`node scripts/process-metrics.mjs --base m5 --since 2026-12-12T22:40:00Z`, 04:30 IST): 10 PRs, 3.8 pushes/PR, 3.7 verify runs/PR, 2 red (0.2/PR),
+0 stalls over 30 min. Pushes are high because of #473 (15 pushes to iterate a CI-only emulator job, L-17); without it 2.6/PR. Three Sonnet lanes (T, U, V)
+stopped with most of their time box left (L-16).
+
 ## Lead handoff
 **2026-12-12 17:30 IST** (lead 1). Wave 1 done. Running: D (phone shells, PR #447; workflow and DEPLOYING rows wait for the owner), G (phone sheets, BL-1, Opus). Owner answered both asks 18:41 IST (CI yes but lean; no stores). M4 is NOT accepted (effects/transitions); an M4 fix thread owns effects/**, transitions/** and the drawer on m4 until ~21:35 IST; merge m4 into m5 after it lands. Next when a slot frees: D2 (APK builds), lane H (BL-2 notices, BL-6 landscape, BL-5 tablet; layout files after G), lane I (BL-4 music trim, BL-7 history, BL-8 first run, CI-01..04 carry-ins). Owner asks open: mobile CI workflows, stores. Briefs: /mnt/project-files/m5/briefs/.
 
 **2026-12-12 21:40 IST** (lead 1). Wave 3 merged (above). Running: L (flakes, export defaults, cutaways, FU-8, FU-9, FU-15; finish 06:00 IST), M (mid-M5 persona audit, finish 03:00 IST). Next: wave 3b from M's findings plus FU-10..FU-14; device run 1 checklist for 2026-12-14 (needs the owner's Android keystore secrets for in-place updates).
 
 **2026-12-13 00:40 IST** (lead 1). Wave 3b merged (above). Running: S (smoke inside the Android app in label-gated mobile CI, FU-12; finish 2026-12-13 20:00), T (carry-ins CI-04..08, FU-10, FU-13b; finish 2026-12-14 14:00). Device run 1 checklist: /mnt/project-files/m5/device-run-1.md (owner asks: optional Android keystore secrets; a way to put m5 on the iPhone).
+
+**2026-12-13 04:30 IST** (lead 1). Wave 3c merged (above); no lane running. Next: an exit-measurements lane (MEM in the emulator job, EXPORT from the diagnostics export check), then device run 1 on 2026-12-14 (one mobile-build run on m5 for the APK, one static preview of m5 for the iPhone, label off right after), then wave 4 (final persona audit with first-timers, device run 2, exit claim 2026-12-16 20:00).
