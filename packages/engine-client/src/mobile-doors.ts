@@ -19,6 +19,9 @@ export interface AndroidBridge {
   incomingList(): string;
   readIncoming(id: string, offset: number, length: number): string;
   dropIncoming(id: string): void;
+  /** FU-12 (optional: an older APK lacks it). Sets or clears the window's keep-screen-on flag. */
+  keepAwake?(on: boolean): void;
+  keepingAwake?(): boolean;
 }
 
 export interface MobileDoors {
@@ -30,6 +33,8 @@ export interface MobileDoors {
   takeIncoming(): Promise<File[]>;
   /** Calls `cb` when a new file arrives while the app is running. Returns the unsubscribe function. */
   onIncoming(cb: () => void): () => void;
+  /** Keeps the screen on while a long job runs (the WebView's web Wake Lock is not dependable). Returns false when the app has no such door. */
+  keepAwake(on: boolean): boolean;
 }
 
 /** The page's globals this module reads (a `window`, or a fake one in tests). */
@@ -124,6 +129,10 @@ export function mobileDoors(g: DoorsGlobals | undefined = typeof window === "und
         files.push(new File(parts, item.name || "shared", { type: item.type || "" }));
       }
       return files;
+    },
+    keepAwake(on) {
+      if (typeof bridge.keepAwake !== "function") return false;
+      try { bridge.keepAwake(on); return true; } catch { return false; }
     },
     onIncoming(cb) {
       g.addEventListener?.(INCOMING_EVENT, cb);

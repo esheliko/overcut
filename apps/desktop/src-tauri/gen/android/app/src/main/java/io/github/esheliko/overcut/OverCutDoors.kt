@@ -2,6 +2,7 @@ package io.github.esheliko.overcut
 
 import android.content.ContentValues
 import android.content.Context
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -10,6 +11,8 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Base64
+import android.util.Log
+import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.core.content.FileProvider
@@ -110,6 +113,24 @@ class OverCutDoors(private val ctx: Context, private val webView: WebView, priva
   @JavascriptInterface
   fun discard(id: String) { dir(id)?.deleteRecursively() }
 
+  // ---- Keep awake (FU-12) -----------------------------------------------------------------------------------------------------
+
+  /** The WebView's Screen Wake Lock is not reliable in an app shell: while an export runs the page asks for the window flag instead. */
+  @JavascriptInterface
+  fun keepAwake(on: Boolean) {
+    runOnUi(Runnable {
+      val w = (ctx as? Activity)?.window ?: return@Runnable
+      if (on) w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else w.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    })
+  }
+
+  /** Whether the flag is set right now (read by the CI smoke run). */
+  @JavascriptInterface
+  fun keepingAwake(): Boolean {
+    val w = (ctx as? Activity)?.window ?: return false
+    return (w.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0
+  }
+
   // ---- Incoming: "Share to OverCut" and "Open with" --------------------------------------------------------------------------
 
   /** Called from MainActivity with the launch intent and with every new one. Copies in the background, then tells the page. */
@@ -123,11 +144,13 @@ class OverCutDoors(private val ctx: Context, private val webView: WebView, priva
       else -> return
     }
     intent.putExtra(HANDLED, true)
+    Log.i(TAG, "incoming ${intent.action}: ${uris.size} file(s)")
     if (uris.isEmpty()) return
     worker.execute {
       for (uri in uris) {
-        try { copyIn(uri) } catch (e: Exception) { /* a file that cannot be read is skipped; the rest still arrive */ }
+        try { copyIn(uri) } catch (e: Exception) { Log.w(TAG, "incoming file skipped: $uri", e) /* a file that cannot be read is skipped; the rest still arrive */ }
       }
+      Log.i(TAG, "incoming ready: ${ready.size}")
       main.post { webView.evaluateJavascript("window.dispatchEvent(new Event('overcut-incoming'))", null) }
     }
   }
@@ -164,5 +187,5 @@ class OverCutDoors(private val ctx: Context, private val webView: WebView, priva
     if (Regex("[0-9a-f-]{36}").matches(id)) File(inbox, id).deleteRecursively()
   }
 
-  companion object { private const val HANDLED = "io.github.esheliko.overcut.HANDLED" }
+  companion object { private const val TAG = "OverCutDoors"; private const val HANDLED = "io.github.esheliko.overcut.HANDLED" }
 }
