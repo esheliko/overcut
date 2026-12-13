@@ -1,7 +1,7 @@
 {
   "menu.models": "AI models",
   "models.title": "AI models",
-  "models.intro": "AI features such as auto captions run on this device. A model is downloaded only when you click Download, and then works offline.",
+  "models.intro": "AI features such as auto captions run on this device. A model is downloaded only when you choose Download, and then works offline.",
   "models.empty": "No AI models are available in this version yet.",
   "models.task.stt": "Speech to text",
   "models.size": "Size",

@@ -52,7 +52,7 @@ import { COMMAND_EVENT, PALETTE_EVENT } from "./commands/palette";
 import { currentKeymap } from "./commands/keymap";
 import { isTyping } from "./commands/typing";
 import { useKeyNotice } from "./commands/keyNotice";
-import { chordLabel, PANELS, resolveKey, type Command, type PanelId } from "./commands/registry";
+import { ariaChord, chordLabel, PANELS, resolveKey, type Command, type PanelId } from "./commands/registry";
 /** The palette's first key as the user sees it (Ctrl+K, or whatever it was remapped to). */
 const paletteKey = (): string => chordLabel(currentKeymap().get("app.palette")?.[0] ?? "Mod+K");
 import { VersionsDialog, useAutoSnapshots } from "./Versions";
@@ -1203,7 +1203,7 @@ function Editor({ store }: { store: ProjectStore }) {
         {/* FD-7: one Tab stop (the open tool, or the last one focused); arrows, Home and End move between the tools; Alt+1..6 open them from anywhere. */}
         {roomy && !railHidden && <nav className="tools" aria-label={t("tools.nav")} onKeyDown={railKeys}>
           {rail.map((x) => (
-            <button key={x.id} className="tool" aria-pressed={(activeId === x.id || active.inside === x.id) && (roomy || sheet)} tabIndex={x.id === railStop ? 0 : -1} onFocus={() => setRailFocus(x.id)} aria-keyshortcuts={currentKeymap().get(`view.panel.${x.id === "edit" ? "details" : x.id}`)?.[0]} onClick={() => pick(x.id)}>
+            <button key={x.id} className="tool" aria-pressed={(activeId === x.id || active.inside === x.id) && (roomy || sheet)} tabIndex={x.id === railStop ? 0 : -1} onFocus={() => setRailFocus(x.id)} aria-keyshortcuts={ariaChord(currentKeymap().get(`view.panel.${x.id === "edit" ? "details" : x.id}`)?.[0])} onClick={() => pick(x.id)}>
               <Icon name={x.icon} size={24} />
               <span>{t(`tool.${x.id}.label`)}</span>
             </button>
