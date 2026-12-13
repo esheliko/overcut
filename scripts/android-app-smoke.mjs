@@ -323,7 +323,7 @@ await step('open-with a .overcut project opens it (MB-04 door)', async () => {
 await step('Voice-over records 2 s with the microphone granted (M5P-2) and the manifest has VIBRATE (M5P-12)', async () => {
   needPage();
   const pkg = sh(`dumpsys package ${PKG}`);
-  for (const p of ['RECORD_AUDIO', 'MODIFY_AUDIO_SETTINGS', 'VIBRATE']) if (!new RegExp(`android\\.permission\\.${p}`).test(pkg)) throw new Error(`the installed app does not declare ${p}`);
+  for (const p of ['RECORD_AUDIO', 'MODIFY_AUDIO_SETTINGS', 'VIBRATE', 'POST_NOTIFICATIONS']) if (!new RegExp(`android\\.permission\\.${p}`).test(pkg)) throw new Error(`the installed app does not declare ${p}`);
   sh(`pm grant ${PKG} android.permission.RECORD_AUDIO`);
   facts.vibrateApi = await page.ev(`typeof navigator.vibrate === 'function'`);
   const media0 = await page.ev(`${store}.project.media.length`);
