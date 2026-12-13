@@ -53,8 +53,10 @@ test("the default keys resolve exactly as the shortcuts did before the registry"
 
 test("presets move a few keys and take them from whoever had them", () => {
   const premiere = buildKeymap({ preset: "premiere", overrides: {} });
-  assert.equal(resolveKey(key({ key: "k", ctrlKey: true }), "global", premiere)?.id, "edit.split");
-  assert.equal(resolveKey(key({ key: "s" }), "global", premiere), null, "the old key is free");
+  assert.equal(resolveKey(key({ key: "k", ctrlKey: true }), "global", premiere)?.id, "app.palette", "M5P-7: Ctrl+K stays the command palette in every preset");
+  assert.equal(resolveKey(key({ key: "s" }), "global", premiere)?.id, "edit.split", "split stays on S");
+  assert.equal(resolveKey(key({ key: "b", ctrlKey: true }), "global", premiere)?.id, "edit.split", "and on Ctrl+B");
+  for (const p of PRESETS) assert.equal(resolveKey(key({ key: "k", ctrlKey: true }), "global", buildKeymap({ preset: p.id, overrides: {} }))?.id, "app.palette", p.id);
   assert.equal(resolveKey(key({ key: "q" }), "canvas", premiere)?.id, "clip.trimStartToPlayhead");
   for (const p of PRESETS) assert.ok(p.id === "default" || /^preset\./.test(p.label));
   // an unknown preset falls back to the defaults

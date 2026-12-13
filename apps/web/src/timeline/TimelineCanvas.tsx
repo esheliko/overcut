@@ -17,7 +17,7 @@ import { snapPx } from "./snapStore";
 import { applySelect, edgeSpeedFrom, IDLE, longPress, markPreview, sameLayout, pointerDown, pointerMove, pointerUp, scrolled, scrollStrip, scrollsAtEdge, type Effects, type Gesture, type PEvent } from "./interact";
 import type { MediaLayer } from "./media-layer";
 import { canvasCommand, isModifierKey, type Command } from "./shortcuts";
-import { jumpTarget, markerAt } from "./markers";
+import { jumpTarget, markerAt, stamp, stampSec } from "./markers";
 import { COMMAND_EVENT } from "../commands/palette";
 import { onHintBelow } from "./hintSlot";
 import { toolCursor } from "./cursors";
@@ -35,7 +35,6 @@ import { mainTrack } from "./ripple";
 import { fitSeconds } from "./fitMusic";
 import { magneticStore } from "./magneticStore";
 import { multiSelectStore } from "./multiSelectStore";
-import { timecode } from "../timecode";
 import { postNotice } from "../layout/notices";
 
 export type CanvasHandle = { view: View; invalidate: () => void; draw: () => void; stats: DrawStats; el: HTMLCanvasElement; /** Called after a frame whose zoom, scroll or width changed (the overview bar follows it). */ onView?: () => void;
@@ -451,7 +450,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     const v = view.current, l = live.current;
     if (v.centre && gesture.current.fling !== 0) { cancelAnimationFrame(gesture.current.fling); gesture.current.fling = 0; } // a seek or play from elsewhere wins over a fling still coasting
     setAria(f, !l.playing);
-    if (gesture.current.mode === "scrub") bubble.current = { sec: f / l.fps, text: timecode(f, l.fps) };
+    if (gesture.current.mode === "scrub") bubble.current = { sec: f / l.fps, text: stamp(l.scene, f * l.scene.frameTicks) };
     if (l.playing && v.centre) { invalidate(); return; } // the content scrolls under the fixed line: a full frame
     if (l.playing) {
       const px = timeToX(v, f / l.fps);
@@ -689,7 +688,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     // EP-4: a trim reads as what a person is doing to the clip: its new length and how much came off or went on ("6.0 s · −2.0 s"), not a frame timecode.
     const tsc = live.current.scene;
     const trimText = g.k === "trim" ? trimBubbleText(g.edge === "end" ? sec - tsc.start[g.clip]! : tsc.end[g.clip]! - sec, (g.value - g.orig) / TICKS_PER_SECOND * (g.edge === "end" ? 1 : -1), fps) : null;
-    bubble.current = sec >= 0 ? { sec, text: trimText ?? timecode(Math.round(sec * fps), fps) } : null;
+    bubble.current = sec >= 0 ? { sec, text: trimText ?? stampSec(tsc, sec) } : null;
     // FD-2: while playing, the preview keeps playing (a trim drag no longer stops playback): showing the edge's frame would mean seeking, which pauses.
     // The edge's time is still in the bubble, and the trim lands without a stop (PV-06). Paused, the preview shows the frame under the edge as before.
     const shown = live.current.playing ? null : trimTo;

@@ -1,3 +1,4 @@
+import { isTouchScreen } from "../touchWords";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "../i18n";
@@ -495,7 +496,7 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
         <button className="dropzone dropzone-big" onClick={open} data-testid="import-empty">
           <span className="drop-icon"><Icon name="upload" size={30} /></span>
           <strong>{t("media.import")}</strong>
-          <span>{t(typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? "media.importHint.touch" : "media.importHint")}</span>
+          <span>{t(isTouchScreen() ? "media.importHint.touch" : "media.importHint")}</span>
           <span className="drop-formats" aria-label={t("media.formats")}>{IMPORT_FORMATS.map((f) => <span key={f}>{f}</span>)}</span>
         </button>
       </>

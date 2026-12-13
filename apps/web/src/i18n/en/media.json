@@ -1,7 +1,7 @@
 {
   "media.import": "Import media",
   "media.importLabel": "import of {name}",
-  "media.importHint": "Videos, photos and audio. Drop files here, or tap to choose.",
+  "media.importHint": "Videos, photos and audio. Drop files here, or click to choose.",
   "media.importHint.touch": "Videos, photos and audio. Tap to choose from this device.",
   "persist.recovered": "Recovered unsaved changes",
   "persist.undo-recovery": "Undo recovery",
