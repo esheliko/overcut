@@ -52,7 +52,7 @@ import { COMMAND_EVENT, PALETTE_EVENT } from "./commands/palette";
 import { currentKeymap } from "./commands/keymap";
 import { isTyping } from "./commands/typing";
 import { useKeyNotice } from "./commands/keyNotice";
-import { chordLabel, PANELS, resolveKey, type Command, type PanelId } from "./commands/registry";
+import { ariaChord, chordLabel, PANELS, resolveKey, type Command, type PanelId } from "./commands/registry";
 /** The palette's first key as the user sees it (Ctrl+K, or whatever it was remapped to). */
 const paletteKey = (): string => chordLabel(currentKeymap().get("app.palette")?.[0] ?? "Mod+K");
 import { VersionsDialog, useAutoSnapshots } from "./Versions";
@@ -312,7 +312,7 @@ function AppMenu({ compact, theme, save, project }: { compact: boolean; theme: {
           <button className="menu-row" role="menuitem" data-testid="menu-projects" onClick={opening(project.onProjects)}><Icon name="archive" size={16} className="menu-ic" /><span>{t("menu.projects")}</span></button>
           <button className="menu-row" role="menuitem" data-testid="menu-new" onClick={opening(project.onNew)}><Icon name="plus" size={16} className="menu-ic" /><span>{t("menu.new")}</span></button>
           <button className="menu-row" role="menuitem" data-testid="menu-open" onClick={opening(project.onOpen)}><Icon name="upload" size={16} className="menu-ic" /><span>{t("menu.openProject")}</span></button>
-          <button className="menu-row" role="menuitem" data-testid="menu-save-now" onClick={opening(project.onSaveNow)}><Icon name="check" size={16} className="menu-ic" /><span>{t("menu.save")}</span>{!compact && <kbd className="menu-hint">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘S" : "Ctrl+S"}</kbd>}</button>
+          <button className="menu-row" role="menuitem" data-testid="menu-save-now" onClick={opening(project.onSaveNow)}><Icon name="check" size={16} className="menu-ic" /><span>{t("menu.save")}</span>{!compact && <kbd className="menu-hint">{chordLabel("Mod+S")}</kbd>}</button>
           <button className="menu-row" role="menuitem" data-testid="menu-save" onClick={opening(project.onSave)}><Icon name="download" size={16} className="menu-ic" /><span>{t("menu.saveProject")}</span></button>
           {/* M2-052: not on touch phones (no folder a page may write into), which also keeps the phone menu short. */}
           {!(compact && matchMedia("(pointer: coarse)").matches) && <button className="menu-row" role="menuitem" data-testid="menu-collect" onClick={opening(project.onCollect)}><Icon name="archive" size={16} className="menu-ic" /><span>{t("collect.menu")}</span></button>}
@@ -1203,7 +1203,7 @@ function Editor({ store }: { store: ProjectStore }) {
         {/* FD-7: one Tab stop (the open tool, or the last one focused); arrows, Home and End move between the tools; Alt+1..6 open them from anywhere. */}
         {roomy && !railHidden && <nav className="tools" aria-label={t("tools.nav")} onKeyDown={railKeys}>
           {rail.map((x) => (
-            <button key={x.id} className="tool" aria-pressed={(activeId === x.id || active.inside === x.id) && (roomy || sheet)} tabIndex={x.id === railStop ? 0 : -1} onFocus={() => setRailFocus(x.id)} aria-keyshortcuts={currentKeymap().get(`view.panel.${x.id === "edit" ? "details" : x.id}`)?.[0]} onClick={() => pick(x.id)}>
+            <button key={x.id} className="tool" aria-pressed={(activeId === x.id || active.inside === x.id) && (roomy || sheet)} tabIndex={x.id === railStop ? 0 : -1} onFocus={() => setRailFocus(x.id)} aria-keyshortcuts={ariaChord(currentKeymap().get(`view.panel.${x.id === "edit" ? "details" : x.id}`)?.[0])} onClick={() => pick(x.id)}>
               <Icon name={x.icon} size={24} />
               <span>{t(`tool.${x.id}.label`)}</span>
             </button>

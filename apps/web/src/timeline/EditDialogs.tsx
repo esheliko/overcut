@@ -1,6 +1,7 @@
 /** Two small native dialogs of the timeline toolbar (TL-02, TL-06): the history list and the numeric clip timing. `<dialog>` + `showModal()` puts them in the
  *  top layer (never clipped by the short timeline panel) and gives Esc, focus trap and focus return for free; the backdrop is clear so the timeline stays visible.
  *  On a phone they are bottom sheets, on a desktop a card at the bottom right. */
+import { tapKey } from "../touchWords";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { rememberFocus } from "../a11y/restoreFocus";
 import { useI18n } from "../i18n";
@@ -52,7 +53,7 @@ export function HistoryDialog({ onClose, onJumped }: { onClose: () => void; onJu
   };
   return (
     <Sheet title={t("history.title")} testid="history-dialog" onClose={onClose}>
-      <p className="sheet-hint">{t("history.hint")}</p>
+      <p className="sheet-hint">{t(tapKey("history.hint", "history.hint.touch"))}</p>
       <ol className="history-list" data-testid="history-list">
         {rows.map((r, i) => (
           <li key={i}>

@@ -112,7 +112,7 @@ test("UX-16: Advanced is chip rows: sizes by plain name up to the project's (mar
   const res = page.getByTestId("export-resolution");
   await expect(res.getByRole("radio")).toHaveText(["1080p · project", "720p", "480p"]);
   await expect(res).toHaveAttribute("data-value", "1920x1080");
-  await expect(page.getByTestId("export-fps").getByRole("radio")).toHaveText(["24", "25", "30 · project", "50", "60"]);
+  await expect(page.getByTestId("export-fps").getByRole("radio")).toHaveText(["23.976", "24", "25", "29.97", "30 · project", "50", "59.94", "60"]) // M5P-19;
   for (const id of ["export-resolution", "export-fps", "export-format", "export-quality"]) await expect(page.getByTestId(id)).toHaveAttribute("role", "radiogroup");
   for (const chip of await dialog.locator(".ex-adv-chips .ex-chip").all()) expect((await chip.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.getByTestId("export-resolution-1280x720").click();

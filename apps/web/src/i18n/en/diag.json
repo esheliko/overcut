@@ -3,7 +3,7 @@
   "diag.back": "Back to editor",
   "diag.intro": "See what your device can do and how fast it is. The test takes about a minute. Everything runs on this device: nothing is uploaded and no account is needed.",
   "diag.test.heading": "Speed test",
-  "diag.test.hint": "Keep this page open and in front while it runs. If you are sending us the result, tap Run, wait for it to finish, then tap Copy results.",
+  "diag.test.hint": "Keep this page open and in front while it runs. If you are sending us the result, choose Run, wait for it to finish, then choose Copy results.",
   "diag.run": "Run device test",
   "diag.running": "Testing…",
   "diag.runAgain": "Run it again",

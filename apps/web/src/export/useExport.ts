@@ -1,6 +1,6 @@
 import { createExportQueue, type Engine, type ExportJob, type ExportProgress, type ExportResult, type QueueItem, type ResumableExport } from "@app/engine-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { audioBitrate, fitsCap, isCancel, refitVideoBps, type StartSettings } from "./model";
+import { audioBitrate, fitsCap, isCancel, nextPass, MAX_PASSES, type Pass, type StartSettings } from "./model";
 import { finishedNotice } from "./notify";
 import { setLivePicture } from "./LivePicture";
 import { withoutSubtitles } from "../subtitles/subtitleModel";
@@ -8,7 +8,7 @@ import { withoutSubtitles } from "../subtitles/subtitleModel";
 export type ExportState =
   | { phase: "idle" }
   | { phase: "running"; progress: ExportProgress | null; /** M5F-1: the first file came out over the platform's cap and is being made again, smaller. */ refit?: { cap: number; size: number } }
-  | { phase: "done"; result: ExportResult; file: File }
+  | { phase: "done"; result: ExportResult; file: File; /** M5P-10: the try that made the file (a capped choice), so "Make it smaller" is sized from it. */ pass?: Pass }
   | { phase: "failed"; error: unknown };
 
 /**
@@ -24,7 +24,7 @@ const INTERACTIVE_MS = 800;
  * when it is done: over the cap, it is thrown away and made once more at the bitrate scaled by cap / size (`refitVideoBps`), said in plain words while it
  * runs (`onRefit`). The result of the second try is handed over whatever its size; the dialog then offers "Make it smaller" when it still does not fit.
  */
-function capJob(first: ExportJob, capBytes: number, again: (videoBps: number) => Promise<ExportJob>, base: { videoBitrate?: number; audioBitrate?: number }, seconds: number, onRefit: (r: { cap: number; size: number }) => void): ExportJob {
+function capJob(first: ExportJob, capBytes: number, again: (pass: Pass) => Promise<ExportJob>, base: { videoBitrate?: number; audioBitrate?: number; width?: number; height?: number }, seconds: number, onRefit: (r: { cap: number; size: number }) => void, note: (r: ExportResult, p: Pass) => void, ceilingBytes?: number): ExportJob {
   let cur = first;
   let stopped = false;
   const progress = new Set<(p: ExportProgress) => void>();
@@ -36,17 +36,30 @@ function capJob(first: ExportJob, capBytes: number, again: (videoBps: number) =>
     if (j.onPicture) offs.push(j.onPicture((b) => { const a = picture.values().next().value; if (a) a(b); else b.close(); }));
   };
   attach(first);
-  const result = first.result.then(async (r) => {
-    if (stopped || fitsCap(r.fileBytes, capBytes) || !base.videoBitrate) return r;
-    onRefit({ cap: capBytes, size: r.fileBytes });
-    const bps = refitVideoBps(base.videoBitrate, r.fileBytes, capBytes, base.audioBitrate ?? audioBitrate("aac"), seconds);
-    await r.remove().catch(() => undefined);
-    const next = await again(bps);
-    if (stopped) { next.cancel(); }
-    cur = next;
-    attach(next);
-    return next.result;
-  });
+  const result = (async () => {
+    const r0 = await first.result;
+    let best = { r: r0, pass: { videoBps: base.videoBitrate ?? 0, width: base.width, height: base.height } as Pass };
+    if (stopped || !base.videoBitrate) return r0;
+    note(r0, best.pass);
+    try {
+      // M5P-10: up to MAX_PASSES tries in all. Each is sized from the file before it and the bitrate that file was made with; the smallest file is kept, so the
+      // outcome is never bigger than an earlier try. The third try also lowers the picture size.
+      let last = best;
+      for (let n = 2; n <= MAX_PASSES && !stopped && !fitsCap(best.r.fileBytes, capBytes); n++) {
+        onRefit({ cap: capBytes, size: best.r.fileBytes });
+        const pass = nextPass(last.pass, last.r.fileBytes, capBytes, base.audioBitrate ?? audioBitrate("aac"), seconds, { resize: n === MAX_PASSES, ceilingBytes });
+        const next = await again(pass);
+        if (stopped) { next.cancel(); }
+        cur = next;
+        attach(next);
+        const nr = await next.result;
+        last = { r: nr, pass };
+        if (nr.fileBytes < best.r.fileBytes) { await best.r.remove().catch(() => undefined); best = last; } else await nr.remove().catch(() => undefined);
+      }
+    } catch (e) { await best.r.remove().catch(() => undefined); throw e; }
+    note(best.r, best.pass);
+    return best.r;
+  })();
   return {
     id: first.id,
     onProgress: (l) => { progress.add(l); return () => { progress.delete(l); }; },
@@ -66,6 +79,8 @@ export function useExport(engine: Engine | null, sources: (sequence: string) => 
   const [refits, setRefits] = useState<Record<number, { cap: number; size: number }>>({});
   const [resumable, setResumable] = useState<ResumableExport[]>([]);
   const kept = useRef<ExportResult | null>(null);
+  /** The bitrate and size each capped file was made at (M5P-10). */
+  const passes = useRef(new WeakMap<ExportResult, Pass>());
   /** Finished files waiting in the queue panel (a second export finished while the first was still shown), by queue item id. */
   const waiting = useRef(new Map<number, ExportResult>());
   const seen = useRef(new Set<number>());
@@ -89,7 +104,7 @@ export function useExport(engine: Engine | null, sources: (sequence: string) => 
     if (!alive.current) return;
     discard();
     kept.current = result;
-    const s: ExportState = { phase: "done", result, file };
+    const s: ExportState = { phase: "done", result, file, pass: passes.current.get(result) };
     setOutcome(s);
     cb.current?.(s);
   }, [engine, discard]);
@@ -207,7 +222,7 @@ export function useExport(engine: Engine | null, sources: (sequence: string) => 
   }, []);
 
   /** Adds an export; returns its place in the queue (1 = it starts now). */
-  const start = useCallback((sequence: string, { burnSubtitles, capBytes, ...settings }: StartSettings, label?: string, seconds = 0): number => {
+  const start = useCallback((sequence: string, { burnSubtitles, capBytes, ceilingBytes, ...settings }: StartSettings, label?: string, seconds = 0): number => {
     if (!engine) return 0;
     if (!active) { discard(); setOutcome(null); }
     let id = 0;
@@ -220,7 +235,7 @@ export function useExport(engine: Engine | null, sources: (sequence: string) => 
     const r = queue.add(async () => {
       const job = await run(settings);
       // M5F-1: a capped choice (WhatsApp, Discord) is checked when it is made and made again once, smaller, if it came out over its cap.
-      return track(() => id, capBytes && !settings.audioOnly ? capJob(job, capBytes, (bps) => run({ ...settings, videoBitrate: bps }), settings, seconds, (info) => setRefits((m) => ({ ...m, [id]: info }))) : job);
+      return track(() => id, capBytes && !settings.audioOnly ? capJob(job, capBytes, (p) => run({ ...settings, videoBitrate: p.videoBps, ...(p.width && p.height ? { width: p.width, height: p.height } : null) }), settings, seconds, (info) => setRefits((m) => ({ ...m, [id]: info })), (r, p) => passes.current.set(r, p), ceilingBytes) : job);
     }, label);
     id = r.item.id;
     return r.place;

@@ -80,7 +80,14 @@ export const UPSCALE_TO = 1080;
 
 /** Frame rates the Advanced section offers (UX r17 M2.1-UX-16): the usual five, plus the project's own when it is none of them (23.976, 29.97, 120...).
  *  null = the project's own rate. A rate above the project's repeats frames (the engine samples the timeline at the output rate): offered, as people expect 60. */
-export const FPS_STEPS = [24, 25, 30, 50, 60] as const;
+export const FPS_STEPS = [23.976, 24, 25, 29.97, 30, 50, 59.94, 60] as const;
+/** M5P-19: the broadcast rates are 24000/1001, 30000/1001 and 60000/1001, not 23.976 and friends: the engine gets the exact fraction. */
+export function frameRateOf(fps: number): { num: number; den: number } {
+  const frac = [[23.976, 24000], [29.97, 30000], [59.94, 60000]].find(([r]) => Math.abs(r! - fps) < 0.002);
+  return frac ? { num: frac[1]!, den: 1001 } : { num: Math.round(fps), den: 1 };
+}
+/** A frame rate as people write it: "25", "23.976", "29.97". */
+export const formatFps = (fps: number): string => String(Number(fps.toFixed(3)));
 export function fpsSteps(srcFps: number): (number | null)[] {
   const own = FPS_STEPS.find((f) => Math.abs(f - srcFps) < 0.01);
   return own === undefined ? [null, ...FPS_STEPS] : FPS_STEPS.map((f) => (f === own ? null : f));
@@ -256,7 +263,7 @@ export function estimateBytes(c: Choice, src: Source, f: ExportFormatOption): nu
  * M5F-1: what the software H.264 encoder really does with a bitrate it is asked for. Measured in the final audit (Michal, Rina): up to +45 % on detailed
  * footage ("About 12.7 MB" made 17.2 MB). The shown estimate for an uncapped choice is therefore a range, from `estimateBytes` up to this share more.
  */
-export const OVERSHOOT_MAX = 1.45;
+export const OVERSHOOT_MAX = 1.5; // M5P-28: 1.45 was the audit's worst case, and a detailed clip then made 18.5 MB against a shown 12.7–18.4: the top end now has room.
 /** After a re-encode the file aims at this share of the cap (the first pass showed the encoder can be off by several percent either way). */
 export const REFIT_MARGIN = 0.92;
 /** The container's own tables and headers, in bytes (see `ESTIMATE_MARGIN`). */
@@ -285,6 +292,24 @@ export function smallerSize(width: number, height: number): { width: number; hei
   return { width: even(width), height: even(height) };
 }
 
+/** One try of a capped export: the bitrate asked for and the picture size it was made at (M5P-10: the dialog needs both to size the next try). */
+export interface Pass { videoBps: number; width?: number; height?: number }
+/** A capped export is made at most this many times in all: the first file, then up to two re-encodes sized from what was measured (M5P-10). */
+export const MAX_PASSES = 3;
+
+/**
+ * M5P-10: the next try after a file came out over its cap. Sized from the file just measured and the bitrate THAT file was made with (not the first one):
+ * the bitrate is scaled by what the picture may take over what it took, aimed under the cap (and under `ceilingBytes`, the file the person already has,
+ * so a "smaller" file is never a bigger one). A try that asks for the size to go down (`resize`, or the third try) also steps the picture size down, and
+ * lowers the bitrate with it, because very detailed footage does not shrink in proportion to its bitrate at the same size.
+ */
+export function nextPass(prev: Pass, actualBytes: number, capBytes: number, audioBps: number, seconds: number, opts: { resize?: boolean; ceilingBytes?: number } = {}): Pass {
+  const aim = opts.ceilingBytes ? Math.min(capBytes, opts.ceilingBytes * 0.9) : capBytes;
+  const smaller = opts.resize && prev.width && prev.height ? smallerSize(prev.width, prev.height) : null;
+  const bps = refitVideoBps(prev.videoBps, actualBytes, aim, audioBps, seconds, smaller ? 0.9 : 1);
+  return smaller ? { videoBps: bps, ...smaller } : { videoBps: bps, ...(prev.width ? { width: prev.width, height: prev.height } : null) };
+}
+
 /** "12.7 to 17.2 MB": a range without repeating the unit when both ends have it. */
 export function formatRange(lo: number, hi: number, locale?: string): string {
   const a = formatBytes(lo, locale);
@@ -299,17 +324,49 @@ export function formatRange(lo: number, hi: number, locale?: string): string {
  */
 export function estimateLabel(c: Choice, src: Source, f: ExportFormatOption, locale?: string): string {
   const lo = estimateBytes(c, src, f);
-  if (c.capBytes !== undefined) return formatBytes(lo, locale);
+  if (c.capBytes !== undefined) return formatApprox(lo, locale);
   const hi = Math.round(lo * OVERSHOOT_MAX);
-  return hi - lo < lo * 0.15 ? formatBytes(lo, locale) : formatRange(lo, hi, locale);
+  return hi - lo < lo * 0.15 ? formatApprox(lo, locale) : formatApproxRange(lo, hi, locale);
+}
+
+/** M5P-22: a size said as a person would say it, with no false precision: "9 MB", "840 KB", "1.4 MB" (whole megabytes from 2 MB up). */
+export function formatApprox(n: number, locale?: string): string {
+  if (n < 100_000) return formatBytes(n, locale);
+  if (n < 1_000_000) return formatBytes(Math.round(n / 10_000) * 10_000, locale);
+  const mb = n / 1e6;
+  const text = new Intl.NumberFormat(locale, { maximumFractionDigits: mb >= 2 ? 0 : 1 }).format(mb >= 2 ? Math.round(mb) : Math.round(mb * 10) / 10);
+  return n < 1e9 ? `${text} MB` : formatBytes(n, locale);
+}
+
+/** M5P-22: the same for a range, rounded outwards so the promise holds ("4.25–6.17 MB" is "4–7 MB"); one unit, on one line. */
+export function formatApproxRange(lo: number, hi: number, locale?: string): string {
+  if (lo < 2_000_000 || hi >= 1e9) {
+    const step = hi >= 1_000_000 ? 100_000 : 10_000; // 0.1 MB, or 10 KB under a megabyte
+    return formatRange(lo < 100_000 ? lo : Math.floor(lo / step) * step, Math.ceil(hi / step) * step, locale);
+  }
+  const a = Math.floor(lo / 1e6) * 1e6;
+  const b = Math.ceil(hi / 1e6) * 1e6;
+  return a === b ? formatApprox(a, locale) : formatRange(a, b, locale);
 }
 
 /** M5F-2: WhatsApp on iPhones plays only AAC sound. A device that can make only Opus must not offer WhatsApp as a fit. */
 export const noWhatsappSound = (id: PresetId | "custom", f: Pick<ExportFormatOption, "audioCodec"> | null | undefined): boolean => id === "whatsapp" && !!f && f.audioCodec !== "aac";
 
+/**
+ * M5P-19: "Only In to Out". The part of the project between the In and Out marks, as output frames (`ExportSettings.range`), and its length in seconds. Null when
+ * no range is set or it is empty. The estimate and the capped re-encode use the shorter length.
+ */
+export function inOutRange(c: Choice, src: Source): { range: { startFrame: number; endFrame: number }; seconds: number } | null {
+  if (!src.range || !(src.range.end > src.range.start)) return null;
+  const fps = outputFps(c, src);
+  const startFrame = Math.max(0, Math.floor(src.range.start * fps + 1e-6));
+  const endFrame = Math.max(startFrame + 1, Math.ceil(src.range.end * fps - 1e-6));
+  return { range: { startFrame, endFrame }, seconds: (endFrame - startFrame) / fps };
+}
+
 /** The settings handed to `engine.export.start` (the sequence and the media files are added by the caller). */
 /** What the dialog starts an export with: the engine's settings, plus "Burn in subtitles" (M3 W2A-3; absent or true: drawn into the picture). */
-export type StartSettings = Omit<ExportSettings, "sequence" | "sources"> & { burnSubtitles?: boolean; /** M5F-1: the platform's size cap the finished file must fit (not an engine setting: `useExport` checks the file and re-encodes). */ capBytes?: number };
+export type StartSettings = Omit<ExportSettings, "sequence" | "sources"> & { burnSubtitles?: boolean; /** M5F-1: the platform's size cap the finished file must fit (not an engine setting: `useExport` checks the file and re-encodes). */ capBytes?: number; /** M5P-10: the size of the file this one replaces ("Make it smaller"): the result aims under it, never above. */ ceilingBytes?: number };
 
 export function buildSettings(c: Choice, src: Source, f: ExportFormatOption): Omit<ExportSettings, "sequence" | "sources"> {
   return {
@@ -318,7 +375,7 @@ export function buildSettings(c: Choice, src: Source, f: ExportFormatOption): Om
     audioCodec: f.audioCodec,
     width: c.width,
     height: c.height,
-    ...(c.fps !== null ? { frameRate: { num: c.fps, den: 1 } } : null),
+    ...(c.fps !== null ? { frameRate: frameRateOf(c.fps) } : null),
     videoBitrate: videoBitrate(c, src, f.videoCodec, f.audioCodec),
     audioBitrate: audioBitrate(f.audioCodec),
   };
@@ -419,7 +476,7 @@ export function usableCustom(c: Choice | undefined, src: Source): Choice | null 
 // ---- loudness (T1-09, docs/features/loudness.md) ----
 /** "Normalize loudness" in the dialog: a platform family's integrated target, or off (the mix as made). Remembered per device, never in the project. */
 export type LoudnessChoice = LoudnessTargetId | "off";
-export const LOUDNESS_CHOICES: readonly LoudnessChoice[] = ["web", "podcast", "broadcast", "off"];
+export const LOUDNESS_CHOICES: readonly LoudnessChoice[] = ["web", "podcast", "broadcast", "ustv", "off"];
 /** The default: -14 LUFS, what the big video and music platforms play at. */
 export const DEFAULT_LOUDNESS: LoudnessChoice = "web";
 const LOUDNESS_KEY = "overcut.export.loudness";
@@ -622,7 +679,7 @@ export function buildImageSettings(c: ImageChoice, opt: ImageFormatOption, src: 
     const f = Math.min(Math.max(0, Math.round(playhead)), Math.max(0, Math.ceil(src.seconds * src.fps - 1e-6) - 1));
     return { image: opt.image, width: c.width, height: e.height, range: { startFrame: f, endFrame: f + 1 } };
   }
-  return { image: opt.image, width: c.width, height: e.height, frameRate: { num: c.fps, den: 1 }, range: { startFrame: e.start ?? 0, endFrame: e.end ?? e.frames } };
+  return { image: opt.image, width: c.width, height: e.height, frameRate: frameRateOf(c.fps), range: { startFrame: e.start ?? 0, endFrame: e.end ?? e.frames } };
 }
 
 export function loadImageChoice(src: Source): ImageChoice | null {
