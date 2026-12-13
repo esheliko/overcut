@@ -91,6 +91,29 @@ test("background mid-export: one plain line, no restart, the file still finishes
 
 test.describe("Android", () => {
   test.use({ userAgent: ANDROID });
+  // M5P-3: Chrome for Android refuses `new Notification()`; the finished-export notice must go through the service worker registration.
+  test("Tell me when it's done: the notice is shown through the service worker, not the Notification constructor", async ({ page }, info) => {
+    test.skip(info.project.name !== "phone", "a phone");
+    test.setTimeout(180_000);
+    await page.addInitScript(() => {
+      const w = window as unknown as Record<string, unknown>;
+      w.__noticeLog = [];
+      class Refusing { static permission = "granted"; static requestPermission = async () => "granted"; constructor() { (w.__noticeLog as string[]).push("ctor"); throw new TypeError("Illegal constructor. Use ServiceWorkerRegistration.showNotification() instead."); } }
+      Object.defineProperty(window, "Notification", { configurable: true, value: Refusing });
+      const reg = { showNotification: async (t: string) => { (w.__noticeLog as string[]).push("worker:" + t); } };
+      Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { getRegistration: async () => reg, register: () => new Promise(() => undefined), ready: new Promise(() => undefined), addEventListener() {}, controller: null } });
+      try { localStorage.setItem("overcut.export.notify", "1"); } catch { /* fresh profile */ }
+    });
+    await boot(page, 9);
+    await page.getByTestId("export-open").click();
+    await page.getByTestId("export-go").click();
+    await expect(page.getByTestId("export-dialog")).toHaveAttribute("data-phase", "running", { timeout: 30_000 });
+    await setVisibility(page, "hidden");
+    await expect(page.getByTestId("export-dialog")).toHaveAttribute("data-phase", "done", { timeout: 180_000 });
+    const log = await page.evaluate(() => (window as unknown as { __noticeLog: string[] }).__noticeLog);
+    expect(log).toEqual(["worker:Export finished"]);
+  });
+
   test("done card: Share first, then Save", async ({ page }, info) => {
     test.skip(info.project.name !== "phone", "a phone");
     test.setTimeout(120_000);

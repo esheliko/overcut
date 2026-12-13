@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- M5P-2: Voice-over records the microphone. wry's WebChromeClient asks the OS at the first getUserMedia (the first Voice-over take, after the
+         page's own explanation) and answers the WebView's request; without these two lines the take fails with a permission error. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- M5P-12: the haptic tick (snap, pick-up, split) is navigator.vibrate in the WebView, which needs this. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <!-- AndroidTV support -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
