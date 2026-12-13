@@ -5,10 +5,9 @@
  * Signals, none of them polled: `visibilitychange` to hidden and `pagehide` (soft shed), a failed allocation (`reportAllocationFailure`, hard shed),
  * and `checkHeap()` (Chromium's `performance.memory`, read when a cache grows, at most once per `HEAP_CHECK_MS`; hard shed over `HEAP_PRESSURE`).
  */
-import { CAPS, capsFor, heapPressure, tierOf, type Caps, type ShedLevel, type Tier } from "./policy";
+import { CAPS, capsFor as tierCaps, forDecoders, heapPressure, tierOf, type Caps, type ShedLevel, type Tier } from "./policy";
 
 export type { Caps, ShedLevel, Tier };
-export { capsFor };
 
 export interface MemoryClient {
   name: string;
@@ -29,6 +28,10 @@ function detect(): Tier {
   const n = (typeof navigator === "undefined" ? {} : navigator) as Partial<Navigator> & { deviceMemory?: number };
   return tierOf({ cores: n.hardwareConcurrency, memoryGb: n.deviceMemory, userAgent: n.userAgent, touchPoints: n.maxTouchPoints });
 }
+
+const userAgent = (): string | undefined => (typeof navigator === "undefined" ? undefined : navigator.userAgent);
+/** The tier's caps for this platform (Android decoders hold few frames: `forDecoders`). */
+export function capsFor(t: Tier): Caps { return forDecoders(tierCaps(t), userAgent()); }
 
 export function memoryTier(): Tier { return (tier ??= detect()); }
 export function memoryCaps(): Caps { return capsFor(memoryTier()); }

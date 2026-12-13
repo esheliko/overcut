@@ -96,7 +96,13 @@ test("device check: reachable from the menu, shows capabilities, runs the test, 
 
   await page.goto("/");
   await page.getByRole("button", { name: "Menu" }).click();
+  // Device run 1 (owner): About shows what the app is (version, engine, Help/Privacy doors); the device check is its own door, in the menu on
+  // wide screens and inside About everywhere (the phone menu stays short).
+  if (test.info().project.name === "desktop") await expect(page.getByRole("menuitem", { name: "Device check" })).toBeVisible();
   await page.getByRole("menuitem", { name: "About OverCut" }).click();
+  await expect(page.getByTestId("about-dialog")).toBeVisible();
+  await expect(page.getByTestId("about-version")).toContainText(/Version \d+\.\d+/, { timeout: 30_000 });
+  await page.getByTestId("about-check").click();
   await expect(page.getByTestId("diagnostics")).toBeVisible();
   await expect(page.getByRole("heading", { name: "What this device supports" })).toBeVisible();
   await expect(page.getByRole("table", { name: "Video", exact: true })).toBeVisible({ timeout: 30_000 });

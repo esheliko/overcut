@@ -3,6 +3,8 @@ import { readPackets, type ByteSource } from "./blob-source";
 import { startPacket, usToTicks, type FrameTable } from "./frames";
 import type { ColourInfo, DecodedFrame, FrameStream } from "../types";
 import { colourSpaceInit } from "./colour";
+import { guardStall } from "./stall";
+import { detachFrame, fewDecoderSurfaces } from "./detach";
 
 /** Packets read from the file per range read while streaming. */
 const READ_BATCH = 24;
@@ -37,14 +39,25 @@ export function openFrameStream(src: ByteSource, track: StreamTrack, table: Fram
   let nextIndex = first;
   const wake = () => { const w = waiter; waiter = undefined; w?.(); };
   const closeFrame = (f: VideoFrame) => { f.close(); stats.closed++; };
+  // Android: frames are copied off the decoder's few surfaces before they wait in the queue (detach.ts). Copies finish in output order.
+  const detach = fewDecoderSurfaces();
+  let copying = 0;
+  let copies: Promise<void> = Promise.resolve();
 
   const dec = new VideoDecoder({
     output: (f) => {
       stats.received++;
       // Pre-roll frames (before the requested start) are decoded but never shown.
       if (closed || f.timestamp < firstTs) { closeFrame(f); return; }
-      queue.push(f);
-      wake();
+      if (!detach) { queue.push(f); wake(); return; }
+      copying++;
+      copies = copies.then(async () => {
+        const g = await detachFrame(f);
+        copying--;
+        if (closed) closeFrame(g);
+        else queue.push(g);
+        wake();
+      });
     },
     error: (e) => {
       failure = new MediaDecodeError("io", `${codecName(track.codec)} decode failed: ${e.message}`);
@@ -58,7 +71,7 @@ export function openFrameStream(src: ByteSource, track: StreamTrack, table: Fram
     try {
       while (!closed && fed < table.packets.length) {
         // Back-pressure on both the decoder queue and the frames nobody has taken yet.
-        while (!closed && (dec.decodeQueueSize > MAX_QUEUE || queue.length >= maxBuffered)) {
+        while (!closed && (dec.decodeQueueSize > MAX_QUEUE || queue.length + copying >= maxBuffered)) {
           await new Promise<void>((res) => {
             const t = setTimeout(res, 8); // wakes on a take as well (see next())
             dec.addEventListener("dequeue", () => { clearTimeout(t); res(); }, { once: true });
@@ -68,7 +81,7 @@ export function openFrameStream(src: ByteSource, track: StreamTrack, table: Fram
         const batch = table.packets.slice(fed, fed + READ_BATCH);
         const bytes = await readPackets(src, batch, () => closed);
         for (let i = 0; i < batch.length && !closed; i++) {
-          while (!closed && (dec.decodeQueueSize > MAX_QUEUE || queue.length >= maxBuffered)) {
+          while (!closed && (dec.decodeQueueSize > MAX_QUEUE || queue.length + copying >= maxBuffered)) {
             await new Promise<void>((res) => setTimeout(res, 4));
           }
           if (closed || dec.state === "closed") return;
@@ -78,6 +91,7 @@ export function openFrameStream(src: ByteSource, track: StreamTrack, table: Fram
         fed += batch.length;
       }
       if (!closed && dec.state === "configured") await dec.flush();
+      await copies; // the last copies land in the queue before the stream says it ended
     } catch (e) {
       if (!closed) failure = e instanceof MediaDecodeError ? e : new MediaDecodeError("io", `${codecName(track.codec)} decode failed: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -106,7 +120,15 @@ export function openFrameStream(src: ByteSource, track: StreamTrack, table: Fram
           };
         }
         if (ended || closed || nextIndex >= total) return null;
-        await new Promise<void>((res) => { waiter = res; });
+        // A starved hardware decoder never wakes this wait (Android: every surface held open): after STALL_MS with no frame out and no packet
+        // taken the feed fails, the stall handler lets go of held frames, and the player's next request starts a fresh feed.
+        try {
+          await guardStall(new Promise<void>((res) => { waiter = res; }), () => stats.received * 4096 - dec.decodeQueueSize + fed, track.codec);
+        } catch (e) {
+          waiter = undefined;
+          failure = e instanceof MediaDecodeError ? e : new MediaDecodeError("io", String(e));
+          throw failure;
+        }
       }
     },
     buffered: () => queue.length,

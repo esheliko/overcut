@@ -15,6 +15,8 @@ export interface Caps {
   /** Decoded frames kept around the playhead (player `FrameCache`, worker): bytes and count. */
   frameBytes: number;
   frameCount: number;
+  /** Decoded frames one playback feed may hold ahead of the playhead (each clip's decoder). */
+  streamFrames: number;
   /** Timeline filmstrip bitmaps (main thread `ThumbService`) and the copies the preview worker keeps (`ThumbStore`). */
   thumbBitmaps: number;
   workerThumbs: number;
@@ -33,12 +35,25 @@ export interface Caps {
 
 /** Caps per tier. `high` equals what the app used before this table existed, so desktop behaviour does not change. */
 export const CAPS: Record<Tier, Caps> = {
-  low: { frameBytes: 48 * MB, frameCount: 4, thumbBitmaps: 150, workerThumbs: 80, waveTileBytes: 16 * MB, stripBytes: 128 * MB, posterBytes: 16 * MB, memoryStoreBytes: 32 * MB, undoSteps: 300, parallelBuilds: 1 },
-  mid: { frameBytes: 96 * MB, frameCount: 12, thumbBitmaps: 300, workerThumbs: 200, waveTileBytes: 32 * MB, stripBytes: 256 * MB, posterBytes: 32 * MB, memoryStoreBytes: 64 * MB, undoSteps: 1000, parallelBuilds: 2 },
-  high: { frameBytes: 192 * MB, frameCount: 12, thumbBitmaps: 600, workerThumbs: 300, waveTileBytes: 64 * MB, stripBytes: 512 * MB, posterBytes: 32 * MB, memoryStoreBytes: 128 * MB, undoSteps: 0, parallelBuilds: 2 },
+  low: { frameBytes: 48 * MB, frameCount: 4, streamFrames: 4, thumbBitmaps: 150, workerThumbs: 80, waveTileBytes: 16 * MB, stripBytes: 128 * MB, posterBytes: 16 * MB, memoryStoreBytes: 32 * MB, undoSteps: 300, parallelBuilds: 1 },
+  mid: { frameBytes: 96 * MB, frameCount: 12, streamFrames: 12, thumbBitmaps: 300, workerThumbs: 200, waveTileBytes: 32 * MB, stripBytes: 256 * MB, posterBytes: 32 * MB, memoryStoreBytes: 64 * MB, undoSteps: 1000, parallelBuilds: 2 },
+  high: { frameBytes: 192 * MB, frameCount: 12, streamFrames: 12, thumbBitmaps: 600, workerThumbs: 300, waveTileBytes: 64 * MB, stripBytes: 512 * MB, posterBytes: 32 * MB, memoryStoreBytes: 128 * MB, undoSteps: 0, parallelBuilds: 2 },
 };
 
 export function capsFor(tier: Tier): Caps { return CAPS[tier]; }
+
+/** Decoded frames per decoder on Android: its hardware decoders (MediaCodec) hand out a small fixed pool of output surfaces, whatever the RAM. */
+export const ANDROID_HELD_FRAMES = 3;
+
+/**
+ * Caps for this platform's decoders. On Android a decoder stops producing frames once its few surfaces are all held open (Galaxy S24, device run 1:
+ * scrub and play froze after a while and came back only when the project was reopened), so the paused-playhead cache and each playback feed keep at
+ * most `ANDROID_HELD_FRAMES` frames there, on every tier. Elsewhere the tier's caps stand.
+ */
+export function forDecoders(caps: Caps, userAgent: string | undefined): Caps {
+  if (!/Android/i.test(userAgent ?? "")) return caps;
+  return { ...caps, frameCount: Math.min(caps.frameCount, ANDROID_HELD_FRAMES), streamFrames: Math.min(caps.streamFrames, ANDROID_HELD_FRAMES) };
+}
 
 export interface DeviceFacts { cores?: number; memoryGb?: number; userAgent?: string; /** `navigator.maxTouchPoints`, to spot an iPad that reports a desktop user agent. */ touchPoints?: number }
 

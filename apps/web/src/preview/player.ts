@@ -930,7 +930,7 @@ export class Player {
     const v = media.info.video!;
     f = {
       clip, media, stream: undefined, queue: [], current: undefined, filling: false, closed: false, failed: false,
-      max: prefetchFrames(this.d.prefetchBytes ?? memoryCaps().frameBytes, v.width, v.height),
+      max: prefetchFrames(this.d.prefetchBytes ?? memoryCaps().frameBytes, v.width, v.height, 2, memoryCaps().streamFrames),
     };
     f.stream = media.stream(idx, f.max);
     this.feeds.set(clip, f);
