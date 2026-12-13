@@ -204,7 +204,7 @@ test("timeline editing: select, split, delete, undo and redo go through the engi
 
   await page.getByRole("button", { name: "Split at playhead" }).click();
   await expect(summary).toContainText("2 tracks, 15 clips");
-  await expect(live).toContainText("Split 1 clip");
+  await expect(live).toContainText("Split at");
   await expect(undo).toBeEnabled();
 
   await page.getByRole("button", { name: "Delete", exact: true }).click();

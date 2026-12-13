@@ -292,7 +292,7 @@
   "timeline.say.nothing.undo": "Nothing to undo",
   "timeline.say.nothing.redo": "Nothing to redo",
   "timeline.say.failed": "That did not work",
-  "timeline.say.split": "{count, plural, one {Split # clip} other {Split # clips}} at {time}",
+  "timeline.say.split": "Split at {time}",
   "timeline.say.splitBetween": "Split again: the part between your last two splits is selected, so Delete removes it",
   "timeline.say.nothingToSplit": "Nothing to split here. Move the playhead inside a clip, away from its edges.",
   "timeline.say.deleted": "{count, plural, one {Deleted # clip} other {Deleted # clips}}",

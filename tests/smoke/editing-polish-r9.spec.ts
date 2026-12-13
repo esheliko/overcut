@@ -64,6 +64,12 @@ test("thin side lanes: four lanes fit the timeline with no scrolling; the main t
   const tops = await laneTops(page), canvas = page.getByTestId("timeline-canvas"), box = (await canvas.boundingBox())!;
   const heights = tops.slice(1).map((t, i) => t - tops[i]!);
   expect(heights.filter((h) => h === 60)).toHaveLength(1); // the main track
+  if (phone) {
+    // M5F-7: on touch every side lane is a 44 px target and the timeline scrolls vertically when they do not fit.
+    expect(heights.filter((h) => h === 44)).toHaveLength(3); // title, camera sound, music
+    expect(RULER + tops[tops.length - 1]!).toBeGreaterThan(box.height);
+    return;
+  }
   expect(heights.filter((h) => h < 30)).toHaveLength(3); // title, camera sound, music
   expect(RULER + tops[tops.length - 1]!).toBeLessThanOrEqual(box.height + 0.5); // every lane in view
   await expect(canvas).toHaveAttribute("data-scrolly", "0");

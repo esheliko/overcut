@@ -251,3 +251,8 @@
 .fx-pick-thumb { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; }
 .fx-pick[data-thumb] .fx-pick-name { position: relative; margin: 0 -6px -6px; padding: 14px 6px 4px; color: #fff; background: linear-gradient(transparent, rgb(0 0 0 / 0.78)); }
 @media (pointer: coarse) { .fxt .segmented button { min-block-size: 44px; } } /* a finger: every tab is a full touch target in a docked panel too */
+
+/* M5F-3 (lane Z): name + "Apply to all cuts" + Remove pinned with Duration. */
+.fx-trans-now { flex-wrap: wrap; }
+.tp-stick > .fx-trans-now { margin-block-end: 4px; }
+.fx-all-pin { inline-size: auto; min-inline-size: 44px; padding-inline: 10px; gap: 6px; display: inline-flex; align-items: center; font-size: var(--text-sm); }

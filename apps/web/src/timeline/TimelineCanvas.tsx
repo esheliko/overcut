@@ -26,7 +26,7 @@ import { cueAt, cueScroll, flingRest, FLING_TAU_MS, isPalm, newPalm, notePen, tr
 import { haptic } from "./haptics";
 import { TICKS_PER_SECOND, type Scene } from "./scene";
 import type { Tool } from "./ripple";
-import { centreScroll, centreTime, centreX, clamp, clampPps, clampScroll, contentHeight, decayVelocity, fitPps, GUTTER_COMPACT, GUTTER_WIDE, gut, LANE, laneH, laneTop, laneY, layoutLanes, RULER, timeToX, viewForRange, wantsCentre, wheelZoomFactor, xToTime, zoomAt, zoomCentre, zoomKeeping, type View } from "./view";
+import { centreScroll, centreTime, centreX, clamp, clampPps, clampScroll, compactFor, contentHeight, decayVelocity, fitPps, GUTTER_COMPACT, GUTTER_WIDE, gut, LANE, laneH, laneTop, laneY, layoutLanes, RULER, timeToX, viewForRange, wantsCentre, wheelZoomFactor, xToTime, zoomAt, zoomCentre, zoomKeeping, type View } from "./view";
 import { zoomStore } from "./zoomStore";
 import { trimEdgeFrame, trimPreview } from "./trimPreview";
 import { trimBubbleText } from "./trimText";
@@ -374,7 +374,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
       const w = Math.max(1, Math.round(r.width)), h = Math.max(1, Math.round(r.height));
       // Phones and touch screens get compact, whole-header-is-a-button track headers, and a backing store capped at 2x: the 3x raster of a full-width canvas is
       // what made busy timelines drop frames on phones, and the difference is not visible on a canvas of flat fills.
-      const compact = w < 560 || (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches);
+      const compact = compactFor(w);
       dpr.current = Math.min(window.devicePixelRatio || 1, compact ? 2 : 4);
       view.current.compact = compact;
       const centre = wantsCentre(w, typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches);

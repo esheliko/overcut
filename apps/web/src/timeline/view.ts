@@ -14,6 +14,11 @@ export const LANE = 60;
 /** A side lane's height once the lanes no longer fit (editing polish round 9, the owner's pick of 2026-12-12: "Thin side lanes, like CapCut"): titles, music, sound and
  *  overlays get a short lane with the clip's name and its waveform, the main track keeps LANE, so 4 lanes fit even a 360x640 phone's timeline (139 px under the ruler) without scrolling. */
 export const THIN = 26;
+/** M5F-7 (lane Z): on a touch-first (compact) timeline a side lane is never under a 44 px target; when they do not fit the canvas scrolls vertically. */
+export const THIN_TOUCH = 44;
+export const thinFor = (compact: boolean): number => (compact ? THIN_TOUCH : THIN);
+/** Whether a canvas `width` px wide gets the compact, touch-first layout (phones, and any coarse pointer). */
+export const compactFor = (width: number): boolean => width < 560 || (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches);
 export const END_PAD = 96;
 /** The least zoom a first import opens at on a phone (centred playhead): an 8 s clip about 190 px wide, near CapCut's opening scale (audit 3, O1). */
 export const AUTO_MIN_PPS = 24;
@@ -95,14 +100,14 @@ export function layoutLanes(v: View, trackCount: number, main: number): boolean 
   let y = 0;
   for (let t = 0; t < trackCount; t++) {
     if (l[t] !== y) { l[t] = y; changed = true; }
-    y += t === main ? LANE : THIN;
+    y += t === main ? LANE : thinFor(!!v.compact);
   }
   if (l[trackCount] !== y) { l[trackCount] = y; changed = true; }
   return changed;
 }
 
 /** How tall `tracks` lanes are in a canvas `canvasH` px tall, by the same rule as `layoutLanes` (for the shell around the canvas: notices, hints, the cut-off fade). */
-export const lanesSpan = (tracks: number, canvasH: number): number => (tracks > 1 && tracks * LANE > canvasH - RULER ? LANE + (tracks - 1) * THIN : tracks * LANE);
+export const lanesSpan = (tracks: number, canvasH: number, compact = false): number => (tracks > 1 && tracks * LANE > canvasH - RULER ? LANE + (tracks - 1) * thinFor(compact) : tracks * LANE);
 
 /** The "+ Video" / "+ Audio" row under the last track (wide headers only, `addTrackRect`): 10 + 44 + 10 px. */
 export const ADD_ROW = 64;
@@ -206,7 +211,7 @@ export function formatTick(sec: number, step: number): string {
 /** Marker names and chapter diamonds are drawn only when a marker's flag has room: below this zoom they collapse to a thin line. */
 export const MARKER_NAME_PPS = 20;
 /** Whether clips at this zoom are wide enough to carry a filmstrip or waveform (px per second; a clip needs `TILE_MIN` px). */
-export const TILE_MIN = 28, NAME_MIN = 56;
+export const TILE_MIN = 8, NAME_MIN = 56; // M5F-12: TILE_MIN was 28; a 2 s piece at Fit zoom (26 px) shows a cropped thumbnail
 /** Clip width (px) -> what to draw: "block" (plain coloured body only), "tiles" (filmstrip / waveform), "name" (tiles and the name). */
 export function clipDetail(widthPx: number): "block" | "tiles" | "name" {
   return widthPx >= NAME_MIN ? "name" : widthPx >= TILE_MIN ? "tiles" : "block";
