@@ -30,3 +30,10 @@ Method: rows from `docs/m4/journeys-final-{phone,desktop,tablet-keyboard}.md` an
 | Backlog 13 the rest | History list (lane L) done; phone strip arrow, small labels, Go to time box, focus frame, Split shortcut: not checked, open |
 
 Proposed ledger rows for what stays open: (1) muted/ramped clip waveform; (2) auto-zoom on a new adjustment layer; (3) title size label; (4) A7/A8/A9 timeline items; (5) per-track meters and multi-clip volume; (6) the M4-owned effects rows above.
+
+## Batch 4 (effects rows, now M5-owned)
+- Starters: colour temperature starts at 0.6, colour wheels at shadows [0.4,0.65,1] / highs [1,0.75,0.45]; both visibly change the picture (shots `starter-after-*`, `wheels-after-*`).
+- FT5-10: the effect category chips are one tab stop (arrows, Home, End move between them), so the first result is not ten Tabs away.
+- FD5-15: a saved preset or look can be renamed in place (pencil button, Enter keeps, Escape drops); `renamedPreset` is unit tested.
+- A8: not reproduced: with two clips the timeline starts with the clips at the left edge.
+- Left open: FT5-6 (three tab stops per parameter: needs a design call on the keyframe and number stops), FT5-9 (silent keyframe toggle), FP4-6 (Looks and Colour chips in the catalogue as well as the Colour tab: the r3 spec asserts a tool is not a chip as well, so removing the chips is a product call), FP4-10 (built-in presets: content, not code).

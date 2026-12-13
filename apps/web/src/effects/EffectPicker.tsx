@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { EffectManifest, MediaRef } from "@app/engine-client";
+import { useRovingTabindex } from "../a11y/roving";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
 import { CATEGORY_ORDER, POPULAR_EFFECTS, groupByCategory, pickerGroups } from "./effectsModel";
@@ -37,6 +38,8 @@ export function EffectPicker({ catalog, onPick: pickIt, focusSearch, media = nul
   const groups = pickerGroups(catalog, cat, query, name);
   const recent = cat === null && !query.trim() ? recentIds.flatMap((id) => catalog.filter((m) => m.id === id && m.kind === "effect" && m.category !== "mask")) : [];
   useEffect(() => { if (focusSearch) search.current?.focus({ preventScroll: false }); }, [focusSearch]);
+  // FT5-10: the category chips are one tab stop after the search button (arrows, Home and End move between them), so the first result is not ten Tabs away.
+  const cats = useRovingTabindex(1 + (hasPopular ? 1 : 0) + all.length);
   return (
     <div className="fx-picker-wrap" data-testid="fx-picker-wrap" data-find={find || query ? "on" : "off"}>
       <label className="tp-search">
@@ -47,9 +50,9 @@ export function EffectPicker({ catalog, onPick: pickIt, focusSearch, media = nul
       <div className="tp-cats fx-cats" role="group" aria-label={t("effects.categories")}>
         <button type="button" className="tp-cat tp-find" aria-pressed={find || !!query} aria-label={t("effects.search")} title={t("effects.search")} data-testid="fx-find"
           onClick={() => { if (find || query) { setFind(false); setQuery(""); } else { setFind(true); requestAnimationFrame(() => search.current?.focus()); } }}><Icon name="search" /></button>
-        <button type="button" className="tp-cat" aria-pressed={cat === null} onClick={() => setCat(null)} data-testid="fx-cat-all">{t("effects.cat.all")}</button>
-        {hasPopular && <button type="button" className="tp-cat" aria-pressed={cat === "popular"} onClick={() => setCat(cat === "popular" ? null : "popular")} data-testid="fx-cat-popular">{t("effects.cat.popular")}</button>}
-        {all.map((g) => <button key={g.category} type="button" className="tp-cat" aria-pressed={cat === g.category} onClick={() => setCat(cat === g.category ? null : g.category)} data-testid={`fx-cat-${g.category}`}>{name(g.category)}</button>)}
+        <button type="button" className="tp-cat" {...cats.itemProps(0)} aria-pressed={cat === null} onClick={() => setCat(null)} data-testid="fx-cat-all">{t("effects.cat.all")}</button>
+        {hasPopular && <button type="button" className="tp-cat" {...cats.itemProps(1)} aria-pressed={cat === "popular"} onClick={() => setCat(cat === "popular" ? null : "popular")} data-testid="fx-cat-popular">{t("effects.cat.popular")}</button>}
+        {all.map((g, gi) => <button key={g.category} type="button" className="tp-cat" {...cats.itemProps(gi + (hasPopular ? 2 : 1))} aria-pressed={cat === g.category} onClick={() => setCat(cat === g.category ? null : g.category)} data-testid={`fx-cat-${g.category}`}>{name(g.category)}</button>)}
       </div>
       <div className="fx-picker" role="group" aria-label={t("effects.pickerLabel")} data-testid="fx-picker">
         {groups.length === 0 && <p className="fx-note" role="status" data-testid="fx-none">{t("effects.none")}</p>}

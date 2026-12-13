@@ -18,7 +18,8 @@ import { TransitionPicker } from "../transitions/TransitionPicker";
 import type { TransitionChoice } from "../transitions/model";
 import { EffectPicker } from "./EffectPicker";
 import { LutPicker } from "../luts/LutPicker";
-import { loadPresets, savePresets, withPreset, withoutPreset } from "./presets";
+import { loadPresets, renamedPreset, savePresets, withPreset, withoutPreset } from "./presets";
+import { PresetRename } from "./PresetRename";
 import { firstControlOf, useFocusAfter } from "./focusAfter";
 import { startPick, cancelPick, usePicking, useCanPick } from "./eyedropper";
 import { useReveal } from "./revealHook";
@@ -86,6 +87,12 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
     if (!savePresets(next)) announce(t("effects.preset.notSaved"), "polite");
     else announce(t("effects.preset.saved", { name: trimmed }), "polite");
     setNaming(null);
+  };
+  const renamePreset = (id: string, name: string) => {
+    const next = renamedPreset(presets, id, name);
+    setPresets(next);
+    savePresets(next);
+    announce(t("effects.preset.renamed", { name: name.trim() }), "polite");
   };
   const dropPreset = (id: string) => {
     const next = withoutPreset(presets, id);
@@ -232,6 +239,7 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
             {ownPresets.map((p) => (
               <li key={p.id} className="fx-preset" data-testid={`fx-preset-${p.name}`}>
                 <button type="button" className="fx-main fx-grow" disabled={readOnly || p.effects.length === 0} onClick={() => { const got: { first?: string } = {}; const mint = () => { const id = newId(); got.first ??= id; return id; }; send(replaceWithPresetOps(clip, p, mint), t("effects.undo.preset", { name: p.name })); setOpenId(got.first ?? null); if (got.first) focusAfter(firstControlOf(got.first)); announce(t("effects.preset.applied", { name: p.name }), "polite"); }}>{p.name}</button>
+                <PresetRename name={p.name} onRename={(n) => renamePreset(p.id, n)} />
                 <button type="button" className="fx-btn" aria-label={t("effects.preset.delete", { name: p.name })} title={t("effects.preset.delete", { name: p.name })} onClick={() => dropPreset(p.id)}><Icon name="trash" size={16} /></button>
               </li>
             ))}

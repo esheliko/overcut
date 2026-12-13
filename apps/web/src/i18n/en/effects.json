@@ -34,6 +34,8 @@
   "effects.preset.none": "Save this clip's effects as a preset to put the same stack on another clip in one tap. Presets stay on this device.",
   "effects.preset.applied": "Preset {name} applied",
   "effects.preset.delete": "Delete preset {name}",
+  "effects.preset.rename": "Rename {name}",
+  "effects.preset.renamed": "Renamed to {name}",
   "effects.preset.full": "Too many presets. Delete one first.",
   "effects.preset.notSaved": "This browser would not keep the preset.",
   "effects.transition.current": "{name}, {seconds} s",

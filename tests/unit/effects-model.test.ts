@@ -236,8 +236,17 @@ test("a colour tool added from the catalogue starts at a visible setting; other 
   ] } as unknown as EffectManifest;
   const e = newEffectFromCatalogue(colour, "e1");
   assert.equal(e.values!.length, defaultValues(colour).length, "same flat layout as the defaults");
-  assert.deepEqual(e.values!.slice(0, 5).map((v) => v.value), [0.55, 0.75, 1, 1, -0.05]);
+  assert.deepEqual(e.values!.slice(0, 5).map((v) => v.value), [0.4, 0.65, 1, 1, -0.05]);
   assert.deepEqual(e.values!.slice(5).map((v) => v.value), [1, 1, 1, 1, 0], "params without a starter keep their defaults");
   const plain = { id: "overcut.vignette", version: "1", name: "Vignette", kind: "effect", category: "stylize", params: [{ id: "amount", type: "float", default: 0.85, min: 0, max: 1 }] } as unknown as EffectManifest;
   assert.deepEqual(newEffectFromCatalogue(plain, "e2"), newEffect(plain, "e2"));
+});
+
+test("renamedPreset: trims and keeps 60 characters, ignores an empty name or an unknown id", async () => {
+  const { renamedPreset } = await import("../../apps/web/src/effects/presets");
+  const list = [{ id: "a", name: "One", effects: [] }, { id: "b", name: "Two", effects: [] }] as never;
+  assert.deepEqual((renamedPreset(list, "a", "  Warm  ") as { name: string }[]).map((p) => p.name), ["Warm", "Two"]);
+  assert.equal((renamedPreset(list, "a", "x".repeat(80)) as { name: string }[])[0]!.name.length, 60);
+  assert.deepEqual(renamedPreset(list, "a", "   "), list);
+  assert.deepEqual(renamedPreset(list, "zzz", "Q"), list);
 });

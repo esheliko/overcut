@@ -10,7 +10,8 @@ import { useEffectCatalog } from "../effects/catalog";
 import { Controls } from "../effects/EffectsSection";
 import { MAX_EFFECTS, addEffectOp, newEffect, pictureClips, presetOf, removeEffectOp, type Preset } from "../effects/effectsModel";
 import { applyToAll } from "../effects/applyAll";
-import { loadPresets, savePresets, withPreset, withoutPreset } from "../effects/presets";
+import { loadPresets, renamedPreset, savePresets, withPreset, withoutPreset } from "../effects/presets";
+import { PresetRename } from "../effects/PresetRename";
 import { LOOK_GROUPS, LOOK_TAG, QUICK_TOOLS, applyLookOps, colourOnClip, colourTools, groupedLooks, isQuickTool, lookOnClip, lookStrengthOp, lookToClipsOps, myLooks, quickOp, quickPos, removeLookOps, savedLookOps, starterLooks, strengthOf, type LookGroup } from "./colourModel";
 import { setCompare, useCompare } from "./compare";
 import { toggleScopes, useScopeView } from "../scopes/scopeSource";
@@ -111,6 +112,12 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
     if (!savePresets(next)) announce(t("effects.preset.notSaved"), "polite");
     setNaming(null);
     announce(t("colour.saved", { name: trimmed }), "polite");
+  };
+  const renameMine = (id: string, name: string) => {
+    const next = renamedPreset(presets, id, name);
+    setPresets(next);
+    savePresets(next);
+    announce(t("effects.preset.renamed", { name: name.trim() }), "polite");
   };
   const dropMine = (id: string) => {
     const next = withoutPreset(presets, id);
@@ -316,7 +323,8 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
             {mine.map((p) => (
               <li key={p.id} className="fx-preset" data-testid={`col-mine-${p.name}`}>
                 <button type="button" className="fx-main fx-grow" disabled={readOnly || p.effects.length === 0} aria-pressed={mineActive?.id === p.id} onClick={() => { applyMine(p, 1); announce(t("colour.applied", { name: p.name }), "polite"); }}>{p.name}</button>
-                <button type="button" className="fx-btn" aria-label={t("effects.preset.delete", { name: p.name })} title={t("effects.preset.delete", { name: p.name })} onClick={() => dropMine(p.id)}><Icon name="trash" size={16} /></button>
+                <PresetRename name={p.name} onRename={(n) => renameMine(p.id, n)} />
+            <button type="button" className="fx-btn" aria-label={t("effects.preset.delete", { name: p.name })} title={t("effects.preset.delete", { name: p.name })} onClick={() => dropMine(p.id)}><Icon name="trash" size={16} /></button>
               </li>
             ))}
           </ul>
