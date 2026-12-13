@@ -1,3 +1,4 @@
+import { touchSlide } from "../inspector/touchSlide";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { newId, type Animated, type Clip, type ClipTransition, type EffectInstance, type EffectManifest, type Op } from "@app/engine-client";
 import { useI18n } from "../i18n";
@@ -343,6 +344,7 @@ export function Controls({ clipId, effect, manifest, rel, tol, onClip, readOnly,
     if (!Number.isFinite(v)) return;
     put(slot, editedValue(value(slot), v, rel, tol), gesture.current);
   };
+  const slide = useRef<Parameters<typeof touchSlide>[0]["current"]>(null); // a touch drag along a slider track (inspector/touchSlide.ts, M5P-4)
   const press = {
     onPointerDown: () => { gesture.current = newGestureKey(); },
     onPointerUp: () => { gesture.current = undefined; },
@@ -366,7 +368,7 @@ export function Controls({ clipId, effect, manifest, rel, tol, onClip, readOnly,
     const clamped = Math.min(max, Math.max(min, v));
     const animated = !!value(slot).keys?.length;
     return (
-      <div className="fx-field" key={slot} data-animated={animated || undefined}>
+      <div className="fx-field" key={slot} data-animated={animated || undefined} {...(readOnly ? {} : touchSlide(slide, { begin: () => { gesture.current = newGestureKey(); }, set: (x) => typed(slot, x / scale), end: () => { gesture.current = undefined; } }))}>
         <span className="fx-label">{name}</span>
         <input
           type="range" className="fx-slider" data-testid={`fx-slider-${effect.id}-${slot}`} aria-label={name} disabled={readOnly}

@@ -304,7 +304,7 @@
   "timeline.say.selectOne": "Select one clip to trim",
   "timeline.say.cantTrim": "Can't trim further",
   "timeline.empty": "Drop or import media to start. Export turns on once the timeline has a clip.",
-  "timeline.empty.touch": "Import media to start. Export turns on once there is a clip.",
+  "timeline.empty.touch": "Import media to start.",
   "timeline.say.jump.noCut": "No more edit points that way",
   "timeline.say.jump.noMarker": "No more markers that way",
   "timeline.track.optionsButton": "Track settings…",

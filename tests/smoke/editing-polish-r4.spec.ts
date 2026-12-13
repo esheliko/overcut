@@ -159,7 +159,9 @@ test("L2-L4: a 720x1280 project: TikTok / Reels / Shorts is the second tile and 
   await expect(tiles.nth(1)).toHaveAttribute("data-testid", "export-preset-vertical");
   const tiktok = page.locator(".export-chip-choice", { has: page.getByTestId("export-preset-vertical") });
   await expect(tiktok).toContainText(/Tall 9:16, Full HD · about .* (MB|KB)/);
-  await expect(tiktok).toContainText("Same file as YouTube 1080p");
+  // M5P-22: a tall project's TikTok line leaves YouTube out (nobody posts a 9:16 video as "YouTube 1080p").
+  await expect(tiktok).toContainText("Same file as Facebook");
+  await expect(tiktok).not.toContainText("YouTube");
   await page.getByTestId("export-resolution").getByText(/^1080p/).click();
   await expect(tiktok).toHaveAttribute("data-checked", "true"); // was: no tile lit, every tile still saying 720x1280
   await expect(page.getByTestId("export-summary")).toContainText("1080p"); // M5A-21: plain name; the pixels are in its tooltip

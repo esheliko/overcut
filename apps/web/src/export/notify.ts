@@ -2,6 +2,10 @@
  * "Tell me when an export finishes" (T1-06): a system notification through the browser's Notification API. Off by default, asked for only when the
  * person turns it on, shown only while the page is in the background, and entirely local (no push service, no network). Fails soft: a browser
  * without the API or a refused permission simply shows nothing.
+ *
+ * M5P-3: Chrome for Android (and a home-screen web app) refuses `new Notification()` ("Illegal constructor, use ServiceWorkerRegistration.showNotification"),
+ * so the notice goes through the page's service worker registration when there is one, and through the constructor only where there is none (desktop
+ * browsers without a worker, tests). The Android app's WebView has no Notification API at all: the opt-in stays hidden there (`canNotify` is false).
  */
 const KEY = "overcut.export.notify";
 
@@ -38,7 +42,19 @@ export const setNotifyTexts = (t: typeof texts): void => { texts = t; };
 export function finishedNotice(label: string | undefined, ok: boolean): void {
   try {
     if (!notifyOn() || document.visibilityState === "visible") return;
-    const N = api();
-    if (N) new N(ok ? texts.done : texts.failed, { body: label ?? "", tag: "overcut-export" });
+    void show(ok ? texts.done : texts.failed, { body: label ?? "", tag: "overcut-export" });
   } catch { /* no notification: the dialog still says it */ }
+}
+
+/** Service worker first (the only way on Chrome for Android and installed web apps), the constructor second. Never throws. */
+export async function show(title: string, options: NotificationOptions): Promise<"worker" | "page" | "none"> {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration?.();
+    if (reg && typeof reg.showNotification === "function") { await reg.showNotification(title, options); return "worker"; }
+  } catch { /* fall through to the constructor */ }
+  try {
+    const N = api();
+    if (N) { new N(title, options); return "page"; }
+  } catch { /* no notification: the dialog still says it */ }
+  return "none";
 }

@@ -110,6 +110,7 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "export.transparent", // M4 T2-06
     "export.saveWhere.", "timeline.speedFollow", // M5 lane L
     "export.preset.youtube.plain", "export.preset.whatsapp.noAac", "export.whatsapp.noAac", "export.refit", "export.over.", // M5 lane Y: size caps (M5F-1/2/15)
+    "export.fmtchip.", "export.inout", // M5 lane AE: format chip names, Only In to Out (M5P-19)
     "speed.part.", "audio.part.", "crop.", "strip.more", "diag.gfx.running", "preview.undo.crop", "preview.cropFrame", // M5 lane G: phone sheet parts, More, on-picture Crop
     "strip.length", "length.", "timeline.say.length.", "keys.did", "models.downloadOnce", "models.recommended", "models.details", "models.more", // M5 lane N: newcomer doors
     "inspector.length", "colour.quick", "colour.undo.quick", "colour.compare", "colour.group.", "overlay.device", "export.saveWhere.", "export.res.up", "export.preset.vertical.up", "export.preset.youtube.up", "export.preset.facebook.up", "export.preset.x.up", "export.preset.yours", "export.gap.tail", "captions.firstTime", "audio.duck", "timeline.holdHint", "timeline.join.", "audio.endWithVideo", "inspector.corner", "details.gap.tail", "export.gap.showTail", "audio.endsWithVideo", // editing polish EP-17, audit 2
@@ -222,7 +223,9 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     // M5 lane Z (M5F-10): the split note names the time, not a clip count.
     "timeline.say.split": "{count, plural, one {Split # clip} other {Split # clips}} at {time}",
     // Device run 1 (owner): the menu item that opens the device check was "About OverCut"; it says what it opens now.
-    "menu.diagnostics": "About OverCut" };
+    "menu.diagnostics": "About OverCut",
+    // M5P-47 (family MVP): the phone hint fits the empty slot right of the playhead (the dimmed Export button says the rest).
+    "timeline.empty.touch": "Import media to start. Export turns on once there is a clip." };
   const old = Object.entries(merged).filter(([k]) => !ADDED_AFTER_SPLIT.some((p) => k.startsWith(p))).map(([k, v]) => [k, REWORDED_AFTER_SPLIT[k] ?? v] as [string, string]);
   assert.equal(old.length, 1052);
   const digest = createHash("sha256").update(JSON.stringify(old.sort(([a], [b]) => (a < b ? -1 : 1)))).digest("hex");

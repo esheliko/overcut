@@ -26,7 +26,7 @@ test("export dialog: Normalize loudness sits in Advanced, -14 LUFS by default, a
   await adv.locator("summary").click();
   const row = page.getByTestId("export-loudness");
   await expect(row).toHaveAttribute("data-value", "web");
-  await expect(row.getByRole("radio")).toHaveCount(4);
+  await expect(row.getByRole("radio")).toHaveCount(5); // M5P-19: web, podcast, TV (EU), TV (US), off
   for (const r of await row.getByRole("radio").all()) expect((await r.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.getByTestId("export-loudness-podcast").click();
