@@ -21,7 +21,6 @@ const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ?
 const APK = arg('apk', 'out/overcut-x86_64.apk');
 const OUT = resolve(arg('out', 'android-smoke'));
 const PKG = 'io.github.esheliko.overcut';
-const EXT = `/sdcard/Android/data/${PKG}/files`; // the app's own external folder: it can read it with no permission, `adb` can write it
 const CLIP = 'tests/fixtures/solid-red.mp4'; // 160x120, 30 fps, 2 s
 const CLIP2 = 'tests/fixtures/solid-blue.mp4';
 const PORT = 9222;
@@ -78,6 +77,7 @@ async function step(name, fn) {
     log(`FAIL  ${name}: ${e.message ?? e}`);
     try {
       log('app pid now: ' + (sh(`pidof ${PKG} || true`).trim() || 'NONE (the app process is gone)') + '; top: ' + resumed().slice(0, 160));
+      try { console.log('  crash buffer: ' + adb('logcat', '-b', 'crash', '-d').trim().split('\n').slice(-15).join(' | ').slice(0, 1500) + ' || events: ' + adb('logcat', '-b', 'events', '-d').split('\n').filter((l) => /am_crash|am_proc_died|am_kill|am_anr/.test(l) && /overcut/.test(l)).slice(-5).join(' | ')); } catch { /* none */ }
       try { console.log('  door log: ' + adb('logcat', '-d', '-s', 'OverCutDoors:V', 'AndroidRuntime:E').split('\n').slice(-12).join(' | ').slice(0, 1500)); } catch { /* none */ }
       const lc = adb('logcat', '-d', '-t', '8000').split('\n').filter((l) => !/glBindAttrib/.test(l) && /AndroidRuntime|FATAL EXCEPTION|SIGSEGV|SIGABRT|tombstone|RustStdoutStderr|Tauri|wry|chromium|cr_console|OverCutDoors|DEBUG|Fatal signal|am_crash|am_proc_died|lmkd|has died|EACCES|FileNotFound|io\.github\.esheliko\.overcut.*(Exception|denied)/.test(l)).slice(-40);
       writeFileSync(`${OUT}/logcat-${results.length}.txt`, lc.join('\n'));
@@ -126,7 +126,18 @@ const store = '(window.__overcutStore.getState())';
 const summary = `(document.querySelector('#tl-summary')?.textContent ?? '')`;
 const videoClips = `(${store}.project.sequences[0].tracks.filter((t) => t.kind === 'video').flatMap((t) => t.clips))`;
 const resumed = () => sh('dumpsys activity activities').split('\n').filter((l) => /topResumedActivity|ResumedActivity/.test(l)).join(' ');
-const view = (file, mime, ...extra) => log('am: ' + sh(`am start -n ${PKG}/.MainActivity -a android.intent.action.VIEW -d file://${EXT}/${file} -t ${mime} ${extra.join(' ')}`).trim().replace(/\n/g, ' | '));
+// Files reach the app the way a gallery or file manager hands them over: a MediaStore content:// URI with a one-time read grant (a file:// path is
+// refused: the app has no storage permission, and a shell-owned file is EACCES to it).
+const view = (uri, mime) => log('am: ' + sh(`am start -n ${PKG}/.MainActivity -a android.intent.action.VIEW -d ${uri} -t ${mime} --grant-read-uri-permission`).trim().replace(/\n/g, ' | '));
+async function indexed(collection, name, ms = 40_000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const m = sh(`content query --uri content://media/external/${collection} --projection _id:_display_name --where "_display_name='${name}'"`).match(/_id=(\d+)/);
+    if (m) return `content://media/external/${collection}/${m[1]}`;
+    await sleep(500);
+  }
+  throw new Error(`${name} never appeared in MediaStore (${collection})`);
+}
 
 log('boot state: ' + sh('getprop ro.build.version.sdk').trim() + ' / ' + sh('getprop ro.product.cpu.abi').trim());
 sh('wm size 720x1600'); sh('wm density 320'); // the lane's target phone: 720 x 1600
@@ -134,8 +145,8 @@ sh('wm size 720x1600'); sh('wm density 320'); // the lane's target phone: 720 x 
 await step('install the APK and launch it', async () => {
   adb('install', '-r', APK);
   sh('settings put global overcut_devtools 1'); // makes the WebView inspectable (release build otherwise closed)
-  sh(`mkdir -p ${EXT}`);
-  adb('push', CLIP, `${EXT}/clip.mp4`); adb('push', CLIP2, `${EXT}/other.mp4`);
+  adb('push', CLIP, '/sdcard/Movies/ocsmoke-clip.mp4'); adb('push', CLIP2, '/sdcard/Movies/ocsmoke-other.mp4');
+  for (const f of ['clip', 'other']) sh(`am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Movies/ocsmoke-${f}.mp4 >/dev/null`);
   sh(`am start -n ${PKG}/.MainActivity`);
   let pid = '';
   for (let i = 0; i < 60 && !pid; i++) { pid = sh(`pidof ${PKG} || true`).trim().split(/\s+/)[0] ?? ''; if (!pid) await sleep(500); }
@@ -171,10 +182,10 @@ await step('open-with an mp4 imports it (MB-04 door)', async () => {
   facts.emptyProjectBytes = await page.ev(`window.__overcut.engine.saveProject(${store}.project).then((b) => b.length)`);
   const b64 = await page.ev(`window.__overcut.engine.saveProject(${store}.project).then((b) => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); })`);
   writeFileSync(`${OUT}/Saved.overcut`, Buffer.from(b64, 'base64'));
-  log('ls: ' + sh(`ls -ln ${EXT}`).trim().replace(/\n/g, ' | '));
+  const clipUri = await indexed('video/media', 'ocsmoke-clip.mp4');
   await page.ev(`(() => { window.__inc = { events: 0, seen: [] }; window.addEventListener('overcut-incoming', () => { window.__inc.events++; }); })()`);
   adb('logcat', '-c');
-  view('clip.mp4', 'video/mp4');
+  view(clipUri, 'video/mp4');
   try { await page.until(`${summary}.includes('1 clip')`, 90_000, 'the clip on the timeline'); }
   catch (e) {
     log('page console: ' + JSON.stringify(page.logs.slice(-12)));
@@ -258,15 +269,18 @@ await step('Share-to-OverCut adds a file to the bin (MB-04 door)', async () => {
   await page.ev(`document.querySelector('[data-testid=export-done-close], [data-testid=export-close]')?.click()`);
   const before = await page.ev(`${store}.project.media.length`);
   await page.ev(`window.__inc = { events: 0, seen: [] }`);
-  sh(`am start -n ${PKG}/.MainActivity -a android.intent.action.SEND -t video/mp4 --eu android.intent.extra.STREAM file://${EXT}/other.mp4`);
+  const otherUri = await indexed('video/media', 'ocsmoke-other.mp4');
+  log('am: ' + sh(`am start -n ${PKG}/.MainActivity -a android.intent.action.SEND -t video/mp4 -d ${otherUri} --eu android.intent.extra.STREAM ${otherUri} --grant-read-uri-permission`).trim().replace(/\n/g, ' | '));
   await page.until(`${store}.project.media.length > ${before}`, 90_000, 'a second item in the bin');
   shot('08-shared-in');
 });
 
 await step('open-with a .overcut project opens it (MB-04 door)', async () => {
-  adb('push', `${OUT}/Saved.overcut`, `${EXT}/Saved.overcut`);
+  adb('push', `${OUT}/Saved.overcut`, '/sdcard/Download/ocsmoke-Saved.overcut');
+  sh('am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/ocsmoke-Saved.overcut >/dev/null');
+  const projUri = await indexed('file', 'ocsmoke-Saved.overcut');
   const before = await page.ev(summary);
-  view('Saved.overcut', 'application/octet-stream');
+  view(projUri, 'application/octet-stream');
   await page.until(`${summary} !== ${JSON.stringify(before)}`, 60_000, 'the project to change');
   facts.afterOpenSummary = await page.ev(summary);
   shot('09-project-opened');
