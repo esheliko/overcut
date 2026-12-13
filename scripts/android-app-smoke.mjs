@@ -77,7 +77,7 @@ async function step(name, fn) {
     log(`FAIL  ${name}: ${e.message ?? e}`);
     try {
       log('app pid now: ' + (sh(`pidof ${PKG} || true`).trim() || 'NONE (the app process is gone)') + '; top: ' + resumed().slice(0, 160));
-      const lc = adb('logcat', '-d', '-t', '8000').split('\n').filter((l) => !/glBindAttrib/.test(l) && /AndroidRuntime|FATAL EXCEPTION|RustStdoutStderr|Tauri|wry|chromium|cr_console|OverCutDoors|EACCES|FileNotFound|io\.github\.esheliko\.overcut.*(Exception|denied)/.test(l)).slice(-40);
+      const lc = adb('logcat', '-d', '-t', '8000').split('\n').filter((l) => !/glBindAttrib/.test(l) && /AndroidRuntime|FATAL EXCEPTION|SIGSEGV|SIGABRT|tombstone|RustStdoutStderr|Tauri|wry|chromium|cr_console|OverCutDoors|DEBUG|Fatal signal|am_crash|am_proc_died|lmkd|has died|EACCES|FileNotFound|io\.github\.esheliko\.overcut.*(Exception|denied)/.test(l)).slice(-40);
       writeFileSync(`${OUT}/logcat-${results.length}.txt`, lc.join('\n'));
       if (results.filter((r) => !r.ok).length <= 2) console.log('  logcat:\n    ' + lc.map((l) => l.slice(0, 260)).join('\n    '));
     } catch { /* no logcat */ }
@@ -139,7 +139,7 @@ await step('open-with an mp4 imports it (MB-04 door)', async () => {
   const b64 = await page.ev(`window.__overcut.engine.saveProject(${store}.project).then((b) => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); })`);
   writeFileSync(`${OUT}/Saved.overcut`, Buffer.from(b64, 'base64'));
   log('ls: ' + sh(`ls -ln ${EXT}`).trim().replace(/\n/g, ' | '));
-  await page.ev(`(() => { window.__inc = { events: 0, seen: [] }; window.addEventListener('overcut-incoming', () => { window.__inc.events++; }); setInterval(() => { const l = OverCutAndroid.incomingList(); if (l !== '[]' && window.__inc.seen.at(-1) !== l) { window.__inc.seen.push(l); try { const it = JSON.parse(l)[0]; const r = OverCutAndroid.readIncoming(it.id, 0, 16); window.__inc.read = { type: typeof r, len: r.length }; } catch (e) { window.__inc.read = { err: String(e) }; } } }, 4); })()`);
+  await page.ev(`(() => { window.__inc = { events: 0, seen: [] }; window.addEventListener('overcut-incoming', () => { window.__inc.events++; }); })()`);
   view('clip.mp4', 'video/mp4');
   try { await page.until(`${summary}.includes('1 clip')`, 90_000, 'the clip on the timeline'); }
   catch (e) {
