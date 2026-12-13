@@ -232,7 +232,7 @@ function Windowed({ items, render }: { items: BinItem[]; render: (i: BinItem) =>
   );
 }
 
-const SORTS: BinSort[] = ["added", "name", "duration"];
+const SORTS: BinSort[] = ["added", "newest", "name", "duration"];
 const KINDS: BinFilter["kind"][] = ["all", "video", "audio", "image"];
 
 /** Tags of one media item: chips with a remove button, and a field to add one (Enter). Each change is one undoable edit. */

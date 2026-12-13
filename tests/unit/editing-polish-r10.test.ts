@@ -74,7 +74,7 @@ test("D8/S17 + M5F-5: a narrow piece still has a cut button (shrunk); only a sli
   assert.deepEqual(joins(40), [id("b"), id("c"), id("d")], "at 40 px/s the 1 s piece (40 px) still has both cut buttons");
   assert.deepEqual(joins(80), [id("b"), id("c"), id("d")], "zoomed in, every cut has one");
   assert.deepEqual(joins(10), [id("d")], "a 10 px sliver (under JOIN_ROOM) has none; the c|d cut keeps its own");
-  assert.ok(JOIN_ROOM > 0 && joinSize(48, true).half >= 16 && joinSize(200, true).half === 22 && joinSize(200, true).draw === 24, "a 24 px mark in a 44 px target when there is room");
+  assert.ok(JOIN_ROOM > 0 && joinSize(48, true).half >= 16 && joinSize(200, true).half === 22 && joinSize(200, true).draw === 18, "an 18 px mark in a 44 px target when there is room");
 });
 
 test("S1: a title's drawn block (wrapped like the engine, plus its box) for the preview frame", () => {

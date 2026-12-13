@@ -137,7 +137,7 @@ for (const c of [{ w: 390, h: 844, three: false }, { w: 390, h: 844, three: true
     // M5 lane N (M5A-11, stale since BL-2 put it on the picture): on a phone it is one plain line in the timeline's foot, never on the picture, with no
     // close button; it goes by itself after about 3 s and is marked seen.
     if (s.picture) expect(meets(h, s.picture), "not on the picture").toBe(false);
-    await expect(hint).toHaveText("Tap a clip, then drag its white ends to make it shorter");
+    await expect(hint).toHaveText("Tap a clip, then drag its ends to make it shorter");
     await expect(page.getByTestId("trim-hint-close")).toBeHidden();
     await expect.poll(() => page.evaluate(() => localStorage.getItem("overcut.hint.trim"))).toBe("1");
     await expect(hint).toHaveCount(0, { timeout: 6_000 });

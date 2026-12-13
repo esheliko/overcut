@@ -592,7 +592,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
       </div>
       {problem && <p className="preview-problem" role="alert" data-testid="preview-problem">{problem}</p>}
       <div className="player-bar">
-        <Timecode rate={rate} endFrame={endFrame} label={t("player.goTo")} fieldLabel={t("player.time")} onSeek={(f) => playerRef.current?.seek(f)} />
+        <Timecode rate={rate} endFrame={view.has ? endFrame : 0} label={t("player.goTo")} fieldLabel={t("player.time")} onSeek={(f) => playerRef.current?.seek(f)} />
         <div className="transport" role="toolbar" aria-label={t("player.toolbar")}>
           <button className="icon-btn" aria-label={t("player.start")} title={tip(t("player.start"), "Home")} onClick={() => p()?.seek(0)}><Icon name="back" size={20} /></button>
           <button className="icon-btn step-hold" aria-label={t("player.stepBack")} title={tip(t("player.stepBack"), ",")} data-testid="step-back" {...stepBack}><Icon name="stepBack" size={20} /></button>

@@ -153,7 +153,7 @@ export const JOIN_MIN = 12;
 /** The drawn size and the half width of the target for a cut whose narrower neighbour is `room` px wide. Touch: a 24 px mark and a 44 px target
  *  when there is room; mouse: the old 18 px mark and 24 px target. */
 export function joinSize(room: number, touch: boolean): { draw: number; half: number } {
-  const maxHalf = touch ? 22 : JOIN_HALF_MOUSE, maxDraw = touch ? 24 : JOIN_DRAW;
+  const maxHalf = touch ? 22 : JOIN_HALF_MOUSE, maxDraw = JOIN_DRAW; // M5P-31: the mark is small on touch too (it covered short clips' thumbnails); the 44 px target is `half`
   const half = Math.max(5, Math.min(maxHalf, room / 3));
   return { draw: Math.max(JOIN_MIN, Math.min(maxDraw, room - 4, half * 2 - 2)), half };
 }

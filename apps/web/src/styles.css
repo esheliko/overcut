@@ -278,6 +278,7 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
   .chip.save-state:not([data-state="error"]) { position: static; width: auto; height: 44px; padding: 0 2px; overflow: visible; clip-path: none; background: none; border: 0; }
 }
 .player-bar { grid-template-areas: "tc transport ratio"; }
+.player-bar .prep-ring { grid-area: tc; justify-self: end; } /* M5P-18: the ring shares the timecode cell, so it never adds a column and pushes Canvas off a 768 px bar */
 .ratio { grid-area: ratio; justify-self: end; }
 .transport .play { width: max(var(--target), 44px); height: max(var(--target), 44px); }
 /* A narrow stage (a laptop with both side panels open): still ONE row (full UX pass, 2026-12-11; it was two rows, 52 px taken from the picture), like

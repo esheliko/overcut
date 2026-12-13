@@ -49,8 +49,8 @@ test("M5A-1: Length on the phone strip makes the clip shorter and longer in seco
   const bar = page.getByTestId("length-bar");
   await expect(bar).toBeVisible();
   await expect(page.getByTestId("tool-strip")).toHaveAttribute("data-mode", "length");
-  await expect(page.getByTestId("length-hint")).toHaveText("or drag the white ends");
-  await expect(page.getByTestId("timeline-canvas")).toHaveAttribute("data-cues", ""); // no end off screen: both white ends can be dragged
+  await expect(page.getByTestId("length-hint")).toHaveText("or drag the ends");
+  await expect(page.getByTestId("timeline-canvas")).toHaveAttribute("data-cues", ""); // no end off screen: both ends can be dragged
   const input = page.getByTestId("length-input");
   await expect(input).toHaveValue("3");
   await page.getByTestId("length-shorter").click();
