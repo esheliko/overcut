@@ -64,7 +64,7 @@ import { provideEffectsEngine } from "./effects/catalog";
 import { newId, offlineReason, TICKS } from "./media/plan";
 import { TICKS_PER_SECOND } from "./preview/timing";
 import { localLabelStorage } from "./timeline/historyLabels";
-import { mediaToAdd } from "./timeline/addMedia";
+import { mediaToAdd, overlaySource } from "./timeline/addMedia";
 import { buildScene } from "./timeline/scene";
 import { addTrack } from "./timeline/tracks";
 import { BIN_DRAG_TYPE, dragHasFiles, fromDataTransfer, fromFileList, getDesktop, pickMany, pickOne, setDesktop, setNativeMedia, type Source } from "./media/sources";
@@ -570,8 +570,12 @@ function Editor({ store }: { store: ProjectStore }) {
   }, [store, media, soon, t, selectOverlay]);
   addMediaRef.current = addMediaItem;
   const addMediaAt = useCallback((overlay: boolean, tick: number) => {
-    if (overlay) { setOverlayAt(tick); return; } // "Add as overlay" always asks which media (a picker of the bin), it never picks one itself
     const st = store.getState();
+    if (overlay) { // M5F-20: a picture clip selected on the main track is the media to overlay; anything else asks which media (a picker of the bin)
+      const own = overlaySource(st.project, st.selection, media.items);
+      if (own) addMediaItem(own, true, tick); else setOverlayAt(tick);
+      return;
+    }
     const id = mediaToAdd(st.project, st.selection, media.items);
     if (!id) { soon(t("timeline.addMedia.none")); return; }
     addMediaItem(id, overlay, tick);

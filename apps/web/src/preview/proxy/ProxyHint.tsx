@@ -19,7 +19,18 @@ export function ProxyHint() {
     <span className="proxy-hint" role="status" data-testid="proxy-hint" title={text}>
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" pathLength="100" className="prep-track" /><circle cx="12" cy="12" r="9" pathLength="100" className="prep-arc" strokeDasharray={`${arc} 100`} /></svg>
       <span className="proxy-hint-text">{text}</span>
-      <span className="proxy-hint-pc" aria-hidden="true">{pc}</span>
     </span>
   );
+}
+
+/**
+ * M5F-13 (lane AA): the words for the ring, "Preparing smooth playback 16 %", on the picture's top edge. The player bar keeps only the fixed-size ring
+ * (a "16%" beside it pushed the Canvas button off a 768 px screen); the picture is where a person is looking while a heavy clip is prepared.
+ * It lets touches through and is hidden in full screen. Fails soft: no status, nothing shown.
+ */
+export function ProxyCaption() {
+  const { t } = useI18n();
+  const p = activeProgress(useProxyStatus());
+  if (p === null) return null;
+  return <span className="proxy-caption" data-testid="proxy-caption" aria-hidden="true">{t("media.proxy.making.words", { percent: percent(p).replace("%", "") })}</span>;
 }

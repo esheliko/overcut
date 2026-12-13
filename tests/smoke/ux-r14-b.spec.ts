@@ -34,14 +34,14 @@ test("clip actions: an icon toolbar on desktop, a tool strip on the phone, both 
   if (phone) await page.touchscreen.tap(box.x + dg + 108, box.y + 56); else await page.mouse.click(box.x + dg + 108, box.y + 56); // the first clip of the sample
   if (phone) {
     await expect(strip).toHaveAttribute("data-mode", "clip");
-    // M5 B0-13 (stale: every clip tool was on the strip): the five most used, More and Tools; Edit, Crop, Duplicate and Keyframe open from More.
-    for (const id of ["back", "split", "speed", "delete", "more"]) {
+    // M5 B0-13 (stale: every clip tool was on the strip): the five most used, More and Tools; Speed, Crop, Duplicate and Keyframe open from More (M5F-9: Speed is More's first tool for every clip, so a silent clip's fifth slot is Edit).
+    for (const id of ["back", "split", "edit", "delete", "more"]) {
       const b = page.getByTestId(`strip-${id}`);
       await expect(b).toBeVisible();
       expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
     await page.getByTestId("strip-more").click();
-    for (const id of ["edit", "crop", "duplicate", "keyframe"]) {
+    for (const id of ["speed", "crop", "duplicate", "keyframe"]) {
       const b = page.getByTestId(`strip-${id}`);
       await expect(b).toBeVisible();
       expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);

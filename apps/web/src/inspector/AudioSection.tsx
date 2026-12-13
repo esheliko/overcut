@@ -115,7 +115,7 @@ export function AudioSection(): ReactNode {
       <div className="part-wrap" {...parts.on("volume")}>
       <div className="insp-row">
         <button type="button" aria-pressed={muted} disabled={readOnly || sounds.length === 0} data-testid="audio-mute" onClick={toggleMute}>
-          <Icon name="audio" size={16} /> {t(muted ? "audio.unmute" : "audio.mute")}
+          <Icon name="volume" size={16} /> {t(muted ? "audio.unmute" : "audio.mute")}
         </button>
       </div>
       {renderRow(rows[0]!)}

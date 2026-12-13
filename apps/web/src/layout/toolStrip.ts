@@ -11,7 +11,7 @@ export function requestDetails(d: DetailsRequest): void { pending = d; window.di
 export function takeDetailsRequest(): DetailsRequest | null { const d = pending; pending = null; return d; }
 
 /** Names from `icons.tsx` (this file stays free of the React icon module so the unit tests can load it; the strip checks the names at compile time). */
-export type StripIcon = "media" | "text" | "captions" | "overlay" | "split" | "canvas" | "edit" | "chevronLeft" | "speed" | "crop" | "duplicate" | "trash" | "unlink" | "link" | "keyframe" | "film" | "toolRoll" | "audio" | "mic" | "effects" | "activity" | "more" | "timing";
+export type StripIcon = "media" | "text" | "captions" | "overlay" | "split" | "canvas" | "edit" | "chevronLeft" | "speed" | "crop" | "duplicate" | "trash" | "unlink" | "link" | "keyframe" | "film" | "toolRoll" | "audio" | "volume" | "mic" | "effects" | "activity" | "more" | "timing";
 export type StripId = "media" | "text" | "captions" | "audio" | "record" | "effects" | "overlay" | "split" | "canvas" | "edit" | "back" | "speed" | "crop" | "duplicate" | "delete" | "detach" | "attach" | "group" | "ungroup" | "keyframe" | "replace" | "extend" | "volume" | "beats" | "more" | "length";
 export interface StripTool { id: StripId; icon: StripIcon; /** i18n key of the visible label (and the accessible name). */ label: string; /** i18n key of a shorter visible text when the label is long (the accessible name stays the full label). */ short?: string; /** A narrow slot (52 px) with a small label: the full label stays the accessible name and the tooltip. */ compact?: boolean; /** Registry id of the shortcut, when it has one (the tooltip shows it). */ key?: string }
 
@@ -46,7 +46,7 @@ const T: Record<StripId, StripTool> = {
   replace: { id: "replace", icon: "film", label: "timeline.replaceWith", short: "strip.replace" },
   extend: { id: "extend", icon: "toolRoll", label: "timeline.extendEdit", short: "strip.extend", key: "edit.extend" },
   // M3 B-01: the sound's Volume and fades in one tap (the Details Audio tab), like CapCut's Volume button; "Edit" then a drag was 4-5 steps.
-  volume: { id: "volume", icon: "audio", label: "strip.volume.label", short: "strip.volume" },
+  volume: { id: "volume", icon: "volume", label: "strip.volume.label", short: "strip.volume" },
   // Audit 6 (N2: "nothing helps me cut to the song"): CapCut's Beats on the selected music; beat detection was only in the timeline's More menu.
   beats: { id: "beats", icon: "activity", label: "cmd.marker.detectBeats", short: "strip.beats", key: "marker.detectBeats" },
   // M5 lane N (M5A-1, Rina 72: "nothing says shorter"): Length, seconds only, in a bar that takes the strip's place; the white ends still drag.
@@ -72,12 +72,12 @@ export function clipTools(sel: StripSel): StripTool[] {
 /**
  * M5 B0-13: the five a clip strip shows. Split, Length, Volume, Effects (Beats for a sound on its own) and Delete, in that order; a photo or a silent
  * clip, which lacks one, gets the next most used (Speed, Edit, Crop, Duplicate) before Delete, so the row is always five. M5 lane N (M5A-1): Length took
- * Speed's place (a first-timer's most wanted edit is "make it shorter"); Speed is More's first tool.
+ * Speed's place (a first-timer's most wanted edit is "make it shorter"); Speed is More's first tool. M5F-9 (lane AA): and it is that for EVERY clip (a silent clip or a title had Speed on the strip, a clip with sound under More: its place moved), so the fill no longer holds Speed.
  */
 function firstFive(sel: StripSel): StripTool[] {
   const all = clipTools(sel);
   const lead = all.filter((x) => x.id === "split" || x.id === "length" || x.id === "volume" || x.id === "effects" || x.id === "beats");
-  const fill = ["speed", "edit", "crop", "duplicate"].flatMap((id) => all.filter((x) => x.id === id));
+  const fill = ["edit", "crop", "duplicate"].flatMap((id) => all.filter((x) => x.id === id));
   return [...lead, ...fill].slice(0, STRIP_FIRST - 1).concat(T.delete);
 }
 
