@@ -438,7 +438,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
         const last = lastSplit.current, ids = hit.map((i) => sc.id[i]!);
         const between = last !== null && sel.size === last.size && [...sel].every((x) => last.has(x)) && ids.every((x) => last.has(x));
         const keep: ReadonlySet<string> = between ? new Set(ids) : right;
-        commit(ops, say(between ? "timeline.say.splitBetween" : "timeline.say.split", { count: shownCount(sc, hit), time: formatTick((f * ft) / TICKS_PER_SECOND, 1) }), () => {
+        commit(ops, say(between ? "timeline.say.splitBetween" : "timeline.say.split", { count: shownCount(sc, hit), time: stamp(sc, tick) }), () => {
           setSelected(keep);
           lastSplit.current = between ? null : keep;
           // M5A-10: a plain split says nothing on screen (the cut shows on the timeline); the one note, for the part between two splits, goes with the next split.

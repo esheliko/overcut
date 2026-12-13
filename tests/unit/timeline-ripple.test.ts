@@ -220,5 +220,5 @@ test("M5P-5: Alt-drag on the sound's edge at a linked cut rolls the sound alone 
   // the toolbar's Roll tool still moves the linked pair
   const tool = pointerDown(c({ tool: "roll" }), { ...ev(4), y });
   assert.equal((tool.g as { solo?: boolean }).solo, undefined);
-  assert.equal(rollOps(sc, [[N, S]], sc.frameTicks)[0]!.links, true);
+  assert.equal((rollOps(sc, [[N, S]], sc.frameTicks)[0] as { links: boolean }).links, true);
 });
