@@ -9,7 +9,7 @@ import { newGestureKey } from "../inspector/transformModel";
 import { relativeTicks, ticksPerFrame } from "../inspector/keyframeModel";
 import { useEffectCatalog } from "./catalog";
 import {
-  MAX_EFFECTS, addEffectOp, colourHex, editedValue, enableEffectOp, keyAt, moveEffectOp, newEffect, parseColour, presetOf, replaceWithPresetOps,
+  MAX_EFFECTS, addEffectOp, colourHex, editedValue, enableEffectOp, keyAt, moveEffectOp, newEffectFromCatalogue, parseColour, presetOf, replaceWithPresetOps,
   removeEffectOp, setValueOp, slotsOf, toggledKey, valueAt, choiceOfTransition, cutClips, cutHandleTicks, effectToClipsOps, pictureClips, transitionToCutsOps, touchingAfter, touchingBefore, transitionOfChoice, type Preset,
 } from "./effectsModel";
 import { CurvesEditor } from "./CurvesEditor";
@@ -71,7 +71,7 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
   const fire = (act: "copy" | "paste") => { window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: { c: "fxClipboard", act } })); setHeld((n) => n + 1); if (act === "paste") reveal(clip); };
   const add = (m: EffectManifest) => {
     setPicking(false);
-    const e = newEffect(m, newId());
+    const e = newEffectFromCatalogue(m, newId());
     setOpenId(e.id);
     send(addEffectOp(clip.id, e), t("effects.undo.add", { name: m.name }));
     focusAfter(firstControlOf(e.id)); // UX-5: the keyboard lands on the new effect's first control, not the page start
