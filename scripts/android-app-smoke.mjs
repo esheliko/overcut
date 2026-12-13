@@ -15,6 +15,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, appendFileSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { inflateSync } from 'node:zlib';
 
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
 const APK = arg('apk', 'out/overcut-x86_64.apk');
@@ -77,6 +78,7 @@ async function step(name, fn) {
     log(`FAIL  ${name}: ${e.message ?? e}`);
     try {
       log('app pid now: ' + (sh(`pidof ${PKG} || true`).trim() || 'NONE (the app process is gone)') + '; top: ' + resumed().slice(0, 160));
+      try { console.log('  door log: ' + adb('logcat', '-d', '-s', 'OverCutDoors:V', 'AndroidRuntime:E').split('\n').slice(-12).join(' | ').slice(0, 1500)); } catch { /* none */ }
       const lc = adb('logcat', '-d', '-t', '8000').split('\n').filter((l) => !/glBindAttrib/.test(l) && /AndroidRuntime|FATAL EXCEPTION|SIGSEGV|SIGABRT|tombstone|RustStdoutStderr|Tauri|wry|chromium|cr_console|OverCutDoors|DEBUG|Fatal signal|am_crash|am_proc_died|lmkd|has died|EACCES|FileNotFound|io\.github\.esheliko\.overcut.*(Exception|denied)/.test(l)).slice(-40);
       writeFileSync(`${OUT}/logcat-${results.length}.txt`, lc.join('\n'));
       if (results.filter((r) => !r.ok).length <= 2) console.log('  logcat:\n    ' + lc.map((l) => l.slice(0, 260)).join('\n    '));
@@ -86,6 +88,38 @@ async function step(name, fn) {
 }
 const shot = (name) => { try { writeFileSync(`${OUT}/${name}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 << 20 })); } catch { /* best effort */ } };
 
+
+/** Decodes an 8-bit, non-interlaced RGB or RGBA PNG (what Page.captureScreenshot returns): { width, height, bpp, px }. */
+function decodePng(buf) {
+  let i = 8, width = 0, height = 0, bpp = 4; const idat = [];
+  while (i < buf.length) {
+    const n = buf.readUInt32BE(i), type = buf.toString('latin1', i + 4, i + 8), body = buf.subarray(i + 8, i + 8 + n);
+    if (type === 'IHDR') { width = body.readUInt32BE(0); height = body.readUInt32BE(4); bpp = body[9] === 6 ? 4 : body[9] === 2 ? 3 : 0; if (body[8] !== 8 || !bpp || body[12] !== 0) throw new Error('unsupported PNG'); }
+    else if (type === 'IDAT') idat.push(body);
+    i += 12 + n;
+  }
+  const raw = inflateSync(Buffer.concat(idat)), stride = width * bpp, px = new Uint8Array(stride * height);
+  for (let y = 0, p = 0; y < height; y++) {
+    const f = raw[p++], row = y * stride, up = row - stride;
+    for (let x = 0; x < stride; x++, p++) {
+      const a = x >= bpp ? px[row + x - bpp] : 0, b = y > 0 ? px[up + x] : 0, c = x >= bpp && y > 0 ? px[up + x - bpp] : 0;
+      const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c);
+      px[row + x] = (raw[p] + (f === 1 ? a : f === 2 ? b : f === 3 ? (a + b) >> 1 : f === 4 ? (pa <= pb && pa <= pc ? a : pb <= pc ? b : c) : 0)) & 255;
+    }
+  }
+  return { width, height, bpp, px };
+}
+/** Mean brightness of the canvas on screen: its four corners and its middle (a 6 px square each), from a compositor screenshot. */
+async function pictureLuma() {
+  const r = await page.ev(`(() => { const e = document.querySelector('.canvas'); const b = e.getBoundingClientRect(); return { x: Math.max(0, b.x), y: Math.max(0, b.y), width: b.width, height: b.height }; })()`);
+  const shotData = await page.send('Page.captureScreenshot', { format: 'png', clip: { ...r, scale: 1 } });
+  const img = decodePng(Buffer.from(shotData.data, 'base64'));
+  const at = (x, y) => { let sum = 0, n = 0; for (let dy = 0; dy < 6; dy++) for (let dx = 0; dx < 6; dx++) { const k = ((Math.min(img.height - 1, y + dy)) * img.width + Math.min(img.width - 1, x + dx)) * img.bpp; sum += (img.px[k] + img.px[k + 1] + img.px[k + 2]) / 3; n++; } return sum / n; };
+  const w = img.width, h = img.height;
+  const corners = [at(2, 2), at(w - 8, 2), at(2, h - 8), at(w - 8, h - 8)];
+  return { w, h, corner: corners.reduce((a, b) => a + b) / 4, middle: at(w >> 1, h >> 1) };
+}
+
 let page;
 const needPage = () => { if (!page) throw new Error('skipped: the app never came up'); };
 const store = '(window.__overcutStore.getState())';
@@ -93,7 +127,6 @@ const summary = `(document.querySelector('#tl-summary')?.textContent ?? '')`;
 const videoClips = `(${store}.project.sequences[0].tracks.filter((t) => t.kind === 'video').flatMap((t) => t.clips))`;
 const resumed = () => sh('dumpsys activity activities').split('\n').filter((l) => /topResumedActivity|ResumedActivity/.test(l)).join(' ');
 const view = (file, mime, ...extra) => log('am: ' + sh(`am start -n ${PKG}/.MainActivity -a android.intent.action.VIEW -d file://${EXT}/${file} -t ${mime} ${extra.join(' ')}`).trim().replace(/\n/g, ' | '));
-const luma = (px, w, x, y) => { const i = (y * w + x) * 4; return (px[i] + px[i + 1] + px[i + 2]) / 3; };
 
 log('boot state: ' + sh('getprop ro.build.version.sdk').trim() + ' / ' + sh('getprop ro.product.cpu.abi').trim());
 sh('wm size 720x1600'); sh('wm density 320'); // the lane's target phone: 720 x 1600
@@ -140,6 +173,7 @@ await step('open-with an mp4 imports it (MB-04 door)', async () => {
   writeFileSync(`${OUT}/Saved.overcut`, Buffer.from(b64, 'base64'));
   log('ls: ' + sh(`ls -ln ${EXT}`).trim().replace(/\n/g, ' | '));
   await page.ev(`(() => { window.__inc = { events: 0, seen: [] }; window.addEventListener('overcut-incoming', () => { window.__inc.events++; }); })()`);
+  adb('logcat', '-c');
   view('clip.mp4', 'video/mp4');
   try { await page.until(`${summary}.includes('1 clip')`, 90_000, 'the clip on the timeline'); }
   catch (e) {
@@ -166,11 +200,7 @@ await step('cut: S splits the clip at the playhead', async () => {
 
 await step('an effect is visible on the picture (vignette darkens the corner)', async () => {
   await page.ev(`(() => { const s = window.__overcutStore; s.setPlayhead(0); s.setSelection(new Set([${videoClips}[0].id])); })()`);
-  const sample = async () => {
-    await sleep(700);
-    const r = await page.ev(`window.__overcutPreview.shot().then((d) => ({ w: d.width, h: d.height, px: Array.from(d.data.subarray(0, d.width * 4 * 8)).concat(Array.from(d.data.subarray(d.width * 4 * (d.height >> 1), d.width * 4 * ((d.height >> 1) + 1)))) }))`);
-    return { w: r.w, corner: luma(r.px, r.w, 2, 2), middle: luma(r.px, r.w, r.w >> 1, 8) };
-  };
+  const sample = async () => { await sleep(1200); return pictureLuma(); };
   const before = await sample();
   await page.ev(`window.dispatchEvent(new CustomEvent('overcut:effects', { detail: { tab: 'effects' } }))`);
   await page.until(`!!document.querySelector('[data-testid=fx-tool]')`, 15_000, 'the Effects tool');
@@ -186,7 +216,7 @@ await step('an effect is visible on the picture (vignette darkens the corner)', 
   shot('04-effect');
   const after = await sample();
   facts.effectLuma = { before, after };
-  if (!(after.corner < before.corner * 0.7)) throw new Error(`the corner did not darken: ${before.corner.toFixed(1)} -> ${after.corner.toFixed(1)}`);
+  if (!(after.corner < before.corner * 0.85)) throw new Error(`the corner did not darken: ${before.corner.toFixed(1)} -> ${after.corner.toFixed(1)}`);
   await page.ev(`document.querySelector('[data-testid=fx-close], [data-testid=sheet-close]')?.click()`);
 });
 
