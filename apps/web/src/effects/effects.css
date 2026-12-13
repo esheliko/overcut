@@ -262,6 +262,7 @@
 @media (pointer: coarse) {
   .fx-field:has(> input[type="range"]), .tp-range { touch-action: pan-y pinch-zoom; }
   .fx-field > input[type="range"], .tp-range > input[type="range"] { pointer-events: none; }
+}
 /* ---- Device run 1 (owner on the S24, 2026-12-13): "the whole effect attributes editing interface looks bulky and squary and old instead of
    slick and modern and smooth", and "Add effect" sat oddly while the settings scrolled (a sticky foot that let go halfway and floated up with
    the list). The settings are now quiet rows on a soft card: the name in muted text, the value as plain bold numbers you can tap to type,
