@@ -348,11 +348,12 @@ const normal = (chord: string): string => {
 export type Keymap = ReadonlyMap<string, readonly string[]>;
 
 /** Presets re-bind a few commands the way another editor does. Named "like X"; no logos or assets of those products. Keys follow each editor's public shortcut list. */
-export interface Preset { id: string; label: string; keys: Readonly<Record<string, readonly string[]>> }
+/** `note` (an i18n key): a line shown under the preset picker while it is chosen (M5P-7: Ctrl+K stays the command palette in every preset). */
+export interface Preset { id: string; label: string; note?: string; keys: Readonly<Record<string, readonly string[]>> }
 export const PRESETS: readonly Preset[] = [
   { id: "default", label: "preset.default", keys: {} },
   { id: "capcut", label: "preset.capcut", keys: { "edit.split": ["Mod+B"], "clip.trimStartToPlayhead": ["Q"], "clip.trimEndToPlayhead": ["W"] } },
-  { id: "premiere", label: "preset.premiere", keys: { "edit.split": ["Mod+K"], "clip.trimStartToPlayhead": ["Q"], "clip.trimEndToPlayhead": ["W"] } },
+  { id: "premiere", label: "preset.premiere", note: "preset.premiere.note", keys: { "clip.trimStartToPlayhead": ["Q"], "clip.trimEndToPlayhead": ["W"] } },
   { id: "finalcut", label: "preset.finalcut", keys: { "edit.split": ["Mod+B"], "clip.trimStartToPlayhead": ["Alt+BracketLeft"], "clip.trimEndToPlayhead": ["Alt+BracketRight"], "edit.insert": ["W"] } },
   { id: "resolve", label: "preset.resolve", keys: { "edit.split": ["Mod+B"], "clip.trimStartToPlayhead": ["Shift+BracketLeft"], "clip.trimEndToPlayhead": ["Shift+BracketRight"] } },
 ];
@@ -441,8 +442,10 @@ export const reset = (settings: KeymapSettings, id: string): KeymapSettings =>
 // ---- display ----
 
 const NAMES: Record<string, string> = { Comma: ",", Period: ".", BracketLeft: "[", BracketRight: "]", ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓", Space: "Space", Escape: "Esc", Delete: "Del" };
+/** M5P-15: one platform test for every key label (tooltips, menus, the cheat sheet, the palette): ⌘ on Apple devices, Ctrl elsewhere. */
+export const isApple = (): boolean => typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
 /** `Mod+Shift+Z` as shown to the user: Ctrl on most platforms, ⌘ on Apple ones. */
-export function chordLabel(chord: string, apple = false): string {
+export function chordLabel(chord: string, apple: boolean = isApple()): string {
   const c = parse(chord);
   const main = NAMES[c.main] ?? (c.main.length === 1 ? c.main.toUpperCase() : c.main);
   return [c.mod ? (apple ? "⌘" : "Ctrl") : "", c.alt ? (apple ? "⌥" : "Alt") : "", c.shift ? (apple ? "⇧" : "Shift") : "", main].filter(Boolean).join(apple ? "" : "+");

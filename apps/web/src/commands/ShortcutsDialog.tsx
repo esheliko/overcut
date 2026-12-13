@@ -46,6 +46,7 @@ export function ShortcutsDialog({ onClose }: { onClose(): void }) {
           {PRESETS.map((p) => <option key={p.id} value={p.id}>{t(p.label)}</option>)}
         </select>
       </label>
+      {PRESETS.find((p) => p.id === settings.preset)?.note && <p className="export-note" data-testid="shortcuts-preset-note">{t(PRESETS.find((p) => p.id === settings.preset)!.note!, { palette: chordLabel("Mod+K", apple), split: chordLabel("Mod+B", apple) })}</p>}
       <p className="export-note">{t("shortcuts.hint")}</p>
       <div role="status" aria-live="polite" className="sc-note">{note}</div>
       {clash && (

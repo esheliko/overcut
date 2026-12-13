@@ -34,6 +34,7 @@
   "preset.default": "OverCut (default)",
   "preset.capcut": "Like CapCut",
   "preset.premiere": "Like Premiere Pro",
+  "preset.premiere.note": "{palette} stays the command palette here. Split stays on S and {split}, not on Premiere's own {palette}.",
   "preset.finalcut": "Like Final Cut Pro",
   "preset.resolve": "Like DaVinci Resolve",
   "shortcuts.title": "Keyboard shortcuts",

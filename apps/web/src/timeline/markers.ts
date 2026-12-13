@@ -25,7 +25,12 @@ export const markerAtTick = (scene: Scene, tick: number): number => scene.marker
 export const frameTick = (scene: Scene, ticks: number): number => Math.max(0, Math.round(ticks / scene.frameTicks) * scene.frameTicks);
 
 export interface Plan { ops: Op[]; say: Say }
-const stamp = (scene: Scene, ticks: number): string => timecode(Math.round(ticks / scene.frameTicks));
+/** The frames-per-second a timecode counts in: the sequence's own nominal rate (23.976 counts 24, 29.97 counts 30), never a fixed 30. */
+export const nominalFpsOf = (scene: Scene): number => Math.max(1, Math.round(TPS / scene.frameTicks));
+/** A tick position as the player's timecode in the sequence's own rate (M5P-1). */
+export const stamp = (scene: Scene, ticks: number): string => timecode(Math.round(ticks / scene.frameTicks), nominalFpsOf(scene));
+/** Seconds as the same timecode. */
+export const stampSec = (scene: Scene, sec: number): string => stamp(scene, sec * TPS);
 const none = (key: string): Plan => ({ ops: [], say: { key } });
 
 /** W5-5: the name of a new marker, "<word> N" with N one more than the highest number already used that way ("Marker 1", "Marker 2"...); a

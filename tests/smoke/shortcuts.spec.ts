@@ -61,7 +61,8 @@ test("remap split to H: H splits, S no longer does, the choice survives a reload
   await open();
   await expect(page.getByTestId("sc-edit.split")).toContainText("H");
   await page.getByTestId("shortcuts-preset").selectOption("premiere");
-  await expect(page.getByTestId("sc-edit.split")).toContainText("Ctrl+K");
+  await expect(page.getByTestId("sc-edit.split")).toContainText("Ctrl+B"); // M5P-7: Ctrl+K stays the palette, so Premiere's split key is not taken
+  await expect(page.getByTestId("shortcuts-preset-note")).toContainText("stays the command palette");
   await page.getByTestId("shortcuts-preset").selectOption("default");
   await expect(page.getByTestId("sc-edit.split")).toContainText("S");
 });
