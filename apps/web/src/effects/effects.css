@@ -256,3 +256,55 @@
 .fx-trans-now { flex-wrap: wrap; }
 .tp-stick > .fx-trans-now { margin-block-end: 4px; }
 .fx-all-pin { inline-size: auto; min-inline-size: 44px; padding-inline: 10px; gap: 6px; display: inline-flex; align-items: center; font-size: var(--text-sm); }
+
+/* ---- Device run 1 (owner on the S24, 2026-12-13): "the whole effect attributes editing interface looks bulky and squary and old instead of
+   slick and modern and smooth", and "Add effect" sat oddly while the settings scrolled (a sticky foot that let go halfway and floated up with
+   the list). The settings are now quiet rows on a soft card: the name in muted text, the value as plain bold numbers you can tap to type,
+   a thin track with the accent fill and a round thumb, pills instead of boxes. Add effect leads the stack on a phone and scrolls with it. ---- */
+.fx-card { border-radius: 14px; background: color-mix(in srgb, var(--surface-2) 82%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 60%, transparent); }
+.fx-card.fx-foldable[data-open] { padding: 0 4px 10px 12px; }
+.fx-name { font-size: 15px; letter-spacing: -0.01em; }
+.fx-controls { gap: 6px; padding-inline-end: 8px; }
+.fx-field { gap: 0 2px; }
+.fx-field > .fx-label { color: var(--muted); font-size: 13px; font-weight: 500; }
+/* The value reads as text, not as a grey box; a tap shows it is a field (underline), the keyboard caret works as before. */
+.fx-num { inline-size: 52px; min-block-size: 32px; background: transparent; border-radius: 8px; padding: 0 2px; font-size: 15px; font-weight: 600; color: var(--fg); transition: background var(--dur-fast), box-shadow var(--dur-fast); }
+.fx-num:hover:not(:disabled) { background: var(--surface-3); }
+.fx-num:focus { outline: none; background: var(--surface-3); box-shadow: inset 0 -2px 0 var(--accent); }
+.fx-unit { color: var(--muted); font-size: 13px; }
+.fx-diamond { color: var(--muted); border-radius: 50%; }
+.fx-diamond svg { inline-size: 14px; block-size: 14px; }
+.fx-diamond[aria-pressed="true"] { color: var(--accent); }
+/* The slider: a 44 px touch box (unchanged), drawn as a 4 px rounded track filled up to the value, and a 22 px round thumb that grows a little under
+   the finger. --p is set by every .fx-slider (effects, masks, a look's strength). */
+.fx-slider:not(.col-quick-slider) { appearance: none; -webkit-appearance: none; background: none; cursor: pointer; accent-color: initial; }
+.fx-slider:not(.col-quick-slider)::-webkit-slider-runnable-track { block-size: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--p, 0%), var(--surface-3) var(--p, 0%)); }
+[dir="rtl"] .fx-slider:not(.col-quick-slider)::-webkit-slider-runnable-track { background: linear-gradient(to left, var(--accent) var(--p, 0%), var(--surface-3) var(--p, 0%)); }
+.fx-slider:not(.col-quick-slider)::-moz-range-track { block-size: 4px; border-radius: 2px; background: var(--surface-3); }
+.fx-slider:not(.col-quick-slider)::-moz-range-progress { block-size: 4px; border-radius: 2px; background: var(--accent); }
+.fx-slider:not(.col-quick-slider)::-webkit-slider-thumb { -webkit-appearance: none; inline-size: 22px; block-size: 22px; margin-block-start: -9px; border-radius: 50%; border: 0; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.45), 0 0 0 0.5px rgb(0 0 0 / 0.2); transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast); }
+.fx-slider:not(.col-quick-slider)::-moz-range-thumb { inline-size: 22px; block-size: 22px; border-radius: 50%; border: 0; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.45); transition: transform var(--dur-fast) var(--ease-out); }
+.fx-slider:not(.col-quick-slider):active::-webkit-slider-thumb { transform: scale(1.18); }
+.fx-slider:not(.col-quick-slider):active::-moz-range-thumb { transform: scale(1.18); }
+.fx-slider:focus { outline: none; }
+.fx-slider:not(.col-quick-slider):focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--focus-ring), 0 1px 3px rgb(0 0 0 / 0.45); }
+.fx-slider:not(.col-quick-slider):focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px var(--focus-ring); }
+.fx-slider:disabled { opacity: var(--disabled-opacity); cursor: default; }
+@media (prefers-reduced-motion: reduce) { .fx-slider::-webkit-slider-thumb, .fx-slider::-moz-range-thumb, .fx-num { transition: none; } }
+/* Buttons inside the stack are pills (Apply to all, Up / Down, presets), quieter than the primary actions. */
+.fx .fx-main { border-radius: 999px; background: var(--surface-3); font-size: 14px; font-weight: 600; }
+.fx .fx-main:hover:not(:disabled) { background: var(--surface-hover, var(--surface-3)); filter: brightness(1.12); }
+.fx .fx-btn { border-radius: 50%; }
+.fx-card .fx-btn { color: var(--muted); }
+.fx-card .fx-btn[aria-pressed="true"] { color: var(--accent); }
+/* Add effect: the one action that is not about the effect below it, so it is the accent pill; Copy and Paste are round icon buttons beside it. */
+.fx-addrow { gap: 6px; align-items: center; }
+.fx-addrow .fx-main.fx-grow { justify-content: center; background: var(--accent-soft); color: var(--fg); }
+.fx-addrow .fx-main.fx-grow > svg, .fx-addrow .fx-main.fx-grow > .fx-flip { color: var(--accent); }
+.fx-addrow .fx-main:not(.fx-grow) { border-radius: 50%; background: transparent; color: var(--muted); }
+.fx-addrow .fx-main:not(.fx-grow):hover:not(:disabled) { background: var(--surface-3); color: var(--fg); }
+@container editor (max-width: 719px) {
+  /* Phone sheet: Add effect is the stack's first row and scrolls with it (no sticky foot that lets go halfway). */
+  .library[data-detent] .fxt-body .fx-list > .fx-card:first-child { scroll-margin-block-start: 124px; } /* the first effect is shown with Add effect above it, not with a sliver of it under the tabs */
+  .library[data-detent] .fxt-body .fx-addrow { order: -1; position: static; z-index: auto; padding-block: 2px 4px; background: none; box-shadow: none; } /* z auto: a grid item with a z-index paints over the sticky tabs */
+}
