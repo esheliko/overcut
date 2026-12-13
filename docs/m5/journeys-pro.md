@@ -224,3 +224,81 @@ columns, honest "over the limit" screen); no watermark, no account, works offlin
 - TYPE (P2, plan change): M5P-11 weights, italic, bundled and imported fonts.
 - Polish batch (P3): M5P-13 to M5P-32.
 - Device run 2: M5P-2, M5P-3 (iPhone), M5P-12, M5P-26 on the real phones.
+
+## Deep pass (lane AB2)
+
+Lane AB ran out of context before the fine-grained pass Eshel asked for ("posh nitpicking complaints about best practices, aesthetics and
+fine grained functionality and experience"). Same four pros, same build (`m5` at 9929175, `npm run build`, `vite preview` :4199, Playwright
+Chromium, software rendering), 2026-12-13 evening IST. Measured, not eyeballed: computed styles of every visible element (type, weight,
+radius, spacing, transitions, icon sizes), a hover sweep of 70 buttons, a 70-stop Tab walk, an end-to-end keyboard-only edit, slider and
+drag probes (pixels per unit, snap radius, wheel, keys, undo), touch flings through CDP, Event Timing latency per interaction, light theme
+through the real setting, a Mac user agent. Rows already owned by wave 5 lanes AC, AD, AE (M5P-1 to M5P-32) are not repeated. Scripts:
+`/mnt/project-files/m5/audit-pro/notes/ab2/`; shots `ab2-*.png` in `audit-pro/`.
+
+**Verdict: P0 0, P1 0, P2 3, P3 22.** The craft holds up to a pro's eye in the places that matter most: one outline icon family, a real token
+system (spacing, radius, type, motion, three themes, seven accents), focus returns to the control that opened a dialog or menu, menus work
+with the arrow keys, snapping pulls reliably within 8 px, a fling coasts and settles in about 0.7 s like a native list, a slider resets on
+double-click and never changes under the mouse wheel, the field labels scrub, ⌘ works for every shortcut on a Mac, the light theme covers
+the timeline too, and every measured interaction except opening Export paints within 100 ms even in software rendering. What the pros
+nitpick is drift: the tokens exist but a third of the controls step outside them, three looks for "selected", PC key names on a Mac, copy
+that says tap to a mouse, and a few places where the hand and the screen disagree (the trim cursor at a cut, 58 px sliders, a palette that
+cannot find Dissolve).
+
+**Browser parity:** every row below is in the shared web UI, so one fix lands in the browser and the phone apps alike; the Mac rows apply
+to Chrome or Safari on a Mac today and to a Mac app later.
+
+### Measured
+
+| probe | result |
+|---|---|
+| type sizes on screen (d1280, 3 clips, one selected) | 14 px x24, 13 px x23, 12 px x18, **11 px x7**, 16, 28; weights 400 / 500 / 600 and **700 x6** |
+| radii | 8 px x49, 12 x9, 999 x7, **10 x4, 3 x3, 2 x3, 6, 4** |
+| transitions | 150 ms on almost everything (good); easing **`ease` (browser default) on 14 control classes**, token `--ease-out` on the rest |
+| icons | one 24-grid outline set, stroke 1.7, round caps; rendered at 10, 12, 14, 16, 18, 20, 22, 24 px (code uses 12 to 40) |
+| hover sweep, 70 buttons | 44 change on hover; the 26 that do not are the Text panel tiles, shape tiles, Save style, Reset, keyframe graph (M5P-43) |
+| Tab walk, 70 stops | logical order, visible rings, focus returns to Export / Menu after Escape; the search fields ring their wrapper |
+| slider resolution (Details, Position X) | 58 px for -100..100: 1 px = 5 %, 20 px = 95 %; label scrub 0.25 % per px; Shift+Arrow = 1; double-click resets; wheel does nothing |
+| snapping (laptop, 50 px/s) | a clip dropped 2, 5 or 7 px from a cut snaps to it; 8 px and more does not (`SNAP_PX = 8`) |
+| fling (p390, CDP touch) | 150 px in 80 ms coasts 127 px more, decaying over ~700 ms; 250 px in 100 ms coasts 182 px; stops dead at the timeline's end (no rubber band) |
+| latency, input to next paint (Event Timing; software rendering) | laptop: select clip 40 ms, Play 48, Split 56, Undo 32, S 32, Ctrl+Z 32, frame step < 16, rail tabs 24-40, zoom 56, palette 88, **Export 128**; phone: select 40, Play 32, Split 56, Undo 64, Effects 80, **Export 176** |
+| first run | `/` to a usable editor 1.2-1.4 s (cached); Try the sample to a playable clip 175-200 ms |
+
+### Findings
+
+| id | sev | persona/view | finding | better design | shot |
+|---|---|---|---|---|---|
+| M5P-33 | P2 | Gideon d1280 | At a cut, with nothing selected, the pointer 1-8 px inside the **left** clip shows the trim cursor, but the drag grabs the **right** clip's head (bubble "8.0 s · +0.0 s"); that clip has no footage before it, so nothing happens and nothing says why. With the left clip selected first, the same drag trims it fine | Pick the edge on the side the pointer is on (Premiere, Resolve); when an edge cannot extend, show a stop mark and "No more footage before clip1-beach.mp4" | ab2-cut-hit-1280.png |
+| M5P-34 | P2 | Gideon d1280, keyboard | The command palette knows actions, not content: "dissolve" finds only "Add a transition…". Enter opens the transition list with an **empty** search and leaves focus in that search box, where Escape does not get out: the next `?` typed into it ("No transition matches") and Ctrl+E did nothing | Index every transition, effect and look by name ("Dissolve: add at the cut nearest the playhead"); carry the query into the picker; Escape in a panel search clears it, a second Escape returns to the timeline | ab2-palette-dissolve-1280.png |
+| M5P-35 | P2 | Ilana d1280 | Transform sliders (Position, Scale, Rotation, Opacity) are 58 px wide: 1 px of drag is 5 % of Position and about 7 % of Scale, so nothing can be placed by slider; only typing and the (undiscovered) label scrub are precise | Sliders the width of the column with the value on the label row (Resolve, CapCut); Shift-drag for fine steps; a hint the first time ("drag the name for fine changes") | ab2-details-1280.png |
+| M5P-36 | P3 | Ilana, Gideon | Step sizes disagree: Shift+Arrow on a slider moves 1 (same as Arrow) while Shift+Up in its number field moves 10; label scrub gives 35.5 while the slider and typed values are whole numbers | Shift = x10 on sliders and fields; one precision per value | - |
+| M5P-37 | P3 | Priya, Mac | Beyond the tooltips (M5P-15, lane AC): every menu shows PC keys on a Mac: clip menu "Ctrl+D", "Del", "Shift+Del", "Ctrl+Alt+←", "Ctrl+Shift+S", "Ctrl+G"; More menu "Ctrl+C / X / V", "Ctrl+L", "Alt+P"; the main menu shows "Commands Ctrl+K" right above "Save ⌘S". ⌘ itself works (⌘D, ⌘Z, ⌘⇧Z, ⌘E checked) | One key-label function for menus, tooltips, cheat sheet and `aria-keyshortcuts`: ⌘ ⌥ ⇧ ⌫ on a Mac | ab2-mac-menu-1440.png |
+| M5P-38 | P3 | Priya, copy | Beyond M5P-14 (lane AC): the laptop's first screen says "Drop files here, or **tap** to choose"; also "Tap a step" (history), "tap clips" (select several), "in one tap" (presets), "tap Run" (device check). The other way round on phones: "Click the colour to key out", "Double-click the line… to add one" (keyframe graph), "click Download" (AI models), "(click)" on transition marks. 16 tap and 9 click strings in all | One pointer word chosen by input type for every such string, or neutral verbs (choose, select) | ab2-first-run-1280.png |
+| M5P-39 | P3 | Ilana d1280 | Panel headers are not on one line: "Media" and its chevron sit at y 62, "Details" at y 66. On Projects, "Try the sample" is a 52 px button under 36 px header buttons, its centre 10 px below the "Projects" title | One panel-header height with titles on one baseline; secondary buttons at the header's height, aligned to the title | ab2-details-1280.png, ab2-projects-1280.png |
+| M5P-40 | P3 | Ilana | Type scale drift: 11 px text under the 12 px floor the tokens promise (BETA badge; the meter row "S – · I – LUFS"); 13 px and 14 px body text side by side in the same panels, a one-pixel step that reads as noise; weight 700 outside primary buttons (toast "Change", the "Nothing selected" heading) where the tokens allow 400 / 500 / 600 | Body 14, secondary 12, labels 12 / 600; 700 only on primary buttons; a lint that rejects raw sizes | - |
+| M5P-41 | P3 | Ilana | One icon family, but at ten sizes, and the 1.7 stroke scales with size: menu icons at 16 px draw a 1.1 px line, toolbar icons at 24 px a 1.7 px line, so they look like two weights; three 12 px icons use a 3 px stroke; the timeline uses text glyphs (◐ fx, ♪, ◆, ▭ ◯ → for shapes) beside the drawn icons | Three sizes (16 / 20 / 24) with a constant visual stroke (`vector-effect: non-scaling-stroke` at 1.5 px); draw the canvas marks from the same paths | - |
+| M5P-42 | P3 | Ilana | Tokens bypassed: 14 control classes (icon buttons, primary, tools, media cards, canvas, inspector fields, timeline picks) ease with the browser default `ease`, not `--ease-out`; radii 10 / 6 / 3 / 2 px off the 8 / 12 / 16 scale; paddings of 1, 3 and 5 px on media-card badges and tool buttons off the 4 px grid | Token easing, radii and spacing everywhere; a stylelint rule for raw values | - |
+| M5P-43 | P3 | Priya, Ilana d1280 | No hover or pressed look on the Text tool's style tiles (Plain, Outline, Box), its 8 templates and the 6 shape tiles (the global focus ring does show). `interaction-states.css` says every control has a hover, a pressed and a focus look | Shared tile states: surface-hover on hover, scale 0.97 on press | ab2-text-p390.png |
+| M5P-44 | P3 | Ilana, Kai | Three looks for "selected" in segmented controls: Details tabs (filled grey, no ring), Fit / Fill / Stretch (accent ring on surface), Export Video / GIF / Sound (accent ring on black). The "⏱ 8 s" length button sits in the Fit / Fill / Stretch row with a white outline, so it reads as a fourth fit mode | One segmented-control style; the length on its own row | ab2-details-1280.png, ab2-export-1280.png |
+| M5P-45 | P3 | Ilana | Numbers break from their units: Discord "fits under 10" with "MB" alone on the next line; the same can happen in every size line | Non-breaking space between a number and its unit in the shared formatter | ab2-export-1280.png |
+| M5P-46 | P3 | Kai p390 | Text panel: "Add text" is 300 px wide in a 356 px column while the tiles below fill it, so the main button looks off-centre; template previews are mismatched chips (black box, grey box, small chip, quote marks) at two tile heights (69 / 64 px), not pictures of the look | Full-width primary; templates rendered from the real style over a frame of the clip (CapCut) | ab2-text-p390.png |
+| M5P-47 | P3 | Kai, Rina p390 first run | Empty timeline: "Import media to start. Export turns on once there is a clip." is centred on the screen, so the playhead line runs through it and it spills left of its dashed box | Text inside the box, right of the playhead | ab2-first-run-p390.png |
+| M5P-48 | P3 | Gideon, Kai d1280 first run | Empty editor: two "Import media" buttons (Media panel, preview) and "Try the sample" compete; the player reads "00:00:00:00 / 00:01:00:00" while Length says 00:00:00:00 | One primary import in the preview, the panel box as a drop target; total = the project's length | ab2-first-run-1280.png |
+| M5P-49 | P3 | Kai | First impression vs CapCut: Try the sample is one 8 s gradient with a white square; CapCut opens on a home with templates, drafts and New project; ours opens straight into an empty editor and every project is "Untitled project" | A sample of 3 real-looking shots with music, a title and a transition; name new projects by date or first clip ("13 Dec · beach") | ab2-sample-p390.png, ab2-projects-1280.png |
+| M5P-50 | P3 | Gideon | Ctrl / ⌘+→ "selects the next clip" (the timeline's own help) does nothing until a clip is selected (`when: "selection"`); Enter has to come first | With nothing selected, ⌘→ selects the next clip after the playhead | - |
+| M5P-51 | P3 | Gideon | Notices count the linked sound as a clip: one clicked clip gives "Duplicated 2 clips", "Undid split 2 clips", "Redid duplicate of 2 clips" | "Duplicated clip1-beach.mp4 (with its sound)", "Undid: Split" | - |
+| M5P-52 | P3 | Ilana d1280 | A clip being dragged is an empty outlined box (no thumbnails, no shadow) | Lift the real clip (thumbnails, slight shadow, 90 % opacity) and leave a faint slot where it was | ab2-drag-ghost-1280.png |
+| M5P-53 | P3 | Gideon d1440 | The clip context menu at 1440x900 is capped at 608 px and opens from the top of the window: 1.5x and 2x under SPEED need a scroll with no fade or hint, while 280 px are free below | Open at the pointer, use the window's height, fade the scrolling edge | ab2-mac-menu-1440.png |
+| M5P-54 | P3 | Gideon d1440 zoomed | The "‹ Playhead" chip covers the video clip's sticky name when zoomed in (the sound clip below keeps its name) | Put the chip in the ruler | ab2-zoomed-1440.png |
+| M5P-55 | P3 | Kai, Gideon | Opening Export is the one interaction over 100 ms to first paint (128 ms laptop, 176 ms phone, software rendering), then a 180 ms open animation; everything else paints in 16-88 ms | Paint the dialog shell first, fill estimates after; an interaction budget (100 ms) in PERFORMANCE.md, checked on the S24 | - |
+| M5P-56 | P3 | Priya keyboard | Track Lock and Hide (V1, A1) and "+ Video" / "+ Audio" are drawn in the canvas and are not Tab stops (only via More > Track settings / Add track); Mute A1 / Solo A1 come after the timeline in Tab order though they sit left of it | Header controls as real buttons in visual order, or one Tab stop per track header with arrow keys inside | - |
+| M5P-57 | P3 | Kai, Gideon | Media sorts newest first (imported beach, talk, city; shown city, talk, beach) while the timeline is in import order | Import order by default (CapCut, Premiere bins), newest first as a sort choice | ab2-details-1280.png |
+
+### Proposed ledger rows
+
+- KEY-flow (P2): M5P-34 palette indexes content, Escape leaves panel searches; with M5P-50, M5P-56.
+- TRIM-cut (P2): M5P-33 edge on the pointer's side, say why an edge cannot move.
+- SLIDER-pro (P2): M5P-35 full-width sliders, Shift for fine; M5P-36 one step rule. Lane AC owns slider feel (M5P-4): hand these to it or the next lane.
+- PLATFORM-labels (P3): M5P-37 Mac key names in every menu, M5P-38 pointer words (extends AC's M5P-14 and M5P-15).
+- DESIGN-tokens (P3): M5P-39 to M5P-45 one polish batch with a stylelint rule for raw sizes, radii, easings.
+- FIRST-run (P3): M5P-46 to M5P-49 (sample, empty states, Text panel, project names).
+- Polish batch 2 (P3): M5P-51 to M5P-57.
