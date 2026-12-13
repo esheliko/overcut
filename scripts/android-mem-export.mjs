@@ -98,6 +98,13 @@ async function step(name, fn) {
     log(`FAIL  ${name}: ${e.message ?? e}`);
     log('app pid now: ' + (pidOf() || 'NONE (the app process is gone)') + '; page console: ' + JSON.stringify(page?.logs.slice(-8) ?? []));
     shot(`fail-${results.length}`);
+    try { // print the cause into the job log itself (artifacts are not always reachable): crash buffer, kills, and the app's own last lines
+      console.log('  crash buffer: ' + adb('logcat', '-b', 'crash', '-d').trim().split('\n').slice(-20).join(' | ').slice(0, 2500));
+      console.log('  events: ' + adb('logcat', '-b', 'events', '-d').split('\n').filter((l) => /am_crash|am_proc_died|am_kill|am_anr|am_proc_start/.test(l) && /overcut/.test(l)).slice(-8).join(' | '));
+      const lc = adb('logcat', '-d', '-t', '20000').split('\n').filter((l) => !/glBindAttrib/.test(l) && /AndroidRuntime|FATAL EXCEPTION|SIGSEGV|SIGABRT|Fatal signal|lmkd|has died|Killing|OutOfMemory|RustStdoutStderr|chromium|cr_console|OverCutDoors|DEBUG|io\.github\.esheliko\.overcut/.test(l)).slice(-45);
+      console.log('  logcat tail:\n    ' + lc.map((l) => l.slice(0, 280)).join('\n    '));
+      console.log('  last PSS samples: ' + JSON.stringify(samples.slice(-4).map((x) => ({ t: x.t, phase: x.phase, mb: Math.round(x.total / 1024), pid: x.pid }))));
+    } catch { /* no logcat */ }
   }
 }
 let page;
