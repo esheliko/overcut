@@ -97,7 +97,7 @@ export function MasksSection({ clip }: { clip: Clip }): ReactNode {
         <NumberField className="fx-num" data-testid={`mask-num-${m.id}-${k}`} aria-label={t("masks.valueOf", { name })} disabled={readOnly} min={min * scale} max={max * scale} step={Math.max(step * scale, 1e-6)}
           value={Number((v * scale).toFixed(2))} {...press} onCommit={(n) => typed(m, k, n / scale)} />
         <span className="fx-unit" aria-hidden="true">{unit}</span>
-        <button type="button" className="fx-btn fx-diamond" data-testid={`mask-key-${m.id}-${k}`} aria-pressed={on} disabled={readOnly || !onClip} aria-label={t(on ? "effects.removeKey" : "effects.addKey", { name })} title={t(on ? "effects.removeKey" : "effects.addKey", { name })} onClick={() => edit(m, withToggledKey(m, k, rel, tol))}>
+        <button type="button" className="fx-btn fx-diamond" data-testid={`mask-key-${m.id}-${k}`} aria-pressed={on} disabled={readOnly || !onClip} aria-label={t(on ? "effects.removeKey" : "effects.addKey", { name })} title={t(on ? "effects.removeKey" : "effects.addKey", { name })} onClick={() => { edit(m, withToggledKey(m, k, rel, tol)); announce(t(on ? "keyframe.say.removed" : "keyframe.say.added", { name }), "polite"); }}>
           <Diamond filled={on} />
         </button>
       </div>

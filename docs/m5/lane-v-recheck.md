@@ -36,4 +36,6 @@ Proposed ledger rows for what stays open: (1) muted/ramped clip waveform; (2) au
 - FT5-10: the effect category chips are one tab stop (arrows, Home, End move between them), so the first result is not ten Tabs away.
 - FD5-15: a saved preset or look can be renamed in place (pencil button, Enter keeps, Escape drops); `renamedPreset` is unit tested.
 - A8: not reproduced: with two clips the timeline starts with the clips at the left edge.
-- Left open: FT5-6 (three tab stops per parameter: needs a design call on the keyframe and number stops), FT5-9 (silent keyframe toggle), FP4-6 (Looks and Colour chips in the catalogue as well as the Colour tab: the r3 spec asserts a tool is not a chip as well, so removing the chips is a product call), FP4-10 (built-in presets: content, not code).
+- FP4-6: intended (lead decision): the Looks and Colour chips stay in the Effects catalogue, where a newcomer looks for filters; the Colour tab is the shortcut.
+- FT5-9: fixed (batch 5): the keyframe diamond in the transform fields, the transform group, an effect and a mask says "<name>: keyframe added / removed" in the polite live region (`tests/smoke/lane-v-fixes.spec.ts`). Slider changes are announced by the range input itself.
+- Left open: FT5-6 (three tab stops per parameter: needs a design call on the keyframe and number stops), FP4-10 (built-in presets: content, not code).

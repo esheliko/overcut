@@ -52,3 +52,21 @@ test("effects: the category chips are one tab stop, and a saved preset can be re
   const b = (await page.getByTestId("fx-preset-Sunny").getByTestId("preset-rename").boundingBox())!;
   expect(b.height).toBeGreaterThanOrEqual(43.5);
 });
+
+test("the keyframe diamond says what it did in an effect (FT5-9)", async ({ page }) => {
+  await page.goto("/?e2e=bare");
+  await page.waitForFunction(() => !!(window as unknown as { __overcut?: unknown }).__overcut, undefined, { timeout: 30_000 });
+  await page.getByRole("button", { name: /^Media/ }).first().click().catch(() => undefined);
+  await page.getByTestId("media-input").setInputFiles(CLIP);
+  await expect(page.locator("#tl-summary")).toContainText("1 clip");
+  await page.evaluate(() => { const s = (window as unknown as { __overcutStore: { getState(): { project: { sequences: { tracks: { kind: string; clips: { id: string }[] }[] }[] } }; setSelection(s: Set<string>): void } }).__overcutStore; s.setSelection(new Set([s.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!.id])); });
+  const live = page.locator('[data-announcer="polite"]');
+  await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Effects" }).click().catch(async () => page.getByRole("button", { name: /^Effects/ }).first().click());
+  await page.getByTestId("fx-tab-effects").click();
+  await page.getByTestId("fx-pick-overcut.colour-temperature").click();
+  const key = page.getByTestId(/^fx-key-overcut\.colour-temperature-0$/).or(page.locator('[data-testid^="fx-key-"]').first());
+  await key.first().click();
+  await expect(live).toContainText("keyframe added");
+  await key.first().click();
+  await expect(live).toContainText("keyframe removed");
+});
