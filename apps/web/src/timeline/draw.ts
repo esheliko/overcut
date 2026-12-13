@@ -149,7 +149,7 @@ function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: n
 }
 const HANDLE = "#fff", GRIP = "rgba(0,0,0,0.5)";
 /** Trim handle drawn width, and the clip width from which the duration chip shows (and the room it takes). */
-const HANDLE_W = 10, HANDLE_W_TOUCH = 16, DUR_MIN_W = 150, DUR_W = 52;
+const HANDLE_W = 10, HANDLE_W_TOUCH = 16, DUR_MIN_W = 150;
 const durLabels = new Map<number, string>();
 /** "4s", "1:05" for a clip's length, cached by tenth of a second. */
 function durLabel(sec: number): string {
@@ -352,10 +352,9 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
       const x = timeToX(v, scene.start[i]!) + 1, w = (scene.end[i]! - scene.start[i]!) * v.pps - 2;
       if (w < nameMin || (sel !== null && sel[i] === 2)) continue;
       const tx = (x < gut(v) ? gut(v) : x) + labIn; // clear of the trim handle
-      const room = x + w - tx - (w >= DUR_MIN_W ? DUR_W : 0) - 4;
-      if (room <= 24) continue;
-      rr(ctx, tx - 5, y + nameY, nameWidth(ctx, fitName(ctx, scene.name[i]!, room)) + 10, 17, 5);
-      if (w >= DUR_MIN_W) { const dw = nameWidth(ctx, durLabel(scene.end[i]! - scene.start[i]!)) + 10, rx = Math.min(W, x + w) - 14; if (rx - dw > tx + 40) rr(ctx, rx - dw + 5, y + nameY, dw, 17, 5); }
+      const xr = Math.min(W, x + w), dw0 = w >= DUR_MIN_W ? nameWidth(ctx, durLabel(scene.end[i]! - scene.start[i]!)) + 10 : 0, room = xr - tx - (dw0 > 0 && xr - 14 - dw0 > tx ? dw0 + 14 : 0) - 4; // M5F-18: the visible edge, and the length badge keeps its place: the name gives way first
+      if (room > 24) rr(ctx, tx - 5, y + nameY, nameWidth(ctx, fitName(ctx, scene.name[i]!, room)) + 10, 17, 5);
+      if (w >= DUR_MIN_W) { const dw = nameWidth(ctx, durLabel(scene.end[i]! - scene.start[i]!)) + 10, rx = Math.min(W, x + w) - 14; if (rx - dw > tx) rr(ctx, rx - dw + 5, y + nameY, dw, 17, 5); }
     }
     ctx.fillStyle = p.chipBg; ctx.fill();
     ctx.fillStyle = p.clipInk;
@@ -363,10 +362,9 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
       const x = timeToX(v, scene.start[i]!) + 1, w = (scene.end[i]! - scene.start[i]!) * v.pps - 2;
       if (w < nameMin || (sel !== null && sel[i] === 2)) continue;
       const tx = (x < gut(v) ? gut(v) : x) + labIn; // clear of the trim handle
-      const room = x + w - tx - (w >= DUR_MIN_W ? DUR_W : 0) - 4;
-      if (room <= 24) continue;
-      ctx.fillText(fitName(ctx, scene.name[i]!, room), tx, y + nameY + 3);
-      if (w >= DUR_MIN_W) { const dl = durLabel(scene.end[i]! - scene.start[i]!), dw = nameWidth(ctx, dl) + 10, rx = Math.min(W, x + w) - 14; if (rx - dw > tx + 40) ctx.fillText(dl, rx - dw + 10, y + nameY + 3); }
+      const xr = Math.min(W, x + w), dw0 = w >= DUR_MIN_W ? nameWidth(ctx, durLabel(scene.end[i]! - scene.start[i]!)) + 10 : 0, room = xr - tx - (dw0 > 0 && xr - 14 - dw0 > tx ? dw0 + 14 : 0) - 4; // M5F-18: the visible edge, and the length badge keeps its place: the name gives way first
+      if (room > 24) ctx.fillText(fitName(ctx, scene.name[i]!, room), tx, y + nameY + 3);
+      if (w >= DUR_MIN_W) { const dl = durLabel(scene.end[i]! - scene.start[i]!), dw = nameWidth(ctx, dl) + 10, rx = Math.min(W, x + w) - 14; if (rx - dw > tx) ctx.fillText(dl, rx - dw + 10, y + nameY + 3); }
     }
     // Speed badge (bottom left, under the name): only clips that do not play at 1x.
     for (i = thin ? last : first; i < last; i++) { // a thin lane has no row for badges under the name
