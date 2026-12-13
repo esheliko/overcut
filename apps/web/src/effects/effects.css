@@ -257,6 +257,12 @@
 .tp-stick > .fx-trans-now { margin-block-end: 4px; }
 .fx-all-pin { inline-size: auto; min-inline-size: 44px; padding-inline: 10px; gap: 6px; display: inline-flex; align-items: center; font-size: var(--text-sm); }
 
+/* M5P-4: on touch the slider track takes no finger (no jump to the touch, a vertical swipe always scrolls the sheet); a sideways drag on the row moves
+   the value from where it is (inspector/touchSlide.ts, the same as the Details sliders). */
+@media (pointer: coarse) {
+  .fx-field:has(> input[type="range"]), .tp-range { touch-action: pan-y pinch-zoom; }
+  .fx-field > input[type="range"], .tp-range > input[type="range"] { pointer-events: none; }
+}
 /* ---- Device run 1 (owner on the S24, 2026-12-13): "the whole effect attributes editing interface looks bulky and squary and old instead of
    slick and modern and smooth", and "Add effect" sat oddly while the settings scrolled (a sticky foot that let go halfway and floated up with
    the list). The settings are now quiet rows on a soft card: the name in muted text, the value as plain bold numbers you can tap to type,
