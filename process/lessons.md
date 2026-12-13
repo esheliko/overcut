@@ -89,8 +89,8 @@ Rule: A milestone branch cut from another branch merges its parent again as soon
 Why: m5 was cut from m4 at 15:30 IST; #438 (tsconfig by glob, the L-04 fix) landed on m4 an hour later, so lane B on m5 still hit the one-line include list: 4 conflicts and 4 CI restarts (#439, 8 pushes).
 Check: the lead's check-in runs `git log origin/<milestone>..origin/<parent>` and syncs when it is not empty.
 
-### L-14 · tests, behaviour, merge-train · Seen 6 (M5 lane I #451, lane H #452, #461, lanes L #465, N #470, Q #468)
-Rule: A PR that replaces a behaviour or moves a control greps `tests/` for the old test ids and strings and fixes those specs in the same PR; a strip or shell change runs the whole phone smoke project locally before the first push. A parent sync first runs the parent's new specs.
+### L-14 · tests, behaviour, merge-train · Seen 7 (M5 lane I #451, lane H #452, #461, lanes L #465, N #470, Q #468, Z #492)
+Rule: A PR that replaces a behaviour or moves a control greps `tests/` for the old test ids and strings and fixes those specs in the same PR; a strip, shell or hit-area change runs the whole phone AND desktop smoke projects locally before the first push. A parent sync first runs the parent's new specs.
 Why: BL-4 replaced the "Sound runs past" offer; lane I then fixed a dozen stale specs over several pushes, and the m4 sync (#461) brought in a new m4 spec that still expected the offer (plus a layout change that pushed a lane G check 4 px over the fold): one red run each.
 Check: the lead's sync step; escalated after 3 repeats in wave 3b (briefed, still red runs): process-request #475 for `scripts/stale-testids.mjs` (lists spec test ids no source renders) in the pre-push checks.
 
@@ -104,10 +104,15 @@ Rule: A brief gives a time box and a backlog longer than it, and says the finish
 Why: lanes T and U had a day each and reported done after about 40 minutes with items left; V stopped after one PR until told the box was the finish line, then merged four more.
 Check: lead briefs (`process/worker-brief.md` idea: a "Finish line" field).
 
-### L-17 · ci, mobile, debugging · Seen 1 (M5 lane S #473)
+### L-17 · ci, mobile, debugging · Seen 2 (M5 lane S #473, lane W #488)
 Rule: A job that only runs in CI (emulator, simulator, signing) prints every diagnostic it may need in one run (logcat, screenshots, page console, versions) and uploads them, so each push answers several questions.
-Why: lane S needed 15 pushes to get the Android emulator smoke green, mostly one question per push.
+Why: lane S needed 15 pushes to get the Android emulator smoke green, mostly one question per push; lane W lost 2 label runs because `dumpsys meminfo` kills this WebView app (try a measurement tool on the target once before gating CI on it).
 Check: review of mobile.yml changes; lane briefs.
+
+### L-18 · lead, merge-train, waiting · Seen 1 (M5 lane Y #490)
+Rule: When parallel lanes near their merges, the lead names the merge order in each lane's brief or by message, and a lane whose PR is next holds other merges until it is in; a green verify is stale once the base moves by code.
+Why: lane Y's green verify went stale three times while lanes Z and AA merged into m5 (13 min of CI each, about 40 min lost).
+Check: lead briefs; idea for a process session: `pr-state.mjs` prints the open PRs into the same base and who is ahead.
 
 ## Keep (worked; do not lose)
 - A spike first (ADR plus golden harness) before parallel lanes: 7 M4 lanes built on it with goldens within 2/255.
