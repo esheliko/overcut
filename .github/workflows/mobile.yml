@@ -149,7 +149,7 @@ jobs:
     needs: android
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'mobile-build')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60 # the short smoke (~3 min) + the MEM run (5 min project, export capped at 18 min, diagnostics) of lane W
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -160,6 +160,13 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Make the 5 min 1080p30 clip for the MEM run (ffmpeg on the runner; H.264 High + AAC, 300 s, 9000 frames)
+        run: |
+          command -v ffmpeg >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; }
+          mkdir -p /tmp/ocmem android-mem
+          ffmpeg -hide_banner -loglevel error -f lavfi -i "testsrc2=size=1920x1080:rate=30:duration=300" -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=300" \
+            -c:v libx264 -preset veryfast -crf 26 -profile:v high -pix_fmt yuv420p -g 60 -c:a aac -b:a 128k -movflags +faststart -shortest /tmp/ocmem/clip-5min.mp4
+          ls -l /tmp/ocmem/clip-5min.mp4; ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,duration -of compact /tmp/ocmem/clip-5min.mp4 | tee android-mem/clip-probe.txt
       - name: AVD cache (system image and a booted snapshot, so later runs skip the cold boot)
         id: avd-cache
         uses: actions/cache/restore@v4
@@ -198,14 +205,19 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
-          script: node scripts/android-app-smoke.mjs --apk out/overcut-x86_64.apk --out android-smoke
+          # One line (the action runs each line on its own): the short smoke, then lane W's MEM run on the same emulator; the job fails if either fails.
+          script: r=0; node scripts/android-app-smoke.mjs --apk out/overcut-x86_64.apk --out android-smoke || r=1; node scripts/android-mem-export.mjs --apk out/overcut-x86_64.apk --clip /tmp/ocmem/clip-5min.mp4 --out android-mem --export-cap-min 18 || r=1; exit $r
       - name: Summary
         if: always()
         run: |
           { echo "### Android app smoke (emulator)"; cat android-smoke/summary.md 2>/dev/null || echo "no summary (the run died early)"; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### MEM exit criterion: 5 min 1080p30 edit + export on the 4 GB emulator (lane W)"; cat android-mem/summary.md 2>/dev/null || echo "no MEM summary (the run died before it)"; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: android-smoke, path: android-smoke, retention-days: 7, if-no-files-found: warn }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: android-mem, path: android-mem, retention-days: 14, if-no-files-found: warn }
 
   ios:
     name: ios simulator app
