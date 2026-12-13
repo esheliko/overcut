@@ -94,10 +94,20 @@ Rule: A PR that replaces a behaviour or moves a control greps `tests/` for the o
 Why: BL-4 replaced the "Sound runs past" offer; lane I then fixed a dozen stale specs over several pushes, and the m4 sync (#461) brought in a new m4 spec that still expected the offer (plus a layout change that pushed a lane G check 4 px over the fold): one red run each.
 Check: the lead's sync step; escalated after 3 repeats in wave 3b (briefed, still red runs): process-request #475 for `scripts/stale-testids.mjs` (lists spec test ids no source renders) in the pre-push checks.
 
-### L-15 · tests, smoke, timing · Seen 2 (M5 #456, #460)
+### L-15 · tests, smoke, timing · Seen 3 (M5 #456, #460, #474)
 Rule: A spec of short-lived UI (a notice that lasts a few seconds, a hint shown once) polls for its first sighting and records it, instead of fixed waits before a check; `getByRole` cannot see an element under `display: none`, so check hidden UI with a test id and `toBeHidden`.
-Why: r17-timeline-2 (b) waited 3 s on a Close button and missed the 3 s trim hint (#456); the notices-lanes spec failed on a notice not placed yet (#460).
+Why: r17-timeline-2 (b) waited 3 s on a Close button and missed the 3 s trim hint (#456); the notices-lanes spec failed on a notice not placed yet (#460); button-chrome swept a 4 s toast's button after it left and waited out the test timeout (#474).
 Check: review of new smoke specs; lane briefs.
+
+### L-16 · lead, brief, lanes · Seen 3 (M5 lanes T #477, U #478, V #481)
+Rule: A brief gives a time box and a backlog longer than it, and says the finish line is the time box: when one item merges, take the next; report done only when the backlog is empty or the box ends.
+Why: lanes T and U had a day each and reported done after about 40 minutes with items left; V stopped after one PR until told the box was the finish line, then merged four more.
+Check: lead briefs (`process/worker-brief.md` idea: a "Finish line" field).
+
+### L-17 · ci, mobile, debugging · Seen 1 (M5 lane S #473)
+Rule: A job that only runs in CI (emulator, simulator, signing) prints every diagnostic it may need in one run (logcat, screenshots, page console, versions) and uploads them, so each push answers several questions.
+Why: lane S needed 15 pushes to get the Android emulator smoke green, mostly one question per push.
+Check: review of mobile.yml changes; lane briefs.
 
 ## Keep (worked; do not lose)
 - A spike first (ADR plus golden harness) before parallel lanes: 7 M4 lanes built on it with goldens within 2/255.
