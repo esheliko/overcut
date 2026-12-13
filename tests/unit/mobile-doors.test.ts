@@ -114,3 +114,12 @@ test("done card on the Android app: Share first, then Save", () => {
     assert.deepEqual(d.actions, ["share", "save"]);
   } finally { if (had === undefined) delete g.window; else g.window = had; }
 });
+
+test("keep awake (FU-12): the flag goes through the bridge; an older APK without it answers false", () => {
+  const seen: boolean[] = [];
+  const doors = mobileDoors(android({ ...fakeBridge().bridge, keepAwake: (on) => void seen.push(on) }))!;
+  assert.equal(doors.keepAwake(true), true);
+  assert.equal(doors.keepAwake(false), true);
+  assert.deepEqual(seen, [true, false]);
+  assert.equal(mobileDoors(android(fakeBridge().bridge))!.keepAwake(true), false); // bridge without the method: no throw
+});

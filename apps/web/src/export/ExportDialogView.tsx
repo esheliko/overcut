@@ -1,7 +1,7 @@
 /** The export dialog itself (settings, progress, done, failed). Loaded on first use so it stays out of the first-load JavaScript. */
 import { LivePicture } from "./LivePicture";
 import { rememberFocus } from "../a11y/restoreFocus";
-import { h264Percent, parseH264Failure, probeExportFormats, probeTransparentExport, type DesktopCodecs, type ExportFormatOption, type ExportFormats, type H264FailureCode, type H264Progress } from "@app/engine-client";
+import { mobileDoors, h264Percent, parseH264Failure, probeExportFormats, probeTransparentExport, type DesktopCodecs, type ExportFormatOption, type ExportFormats, type H264FailureCode, type H264Progress } from "@app/engine-client";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { announce } from "../a11y/announcer";
 import { useI18n } from "../i18n";
@@ -448,6 +448,9 @@ function useKeepAwake(): boolean {
   useEffect(() => {
     let lock: { release(): Promise<void> } | null = null;
     let alive = true;
+    // FU-12: in the Android app the window flag (through the shell's bridge) keeps the screen on; the web Wake Lock stays as well where it exists.
+    const doors = mobileDoors();
+    doors?.keepAwake(true);
     const ask = () => {
       const nav = navigator as Navigator & { wakeLock?: { request(type: "screen"): Promise<{ release(): Promise<void> }> } };
       if (!nav.wakeLock || document.visibilityState !== "visible") return;
@@ -456,7 +459,7 @@ function useKeepAwake(): boolean {
     const onVis = () => { if (document.visibilityState === "hidden") setAway(true); else ask(); };
     ask();
     document.addEventListener("visibilitychange", onVis);
-    return () => { alive = false; document.removeEventListener("visibilitychange", onVis); void lock?.release().catch(() => undefined); };
+    return () => { alive = false; doors?.keepAwake(false); document.removeEventListener("visibilitychange", onVis); void lock?.release().catch(() => undefined); };
   }, []);
   return away;
 }

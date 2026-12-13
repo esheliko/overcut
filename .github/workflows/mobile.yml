@@ -142,6 +142,71 @@ jobs:
             echo "::warning::no release for $GITHUB_REF_NAME after 15 min; the APK is in the run's overcut-android artifact"
           fi
 
+  # M5 lane S: the phone smoke subset INSIDE the app, on an emulator (API 34, 4 GB, 720x1600). Same gate as the build (label, tag, dispatch).
+  # Lean: no npm install, no Rust (it only needs adb, Node and the x86_64 APK the job above built); the AVD snapshot is cached after the first run.
+  android-smoke:
+    name: android app smoke (emulator)
+    needs: android
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'mobile-build')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: overcut-android, path: out }
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: AVD cache (system image and a booted snapshot, so later runs skip the cold boot)
+        id: avd-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-api34-x86_64-v1
+      - name: Create the AVD and its snapshot (first run only)
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: false
+          script: echo "AVD snapshot generated"
+      - name: Save the AVD cache now (not at job end, so a failing smoke cannot lose the snapshot)
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-api34-x86_64-v1
+      - name: Smoke inside the app
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: node scripts/android-app-smoke.mjs --apk out/overcut-x86_64.apk --out android-smoke
+      - name: Summary
+        if: always()
+        run: |
+          { echo "### Android app smoke (emulator)"; cat android-smoke/summary.md 2>/dev/null || echo "no summary (the run died early)"; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: android-smoke, path: android-smoke, retention-days: 7, if-no-files-found: warn }
+
   ios:
     name: ios simulator app
     needs: web
@@ -186,3 +251,19 @@ jobs:
           [ "$kb" -le $((MAX_MB*1024)) ] || { echo "::error::the iOS app is $mb MB, over the $MAX_MB MB budget"; exit 1; }
       - uses: actions/upload-artifact@v4
         with: { name: overcut-ios-simulator, path: out/overcut-ios-simulator.zip, retention-days: 14 }
+      - name: Launch in the simulator and look (the iOS smoke is launch-and-screenshot; see docs/features/mobile-apps.md for why not more)
+        run: |
+          app=$(find apps/desktop/src-tauri/gen/apple/build -maxdepth 3 -name '*.app' -type d | head -1)
+          id=$(xcrun simctl list devices available -j | node -e 'const d=JSON.parse(require("fs").readFileSync(0,"utf8")).devices;const l=Object.entries(d).filter(([k])=>/iOS/.test(k)).flatMap(([,v])=>v).filter(x=>/iPhone/.test(x.name));console.log(l.at(-1).udid)')
+          xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" "$app"
+          bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
+          xcrun simctl launch "$id" "$bundle"
+          sleep 25
+          mkdir -p ios-smoke && xcrun simctl io "$id" screenshot ios-smoke/launched.png
+          # still running after 25 s = no crash on start
+          xcrun simctl spawn "$id" launchctl list | grep -q "$bundle" || { echo "::error::the app is not running 25 s after launch"; exit 1; }
+          echo "iOS simulator: launched $bundle on $id and it stayed up for 25 s" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: ios-smoke, path: ios-smoke, retention-days: 7, if-no-files-found: warn }
