@@ -62,7 +62,7 @@
   "about.runsOn.desktop": "computer app",
   "about.runsOn.mobile": "phone app",
   "about.source": "Source code",
-  "about.check": "Run a device check",
+  "about.check": "Device check",
   "menu.new": "New project…",
   "menu.openProject": "Open project…",
   "menu.saveProject": "Save project as…",

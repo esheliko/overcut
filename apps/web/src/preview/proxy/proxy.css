@@ -6,7 +6,8 @@
 .proxy-hint .prep-arc { stroke: var(--accent); }
 /* M5F-13: the bar holds only the ring at every width (fixed size, nothing moves or is pushed off); the words are the picture's caption (ProxyCaption) and this text the accessible name. */
 .proxy-hint-text { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.proxy-caption { position: absolute; inset-block-start: 6px; inset-inline: 8px; justify-self: center; inline-size: max-content; max-inline-size: calc(100% - 16px); padding: 2px 10px; border-radius: 999px; background: color-mix(in srgb, var(--surface) 82%, transparent); color: var(--fg); font-size: var(--text-xs); line-height: 1.4; text-align: center; pointer-events: none; z-index: 2; font-variant-numeric: tabular-nums; }
+.proxy-caption { position: absolute; inset-block-end: 8px; inset-inline: 8px; justify-self: center; inline-size: max-content; max-inline-size: calc(100% - 16px); padding: 2px 10px; border-radius: 999px; background: color-mix(in srgb, var(--surface) 82%, transparent); color: var(--fg); font-size: var(--text-xs); line-height: 1.4; text-align: center; pointer-events: none; z-index: 2; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* M5P-17 (family MVP): at the picture's foot on one line, clear of the rotate handle at its top edge and never two lines over the picture. */
 .stage:fullscreen .proxy-caption, .stage[data-fs="overlay"] .proxy-caption { display: none; }
 /* The full sentence only where the player bar has room for it; otherwise the ring and "34%" (the sentence stays the accessible name and tooltip). */
 .proxy-hint-pc { display: none; }
