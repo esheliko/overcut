@@ -175,7 +175,7 @@ test("UX-24: the first clip shows one trim hint, once: gone after Close, not bac
   await ready(page);
   await importClip(page, false);
   const hint = page.getByTestId("trim-hint");
-  await expect(hint).toHaveText(/(Click|Tap) a clip, then drag its white ends to make it shorter/, { timeout: 10_000 });
+  await expect(hint).toHaveText(/(Click|Tap) a clip, then drag its ends to make it shorter/, { timeout: 10_000 });
   await expect(page.getByTestId("toast")).toBeEmpty({ timeout: 10_000 }); // a toast takes the stage while it shows (the hint steps aside)
   await expect(hint).toBeVisible();
   // Never on the picture, the transport, the toolbar, the ruler or a lane: it sits in the empty timeline space under the last lane.

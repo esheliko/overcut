@@ -939,6 +939,7 @@ function ghost(ctx: CanvasRenderingContext2D, v: View, p: Palette, track: number
 }
 
 const BADGE = ["V", "A"];
+const badgeOf = (scene: Scene, t: number) => (scene.trackText[t] === 1 ? "T" : BADGE[scene.trackKind[t]!]!); // M5P-24: a title track says T
 /** One track header in the lane whose top is `y`. Wide (mouse): ONE row, centred in the lane: kind chip, name, then the switches right aligned (borderless, filled when on).
  *  Compact (touch): chip and name, then small indicators of the switches that are on; the whole header is one target. */
 function header(ctx: CanvasRenderingContext2D, scene: Scene, v: View, p: Palette, t: number, y: number, lifted: boolean) {
@@ -962,7 +963,7 @@ function header(ctx: CanvasRenderingContext2D, scene: Scene, v: View, p: Palette
   } else {
     ctx.font = '700 10px Inter, system-ui, sans-serif';
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(BADGE[scene.trackKind[t]!]!, 16, rowY + 0.5);
+    ctx.fillText(badgeOf(scene, t), 16, rowY + 0.5);
   }
   ctx.globalAlpha = 1;
   // Name.

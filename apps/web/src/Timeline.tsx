@@ -73,6 +73,8 @@ import { speedFollowPlan } from "./timeline/speedFollow";
 /** The snapping and ripple switches leave the bar at 720 px and below (CSS); they come back as rows of the More menu. */
 const landscapePhone = (): boolean => typeof matchMedia === "function" && matchMedia("(orientation: landscape) and (max-height: 500px) and (max-width: 1000px)").matches; // r16 PHONE-11: its narrow bar keeps only undo, redo, tools, More and Fit
 const switchesInMenu = (): boolean => landscapePhone() || (typeof matchMedia === "function" && matchMedia("(max-width: 720px)").matches);
+/** Clips a person sees: a picture and its linked sound are one (M5P-51: "Duplicated 2 clips" for the one clip clicked). */
+const shownCount = (sc: { link: string[]; id: string[] }, idx: readonly number[]) => new Set(idx.map((i) => sc.link[i] || sc.id[i])).size;
 const narrowBar = (): boolean => typeof matchMedia === "function" && matchMedia("(max-width: 480px)").matches;
 /** EP-13: a portrait tablet's bar (720-899 px) has no room for Overlay; it moves to More there (Fit was cut off the right edge). */
 const tabletBar = (): boolean => typeof matchMedia === "function" && matchMedia("(min-width: 720px) and (max-width: 899px)").matches;
@@ -433,7 +435,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
         const last = lastSplit.current, ids = hit.map((i) => sc.id[i]!);
         const between = last !== null && sel.size === last.size && [...sel].every((x) => last.has(x)) && ids.every((x) => last.has(x));
         const keep: ReadonlySet<string> = between ? new Set(ids) : right;
-        commit(ops, say(between ? "timeline.say.splitBetween" : "timeline.say.split", { count: hit.length, time: formatTick(f / FPS, 1) }), () => {
+        commit(ops, say(between ? "timeline.say.splitBetween" : "timeline.say.split", { count: shownCount(sc, hit), time: formatTick(f / FPS, 1) }), () => {
           setSelected(keep);
           lastSplit.current = between ? null : keep;
           // M5A-10: a plain split says nothing on screen (the cut shows on the timeline); the one note, for the part between two splits, goes with the next split.
@@ -607,7 +609,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
         if (cmd.c === "duplicate") {
           const plan = planPlacement(proj0, picked0, duplicateAt(picked0), null, newClipId);
           if (plan.ops.length === 0) { speak(say("timeline.say.pasteSkipped", { count: plan.skipped })); break; }
-          commit(plan.ops, say("timeline.say.duplicated", { count: plan.placed }), () => setSelected(new Set(plan.ops.map((o) => (o.op === "insert_clip" ? o.clip.id : "")))));
+          commit(plan.ops, say("timeline.say.duplicated", { count: shownCount(sc, picked), name: sc.name[picked[0]!] ?? "" }), () => setSelected(new Set(plan.ops.map((o) => (o.op === "insert_clip" ? o.clip.id : "")))));
           break;
         }
         setHeld(picked0);
