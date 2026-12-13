@@ -24,7 +24,16 @@ for (const r of RATES) {
     }, r);
     await expect.poll(() => page.evaluate(() => (window as unknown as Record<string, Store>).__overcutStore!.getState().project!.sequences[0]!.frame_rate.num)).toBe(r.num);
     const pick = async (id: string) => { await page.getByTestId("tl-more").click(); await page.getByTestId(id).click(); };
-    const seek = (f: number) => page.evaluate((n) => (window as unknown as Record<string, Store>).__overcutStore!.setPlayhead(n), f);
+    const at = () => page.evaluate(() => (window as unknown as Record<string, { getState(): { playhead: number } }>).__overcutStore!.getState().playhead);
+    // On a slow runner the preview finishing its load used to put the playhead back to 0 right after the seek: seek, let it settle, and make sure it held.
+    const seek = async (f: number) => {
+      await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 30_000 });
+      await expect(async () => {
+        await page.evaluate((n) => (window as unknown as Record<string, Store>).__overcutStore!.setPlayhead(n), f);
+        await page.waitForTimeout(250);
+        expect(await at()).toBe(f);
+      }).toPass({ timeout: 15_000 });
+    };
     const range = () => page.evaluate(() => (window as unknown as Record<string, Store>).__overcutStore!.getState().project!.sequences[0]!.range ?? null);
     const frameSec = (r.den) / r.num; // seconds in one frame
     await seek(r.nominal * 2); // 2 s 0 frames in the player
