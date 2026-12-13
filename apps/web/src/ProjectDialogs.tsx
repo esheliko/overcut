@@ -1,4 +1,4 @@
-import type { MediaRef, Op, Sequence } from "@app/engine-client";
+import { currentShell, type MediaRef, type Op, type Sequence } from "@app/engine-client";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BACKGROUND_MODES, BACKGROUND_SWATCHES, FPS_CHOICES, IMAGE_FITS, QUALITIES, SHAPES, backgroundOf, backgroundPictures, backgroundReady, canvasDialogOps, choiceOf, fpsLabel, frameRateOf, hexOf, resolutionOf, rgbOf, type BackgroundChoice, type CanvasChoice } from "./canvas";
 import { rememberFocus } from "./a11y/restoreFocus";
@@ -136,6 +136,25 @@ export function CanvasDialog({ sequence, media = [], hasPicture, onApply, onClos
       <div className="export-actions export-footer">
         <button className="export-secondary" onClick={onClose} data-testid="canvas-cancel">{t("canvas.cancel")}</button>
         <button className="export-go" disabled={ops.length === 0 || !backgroundReady(bg)} onClick={() => onApply(ops)} data-testid="canvas-apply">{t("canvas.apply")}</button>
+      </div>
+    </Modal>
+  );
+}
+
+/** App menu > About OverCut (device run 1, owner: "an about button shows something different" from diagnostics): what the app is, its
+ *  version and engine, and the doors to Help, Privacy and the device check. */
+export function AboutDialog({ version, onHelp, onPrivacy, onClose }: { version: string; onHelp(): void; onPrivacy(): void; onClose(): void }) {
+  const { t } = useI18n();
+  const shell = currentShell().kind;
+  return (
+    <Modal title={t("menu.about")} titleId="about-title" testId="about-dialog" onClose={onClose}>
+      <p className="export-note">{t("about.tagline")}</p>
+      <p className="export-note" data-testid="about-version">{t("about.version", { version })} · {t(`about.runsOn.${shell}`)}</p>
+      <div className="about-links">
+        <button className="export-secondary" data-testid="about-help" onClick={() => { onClose(); onHelp(); }}>{t("menu.help")}</button>
+        <button className="export-secondary" data-testid="about-privacy" onClick={() => { onClose(); onPrivacy(); }}>{t("menu.privacy")}</button>
+        <a className="export-secondary" data-testid="about-check" href="/diagnostics">{t("about.check")}</a>
+        <a className="export-secondary" data-testid="about-source" href="https://github.com/esheliko/overcut" target="_blank" rel="noreferrer">{t("about.source")}</a>
       </div>
     </Modal>
   );

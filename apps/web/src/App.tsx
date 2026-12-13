@@ -21,7 +21,7 @@ import { Home } from "./Home";
 import { capturePoster } from "./posterSource";
 import { createProject, deleteProject, duplicateProject, getRegistry, loadProjects, projectBytes, setArchived } from "./projects";
 import { isArchived, startScreen, autoProjectName } from "./projectsView";
-import { CanvasDialog, ConfirmDialog, PrivacyDialog } from "./ProjectDialogs";
+import { CanvasDialog, ConfirmDialog, PrivacyDialog, AboutDialog } from "./ProjectDialogs";
 import { CollectDialog } from "./media/CollectDialog";
 import { ModelsHost } from "./models/ModelsHost";
 import { openModels } from "./models/manager";
@@ -247,7 +247,7 @@ function Details({ onCollapse }: { onCollapse?: () => void }) {
 
 /** The "..." menu: small, out of the way. Holds About / Diagnostics, and on small phones (`compact`) the theme toggle and engine status that
  *  no longer fit the top bar next to the project name and Export. */
-function AppMenu({ compact, theme, save, project }: { compact: boolean; theme: { name: string; pref: ThemePref; onPick(p: ThemePref): void }; save: { state: string; text: string }; project: { onSaveNow(): void; onProjects(): void; onNew(): void; onOpen(): void; onSave(): void; onPrivacy(): void; onCollect(): void; onVersions(): void; onShortcuts(): void; onPalette(): void; onHelp(): void } }) {
+function AppMenu({ compact, theme, save, project }: { compact: boolean; theme: { name: string; pref: ThemePref; onPick(p: ThemePref): void }; save: { state: string; text: string }; project: { onSaveNow(): void; onProjects(): void; onNew(): void; onOpen(): void; onSave(): void; onPrivacy(): void; onAbout(): void; onCollect(): void; onVersions(): void; onShortcuts(): void; onPalette(): void; onHelp(): void } }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false); // phone: the theme choices (and the accent swatches) show only while the one "Theme: Dark" row is open
@@ -328,7 +328,9 @@ function AppMenu({ compact, theme, save, project }: { compact: boolean; theme: {
           {/* The phone menu must fit 60% of a 640 px screen (ux-r15-d): there, AI models is reached from Privacy (and from the feature that needs one). */}
           {!compact && <button className="menu-row" role="menuitem" data-testid="menu-models" onClick={opening(() => openModels())}><Icon name="sparkle" size={16} className="menu-ic" /><span>{t("menu.models")}</span></button>}
           <InstallItem desktopApp={!!getDesktop()} onDone={() => setOpen(false)} />
-          <a role="menuitem" href="/diagnostics"><Icon name="activity" size={16} className="menu-ic" /><span>{t("menu.diagnostics")}</span></a>
+          <button className="menu-row" role="menuitem" data-testid="menu-about" onClick={opening(project.onAbout)}><Icon name="film" size={16} className="menu-ic" /><span>{t("menu.about")}</span></button>
+          {/* The phone menu fits 60% of a 640 px screen (ux-r15-d): there, the device check is a button in About. */}
+          {!compact && <a role="menuitem" href="/diagnostics"><Icon name="activity" size={16} className="menu-ic" /><span>{t("menu.diagnostics")}</span></a>}
         </div>
       )}
     </div>
@@ -367,7 +369,7 @@ function Editor({ store }: { store: ProjectStore }) {
   const [fxDetails, setFxDetails] = useState(false);
   const workspaceRef = useRef<HTMLElement>(null);
   const [name, setName] = useState<string | null>(null); // null = the localized default name
-  const [dialog, setDialog] = useState<null | "canvas" | "privacy" | "collect" | "versions" | "shortcuts" | "help" | "helpKeys" | { title: string; body: string; confirm: string; danger: boolean; run(): Promise<void> }>(null);
+  const [dialog, setDialog] = useState<null | "canvas" | "privacy" | "collect" | "versions" | "shortcuts" | "help" | "helpKeys" | "about" | { title: string; body: string; confirm: string; danger: boolean; run(): Promise<void> }>(null);
   useEffect(() => { const open = (): void => setDialog("canvas"); window.addEventListener(CANVAS_EVENT, open); return () => window.removeEventListener(CANVAS_EVENT, open); }, []); // the Details panel's Canvas / Background rows (r15)
   const [offlineHidden, setOfflineHidden] = useState(false); // the "files are missing" note was dismissed for this project (it is shown whenever media is not on this device)
   const [playing, setPlaying] = useState(false);
@@ -1187,7 +1189,7 @@ function Editor({ store }: { store: ProjectStore }) {
           <button className="icon-btn palette-btn" aria-label={t("palette.open")} title={`${t("palette.open")} (${paletteKey()})`} data-testid="palette-open" onClick={() => setPalette(true)}><Icon name="search" size={20} /></button>
           <ExportControl engine={core} fileOf={media.fileOf} projectName={name} offline={{ ids: missingMedia, reconnect: waiting > 0 ? allow : () => void locate() }} />
           {!compact && <ThemeMenu pref={themePref} onPick={pickTheme} />}
-          <AppMenu compact={compact} save={{ state: saveState, text: t(`save.state.${saveState}`) }} project={{ onSaveNow: () => void saveNow(), onProjects: () => void goHome(), onNew, onOpen: () => void onOpen(), onSave: () => void onSave(), onPrivacy: () => setDialog("privacy"), onCollect: () => setDialog("collect"), onVersions: () => setDialog("versions"), onShortcuts: () => setDialog("shortcuts"), onPalette: () => setPalette(true), onHelp: () => setDialog("help") }} theme={{ name: themeName, pref: themePref, onPick: pickTheme }} />
+          <AppMenu compact={compact} save={{ state: saveState, text: t(`save.state.${saveState}`) }} project={{ onSaveNow: () => void saveNow(), onProjects: () => void goHome(), onNew, onOpen: () => void onOpen(), onSave: () => void onSave(), onPrivacy: () => setDialog("privacy"), onAbout: () => setDialog("about"), onCollect: () => setDialog("collect"), onVersions: () => setDialog("versions"), onShortcuts: () => setDialog("shortcuts"), onPalette: () => setPalette(true), onHelp: () => setDialog("help") }} theme={{ name: themeName, pref: themePref, onPick: pickTheme }} />
         </div>
       </header>
 
@@ -1267,6 +1269,7 @@ function Editor({ store }: { store: ProjectStore }) {
       )}</>) : null} />
       {dialog === "versions" && persistence.session && <VersionsDialog session={persistence.session} onRestore={restoreVersion} onClose={() => setDialog(null)} />}
       {dialog === "privacy" && <PrivacyDialog onClose={() => setDialog(null)} />}
+      {dialog === "about" && <AboutDialog version={engine.status === "ready" ? engine.info.version : "…"} onHelp={() => setDialog("help")} onPrivacy={() => setDialog("privacy")} onClose={() => setDialog(null)} />}
       <ModelsHost />
       {dialog === "collect" && project && <CollectDialog project={project} fileOf={media.fileOf} onApply={async (ops, label) => { if (ops.length) await store.apply(ops, undefined, label); }} onClose={() => setDialog(null)} />}
       {dialog === "canvas" && project?.sequences[0] && <CanvasDialog sequence={project.sequences[0]} media={project.media} hasPicture={hasPicture(project)} onApply={applyCanvas} onClose={() => setDialog(null)} />}
