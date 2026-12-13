@@ -55,7 +55,7 @@ CI minutes per run (billed minutes; macOS counts 10x on private repos, free on p
 | web | 2.8 min | 2.9 min |
 | android | 9.5 min | 4.9 min |
 | ios | 7.4 min | 3.8 min |
-| android-smoke (emulator) | _first run pending_ | _pending_ |
+| android-smoke (emulator) | 3.7 min (AVD created, then 65 s of steps) | 3.1 min (AVD cache restored: 38 s, emulator boot + 65 s of steps) |
 
 A full run is about 12 minutes cold and 10 warm (web + android + iOS), about 17 billed minutes counting macOS at its public-repo rate.
 **Smoke inside the apps (lane S).** The `android-smoke` job (same label / tag / dispatch gate, after `android`) boots an API 34, 4 GB, 720x1600
@@ -75,6 +75,15 @@ support the simulator reliably), so page-level smoke on iOS stays a ledger row.
 **Keep awake (FU-12).** The export dialog keeps the screen on while it runs: the web Screen Wake Lock as before, plus, in the Android app,
 `OverCutAndroid.keepAwake(true/false)` (the window's `FLAG_KEEP_SCREEN_ON`, cleared when the export ends or the dialog closes). The smoke
 run records whether the WebView offers `navigator.wakeLock` at all (`facts.wakeLockApi` in `result.json`) and asserts the flag was set during export.
+
+What the emulator run caught (PR 473, API 34 image, WebView 113): (1) the bridge, the three OS doors, keep-awake and export all work in the real APK;
+`window.__OVERCUT_SHELL__` is set a moment after the page starts, so a check made at once sees null. (2) A file handed over as `file://` is EACCES to the
+app (it has no storage permission): doors must receive `content://` URIs with a read grant, which is what galleries send, so the smoke does that.
+(3) The WebView has `navigator.wakeLock` (113), so FU-12 keeps both: the flag was set during the export and cleared after (`awakeWhileExporting`,
+`awakeAfter` in `result.json`). (4) Opening a `.overcut` from outside asks "Open project" first when the current project has edits (as designed).
+(5) On the emulator the preview worker's offscreen read-back fails (`GL_TEXTURE_EXTERNAL_OES` framebuffer errors in logcat: the emulator's
+software GL), so the effect check reads a compositor screenshot of the canvas instead (corner luma 22.8 -> 5.3 with the vignette).
+A 4 ms poll of the bridge from the page once killed the app process; the smoke does not poll.
 
 Sizes: arm64 APK 18.0 MB, x86_64 APK 18.5 MB, iOS simulator app 15.6 MB (budget 80 MB).
 
