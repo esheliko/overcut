@@ -28,10 +28,10 @@ for (const r of RATES) {
     const frameSec = (r.den) / r.num; // seconds in one frame
     await seek(r.nominal * 2); // 2 s 0 frames in the player
     await pick("tl-range-in");
-    await expect(live).toContainText("In point set at 00:02:00");
+    await expect(live).toContainText("In point set at 00:00:02:00");
     await seek(r.nominal * 4 + 12);
     await pick("tl-range-out");
-    await expect(live).toContainText("Out point set at 00:04:12");
+    await expect(live).toContainText("Out point set at 00:00:04:12");
     const got = (await range())!;
     expect(Math.abs(got.start / SEC - r.nominal * 2 * frameSec)).toBeLessThan(0.001);
     expect(Math.abs(got.end / SEC - (r.nominal * 4 + 12) * frameSec)).toBeLessThan(0.001);
