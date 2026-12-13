@@ -237,7 +237,7 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
           onFitMusic={fitMusic}
           state={ex.state}
           locale={locale}
-          onStart={(s) => queued(ex.start(project.sequences[0]!.id, s, jobLabel(s, projectName || t("export.queue.unnamed"))))}
+          onStart={(s) => queued(ex.start(project.sequences[0]!.id, s, jobLabel(s, projectName || t("export.queue.unnamed")), src.seconds))}
           playhead={playhead}
           resume={resumeFirst && ex.state.phase === "idle" ? { done: resumeFirst.done, percent: resumePercent, seconds: keptSeconds(resumeFirst.safeFrames), label: resumeFirst.label, onResume: () => queued(ex.resume(resumeFirst)), onDiscard: () => ex.drop(resumeFirst) } : null}
           queue={queuePanel}

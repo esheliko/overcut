@@ -252,9 +252,64 @@ export function estimateBytes(c: Choice, src: Source, f: ExportFormatOption): nu
   return withMargin(((videoBitrate(c, src, f.videoCodec, f.audioCodec) + audioBitrate(f.audioCodec)) * src.seconds) / 8);
 }
 
+/**
+ * M5F-1: what the software H.264 encoder really does with a bitrate it is asked for. Measured in the final audit (Michal, Rina): up to +45 % on detailed
+ * footage ("About 12.7 MB" made 17.2 MB). The shown estimate for an uncapped choice is therefore a range, from `estimateBytes` up to this share more.
+ */
+export const OVERSHOOT_MAX = 1.45;
+/** After a re-encode the file aims at this share of the cap (the first pass showed the encoder can be off by several percent either way). */
+export const REFIT_MARGIN = 0.92;
+/** The container's own tables and headers, in bytes (see `ESTIMATE_MARGIN`). */
+const CONTAINER_BYTES = ESTIMATE_MARGIN.bytes;
+
+/** True when a finished file is within the platform's size cap (no cap: always). */
+export const fitsCap = (bytes: number, capBytes: number | undefined): boolean => capBytes === undefined || bytes <= capBytes;
+
+/**
+ * The video bitrate for the second try: the first pass asked for `videoBps`, the finished file had `actualBytes` against `capBytes`. The audio and the container
+ * are fixed, so only the picture's share is scaled: the bitrate becomes `videoBps x (what the picture may take / what it took)`, aimed at `REFIT_MARGIN` of
+ * the cap, never below the same floor as `videoBitrate`. `shrink` (below 1) asks for even less, for the "Make it smaller" try.
+ */
+export function refitVideoBps(videoBps: number, actualBytes: number, capBytes: number, audioBps: number, seconds: number, shrink = 1): number {
+  const fixed = (audioBps * Math.max(0.1, seconds)) / 8 + CONTAINER_BYTES;
+  const tookVideo = actualBytes - fixed;
+  if (tookVideo <= 0) return videoBps;
+  const mayVideo = Math.max(1, capBytes * REFIT_MARGIN - fixed);
+  return Math.max(100_000, Math.round(videoBps * (mayVideo / tookVideo) * shrink));
+}
+
+/** The next size down for "Make it smaller": three quarters of each side (about half the pixels), even numbers, or null at the floor (a 240-pixel short side). */
+export function smallerSize(width: number, height: number): { width: number; height: number } | null {
+  const even = (n: number) => Math.max(2, Math.round((n * 0.75) / 2) * 2);
+  if (Math.min(width, height) <= 240) return null;
+  return { width: even(width), height: even(height) };
+}
+
+/** "12.7 to 17.2 MB": a range without repeating the unit when both ends have it. */
+export function formatRange(lo: number, hi: number, locale?: string): string {
+  const a = formatBytes(lo, locale);
+  const b = formatBytes(hi, locale);
+  const ua = a.split(" ").pop();
+  return a === b ? a : ua === b.split(" ").pop() ? `${a.slice(0, a.length - (ua?.length ?? 0)).trim()}\u2013${b}` : `${a}\u2013${b}`;
+}
+
+/**
+ * What the dialog shows as the size. A capped choice is held under its cap by the re-encode (`useExport`), so it keeps its single figure; an uncapped one
+ * is a range up to `OVERSHOOT_MAX`, because the encoder may overshoot (M5F-1). Easy footage comes out below the low end.
+ */
+export function estimateLabel(c: Choice, src: Source, f: ExportFormatOption, locale?: string): string {
+  const lo = estimateBytes(c, src, f);
+  if (c.capBytes !== undefined) return formatBytes(lo, locale);
+  const hi = Math.round(lo * OVERSHOOT_MAX);
+  return hi - lo < lo * 0.15 ? formatBytes(lo, locale) : formatRange(lo, hi, locale);
+}
+
+/** M5F-2: WhatsApp on iPhones plays only AAC sound. A device that can make only Opus must not offer WhatsApp as a fit. */
+export const noWhatsappSound = (id: PresetId | "custom", f: Pick<ExportFormatOption, "audioCodec"> | null | undefined): boolean => id === "whatsapp" && !!f && f.audioCodec !== "aac";
+
 /** The settings handed to `engine.export.start` (the sequence and the media files are added by the caller). */
 /** What the dialog starts an export with: the engine's settings, plus "Burn in subtitles" (M3 W2A-3; absent or true: drawn into the picture). */
-export type StartSettings = Omit<ExportSettings, "sequence" | "sources"> & { burnSubtitles?: boolean };
+export type StartSettings = Omit<ExportSettings, "sequence" | "sources"> & { burnSubtitles?: boolean; /** M5F-1: the platform's size cap the finished file must fit (not an engine setting: `useExport` checks the file and re-encodes). */ capBytes?: number };
 
 export function buildSettings(c: Choice, src: Source, f: ExportFormatOption): Omit<ExportSettings, "sequence" | "sources"> {
   return {
@@ -416,7 +471,7 @@ export function presetHint(id: PresetId, src: Source, locale?: string, format: E
   const c = presetChoice(id, src);
   const size = `${c.width}×${c.height}`;
   // M5A-21: the first thing a tile says is how big the file will be ("about 9 MB"), not its pixels; `size` stays in the values for the details and tests.
-  const about = formatBytes(estimateBytes(c, src, format), locale);
+  const about = estimateLabel(c, src, format, locale);
   const short = Math.min(src.width, src.height);
   const up = presetEnlarges(src, PLATFORMS[id]?.short ?? 0);
   const from: Record<string, string> = up ? { from: `${src.width}×${src.height}` } : {};
@@ -427,7 +482,8 @@ export function presetHint(id: PresetId, src: Source, locale?: string, format: E
     case "vertical": return { key: needsBars(id, src) ? "export.preset.vertical.bars" : up ? "export.preset.vertical.up" : "export.preset.vertical.hint", values: { size, about, ...from } };
     case "facebook": return { key: up ? "export.preset.facebook.up" : short < 1080 ? "export.preset.facebook.capped" : "export.preset.facebook.hint", values: { size, about, ...from } };
     case "x": return { key: up && Math.min(c.width, c.height) === UPSCALE_TO ? "export.preset.x.up" : short < 1080 ? "export.preset.x.capped" : "export.preset.x.hint", values: { size, about, cap: formatBytes(PLATFORMS[id]!.capBytes!, locale), ...from } };
-    case "whatsapp":
+    case "whatsapp": if (format.audioCodec !== "aac") return { key: "export.preset.whatsapp.noAac", values: { size, about, cap: formatBytes(PLATFORMS[id]!.capBytes!, locale) } };
+    // falls through: a device with AAC gets the same line as Discord
     case "discord": return { key: "export.preset.capped.hint", values: { size, about, cap: formatBytes(PLATFORMS[id]!.capBytes!, locale) } };
   }
 }

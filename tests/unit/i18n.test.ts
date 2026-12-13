@@ -109,6 +109,7 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "freeze.", "reverse.", "loop.", "speed.cannot", "speed.noRoomOther", "speed.beyond",
     "export.transparent", // M4 T2-06
     "export.saveWhere.", "timeline.speedFollow", // M5 lane L
+    "export.preset.youtube.plain", "export.preset.whatsapp.noAac", "export.whatsapp.noAac", "export.refit", "export.over.", // M5 lane Y: size caps (M5F-1/2/15)
     "speed.part.", "audio.part.", "crop.", "strip.more", "diag.gfx.running", "preview.undo.crop", "preview.cropFrame", // M5 lane G: phone sheet parts, More, on-picture Crop
     "strip.length", "length.", "timeline.say.length.", "keys.did", "models.downloadOnce", "models.recommended", "models.details", "models.more", // M5 lane N: newcomer doors
     "inspector.length", "colour.quick", "colour.undo.quick", "colour.compare", "colour.group.", "overlay.device", "export.saveWhere.", "export.res.up", "export.preset.vertical.up", "export.preset.youtube.up", "export.preset.facebook.up", "export.preset.x.up", "export.preset.yours", "export.gap.tail", "captions.firstTime", "audio.duck", "timeline.holdHint", "timeline.join.", "audio.endWithVideo", "inspector.corner", "details.gap.tail", "export.gap.showTail", "audio.endsWithVideo", // editing polish EP-17, audit 2

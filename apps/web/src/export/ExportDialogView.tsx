@@ -18,7 +18,7 @@ import { OPENH264_HOST_URL, recordNetworkEvent } from "../privacy/networkLog";
 import { buildCrashReport } from "../errorScreen/crash";
 import { ReportActions } from "../errorScreen/ReportActions";
 import { setTransparentPreview, transparentPreviewOn } from "../preview/transparentPreview";
-import { QUALITIES, PRESET_IDS, mergePresets, presetKey, presetOrder, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateBytes, formatBytes, formatGapSeconds, newEta, stepEta, ETA_MIN_FRACTION, formatClock, fpsSteps, firstPreset, hasRemembered, loadRemembered, loadLoudness, loudnessSettings, saveLoudness, LOUDNESS_CHOICES, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionName, resolutionSteps, videoBitrate, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type LoudnessChoice, type PresetId, type Source, type StartSettings } from "./model";
+import { QUALITIES, PRESET_IDS, mergePresets, presetKey, presetOrder, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateLabel, fitsCap, presetEnlarges, noWhatsappSound, refitVideoBps, smallerSize, formatBytes, formatGapSeconds, newEta, stepEta, ETA_MIN_FRACTION, formatClock, fpsSteps, firstPreset, hasRemembered, loadRemembered, loadLoudness, loudnessSettings, saveLoudness, LOUDNESS_CHOICES, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionName, resolutionSteps, videoBitrate, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type LoudnessChoice, type PresetId, type Source, type StartSettings } from "./model";
 import type { ExportState } from "./useExport";
 import { QueuePanel, type QueueRow } from "./QueuePanel";
 import { ImageSetup, KindTabs, type DialogKind } from "./ImageSetup";
@@ -202,12 +202,20 @@ export function Dialog({ src, gaps, offline, onShowGap, onFitMusic, state, local
       : kind === "audio" ? <AudioSetup src={src} locale={locale} blocked={offline.clips > 0} onStart={start} />
       : <Setup src={src} shot={videoShot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onFitMusic={onFitMusic} subtitles={Boolean(sidecar)} onStart={start} />}
   </>;
+  // M5F-1: the choice's cap, and what "Make it smaller" starts: the next size down at the bitrate the measured file says is needed (a quarter less on top).
+  const overCap = (bytes: number) => {
+    const last = lastSettings.current;
+    if (!last?.capBytes || fitsCap(bytes, last.capBytes) || last.audioOnly) return undefined;
+    const size = last.width && last.height ? smallerSize(last.width, last.height) : null;
+    const bps = last.videoBitrate;
+    return { cap: last.capBytes, onSmaller: size && bps ? () => start({ ...last, ...size, videoBitrate: refitVideoBps(bps, bytes, last.capBytes!, last.audioBitrate ?? 192_000, src.seconds, 0.75) }) : null };
+  };
   const audioJob = Boolean(lastSettings.current?.audioOnly) || (soundOnly && !lastSettings.current);
   let body: ReactNode;
   let title = t(kind === "image" ? "export.image.title" : kind === "audio" ? "export.audio.title" : "export.title");
   if (state.phase === "running" && another) body = <>{setup}</>;
   else if (state.phase === "running") { title = t("export.running.title"); body = <Progress state={state} src={src} shot={videoShot} audio={audioJob} onCancel={onCancel} onTuck={onTuck} onAnother={() => setAnother(true)} />; }
-  else if (state.phase === "done") { title = t(state.result.mime.startsWith("audio/") ? "export.audio.doneTitle" : "export.done.title"); body = <Done state={state} src={src} shot={videoShot} locale={locale} onClose={onClose} onAgain={onBack} sidecar={sidecar} />; }
+  else if (state.phase === "done") { title = t(state.result.mime.startsWith("audio/") ? "export.audio.doneTitle" : "export.done.title"); body = <Done state={state} src={src} shot={videoShot} locale={locale} onClose={onClose} onAgain={onBack} sidecar={sidecar} over={overCap(state.result.fileBytes)} />; }
   else if (state.phase === "failed") { title = t("export.failed.title"); body = <Failed error={state.error} onRetry={() => lastSettings.current && start(lastSettings.current)} onBack={onBack} />; }
   else body = <>{resume && <ResumeCard offer={resume} />}{setup}</>;
 
@@ -318,7 +326,7 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
     saveLoudness(loud);
     const base = buildSettings(choice, src, format);
     const settings = alpha ? { ...base, container: "webm" as const, videoCodec: "vp9" as const, audioCodec: "opus" as const, videoBitrate: videoBitrate(choice, src, "vp9", "opus"), audioBitrate: 128_000, transparent: true } : base;
-    onStart({ ...settings, ...loudnessSettings(loud), ...(subtitles ? { burnSubtitles: burn } : {}) });
+    onStart({ ...settings, ...loudnessSettings(loud), ...(subtitles ? { burnSubtitles: burn } : {}), ...(choice.capBytes !== undefined && !alpha ? { capBytes: choice.capBytes } : {}) });
   };
 
   const ofps = outputFps(choice, src);
@@ -361,8 +369,8 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
         <PreviewFrame shot={shot} width={choice.width} height={choice.height} alpha={alpha} />
         <div className="ex-hero-tx">
           {format && (
-            <p className="export-estimate" data-testid="export-estimate" title={t("export.estimate", { size: formatBytes(estimateBytes(choice, src, format), locale), format: fmtName(format) })}>
-              <strong>{t("export.estimate.size", { size: formatBytes(estimateBytes(choice, src, format), locale) })}</strong>
+            <p className="export-estimate" data-testid="export-estimate" title={t("export.estimate", { size: estimateLabel(choice, src, format, locale), format: fmtName(format) })}>
+              <strong>{t("export.estimate.size", { size: estimateLabel(choice, src, format, locale) })}</strong>
               <span className="ex-est-fmt">{fmtName(format)}</span>
             </p>
           )}
@@ -376,7 +384,7 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
         {groups.map(({ id, same }) => {
           const lit = preset === "custom" ? shapeOnly && tileOf(base) === id : tileOf(preset) === id;
           const hint = lit && preset === "custom" ? { key: "export.preset.yours", values: { size: resolutionName(Math.min(choice.width, choice.height)), fps: outFps } } : presetHint(id, src, locale, format ?? undefined);
-          const alias = same.length ? t("export.preset.same", { names: same.map((o) => t(`export.preset.${o}`)).join(", ") }) : "";
+          const alias = same.length ? t("export.preset.same", { names: same.map((o) => t(o === "youtube" && Math.min(src.width, src.height) < 1080 && !presetEnlarges(src, 1080) ? "export.preset.youtube.plain" : `export.preset.${o}`)).join(", ") }) : "";
           return (
             <label key={id} className="export-chip-choice" data-checked={lit} title={`${t(`export.preset.${id}`)}: ${t(hint.key, hint.values)}${alias ? `. ${alias}` : ""}`}>
               <input type="radio" name="export-preset" value={id} checked={lit} onChange={() => pickPreset(id)} onClick={() => { if (preset === "custom") pickPreset(id); }} data-testid={`export-preset-${id}`} />
@@ -430,6 +438,7 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
         </label>
       </details>
 
+      {format && noWhatsappSound(preset === "custom" ? "custom" : tileOf(preset), format) && <p className="export-note" role="status" data-testid="export-whatsapp-noaac">{t("export.whatsapp.noAac")}</p>}
       {format && choice.capBytes !== undefined && <p className="export-note" data-testid="export-cap-note">{t("export.cap.aims", { cap: formatBytes(choice.capBytes, locale) })}</p>}
       {format && presetWarnings(preset, choice, src, format, locale).map((w) => <p key={w.key} className="export-note" role="status" data-testid={w.key === "export.warn.cap" ? "export-cap-warning" : "export-duration-warning"}>{t(w.key, w.values)}</p>)}
       {/* UX r17 (M2.1-UX-17): the "may play without sound in older apps" caveat is said after the export (export-done-...), not before it. */}
@@ -499,6 +508,7 @@ function Progress({ state, src, shot, audio, onCancel, onTuck, onAnother }: { st
         <span data-testid={measuring ? "export-measuring" : undefined}>{measuring ? t("export.measuring", { percent: Math.floor((p?.measured ?? 0) * 100) }) : p ? t("export.frames", { done: p.framesDone, total: p.totalFrames }) : t("export.starting")}</span>
         <span>{finishing ? "" : left}</span>
       </p>
+      {state.refit ? <p className="export-note" role="status" data-testid="export-refit">{t("export.refit", { size: formatBytes(state.refit.size, locale), cap: formatBytes(state.refit.cap, locale) })}</p> : null}
       <p className="export-note ex-awake" data-testid="export-awake" role={away ? "alert" : undefined}>{t(away ? "export.awake.paused" : "export.awake")}</p>
       {/* M5A-8: inside the sticky action row, so no footer can cover it at 360 x 640. */}
       <div className="export-actions">
@@ -627,7 +637,7 @@ function useOutputFrame(file: Blob, fallback: string | null, skip = false): stri
 }
 
 // ---- 3. done ----
-function Done({ state, src, shot, locale, onClose, onAgain, sidecar }: { state: Extract<ExportState, { phase: "done" }>; src: Source; shot: string | null; locale: string; onClose(): void; onAgain(): void; sidecar?: Sidecar }) {
+function Done({ state, src, shot, locale, onClose, onAgain, sidecar, over }: { state: Extract<ExportState, { phase: "done" }>; src: Source; shot: string | null; locale: string; onClose(): void; onAgain(): void; sidecar?: Sidecar; over?: { cap: number; onSmaller: (() => void) | null } }) {
   const { t } = useI18n();
   const { result } = state;
   const file = useMemo(() => new File([state.file], saveName(result.fileName, src.name), { type: state.file.type }), [state.file, result.fileName, src.name]);
@@ -681,6 +691,13 @@ function Done({ state, src, shot, locale, onClose, onAgain, sidecar }: { state: 
           <div><dt>{t("export.fact.file")}</dt><dd data-testid="export-filename">{file.name}</dd></div>
         </dl>
       </div>
+      {/* M5F-1: a file over its platform's cap is never handed over as a fit: say so and offer a smaller one. */}
+      {over && !fitsCap(result.fileBytes, over.cap) && (
+        <div className="ex-alert" role="alert" data-testid="export-over-cap">
+          <p><strong>{t("export.over.title", { size: formatBytes(result.fileBytes, locale), cap: formatBytes(over.cap, locale) })}</strong><span>{t(over.onSmaller ? "export.over.text" : "export.over.textShort")}</span></p>
+          {over.onSmaller && <button type="button" className="export-secondary ex-alert-btn" onClick={over.onSmaller} data-testid="export-make-smaller">{t("export.over.smaller")}</button>}
+        </div>
+      )}
       {/* Only what is true of this file: Opus sound inside an MP4 (no AAC encoder here), compatibility settings after an encoder failure, a resume that had to start over. */}
       {result.mime.startsWith("video/mp4") && /opus/i.test(`${result.stats.codecs} ${result.mime}`) && <p className="export-note" data-testid="export-done-limited">{t("export.warn.limited")}</p>}
       {(result.stats.safeLevel ?? 0) > 0 && <p className="export-note">{t("export.warn.compat")}</p>}

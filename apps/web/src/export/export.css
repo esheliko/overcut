@@ -176,3 +176,27 @@
 /* FD5-3 / FP5-7: a transparent export shows the checkerboard behind the dialog's picture, so the switch visibly does something */
 .ex-frame[data-alpha="true"] { background: repeating-conic-gradient(#808080 0 25%, #c0c0c0 0 50%) 0 0 / 14px 14px; }
 .ex-frame[data-alpha="true"] > img { opacity: 0.88; }
+
+/* M5F-21: a phone held sideways. The dialog is wide and short, so the picture and size stay on the left and "Where is it going?" sits beside them,
+   instead of below the fold; the Export button spans both (sticky footer). */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 1000px) {
+  .export-dialog[data-phase="idle"] .export-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); column-gap: var(--space-4); row-gap: 0; align-content: start; }
+  .export-dialog[data-phase="idle"] .export-body > * { grid-column: 1; margin-block-end: var(--space-2); }
+  .export-dialog[data-phase="idle"] .export-body > .export-presets { grid-column: 2; grid-row: 2 / span 12; align-self: start; margin-block-end: 0; }
+  .export-dialog[data-phase="idle"] .export-body > .export-footer { grid-column: 1 / -1; grid-row: auto; }
+  .export-dialog[data-phase="idle"] .export-body > .ex-kind { grid-column: 1 / -1; }
+  .export-dialog[data-phase="idle"] .export-body > .export-presets { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+}
+
+/* M5F-16: the progress view's long lines (what the picture is made from, "paused while in the background") are small print on a short phone, so they sit above the sticky buttons. */
+@media (max-height: 700px) {
+  .export-dialog[data-phase="running"] .export-body { gap: var(--space-2); }
+  .export-dialog[data-phase="running"] .export-note { font-size: var(--text-xs); line-height: 1.35; margin-block: 0; }
+  .export-dialog[data-phase="running"] .ex-stage .ex-frame { --ex-h: 84px; }
+}
+/* Narrow phone: Hide, Export another and Cancel share one row (the stacked three took 190 px of a 640 px screen); "Tell me when it's done" keeps its own row above. */
+@media (max-width: 420px) {
+  .export-dialog[data-phase="running"] .export-body > .export-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+  .export-dialog[data-phase="running"] .export-body > .export-actions > * { flex: none; min-inline-size: 0; padding-inline: var(--space-2); font-size: var(--text-sm); }
+  .export-dialog[data-phase="running"] .export-body > .export-actions > .export-notify-ask { grid-column: 1 / -1; }
+}
