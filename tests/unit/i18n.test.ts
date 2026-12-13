@@ -117,7 +117,7 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     // M2.1 W5: plain words for every engine edit error (W5-2), Select several (W5-3).
     "timeline.err.", "timeline.multi.",
     // M5 lane AC: Trim one side (M5P-5), the Premiere preset note (M5P-7), Click / Tap words (M5P-14).
-    "preset.premiere.note", "fxtool.empty.touch", "history.hint.touch", "masks.drawing.touch", "masks.drawLabel.touch",
+    "palette.kind.", "preset.premiere.note", "fxtool.empty.touch", "history.hint.touch", "masks.drawing.touch", "masks.drawLabel.touch",
     // M3 T1-09 / T2-04: Normalize loudness, measuring, the audio meters.
     "export.field.loudness", "export.loudness.", "export.measuring", "audio.meters", "audio.lufs", "audio.shortTerm", "audio.integrated",
     // M2-048 rest: the keyframe graph.
@@ -181,6 +181,8 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     // M5 lane AF (family polish): the pre-split wording of keys reworded for first-timers.
     "media.sort.added": "Date added", "timeline.say.duplicated": "{count, plural, one {Duplicated # clip} other {Duplicated # clips}}",
     "timeline.label.split": "{count, plural, one {split # clip} other {split # clips}}", "timeline.label.duplicated": "{count, plural, one {duplicate of # clip} other {duplicate of # clips}}",
+    // M5 lane AI (M5P-34): the palette also finds clips, titles and markers.
+    "palette.placeholder": "Type a command, e.g. split, ripple, zoom",
     // M5 lane AC (M5P-38): neutral words where one string serves a mouse and a finger.
     "audio.fx.hint": "One tap for a better sound: EQ, compression or a gate, tuned for voice or music. Amount sets how strong.",
     "tool.filters.blurb": "One-tap colour looks.",
