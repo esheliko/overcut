@@ -281,7 +281,16 @@ await step('open-with a .overcut project opens it (MB-04 door)', async () => {
   const projUri = await indexed('file', 'ocsmoke-Saved.overcut');
   const before = await page.ev(summary);
   view(projUri, 'application/octet-stream');
-  await page.until(`${summary} !== ${JSON.stringify(before)}`, 60_000, 'the project to change');
+  const changed = `${summary} !== ${JSON.stringify(before)}`;
+  try { await page.until(changed, 10_000, 'the project to change'); }
+  catch {
+    // A project open can ask first (the current one has edits): say what is on screen, then answer it the way a person would.
+    const ui = await page.ev(`({ dialogs: [...document.querySelectorAll('[role=dialog],[role=alertdialog]')].map((d) => ({ text: d.textContent.slice(0, 160), buttons: [...d.querySelectorAll('button')].map((b) => b.textContent.trim() + '|' + (b.dataset.testid ?? '')) })), toast: document.querySelector('.toast')?.textContent ?? null, summary: ${summary}.slice(0, 80), url: location.href })`);
+    log('after .overcut door: ' + JSON.stringify(ui));
+    const go = ui.dialogs.flatMap((d) => d.buttons).find((b) => /open|replace|discard|continue|yes|don.t save/i.test(b));
+    if (go) { await page.ev(`[...document.querySelectorAll('[role=dialog] button,[role=alertdialog] button')].find((b) => (b.textContent.trim() + '|' + (b.dataset.testid ?? '')) === ${JSON.stringify(go)})?.click()`); log('clicked ' + go); }
+    await page.until(changed, 40_000, 'the project to change');
+  }
   facts.afterOpenSummary = await page.ev(summary);
   shot('09-project-opened');
 });
