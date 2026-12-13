@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { resolve } from "node:path";
+import { originShift } from "./timeline-geometry";
 
 const CLIP = resolve("crates/media/tests/fixtures", "flash_click.mp4"); // 3 s, picture + sound
 
@@ -37,3 +38,41 @@ for (const r of RATES) {
     expect(Math.abs(got.end / SEC - (r.nominal * 4 + 12) * frameSec)).toBeLessThan(0.001);
   });
 }
+
+// M5P-5: a J cut. A clip with its sound is split; Alt-drag on the SOUND's edge at the cut moves only the sound's cut, the picture's cut stays.
+test("Alt-drag on the sound's edge at a linked cut rolls the sound alone (J cut)", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "mouse and keyboard");
+  await page.goto("/?e2e=bare");
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  await page.getByTestId("media-input").setInputFiles(CLIP);
+  await expect(page.locator("#tl-summary")).toContainText("1 clip", { timeout: 30_000 });
+  await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
+  type Clip = { start: number; duration: number };
+  const kinds = () => page.evaluate(() => {
+    const p = (window as unknown as Record<string, Store>).__overcutStore!.getState().project as unknown as { sequences: { tracks: { kind: string; clips: Clip[] }[] }[] };
+    const cut = (kind: string) => p.sequences[0]!.tracks.filter((t) => t.kind === kind).flatMap((t) => t.clips).sort((a, b) => a.start - b.start).map((c) => c.start);
+    return { video: cut("video"), audio: cut("audio") };
+  });
+  await page.evaluate(() => (window as unknown as Record<string, Store>).__overcutStore!.setPlayhead(30 * 1));
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("s");
+  await expect.poll(async () => (await kinds()).audio.length).toBe(2);
+  const before = await kinds();
+  const canvas = page.getByTestId("timeline-canvas");
+  let pps = 0;
+  await expect.poll(async () => { const a = Number(await canvas.getAttribute("data-pps")); await page.waitForTimeout(150); pps = Number(await canvas.getAttribute("data-pps")); return a === pps && pps > 0; }).toBe(true);
+  const box = (await canvas.boundingBox())!;
+  const cutSec = before.audio[1]! / SEC;
+  const x = box.x + 48 + (await originShift(page)) + cutSec * pps, y = box.y + 30 + 60 + 30; // the sound lane is the second row
+  await page.keyboard.down("Alt");
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 0.2 * pps, y, { steps: 4 });
+  await page.mouse.move(x - 0.4 * pps, y, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.up("Alt");
+  await expect.poll(async () => (await kinds()).audio[1]).toBeLessThan(before.audio[1]!);
+  const after = await kinds();
+  expect(after.video, "the picture keeps its cut").toEqual(before.video);
+  expect(after.audio[1]! / SEC).toBeCloseTo(cutSec - 0.4, 1);
+});
