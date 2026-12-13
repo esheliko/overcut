@@ -4,7 +4,7 @@
 //
 // What it does: reinstalls the APK (clean process), hands the app a 5 min 1080p30 mp4 (made by ffmpeg on the runner) through the open-with door,
 // cuts it, adds an effect, starts the export and polls for as long as the cap allows, then runs /diagnostics ("Export speed") for the emulator
-// x_realtime figure. A sampler records `dumpsys meminfo --package` every few seconds from before the import to the end.
+// x_realtime figure. A sampler records the app's memory (kernel PSS or RSS, see the sampler) every few seconds from before the import to the end.
 // Pass = the app's main process keeps the same pid from first launch to the last sample and logcat shows no kill/death of it.
 // The (software, swiftshader) emulator may export slower than real time: the cap (--export-cap-min) ends the wait, the 5 min project stays loaded
 // throughout, the export progress is recorded, and the full 5 min export is measured on the S24 in device run 1 (ledger FU-6).
@@ -67,21 +67,26 @@ class Cdp {
 // ---- The memory sampler: PSS of every process of the app (main + the WebView's sandboxed renderer), every few seconds -----------------
 const samples = []; // { t (s), phase, kb: { name: kb }, total, avail (system MemAvailable kB), pid }
 let phase = 'start';
-let dumpsOnce = 0;
-function parsePss(text) {
-  // "Total PSS by process:" lines look like "   123,456K: io.github.esheliko.overcut (pid 1234 / activities)"
-  const kb = {};
-  for (const m of text.matchAll(/^\s*([\d,]+)K:\s+(\S+)\s+\(pid\s+(\d+)/gm)) { const name = m[2]; if (name.startsWith(PKG)) kb[name] = (kb[name] ?? 0) + Number(m[1].replace(/,/g, '')); }
-  if (!Object.keys(kb).length) { const t = text.match(/TOTAL PSS:\s+([\d,]+)/) ?? text.match(/TOTAL\s+([\d,]+)/); if (t) kb[PKG] = Number(t[1].replace(/,/g, '')); }
-  return kb;
-}
+// NOT `dumpsys meminfo`: run 1 showed it makes the WebView app take a native SIGTRAP crash ("Native crash, Trap" in am_crash, in libmonochrome) within seconds of
+// the first sample, so the measurement itself killed the app. The kernel's own numbers are read instead: /proc/<pid>/smaps_rollup (PSS, needs root: `su 0` on the
+// userdebug google_apis image) or, where that is denied, /proc/<pid>/status (RSS). Main process plus the WebView's sandboxed renderer process(es).
+const metric = { name: null };
+const procKb = (pid) => {
+  for (const cmd of [`grep -E '^Pss:' /proc/${pid}/smaps_rollup`, `su 0 grep -E '^Pss:' /proc/${pid}/smaps_rollup`]) {
+    try { const m = sh(cmd + ' 2>/dev/null').match(/Pss:\s+(\d+)/); if (m) { metric.name ??= 'PSS'; return Number(m[1]); } } catch { /* denied or no su */ }
+  }
+  try { const m = sh(`grep -E '^VmRSS:' /proc/${pid}/status`).match(/VmRSS:\s+(\d+)/); if (m) { metric.name ??= 'RSS'; return Number(m[1]); } } catch { /* gone */ }
+  return null;
+};
 function sample() {
   try {
-    const raw = sh(`dumpsys meminfo --package ${PKG}`);
-    if (dumpsOnce < 2 || samples.length % 40 === 0) writeFileSync(`${OUT}/meminfo-raw-${dumpsOnce++}.txt`, raw); // the first two and every ~160 s, for fixing the parser from one run (L-17)
-    const kb = parsePss(raw); const total = Object.values(kb).reduce((a, b) => a + b, 0);
+    const main = pidOf();
+    const kb = {};
+    if (main) { const v = procKb(main); if (v !== null) kb.main = v; }
+    for (const l of sh('ps -A -o PID,NAME').split('\n')) { const m = l.trim().match(/^(\d+)\s+(.*sandboxed_process.*)$/); if (m) { const v = procKb(m[1]); if (v !== null) kb[`renderer${kb.renderer ? '2' : ''}`] = v; } }
+    const total = Object.values(kb).reduce((x, y) => x + y, 0);
     const avail = Number((sh('grep MemAvailable /proc/meminfo').match(/(\d+)/) ?? [])[1] ?? 0);
-    const s = { t: Math.round((Date.now() - T0) / 1000), phase, kb, total, avail, pid: pidOf() };
+    const s = { t: Math.round((Date.now() - T0) / 1000), phase, kb, total, avail, pid: main };
     samples.push(s); return s;
   } catch (e) { log('sample failed: ' + e.message); return null; }
 }
@@ -160,6 +165,7 @@ await step('fresh install, launch, 5 min clip handed over (open-with door)', asy
   facts.engineBackend = await page.ev(`document.querySelector('[data-testid=engine]').getAttribute('data-backend')`);
   facts.deviceMemoryGB = await page.ev('navigator.deviceMemory ?? null');
   phase = 'baseline'; await sleep(8000); // a few idle samples before the import
+  log(`memory metric: ${metric.name}; idle sample: ${JSON.stringify(samples.at(-1))}`);
   const uri = await indexed(NAME);
   phase = 'import';
   const t = Date.now();
@@ -255,20 +261,20 @@ try {
 } catch { /* no logcat */ }
 
 const peak = samples.reduce((m, s) => (s.total > m.total ? s : m), { total: 0 });
-const peakByProc = Object.entries(peak.kb ?? {}).map(([n, v]) => `${n.replace(PKG, 'main')} ${(v / 1024).toFixed(0)} MB`).join(', ');
+const peakByProc = Object.entries(peak.kb ?? {}).map(([n, v]) => `${n} ${(v / 1024).toFixed(0)} MB`).join(', ');
 const minAvail = samples.filter((s) => s.avail).reduce((m, s) => Math.min(m, s.avail), Infinity);
 const alive = !!firstPid && lastPid === firstPid && killLines.length === 0 && samples.every((s) => !s.pid || s.pid === firstPid);
 const byPhase = {};
 for (const s of samples) byPhase[s.phase] = Math.max(byPhase[s.phase] ?? 0, s.total);
-const mem = { peakPssMB: +(peak.total / 1024).toFixed(0), peakAtSec: peak.t, peakPhase: peak.phase, peakByProcess: peakByProc, peakByPhaseMB: Object.fromEntries(Object.entries(byPhase).map(([k, v]) => [k, +(v / 1024).toFixed(0)])), minSystemAvailMB: Number.isFinite(minAvail) ? +(minAvail / 1024).toFixed(0) : null, samples: samples.length, firstPid, lastPid, killLines: killLines.slice(0, 5) };
-writeFileSync(`${OUT}/meminfo-series.csv`, ['t_s,phase,total_pss_mb,sys_avail_mb,pid,' + 'by_process', ...samples.map((s) => `${s.t},${s.phase},${(s.total / 1024).toFixed(1)},${(s.avail / 1024).toFixed(0)},${s.pid},"${Object.entries(s.kb).map(([n, v]) => `${n.replace(PKG, 'main')}=${(v / 1024).toFixed(0)}`).join(' ')}"`)].join('\n'));
+const mem = { metric: metric.name, peakPssMB: +(peak.total / 1024).toFixed(0), peakAtSec: peak.t, peakPhase: peak.phase, peakByProcess: peakByProc, peakByPhaseMB: Object.fromEntries(Object.entries(byPhase).map(([k, v]) => [k, +(v / 1024).toFixed(0)])), minSystemAvailMB: Number.isFinite(minAvail) ? +(minAvail / 1024).toFixed(0) : null, samples: samples.length, firstPid, lastPid, killLines: killLines.slice(0, 5) };
+writeFileSync(`${OUT}/meminfo-series.csv`, ['t_s,phase,total_pss_mb,sys_avail_mb,pid,' + 'by_process', ...samples.map((s) => `${s.t},${s.phase},${(s.total / 1024).toFixed(1)},${(s.avail / 1024).toFixed(0)},${s.pid},"${Object.entries(s.kb).map(([n, v]) => `${n}=${(v / 1024).toFixed(0)}`).join(' ')}"`)].join('\n'));
 writeFileSync(`${OUT}/result.json`, JSON.stringify({ at: new Date().toISOString(), seconds: Math.round((Date.now() - T0) / 1000), alive, mem, exp, results, facts: { ...facts, diagReport: undefined } }, null, 2));
 const md = [
   `**MEM: ${alive ? 'PASS' : 'FAIL'}**: the app process ${alive ? `kept pid ${firstPid} from launch to the end, no kill or death in logcat` : `did NOT survive (first pid ${firstPid}, last ${lastPid || 'none'}; ${killLines.length} kill/death lines)`}.`,
   '',
   `| | |`, `|---|---|`,
   `| project | ${facts.timelineSummary ?? '?'} (${facts.projectSeconds ? Math.round(facts.projectSeconds) + ' s of 1080p30' : '?'}; source ${(facts.clipBytes / 1e6).toFixed(0)} MB) |`,
-  `| peak PSS (all app processes) | **${mem.peakPssMB} MB** at ${mem.peakAtSec} s in phase "${mem.peakPhase}" (${peakByProc}) |`,
+  `| peak ${metric.name ?? 'memory'} (main + WebView renderer) | **${mem.peakPssMB} MB** at ${mem.peakAtSec} s in phase "${mem.peakPhase}" (${peakByProc}) |`,
   `| peak PSS by phase (MB) | ${Object.entries(mem.peakByPhaseMB).map(([k, v]) => `${k} ${v}`).join(', ')} |`,
   `| lowest system MemAvailable | ${mem.minSystemAvailMB ?? '?'} MB of ${(Number((sh('grep MemTotal /proc/meminfo').match(/(\d+)/) ?? [])[1] ?? 0) / 1024).toFixed(0)} MB |`,
   `| import (open-with to timeline) | ${facts.importSeconds ?? '?'} s |`,
