@@ -18,7 +18,7 @@ import { OPENH264_HOST_URL, recordNetworkEvent } from "../privacy/networkLog";
 import { buildCrashReport } from "../errorScreen/crash";
 import { ReportActions } from "../errorScreen/ReportActions";
 import { setTransparentPreview, transparentPreviewOn } from "../preview/transparentPreview";
-import { QUALITIES, PRESET_IDS, mergePresets, presetKey, presetOrder, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateLabel, fitsCap, noWhatsappSound, refitVideoBps, smallerSize, formatBytes, formatGapSeconds, newEta, stepEta, ETA_MIN_FRACTION, formatClock, fpsSteps, firstPreset, hasRemembered, loadRemembered, loadLoudness, loudnessSettings, saveLoudness, LOUDNESS_CHOICES, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionName, resolutionSteps, videoBitrate, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type LoudnessChoice, type PresetId, type Source, type StartSettings } from "./model";
+import { QUALITIES, PRESET_IDS, mergePresets, presetKey, presetOrder, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateLabel, fitsCap, presetEnlarges, noWhatsappSound, refitVideoBps, smallerSize, formatBytes, formatGapSeconds, newEta, stepEta, ETA_MIN_FRACTION, formatClock, fpsSteps, firstPreset, hasRemembered, loadRemembered, loadLoudness, loudnessSettings, saveLoudness, LOUDNESS_CHOICES, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionName, resolutionSteps, videoBitrate, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type LoudnessChoice, type PresetId, type Source, type StartSettings } from "./model";
 import type { ExportState } from "./useExport";
 import { QueuePanel, type QueueRow } from "./QueuePanel";
 import { ImageSetup, KindTabs, type DialogKind } from "./ImageSetup";
@@ -384,7 +384,7 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
         {groups.map(({ id, same }) => {
           const lit = preset === "custom" ? shapeOnly && tileOf(base) === id : tileOf(preset) === id;
           const hint = lit && preset === "custom" ? { key: "export.preset.yours", values: { size: resolutionName(Math.min(choice.width, choice.height)), fps: outFps } } : presetHint(id, src, locale, format ?? undefined);
-          const alias = same.length ? t("export.preset.same", { names: same.map((o) => t(o === "youtube" && Math.min(src.width, src.height) < 1080 ? "export.preset.youtube.plain" : `export.preset.${o}`)).join(", ") }) : "";
+          const alias = same.length ? t("export.preset.same", { names: same.map((o) => t(o === "youtube" && Math.min(src.width, src.height) < 1080 && !presetEnlarges(src, 1080) ? "export.preset.youtube.plain" : `export.preset.${o}`)).join(", ") }) : "";
           return (
             <label key={id} className="export-chip-choice" data-checked={lit} title={`${t(`export.preset.${id}`)}: ${t(hint.key, hint.values)}${alias ? `. ${alias}` : ""}`}>
               <input type="radio" name="export-preset" value={id} checked={lit} onChange={() => pickPreset(id)} onClick={() => { if (preset === "custom") pickPreset(id); }} data-testid={`export-preset-${id}`} />
