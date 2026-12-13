@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
+import { canvasOpen } from "./canvas-open";
 
 /**
  * TL-19 background fill (docs/features/background.md): a 4:3 clip on a 9:16 canvas leaves the top and bottom bands empty. They are black until the
@@ -22,7 +23,7 @@ const pixel = (page: Page, fx: number, fy: number): Promise<number[]> =>
   }, [fx, fy] as const);
 
 const setBackground = async (page: Page, change: (page: Page) => Promise<void>) => {
-  await page.getByTestId("canvas-open").click();
+  await canvasOpen(page).click();
   await expect(page.getByTestId("canvas-dialog")).toBeVisible();
   await change(page);
   await page.getByTestId("canvas-apply").click();
@@ -62,7 +63,7 @@ test("background: black by default, then blur and colour fill the empty bands; t
     }
   });
   await expect.poll(async () => Math.max(...(await top()).slice(0, 3)), { timeout: 15_000 }).toBeGreaterThan(20);
-  await expect(page.getByTestId("canvas-open")).toBeVisible();
+  await expect(canvasOpen(page)).toBeVisible();
 
   // Preview and export draw the same pixels, background included (desktop only: it does not depend on the viewport).
   if (!phone) {

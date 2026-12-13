@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "id": "overcut.old-film",
+  "version": "1.0.0",
+  "kind": "effect",
+  "name": "Old film",
+  "category": "retro",
+  "description": "Faded sepia with scratches, dust and flicker.",
+  "params": [
+    {
+      "id": "amount",
+      "name": "Amount",
+      "type": "float",
+      "default": 0.7,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%"
+      }
+    },
+    {
+      "id": "offset",
+      "name": "Start offset",
+      "type": "float",
+      "default": 0,
+      "min": 0,
+      "max": 60,
+      "step": 0.1,
+      "ui": {
+        "unit": "s",
+        "advanced": true
+      }
+    }
+  ]
+}

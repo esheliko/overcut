@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "id": "overcut.crt",
+  "version": "1.0.0",
+  "kind": "effect",
+  "name": "CRT screen",
+  "category": "retro",
+  "description": "A curved tube with scanlines and dark corners.",
+  "params": [
+    {
+      "id": "curve",
+      "name": "Curvature",
+      "type": "float",
+      "default": 0.15,
+      "min": 0,
+      "max": 0.5,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%"
+      }
+    },
+    {
+      "id": "scan",
+      "name": "Scanlines",
+      "type": "float",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%"
+      }
+    }
+  ]
+}

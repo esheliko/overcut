@@ -106,6 +106,8 @@ export const dragHasFiles = (dt: DataTransfer | null): boolean => !!dt && Array.
 
 /** Media dragged out of the bin onto the timeline carries its id under this type. */
 export const BIN_DRAG_TYPE = "application/x-overcut-media";
+/** Set beside `BIN_DRAG_TYPE` when the dragged card is sound only: a drag can read its types (not its data) while over the timeline (R7 guide). */
+export const BIN_DRAG_SOUND = "application/x-overcut-sound";
 
 // ---- persistent handles (IndexedDB) -------------------------------------------------------------------------------------------
 

@@ -1,0 +1,5 @@
+{
+  "scenes": [
+    {"name":"fx_dip_colour","layers":[{"input":"photo","center":[80,45],"scale":[1.25,1.25],"rotation":0,"opacity":1},{"input":"tiles","center":[80,45],"scale":[1.25,1.25],"rotation":0,"opacity":1,"transition":{"id":"overcut.dip-colour","progress":0.3,"params":[1,0.2,0.4,1,0.1]}}]}
+  ]
+}

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
+import { canvasOpen } from "./canvas-open";
 
 /** Every visible button is styled by the app: none falls back to the browser's own grey button with a raised (outset) border.
  *  Main actions that only have `.export-go` (Projects "New project", dialog OK / Apply / Save) are filled with the accent colour. Needs a build with the engine. */
@@ -40,7 +41,7 @@ test("no button falls back to the browser's grey style; main actions are accent-
   await expect(page.getByTestId("tag-add")).toHaveCount(0);
   if (phone) await page.getByRole("button", { name: "Close" }).first().click();
 
-  await page.getByTestId("canvas-open").click();
+  await canvasOpen(page).click();
   await expect(page.getByTestId("canvas-apply")).toBeVisible();
   expect(await browserChrome(page)).toEqual([]);
   expect(await accentFilled(page, "canvas-apply")).toBe(true);
@@ -114,7 +115,7 @@ test("every visible control has a hover and a pressed look (editor, Canvas, expo
   expect(await statesMissing(page), "Details with a clip").toEqual([]);
   await page.getByTestId("bin-item").first().hover();
   expect(await statesMissing(page), "bin card").toEqual([]);
-  await page.getByTestId("canvas-open").click();
+  await canvasOpen(page).click();
   await expect(page.getByTestId("canvas-apply")).toBeVisible();
   expect(await statesMissing(page), "Canvas dialog").toEqual([]);
   await page.keyboard.press("Escape");

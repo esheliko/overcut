@@ -4,6 +4,7 @@ import { App } from "./App";
 import { applyLocale, initialLocale, I18nProvider } from "./i18n";
 import { startNetworkCapture } from "./privacy/networkLog";
 import { watchInstallPrompt } from "./install";
+import { installSelectOnFocus } from "./a11y/selectOnFocus";
 import { ErrorBoundary, ForcedError } from "./errorScreen/ErrorScreen";
 import { applyAccent, applyTheme, loadAccent, loadPref, redrawWhenFontsLoad } from "./theme/theme";
 import "./theme/fonts.css";
@@ -17,6 +18,7 @@ applyAccent(loadAccent());
 redrawWhenFontsLoad(); // the timeline canvas draws once with the fallback font, then again as soon as Inter is in (same width everywhere)
 watchInstallPrompt(); // the browser fires `beforeinstallprompt` early: keep it until the menu can offer it
 applyLocale(initialLocale());
+installSelectOnFocus(); // EP-10: a number field selects its text on focus
 startNetworkCapture(); // the visible network log (Privacy menu, /diagnostics)
 
 // `/#timeline-bench` opens the S8 benchmark page (lazy chunk, not linked from the UI).
@@ -25,7 +27,13 @@ const onDiagnostics = location.pathname.replace(/\/+$/, "") === "/diagnostics";
 const bench = location.hash.startsWith("#timeline-bench") ? lazy(() => import("./TimelineBench").then((m) => ({ default: m.TimelineBench }))) : null;
 
 // `/#export-harness` drives the export pipeline on a synthetic project (M1-022; the real dialog is M1-035).
-const harness = location.hash === "#export-harness" ? lazy(() => import("./ExportHarness").then((m) => ({ default: m.ExportHarness }))) : null;
+const harness =
+  location.hash === "#export-harness" ? lazy(() => import("./ExportHarness").then((m) => ({ default: m.ExportHarness })))
+  // `/#fx-golden`: the EF-20 golden-frame harness (ADR 0022, tests/smoke/fx-golden.spec.ts)
+  : location.hash === "#fx-golden" ? lazy(() => import("./FxGolden").then((m) => ({ default: m.FxGolden })))
+  // `/#transitions`: the transition picker alone (M4 T1-05, tests/smoke/transitions.spec.ts)
+  : location.hash === "#transitions" ? lazy(() => import("./transitions/TransitionsHarness").then((m) => ({ default: m.TransitionsHarness })))
+  : null;
 
 // Test-only: `?e2e&force-error=<ms>` makes the app fail after <ms> so the error screen can be checked (tests/smoke/error-screen.spec.ts).
 const params = new URLSearchParams(location.search);

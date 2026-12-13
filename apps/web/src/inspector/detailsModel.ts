@@ -2,24 +2,25 @@
 import type { Project } from "@app/engine-client";
 
 /** What the selection is, as far as Details cares. `audios`: several sounds and nothing else. */
-export type DetailsKind = "none" | "video" | "photo" | "audio" | "audios" | "multi" | "text";
+export type DetailsKind = "none" | "video" | "photo" | "audio" | "audios" | "multi" | "text" | "layer";
 export type DetailTab = "video" | "speed" | "audio" | "duration" | "text";
 
-export interface Picked { id: string; link: string | null; trackKind: string; image: boolean }
+/** `layer`: an adjustment layer or a nested clip (M4 T2-03), a picture with no file whose speed is always 1. */
+export interface Picked { id: string; link: string | null; trackKind: string; image: boolean; layer?: boolean }
 
 /** The selected clips with the facts Details needs, in track order. */
 export function pickedClips(project: Project | null, selection: ReadonlySet<string>): Picked[] {
   const seq = project?.sequences[0];
   if (!project || !seq || selection.size === 0) return [];
   const kinds = new Map(project.media.map((m) => [m.id, m.kind] as const));
-  return seq.tracks.flatMap((tr) => tr.clips.filter((c) => selection.has(c.id)).map((c) => ({ id: c.id, link: c.link ?? null, trackKind: tr.kind as string, image: kinds.get(c.media) === "image" })));
+  return seq.tracks.flatMap((tr) => tr.clips.filter((c) => selection.has(c.id)).map((c) => ({ id: c.id, link: c.link ?? null, trackKind: tr.kind as string, image: kinds.get(c.media) === "image", ...(c.adjustment || c.nested ? { layer: true } : {}) })));
 }
 
 export function detailsKind(picked: readonly Picked[]): DetailsKind {
   if (picked.length === 0) return "none";
   if (picked.length === 1 && picked[0]!.trackKind === "text") return "text"; // a title (M3 T1-03)
   const pictures = picked.filter((p) => p.trackKind === "video");
-  if (pictures.length === 1) return pictures[0]!.image ? "photo" : "video"; // a picture with its linked sound is still that one clip
+  if (pictures.length === 1) return pictures[0]!.layer ? "layer" : pictures[0]!.image ? "photo" : "video"; // a picture with its linked sound is still that one clip
   if (picked.length === 1) return "audio";
   return picked.every((p) => p.trackKind === "audio") ? "audios" : "multi";
 }
@@ -32,6 +33,7 @@ export function tabsOf(kind: DetailsKind): readonly DetailTab[] {
     case "photo": return ["video", "duration"]; // a photo has no speed; its length is the thing to change
     case "audio": case "audios": return ["audio", "speed"]; // no picture to move or crop: no Video tab
     case "multi": return ["video", "speed"];
+    case "layer": return ["video", "duration"]; // no speed: its length is the thing to change, like a photo's
     case "text": return ["text", "video"]; // the words and their style, then where the title sits (the clip transform)
   }
 }

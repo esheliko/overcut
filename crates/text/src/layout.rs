@@ -308,16 +308,17 @@ pub fn layout(
                     last_ok = None;
                     continue;
                 }
-                if content.balance {
-                    // Never split a word: this one overflows its line.
+                // Never split a word: it overflows its box (and at worst the picture's edge, which shows it is too big) instead of
+                // reading "sum / mer" (editing polish audit 4, Y4). Only a run wider than twice the picture (no real word) is cut.
+                if content.balance || width(start, pos) <= 2.0 * canvas_w * scale {
                     last_ok = Some(pos);
                     break;
                 }
-                // Nothing fits: cut the run at the last cluster that fits (at least one cluster per line).
+                // Wider than twice the picture: cut the run at the last cluster that fits the picture (at least one cluster per line).
                 let mut cut = start;
                 for i in start + 1..pos {
                     if starts[i] {
-                        if prefix[i] - prefix[start] > max_width && cut > start {
+                        if prefix[i] - prefix[start] > canvas_w * scale && cut > start {
                             break;
                         }
                         cut = i;
@@ -580,10 +581,14 @@ mod tests {
     }
 
     #[test]
-    fn a_word_longer_than_the_box_is_cut_between_letters() {
-        let l = lay("Supercalifragilisticexpialidocious", |t| t.wrap = 0.1);
-        assert!(l.lines.len() > 2);
-        assert!(l.lines.iter().all(|x| x.width <= 0.1 * 1920.0 + 0.5));
+    fn a_word_wider_than_the_box_stays_whole_and_only_one_wider_than_the_picture_is_cut() {
+        // Audit 4 (Y4): "summer dump" in a narrow box keeps each word whole, one per line.
+        let l = lay("summer dump", |t| t.wrap = 0.05);
+        assert_eq!(l.lines.len(), 2);
+        let long = "Supercalifragilisticexpialidocious".repeat(4);
+        let l = lay(&long, |t| t.wrap = 0.1);
+        assert!(l.lines.len() >= 2);
+        assert!(l.lines.iter().all(|x| x.width <= 2.0 * 1920.0 + 0.5));
     }
 
     #[test]

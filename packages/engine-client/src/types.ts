@@ -1,6 +1,6 @@
 import type { SpeechApi } from "./speech";
 import type { ExportApi } from "./export/types";
-import type { AudioFx, VoiceFx, Background, Clip, ClipAudio, ClipId, ClipTransform, Easing, Fit, GroupId, Keyframe, LinkId, Marker, MarkerId, MarkerKind, MediaId, MediaRef, Project, Rational, Resolution, SequenceId, TextContent, Time, TimeRange, Track, TrackDuck, TrackId } from "./model.generated";
+import type { Animated, AudioFx, VoiceFx, Background, BlendMode, Clip, ClipAudio, ClipId, ClipTransition, ClipTransform, Easing, EffectId, EffectInstance, Fit, GroupId, Keyframe, LinkId, LutRef, Marker, MarkerId, MarkerKind, Mask, MaskId, MediaId, MediaRef, Project, Rational, Resolution, Sequence, SequenceId, SpeedRamp, TextContent, Time, TimeRange, Track, TrackDuck, TrackId } from "./model.generated";
 import type { Capabilities } from "./capabilities";
 import type { EditPatch } from "./patch";
 import type { ProxyPlanner } from "./proxy";
@@ -55,6 +55,49 @@ export interface Engine {
   readonly subtitles: SubtitlesApi;
   /** Auto captions (M3 T1-02, `docs/features/captions.md`): speech in a sequence to subtitle cues with word timings, on this device. */
   readonly speech: SpeechApi;
+  /** Effects and transitions (EF-20, ADR 0022, `docs/features/effects.md`): the built-in catalogue, the same Rust data on every backend. */
+  readonly effects: EffectsApi;
+}
+
+/** A parameter of an effect (EF-20 manifest, formats 1 and 2). The flat value list a renderer takes has `valueLen(type)` numbers per parameter
+ *  (a `lut` has none: its data is a LUT the renderer holds, `LayerEffect.lut`). */
+export interface EffectParam {
+  id: string;
+  name: string;
+  /** float (min..max), angle (degrees), bool, choice (index of `options`), colour (`#rrggbb[aa]`, sRGB), point ([x, y] in 0..1 of the picture),
+   *  lut (format 2: a data texture, default "identity"; `dims` 3 = a .cube colour cube, 1 = curves). */
+  type: "float" | "angle" | "bool" | "choice" | "colour" | "point" | "lut";
+  default: number | boolean | string | [number, number];
+  min?: number;
+  max?: number;
+  step?: number;
+  options?: { id: string; name: string }[];
+  /** `lut` only. */
+  dims?: 1 | 3;
+  ui: { widget?: string; unit?: string; display_scale?: number; group?: string; advanced?: boolean };
+}
+
+/** An effect or transition manifest (EF-20, format 1 or 2; 2 adds `passes` and `lut` parameters, ADR 0022 amendment 1). */
+export interface EffectManifest {
+  format: number;
+  /** `vendor.name`, e.g. `overcut.vignette`. */
+  id: string;
+  /** Semver of the effect. */
+  version: string;
+  kind: "effect" | "transition";
+  name: string;
+  category: string;
+  description?: string;
+  params: EffectParam[];
+  /** How far outside the picture it may draw (fraction of its height). */
+  bleed?: number;
+  /** Format 2: the passes of a multi-pass effect (absent: one). */
+  passes?: { entry: string; scale?: number }[];
+}
+
+export interface EffectsApi {
+  /** Every built-in effect and transition, in pack order. */
+  catalog(): Promise<EffectManifest[]>;
 }
 
 /** One subtitle: shown from `start` until just before `end` (ticks). */
@@ -310,6 +353,19 @@ export type Op =
   | { op: "set_clip_transform"; clip: ClipId; transform: ClipTransform }
   /** Replace the clip's volume and fades (round 16). One slider drag = many of these = one undo step. */
   | { op: "set_clip_audio"; clip: ClipId; audio: ClipAudio }
+  | { op: "add_effect"; clip: ClipId; at: number; effect: EffectInstance }
+  | { op: "remove_effect"; clip: ClipId; effect: EffectId }
+  | { op: "move_effect"; clip: ClipId; effect: EffectId; to: number }
+  | { op: "set_effect_value"; clip: ClipId; effect: EffectId; value: number; to: Animated }
+  | { op: "set_effect_enabled"; clip: ClipId; effect: EffectId; enabled: boolean }
+  | { op: "set_effect_lut"; clip: ClipId; effect: EffectId; lut: LutRef | null }
+  | { op: "set_clip_blend"; clip: ClipId; blend: BlendMode }
+  | { op: "set_clip_ramp"; clip: ClipId; ramp?: SpeedRamp }
+  | { op: "add_mask"; clip: ClipId; at: number; mask: Mask }
+  | { op: "remove_mask"; clip: ClipId; mask: MaskId }
+  | { op: "move_mask"; clip: ClipId; mask: MaskId; to: number }
+  | { op: "set_mask"; clip: ClipId; mask: Mask }
+  | { op: "set_clip_transition"; clip: ClipId; transition: ClipTransition | null }
   | { op: "set_clip_text"; clip: ClipId; text: TextContent }
   | { op: "set_subtitle_style"; track: TrackId; style: TextContent }
   /** Add a keyframe to one animatable property, or replace the key at the same clip-relative time (M2-004, `docs/features/keyframes.md`). */
@@ -351,6 +407,10 @@ export type Op =
   | { op: "add_track"; sequence: SequenceId; track: Track; index: number }
   /** Remove a track and its clips (undo restores both). A locked track is refused. */
   | { op: "remove_track"; track: TrackId }
+  /** Add a whole sequence at `index` (>= 1; the first stays the edited and exported one): the content of a nested clip (M4 T2-03). Every id new. */
+  | { op: "add_sequence"; sequence: Sequence; index: number }
+  /** Remove a sequence (refused for the first one and while a nested clip shows it). Undo puts it back whole. */
+  | { op: "remove_sequence"; sequence: SequenceId }
   /** Move a track to stack position `index` (in the order after it is lifted out; `tracks.length - 1` = top). */
   | { op: "move_track"; track: TrackId; index: number }
   /** Change track properties; fields left out stay as they are (`TrackProps`). Valid on a locked track. */
@@ -500,6 +560,8 @@ export interface VideoLayer {
   props: TransformValues;
   /** 0..=1, the clip's opacity at this frame. */
   opacity: number;
+  /** M4 T1-07: how the layer combines with the ones below it. Absent = normal. */
+  blend?: BlendMode;
   /** T2-04: the clip plays backwards / is a freeze frame (decode hints; `source_time` is already the picture to show). Absent = false. */
   reverse?: boolean;
   freeze?: boolean;
@@ -510,6 +572,22 @@ export interface VideoLayer {
   /** A text clip's own clock (M3 T1-06 karaoke, T2-01 animations): ticks since its start and its length. Absent (0) on other layers. */
   local?: number;
   length?: number;
+  /** Effects and transition at this frame (M4 T1-01), moved here from `FrameDescription.fx` by `attachFx`. Absent on a plain layer. */
+  fx?: LayerFxData;
+  /** M4 T2-03: an adjustment layer: no picture of its own (`media` is the nil id); its effects run on everything below it at its `depth`. */
+  adjust?: boolean;
+  /** M4 T2-03: a nested clip's picture: the layers just before it with a greater `depth` composited on their own, placed like a clip. */
+  nest?: boolean;
+  /** M4 T2-03: how many nested clips the layer is inside. Absent = 0. */
+  depth?: number;
+}
+
+/** What `evaluate` says a layer carries besides its picture: enabled effects in order (flat values in UI units, keyframes evaluated) and the running transition. */
+export interface LayerFxData {
+  /** Clip-local seconds (`oc_frame.time`). */
+  time: number;
+  effects?: { effect: string; values: number[]; /** The LUT library key (T1-08). */ lut?: string }[];
+  transition?: { effect: string; progress: number; values: number[] };
 }
 
 export interface TransformValues {
@@ -573,6 +651,8 @@ export interface FrameDescription {
   audio_samples: number;
   /** Bottom to top; empty = black. */
   layers: VideoLayer[];
+  /** Effects and transitions of the layers that have them (M4 T1-01): `layer` indexes `layers`. Absent when none. */
+  fx?: (LayerFxData & { layer: number })[];
   /** Samples not covered are silence. */
   audio: AudioSegment[];
   /** Voice spans for the music tracks' ducking (M3 T2-02); absent when the window holds no ducking segment. */
@@ -613,7 +693,7 @@ export interface Recovery {
   validLog: string;
 }
 
-export const EXPECTED_ABI = 14;
+export const EXPECTED_ABI = 19;
 
 export function parseEngineInfo(json: string): EngineInfo {
   const v: unknown = JSON.parse(json);

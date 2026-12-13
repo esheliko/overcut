@@ -40,6 +40,12 @@ test("full screen: the button and Esc (overlay or browser fullscreen)", async ({
   await expect(btn).toHaveAttribute("aria-pressed", "true");
   await btn.click(); // (Esc leaves the browser's fullscreen too; headless Chromium does not forward it)
   await expect(btn).toHaveAttribute("aria-pressed", "false");
+  if (phone) { // full UX pass: the phone bar is one row; Loop is a switch in the timeline's More menu
+    await page.getByTestId("tl-more").click();
+    await page.getByTestId("tl-loop-row").click(); // a switch row: the menu stays open
+    await expect(page.getByTestId("tl-loop-row")).toHaveAttribute("aria-checked", "true");
+    return;
+  }
   await page.getByTestId("loop-toggle").click();
   await expect(page.getByTestId("loop-toggle")).toHaveAttribute("aria-pressed", "true");
 });

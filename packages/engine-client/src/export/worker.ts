@@ -25,7 +25,8 @@ const detailOf = (e: unknown): Pick<ExportFailureDetail, "name" | "message" | "s
 export type OpenEvaluator = (projectJson: string) => Promise<{ evaluate(sequence: string, ticks: number, samples: number): FrameDescription; stretch?: Stretcher; denoise?: Denoiser; fx?: FxProcessor; media: MediaApi; free(): void }>;
 
 /** Creates the GPU compositor on the export's own `OffscreenCanvas` (the wasm backend's `openWasmRenderer`). */
-export type OpenRenderer = (canvas: OffscreenCanvas) => Promise<GpuRenderer>;
+/** `prefer`: the GPU backend (default `auto`: WebGPU when its self-test passes, else WebGL2). */
+export type OpenRenderer = (canvas: OffscreenCanvas, prefer?: "auto" | "webgpu" | "webgl2") => Promise<GpuRenderer>;
 
 /** A worker built without the image encoders: picture exports fail at 0% with a plain message. */
 const noImageCodec = (): never => {
@@ -35,7 +36,7 @@ const noImageCodec = (): never => {
 /** Gap after each exported frame while the person is interacting (R-04): about two display frames. */
 export const YIELD_GAP_MS = 32;
 
-export function serveExportWorker(scope: WorkerScope, openEvaluator: OpenEvaluator, openRenderer: OpenRenderer, storage: ExportStorage = opfsStorage, jobStore?: JobStore, openImageCodec?: () => Promise<ImageCodec>): void {
+export function serveExportWorker(scope: WorkerScope, openEvaluator: OpenEvaluator, openRendererAs: OpenRenderer, storage: ExportStorage = opfsStorage, jobStore?: JobStore, openImageCodec?: () => Promise<ImageCodec>): void {
   const jobs = new Map<string, AbortController>();
   const pausing = new Set<string>();
   let interactiveUntil = 0;
@@ -90,6 +91,9 @@ export function serveExportWorker(scope: WorkerScope, openEvaluator: OpenEvaluat
       stage("loading-engine");
       engine = await openEvaluator(JSON.stringify(msg.project));
       const image = msg.settings.image;
+      // A compatibility retry (the last attempt crashed: a wgpu panic traps the whole instance) also leaves WebGPU for WebGL2 (render.md "Recovering from a GPU failure").
+      const safeGpu = (msg.settings.safeLevel ?? 0) >= 1;
+      const openRenderer = (canvas: OffscreenCanvas): Promise<GpuRenderer> => openRendererAs(canvas, safeGpu ? "webgl2" : "auto");
       // Pictures (GIF, WebP, APNG, stills, sequences: M2-032) take their own env; they are short and not stored, so no job store.
       // Sound only (T2-07): no picture, not stored (short, like pictures); the same mix, presets and loudness as a video export.
       web = msg.settings.audioOnly && !image

@@ -136,3 +136,24 @@ export function fullyOff(v: Values): boolean {
   const hy = square ? Math.abs(v.scale_y) / 2 : hx;
   return Math.abs(v.position_x) - hx >= 0.5 || Math.abs(v.position_y) - hy >= 0.5;
 }
+
+export type Corner = "tl" | "tr" | "bl" | "br";
+/** How big a corner-placed picture is: its longer side, as a part of the canvas's shorter side; and the margin to the canvas edges. */
+export const CORNER_SIZE = 0.3;
+export const CORNER_MARGIN = 0.04;
+/**
+ * Audit 3 (G1, "my logo covers the whole video; I typed scale, X, Y one by one"): one tap puts an overlay small in a corner, the usual spot for a logo
+ * or a face cam. Fitted whole (contain): the picture's longer side is CORNER_SIZE of the canvas's shorter side, CORNER_MARGIN from both edges.
+ * Positions are canvas fractions from the centre (+y is down). Without the picture's own size it is taken as the canvas's shape.
+ */
+export function cornerPlacement(corner: Corner, canvas: { width: number; height: number }, picture?: { width: number; height: number }): Partial<Values> {
+  const W = Math.max(1, canvas.width), H = Math.max(1, canvas.height);
+  const pw = picture?.width || W, ph = picture?.height || H;
+  const fit = Math.min(W / pw, H / ph); // contain: the picture's box at scale 1, in canvas pixels
+  const bw = pw * fit, bh = ph * fit;
+  const k = (CORNER_SIZE * Math.min(W, H)) / Math.max(bw, bh);
+  const hx = (bw * k) / W / 2, hy = (bh * k) / H / 2;
+  const m = CORNER_MARGIN * Math.min(W, H);
+  const x = 0.5 - m / W - hx, y = 0.5 - m / H - hy;
+  return { scale_x: k, scale_y: k, rotation: 0, position_x: corner === "tl" || corner === "bl" ? -x : x, position_y: corner === "tl" || corner === "tr" ? -y : y };
+}

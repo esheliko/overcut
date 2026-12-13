@@ -1,17 +1,19 @@
 /**
  * The one notice on screen (M2.1-UX-30, UX r17 L5a). It draws the head of the queue (`notices.ts`) and, in the editor, puts it in a free slot:
- * on the timeline's toolbar and ruler rows where no toolbar control is, else in the timeline's empty space under the last lane, else in the gap
- * between the player bar and the timeline. Never on the picture, the player bar (transport) or a lane, never on a control. With nothing free it
- * falls back to the old spot (the timeline's top, centred). A phone sheet over the timeline: it rides above the sheet (App's --toast-bottom).
+ * on the timeline's toolbar row where no toolbar control is, else in the timeline's empty space under the last lane, else in the gap between the
+ * player bar and the timeline. Never on the ruler, the player bar (transport) or a lane, never on a control. With nothing free (or a phone sheet
+ * over the timeline) it goes on the picture's foot (editing polish audit 2: CapCut's place, where nobody is touching; touches pass through it).
  * On a touch layout (phone, tablet) the notice row at the timeline's foot comes first (M2.1-UX-38, `rowSlot`).
  * Fails soft: no measurement, the CSS default place.
  */
 import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from "react";
-import { RULER, LANE } from "../timeline/view";
+import { RULER, lanesSpan } from "../timeline/view";
 import { useProjectStore } from "../store/projectStore";
 import { findSlot, meets, notices, type Rect } from "./notices";
 
 const WAIT_MS = 1500;
+/** The compact notice's widths, tried in turn when the full notice finds no free slot (0: as wide as its one line). */
+const COMPACT_WIDTHS = [0, 320, 260] as const;
 const CONTROLS = "button, input, select, textarea, a[href], [role=slider], [role=tab], .tl-sel, .chip";
 const rect = (r: DOMRect): Rect => ({ x: r.left, y: r.top, w: r.width, h: r.height });
 const shown = (el: Element | null): Rect | null => {
@@ -30,7 +32,7 @@ const sheetTopOf = (ws: HTMLElement): number | null => {
 function blockers(ws: HTMLElement, el: HTMLElement, tracks: number): { lanes: Rect; controls: Rect[] } | null {
   const cv = shown(ws.querySelector('[data-testid="timeline-canvas"]'));
   if (!cv) return null;
-  const lanesTop = cv.y + RULER, lanesEnd = Math.min(cv.y + cv.h, lanesTop + tracks * LANE);
+  const lanesTop = cv.y + RULER, lanesEnd = Math.min(cv.y + cv.h, lanesTop + lanesSpan(tracks, cv.h));
   const controls: Rect[] = [];
   for (const c of ws.querySelectorAll(CONTROLS)) { if (el.contains(c) || c.tagName === "CANVAS") continue; const r = shown(c); if (r) controls.push(r); }
   return { lanes: { x: cv.x, y: lanesTop, w: cv.w, h: Math.max(0, lanesEnd - lanesTop) }, controls };
@@ -66,8 +68,22 @@ export function rowSlot(el: HTMLElement, tracks: number): { x: number; y: number
   return at;
 }
 
+/**
+ * Editing polish audit 2 (L13, L14): on touch, the picture's foot, CapCut's place. A phone sheet leaves the timeline a sliver (its toolbar, ruler and
+ * a lane's top): a notice there covered the very clip being edited ("Nothing to split" over the playhead), and waited 1.5 s unseen for a slot.
+ * The picture is what nobody is touching while a sheet is up, and the notice lets touches through (pointer-events: none but its action). Centred on
+ * the picture, 8 px above its foot; null when the picture is too short for it.
+ */
+export function pictureSlot(el: HTMLElement): { x: number; y: number } | null {
+  const st = shown(document.querySelector(".workspace .stage-view"));
+  const w = el.offsetWidth, h = el.offsetHeight;
+  if (!st || !w || !h || h + 16 > st.h) return null;
+  const pad = 4, vw = window.innerWidth;
+  return { x: Math.round(Math.max(pad, Math.min(st.x + (st.w - w) / 2, vw - pad - w))), y: Math.round(st.y + st.h - h - 8) };
+}
+
 /** Where the notice goes (its top-left), or null to leave it at the CSS default. Exported for the smoke tests' sake of reading the rule. */
-export function noticeSlot(el: HTMLElement, tracks: number): { x: number; y: number } | null {
+export function noticeSlot(el: HTMLElement, tracks: number, picture = true): { x: number; y: number } | null {
   const ws = document.querySelector<HTMLElement>(".workspace");
   if (!ws) return null;
   // A phone sheet over the timeline: it is an obstacle like the picture.
@@ -77,7 +93,7 @@ export function noticeSlot(el: HTMLElement, tracks: number): { x: number; y: num
   if (!tl || !cv) return null;
   const w = el.offsetWidth, h = el.offsetHeight;
   if (!w || !h) return null;
-  const lanesTop = cv.y + RULER, lanesEnd = Math.min(cv.y + cv.h, lanesTop + tracks * LANE);
+  const lanesTop = cv.y + RULER, lanesEnd = Math.min(cv.y + cv.h, lanesTop + lanesSpan(tracks, cv.h));
   const lanes: Rect = { x: cv.x, y: lanesTop, w: cv.w, h: Math.max(0, lanesEnd - lanesTop) };
   const obstacles: Rect[] = [lanes];
   for (const sel of [".stage-view", ".player-bar", ".tl-overview:not([hidden])"]) { const r = shown(ws.querySelector(sel)); if (r) obstacles.push(r); }
@@ -87,7 +103,8 @@ export function noticeSlot(el: HTMLElement, tracks: number): { x: number; y: num
   const pad = 4, vw = window.innerWidth;
   const inView = (r: Rect): Rect => { const x = Math.max(r.x, pad), right = Math.min(r.x + r.w, vw - pad); return { x, y: r.y, w: Math.max(0, right - x), h: r.h }; };
   const regions: Rect[] = [
-    inView({ x: tl.x, y: tl.y + 2, w: tl.w, h: lanesTop - tl.y - 2 }), // the toolbar and ruler rows
+    // The toolbar row. Not the ruler (audit 2, R18): its time numbers are what a click or a drag on it moves the playhead to.
+    inView({ x: tl.x, y: tl.y + 2, w: tl.w, h: cv.y - tl.y - 2 }),
     inView({ x: cv.x, y: lanesEnd + pad, w: cv.w, h: tl.y + tl.h - lanesEnd - 2 * pad }), // under the last lane (and the overview strip's row while it is hidden)
   ];
   if (bar && bar.y + bar.h < tl.y) regions.push(inView({ x: tl.x, y: bar.y + bar.h, w: tl.w, h: tl.y - bar.y - bar.h })); // between the player bar and the timeline
@@ -95,6 +112,8 @@ export function noticeSlot(el: HTMLElement, tracks: number): { x: number; y: num
   obstacles.push({ x: 0, y: sheetTop, w: vw, h: window.innerHeight - sheetTop });
   const free = findSlot(regions, obstacles, w, h, tl.x + tl.w / 2);
   if (free) return free;
+  const foot = picture ? pictureSlot(el) : null;
+  if (foot) return foot;
   // With a sheet up the timeline shows only its toolbar, ruler and a lane's top: never on that lane, the notice takes the toolbar and ruler rows,
   // ending at the ruler's foot (it may cover toolbar buttons for its few seconds). No room even there: App's --toast-bottom, above the sheet.
   const y = Math.min(lanesTop, sheetTop) - h - 2;
@@ -112,10 +131,22 @@ export function NoticeHost({ place }: { place: boolean }) {
     // Touch: the notice row, in its compact one-row form (set before measuring: it changes the notice's size); no room there, the free-slot search.
     let at: { x: number; y: number } | null = null;
     if (place && n && touchRow()) { el.dataset.slot = "row"; at = rowSlot(el, tracks); }
-    if (!at) { delete el.dataset.slot; at = place && n ? noticeSlot(el, tracks) : null; }
+    if (!at) { delete el.dataset.slot; el.style.removeProperty("max-inline-size"); at = place && n ? noticeSlot(el, tracks) : null; }
+    // Full UX pass (2026-12-11): no room for the full notice (a desktop timeline full of lanes put it over More and the selection count, a phone's over
+    // Undo): try the compact one-row form, then narrower (two lines), before giving up on a free slot. It sits in a toolbar gap at the buttons' height.
+    for (const max of COMPACT_WIDTHS) {
+      if (at || !place || !n) break;
+      el.dataset.slot = "row";
+      if (max) el.style.setProperty("max-inline-size", `${max}px`);
+      at = noticeSlot(el, tracks);
+    }
+    if (!at) { delete el.dataset.slot; el.style.removeProperty("max-inline-size"); }
+    // Every slot taken (lanes fill the timeline): the picture's foot, not over the lanes, the ruler or the toolbar (L13, L14, R18).
+    if (!at && place && n) at = pictureSlot(el);
     // No free slot yet (the layout is still settling under a first clip): the notice waits, unseen, up to WAIT_MS, then takes the default spot.
     if (place && n && !at && performance.now() - shownAt.current < WAIT_MS) { el.dataset.wait = ""; return; }
     delete el.dataset.wait;
+    if (place && n && !at && n.optional) { el.dataset.wait = ""; queueMicrotask(() => notices.drop(n.key)); return; } // an offer with no free slot is not drawn over controls
     if (!at) { delete el.dataset.placed; el.style.removeProperty("--notice-x"); el.style.removeProperty("--notice-y"); return; }
     el.dataset.placed = "";
     el.style.setProperty("--notice-x", `${at.x + el.offsetWidth / 2}px`); // the toast is centred on its x (translate -50%)

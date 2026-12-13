@@ -34,6 +34,21 @@ export function detentHeights(vh: number, chrome = 56 + 68 + 12, keep = keepAbov
 }
 
 /**
+ * A phone tool sheet's heights (editing polish EP-12), now that it lies over the tool strip (`strip` px): peek as before plus the strip, but at least
+ * 40 px under half; half = `room` (everything under the player row) less `keep`, the ruler and one lane that stay in view so the playhead and the clip can
+ * still be seen, scrubbed and trimmed (the picture keeps its size); full = half plus `give`, the px the picture gives up down to its floor. With nothing measured
+ * yet (`room` 0) half is the older half plus the strip.
+ */
+export function phoneToolHeights(vh: number, strip: number, room: number, give: number, keep = 0): Record<Detent, number> {
+  const old = detentHeights(vh);
+  // Half first (the picture keeps its size, the ruler and a lane stay above it); the peek is then the smaller sheet that gives the timeline more lanes.
+  const half = room > 0 ? Math.max(160, room - keep) : old.half + strip;
+  const peek = Math.max(120, Math.min(old.peek + strip, half - 40));
+  const r = Math.round;
+  return { peek: r(peek), half: r(half), full: r(Math.max(half + 40, half + give)) };
+}
+
+/**
  * Where a drag that ended at height `h` with vertical velocity `v` (px per ms, positive = moving down) settles: the detent nearest to where the
  * sheet was heading (the position it would reach 180 ms later), or "close" when that is well below the peek height.
  */

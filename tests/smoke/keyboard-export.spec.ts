@@ -26,10 +26,10 @@ test("export: first control focused, format, burn-in, start, save video and side
   await expect(dialog).toBeVisible();
   // Opens on its first control, not the heading (BD-7).
   await expect(page.getByTestId("export-kind-video")).toBeFocused();
-  // Few Tabs to the Export button (was 8 from the heading).
+  // Few Tabs to the Export button (was 8 from the heading). EP-19: the size and frame-rate rows are on the first screen now, one Tab stop each.
   const go = page.getByTestId("export-go");
   await expect(go).toBeEnabled({ timeout: 20_000 });
-  expect(await tabTo(page, go, 8)).toBeLessThanOrEqual(6);
+  expect(await tabTo(page, go, 10)).toBeLessThanOrEqual(8);
 
   // Format: open Advanced, arrows move the choice in the Format row (a radio group, one Tab stop).
   const adv = page.getByTestId("export-adv").locator("summary");

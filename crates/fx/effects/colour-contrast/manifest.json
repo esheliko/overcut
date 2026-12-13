@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "id": "overcut.colour-contrast",
+  "version": "1.0.0",
+  "kind": "effect",
+  "name": "Contrast",
+  "category": "colour",
+  "description": "Pushes light and dark apart (or together) around a middle grey, in linear light.",
+  "params": [
+    {
+      "id": "contrast",
+      "name": "Contrast",
+      "type": "float",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%"
+      }
+    },
+    {
+      "id": "pivot",
+      "name": "Pivot",
+      "type": "float",
+      "default": 0.18,
+      "min": 0.02,
+      "max": 0.6,
+      "step": 0.005,
+      "ui": {
+        "advanced": true
+      }
+    }
+  ]
+}

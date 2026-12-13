@@ -13,9 +13,12 @@
 pub mod anim;
 pub mod audio;
 pub mod curve;
+pub mod effects;
 pub mod file;
 pub mod ids;
+pub mod mask;
 pub mod project;
+pub mod ramp;
 pub mod schema;
 pub mod shape;
 pub mod text;
@@ -27,20 +30,28 @@ pub use audio::{
     AudioFx, AudioPreset, ClipAudio, TrackDuck, VoiceEffect, VoiceFx, DEFAULT_DUCK_ATTACK,
     DEFAULT_DUCK_DB, DEFAULT_DUCK_RELEASE, MAX_DUCK_RAMP, MAX_VOLUME, MIN_DUCK_DB,
 };
+pub use effects::{
+    BlendMode, ClipTransition, EffectInstance, LutRef, MAX_EFFECTS, MAX_EFFECT_VALUES,
+};
 pub use file::{
     fingerprint, fingerprint_size, open_json, save_bytes, FileError, ProjectFile,
     FINGERPRINT_WINDOW,
 };
 pub use ids::{
-    ClipId, GroupId, Id, IdSource, LinkId, MarkerId, MediaId, ProjectId, SeqIds, SequenceId,
-    TrackId,
+    ClipId, EffectId, GroupId, Id, IdSource, LinkId, MarkerId, MaskId, MediaId, ProjectId, SeqIds,
+    SequenceId, TrackId,
 };
+pub use mask::{Mask, MaskShape, MAX_MASKS, MAX_POINT_RANGE, MAX_POLYGON_POINTS};
 pub use project::{
     is_track_colour, marker_props_ok, track_gain_linear, track_gain_ok, Background, BackgroundMode,
     Clip, ImageFit, Marker, MarkerKind, MediaKind, MediaRef, ModelError, Project, Resolution,
-    Sequence, TimeRange, Track, TrackKind, MAX_BLUR, MAX_MARKERS, MAX_MARKER_NAME,
+    Sequence, TimeRange, Track, TrackKind, MAX_BLUR, MAX_MARKERS, MAX_MARKER_NAME, MAX_NEST_DEPTH,
     MAX_TRACK_GAIN_DB, MAX_TRACK_HEIGHT, MAX_TRACK_NAME, MIN_TRACK_GAIN_DB, MIN_TRACK_HEIGHT,
     SCHEMA_VERSION,
+};
+pub use ramp::{
+    RampPoint, SpeedRamp, MAX_RAMP_POINTS, MAX_RAMP_SPEED, MIN_RAMP_POINTS, MIN_RAMP_SPEED,
+    RAMP_AT_ONE,
 };
 pub use shape::{check_svg, svg_aspect, Shape, ShapeKind, ShapeStroke, MAX_SVG_BYTES};
 pub use text::{

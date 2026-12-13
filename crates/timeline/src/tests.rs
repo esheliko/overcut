@@ -83,6 +83,13 @@ fn clip(ids: &mut SeqIds, media: MediaId, start: i64, source_in: i64, dur: i64) 
         transform: Default::default(),
         audio: Default::default(),
         text: None,
+        effects: Vec::new(),
+        transition: None,
+        blend: Default::default(),
+        masks: Vec::new(),
+        adjustment: false,
+        nested: None,
+        ramp: None,
     }
 }
 
@@ -1754,6 +1761,26 @@ fn trim_in_moves_the_source_point_with_the_edge() {
     assert_eq!((c.start, c.source_in, c.duration), (t(23), t(13), t(7)));
 }
 
+/// Editing polish audit 4 (M2): a picture has no source time to run out of, so its start moves earlier freely (it kept 4 frames late before).
+#[test]
+fn trim_in_moves_a_picture_start_earlier_without_a_source_limit() {
+    let (mut p, mut ids) = base();
+    let m_image = p.media[2].id;
+    let pic = clip(&mut ids, m_image, 4, 0, 10);
+    let id = pic.id;
+    p.sequences[0].tracks[0].clips = vec![pic];
+    apply(
+        &mut p,
+        Op::TrimIn {
+            clip: id,
+            start: t(0),
+        },
+    )
+    .unwrap();
+    let c = &p.sequences[0].tracks[0].clips[0];
+    assert_eq!((c.start, c.source_in, c.duration), (t(0), t(0), t(14)));
+}
+
 /// Issue #106: an imported video clip and its linked sound clip both start at 0; a left-edge drag sends `trim_in` for each.
 /// Both must keep the new start (the engine side of that gesture is exact).
 #[test]
@@ -2158,7 +2185,7 @@ fn wire_format_matches_the_checked_in_contract() {
     let fixture: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let ops = fixture["ops"].as_array().unwrap();
-    assert_eq!(ops.len(), 50, "one example per Op variant");
+    assert_eq!(ops.len(), 65, "one example per Op variant");
     for raw in ops {
         let op: Op = serde_json::from_value(raw.clone()).unwrap_or_else(|e| panic!("{raw}: {e}"));
         assert_eq!(
@@ -2473,6 +2500,13 @@ fn import_ops_add_media_and_set_the_sequence_format_and_undo() {
             transform: Default::default(),
             audio: Default::default(),
             text: None,
+            effects: Vec::new(),
+            transition: None,
+            blend: Default::default(),
+            masks: Vec::new(),
+            adjustment: false,
+            nested: None,
+            ramp: None,
         };
         h.apply(&mut p, Op::InsertClip { track: tr, clip: c }, None)
             .unwrap();
@@ -6414,7 +6448,11 @@ fn insert_moves_later_pictures_with_their_sound_and_leaves_unlinked_music() {
     );
 }
 
+mod effects;
+mod masks;
 mod mixer;
+mod nested;
+mod ramp;
 mod speed;
 mod subtitles;
 mod text;

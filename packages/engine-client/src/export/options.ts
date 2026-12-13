@@ -53,3 +53,17 @@ export async function probeExportFormats(size: { width: number; height: number; 
   } else auto = options[0]?.id ?? null;
   return { options, auto };
 }
+
+/**
+ * Whether this browser can export a transparent background (M4 T2-06): a VP9 encoder that keeps alpha (`alpha: "keep"` in WebM). Asked with the same
+ * preset resolver the export uses, so a "yes" cannot fail for lack of an encoder. Never throws.
+ */
+export async function probeTransparentExport(size: { width: number; height: number; fps: number }, probe: CodecProbe = webCodecsProbe): Promise<boolean> {
+  const plan = { width: size.width, height: size.height, fpsNum: Math.round(size.fps * 1000), fpsDen: 1000, sampleRate: 48000 } as ExportPlan;
+  try {
+    await resolvePreset(plan, { sequence: "", transparent: true }, probe);
+    return true;
+  } catch {
+    return false;
+  }
+}

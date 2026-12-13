@@ -29,13 +29,13 @@ export const SAY_LABELS: Readonly<Record<string, string>> = {
 /** Every operation kind -> the name of a step made of it. A `Record` over the union: a new kind fails the type check until it is named here. */
 export const OP_LABELS: Readonly<Record<Exclude<Op["op"], "batch">, string>> = {
   insert_clip: "history.op.insert_clip", split: "history.op.split", trim_in: "history.op.trim", trim_out: "history.op.trim", move: "history.op.move",
-  set_link: "history.op.set_link", set_clip_transform: "history.op.set_clip_transform", set_clip_audio: "history.op.set_clip_audio", set_clip_text: "history.op.set_clip_text", set_subtitle_style: "history.op.set_subtitle_style",
+  set_link: "history.op.set_link", set_clip_transform: "history.op.set_clip_transform", set_clip_audio: "history.op.set_clip_audio", add_effect: "history.op.add_effect", remove_effect: "history.op.remove_effect", move_effect: "history.op.move_effect", set_effect_value: "history.op.set_effect_value", set_effect_enabled: "history.op.set_effect_enabled", set_clip_transition: "history.op.set_clip_transition", set_clip_blend: "history.op.set_clip_blend", set_clip_ramp: "history.op.set_clip_ramp", add_mask: "history.op.add_mask", remove_mask: "history.op.remove_mask", move_mask: "history.op.move_mask", set_mask: "history.op.set_mask", set_effect_lut: "history.op.set_effect_lut", set_clip_text: "history.op.set_clip_text", set_subtitle_style: "history.op.set_subtitle_style",
   set_keyframe: "history.op.keyframe", move_keyframe: "history.op.keyframe", delete_keyframe: "history.op.keyframe", set_easing: "history.op.keyframe",
   delete: "history.op.delete", add_marker: "history.op.marker", move_marker: "history.op.marker", set_marker_props: "history.op.marker", delete_marker: "history.op.marker",
   set_range: "history.op.set_range", set_clip: "history.op.set_clip", set_clip_speed: "history.op.set_clip_speed", set_clip_reverse: "history.op.set_clip_speed",
   set_media: "history.op.media", set_media_tags: "history.op.media", add_media: "history.op.add_media", remove_media: "history.op.media", replace_media: "history.op.replace_media",
   set_sequence_format: "history.op.canvas", set_canvas: "history.op.canvas", set_background: "history.op.background",
-  add_track: "history.op.add_track", remove_track: "history.op.remove_track", move_track: "history.op.track", set_track_props: "history.op.track",
+  add_track: "history.op.add_track", remove_track: "history.op.remove_track", add_sequence: "history.op.add_sequence", remove_sequence: "history.op.remove_sequence", move_track: "history.op.track", set_track_props: "history.op.track",
   ripple_trim: "history.op.trim", roll: "history.op.trim", slip: "history.op.trim", slide: "history.op.move", ripple_delete: "history.op.delete", close_gap: "history.op.close_gap",
   insert_edit: "history.op.insert_clip", overwrite_edit: "history.op.insert_clip", extend_edit: "history.op.trim", reorder: "history.op.move",
   detach_audio: "history.op.detach_audio", attach_audio: "history.op.attach_audio", set_group: "history.op.group", group: "history.op.group", ungroup: "history.op.ungroup",

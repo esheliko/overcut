@@ -22,11 +22,28 @@ export interface ProjectState {
   readonly redoSteps: readonly (string | null)[];
   /** True when the engine can undo more than the listed steps (a recovered session): the history panel shows one "earlier edits" row. */
   readonly earlierEdits: boolean;
+  /**
+   * Nested clips opened to edit (M4 T2-03), outermost first; empty = the main sequence. While one is open `project` lists that sequence
+   * first, so every panel that reads `sequences[0]` edits it, and `main` is the project as stored (sequences in their real order).
+   */
+  readonly nest: readonly string[];
+  readonly main: Project | null;
+}
+
+/** `full` with the sequence `path` ends at moved to the front (the others keep their order and identity); ids no longer in the project are dropped from `path`. */
+export function nestView(full: Project, path: readonly string[]): { project: Project; path: readonly string[] } {
+  const kept = path.filter((id, i) => i < 3 && full.sequences.some((s, j) => j > 0 && s.id === id));
+  const ok = kept.length === path.length ? path : kept;
+  const open = ok[ok.length - 1];
+  if (!open) return { project: full, path: ok };
+  const seq = full.sequences.find((s) => s.id === open)!;
+  return { project: { ...full, sequences: [seq, ...full.sequences.filter((s) => s !== seq)] }, path: ok };
 }
 
 type Listener = () => void;
 const NO_SELECTION: ReadonlySet<string> = new Set();
 const NO_STEPS: readonly (string | null)[] = [];
+const NO_NEST: readonly string[] = [];
 
 /**
  * The ONE copy of the open project in the UI (M1-024). Fed only by `Engine.editing` outcomes (through the autosaving project session
@@ -35,7 +52,8 @@ const NO_STEPS: readonly (string | null)[] = [];
  * the bin, timeline, preview and transport cannot disagree.
  */
 export class ProjectStore {
-  private state: ProjectState = { project: null, canUndo: false, canRedo: false, selection: NO_SELECTION, playhead: 0, readOnly: false, undoLabel: null, redoLabel: null, undoSteps: NO_STEPS, redoSteps: NO_STEPS, earlierEdits: false };
+  private state: ProjectState = { project: null, canUndo: false, canRedo: false, selection: NO_SELECTION, playhead: 0, readOnly: false, undoLabel: null, redoLabel: null, undoSteps: NO_STEPS, redoSteps: NO_STEPS, earlierEdits: false, nest: NO_NEST, main: null };
+  private full: Project | null = null; // the project as the engine holds it; `state.project` is its view (`nestView`)
   private listeners = new Set<Listener>();
   private chain: Promise<unknown> = Promise.resolve();
   private editing: Editing | null = null;
@@ -56,8 +74,17 @@ export class ProjectStore {
     return () => void this.listeners.delete(l);
   };
 
-  private set(patch: Partial<ProjectState>): void {
-    this.state = { ...this.state, ...patch };
+  private set(patch: Partial<ProjectState> & { full?: Project | null }): void {
+    const { full, ...rest } = patch;
+    if (full !== undefined) {
+      this.full = full;
+      if (!full) Object.assign(rest, { project: null, nest: NO_NEST, main: null });
+      else {
+        const v = nestView(full, rest.nest ?? this.state.nest);
+        Object.assign(rest, { project: v.project, nest: v.path.length ? v.path : NO_NEST, main: v.path.length ? full : null });
+      }
+    }
+    this.state = { ...this.state, ...rest };
     for (const l of [...this.listeners]) l();
   }
 
@@ -74,12 +101,12 @@ export class ProjectStore {
     this.recovered = history.canUndo ?? false;
     this.rev = null;
     if (!editing) {
-      this.set({ project: null, canUndo: false, canRedo: false, selection: NO_SELECTION, undoLabel: null, redoLabel: null, undoSteps: NO_STEPS, redoSteps: NO_STEPS, earlierEdits: false });
+      this.set({ full: null, canUndo: false, canRedo: false, selection: NO_SELECTION, undoLabel: null, redoLabel: null, undoSteps: NO_STEPS, redoSteps: NO_STEPS, earlierEdits: false });
       return Promise.resolve();
     }
     return this.enqueue(async () => {
       const project = await editing.project().catch(() => null); // no project open yet: stay empty until the opener calls reload()
-      if (project && this.token === mine) this.set({ project, canUndo: history.canUndo ?? false, canRedo: history.canRedo ?? false, selection: this.pruned(project), undoLabel: null, redoLabel: null, undoSteps: NO_STEPS, redoSteps: NO_STEPS, earlierEdits: history.canUndo ?? false });
+      if (project && this.token === mine) this.set({ full: project, nest: NO_NEST, canUndo: history.canUndo ?? false, canRedo: history.canRedo ?? false, selection: this.pruned(project), undoLabel: null, redoLabel: null, undoSteps: NO_STEPS, redoSteps: NO_STEPS, earlierEdits: history.canUndo ?? false });
     });
   }
 
@@ -101,7 +128,7 @@ export class ProjectStore {
     return this.enqueue(async () => {
       const out = await call(ed);
       if (this.token !== mine) return out;
-      const project = out.changed ? await this.next(ed, this.state.project, out) : null;
+      const project = out.changed ? await this.next(ed, this.full, out) : null;
       if (this.token !== mine) return out;
       history?.(out.changed);
       this.publish(project, out);
@@ -126,7 +153,7 @@ export class ProjectStore {
   /** Show an engine outcome: the new project (when it changed), undo/redo state and the step lists. */
   private publish(project: Project | null, out: EditOutcome): void {
     const top = (st: (string | null)[]) => st[st.length - 1] ?? null;
-    this.set({ project: project ?? this.state.project, canUndo: out.can_undo, canRedo: out.can_redo, ...(project ? { selection: this.pruned(project) } : null),
+    this.set({ ...(project ? { full: project, selection: this.pruned(project) } : null), canUndo: out.can_undo, canRedo: out.can_redo,
       undoLabel: out.can_undo ? top(this.undoStack) : null, redoLabel: out.can_redo ? top(this.redoStack) : null,
       undoSteps: [...this.undoStack], redoSteps: [...this.redoStack].reverse(), earlierEdits: this.recovered && out.can_undo });
   }
@@ -143,7 +170,7 @@ export class ProjectStore {
     return this.enqueue(async () => {
       let out: EditOutcome | null = null;
       let moved = false;
-      let proj: Project | null = this.state.project; // our copy with every step's patch applied; null once a step had none
+      let proj: Project | null = this.full; // our copy with every step's patch applied; null once a step had none
       while (this.token === mine) {
         const pos = this.undoStack.length;
         if (pos === target) break;
@@ -185,6 +212,12 @@ export class ProjectStore {
   /** Freeze or thaw the project (an export snapshots it, so edits made meanwhile would not be in the file). Edits already queued still finish. */
   readonly setReadOnly = (readOnly: boolean): void => {
     if (readOnly !== this.state.readOnly) this.set({ readOnly });
+  };
+
+  /** Open a nested clip's sequence to edit (`id`), or go back out one level (`null`); `playhead` is where to stand in the sequence shown next. */
+  readonly setNest = (path: readonly string[], playhead?: number): void => {
+    if (!this.full) return;
+    this.set({ full: this.full, nest: path.length ? path : NO_NEST, selection: NO_SELECTION, ...(playhead !== undefined ? { playhead } : null) });
   };
 
   readonly setPlayhead = (playhead: number): void => {

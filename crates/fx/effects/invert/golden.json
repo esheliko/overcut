@@ -1,0 +1,6 @@
+{
+  "scenes": [
+    {"name": "fx_invert", "layers": [{"input": "photo", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1, "effects": [{"id": "overcut.invert", "params": [1]}]}]},
+    {"name": "nested_adjust_inside", "layers": [{"input": "tiles", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1}, {"input": "photo", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1, "depth": 1}, {"kind": "adjust", "depth": 1, "opacity": 1, "effects": [{"id": "overcut.invert", "params": [1]}, {"id": "overcut.mask-shape", "params": [0, 0.5, 0.5, 0.5, 0.4, 0, 0, 0, 1]}]}, {"kind": "group", "opacity": 0.7}]}
+  ]
+}

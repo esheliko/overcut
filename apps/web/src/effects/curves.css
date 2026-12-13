@@ -1,0 +1,11 @@
+.cv { display: flex; flex-direction: column; gap: 8px; }
+.cv-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.cv-tab[data-edited]::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin-inline-start: 6px; }
+.cv-box { width: 100%; max-width: 240px; aspect-ratio: 1; touch-action: none; align-self: flex-start; }
+.cv-bg { fill: var(--surface-2, rgba(128, 128, 128, 0.12)); }
+.cv-grid line, .cv-diag { stroke: currentColor; opacity: 0.2; stroke-width: 1; }
+.cv-diag { stroke-dasharray: 4 4; }
+.cv-line { fill: none; stroke-width: 2; }
+.cv-handle { fill: var(--surface-1, #fff); stroke: currentColor; stroke-width: 2; cursor: ns-resize; touch-action: none; }
+.cv-handle:focus-visible { outline: 2px solid var(--focus, #3e63dd); outline-offset: 2px; }
+@media (pointer: coarse) { .cv-handle { r: 16px; } }

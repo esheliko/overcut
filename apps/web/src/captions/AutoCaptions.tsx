@@ -10,7 +10,7 @@ import { Icon } from "../icons";
 import { useProjectStore, useStore } from "../store/projectStore";
 import { announce } from "../a11y/announcer";
 import { requestDetails } from "../layout/toolStrip";
-import { openModels } from "../models/manager";
+import { modelManager, openModels } from "../models/manager";
 import { captionTrackOps, speechMedia } from "./captionOps";
 import "./captions.css";
 
@@ -38,6 +38,22 @@ export function AutoCaptions({ fileOf }: { fileOf(id: string): Promise<File | nu
   const [state, setState] = useState<State>({ kind: "idle" });
   const ctl = useRef<AbortController | null>(null);
   useEffect(() => () => ctl.current?.abort(), []);
+  // R8 (audit 2): the one-time download is said before the tap, not after it. Rechecked whenever AI models changes something.
+  const [download, setDownload] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    const check = () =>
+      void openSpeech()
+        .then(async (speech) => {
+          const model = speech.defaultModel();
+          const ready = (await modelStore().status(model.id)) === "ready";
+          if (live) setDownload(ready ? null : `${Math.round(modelBytes(model) / 1e6)}\u00a0MB`);
+        })
+        .catch(() => undefined);
+    check();
+    const off = modelManager.subscribe(check);
+    return () => { live = false; off(); };
+  }, []);
   // Keyboard focus survives the run: the button is disabled while it runs, so focus moves to Cancel, then back to the button when it ends
   // (unless something else took it, e.g. Details on the first cue).
   const runBtn = useRef<HTMLButtonElement>(null);
@@ -111,6 +127,11 @@ export function AutoCaptions({ fileOf }: { fileOf(id: string): Promise<File | nu
         <span>{t("captions.run")}</span>
       </button>
       <p className="captions-hint">{t("captions.hint")}</p>
+      {download && state.kind === "idle" && (
+        <p className="captions-hint" data-testid="captions-download">
+          {t("captions.firstTime", { size: download })}
+        </p>
+      )}
       {running && (
         <div className="captions-progress" data-testid="captions-progress">
           <progress max={1} value={state.phase === "model" ? undefined : state.value} aria-label={t("captions.title")} />

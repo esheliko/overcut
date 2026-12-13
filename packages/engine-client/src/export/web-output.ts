@@ -45,6 +45,7 @@ export async function createWebOutput(plan: ExportPlan, preset: ResolvedPreset, 
     videoCodec: preset.videoCodec,
     audioCodec: preset.audioCodec,
     frameRate: plan.fpsNum / plan.fpsDen,
+    transparent: preset.alpha !== undefined,
     maxVideoPackets: plan.totalFrames + 8,
     maxAudioPackets: maxAudioPackets(plan.totalSamples),
     endSeconds: plan.totalSamples / plan.sampleRate,
@@ -64,20 +65,48 @@ export async function createWebOutput(plan: ExportPlan, preset: ResolvedPreset, 
       .finally(() => void backlog--);
   };
 
+  // Transparent export without encoder alpha (`preset.alpha === "side"`): the alpha is a second VP9 stream; each colour packet waits for its alpha packet
+  // (same frame, same order) and the muxer stores the second as the first's alpha side data.
+  const sideAlpha = preset.alphaVideo !== undefined;
+  const colourQ: { chunk: EncodedVideoChunk; meta?: EncodedVideoChunkMetadata }[] = [];
+  const alphaQ: Uint8Array[] = [];
+  const pair = (): void => {
+    while (colourQ.length > 0 && alphaQ.length > 0) {
+      const c = colourQ.shift()!;
+      const a = alphaQ.shift()!;
+      toMux(() => muxer.addVideo(c.chunk, c.meta, a));
+    }
+  };
   const venc = new VideoEncoder({
-    output: (chunk, meta) => toMux(() => muxer.addVideo(chunk, meta)),
+    output: (chunk, meta) => {
+      if (!sideAlpha) return toMux(() => muxer.addVideo(chunk, meta));
+      colourQ.push({ chunk, meta });
+      pair();
+    },
     error: (e) => fail("encode_failed", e),
   });
+  const alphaEnc = sideAlpha
+    ? new VideoEncoder({
+        output: (chunk) => {
+          const b = new Uint8Array(chunk.byteLength);
+          chunk.copyTo(b);
+          alphaQ.push(b);
+          pair();
+        },
+        error: (e) => fail("encode_failed", e),
+      })
+    : undefined;
   const aenc = new AudioEncoder({
     output: (chunk, meta) => toMux(() => muxer.addAudio(chunk, meta)),
     error: (e) => fail("encode_failed", e),
   });
   try {
     venc.configure(preset.video);
+    if (alphaEnc && preset.alphaVideo) alphaEnc.configure(preset.alphaVideo);
     aenc.configure(preset.audio);
   } catch (e) {
     // A config the encoder rejects synchronously (it passed isConfigSupported but fails here): close what exists and report which config.
-    for (const enc of [venc, aenc]) if (enc.state !== "closed") enc.close();
+    for (const enc of [venc, aenc, ...(alphaEnc ? [alphaEnc] : [])]) if (enc.state !== "closed") enc.close();
     await muxer.cancel().catch(() => undefined);
     throw new ExportError("encode_failed", `Could not start encoding: ${e instanceof Error ? e.message : String(e)}`, {
       name: e instanceof Error ? e.name : undefined,
@@ -102,7 +131,8 @@ export async function createWebOutput(plan: ExportPlan, preset: ResolvedPreset, 
     for (;;) {
       check();
       if (enc === venc) peak = Math.max(peak, venc.encodeQueueSize);
-      if (enc.encodeQueueSize > MAX_ENCODE_QUEUE) await Promise.race([nextDequeue(enc), aborted]);
+      if (alphaEnc && enc === venc && alphaEnc.encodeQueueSize > MAX_ENCODE_QUEUE) await Promise.race([nextDequeue(alphaEnc), aborted]);
+      else if (enc.encodeQueueSize > MAX_ENCODE_QUEUE) await Promise.race([nextDequeue(enc), aborted]);
       else if (backlog > MAX_MUX_BACKLOG) await Promise.race([chain, aborted]);
       else return;
     }
@@ -114,12 +144,19 @@ export async function createWebOutput(plan: ExportPlan, preset: ResolvedPreset, 
       encode: (frame, keyFrame) => {
         check();
         venc.encode(frame, { keyFrame });
+        const alpha = (frame as VideoFrame & { alpha?: VideoFrame }).alpha;
+        if (alphaEnc) {
+          if (!alpha) throw new ExportError("encode_failed", "Encoding failed: the transparent picture has no alpha plane.");
+          alphaEnc.encode(alpha, { keyFrame });
+        }
+        alpha?.close();
       },
       ready: () => ready(venc),
       flush: async () => {
         check();
         try {
           await venc.flush();
+          if (alphaEnc) await alphaEnc.flush();
         } catch (e) {
           check(); // the encoder's own error callback has the better description
           throw e;
@@ -156,7 +193,7 @@ export async function createWebOutput(plan: ExportPlan, preset: ResolvedPreset, 
     },
     abort: () =>
       (aborting ??= (async () => {
-        for (const enc of [venc, aenc]) if (enc.state !== "closed") enc.close();
+        for (const enc of [venc, aenc, ...(alphaEnc ? [alphaEnc] : [])]) if (enc.state !== "closed") enc.close();
         await muxer.cancel().catch(() => undefined);
         await file.abort();
       })()),

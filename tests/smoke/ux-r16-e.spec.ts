@@ -41,7 +41,8 @@ test("the playhead out of sight gets a chip that scrolls back to it (PHONE-5)", 
   await expect(chip).toBeHidden();
 });
 
-test("holding the next-frame button repeats after 400 ms and speeds up (PHONE-9)", async ({ page }) => {
+test("holding the next-frame button repeats after 400 ms and speeds up (PHONE-9)", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "EP-12: a phone's player row has no step buttons (tap the time to go to a frame); tablets and desktops keep them");
   await ready(page);
   await importClip(page, false);
   const next = page.getByTestId("step-forward");

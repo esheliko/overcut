@@ -148,7 +148,8 @@ test("mixer: the track meters move while playing; cost per frame with the mixer 
     const tick = (t: number) => { w.__gaps.push(t - last); last = t; if (w.__gaps.length < 600) requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
   });
-  if (phone) { await playBtn.tap(); await page.getByTestId("strip-audio").click(); } else await playBtn.click();
+  // EP-12: the mixer sheet stays open at half over the strip while Play is tapped; reopen it only if it closed.
+  if (phone) { await playBtn.tap(); if (!(await mixer.isVisible())) await page.getByTestId("strip-audio").click(); } else await playBtn.click();
   await expect.poll(async () => Number((await a2.getAttribute("data-peak")) || "-999"), { timeout: 10_000 }).toBeGreaterThan(-40);
   expect(Number((await a1.getAttribute("data-peak")) || "-999")).toBeLessThan(-80);
   await expect.poll(async () => Number((await mixer.getAttribute("data-cost-us")) || "-1"), { timeout: 5_000 }).toBeGreaterThan(-1);

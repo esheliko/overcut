@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "id": "overcut.flip",
+  "version": "1.0.0",
+  "kind": "transition",
+  "name": "Flip",
+  "category": "slide",
+  "description": "The clip turns over like a card to show the next.",
+  "params": [
+    {
+      "id": "axis",
+      "name": "Axis",
+      "type": "choice",
+      "default": "vertical",
+      "options": [
+        {
+          "id": "vertical",
+          "name": "Vertical"
+        },
+        {
+          "id": "horizontal",
+          "name": "Horizontal"
+        }
+      ],
+      "ui": {
+        "widget": "segmented"
+      }
+    },
+    {
+      "id": "background",
+      "name": "Background",
+      "type": "colour",
+      "default": "#000000"
+    }
+  ]
+}

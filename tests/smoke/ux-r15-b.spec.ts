@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { originShift } from "./timeline-geometry";
+import { canvasOpen } from "./canvas-open";
 
 /** UX r15 lane B: one import rule, the overlay picker, short error cards, honest format chips, the phone shell (strip order, Back, ratio tiles) and the portrait tablet. */
 const FLASH = resolve("crates/media/tests/fixtures/flash_click.mp4"); // 3 s, picture + sound
@@ -106,7 +107,7 @@ test("phone: the clip strip leads with Split and Delete, Back deselects instead 
   await page.getByTestId("strip-canvas").click();
   await page.getByTestId("canvas-shape-9:16").click();
   await page.getByTestId("canvas-apply").click();
-  await expect(page.getByTestId("canvas-open")).toHaveAccessibleName(/9:16/);
+  await expect(canvasOpen(page)).toHaveAccessibleName(/9:16/);
 });
 
 test("the editor is an app: no page scroll, no pull-to-refresh, an install icon", async ({ page }) => {
@@ -129,7 +130,7 @@ test("portrait tablet 768x1024: the empty Media drop zone fits its panel, the pa
   const drop = await boxOf("import-empty");
   const stage = await boxOf("panel-preview");
   expect(drop.y + drop.height).toBeLessThanOrEqual(lib.y + lib.height + 1); // the drop zone is not cut off
-  expect(lib.y + lib.height).toBeLessThanOrEqual(stage.y + 1); // Media does not sit over the preview
+  expect(lib.x + lib.width).toBeLessThanOrEqual(stage.x + 1); // Media does not sit over the preview (EP-13: beside it, no longer above it)
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   // The timeline toolbar does not clip its zoom controls: the Fit button is fully inside the window.
   const fit = (await page.getByRole("button", { name: "Fit timeline to the window" }).boundingBox())!;

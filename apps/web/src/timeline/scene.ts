@@ -17,6 +17,8 @@ export interface Scene {
   /** Seconds covered by the last clip end (0 when empty). */
   endSec: number;
   trackKind: Uint8Array; // 0 video, 1 audio
+  /** 1 on a title track (kind "text"): it draws as a picture lane, but only titles go on it and titles go nowhere else (audit 5, S3). */
+  trackText: Uint8Array;
   trackName: string[];
   /** Clips of track t are indices [trackFirst[t], trackFirst[t + 1]) of the arrays below, sorted by start. */
   trackFirst: Uint32Array;
@@ -31,12 +33,20 @@ export interface Scene {
   speedNum: Float64Array;
   speedDen: Float64Array;
   mediaDur: Float64Array;
+  /** Per clip: 1 = no source time to run out of (a picture, a title, an adjustment layer): its start trims earlier freely (audit 4, M2). */
+  timeless: Uint8Array;
   /** Per clip: volume (linear, 1 = as recorded) and fade in / out in ticks (clip volume and fades, round 16). Only audio-track clips draw them. */
   volume: Float64Array;
   tFadeIn: Float64Array;
   tFadeOut: Float64Array;
   /** Per clip: noise reduction `0..=1` (M3 T1-08): not drawn, carried so a volume or fade drag keeps it. */
   denoise: Float32Array;
+  /** Per clip: seconds of the transition into this clip (UX-7: a mark at the cut), 0 = none. */
+  transition: Float64Array;
+  /** Per clip (lane R, a mark on the timeline): how many effects it has, how many of them are on (255 at most), and how many masks. */
+  fx: Uint8Array;
+  fxOn: Uint8Array;
+  masks: Uint8Array;
   /** Per track: locked (1) or not (0), and the track id. */
   trackLocked: Uint8Array;
   trackId: string[];
@@ -65,7 +75,7 @@ export interface Scene {
   linkGroups: Map<string, number[]>;
   /** Group id per clip ("" = not grouped, T2-01): grouped clips are selected, moved, trimmed and deleted together. */
   group: string[];
-  /** Clip index -> absolute times (seconds) of its transform keyframes; only clips that have some. */
+  /** Clip index -> absolute times (seconds) of its keyframes (transform, effects, masks); only clips that have some. */
   keys: Map<number, number[]>;
   /** Markers in time order (ticks exact, seconds for drawing), and the in/out range (ticks; null = the whole sequence) and whether playback loops it. */
   markers: SceneMarker[];
@@ -100,6 +110,7 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
     clipCount: total,
     endSec: 0,
     trackKind: new Uint8Array(tracks.length),
+    trackText: new Uint8Array(tracks.length),
     trackName: [],
     trackFirst: new Uint32Array(tracks.length + 1),
     start: new Float64Array(total),
@@ -112,10 +123,15 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
     speedNum: new Float64Array(total),
     speedDen: new Float64Array(total),
     mediaDur: new Float64Array(total),
+    timeless: new Uint8Array(total),
     volume: new Float64Array(total),
     tFadeIn: new Float64Array(total),
     tFadeOut: new Float64Array(total),
     denoise: new Float32Array(total),
+    transition: new Float64Array(total),
+    fx: new Uint8Array(total),
+    fxOn: new Uint8Array(total),
+    masks: new Uint8Array(total),
     trackLocked: new Uint8Array(tracks.length),
     trackId: [],
     trackMuted: new Uint8Array(tracks.length),
@@ -142,6 +158,7 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
   let i = 0;
   tracks.forEach((t, ti) => {
     scene.trackKind[ti] = t.kind === "audio" ? 1 : 0;
+    scene.trackText[ti] = t.kind === "text" ? 1 : 0;
     scene.trackName.push(t.name);
     scene.trackId.push(t.id);
     scene.trackLocked[ti] = t.locked ? 1 : 0;
@@ -164,16 +181,20 @@ export function buildScene(project: Project | null, sequence = 0): Scene {
       scene.speedNum[i] = c.speed?.num ?? 1;
       scene.speedDen[i] = c.speed?.den ?? 1;
       scene.mediaDur[i] = mediaLen.get(c.media) ?? 0;
+      scene.timeless[i] = c.text || c.adjustment || mediaById.get(c.media)?.kind === "image" ? 1 : 0;
       scene.volume[i] = c.audio?.volume ?? 1;
       scene.tFadeIn[i] = c.audio?.fade_in ?? 0;
       scene.tFadeOut[i] = c.audio?.fade_out ?? 0;
       scene.denoise[i] = c.audio?.denoise ?? 0;
+      scene.transition[i] = c.transition ? c.transition.duration / TICKS_PER_SECOND : 0;
+      if (c.effects?.length) { scene.fx[i] = Math.min(255, c.effects.length); scene.fxOn[i] = Math.min(255, c.effects.filter((e) => e.enabled !== false).length); }
+      if (c.masks?.length) scene.masks[i] = Math.min(255, c.masks.filter((m) => m.enabled !== false).length);
       scene.media[i] = c.media;
       scene.link[i] = c.link ?? "";
       scene.group[i] = c.group ?? "";
       if (c.link) { const g = scene.linkGroups.get(c.link); if (g) g.push(i); else scene.linkGroups.set(c.link, [i]); }
       scene.srcIn[i] = c.source_in / TICKS_PER_SECOND;
-      if (c.transform) { const kt = clipKeyTimes(c); if (kt.length) scene.keys.set(i, kt.map((k) => k / TICKS_PER_SECOND)); }
+      if (c.transform || c.effects || c.masks) { const kt = clipKeyTimes(c); if (kt.length) scene.keys.set(i, kt.map((k) => k / TICKS_PER_SECOND)); }
       if (scene.end[i]! > scene.endSec) scene.endSec = scene.end[i]!;
       i++;
     }

@@ -15,7 +15,7 @@ export interface SnapResult {
 }
 
 /** Candidate targets: every unselected clip's start and end, the markers, the in/out points, the playhead and 0:00. */
-function targets(scene: Scene, sel: readonly number[], playhead: number | null): number[] {
+export function targets(scene: Scene, sel: readonly number[], playhead: number | null): number[] {
   const skip = new Set(sel);
   const out: number[] = [0];
   if (playhead !== null) out.push(playhead);
@@ -26,6 +26,20 @@ function targets(scene: Scene, sel: readonly number[], playhead: number | null):
     out.push(scene.tStart[i]!, scene.tStart[i]! + scene.tDur[i]!);
   }
   return out;
+}
+
+/** A trimmed edge at `value` (frame-snapped, inside `[lo, hi]`) pulled onto the nearest clip edge, marker, in/out point or the playhead within `reach`
+ *  ticks (editing polish EP-3: trims snapped to nothing, so "end the music with the video" or "cut to the playhead" overshot). `exclude`: the trimmed
+ *  clip and the clips that trim with it (their own edges move). The guide is the tick it snapped to, or null. */
+export function snapEdge(scene: Scene, exclude: readonly number[], value: number, lo: number, hi: number, playhead: number | null, reach: number): { value: number; guide: number | null } {
+  let best = { value, guide: null as number | null };
+  if (reach <= 0) return best;
+  let bestD = reach + 1;
+  for (const c of targets(scene, exclude, playhead)) {
+    const d = Math.abs(c - value);
+    if (d < bestD && c >= lo && c <= hi) { bestD = d; best = { value: c, guide: c }; }
+  }
+  return best;
 }
 
 /** The selection's first start and last end, in ticks. */

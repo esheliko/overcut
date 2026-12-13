@@ -68,6 +68,20 @@ const probe = (video: string[], audio: string[]): CodecProbe => ({
   audio: async (c) => audio.includes(c.codec),
 });
 
+test("presets: transparent background (M4 T2-06) is VP9 + Opus in WebM with alpha kept, and never falls back to an opaque format", async () => {
+  const plan = planExport(project(), settings);
+  const alphaOk: CodecProbe = { video: async (c) => c.codec.startsWith("vp09") && c.alpha === "keep", audio: async (c) => c.codec === "opus" || c.codec === "mp4a.40.2" };
+  const r = await resolvePreset(plan, { ...settings, transparent: true }, alphaOk);
+  assert.equal(r.container, "webm");
+  assert.equal(r.videoCodec, "vp9");
+  assert.equal(r.audioCodec, "opus");
+  assert.equal(r.video.alpha, "keep");
+  // The same project without the option keeps the normal order and asks for no alpha.
+  assert.equal((await resolvePreset(plan, settings, probe(["avc1", "vp09"], ["mp4a.40.2", "opus"]))).video.alpha, undefined);
+  // A browser with no VP9 encoder at all: refused with a plain message, even though H.264 works (an opaque MP4 would be a silent wrong answer).
+  await assert.rejects(resolvePreset(plan, { ...settings, transparent: true }, { video: async (c) => c.codec.startsWith("avc1"), audio: async () => true }), (e: unknown) => e instanceof ExportError && e.code === "unsupported" && /transparent/i.test(e.message));
+});
+
 test("presets: the compatibility ladder (Main + constant, Baseline + software, then no H.264) and a probe that rejects a level is skipped", async () => {
   const plan = planExport(project(), settings);
   const all = probe(["avc1", "vp09", "av01"], ["mp4a.40.2", "opus"]);
@@ -633,4 +647,28 @@ test("decoder adapter: a file the browser can no longer read stays media_unavail
   (h as unknown as { videoFrame: unknown }).videoFrame = async () => { throw new DOMException("gone", "NotReadableError"); };
   const opened = await openBlobMedia({ open: async () => h } as MediaApi, new Blob(["x"]), 48000, "a.mp4");
   await assert.rejects(opened.video!.frame(0), (e: unknown) => e instanceof ExportError && e.code === "media_unavailable");
+});
+
+test("alpha plane (M4 T2-06): the alpha becomes the full-range Y plane with neutral chroma", async () => {
+  const { alphaI420Size, fillAlphaI420 } = await import("../../packages/engine-client/src/export/alpha-plane");
+  const w = 4, h = 2;
+  const rgba = new Uint8Array(w * h * 4).fill(77);
+  for (let i = 0; i < w * h; i++) rgba[i * 4 + 3] = i * 36; // 0, 36, ... 252
+  const out = fillAlphaI420(rgba, w, h, new Uint8Array(alphaI420Size(w, h)));
+  assert.equal(out.length, 8 + 2 * 2);
+  assert.deepEqual(Array.from(out.slice(0, 8)), [0, 36, 72, 108, 144, 180, 216, 252]);
+  assert.deepEqual(Array.from(out.slice(8)), [128, 128, 128, 128]);
+  assert.equal(alphaI420Size(5, 3), 15 + 2 * 3 * 2); // odd sizes round the chroma up
+});
+
+test("presets: transparent without encoder alpha uses a second VP9 stream for the alpha (side mode)", async () => {
+  const plan = planExport(project(), settings);
+  const noKeep: CodecProbe = { video: async (c) => c.codec.startsWith("vp09") && c.alpha !== "keep", audio: async (c) => c.codec === "opus" };
+  const r = await resolvePreset(plan, { ...settings, transparent: true }, noKeep);
+  assert.equal(r.alpha, "side");
+  assert.equal(r.container, "webm");
+  assert.ok(r.alphaVideo && r.alphaVideo.codec.startsWith("vp09") && r.alphaVideo.alpha === "discard");
+  assert.equal(r.video.alpha, "discard");
+  const keep = await resolvePreset(plan, { ...settings, transparent: true }, { video: async (c) => c.codec.startsWith("vp09"), audio: async () => true });
+  assert.equal(keep.alpha, "keep");
 });

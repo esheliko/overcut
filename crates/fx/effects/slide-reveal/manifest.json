@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "id": "overcut.slide-reveal",
+  "version": "1.0.0",
+  "kind": "transition",
+  "name": "Slide away",
+  "category": "slide",
+  "description": "The current clip slides off and uncovers the next.",
+  "params": [
+    {
+      "id": "direction",
+      "name": "Direction",
+      "type": "choice",
+      "default": "right",
+      "options": [
+        {
+          "id": "right",
+          "name": "Right"
+        },
+        {
+          "id": "left",
+          "name": "Left"
+        },
+        {
+          "id": "down",
+          "name": "Down"
+        },
+        {
+          "id": "up",
+          "name": "Up"
+        }
+      ],
+      "ui": {
+        "widget": "segmented"
+      }
+    }
+  ]
+}

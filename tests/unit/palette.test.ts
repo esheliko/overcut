@@ -43,3 +43,17 @@ test("commands that cannot run now sort below the runnable ones and say why", ()
   assert.equal(whyNot(PALETTE_COMMANDS.find((d) => d.id === "edit.delete")!, { ...a, selected: 2 }), null);
   for (const k of ["undo", "redo", "select", "paste"]) assert.ok((en as Record<string, string>)[`palette.why.${k}`]);
 });
+
+test("M4 UX-2: effects, transitions and looks are found by the words a first-timer types (0 of 20 queries hit in the journeys audit)", () => {
+  const words = (d: { keywords?: string }) => (d.keywords ? (en as Record<string, string>)[d.keywords] ?? "" : "");
+  const fx = (q: string) => searchCommands(q, label, [], undefined, undefined, words).map((d) => d.id);
+  const want: Record<string, string> = {
+    effect: "fx.addEffect", filter: "fx.addEffect", transition: "fx.addTransition", dissolve: "fx.addTransition", fade: "fx.addTransition", look: "fx.look",
+    colour: "fx.look", lut: "fx.look", grade: "fx.look", blur: "fx.blur", chroma: "fx.chromaKey", "green screen": "fx.chromaKey", vignette: "fx.vignette", preset: "fx.look",
+  };
+  for (const [q, id] of Object.entries(want)) assert.ok(fx(q).includes(id), `"${q}" finds ${id}: ${fx(q).slice(0, 5).join(", ")}`);
+  for (const d of PALETTE_COMMANDS.filter((d) => d.keywords)) assert.ok((en as Record<string, string>)[d.keywords!], `keywords for ${d.id}`);
+  // A label match ranks above a keyword-only match: "blur" leads with Add blur, not Add an effect (whose keywords say blur too).
+  assert.equal(fx("blur")[0], "fx.blur");
+  assert.ok(fx("effects").indexOf("view.panel.effects") >= 0, "the panel itself");
+});

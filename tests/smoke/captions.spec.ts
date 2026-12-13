@@ -52,7 +52,10 @@ test("auto captions turn speech into timed subtitle cues", async ({ page }, info
 
   // No model installed: a clear message, nothing added, and AI models opens at the captions model (T1-11) to download it.
   await openCaptions(page, phone);
+  // R8 (editing polish audit 2): the one-time download and its size are said before the tap.
+  await expect(page.getByTestId("captions-download")).toContainText(/downloads the speech model once \(\d+\sMB\)/, { timeout: 30_000 });
   await page.getByTestId("captions-run").click();
+  await expect(page.getByTestId("captions-download")).toHaveCount(0);
   await expect(page.getByTestId("captions-note")).toContainText("is not installed", { timeout: 30_000 });
   await expect(page.getByTestId("models-dialog").getByTestId("model-whisper-tiny_timestamped")).toBeVisible();
   if (SHOTS) await page.screenshot({ path: join(SHOTS, `captions-missing-${info.project.name}.png`) });

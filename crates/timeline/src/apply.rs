@@ -28,6 +28,21 @@ pub enum OpError {
     NoKeyframe,
     /// `SetClipAudio` with a volume outside `0..=2`, or a negative or non-finite value.
     BadAudio,
+    /// An effect or transition with a bad name, a non-finite value or unordered keys, a stack that is too deep, or an id already on the clip.
+    BadEffect,
+    /// `RemoveEffect` / `MoveEffect` / `SetEffectValue` / `SetEffectEnabled` of an effect the clip does not have.
+    NoEffect,
+    /// A mask that is invalid (non-finite numbers, a polygon with fewer than 3 or more than 10 corners, a duplicate id) or a list past `MAX_MASKS`.
+    BadMask,
+    /// `SetClipRamp` with a ramp that is not 2 to 4 ordered points, or on a clip a ramp does not fit (a freeze frame, a title, a layer).
+    BadRamp,
+    /// `RemoveMask` / `MoveMask` / `SetMask` of a mask the clip does not have.
+    NoMask,
+    /// A nested clip that names a missing sequence, its own sequence or one that holds it (a cycle), or would nest deeper than
+    /// `MAX_NEST_DEPTH` (M4 T2-03); an adjustment layer with a transition.
+    BadNesting,
+    /// `RemoveSequence` of a sequence a nested clip still shows, or of the first sequence (the one the app edits and exports).
+    SequenceInUse(app_model::SequenceId),
     /// `SetClipText` on a clip that is not a text clip, or a style out of range (`TextContent::validate`).
     BadText,
     /// `MoveKeyframe` onto a time that already holds another key.
@@ -157,7 +172,13 @@ pub(crate) fn sub(a: Time, b: Time) -> Result<Time, OpError> {
 /// Checks the clip as it would stand on `track` (everything but its position among the neighbours is checked here).
 fn check_clip(p: &Project, track: &Track, c: &Clip) -> Result<(), OpError> {
     if let Some(text) = &c.text {
+        if c.adjustment || c.nested.is_some() {
+            return Err(OpError::KindMismatch);
+        }
         return check_text_clip(track, c, text);
+    }
+    if c.adjustment || c.nested.is_some() {
+        return check_layer_clip(p, track, c);
     }
     let media = p
         .media
@@ -173,6 +194,11 @@ fn check_clip(p: &Project, track: &Track, c: &Clip) -> Result<(), OpError> {
     // A freeze frame (speed 0) holds a picture: video tracks only, never reversed (`docs/features/speed.md`).
     if c.is_freeze() && (c.reverse || track.kind != TrackKind::Video) {
         return Err(OpError::BadSpeed);
+    }
+    if let Some(r) = &c.ramp {
+        if r.validate().is_err() || c.is_freeze() || c.is_synthetic() {
+            return Err(OpError::BadRamp);
+        }
     }
     let (lo, hi) = c.source_window().ok_or(OpError::OutOfRange)?;
     if lo < Time::ZERO {
@@ -200,6 +226,52 @@ fn check_clip(p: &Project, track: &Track, c: &Clip) -> Result<(), OpError> {
     Ok(())
 }
 
+/// An adjustment layer or a nested clip (M4 T2-03): on a video track, no media, speed 1, forward, a valid transform; a nested clip names a
+/// sequence it may nest (`Project::can_nest`, checked against the track's sequence when the track is already in the project).
+fn check_layer_clip(p: &Project, track: &Track, c: &Clip) -> Result<(), OpError> {
+    if track.kind != TrackKind::Video
+        || c.media != MediaId::NONE
+        || (c.adjustment && c.nested.is_some())
+    {
+        return Err(OpError::KindMismatch);
+    }
+    if c.duration <= Time::ZERO {
+        return Err(OpError::EmptyClip);
+    }
+    if c.start < Time::ZERO || c.source_in < Time::ZERO {
+        return Err(OpError::OutOfRange);
+    }
+    if c.speed != (Rational { num: 1, den: 1 }) || c.reverse || c.ramp.is_some() {
+        return Err(OpError::BadSpeed);
+    }
+    if c.adjustment && c.transition.is_some() {
+        return Err(OpError::BadNesting);
+    }
+    c.end().ok_or(OpError::OutOfRange)?;
+    c.source_window().ok_or(OpError::OutOfRange)?;
+    c.transform.validate().map_err(|_| OpError::BadTransform)?;
+    if !c.audio.is_in_range() {
+        return Err(OpError::BadAudio);
+    }
+    if let Some(inner) = c.nested {
+        let container = p
+            .sequences
+            .iter()
+            .find(|s| s.tracks.iter().any(|t| t.id == track.id))
+            .map(|s| s.id);
+        let ok = match container {
+            Some(seq) => p.can_nest(seq, inner),
+            None => p
+                .nest_depth(inner)
+                .is_some_and(|d| d < app_model::MAX_NEST_DEPTH),
+        };
+        if !ok {
+            return Err(OpError::BadNesting);
+        }
+    }
+    Ok(())
+}
+
 /// A text clip (M3 T1-03): on a text track, no media, speed 1, forward, a valid style and transform.
 fn check_text_clip(track: &Track, c: &Clip, text: &app_model::TextContent) -> Result<(), OpError> {
     if track.kind != TrackKind::Text || c.media != MediaId::NONE {
@@ -211,7 +283,7 @@ fn check_text_clip(track: &Track, c: &Clip, text: &app_model::TextContent) -> Re
     if c.start < Time::ZERO || c.source_in < Time::ZERO {
         return Err(OpError::OutOfRange);
     }
-    if c.speed != (Rational { num: 1, den: 1 }) || c.reverse {
+    if c.speed != (Rational { num: 1, den: 1 }) || c.reverse || c.ramp.is_some() {
         return Err(OpError::BadSpeed);
     }
     c.end().ok_or(OpError::OutOfRange)?;
@@ -242,6 +314,20 @@ fn check_overlap(track: &Track, c: &Clip, skip: Option<ClipId>) -> Result<(), Op
         }
     }
     Ok(())
+}
+
+fn effect_index(c: &Clip, id: app_model::EffectId) -> Result<usize, OpError> {
+    c.effects
+        .iter()
+        .position(|e| e.id == id)
+        .ok_or(OpError::NoEffect)
+}
+
+fn mask_index(c: &Clip, id: app_model::MaskId) -> Result<usize, OpError> {
+    c.masks
+        .iter()
+        .position(|m| m.id == id)
+        .ok_or(OpError::NoMask)
 }
 
 fn unlocked(t: &Track) -> Result<(), OpError> {
@@ -546,6 +632,64 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
             p.sequences[si].tracks.insert(index, track);
             Ok(Inverse(vec![Op::RemoveTrack { track: id }]))
         }
+        Op::AddSequence { sequence, index } => {
+            if index == 0 || index > p.sequences.len() {
+                return Err(OpError::BadTrackIndex);
+            }
+            p.check_sequence_shell(&sequence)
+                .map_err(|_| OpError::BadFormat)?;
+            // every id in it is new, also among its own tracks, clips and markers
+            let mut ids = vec![sequence.id.0];
+            ids.extend(sequence.markers.iter().map(|m| m.id.0));
+            for t in &sequence.tracks {
+                ids.push(t.id.0);
+                ids.extend(t.clips.iter().map(|c| c.id.0));
+            }
+            for (i, id) in ids.iter().enumerate() {
+                if id_in_use(p, *id) || ids[..i].contains(id) {
+                    return Err(OpError::IdInUse(id.to_string()));
+                }
+            }
+            if sequence.tracks.len() > MAX_TRACKS {
+                return Err(OpError::TooManyTracks);
+            }
+            for t in &sequence.tracks {
+                check_track_props(t)?;
+                let mut prev_end = Time::ZERO;
+                for c in &t.clips {
+                    check_clip(p, t, c)?;
+                    if c.start < prev_end {
+                        return Err(OpError::Overlap { with: c.id });
+                    }
+                    prev_end = c.end().ok_or(OpError::OutOfRange)?;
+                }
+            }
+            // nothing nests the new sequence yet, so only the levels below it count (checked per clip above)
+            let id = sequence.id;
+            p.sequences.insert(index, *sequence);
+            Ok(Inverse(vec![Op::RemoveSequence { sequence: id }]))
+        }
+        Op::RemoveSequence { sequence } => {
+            let si = p
+                .sequences
+                .iter()
+                .position(|s| s.id == sequence)
+                .ok_or(OpError::UnknownSequence(sequence))?;
+            let nested = p
+                .sequences
+                .iter()
+                .flat_map(|s| &s.tracks)
+                .flat_map(|t| &t.clips)
+                .any(|c| c.nested == Some(sequence));
+            if si == 0 || nested {
+                return Err(OpError::SequenceInUse(sequence));
+            }
+            let removed = p.sequences.remove(si);
+            Ok(Inverse(vec![Op::AddSequence {
+                sequence: Box::new(removed),
+                index: si,
+            }]))
+        }
         Op::RemoveTrack { track } => {
             let (si, ti) = find_track(p, track).ok_or(OpError::UnknownTrack(track))?;
             unlocked(&p.sequences[si].tracks[ti])?;
@@ -833,6 +977,195 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
             let old = std::mem::replace(&mut t.clips[loc.clip].audio, audio);
             Ok(Inverse(vec![Op::SetClipAudio { clip, audio: old }]))
         }
+        Op::AddEffect { clip, at, effect } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            effect.validate().map_err(|_| OpError::BadEffect)?;
+            let c = clip_at(p, loc);
+            if c.effects.len() >= app_model::MAX_EFFECTS
+                || c.effects.iter().any(|e| e.id == effect.id)
+            {
+                return Err(OpError::BadEffect);
+            }
+            let id = effect.id;
+            let t = track_mut(p, loc.seq, loc.track);
+            let fx = &mut t.clips[loc.clip].effects;
+            fx.insert(at.min(fx.len()), *effect);
+            Ok(Inverse(vec![Op::RemoveEffect { clip, effect: id }]))
+        }
+        Op::RemoveEffect { clip, effect } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            let at = effect_index(clip_at(p, loc), effect)?;
+            let t = track_mut(p, loc.seq, loc.track);
+            let old = t.clips[loc.clip].effects.remove(at);
+            Ok(Inverse(vec![Op::AddEffect {
+                clip,
+                at,
+                effect: Box::new(old),
+            }]))
+        }
+        Op::MoveEffect { clip, effect, to } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            let from = effect_index(clip_at(p, loc), effect)?;
+            let t = track_mut(p, loc.seq, loc.track);
+            let fx = &mut t.clips[loc.clip].effects;
+            let e = fx.remove(from);
+            let to = to.min(fx.len());
+            fx.insert(to, e);
+            Ok(Inverse(vec![Op::MoveEffect {
+                clip,
+                effect,
+                to: from,
+            }]))
+        }
+        Op::SetEffectValue {
+            clip,
+            effect,
+            value,
+            to,
+        } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            to.validate().map_err(|_| OpError::BadEffect)?;
+            let at = effect_index(clip_at(p, loc), effect)?;
+            if value >= clip_at(p, loc).effects[at].values.len() {
+                return Err(OpError::BadEffect);
+            }
+            let t = track_mut(p, loc.seq, loc.track);
+            let old = std::mem::replace(&mut t.clips[loc.clip].effects[at].values[value], to);
+            Ok(Inverse(vec![Op::SetEffectValue {
+                clip,
+                effect,
+                value,
+                to: old,
+            }]))
+        }
+        Op::SetEffectEnabled {
+            clip,
+            effect,
+            enabled,
+        } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            let at = effect_index(clip_at(p, loc), effect)?;
+            let t = track_mut(p, loc.seq, loc.track);
+            let old = std::mem::replace(&mut t.clips[loc.clip].effects[at].enabled, enabled);
+            Ok(Inverse(vec![Op::SetEffectEnabled {
+                clip,
+                effect,
+                enabled: old,
+            }]))
+        }
+        Op::SetEffectLut { clip, effect, lut } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            let at = effect_index(clip_at(p, loc), effect)?;
+            if let Some(l) = &lut {
+                l.validate().map_err(|_| OpError::BadEffect)?;
+            }
+            let t = track_mut(p, loc.seq, loc.track);
+            let old = std::mem::replace(&mut t.clips[loc.clip].effects[at].lut, lut);
+            Ok(Inverse(vec![Op::SetEffectLut {
+                clip,
+                effect,
+                lut: old,
+            }]))
+        }
+        Op::SetClipTransition { clip, transition } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            if transition.is_some()
+                && p.sequences[loc.seq].tracks[loc.track].clips[loc.clip].adjustment
+            {
+                return Err(OpError::BadNesting);
+            }
+            if let Some(t) = &transition {
+                // Across a cut the outgoing clip is read past its end; where its media runs out, evaluation holds its edge frame (M4 UX-1), so
+                // any length works, also between two whole clips with no footage left.
+                t.validate().map_err(|_| OpError::BadEffect)?;
+            }
+            let t = track_mut(p, loc.seq, loc.track);
+            let old = std::mem::replace(&mut t.clips[loc.clip].transition, transition);
+            Ok(Inverse(vec![Op::SetClipTransition {
+                clip,
+                transition: old,
+            }]))
+        }
+        Op::AddMask { clip, at, mask } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            mask.validate().map_err(|_| OpError::BadMask)?;
+            let c = clip_at(p, loc);
+            if c.masks.len() >= app_model::MAX_MASKS || c.masks.iter().any(|m| m.id == mask.id) {
+                return Err(OpError::BadMask);
+            }
+            let id = mask.id;
+            let t = track_mut(p, loc.seq, loc.track);
+            let ms = &mut t.clips[loc.clip].masks;
+            ms.insert(at.min(ms.len()), *mask);
+            Ok(Inverse(vec![Op::RemoveMask { clip, mask: id }]))
+        }
+        Op::RemoveMask { clip, mask } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            let at = mask_index(clip_at(p, loc), mask)?;
+            let t = track_mut(p, loc.seq, loc.track);
+            let old = t.clips[loc.clip].masks.remove(at);
+            Ok(Inverse(vec![Op::AddMask {
+                clip,
+                at,
+                mask: Box::new(old),
+            }]))
+        }
+        Op::MoveMask { clip, mask, to } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            let from = mask_index(clip_at(p, loc), mask)?;
+            let t = track_mut(p, loc.seq, loc.track);
+            let ms = &mut t.clips[loc.clip].masks;
+            let m = ms.remove(from);
+            let to = to.min(ms.len());
+            ms.insert(to, m);
+            Ok(Inverse(vec![Op::MoveMask {
+                clip,
+                mask,
+                to: from,
+            }]))
+        }
+        Op::SetMask { clip, mask } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            mask.validate().map_err(|_| OpError::BadMask)?;
+            let at = mask_index(clip_at(p, loc), mask.id)?;
+            let t = track_mut(p, loc.seq, loc.track);
+            let old = std::mem::replace(&mut t.clips[loc.clip].masks[at], *mask);
+            Ok(Inverse(vec![Op::SetMask {
+                clip,
+                mask: Box::new(old),
+            }]))
+        }
+        Op::SetClipBlend { clip, blend } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            let t = track_mut(p, loc.seq, loc.track);
+            let old = std::mem::replace(&mut t.clips[loc.clip].blend, blend);
+            Ok(Inverse(vec![Op::SetClipBlend { clip, blend: old }]))
+        }
+        Op::SetClipRamp { clip, ramp } => {
+            let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
+            unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
+            let c = &p.sequences[loc.seq].tracks[loc.track].clips[loc.clip];
+            if let Some(r) = &ramp {
+                if r.validate().is_err() || c.is_freeze() || c.is_synthetic() {
+                    return Err(OpError::BadRamp);
+                }
+            }
+            let t = track_mut(p, loc.seq, loc.track);
+            let old = std::mem::replace(&mut t.clips[loc.clip].ramp, ramp);
+            Ok(Inverse(vec![Op::SetClipRamp { clip, ramp: old }]))
+        }
         Op::SetClipText { clip, text } => {
             let loc = find_clip(p, clip).ok_or(OpError::UnknownClip(clip))?;
             unlocked(&p.sequences[loc.seq].tracks[loc.track])?;
@@ -1012,6 +1345,24 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
                     ..c.audio
                 },
                 text: c.text.clone(),
+                // Effects continue on the right piece (values keep their curve there); the transition belongs to the clip's start.
+                effects: c
+                    .effects
+                    .iter()
+                    .map(|e| app_model::EffectInstance {
+                        values: e.values.iter().map(|v| v.split_right(left_len)).collect(),
+                        ..e.clone()
+                    })
+                    .collect(),
+                transition: None,
+                blend: c.blend,
+                // Masks continue on the right piece like effects (their animated numbers keep their curve there).
+                masks: c.masks.iter().map(|m| m.split_right(left_len)).collect(),
+                // An adjustment layer stays one; a nested clip's right piece reads its sequence on from the cut.
+                adjustment: c.adjustment,
+                nested: c.nested,
+                // The shape stretches over each piece (`docs/features/speed-ramps.md`); a trim or split never changes what the ramp is.
+                ramp: c.ramp.clone(),
             };
             let undo = restore_geometry(c);
             let old_audio = c.audio;
@@ -1034,7 +1385,13 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
             let c = clip_at(p, loc);
             let end = c.end().ok_or(OpError::OutOfRange)?;
             let moved = sub(start, c.start)?;
-            let source_in = add(c.source_in, scaled(moved, c.speed)?)?;
+            // A picture, a title or an adjustment layer has no source time to run out of (editing polish audit 4, M2: a logo or a title
+            // could not start earlier than where it was added): its start moves freely and its source point stays where it is.
+            let source_in = if timeless(p, c) {
+                c.source_in
+            } else {
+                add(c.source_in, scaled(moved, c.speed)?)?
+            };
             set_clip_checked(p, loc, start, source_in, sub(end, start)?, None)
         }
         Op::TrimOut { clip, end } => {
@@ -1094,6 +1451,15 @@ pub fn apply(p: &mut Project, op: Op) -> Result<Inverse, OpError> {
 }
 
 /// Shared tail of trims and `SetClip`: check the new geometry, then write it.
+/// A clip with no source time to run out of: a picture, a title or an adjustment layer. Trimming its start keeps its source point.
+pub(crate) fn timeless(p: &Project, c: &Clip) -> bool {
+    c.text.is_some()
+        || c.adjustment
+        || p.media
+            .iter()
+            .any(|m| m.id == c.media && m.kind == MediaKind::Image)
+}
+
 fn set_clip_checked(
     p: &mut Project,
     loc: Loc,

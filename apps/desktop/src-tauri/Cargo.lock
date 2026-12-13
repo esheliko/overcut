@@ -78,6 +78,7 @@ dependencies = [
  "app-ai",
  "app-audio",
  "app-core",
+ "app-fx",
  "app-media",
  "app-model",
  "app-native-media",
@@ -92,6 +93,14 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "ureq",
+]
+
+[[package]]
+name = "app-fx"
+version = "0.3.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

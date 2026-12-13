@@ -35,7 +35,7 @@ test("C-04: a sound 0.05 s longer than the picture is offered with its real over
   await openBin(page);
   await page.getByTestId("media-input").setInputFiles(TONE);
   const offer = page.getByTestId("tl-fit-toast");
-  await expect(offer).toContainText(/The sound runs 0\.\d s past the video/, { timeout: 20_000 });
+  await expect(offer).toContainText(/Sound runs 0\.\d s past the video/, { timeout: 20_000 });
   await expect(offer).not.toContainText(/ 0 s /);
 });
 

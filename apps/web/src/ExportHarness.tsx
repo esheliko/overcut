@@ -44,6 +44,8 @@ export interface HarnessRun {
   cancelAfterProgress?: number;
   /** A title over the whole timeline, on a text track above the picture (M3 W1-03: every export format draws titles). */
   title?: TextContent;
+  /** An ellipse mask over the middle half of the picture on the clip (M4 T2-06: with a transparent export, outside it must be alpha 0). */
+  mask?: boolean;
   /** Markers on the sequence (M3 T2-06: chapter markers go into the file); ids are made here. */
   markers?: { seconds: number; name: string; chapter: boolean }[];
 }
@@ -99,6 +101,7 @@ export async function runHarness(engine: Engine, run: HarnessRun, keep = false):
   if (run.title) {
     project.sequences[0]!.tracks.push({ id: hex(8), kind: "text", locked: false, muted: false, name: "T1", clips: [{ id: hex(9), media: hex(0), start: 0, source_in: 0, duration: run.seconds * TICKS, text: run.title }] });
   }
+  if (run.mask) (project.sequences[0]!.tracks[0]!.clips[0] as { masks?: unknown[] }).masks = [{ id: hex(0x50), shape: { kind: "ellipse" } }];
   if (run.markers) project.sequences[0]!.markers = run.markers.map((m, i) => ({ id: hex(0x40 + i), time: Math.round(m.seconds * TICKS), name: m.name, kind: m.chapter ? "chapter" : "marker" }));
   await engine.editing.open(project);
   const out: HarnessOutcome = { ok: false, progressEvents: 0, leftoverFiles: 0 };

@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "id": "overcut.dip-colour",
+  "version": "1.0.0",
+  "kind": "transition",
+  "name": "Dip to colour",
+  "category": "basic",
+  "description": "Fades out to a colour, then in to the next clip.",
+  "params": [
+    {
+      "id": "colour",
+      "name": "Colour",
+      "type": "colour",
+      "default": "#000000"
+    },
+    {
+      "id": "hold",
+      "name": "Hold",
+      "type": "float",
+      "default": 0.1,
+      "min": 0,
+      "max": 0.9,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%"
+      }
+    }
+  ]
+}

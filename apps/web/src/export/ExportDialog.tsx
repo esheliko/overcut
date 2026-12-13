@@ -39,7 +39,7 @@ export interface OfflineMedia { ids: ReadonlyMap<string, string>; reconnect(): v
 export function ExportControl({ engine, fileOf, projectName, offline }: { engine: Engine | null; fileOf(id: string): Promise<File | null>; projectName?: string | null; offline?: OfflineMedia }) {
   const { t, locale } = useI18n();
   const store = useStore();
-  const project = useProjectStore((s) => s.project);
+  const project = useProjectStore((s) => s.main ?? s.project); // the main sequence even while a nested clip is open (M4 T2-03)
   const playhead = useProjectStore((s) => s.playhead);
   const view = sequenceView(project);
   const sidecar = useMemo(() => makeSidecar(engine, projectCues(project)), [engine, project]);

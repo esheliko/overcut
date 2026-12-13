@@ -1,0 +1,51 @@
+{
+  "format": 1,
+  "id": "overcut.whip",
+  "version": "1.0.0",
+  "kind": "transition",
+  "name": "Whip pan",
+  "category": "slide",
+  "description": "A fast motion-blurred pan into the next clip.",
+  "params": [
+    {
+      "id": "direction",
+      "name": "Direction",
+      "type": "choice",
+      "default": "right",
+      "options": [
+        {
+          "id": "right",
+          "name": "Right"
+        },
+        {
+          "id": "left",
+          "name": "Left"
+        },
+        {
+          "id": "down",
+          "name": "Down"
+        },
+        {
+          "id": "up",
+          "name": "Up"
+        }
+      ],
+      "ui": {
+        "widget": "segmented"
+      }
+    },
+    {
+      "id": "blur",
+      "name": "Blur",
+      "type": "float",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%"
+      }
+    }
+  ]
+}

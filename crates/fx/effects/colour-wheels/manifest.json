@@ -1,0 +1,83 @@
+{
+  "format": 1,
+  "id": "overcut.colour-wheels",
+  "version": "1.0.0",
+  "kind": "effect",
+  "name": "Colour wheels",
+  "category": "colour",
+  "description": "Tints the shadows, midtones and highlights separately (lift, gamma, gain), like a colourist's three wheels.",
+  "params": [
+    {
+      "id": "shadows",
+      "name": "Shadows tint",
+      "type": "colour",
+      "default": "#ffffff",
+      "ui": {
+        "widget": "wheel",
+        "group": "Shadows"
+      }
+    },
+    {
+      "id": "shadows_level",
+      "name": "Shadows level",
+      "type": "float",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%",
+        "group": "Shadows"
+      }
+    },
+    {
+      "id": "mids",
+      "name": "Midtones tint",
+      "type": "colour",
+      "default": "#ffffff",
+      "ui": {
+        "widget": "wheel",
+        "group": "Midtones"
+      }
+    },
+    {
+      "id": "mids_level",
+      "name": "Midtones level",
+      "type": "float",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%",
+        "group": "Midtones"
+      }
+    },
+    {
+      "id": "highs",
+      "name": "Highlights tint",
+      "type": "colour",
+      "default": "#ffffff",
+      "ui": {
+        "widget": "wheel",
+        "group": "Highlights"
+      }
+    },
+    {
+      "id": "highs_level",
+      "name": "Highlights level",
+      "type": "float",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%",
+        "group": "Highlights"
+      }
+    }
+  ]
+}

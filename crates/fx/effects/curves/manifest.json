@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "id": "overcut.curves",
+  "version": "1.0.0",
+  "kind": "effect",
+  "name": "Curves",
+  "category": "colour",
+  "description": "Bends the tones of the picture with a curve for brightness and one per colour.",
+  "params": [
+    { "id": "m0", "name": "Master blacks", "type": "float", "default": 0, "min": 0, "max": 1, "step": 0.005, "ui": {"display_scale": 100, "unit": "%", "group": "Master" } },
+    { "id": "m1", "name": "Master shadows", "type": "float", "default": 0.333333, "min": 0, "max": 1, "step": 0.005, "ui": {"display_scale": 100, "unit": "%", "group": "Master" } },
+    { "id": "m2", "name": "Master highlights", "type": "float", "default": 0.666667, "min": 0, "max": 1, "step": 0.005, "ui": {"display_scale": 100, "unit": "%", "group": "Master" } },
+    { "id": "m3", "name": "Master whites", "type": "float", "default": 1, "min": 0, "max": 1, "step": 0.005, "ui": {"display_scale": 100, "unit": "%", "group": "Master" } },
+    { "id": "r0", "name": "Red blacks", "type": "float", "default": 0, "min": 0, "max": 1, "step": 0.005, "ui": {"display_scale": 100, "unit": "%", "group": "Red" } },
+    { "id": "r1", "name": "Red shadows", "type": "float", "default": 0.333333, "min": 0, "max": 1, "step": 0.005, "ui": {"display_scale": 100, "unit": "%", "group": "Red" } },
+    { "id": "r2", "name": "Red highlights", "type": "float", "default": 0.666667, "min": 0, "max": 1, "step": 0.005, "ui": {"display_scale": 100, "unit": "%", "group": "Red" } },
+    { "id": "r3", "name": "Red whites", "type": "float", "default": 1, "min": 0, "max": 1, "step": 0.005, "ui": {"display_scale": 100, "unit": "%", "group": "Red" } },
+    { "id": "g0", "name": "Green blacks", "type": "float", "default": 0, "min": 0, "max": 1, "step": 0.005, "ui": {"display_scale": 100, "unit": "%", "group": "Green" } },
+    { "id": "g1", "name": "Green shadows", "type": "float", "default": 0.333333, "min": 0, "max": 1, "step": 0.005, "ui": {"display_scale": 100, "unit": "%", "group": "Green" } },
+    { "id": "g2", "name": "Green highlights", "type": "float", "default": 0.666667, "min": 0, "max": 1, "step": 0.005, "ui": {"display_scale": 100, "unit": "%", "group": "Green" } },
+    { "id": "g3", "name": "Green whites", "type": "float", "default": 1, "min": 0, "max": 1, "step": 0.005, "ui": {"display_scale": 100, "unit": "%", "group": "Green" } },
+    { "id": "b0", "name": "Blue blacks", "type": "float", "default": 0, "min": 0, "max": 1, "step": 0.005, "ui": {"display_scale": 100, "unit": "%", "group": "Blue" } },
+    { "id": "b1", "name": "Blue shadows", "type": "float", "default": 0.333333, "min": 0, "max": 1, "step": 0.005, "ui": {"display_scale": 100, "unit": "%", "group": "Blue" } },
+    { "id": "b2", "name": "Blue highlights", "type": "float", "default": 0.666667, "min": 0, "max": 1, "step": 0.005, "ui": {"display_scale": 100, "unit": "%", "group": "Blue" } },
+    { "id": "b3", "name": "Blue whites", "type": "float", "default": 1, "min": 0, "max": 1, "step": 0.005, "ui": {"display_scale": 100, "unit": "%", "group": "Blue" } }
+  ]
+}

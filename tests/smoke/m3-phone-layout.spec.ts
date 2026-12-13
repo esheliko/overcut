@@ -9,13 +9,12 @@ import { originShift } from "./timeline-geometry";
  *   the playhead stays in view above the sheet; at half and full too, with the ruler and the top of a lane (M3 FP-3).
  * - With a clip selected, Text is two taps away ("Tools", then Text).
  * - The phone tool strip shows a scroll cue when it is wider than the screen.
- * - At 768x1024 "Full quality" and "Jump to end" never overlap.
+ * - "Full-quality stills" is an app-menu switch (it overlapped "Jump to end" at 768x1024 as a chip, B-08).
  * No horizontal page scroll, strip targets >= 44 px. Needs a build with the engine.
  */
 const FIX = resolve("crates/media/tests/fixtures");
 const CLIP = resolve(FIX, "h264_aac.mp4"); // picture and sound
 const TONE = resolve(FIX, "tone.mp3"); // a music clip on its own lane
-const UHD = resolve("tests/fixtures/uhd4k.mp4"); // gets a lighter copy by itself, so "Full quality" shows
 const RULER = 30, LANE = 60;
 const PHONES = [{ width: 320, height: 568 }, { width: 360, height: 640 }, { width: 390, height: 844 }, { width: 390, height: 664 }] as const;
 const TABLET = { width: 768, height: 1024 } as const;
@@ -95,8 +94,15 @@ for (const size of PHONES) {
       for (const tool of ["text", "audio", "captions", "edit"] as const) {
         if (tool === "edit") await selectVideo(page);
         await page.getByTestId(`strip-${tool}`).click();
-        await expect(page.locator('.library[data-open="true"][data-detent="peek"]')).toBeVisible();
+        // Editing polish EP-12: a tool sheet opens at half (it opened at the peek, about 120 px of controls); half keeps the picture at its size.
+        await expect(page.locator('.library[data-open="true"][data-detent="half"]')).toBeVisible();
         await expect(page.getByTestId("sheet-scrim"), "a reflowing sheet has no dimmed backdrop over the work").toHaveCount(0);
+        const opened = await measure(page);
+        keepsWork(opened, closed, `${tool} half`); // the ruler and a whole lane stay above it
+        expect(Math.abs(opened.canvas.height - closed.height), `${tool} half: the picture keeps its size`).toBeLessThanOrEqual(1);
+        await page.getByTestId("sheet-handle").focus();
+        await page.keyboard.press("ArrowDown");
+        await expect(page.locator('.library[data-open="true"][data-detent="peek"]')).toBeVisible();
         keepsWork(await measure(page), closed, `${tool} peek`);
         for (const d of ["half", "full"] as const) {
           await page.getByTestId("sheet-handle").focus();
@@ -135,6 +141,10 @@ for (const size of PHONES) {
       await expect(page.locator("#tl-summary")).toContainText("6 tracks", { timeout: 10_000 });
       await settled(page);
       await page.getByTestId("strip-text").click();
+      await expect(page.locator('.library[data-open="true"][data-detent="half"]')).toBeVisible(); // EP-12: opens at half
+      keepsWork(await measure(page), closed, "text half, 3 text lanes");
+      await page.getByTestId("sheet-handle").focus();
+      await page.keyboard.press("ArrowDown");
       await expect(page.locator('.library[data-open="true"][data-detent="peek"]')).toBeVisible();
       keepsWork(await measure(page), closed, "text peek, 3 text lanes", false);
     });
@@ -203,18 +213,16 @@ test.describe(`tablet ${TABLET.width}x${TABLET.height}`, () => {
     }
   });
 
-  test("Full quality never overlaps Jump to end (B-08)", async ({ page }, info) => {
+  // Full UX pass (2026-12-11): the "Full quality" chip that overlapped Jump to end here (B-08) is gone; the setting is a switch in the app menu.
+  test("Full-quality stills is a switch in the app menu, not a player-bar chip (was B-08)", async ({ page }, info) => {
     test.skip(info.project.name !== "phone", "one run is enough (the viewport is set here)");
-    test.setTimeout(120_000);
     await boot(page);
-    await page.getByTestId("media-input").setInputFiles(UHD);
-    const full = page.getByTestId("quality-full");
-    await expect(full).toBeVisible({ timeout: 90_000 });
-    await settled(page);
-    const f = (await full.boundingBox())!, e = (await page.getByRole("button", { name: "Jump to end" }).boundingBox())!;
-    test.info().annotations.push({ type: "boxes", description: `end ${Math.round(e.x)}-${Math.round(e.x + e.width)}, full quality ${Math.round(f.x)}-${Math.round(f.x + f.width)}` });
-    const apart = e.x + e.width <= f.x + 0.5 || f.x + f.width <= e.x + 0.5 || e.y + e.height <= f.y + 0.5 || f.y + f.height <= e.y + 0.5;
-    expect(apart, "the two boxes do not overlap").toBe(true);
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
+    const sw = page.getByTestId("menu-quality-full");
+    await expect(sw).toHaveAttribute("aria-checked", "false");
+    await sw.click();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("overcut.previewFullQuality"))).toBe("on");
+    await expect(page.getByTestId("quality-full")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(TABLET.width);
   });
 });

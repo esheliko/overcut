@@ -1,0 +1,11 @@
+{
+  "comment": "EF-20 golden setup (ADR 0022): output size, tolerance (max per channel, 8-bit) and the shared input pictures. The scenes live with each effect: crates/fx/effects/<name>/golden.json, their PNGs in crates/fx/effects/<name>/golden/. Read by crates/render/tests/fx_golden.rs (native wgpu: Vulkan, GL) and tests/smoke/fx-golden.spec.ts (Chromium WebGL2 and WebGPU). Params are the flat value list in UI units (app_fx::Effect::pack_params).",
+  "width": 160,
+  "height": 90,
+  "tolerance": 2,
+  "inputs": {
+    "photo": "fx_in_photo.png",
+    "tiles": "fx_in_tiles.png",
+    "badge": "fx_in_badge.png"
+  }
+}

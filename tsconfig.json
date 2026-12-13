@@ -1,4 +1,4 @@
 {
   "files": [],
-  "references": [{ "path": "packages/engine-client" }, { "path": "apps/web" }, { "path": "tests" }]
+  "references": [{ "path": "packages/engine-client" }, { "path": "apps/web" }, { "path": "tests" }, { "path": "tests/smoke" }]
 }

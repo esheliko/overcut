@@ -33,7 +33,8 @@ export function speedTarget(project: Project | null, selection: ReadonlySet<stri
   const link = first.link ?? null;
   if (picked.length > 1 && !(link && picked.every((c) => c.link === link))) return null;
   const group = link ? seq.tracks.flatMap((t) => t.clips).filter((c) => c.link === link) : [first];
-  const still = project.media.find((m) => m.id === first.media)?.kind === "image";
+  // a photo, an adjustment layer or a nested clip (M4 T2-03): no speed, a length
+  const still = project.media.find((m) => m.id === first.media)?.kind === "image" || !!first.adjustment || !!first.nested;
   return { clip: first, group, still };
 }
 
@@ -76,7 +77,7 @@ export function sourceAt(c: Pick<Clip, "source_in" | "speed" | "reverse">, delta
 }
 
 /** What the Speed tab offers for the selection: the picture of the group (freeze and loop need one), whether it is frozen or reversed. */
-export function playTarget(project: Project | null, selection: ReadonlySet<string>): { pic: Clip | null; picTrack: string | null; group: Clip[]; frozen: boolean; reversed: boolean } | null {
+export function playTarget(project: Project | null, selection: ReadonlySet<string>): { pic: Clip | null; picTrack: string | null; group: Clip[]; frozen: boolean; reversed: boolean; ramped: boolean } | null {
   const target = speedTarget(project, selection);
   const seq = project?.sequences[0];
   if (!target || !seq || target.still) return null;
@@ -87,7 +88,7 @@ export function playTarget(project: Project | null, selection: ReadonlySet<strin
     const c = tr.clips.find((x) => target.group.some((g) => g.id === x.id));
     if (c) { pic = c; picTrack = tr.id; break; }
   }
-  return { pic, picTrack, group: target.group, frozen: isFreeze(target.clip), reversed: !!target.clip.reverse };
+  return { pic, picTrack, group: target.group, frozen: isFreeze(target.clip), reversed: !!target.clip.reverse, ramped: !!target.clip.ramp };
 }
 
 /** ONE linked `set_clip_reverse`: the picture and its sound flip together (the sound goes silent while reversed). */

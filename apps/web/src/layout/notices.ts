@@ -18,6 +18,9 @@ export type Notice = {
   ms: number;
   /** data-testid of the shown notice (kept per source so tests and tools find "canvas-toast", "tl-fit-toast"...). */
   testid?: string;
+  /** An offer that is also somewhere else (the clip menu, the export dialog): with no free slot on screen it is dropped rather than drawn over the
+   *  toolbar or the lanes (full UX pass: on a phone full of lanes "Trim to the video" covered Undo for its five seconds). */
+  optional?: boolean;
   /** Called once when it leaves for any reason (time, action, replaced, dropped). */
   onEnd?: () => void;
 };

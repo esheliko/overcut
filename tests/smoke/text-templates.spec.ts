@@ -43,7 +43,9 @@ async function open(page: Page): Promise<void> {
 
 async function textTool(page: Page, phone: boolean): Promise<void> {
   if (phone) {
-    // With a clip selected the phone strip shows the clip's tools: back to the tools first.
+    // EP-12: an open sheet lies over the strip (CapCut's model): close it first. With a clip selected the strip shows the clip's tools: back to the tools.
+    const close = page.getByRole("button", { name: "Close panel" });
+    if (await close.isVisible()) { await close.click(); await expect(page.locator('.library[data-open="true"][data-detent]')).toHaveCount(0); }
     if (!(await page.getByTestId("strip-text").isVisible())) await page.locator(".tool-back").click();
     await page.getByTestId("strip-text").click();
   } else await page.getByRole("navigation", { name: /tools/i }).getByRole("button", { name: "Text" }).click();

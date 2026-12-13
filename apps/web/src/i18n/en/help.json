@@ -16,5 +16,7 @@
   "help.group.record": "Voice-over",
   "help.offline": "These pages are part of the app: they work offline.",
   "menu.help": "Help",
-  "cmd.app.help": "Open help"
+  "cmd.app.help": "Open help and the keyboard shortcuts",
+  "cmd.app.shortcuts": "Keyboard shortcuts",
+  "cmdk.app.shortcuts": "shortcuts short keys keyboard hotkeys key bindings cheat sheet"
 }

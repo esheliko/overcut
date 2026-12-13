@@ -120,9 +120,12 @@ test("an edit leaves a brief cue on the timeline (off under reduced motion), too
   expect(await canvas.evaluate((el) => (el as HTMLElement).style.cursor)).toContain("data:image/svg+xml");
   await page.keyboard.press("Escape");
   // `,` and `.` nudge the selected clip and leave the playhead where it is (they step the playhead only with nothing selected).
-  const tc = await page.getByTestId("timecode").textContent();
+  // Editing polish EP-5: after the split the right piece is selected, and nudging the last clip lengthens the project, so compare the playhead's
+  // part of the readout only (the total after " / " may change; the playhead must not).
+  const head = async () => ((await page.getByTestId("timecode").textContent()) ?? "").split(" / ")[0];
+  const tc = await head();
   await page.keyboard.press("Period");
-  expect(await page.getByTestId("timecode").textContent()).toBe(tc);
+  expect(await head()).toBe(tc);
 });
 
 test("reduced motion: no commit cue", async ({ browser }, info) => {

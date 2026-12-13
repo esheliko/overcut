@@ -1,0 +1,16 @@
+{
+  // Smoke specs (Playwright). Separate from ../tsconfig.json because app worker files load the WebWorker lib. A spec that imports app code lists that file here.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "../../node_modules/.cache/tsc/tests-smoke",
+    "rootDir": "../..",
+    "tsBuildInfoFile": "../../node_modules/.cache/tsc/tests-smoke.tsbuildinfo",
+    "types": ["node"],
+    "resolveJsonModule": true,
+    "jsx": "react-jsx",
+    "allowJs": false,
+    "paths": { "@app/wasm-pkg": ["../../packages/engine-client/src/wasm-module.d.ts"], "@app/wasm-pkg-gpu": ["../../packages/engine-client/src/wasm-module.d.ts"] }
+  },
+  "include": [".", "../../playwright.config.ts", "../../apps/web/src/diagnostics/cap.ts", "../../apps/web/src/diagnostics/cap-clips.json", "../../apps/web/src/keyframes/clipboard.ts", "../unit/chapter-bytes.ts"],
+  "references": [{ "path": "../../packages/engine-client" }]
+}

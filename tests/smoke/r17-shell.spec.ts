@@ -36,7 +36,9 @@ const item = (state: string, source: string, progress = 0.4): ProxyItem => ({ id
 
 test("UX-1: Play, Pause, a lighter copy in progress and one in use never move the timeline top or the Play button; the shape chip stays put", async ({ page }) => {
   await withClip(page);
-  const where = async () => ({ tl: (await box(page, ".workspace .timeline")).y, play: (await box(page, ".transport .play")).x, ratio: await box(page, "[data-testid=canvas-open]") });
+  // EP-12: a phone's player row has no shape chip (Canvas is on the tool strip); its right-hand Redo must stay put the same way.
+  const chip = (await page.getByTestId("canvas-open").isVisible()) ? "[data-testid=canvas-open]" : "[data-testid=pb-redo-btn]";
+  const where = async () => ({ tl: (await box(page, ".workspace .timeline")).y, play: (await box(page, ".transport .play")).x, ratio: await box(page, chip) });
   const stage = await box(page, ".stage");
   const base = await where();
   const same = async (what: string) => {
@@ -56,10 +58,8 @@ test("UX-1: Play, Pause, a lighter copy in progress and one in use never move th
   await expect(page.getByTestId("proxy-hint")).toBeVisible();
   await same("lighter copy 40%");
   await setProxy(page, [item("ready", "proxy", 1)]);
-  await expect(page.getByTestId("quality-full")).toBeVisible();
-  await same("lighter copy in use (Full quality switch)");
-  const pill = await box(page, "[data-testid=quality-full]");
-  expect(pill.height).toBeGreaterThanOrEqual(43.5); // still a 44 px target
+  await expect(page.getByTestId("quality-full")).toHaveCount(0); // full UX pass: "Full-quality stills" is an app-menu switch, not a player-bar chip
+  await same("lighter copy in use");
   await setProxy(page, null);
   await same("status gone");
 });

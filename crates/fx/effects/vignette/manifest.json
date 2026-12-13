@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "overcut.vignette",
+  "version": "1.0.0",
+  "kind": "effect",
+  "name": "Vignette",
+  "category": "light",
+  "description": "Darkens (or tints) the edges of the picture.",
+  "params": [
+    { "id": "amount", "name": "Amount", "type": "float", "default": 0.85, "min": 0, "max": 1, "step": 0.01, "ui": { "display_scale": 100, "unit": "%" } },
+    { "id": "size", "name": "Size", "type": "float", "default": 0.45, "min": 0, "max": 1.5, "step": 0.01, "ui": { "display_scale": 100, "unit": "%" } },
+    { "id": "softness", "name": "Softness", "type": "float", "default": 0.5, "min": 0.01, "max": 1, "step": 0.01, "ui": { "display_scale": 100, "unit": "%" } },
+    { "id": "roundness", "name": "Roundness", "type": "float", "default": 0, "min": 0, "max": 1, "step": 0.01, "ui": { "display_scale": 100, "unit": "%", "advanced": true } },
+    { "id": "colour", "name": "Colour", "type": "colour", "default": "#000000", "ui": { "advanced": true } }
+  ]
+}

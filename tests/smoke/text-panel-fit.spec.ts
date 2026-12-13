@@ -33,10 +33,12 @@ async function open(browser: Browser, width: number, height: number, theme = "da
 }
 
 async function tool(page: Page, name: "Text" | "Captions" | "Voice-over", testid: string): Promise<void> {
+  const via = name === "Voice-over" ? "Audio" : name; // full UX pass: Voice-over opens from the Audio tool
   if ((page.viewportSize()?.width ?? 0) < 500) {
     if (!(await page.getByTestId("strip-text").isVisible())) await page.locator(".tool-back").click();
-    await page.getByTestId(`strip-${name === "Voice-over" ? "record" : name.toLowerCase()}`).click();
-  } else await page.getByRole("navigation", { name: /tools/i }).getByRole("button", { name }).click();
+    await page.getByTestId(`strip-${via.toLowerCase()}`).click();
+  } else await page.getByRole("navigation", { name: /tools/i }).getByRole("button", { name: via, exact: true }).click();
+  if (name === "Voice-over") await page.getByTestId("audio-voiceover").click();
   await expect(page.getByTestId(testid)).toBeVisible();
 }
 

@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { originShift } from "./timeline-geometry";
+import { canvasOpen } from "./canvas-open";
 
 /**
  * M2 UX r12 (a11y lane): axe-core (WCAG 2.0/2.1/2.2 A and AA) on every surface, in dark, light and high-contrast, at a phone (390x844) and a desktop (1440x900) size.
@@ -124,8 +125,9 @@ for (const view of VIEWS) {
       await scan(page, "versions", found);
       await closeTop();
 
-      // 10. canvas dialog
-      await page.getByTestId("canvas-open").click();
+      // 10. canvas dialog (EP-12: on a phone it opens from the strip's Canvas, which shows with no clip selected: step back to the tools first)
+      if (await page.locator(".tool-back").isVisible()) await page.locator(".tool-back").click();
+      await canvasOpen(page).click();
       await expect(page.getByTestId("canvas-apply")).toBeVisible();
       await scan(page, "canvas dialog", found);
       await closeTop();

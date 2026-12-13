@@ -2,8 +2,9 @@
 //! id they create (the host supplies fresh ids), so applying the same op list to the same project is deterministic.
 
 use app_model::{
-    Background, Clip, ClipAudio, ClipId, ClipTransform, Easing, GroupId, Keyframe, LinkId, Marker,
-    MarkerId, MarkerKind, MediaId, MediaRef, Rational, Resolution, SequenceId, TextContent, Time,
+    Background, BlendMode, Clip, ClipAudio, ClipId, ClipTransform, ClipTransition, Easing,
+    EffectId, EffectInstance, GroupId, Keyframe, LinkId, LutRef, Marker, MarkerId, MarkerKind,
+    Mask, MaskId, MediaId, MediaRef, Rational, Resolution, Sequence, SequenceId, TextContent, Time,
     TimeRange, Track, TrackId, TransformProp,
 };
 use serde::{Deserialize, Deserializer, Serialize};
@@ -119,6 +120,74 @@ pub enum Op {
         t: Time,
         easing: Easing,
     },
+    /// Put an effect on a clip's picture at position `at` of its stack (clamped to the end; M4 T1-01, `docs/features/effects.md`). The effect's
+    /// id must be new on that clip, the stack holds at most `MAX_EFFECTS` (`BadEffect`). Inverse: `RemoveEffect`.
+    AddEffect {
+        clip: ClipId,
+        at: usize,
+        effect: Box<EffectInstance>,
+    },
+    /// Take an effect off a clip (`NoEffect` when it has none by that id). Inverse: `AddEffect` at the old position.
+    RemoveEffect { clip: ClipId, effect: EffectId },
+    /// Move an effect to position `to` of the stack (clamped). Inverse: the move back.
+    MoveEffect {
+        clip: ClipId,
+        effect: EffectId,
+        to: usize,
+    },
+    /// Replace one value of an effect: the constant and its keyframes. `value` indexes the effect's flat list, which `AddEffect` fills in full
+    /// (`BadEffect` beyond it). One op covers setting a value, adding, moving or deleting a key and changing an easing; a drag sends many under
+    /// one `History` key. Inverse: the old value.
+    SetEffectValue {
+        clip: ClipId,
+        effect: EffectId,
+        value: usize,
+        to: app_model::Animated,
+    },
+    /// Switch an effect on or off without losing its values. Inverse: the old state.
+    SetEffectEnabled {
+        clip: ClipId,
+        effect: EffectId,
+        enabled: bool,
+    },
+    /// Set or clear (`None`) the LUT an effect reads (M4 T1-08). Inverse: the old one.
+    SetEffectLut {
+        clip: ClipId,
+        effect: EffectId,
+        lut: Option<LutRef>,
+    },
+    /// Set or clear (`None`) how a clip comes in over the layer below it. Inverse: the old transition.
+    SetClipTransition {
+        clip: ClipId,
+        transition: Option<Box<ClipTransition>>,
+    },
+    /// Put a mask on a clip's picture at position `at` of its list (clamped to the end; M4 T2-02, `docs/features/masks.md`). The mask's id must be
+    /// new on that clip, the list holds at most `MAX_MASKS` (`BadMask`). Inverse: `RemoveMask`.
+    AddMask {
+        clip: ClipId,
+        at: usize,
+        mask: Box<Mask>,
+    },
+    /// Take a mask off a clip (`NoMask` when it has none by that id). Inverse: `AddMask` at the old position.
+    RemoveMask { clip: ClipId, mask: MaskId },
+    /// Move a mask to position `to` of the list (clamped). Inverse: the move back.
+    MoveMask {
+        clip: ClipId,
+        mask: MaskId,
+        to: usize,
+    },
+    /// Replace a mask by an edited copy (same id): shape, corners, switches and every animated number with its keys. One op covers a drag, a
+    /// keyframe change or a switch; a drag sends many under one `History` key. Inverse: the old mask.
+    SetMask { clip: ClipId, mask: Box<Mask> },
+    /// Set how a clip's picture combines with the layers below it (M4 T1-07). Inverse: the old mode.
+    SetClipBlend { clip: ClipId, blend: BlendMode },
+    /// Set or clear a clip's speed ramp (M4 T3-03, `docs/features/speed-ramps.md`): 2 to 4 ordered points (`BadRamp` otherwise, and on a freeze
+    /// frame, a title or a layer). The clip's length and source window do not change. Its sound is silent while a ramp is set. Inverse: the old ramp.
+    SetClipRamp {
+        clip: ClipId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ramp: Option<Box<app_model::SpeedRamp>>,
+    },
     /// Remove the clip.
     Delete { clip: ClipId },
     /// Set a clip's geometry exactly. Used by inverses (restore what a trim or split changed); also a valid edit.
@@ -155,6 +224,16 @@ pub enum Op {
         track: Track,
         index: usize,
     },
+    /// Add a whole sequence at `index` in the project's list (M4 T2-03: the content of a nested clip). `index` >= 1: the first sequence stays
+    /// the one the app edits and exports (`BadTrackIndex`). Every id in it must be new (`IdInUse`); its format and markers are checked
+    /// (`BadFormat`) and its clips like `InsertClip`. Inverse: `RemoveSequence`.
+    AddSequence {
+        sequence: Box<Sequence>,
+        index: usize,
+    },
+    /// Remove a sequence with everything in it. Refused (`SequenceInUse`) for the first sequence and while a nested clip shows it. Inverse:
+    /// `AddSequence` with all of it.
+    RemoveSequence { sequence: SequenceId },
     /// Remove a track and the clips on it (undo puts it all back). A locked track cannot be removed.
     RemoveTrack { track: TrackId },
     /// Move a track to stack position `index` in the order after it is lifted out (so `tracks.len() - 1` = top). Video draws bottom-to-top.

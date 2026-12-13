@@ -49,3 +49,11 @@
 **Contrast (FD-2).** "Add text", "Make captions from speech" and "Record voice-over" used an undefined `--accent-fg` and fell back to white on the accent (1.62:1 on teal); they now use `--accent-ink` (the primary button label token, at least 4.5:1 in every theme and accent), and the recording state uses `--bg` on `--danger`.
 
 **Tests.** Smoke `tests/smoke/text-panel-fit.spec.ts`: no element of the Text tool, the Text tab of a title or a cue (caption style row) sticks out of its panel at 1280x800, 1440x900, 1920x1080 and 390x844; axe (contrast, label-content-name-mismatch) clean on the Text, Captions and Voice-over panels in dark and light; a selected title is restyled by Outline then Box, one undo brings the outline back, and with nothing selected Box adds a second title.
+
+## Too wide for the picture (M4 editing polish round 10, D2)
+- Under Size, when the title's widest word is wider than the picture, a note says it is cut at the edges, with "Fit to the picture" (sets the size
+  that fits, with an 8% margin). The UI measures the words on a 2D canvas with the same font files the engine draws with (`text/textFit.ts`): an
+  estimate within a few per cent, no Engine call. No font or no canvas = no note (fails soft).
+- The preview's frame for a selected title hugs its words (`textBlock`: the engine's wrap, line spacing and box padding, centred on the layer), not
+  the whole canvas; its drag area is at least 44 px. A template with an entrance animation moves the playhead to where the entrance ends when it
+  is added, so the title is visible at once.

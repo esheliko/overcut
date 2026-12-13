@@ -135,6 +135,14 @@ typed_id!(
     /// Id shared by the clips the person grouped (T2-01): `Clip::group`. Moving, trimming or deleting one member edits them all.
     GroupId
 );
+typed_id!(
+    /// Id of one effect on a clip (M4 T1-01): `EffectInstance::id`. Unique inside the document, so an op names it without an index.
+    EffectId
+);
+typed_id!(
+    /// Id of one mask on a clip (M4 T2-02): `Mask::id`. Unique inside the clip, so an op names it without an index.
+    MaskId
+);
 
 #[cfg(test)]
 mod tests {

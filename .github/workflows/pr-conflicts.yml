@@ -1,0 +1,25 @@
+name: pr-conflicts
+# After a merge into main or a milestone branch, comment once on every open PR into it that now conflicts.
+# CI never runs on a conflicted PR, so its session would wait for a verdict that never comes (PR #389, 2026-12-05: 4h44m lost).
+# The comment wakes the session through its PR subscription. Logic: scripts/pr-state.mjs --notify. Costs ~1 runner minute per merge.
+on:
+  push:
+    branches: [main, 'm[0-9]*']
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+concurrency:
+  group: pr-conflicts-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: scripts }
+      - name: Comment on PRs that now conflict
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/pr-state.mjs --base "${GITHUB_REF_NAME}" --notify

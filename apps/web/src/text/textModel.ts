@@ -166,7 +166,9 @@ export function editText(c: TextContent, e: TextEdit): TextContent {
     case "motion": return editMotion(c, e);
     case "box": {
       if (!e.on) return { ...c, background: undefined };
-      const old = c.background ?? { colour: [0, 0, 0], opacity: 0.6, padding: 0.3 };
+      const old = c.background ?? { colour: [0, 0, 0], opacity: 0.75, padding: 0.3 };
+      // Audit 4 (M5): a box turned on reads as a caption box: solid enough, and the outline goes (it stays as a choice afterwards).
+      if (!c.background) return { ...c, stroke: undefined, background: { colour: e.colour ? rgbOf(e.colour) : old.colour, opacity: e.opacity === undefined ? old.opacity : clamp(e.opacity, 0, 100) / 100, padding: old.padding } };
       return { ...c, background: { colour: e.colour ? rgbOf(e.colour) : old.colour, opacity: e.opacity === undefined ? old.opacity : clamp(e.opacity, 0, 100) / 100, padding: old.padding } };
     }
   }

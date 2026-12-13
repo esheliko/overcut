@@ -72,6 +72,7 @@ function fakeEngine() {
     export: { start: async () => { throw new Error("not used"); }, resumable: async () => [], resume: async () => { throw new Error("not used"); }, discard: async () => undefined },
     peaks: { begin: async () => { throw new Error("not used"); }, open: async () => { throw new Error("not used"); } },
     subtitles: { parse: async () => { throw new Error("not used"); }, write: async () => { throw new Error("not used"); } },
+    effects: { catalog: async () => [] },
     speech: { defaultModel: () => { throw new Error("not used"); }, transcribe: async () => { throw new Error("not used"); } },
     openProject: async (bytes) => ({ project: JSON.parse(decode(bytes)) as Project, readOnly: decode(bytes).includes('"newer":true'), foundVersion: 1, migrated: false, entries: [] }),
     saveProject: async (p) => encode(JSON.stringify(p)),

@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "id": "overcut.duotone",
+  "version": "1.0.0",
+  "kind": "effect",
+  "name": "Duotone",
+  "category": "colour",
+  "description": "Maps the picture's brightness between two colours.",
+  "params": [
+    {
+      "id": "shadow",
+      "name": "Shadows",
+      "type": "colour",
+      "default": "#1b1464"
+    },
+    {
+      "id": "highlight",
+      "name": "Highlights",
+      "type": "colour",
+      "default": "#ffd27a"
+    },
+    {
+      "id": "amount",
+      "name": "Amount",
+      "type": "float",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%"
+      }
+    }
+  ]
+}

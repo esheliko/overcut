@@ -1,0 +1,140 @@
+{
+  "scenes": [
+    {
+      "name": "mask_shape_rect_hard",
+      "layers": [
+        {
+          "input": "photo",
+          "center": [
+            80,
+            45
+          ],
+          "scale": [
+            1.25,
+            1.25
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "effects": [
+            {
+              "id": "overcut.mask-shape",
+              "params": [
+                0,
+                0.5,
+                0.5,
+                0.5,
+                0.4,
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mask_shape_ellipse_feather",
+      "layers": [
+        {
+          "input": "photo",
+          "center": [
+            80,
+            45
+          ],
+          "scale": [
+            1.25,
+            1.25
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "effects": [
+            {
+              "id": "overcut.mask-shape",
+              "params": [
+                1,
+                0.45,
+                0.55,
+                0.6,
+                0.5,
+                0,
+                0.06,
+                0,
+                1
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mask_shape_rect_rotated_soft",
+      "layers": [
+        {
+          "input": "badge",
+          "center": [
+            80,
+            45
+          ],
+          "scale": [
+            1.25,
+            1.25
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "effects": [
+            {
+              "id": "overcut.mask-shape",
+              "params": [
+                0,
+                0.5,
+                0.5,
+                0.5,
+                0.5,
+                25,
+                0.08,
+                0,
+                1
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mask_shape_ellipse_inverted_half",
+      "layers": [
+        {
+          "input": "photo",
+          "center": [
+            80,
+            45
+          ],
+          "scale": [
+            1.25,
+            1.25
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "effects": [
+            {
+              "id": "overcut.mask-shape",
+              "params": [
+                1,
+                0.5,
+                0.5,
+                0.5,
+                0.5,
+                0,
+                0.04,
+                1,
+                0.6
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

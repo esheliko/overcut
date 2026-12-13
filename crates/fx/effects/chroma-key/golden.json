@@ -1,0 +1,5 @@
+{
+  "scenes": [
+    {"name": "fx_chroma_key", "layers": [{"input": "tiles", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1, "effects": [{"id": "overcut.chroma-key", "params": [0.0, 0.5, 0.2, 1.0, 0.3, 0.15, 0.6, 0.0]}]}]}
+  ]
+}

@@ -10,6 +10,7 @@
   "captions.phase.speech": "Listening… {pct}%",
   "captions.done": "{count, plural, one {# caption added} other {# captions added}} on a new subtitle track.",
   "captions.none": "No speech was found in the project's sound.",
+  "captions.firstTime": "First time only: it downloads the speech model once ({size}). After that it works offline.",
   "captions.missing": "The speech model, {name} ({size}), is not installed yet. AI models is open: download it there, then make captions again.",
   "captions.noProject": "Open a project with sound to make captions.",
   "captions.offline": "A clip's file is not available right now. Reconnect your media, then try again.",

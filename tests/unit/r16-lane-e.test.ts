@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Clip, Project } from "@app/engine-client";
-import { HOLD_DELAY, repeatFrames, repeatInterval } from "../../apps/web/src/preview/holdSchedule";
+import { HOLD_DELAY, REPEAT_FRAMES, repeatInterval } from "../../apps/web/src/preview/holdSchedule";
 import { trimEdgeFrame, trimPreview } from "../../apps/web/src/timeline/trimPreview";
 import { CK_MUSIC, CK_OVERLAY, CK_PHOTO, CK_SOUND, CK_VIDEO, buildScene } from "../../apps/web/src/timeline/scene";
 import { loadZoom, saveZoom } from "../../apps/web/src/timeline/zoomStore";
@@ -33,19 +33,20 @@ test("a saved zoom that is not a usable number is ignored; one out of range is c
   assert.equal(loadZoom("x", null), null);
 });
 
-test("held frame step: waits 400 ms, repeats, speeds up to one frame of 30 fps, then takes bigger steps", () => {
+test("held frame step (EP-8): waits 400 ms, repeats at 10 frames per second for a second, then at most 30 frames per second, one frame per tick", () => {
+  // Stale since EP-8: the old schedule started at 160 ms and ramped to 4 frames per tick (about 120 frames per second), which overshot every time.
   assert.equal(HOLD_DELAY, 400);
-  assert.equal(repeatInterval(0), 160);
-  let prev = repeatInterval(0);
-  for (let n = 1; n < 40; n++) { const w = repeatInterval(n); assert.ok(w <= prev, `interval ${n} must not grow`); prev = w; }
-  assert.equal(repeatInterval(60), 33);
-  assert.equal(repeatFrames(0), 1);
-  assert.equal(repeatFrames(20), 2);
-  assert.equal(repeatFrames(40), 4);
-  // 1.2 s of holding (the audit's case) must move far more than one frame: the press, then repeats from 400 ms.
+  assert.equal(repeatInterval(0), 100);
+  for (let n = 0; n < 200; n++) {
+    assert.equal(REPEAT_FRAMES, 1, "one frame per tick");
+    assert.ok(1000 / repeatInterval(n) <= 30, `rate at ${n} stays at or under 30 frames per second`);
+    if (n > 0) assert.ok(repeatInterval(n) <= repeatInterval(n - 1), `interval ${n} must not grow`);
+  }
   let t = HOLD_DELAY, frames = 1, n = 0;
-  while (t <= 1200) { frames += repeatFrames(n); t += repeatInterval(n); n++; }
-  assert.ok(frames >= 6, `held 1.2 s moved ${frames} frames`);
+  while (t <= 1400) { frames += REPEAT_FRAMES; t += repeatInterval(n); n++; } // the first second of repeating
+  assert.ok(frames >= 10 && frames <= 12, `first second of repeats moved ${frames} frames`);
+  while (t <= 2400) { frames += REPEAT_FRAMES; t += repeatInterval(n); n++; }
+  assert.ok(frames <= 12 + 30, `the second after that moved at most 30 more (${frames})`);
 });
 
 test("the frame under a trimmed edge stays inside the clip as it is now", () => {

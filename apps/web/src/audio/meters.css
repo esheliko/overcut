@@ -11,6 +11,12 @@
 .au-sep { margin-inline: 4px; opacity: 0.6; }
 .au-unit { margin-inline-start: 4px; opacity: 0.75; }
 .au-meters :is(.au-lufs span[data-testid]) { display: inline-block; min-inline-size: 4ch; text-align: end; }
+/* Full UX pass (2026-12-11): at rest (nothing playing) the row was "S – · I – LUFS" over the picture's foot, which read as noise; it shows while
+   sound moves it, like CapCut's level meter. The mixer (Audio > Track levels) keeps the master meter in view. */
+.au-meters:not([data-live]) { opacity: 0; }
+.au-meters { transition: opacity var(--dur-fast, 150ms) ease-out; }
+/* A phone: the bars only (the readout took a third of the picture's width); the numbers stay in the DOM for screen readers and the tests. */
+@container stage (max-width: 480px) { .au-lufs { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); } }
 /* A very narrow preview column (phone landscape with Edit open): bars only, the readout would squeeze them to nothing. */
 @container stage (max-width: 300px) { .au-lufs { display: none; } }
 /* The row hangs in the picture area's bottom padding: that area is its containing block. */

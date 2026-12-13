@@ -73,10 +73,12 @@
 .ex-q-notify input { inline-size: 20px; block-size: 20px; margin-block-start: 2px; flex-shrink: 0; }
 .ex-q-hint { display: block; }
 
-/* Video or pictures (M2-032): a two-way segmented switch above the settings. */
-.ex-kind { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-block-end: var(--space-3); border-radius: var(--radius-md); background: var(--surface-2, color-mix(in srgb, var(--fg) 6%, transparent)); }
+/* Video, pictures or sound (M2-032): a segmented switch above the settings. */
+.ex-kind { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 4px; margin-block-end: var(--space-3); border-radius: var(--radius-md); background: var(--surface-2, color-mix(in srgb, var(--fg) 6%, transparent)); }
 .ex-kind button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-block-size: 44px; min-inline-size: 0; padding-inline: var(--space-2); border: 0; border-radius: calc(var(--radius-md) - 2px); background: transparent; color: var(--muted); font-weight: 600; }
 .ex-kind button span { min-inline-size: 0; text-align: center; overflow-wrap: anywhere; } /* M2.1-UX-34 (f): a narrow tab wraps, never cuts its name */
+/* Audit 3 (O26): Video, GIF & stills and Sound only share one row at 360 px (the third wrapped onto a row of its own); a phone drops their icons. */
+@media (max-width: 420px) { .ex-kind button svg { display: none; } }
 .ex-kind .ex-kind-on { background: var(--bg); color: var(--fg); box-shadow: var(--elev-1, 0 1px 2px rgb(0 0 0 / 0.15)); }
 .ex-image { display: flex; flex-direction: column; gap: var(--space-2); }
 .ex-image-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: var(--space-2) var(--space-3); }
@@ -120,6 +122,7 @@
 
 /* W2A-3: "Burn in subtitles", a switch row shown only when the project has subtitles. */
 .ex-toggle { display: flex; align-items: center; gap: var(--space-3); min-block-size: var(--target, 44px); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--surface-2); cursor: pointer; }
+.ex-toggle[data-disabled] { opacity: 0.7; cursor: default; }
 .ex-toggle input { flex: none; inline-size: 22px; block-size: 22px; margin: 0; accent-color: var(--accent); }
 .ex-toggle .ex-tx { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
 .ex-toggle .ex-tx > span { color: var(--muted); font-size: var(--text-sm); }

@@ -1,0 +1,5 @@
+{
+  "scenes": [
+    {"name": "fx_look_golden_hour", "layers": [{"input": "photo", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1, "effects": [{"id": "overcut.look-golden-hour", "params": [0.6]}]}]}
+  ]
+}

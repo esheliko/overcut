@@ -100,13 +100,13 @@ test("Add as overlay on a new track selects the new clip, so it can be sized at 
   await expect(page.getByTestId("tl-selected")).toHaveText(/1 clip \+ linked audio/);
 });
 
-test("phone: the loop button and the time sit in the player bar, off the picture, so an overlay's handles are never covered (M2.1-UX-1)", async ({ page }, info) => {
+test("phone: the time and the player buttons sit in the player bar, off the picture, so an overlay's handles are never covered (M2.1-UX-1)", async ({ page }, info) => {
   test.skip(info.project.name !== "phone", "the phone player bar");
   await page.goto("/");
   await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
   await page.getByTestId("media-input").setInputFiles(resolve("crates/media/tests/fixtures/flash_click.mp4"));
   await expect(page.locator("#tl-summary")).toContainText("1 clip", { timeout: 20_000 });
-  const loop = page.getByTestId("loop-toggle"), tc = page.getByTestId("timecode");
+  const loop = page.getByTestId("fullscreen-toggle"), tc = page.getByTestId("timecode"); // full UX pass: Loop moved to More; the one-row bar keeps the time and Full screen
   await page.getByTestId("tl-more").click();
   await page.getByTestId("tl-add-overlay").click(); // the new overlay is selected; on a phone its handles show while the Edit sheet is open
   await page.getByTestId("overlay-choice").first().click(); // UX r15: chosen in the overlay picker

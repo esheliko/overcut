@@ -24,6 +24,7 @@ tauri-plugin-dialog = "2"
 app-audio = { path = "../../../crates/audio" }
 app-media = { path = "../../../crates/media" }
 app-core = { path = "../../../crates/core" }
+app-fx = { path = "../../../crates/fx" }
 app-model = { path = "../../../crates/model" }
 app-timeline = { path = "../../../crates/timeline" }
 app-store = { path = "../../../crates/store" }

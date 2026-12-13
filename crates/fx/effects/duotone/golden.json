@@ -1,0 +1,5 @@
+{
+  "scenes": [
+    {"name": "fx_duotone", "layers": [{"input": "photo", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1, "effects": [{"id": "overcut.duotone", "params": [0.1059, 0.0784, 0.3922, 1.0, 1.0, 0.8235, 0.4784, 1.0, 1]}]}]}
+  ]
+}

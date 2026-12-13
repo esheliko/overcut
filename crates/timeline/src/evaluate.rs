@@ -6,8 +6,8 @@
 //! selection from a source time is the decoder's (`Time::frame_index(media_fps)` = floor).
 
 use app_model::{
-    Background, BackgroundMode, ClipId, Fit, ImageFit, MediaId, Rational, Sequence, Time, TrackId,
-    TrackKind, TransformValues, TICKS_PER_SECOND,
+    Background, BackgroundMode, BlendMode, ClipId, Fit, ImageFit, MediaId, MediaRef, Rational,
+    Sequence, Time, TrackId, TrackKind, TransformValues, TICKS_PER_SECOND,
 };
 use serde::Serialize;
 
@@ -33,6 +33,9 @@ pub struct VideoLayer {
     pub props: TransformValues,
     /// 0..=1 (the clip's opacity at this frame).
     pub opacity: f32,
+    /// How the layer combines with the ones below it (M4 T1-07). Not written when normal.
+    #[serde(skip_serializing_if = "BlendMode::is_normal")]
+    pub blend: BlendMode,
     /// The clip plays backwards / holds one picture (T2-04): a hint for the decode scheduler (read backwards in chunks, hold one frame).
     /// `source_time` is already the right picture. Not written when false.
     #[serde(skip_serializing_if = "is_false")]
@@ -54,6 +57,23 @@ pub struct VideoLayer {
     pub local: Time,
     #[serde(skip_serializing_if = "is_zero_time")]
     pub length: Time,
+    /// An adjustment layer (M4 T2-03, `docs/features/nested.md`): no picture of its own (`media` is `MediaId::NONE`); its effects and masks run
+    /// on everything drawn below it at its `depth`, and the result is placed over that with its opacity and blend. Always full canvas (its
+    /// transform is not used). Only written when it has an enabled effect or mask (an adjustment layer without one is left out). Not written when false.
+    #[serde(skip_serializing_if = "is_false")]
+    pub adjust: bool,
+    /// A nested clip's picture (M4 T2-03): the layers just before it with a greater `depth` are its sequence's, composited on their own (on a
+    /// transparent canvas of the sequence's size); this layer places that picture like a clip (transform, effects, masks, opacity, blend).
+    /// `media` is `MediaId::NONE`. Left out when nothing inside is visible. Not written when false.
+    #[serde(skip_serializing_if = "is_false")]
+    pub nest: bool,
+    /// How many nested clips this layer is inside (0 = the sequence itself; at most `MAX_NEST_DEPTH`). Not written when 0.
+    #[serde(skip_serializing_if = "is_zero_u8")]
+    pub depth: u8,
+}
+
+fn is_zero_u8(v: &u8) -> bool {
+    *v == 0
 }
 
 fn is_zero_time(t: &Time) -> bool {
@@ -205,6 +225,38 @@ impl AudioSegment {
     }
 }
 
+/// One effect of a layer evaluated at this frame (M4 T1-01): the catalogue id and its flat value list in UI units
+/// (`app_fx::Effect::pack_params` clamps and fills it).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct FxUse {
+    pub effect: String,
+    pub values: Vec<f64>,
+    /// The LUT's library key (M4 T1-08), when the effect has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lut: Option<String>,
+}
+
+/// The transition into a layer at this frame: as [`FxUse`] plus the eased `progress` 0..1.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct TransitionUse {
+    pub effect: String,
+    pub progress: f64,
+    pub values: Vec<f64>,
+}
+
+/// What a layer carries besides its picture (M4 T1-01, `docs/features/effects.md`): the clip's enabled effects in order and its transition
+/// while it runs. `layer` indexes `FrameDescription::layers`. Only layers that have either appear, so a plain frame allocates nothing.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct LayerFx {
+    pub layer: u32,
+    /// Clip-local seconds, what a shader sees as `oc_frame.time`.
+    pub time: f64,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<FxUse>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transition: Option<TransitionUse>,
+}
+
 /// Output of [`evaluate_into`]. Keep one and reuse it: the vectors are cleared, not reallocated.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct FrameDescription {
@@ -220,6 +272,9 @@ pub struct FrameDescription {
     pub audio_samples: u32,
     /// Bottom to top. Empty = black.
     pub layers: Vec<VideoLayer>,
+    /// Effects and transitions of the layers that have them (M4 T1-01); not written while empty.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub fx: Vec<LayerFx>,
     /// Track order, then time. Samples not covered by any segment are silence.
     pub audio: Vec<AudioSegment>,
     /// Where the voice plays, for the music tracks' ducking (M3 T2-02). Only filled when the window holds a ducking segment; not written
@@ -262,10 +317,438 @@ fn fade_samples(a: &app_model::ClipAudio, rate: u32, clip_len: u32) -> (u32, u32
     (fi2 as u32, (total - fi2).min(fo) as u32)
 }
 
+/// Where the outgoing clip of a transition across a cut has no picture left at `vt` (past its end and past the end of its media, or before the
+/// start of the media when it plays backwards): the edge frame to hold instead (M4 UX-1, `docs/features/effects.md`). `None` while real footage is
+/// left, for a freeze frame or a still, and when the media's length is not known (the host then clamps to its last frame).
+fn held_frame(c: &app_model::Clip, vt: Time, media: &[MediaRef]) -> Option<Time> {
+    if c.is_freeze() {
+        return None;
+    }
+    let src = c.source_at(vt.ticks() - c.start.ticks())?.ticks();
+    let total = media.iter().find(|m| m.id == c.media)?.duration?.ticks();
+    if c.reverse {
+        (src < 0).then_some(Time::ZERO)
+    } else {
+        (src >= total).then(|| Time::from_ticks((total - 1).max(0)))
+    }
+}
+
+/// The built-in effect that draws a rectangle / ellipse mask (`crates/fx/effects/mask-shape`) and the polygon one (`mask-polygon`). A clip's masks
+/// follow its own effects in the layer's chain, so their coverage multiplies the alpha the effects produced (M4 T2-02).
+pub const MASK_SHAPE_EFFECT: &str = "overcut.mask-shape";
+pub const MASK_POLYGON_EFFECT: &str = "overcut.mask-polygon";
+
+/// One mask at clip-relative `rel` as the effect that draws it. Flat values in the manifest's order (a point is two numbers):
+/// shape: `[shape, x, y, width, height, rotation, feather, invert, opacity]`; polygon: `[x, y, width, height, rotation, feather, invert, opacity,
+/// then the corners]`, padded to ten with the last corner (a repeated corner is a zero-length edge).
+fn mask_use(m: &app_model::Mask, rel: Time) -> FxUse {
+    let [x, y, w, h, rot, feather, opacity] = m.eval_into(rel);
+    let invert = f64::from(u8::from(m.invert));
+    let (effect, values) = match &m.shape {
+        app_model::MaskShape::Polygon { points } => {
+            let mut v = vec![x, y, w, h, rot, feather, invert, opacity];
+            let last = points.last().copied().unwrap_or([0.0, 0.0]);
+            for i in 0..app_model::MAX_POLYGON_POINTS {
+                let p = points.get(i).copied().unwrap_or(last);
+                v.extend_from_slice(&p);
+            }
+            (MASK_POLYGON_EFFECT, v)
+        }
+        shape => (
+            MASK_SHAPE_EFFECT,
+            vec![
+                f64::from(shape.code()),
+                x,
+                y,
+                w,
+                h,
+                rot,
+                feather,
+                invert,
+                opacity,
+            ],
+        ),
+    };
+    FxUse {
+        effect: effect.to_owned(),
+        values,
+        lut: None,
+    }
+}
+
+/// Pushes the layer of `c` at `vt` (and its `fx` entry when it has enabled effects or, as the incoming clip, a running transition).
+/// `vt` may lie past `c`'s end: that is the outgoing clip of a transition across a cut, read into its handle; `held` is the edge frame it shows
+/// once the handle runs out ([`held_frame`]).
+#[allow(clippy::too_many_arguments)]
+fn push_clip_layer(
+    out: &mut FrameDescription,
+    track: TrackId,
+    c: &app_model::Clip,
+    vt: Time,
+    transform: Transform,
+    incoming: bool,
+    held: Option<Time>,
+    depth: u8,
+) {
+    let Some(source_time) = held.or_else(|| c.source_at(vt.ticks() - c.start.ticks())) else {
+        return;
+    };
+    let rel = Time::from_ticks(vt.ticks() - c.start.ticks());
+    let props = c.transform.at(rel);
+    let progress = if incoming && !c.adjustment {
+        c.transition.as_ref().and_then(|tr| tr.progress_at(rel))
+    } else {
+        None
+    };
+    let has_fx = c.effects.iter().any(|e| e.enabled) || c.masks.iter().any(|m| m.enabled);
+    if c.adjustment && !has_fx {
+        return; // nothing to apply: an adjustment layer without effects changes no pixel
+    }
+    if progress.is_some() || has_fx {
+        out.fx.push(LayerFx {
+            layer: out.layers.len() as u32,
+            time: rel.ticks() as f64 / TICKS_PER_SECOND as f64,
+            effects: c
+                .effects
+                .iter()
+                .filter(|e| e.enabled)
+                .map(|e| {
+                    let mut values = Vec::new();
+                    e.eval_into(rel, &mut values);
+                    FxUse {
+                        effect: e.effect.clone(),
+                        values,
+                        lut: e.lut.as_ref().map(|l| l.key.clone()),
+                    }
+                })
+                .chain(
+                    c.masks
+                        .iter()
+                        .filter(|m| m.enabled)
+                        .map(|m| mask_use(m, rel)),
+                )
+                .collect(),
+            transition: c.transition.as_ref().zip(progress).map(|(tr, progress)| {
+                let mut values = Vec::new();
+                values.extend(tr.values.iter().map(|v| v.eval(rel)));
+                TransitionUse {
+                    effect: tr.effect.clone(),
+                    progress,
+                    values,
+                }
+            }),
+        });
+    }
+    out.layers.push(VideoLayer {
+        track,
+        clip: c.id,
+        media: c.media,
+        source_time,
+        transform,
+        props: if c.adjustment {
+            // full canvas whatever the clip's transform says; only its opacity counts
+            TransformValues {
+                opacity: props.opacity,
+                ..TransformValues::default()
+            }
+        } else {
+            props
+        },
+        opacity: props.opacity,
+        blend: c.blend,
+        reverse: c.reverse && held.is_none(),
+        freeze: c.is_freeze() || held.is_some(),
+        backdrop: false,
+        text: c.text.is_some(),
+        local: if c.text.is_some() { rel } else { Time::ZERO },
+        length: if c.text.is_some() {
+            Time::from_ticks(end_ticks(c) - c.start.ticks())
+        } else {
+            Time::ZERO
+        },
+        adjust: c.adjustment,
+        nest: c.nested.is_some(),
+        depth,
+    });
+}
+
+/// The project's sequences (for nested clips) and media (for the held edge frame of a cut transition) that evaluation reads.
+#[derive(Clone, Copy)]
+struct Lib<'a> {
+    seqs: &'a [Sequence],
+    media: &'a [MediaRef],
+}
+
+/// First tick after the last picture clip of `seq` (0 when it has none).
+fn picture_end(seq: &Sequence) -> i64 {
+    seq.tracks
+        .iter()
+        .filter(|t| t.kind != TrackKind::Audio)
+        .filter_map(|t| t.clips.last().map(end_ticks))
+        .max()
+        .unwrap_or(0)
+}
+
+/// Pushes what `c` shows at `vt`: its own layer, or for a nested clip its sequence's layers (one level deeper) followed by the layer that places
+/// them. A nested clip deeper than `MAX_NEST_DEPTH`, naming a missing sequence, or with nothing visible inside, adds nothing. As the outgoing
+/// clip of a cut transition (`incoming` false) past its end it holds its edge frame: the media's ([`held_frame`]) or the nested sequence's last.
+#[allow(clippy::too_many_arguments)]
+fn push_item(
+    lib: Lib,
+    out: &mut FrameDescription,
+    track: TrackId,
+    c: &app_model::Clip,
+    vt: Time,
+    transform: Transform,
+    incoming: bool,
+    depth: u8,
+) {
+    if let Some(id) = c.nested {
+        if usize::from(depth) >= app_model::MAX_NEST_DEPTH {
+            return;
+        }
+        let Some(inner) = lib.seqs.iter().find(|s| s.id == id) else {
+            return;
+        };
+        let Some(mut it) = c.source_at(vt.ticks() - c.start.ticks()) else {
+            return;
+        };
+        if !incoming {
+            it = Time::from_ticks(it.ticks().min(picture_end(inner) - 1).max(0));
+        }
+        // the inner sequence is sampled at the start of its own frame that contains the mapped time
+        let ivt = it
+            .frame_index(inner.frame_rate)
+            .and_then(|f| Time::from_frame_index(f, inner.frame_rate))
+            .unwrap_or(it);
+        let first = out.layers.len();
+        push_pictures(lib, inner, ivt, transform, depth + 1, out);
+        if out.layers.len() == first {
+            return;
+        }
+    }
+    let held = if incoming || c.is_synthetic() {
+        None
+    } else {
+        held_frame(c, vt, lib.media)
+    };
+    push_clip_layer(out, track, c, vt, transform, incoming, held, depth);
+}
+
+/// The picture layers of `seq` at video time `vt`, bottom to top, `depth` nested clips down.
+fn push_pictures(
+    lib: Lib,
+    seq: &Sequence,
+    vt: Time,
+    transform: Transform,
+    depth: u8,
+    out: &mut FrameDescription,
+) {
+    // Pictures and titles share one solo: soloing a text track shows only the soloed visual tracks.
+    let solo = seq.has_solo(TrackKind::Video) || seq.has_solo(TrackKind::Text);
+    for track in seq
+        .tracks
+        .iter()
+        .filter(|tr| tr.kind != TrackKind::Audio && tr.is_live(solo))
+    {
+        // Clips are sorted and non-overlapping: the only candidate is the last one starting at or before `vt`.
+        let i = track.clips.partition_point(|c| c.start <= vt);
+        let Some(c) = i.checked_sub(1).map(|i| &track.clips[i]) else {
+            continue;
+        };
+        if vt.ticks() >= end_ticks(c) {
+            continue;
+        }
+        // A transition across a cut (M4): the clip before this one on the same track, touching it, is drawn under it past its own end
+        // (into its handle) while the transition runs, so the renderer has an outgoing picture.
+        let rel = Time::from_ticks(vt.ticks() - c.start.ticks());
+        if let Some(prev) = i.checked_sub(2).map(|j| &track.clips[j]) {
+            let running = c
+                .transition
+                .as_ref()
+                .is_some_and(|tr| tr.progress_at(rel).is_some());
+            if running
+                && prev.text.is_none()
+                && c.text.is_none()
+                && !prev.adjustment
+                && !c.adjustment
+                && prev.end() == Some(c.start)
+            {
+                push_item(lib, out, track.id, prev, vt, transform, false, depth);
+            }
+        }
+        push_item(lib, out, track.id, c, vt, transform, true, depth);
+    }
+}
+
+/// Where a nested clip's sound goes in the window: outer samples `[s0, s1)` (`s0` is the window's first), its sequence read from the matching
+/// samples on, `gain` and `depth` carried down. Nested sound does not duck and is not voice for ducking (`docs/features/nested.md`).
+struct AudioWindow {
+    rate: u32,
+    /// First sample of the window in this sequence's own time.
+    s0: i64,
+    s1: i64,
+    /// Where `s0` lands in the output window.
+    out_off: u32,
+    gain: f32,
+    depth: u8,
+}
+
+/// The audio segments of `seq`'s audio tracks in `w`, then those of its nested clips (on its video tracks), recursively.
+fn push_audio(all: &[Sequence], seq: &Sequence, w: &AudioWindow, out: &mut FrameDescription) {
+    let rate = w.rate;
+    let (s0, s1) = (w.s0, w.s1);
+    let audio_solo = seq.has_solo(TrackKind::Audio);
+    for track in seq
+        .tracks
+        .iter()
+        .filter(|tr| tr.kind == TrackKind::Audio && tr.is_live(audio_solo))
+    {
+        // The mixer fader (`docs/features/mixer.md`) scales every clip of the track; at "-inf" the track yields nothing.
+        let track_gain = app_model::track_gain_linear(track.gain_db) * w.gain;
+        if track_gain <= 0.0 {
+            continue;
+        }
+        // A music track ducks under the voice (`docs/features/mixer.md`): its depth and ramps go on each of its segments.
+        let (duck, duck_attack, duck_release) = match track.duck {
+            Some(d) if w.depth == 0 => (
+                10f32.powf(d.amount_db / 20.0),
+                ceil_sample(d.attack.ticks().max(0), rate).clamp(0, i64::from(u32::MAX)) as u32,
+                ceil_sample(d.release.ticks().max(0), rate).clamp(0, i64::from(u32::MAX)) as u32,
+            ),
+            _ => (1.0, 0, 0),
+        };
+        // First clip that can still cover sample `s0`: its end sample is beyond `s0`.
+        let first = track
+            .clips
+            .partition_point(|c| ceil_sample(end_ticks(c), rate) <= s0);
+        for c in &track.clips[first..] {
+            let a = ceil_sample(c.start.ticks(), rate).max(s0);
+            if a >= s1 {
+                break;
+            }
+            let b = ceil_sample(end_ticks(c), rate).min(s1);
+            if a >= b {
+                continue;
+            }
+            if !is_audible(c) {
+                continue;
+            }
+            let at = Time::from_sample_index(a, rate).unwrap_or(c.start);
+            let delta = (at.ticks() - c.start.ticks()).max(0);
+            let Some(source_start) = source_at(c.source_in, delta, c.speed) else {
+                continue;
+            };
+            let first = ceil_sample(c.start.ticks(), rate);
+            let clip_len = (ceil_sample(end_ticks(c), rate) - first).max(0) as u32;
+            let (fade_in, fade_out) = fade_samples(&c.audio, rate, clip_len);
+            out.audio.push(AudioSegment {
+                track: track.id,
+                clip: c.id,
+                media: c.media,
+                out_start: w.out_off + (a - s0) as u32,
+                len: (b - a) as u32,
+                source_start,
+                speed: c.speed,
+                gain: c.audio.volume * track_gain,
+                fade_in,
+                fade_out,
+                clip_len,
+                clip_source_in: c.source_in,
+                clip_source_len: Time::from_ticks(
+                    (i128::from(c.duration.ticks()) * i128::from(c.speed.num)
+                        / i128::from(c.speed.den.max(1))) as i64,
+                ),
+                clip_offset: (a - ceil_sample(c.start.ticks(), rate)).max(0) as u32,
+                denoise: c.audio.denoise,
+                fx: c.audio.fx.filter(|f| f.amount > 0.0),
+                track_fx: track.fx.filter(|f| f.amount > 0.0),
+                voice: c.audio.voice.filter(|v| v.amount > 0.0),
+                duck,
+                duck_attack,
+                duck_release,
+            });
+        }
+    }
+    if usize::from(w.depth) >= app_model::MAX_NEST_DEPTH {
+        return;
+    }
+    // Nested clips on the (visible) picture tracks bring their sequence's sound: muting or hiding the track silences them.
+    let solo = seq.has_solo(TrackKind::Video) || seq.has_solo(TrackKind::Text);
+    for track in seq
+        .tracks
+        .iter()
+        .filter(|tr| tr.kind == TrackKind::Video && tr.is_live(solo))
+    {
+        let first = track
+            .clips
+            .partition_point(|c| ceil_sample(end_ticks(c), rate) <= s0);
+        for c in &track.clips[first..] {
+            let a = ceil_sample(c.start.ticks(), rate).max(s0);
+            if a >= s1 {
+                break;
+            }
+            let b = ceil_sample(end_ticks(c), rate).min(s1);
+            let Some(inner) = c.nested.and_then(|id| all.iter().find(|s| s.id == id)) else {
+                continue;
+            };
+            if a >= b || c.audio.volume <= 0.0 {
+                continue;
+            }
+            // outer sample `a` -> the inner sequence's sample at the same picture time (speed 1, forward)
+            let at = Time::from_sample_index(a, rate).unwrap_or(c.start);
+            let Some(it) = source_at(c.source_in, (at.ticks() - c.start.ticks()).max(0), c.speed)
+            else {
+                continue;
+            };
+            let Some(ia) = it.sample_index(rate) else {
+                continue;
+            };
+            let inner_w = AudioWindow {
+                rate,
+                s0: ia,
+                s1: ia + (b - a),
+                out_off: w.out_off + (a - s0) as u32,
+                gain: w.gain * c.audio.volume,
+                depth: w.depth + 1,
+            };
+            push_audio(all, inner, &inner_w, out);
+        }
+    }
+}
+
 /// Evaluates `seq` at `t` and, when `audio_samples > 0`, the audio window `[t, t + audio_samples)` (in sequence samples).
 /// Clears and refills `out`; allocates only if `out` has to grow. Tracks that are muted, hidden, or silenced by another track's solo (same kind) are skipped. Never fails: odd input gives an empty description.
+/// Without the project's other sequences nested clips draw nothing, and without its media list the outgoing clip of a cut transition is read
+/// past its media's end as is: [`evaluate_nested_into`] has both.
 pub fn evaluate_into(seq: &Sequence, t: Time, audio_samples: u32, out: &mut FrameDescription) {
+    evaluate_nested_into(&[], &[], seq, t, audio_samples, out);
+}
+
+/// [`evaluate_into`] with the project's media (their lengths): the outgoing clip of a transition across a cut holds its edge frame where its media
+/// runs out (M4 UX-1), so a transition between two whole clips works.
+pub fn evaluate_media_into(
+    seq: &Sequence,
+    media: &[MediaRef],
+    t: Time,
+    audio_samples: u32,
+    out: &mut FrameDescription,
+) {
+    evaluate_nested_into(&[], media, seq, t, audio_samples, out);
+}
+
+/// [`evaluate_media_into`] where nested clips (M4 T2-03) read their sequence from `all` (the project's sequences): its pictures one `depth` down
+/// before the nested clip's own layer, its sound mixed in at the nested clip's volume.
+pub fn evaluate_nested_into(
+    all: &[Sequence],
+    media: &[MediaRef],
+    seq: &Sequence,
+    t: Time,
+    audio_samples: u32,
+    out: &mut FrameDescription,
+) {
     out.layers.clear();
+    out.fx.clear();
     out.audio.clear();
     out.duck.clear();
     out.background = seq.background;
@@ -307,148 +790,41 @@ pub fn evaluate_into(seq: &Sequence, t: Time, audio_samples: u32, out: &mut Fram
             transform,
             props,
             opacity: 1.0,
+            blend: BlendMode::Normal,
             reverse: false,
             freeze: false,
             backdrop: true,
             text: false,
             local: Time::ZERO,
             length: Time::ZERO,
+            adjust: false,
+            nest: false,
+            depth: 0,
         });
+    }
+    push_pictures(Lib { seqs: all, media }, seq, vt, transform, 0, out);
+    if audio_samples == 0 {
+        return;
     }
     let s0 = out.sample;
     let s1 = s0.saturating_add(i64::from(audio_samples));
-    // Pictures and titles share one solo: soloing a text track shows only the soloed visual tracks.
-    let solo = [
-        seq.has_solo(TrackKind::Video) || seq.has_solo(TrackKind::Text),
-        seq.has_solo(TrackKind::Audio),
-    ];
-    for track in seq.tracks.iter().filter(|tr| {
-        tr.is_live(match tr.kind {
-            TrackKind::Video | TrackKind::Text => solo[0],
-            TrackKind::Audio => solo[1],
-        })
-    }) {
-        match track.kind {
-            TrackKind::Video | TrackKind::Text => {
-                // Clips are sorted and non-overlapping: the only candidate is the last one starting at or before `vt`.
-                let i = track.clips.partition_point(|c| c.start <= vt);
-                let Some(c) = i.checked_sub(1).map(|i| &track.clips[i]) else {
-                    continue;
-                };
-                if vt.ticks() >= end_ticks(c) {
-                    continue;
-                }
-                if let Some(source_time) = c.source_at(vt.ticks() - c.start.ticks()) {
-                    let props = c
-                        .transform
-                        .at(Time::from_ticks(vt.ticks() - c.start.ticks()));
-                    out.layers.push(VideoLayer {
-                        track: track.id,
-                        clip: c.id,
-                        media: c.media,
-                        source_time,
-                        transform,
-                        props,
-                        opacity: props.opacity,
-                        reverse: c.reverse,
-                        freeze: c.is_freeze(),
-                        backdrop: false,
-                        text: c.text.is_some(),
-                        local: if c.text.is_some() {
-                            Time::from_ticks(vt.ticks() - c.start.ticks())
-                        } else {
-                            Time::ZERO
-                        },
-                        length: if c.text.is_some() {
-                            Time::from_ticks(end_ticks(c) - c.start.ticks())
-                        } else {
-                            Time::ZERO
-                        },
-                    });
-                }
-            }
-            TrackKind::Audio if audio_samples > 0 => {
-                let rate = seq.sample_rate;
-                // The mixer fader (`docs/features/mixer.md`) scales every clip of the track; at "-inf" the track yields nothing.
-                let track_gain = app_model::track_gain_linear(track.gain_db);
-                if track_gain <= 0.0 {
-                    continue;
-                }
-                // A music track ducks under the voice (`docs/features/mixer.md`): its depth and ramps go on each of its segments.
-                let (duck, duck_attack, duck_release) = match track.duck {
-                    Some(d) => (
-                        10f32.powf(d.amount_db / 20.0),
-                        ceil_sample(d.attack.ticks().max(0), rate).clamp(0, i64::from(u32::MAX))
-                            as u32,
-                        ceil_sample(d.release.ticks().max(0), rate).clamp(0, i64::from(u32::MAX))
-                            as u32,
-                    ),
-                    None => (1.0, 0, 0),
-                };
-                // First clip that can still cover sample `s0`: its end sample is beyond `s0`.
-                let first = track
-                    .clips
-                    .partition_point(|c| ceil_sample(end_ticks(c), rate) <= s0);
-                for c in &track.clips[first..] {
-                    let a = ceil_sample(c.start.ticks(), rate).max(s0);
-                    if a >= s1 {
-                        break;
-                    }
-                    let b = ceil_sample(end_ticks(c), rate).min(s1);
-                    if a >= b {
-                        continue;
-                    }
-                    if !is_audible(c) {
-                        continue;
-                    }
-                    let at = Time::from_sample_index(a, rate).unwrap_or(c.start);
-                    let delta = (at.ticks() - c.start.ticks()).max(0);
-                    let Some(source_start) = source_at(c.source_in, delta, c.speed) else {
-                        continue;
-                    };
-                    let first = ceil_sample(c.start.ticks(), rate);
-                    let clip_len = (ceil_sample(end_ticks(c), rate) - first).max(0) as u32;
-                    let (fade_in, fade_out) = fade_samples(&c.audio, rate, clip_len);
-                    out.audio.push(AudioSegment {
-                        track: track.id,
-                        clip: c.id,
-                        media: c.media,
-                        out_start: (a - s0) as u32,
-                        len: (b - a) as u32,
-                        source_start,
-                        speed: c.speed,
-                        gain: c.audio.volume * track_gain,
-                        fade_in,
-                        fade_out,
-                        clip_len,
-                        clip_source_in: c.source_in,
-                        clip_source_len: Time::from_ticks(
-                            (i128::from(c.duration.ticks()) * i128::from(c.speed.num)
-                                / i128::from(c.speed.den.max(1)))
-                                as i64,
-                        ),
-                        clip_offset: (a - ceil_sample(c.start.ticks(), rate)).max(0) as u32,
-                        denoise: c.audio.denoise,
-                        fx: c.audio.fx.filter(|f| f.amount > 0.0),
-                        track_fx: track.fx.filter(|f| f.amount > 0.0),
-                        voice: c.audio.voice.filter(|v| v.amount > 0.0),
-                        duck,
-                        duck_attack,
-                        duck_release,
-                    });
-                }
-            }
-            TrackKind::Audio => {}
-        }
-    }
+    let w = AudioWindow {
+        rate: seq.sample_rate,
+        s0,
+        s1,
+        out_off: 0,
+        gain: 1.0,
+        depth: 0,
+    };
+    push_audio(all, seq, &w, out);
     if out.audio.iter().any(|a| a.duck != 1.0) {
-        voice_spans(seq, solo[1], s0, s1, out);
+        voice_spans(seq, seq.has_solo(TrackKind::Audio), s0, s1, out);
     }
 }
 
 /// Muted, reversed and frozen clips are silent (`docs/features/speed.md`).
 fn is_audible(c: &app_model::Clip) -> bool {
-    c.audio.volume > 0.0 && !c.reverse && !c.is_freeze()
+    c.audio.volume > 0.0 && !c.reverse && !c.is_freeze() && c.ramp.is_none()
 }
 
 /// Fills `out.duck` with the voice near the window `[s0, s1)`: every audible clip on a heard audio track that is not music, as far as the
@@ -529,6 +905,13 @@ mod tests {
             transform: Default::default(),
             audio: Default::default(),
             text: None,
+            effects: Vec::new(),
+            transition: None,
+            blend: Default::default(),
+            masks: Vec::new(),
+            adjustment: false,
+            nested: None,
+            ramp: None,
         }
     }
 

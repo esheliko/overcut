@@ -33,6 +33,8 @@ export function easingId(e: Easing | undefined): EasingId {
   return EASING_CHOICES.find((c) => same(c.easing, x))?.id ?? "custom";
 }
 
+/** The animatable numbers of a mask (`Mask` in the model). */
+const MASK_NUMBERS = ["x", "y", "width", "height", "rotation", "feather", "opacity"] as const;
 const keysOf = (a: Animated | undefined): readonly Keyframe[] => a?.keys ?? [];
 
 /** Eased progress of a CSS cubic-bezier at `x` (display only: bisection, the engine's own solver decides the rendered frame). */
@@ -176,15 +178,19 @@ export function easingOps(clip: string, tr: ClipTransform | undefined, props: re
   });
 }
 
-/** Absolute timeline times (ticks) of every key of every property of the clip, ascending and unique: what the timeline draws as diamonds. */
-export function clipKeyTimes(clip: Pick<Clip, "start" | "duration" | "transform">): number[] {
+/**
+ * Absolute timeline times (ticks) of every key of every property of the clip, ascending and unique: what the timeline draws as diamonds.
+ * Lane R: effect values and mask values count too (they were transform-only, so an animated vignette left no mark on the timeline).
+ */
+export function clipKeyTimes(clip: Pick<Clip, "start" | "duration" | "transform"> & Partial<Pick<Clip, "effects" | "masks">>): number[] {
   const out = new Set<number>();
+  const put = (a: Animated | undefined) => { for (const k of keysOf(a)) if (k.t >= 0 && k.t <= clip.duration) out.add(clip.start + k.t); };
   const tr = clip.transform;
-  if (!tr) return [];
-  for (const prop of Object.keys(PROPS_OF) as (keyof typeof PROPS_OF)[]) {
-    for (const k of keysOf(tr[prop as TransformProp])) if (k.t >= 0 && k.t <= clip.duration) out.add(clip.start + k.t);
+  if (tr) {
+    for (const prop of Object.keys(PROPS_OF) as (keyof typeof PROPS_OF)[]) put(tr[prop as TransformProp]);
+    put(tr.scale_y);
   }
-  const ys = tr.scale_y;
-  for (const k of keysOf(ys)) if (k.t >= 0 && k.t <= clip.duration) out.add(clip.start + k.t);
+  for (const e of clip.effects ?? []) for (const v of e.values ?? []) put(v);
+  for (const m of clip.masks ?? []) for (const k of MASK_NUMBERS) put(m[k]);
   return [...out].sort((a, b) => a - b);
 }

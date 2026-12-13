@@ -16,6 +16,11 @@ test("canvas notice: said when the first picture changes the shape, with the rat
   assert.deepEqual(adoptedNotice(proj(seq(1920, 1080), [media("a.wav", "audio")]), proj(seq(1080, 1080), [media("a.wav", "audio"), media("sq.png", "image")])), { ratio: "1:1", name: "sq.png" });
 });
 
+test("canvas notice (audit 2 R1): a photo picked first does not set the canvas, the batch's first video does, and the notice names the video", () => {
+  const before = proj(seq(1920, 1080), [media("title.jpg", "image")]); // the photo came in first and changed nothing
+  assert.deepEqual(adoptedNotice(before, proj(seq(1080, 1920), [media("title.jpg", "image"), media("portrait.mp4")])), { ratio: "9:16", name: "portrait.mp4" });
+});
+
 test("canvas notice: not for a 16:9 first clip, a later import, a fixed canvas or another project", () => {
   assert.equal(adoptedNotice(proj(seq(1920, 1080)), proj(seq(3840, 2160), [media("wide.mp4")])), null); // same shape as the default
   assert.equal(adoptedNotice(proj(seq(1080, 1920), [media("a.mp4")]), proj(seq(1080, 1920), [media("a.mp4"), media("b.mp4")])), null); // later import

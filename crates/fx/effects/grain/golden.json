@@ -1,0 +1,6 @@
+{
+  "scenes": [
+    {"name": "fx_grain", "layers": [{"input": "photo", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1, "effects": [{"id": "overcut.grain", "params": [0.3, 0.01, 0.4, 1]}]}]},
+    {"name": "fx_grain_mono", "layers": [{"input": "tiles", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1, "effects": [{"id": "overcut.grain", "params": [0.25, 0.015, 0, 0]}]}]}
+  ]
+}

@@ -71,3 +71,13 @@
 }
 :is(.bin-act, .bin-link, .segmented button):active:not(:disabled) { scale: 0.96; }
 .insp-sec-t:active { scale: 0.99; }
+
+/* Editing polish round 3: the Length button, a chosen Fit / Fill (and every pressed inspector row button), look groups, where a transition plays */
+.insp-len-btn { transition: background var(--dur-fast) var(--ease-out), transform var(--dur-instant) var(--ease-out); }
+.insp-len-btn:hover:not(:disabled) { background: var(--surface-3); }
+.insp-len-btn:active:not(:disabled) { transform: scale(0.97); }
+.insp-row button[aria-pressed="true"]:hover:not(:disabled) { background: var(--surface-hover); }
+.col-group, .fx-trans-at .fx-chip { transition: background var(--dur-fast) var(--ease-out), filter var(--dur-fast) var(--ease-out), transform var(--dur-instant) var(--ease-out); }
+.col-group:hover:not(:disabled):not([aria-pressed="true"]), .fx-trans-at .fx-chip:hover:not(:disabled):not([aria-pressed="true"]) { background: var(--surface-hover); }
+.col-group[aria-pressed="true"]:hover, .fx-trans-at .fx-chip[aria-pressed="true"]:hover { filter: brightness(1.15); }
+.col-group:active:not(:disabled), .fx-trans-at .fx-chip:active:not(:disabled) { transform: scale(0.97); }

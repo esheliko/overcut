@@ -94,7 +94,8 @@ pub type Migration = fn(Value) -> Result<Value, FileError>;
 /// (keep every older fixture: the tests migrate each of them to current).
 pub const MIGRATIONS: &[Migration] = &[
     v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8, v8_to_v9, v9_to_v10,
-    v10_to_v11, v11_to_v12, v12_to_v13, v13_to_v14, v14_to_v15, v15_to_v16, v16_to_v17,
+    v10_to_v11, v11_to_v12, v12_to_v13, v13_to_v14, v14_to_v15, v15_to_v16, v16_to_v17, v17_to_v18,
+    v18_to_v19, v19_to_v20, v20_to_v21, v21_to_v22,
 ];
 
 /// 1 -> 2 (M2-002): tracks gained `hidden`, `solo`, `height` and `colour`, all optional with the M1 behaviour as default, so the
@@ -206,6 +207,41 @@ fn v15_to_v16(mut doc: Value) -> Result<Value, FileError> {
 /// so only the version changes; older apps must not open a file and drop its beats or voice effects.
 fn v16_to_v17(mut doc: Value) -> Result<Value, FileError> {
     doc["schema_version"] = Value::from(17);
+    Ok(doc)
+}
+
+/// 17 -> 18 (M4 T1-01): a clip may carry `effects` (a list of effect instances with keyframable values) and a `transition`, neither possible
+/// before, so only the version changes; older apps must not open a file and save it back without its effects.
+fn v17_to_v18(mut doc: Value) -> Result<Value, FileError> {
+    doc["schema_version"] = Value::from(18);
+    Ok(doc)
+}
+
+/// 18 -> 19 (M4 T1-07): a clip may carry a `blend` mode (multiply, screen, ...), not possible before, so only the version changes; older
+/// apps must not open a file and draw its layers as plain "over".
+fn v18_to_v19(mut doc: Value) -> Result<Value, FileError> {
+    doc["schema_version"] = Value::from(19);
+    Ok(doc)
+}
+
+/// 19 -> 20 (M4 T2-02): a clip may carry `masks`, not possible before, so only the version changes; an older app must not open a file and
+/// draw a masked picture whole.
+fn v19_to_v20(mut doc: Value) -> Result<Value, FileError> {
+    doc["schema_version"] = Value::from(20);
+    Ok(doc)
+}
+
+/// 20 -> 21 (M4 T2-03): a clip may be an `adjustment` layer or `nested` (showing another sequence of the project), neither possible before, so
+/// only the version changes; an older app must not open a file and draw those clips as missing media.
+fn v20_to_v21(mut doc: Value) -> Result<Value, FileError> {
+    doc["schema_version"] = Value::from(21);
+    Ok(doc)
+}
+
+/// 21 -> 22 (M4 T3-03): a clip may carry a `ramp` (speed over its own time), absent before, so only the version changes; an older app must not
+/// open a file and play a ramped clip at a constant speed.
+fn v21_to_v22(mut doc: Value) -> Result<Value, FileError> {
+    doc["schema_version"] = Value::from(22);
     Ok(doc)
 }
 

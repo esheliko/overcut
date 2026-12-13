@@ -3,7 +3,7 @@
 Balance voice, music and effects in one place, the way CapCut-level editors do, and export exactly what you hear.
 
 ## Behaviour
-- **Where**: the **Audio** tool (live since M3). Desktop and tablet: the rail's Audio button docks the mixer in the tool panel; it is also in the
+- **Where**: the **Audio** tool (live since M3), under its two actions **Add music** (audio files, onto the timeline) and **Voice-over** (full UX pass, 2026-12-11), as "Track levels". Desktop and tablet: the rail's Audio button docks the mixer in the tool panel; it is also in the
   timeline's **More** menu ("Open the mixer", Tracks section) and the command palette (`view.mixer`, no default key). Phone: **Audio** in the
   tool strip (nothing selected: Media, Text, Audio, ...) opens it in the sheet at the peek; tapping it again closes it. Opening it from the
   palette or the menu moves focus to the first strip.

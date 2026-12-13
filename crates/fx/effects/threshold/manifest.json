@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "id": "overcut.threshold",
+  "version": "1.0.0",
+  "kind": "effect",
+  "name": "Black and white",
+  "category": "colour",
+  "description": "Pure black and pure white, split at a brightness you choose.",
+  "params": [
+    {
+      "id": "level",
+      "name": "Level",
+      "type": "float",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%"
+      }
+    },
+    {
+      "id": "softness",
+      "name": "Softness",
+      "type": "float",
+      "default": 0.05,
+      "min": 0,
+      "max": 0.5,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%"
+      }
+    }
+  ]
+}

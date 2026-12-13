@@ -119,6 +119,12 @@ pub fn subtitles_write(cues_json: &str, format: &str) -> Result<String, String> 
     app_timeline::subtitles::write_json(cues_json, format)
 }
 
+/// The built-in effects and transitions (EF-20, ADR 0022): every manifest as JSON, for the effect browser and its generated controls.
+#[wasm_bindgen]
+pub fn effects_catalog() -> String {
+    app_fx::catalog_json()
+}
+
 /// Normalises the browser's raw probe JSON into `app_core::Capabilities` JSON (host `web`).
 #[wasm_bindgen]
 pub fn capabilities(probe_json: &str) -> Result<String, String> {

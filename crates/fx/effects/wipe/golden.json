@@ -1,0 +1,5 @@
+{
+  "scenes": [
+    {"name": "fx_wipe", "layers": [{"input": "photo", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1}, {"input": "tiles", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1, "transition": {"id": "overcut.wipe", "progress": 0.4, "params": [20, 0.15]}}]}
+  ]
+}

@@ -6,4 +6,4 @@ import { serveExportWorker, type WorkerScope } from "./worker";
 import { opfsStorage } from "./storage";
 import { opfsJobStore } from "./job-store";
 
-serveExportWorker(self as unknown as WorkerScope, openWasmEvaluator, (canvas) => openWasmRenderer(canvas), opfsStorage, opfsJobStore, openWasmImageCodec);
+serveExportWorker(self as unknown as WorkerScope, openWasmEvaluator, (canvas, prefer) => openWasmRenderer(canvas, prefer), opfsStorage, opfsJobStore, openWasmImageCodec);

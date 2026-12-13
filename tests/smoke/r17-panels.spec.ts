@@ -38,7 +38,7 @@ async function openEdit(page: Page) {
   const box = (await page.getByTestId("timeline-canvas").boundingBox())!;
   await page.touchscreen.tap(box.x + (await originShift(page)) + 68, box.y + 60);
   await tools(page).getByRole("button", { name: "Edit", exact: true }).click();
-  await expect(page.locator('.library[data-open="true"][data-detent="peek"]')).toBeVisible();
+  await expect(page.locator('.library[data-open="true"][data-detent="half"]')).toBeVisible(); // EP-12: a tool sheet opens at half
   await page.waitForTimeout(400);
 }
 
@@ -111,6 +111,11 @@ test("UX-33c: at 320x568 with the Edit sheet open, a small picture is not buried
   await ready(page);
   await importPhone(page, PORTRAIT);
   await openEdit(page);
+  // EP-12: the sheet opens at half, where the picture keeps its size; at full it gives the picture's room to the panel, the case this is about.
+  await page.getByTestId("sheet-handle").focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(page.locator('.library[data-open="true"][data-detent="full"]')).toBeVisible();
+  await page.waitForTimeout(400);
   const pic = await rect(page, ".th");
   expect(Math.min(pic.width, pic.height)).toBeLessThan(100); // the case this is about: a picture smaller than two handles
   // Points spread over the picture: most of them reach the picture itself (a drag there moves the clip), its centre always.

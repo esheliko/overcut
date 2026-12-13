@@ -1,0 +1,13 @@
+{
+  "format": 2,
+  "id": "overcut.lut",
+  "version": "1.0.0",
+  "kind": "effect",
+  "name": "LUT",
+  "category": "colour",
+  "description": "Applies a colour lookup table (.cube) to the picture.",
+  "params": [
+    { "id": "lut", "name": "LUT", "type": "lut", "dims": 3, "default": "identity" },
+    { "id": "strength", "name": "Strength", "type": "float", "default": 1, "min": 0, "max": 1, "step": 0.01, "ui": { "display_scale": 100, "unit": "%" } }
+  ]
+}

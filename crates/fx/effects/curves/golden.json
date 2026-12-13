@@ -1,0 +1,6 @@
+{
+  "scenes": [
+    {"name": "fx_curves_s", "layers": [{"input": "photo", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1, "effects": [{"id": "overcut.curves", "params": [0, 0.2, 0.8, 1, 0, 0.333333, 0.666667, 1, 0, 0.333333, 0.666667, 1, 0, 0.333333, 0.666667, 1]}]}]},
+    {"name": "fx_curves_channels", "layers": [{"input": "photo", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1, "effects": [{"id": "overcut.curves", "params": [0, 0.333333, 0.666667, 1, 0, 0.5, 0.8, 1, 0, 0.333333, 0.666667, 1, 0.1, 0.25, 0.5, 0.85]}]}]}
+  ]
+}

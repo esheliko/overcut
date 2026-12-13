@@ -73,9 +73,8 @@ export function reorderTrack(scene: Scene, from: number, to: number): { ops: Op[
   return { ops: [moveTrackOp(scene.trackId[from]!, scene.trackModel[to]!)], say: { key: "timeline.say.track.moved", values: { name: scene.trackName[from]!, pos: to - lo + 1, count: hi - lo + 1 } } };
 }
 
-/** Row (clamped into `from`'s kind) under a canvas-space y while dragging a header. */
-export function rowAt(scene: Scene, from: number, y: number, scrollY: number, ruler: number, lane: number): number {
+/** Row `r` (the row under the pointer, view.ts `rowAtY`) clamped into `from`'s kind, while dragging a header. */
+export function rowAt(scene: Scene, from: number, r: number): number {
   const { lo, hi } = rowRange(scene, from);
-  const r = Math.floor((y - ruler + scrollY) / lane);
   return r < lo ? lo : r > hi ? hi : r;
 }

@@ -33,11 +33,14 @@ You plan, dispatch, integrate and report. You do not write feature code yourself
 - Before every spawn or resume, check `rate_limit_info`. Spawn workers a few minutes apart. Pass `environment_id` explicitly.
 
 ## 2. Dispatch
-Fill in `process/worker-brief.md` for each worker and send it as the prompt of a fresh session (`create_session`). Pass `model` only when the brief says so. Then end your turn. Workers report once, in their final reply. Check on them with one `send_later` check-in every 45-60 minutes, not by polling. To read the result of a finished worker, use `list_events` with `kinds: ["result"]`.
+Fill in `process/worker-brief.md` for each worker and send it as the prompt of a fresh session (`create_session`). Pass `model` only when the brief says so. Then end your turn. Workers report once, in their final reply.
+- **Never be idle without a check-in.** While any lane runs, keep one `send_later` check-in 30-45 minutes out. At each one run `node scripts/pr-state.mjs --base <branch>` and `list_threads`. A lane whose PR shows CONFLICT, NO_RUN, FIX or MERGE, or whose thread has been quiet 30+ minutes, gets one message naming its NEXT line. The 2026-12-05 stall (L-01) lasted 4h44m because nobody looked.
+- **Start a lane as soon as its dependencies have merged** (L-08). A wave is a planning unit, not a gate: never hold an independent lane for a slow one. To read the result of a finished worker, use `list_events` with `kinds: ["result"]`.
 
 ## 3. Merge order (the train)
 - **One merge at a time.** A worker merges only when its PR is up to date with `main` and `verify` is green on that latest commit (CLAUDE.md rule 5). After any merge, the next PR updates its branch and waits for a new verdict. Two lane PRs never merge on the same `main` commit.
 - **After each wave**, the lead checks `main`: `node scripts/ci-status.mjs`, plus one full `npm run smoke` on the main tip if the wave changed page flows. Then it re-runs the journeys the wave touched (one auditor) and updates the ledger. The next wave starts only on a green `main`.
+- **Wave-end learning (same ledger PR, no extra PR):** paste the summary line of `node scripts/process-metrics.mjs --base <branch> --since <wave start>` into the ledger; fold the lanes' `Lessons:` lines into `process/lessons.md` (new ID, or `Seen` +1 and the PR for a repeat; leads may add and bump entries, only a process session encodes, retires or changes the loop); run `node scripts/lessons.mjs --review` and file anything it prints as one `process: lessons to encode` issue.
 - A smoke test that flakes once becomes a ledger row and is fixed in the same wave. It is never re-run until it happens to pass twice.
 - A hotfix lands on `main` once. There are no ports. If a milestone branch exists, it merges `main` right away.
 
@@ -51,7 +54,7 @@ Claim "done" once, and only when all of these hold:
 - every ledger row is `done` or `moved` with a reason
 - the device runs are reported or explicitly moved to field validation
 
-Then write `docs/M<N>-STATUS.md` (the same shape as M2-STATUS) in one PR and reply `🔴 NEEDS YOU: accept M<N>`. Never write "done" in a brief or status before that.
+Then write `docs/M<N>-STATUS.md` (the same shape as M2-STATUS, plus the milestone's `process-metrics` line against the targets in `process/lessons.md`) in one PR and reply `🔴 NEEDS YOU: accept M<N>`. Never write "done" in a brief or status before that.
 
 ## 6. Cost and quota
 - **CI and Vercel quota are per wave.** One push per PR. Tiny related items go in one PR. The `preview` label goes only on PRs the owner should look at.

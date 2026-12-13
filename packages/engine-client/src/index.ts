@@ -15,7 +15,7 @@ import type { GpuRenderer } from "./render";
 import type { Evaluator } from "./wasm";
 import type { Denoiser, FxProcessor, Stretcher } from "./audio-stretch";
 import type { ProxyPlanner } from "./proxy";
-export { probeExportFormats, type ExportFormatId, type ExportFormatOption, type ExportFormats } from "./export/options";
+export { probeTransparentExport, probeExportFormats, type ExportFormatId, type ExportFormatOption, type ExportFormats } from "./export/options";
 export { AUDIO_FORMATS, probeAudioFormats, sequenceHasPicture, audioOnlyBitrate, type AudioFormatInfo } from "./export/audio-formats";
 export { probeImageFormats, estimateImageBytes, imageWarnings, IMAGE_LIMITS, type ImageFormatId, type ImageFormatOption } from "./export/image-formats";
 export { defaultVideoBitrate } from "./export/presets";
@@ -27,7 +27,8 @@ export { LoudnessMeter, measure as measureLoudness, toDb, fromDb } from "./audio
 export { Limiter, DEFAULT_CEILING_DB, type LimiterState } from "./audio-limiter";
 export { LOUDNESS_TARGETS, DEFAULT_LOUDNESS_TARGET, type LoudnessTargetId, type LoudnessSettings, type LoudnessReport } from "./export/loudness";
 export { registerMediaResolver, type MediaResolver, type OpenedMedia, type MediaVideo, type MediaAudio, type DrawableFrame } from "./export/media";
-export { containScale, fitScale, layerOf, placeLayer, renderExportFrame, type GpuLayer, type GpuRenderer, type LayerSource, type RendererInfo } from "./render";
+export { setLutLoader, type LutLoader } from "./render";
+export { attachFx, containScale, fitScale, layerOf, NO_PICTURE, placeLayer, renderExportFrame, syntheticLayerOf, type GpuLayer, type GpuRenderer, type LayerEffect, type LayerSource, type LayerTransition, type LutInfo, type LutSource, type RendererInfo } from "./render";
 export { createTextLayers, fetchFonts, openTextPainter, textLayerOf, textScale, textsOf, TextPainter, type FontLoader, type RawTextEngine, type TextAt, type TextLook, type TextModule, type TextRaster } from "./text";
 export type { Evaluator };
 export { BEAT_RATE, BeatError, type BeatErrorCode, type BeatInput, type BeatResult, type BeatsApi } from "./beats";

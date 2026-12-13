@@ -1,0 +1,5 @@
+{
+  "scenes": [
+    {"name": "fx_ripple", "layers": [{"input": "photo", "center": [80, 45], "scale": [1.25, 1.25], "rotation": 0, "opacity": 1, "effects": [{"id": "overcut.ripple", "params": [0.015, 14, 3, 0.5, 0.5, 0]}]}]}
+  ]
+}

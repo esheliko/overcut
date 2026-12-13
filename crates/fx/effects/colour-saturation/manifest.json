@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "id": "overcut.colour-saturation",
+  "version": "1.0.0",
+  "kind": "effect",
+  "name": "Saturation",
+  "category": "colour",
+  "description": "Makes colours stronger or weaker; vibrance spares colours that are already strong.",
+  "params": [
+    {
+      "id": "saturation",
+      "name": "Saturation",
+      "type": "float",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%"
+      }
+    },
+    {
+      "id": "vibrance",
+      "name": "Vibrance",
+      "type": "float",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "step": 0.01,
+      "ui": {
+        "display_scale": 100,
+        "unit": "%"
+      }
+    }
+  ]
+}

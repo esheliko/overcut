@@ -48,7 +48,7 @@ M0 Foundations ──► M1 First cut ──► M2 Real editing ──► M3 Sou
 
 ## M4 Look (~8 weeks)
 **Goal**: effects, transitions, color and compositing.
-- EF-01..08/20/21, TL-11/15/16/17/18, PV-04, EX-06.
+- EF-01..05/08/20/21, TL-11/15/16/17/18, PV-04, EX-06. **EF-06 stabilization and EF-07 motion tracking moved to M6 (lead decision 2026-12-06, owner may overrule: they need on-device feature tracking and stored analysis, see docs/m4/LEDGER.md).**
 - Effect/transition format (EF-20) with 40+ transitions, 60+ effects, 50+ looks, LUTs, color tools, masks, chroma key, stabilization, tracking, nested clips, adjustment layers.
 - **Exit**: golden-frame tests for every built-in effect on WebGPU, WebGL2 and native backends within tolerance; 4 stacked effects at 1080p keep 60 fps on the reference laptop and 30 fps on the reference phone.
 

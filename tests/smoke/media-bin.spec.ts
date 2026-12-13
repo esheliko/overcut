@@ -209,7 +209,7 @@ test("a clip already on the timeline keeps its \"+\" (add it again, T-01); the t
   await expect(page.getByRole("button", { name: /Add vp9_opus\.webm/ })).toHaveCount(1); // still there: a second click adds it again
 });
 
-test("tablet portrait (820x1180): the Media panel is full width above the preview; a name and its meta are whole, meta on one line", async ({ page }) => {
+test("tablet portrait (820x1180): the Media panel sits beside the preview (EP-13); a name and its meta are whole, meta on one line", async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 0) < 720, "tablet layout only");
   await page.setViewportSize({ width: 820, height: 1180 });
   await ready(page);
@@ -217,8 +217,10 @@ test("tablet portrait (820x1180): the Media panel is full width above the previe
   await expect(page.getByTestId("bin-item")).toHaveCount(2);
   const lib = (await page.locator(".library").boundingBox())!;
   const stage = (await page.locator(".stage").boundingBox())!;
-  expect(lib.width).toBeGreaterThanOrEqual(600); // not the 240 px column that cut names and wrapped the meta one token per line
-  expect(stage.y).toBeGreaterThan(lib.y); // the preview sits under the Media panel
+  // Editing polish EP-13: rail | panel | preview side by side, so the preview keeps one size whatever the tool (the stack squeezed it to 280x160).
+  // The panel is at least 288 px, not the 240 px column that cut names and wrapped the meta one token per line.
+  expect(lib.width).toBeGreaterThanOrEqual(288);
+  expect(lib.x + lib.width).toBeLessThanOrEqual(stage.x + 1);
   const card = page.getByTestId("bin-item").filter({ hasText: "vp9_opus.webm" });
   expect(await card.locator("strong").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true); // the name is not cut
   const meta = (await card.locator(".bin-text > span").filter({ hasText: "·" }).first().boundingBox())!; // the meta line
@@ -258,7 +260,8 @@ test("compact bin: Import and Filter and sort share one row, the count shows onl
   const importBtn = page.getByTestId("import-more");
   // both measured in the same poll: the phone sheet may still be sliding in
   await expect.poll(async () => Math.abs((await toggle.boundingBox())!.y - (await importBtn.boundingBox())!.y)).toBeLessThan(2); // one row
-  for (const b of [(await importBtn.boundingBox())!, (await toggle.boundingBox())!]) expect(b.height).toBeGreaterThanOrEqual(44);
+  // ...and so may their size (a box read mid-animation measured 43.99997 px; settled it is 44): poll until both are full size
+  await expect.poll(async () => Math.min((await importBtn.boundingBox())!.height, (await toggle.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
   await expect(toggle).toHaveAccessibleName(/Filter and sort/);
   const count = page.getByTestId("bin-count");
   await expect(count).toHaveText("2 of 2 shown"); // still announced

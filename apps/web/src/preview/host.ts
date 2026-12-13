@@ -6,6 +6,7 @@
 import type { RendererInfo } from "@app/engine-client";
 import { createWebAudio } from "./audio";
 import type { AudioOut } from "./player";
+import { isFatalGpuError } from "./gpuChoice";
 import { epochNow, type FromPreview, type PreviewConfig, type PreviewRpc, type ToPreview } from "./protocol";
 import { TICKS_PER_SECOND } from "./timing";
 import { getDesktop, getNativeMedia } from "../media/sources";
@@ -13,6 +14,7 @@ import { answerNativeProxy } from "./proxy/native";
 import { NativeMediaBridge, type NativeOp } from "./nativeMedia";
 import { onThumb } from "../media/thumbBus";
 import { UPLOAD_STORE } from "./uploadPath";
+import { TRANSPARENT_PREVIEW_EVENT, transparentPreviewOn } from "./transparentPreview";
 import { loadFullQuality, publishRung, QUALITY_EVENT } from "./quality";
 import { SCRUB_PREP_EVENT, scrubPrepConfig } from "./strip/setting";
 import { PROXY_CLEAR_EVENT, PROXY_CONFIG_EVENT, PROXY_RETRY_EVENT, currentProxyModes, proxyCapBytes, setProxyStatus } from "../media/proxy-state";
@@ -36,6 +38,11 @@ export interface HostHandlers {
   onStrip?(progress: number | null): void;
   /** The quality ladder moved (0 = full pictures). */
   onRung?(rung: number, name: string): void;
+  /**
+   * The renderer died mid-session (a wgpu panic or GPU error trapped the Worker's engine): this host is dead. The owner replaces it with a new host
+   * on a fresh canvas element on WebGL2 (render.md "Recovering from a GPU failure"). Called at most once.
+   */
+  onGpuLost?(message: string, backend: string | undefined): void;
 }
 
 /** The player as the UI sees it: synchronous reads of mirrored state, commands forwarded to the Worker. */
@@ -74,7 +81,11 @@ export class PreviewHost {
       this.onReady = { resolve, reject };
     });
     this.worker.addEventListener("message", (e: MessageEvent<FromPreview>) => this.onMessage(e.data));
-    this.worker.addEventListener("error", (e) => this.onReady?.reject(new Error(e.message || "preview worker failed")));
+    this.worker.addEventListener("error", (e) => {
+      // An uncaught trap in the Worker (a panic outside a call this Worker catches) is the same as a reported one.
+      if (this.backend && isFatalGpuError(e.message)) this.gpuLost(e.message);
+      else this.onReady?.reject(new Error(e.message || "preview worker failed"));
+    });
     this.send({ type: "init", canvas: offscreen, prefer }, [offscreen]);
     this.sendStrip();
     this.stripListener = () => this.sendStrip();
@@ -89,6 +100,9 @@ export class PreviewHost {
     this.sendQuality();
     this.qualityListener = () => this.sendQuality();
     window.addEventListener(QUALITY_EVENT, this.qualityListener);
+    if (transparentPreviewOn()) this.send({ type: "transparent-preview", on: true });
+    this.checkerListener = () => this.send({ type: "transparent-preview", on: transparentPreviewOn() });
+    window.addEventListener(TRANSPARENT_PREVIEW_EVENT, this.checkerListener);
     this.offThumb = onThumb((media, seconds, bmp) => {
       // A copy: the timeline keeps its own bitmap. Transferred, so the Worker owns it.
       void createImageBitmap(bmp).then((copy) => (this.disposed ? copy.close() : this.send({ type: "thumb", media, seconds, bitmap: copy }, [copy])), () => undefined);
@@ -99,12 +113,21 @@ export class PreviewHost {
   private sendStrip(): void { this.send({ type: "strip-config", ...scrubPrepConfig() }); }
   private proxyListener: (() => void) | undefined;
   private qualityListener: (() => void) | undefined;
+  private checkerListener: (() => void) | undefined;
   private sendQuality(): void { this.send({ type: "quality", full: loadFullQuality(), ladder: true }); }
   private clearListener: (() => void) | undefined;
   private retryListener: ((e: Event) => void) | undefined;
   /** The per-item proxy switches and the cap shared with kept copies (computed here: the kept-copy numbers live on this thread). */
   private sendProxy(): void { void proxyCapBytes().then((capBytes) => this.send({ type: "proxy-config", modes: currentProxyModes(), capBytes })); }
   private onReady: { resolve(i: RendererInfo): void; reject(e: Error): void } | undefined;
+  /** The backend the Worker opened (`webgpu` / `webgl2`), once ready. */
+  backend: string | undefined;
+  private lost = false;
+  private gpuLost(message: string): void {
+    if (this.lost || this.disposed) return;
+    this.lost = true;
+    this.h.onGpuLost?.(message, this.backend);
+  }
 
   send(m: ToPreview, transfer: Transferable[] = []): void {
     if (!this.disposed) this.worker.postMessage(m, transfer);
@@ -127,6 +150,7 @@ export class PreviewHost {
 
   /** Test and measurement requests. */
   rpc<T = unknown>(rpc: PreviewRpc): Promise<T> {
+    if (rpc.name === "fail-gpu" && !new URLSearchParams(location.search).has("e2e")) return Promise.reject(new Error("fail-gpu is a test hook (?e2e)"));
     return new Promise<T>((resolve) => {
       const id = this.nextId++;
       this.waiting.set(id, resolve as (v: unknown) => void);
@@ -144,6 +168,7 @@ export class PreviewHost {
     if (this.clearListener) window.removeEventListener(PROXY_CLEAR_EVENT, this.clearListener);
     if (this.retryListener) window.removeEventListener(PROXY_RETRY_EVENT, this.retryListener);
     if (this.qualityListener) window.removeEventListener(QUALITY_EVENT, this.qualityListener);
+    if (this.checkerListener) window.removeEventListener(TRANSPARENT_PREVIEW_EVENT, this.checkerListener);
     setProxyStatus(null);
     this.stopClock();
     this.audio?.stop();
@@ -166,7 +191,8 @@ export class PreviewHost {
 
   private onMessage(m: FromPreview): void {
     switch (m.type) {
-      case "ready": this.onReady?.resolve(m.info); return;
+      case "ready": this.backend = m.info.backend; this.onReady?.resolve(m.info); return;
+      case "gpu-lost": this.gpuLost(m.message); return;
       case "fail": this.onReady?.reject(new Error(m.message)); return;
       case "frame": this.player.frame = m.frame; this.h.onFrame(m.frame); return;
       case "state":
@@ -213,10 +239,10 @@ const registry = new WeakMap<HTMLCanvasElement, { host: PreviewHost; refs: numbe
  * One host per canvas element (a canvas can be handed to a Worker once). React may unmount and remount the same element in one tick (StrictMode,
  * effect re-runs): the Worker is only disposed when nobody re-acquired the canvas by the next task.
  */
-export function acquirePreviewHost(canvas: HTMLCanvasElement, handlers: HostHandlers): { host: PreviewHost; release(): void } {
+export function acquirePreviewHost(canvas: HTMLCanvasElement, handlers: HostHandlers, prefer: "auto" | "webgpu" | "webgl2" = "auto"): { host: PreviewHost; release(): void } {
   let e = registry.get(canvas);
   if (e) { clearTimeout(e.timer); e.timer = undefined; e.host.h = handlers; }
-  else { e = { host: new PreviewHost(canvas, handlers), refs: 0 }; registry.set(canvas, e); }
+  else { e = { host: new PreviewHost(canvas, handlers, prefer), refs: 0 }; registry.set(canvas, e); }
   e.refs++;
   const entry = e;
   return {
