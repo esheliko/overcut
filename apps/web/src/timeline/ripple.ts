@@ -180,8 +180,8 @@ export function rollRangeAll(scene: Scene, cuts: readonly [number, number][]): R
   return movesRange(scene, linkedMoves(scene, [[c[0], END], [c[1], START]]));
 }
 /** ONE linked `roll` of the first cut: the engine moves the partners of both clips (and their touching neighbours) with it. */
-export const rollOps = (scene: Scene, cuts: readonly [number, number][], delta: number): Op[] =>
-  cuts.slice(0, 1).map(([l, r]) => ({ op: "roll" as const, left: scene.id[l]!, right: scene.id[r]!, to: scene.tStart[r]! + delta, links: true }));
+export const rollOps = (scene: Scene, cuts: readonly [number, number][], delta: number, links = true): Op[] =>
+  cuts.slice(0, 1).map(([l, r]) => ({ op: "roll" as const, left: scene.id[l]!, right: scene.id[r]!, to: scene.tStart[r]! + delta, links }));
 
 // ---- linked roll and slide (H-02): the clips one edit moves, as the engine's `edge_moves` sees them ----
 

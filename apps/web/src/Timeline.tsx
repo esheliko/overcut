@@ -40,6 +40,7 @@ import { loopStore } from "./preview/loopStore";
 import { snapStore } from "./timeline/snapStore";
 import { magneticStore } from "./timeline/magneticStore";
 import { multiSelectStore } from "./timeline/multiSelectStore";
+import { soloTrimStore } from "./timeline/soloTrimStore";
 import type { IconName } from "./icons";
 import { chordLabel } from "./commands/registry";
 import { currentKeymap } from "./commands/keymap";
@@ -838,6 +839,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
   const snapOn = useSyncExternalStore(snapStore.subscribe, snapStore.get, snapStore.get); // the More menu's switch rows (phones) read these
   const rippleOn = useSyncExternalStore(magneticStore.subscribe, magneticStore.get, magneticStore.get);
   const multiOn = useSyncExternalStore(multiSelectStore.subscribe, multiSelectStore.get, multiSelectStore.get);
+  const soloOn = useSyncExternalStore(soloTrimStore.subscribe, soloTrimStore.get, soloTrimStore.get);
   const loopOn = useSyncExternalStore(loopStore.subscribe, loopStore.get, loopStore.get); // the phone player bar has no Loop button (full UX pass)
   const still = !none && (speedTarget(project, selected)?.still ?? false);
   const speedWhy = none ? t("timeline.why.select") : still ? t("timeline.why.still") : undefined;
@@ -908,6 +910,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
               { id: "snap", section: t("timeline.more.edit"), label: t("timeline.snap.row"), toggle: true, checked: snapOn, testid: "tl-snap-row", onSelect: () => snapStore.set(!snapOn) },
               { id: "ripple", label: t("timeline.magnetic.row"), toggle: true, checked: rippleOn, testid: "tl-magnetic-row", onSelect: () => magneticStore.set(!rippleOn) },
               { id: "multi", label: t("timeline.multi.row"), sub: t("timeline.multi.sub"), toggle: true, checked: multiOn, testid: "tl-multi-row", onSelect: () => { multiSelectStore.set(!multiOn); if (!multiOn) announce(t("timeline.multi.on")); } }, // no toast: it would sit over the clips being tapped
+              { id: "solo", label: t("timeline.solo.row"), sub: t("timeline.solo.sub"), toggle: true, checked: soloOn, testid: "tl-solo-row", onSelect: () => { soloTrimStore.set(!soloOn); if (!soloOn) announce(t("timeline.solo.on")); } }, // M5P-5: the touch way to a J / L cut (Alt-drag with a mouse)
             ] : []),
             { id: "duplicate", section: t("timeline.more.clip"), label: t("timeline.duplicate"), hint: KEYS.dup, hidden: none, disabled: off || none, reason: t("timeline.why.select"), testid: "tl-duplicate", onSelect: () => run({ c: "duplicate" }) },
             { id: "moveprev", section: t("timeline.more.clip"), label: t("timeline.moveEarlier"), hint: keyHint("clip.hopBack"), hidden: none, disabled: off || none || !canHop(-1), reason: t(none ? "timeline.why.select" : "timeline.why.cantHop"), testid: "tl-move-earlier", onSelect: () => run({ c: "hop", dir: -1 }) },
