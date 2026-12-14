@@ -385,6 +385,15 @@ await step('an iPhone HEVC portrait clip (stored on its side) plays upright (lan
   facts.hevcTop = px(0.1); facts.hevcBottom = px(0.9);
   shot('12-hevc-portrait');
   const red = ([r, g, b]) => r > 140 && g < 90 && b < 90, blue = ([r, g, b]) => b > 140 && r < 90 && g < 90;
+  const coloured = ([r, g, b]) => Math.max(r, g, b) - Math.min(r, g, b) > 60;
+  // Run 49413161925: the emulator's HEVC decoder hands WebView frames its GL cannot import ("non-existent mailbox"), so no picture at all is drawn.
+  // Then orientation cannot be judged here (the S24 decodes HEVC in hardware): skip with the reason; a picture that is drawn but sideways still fails.
+  if (!coloured(facts.hevcTop) && !coloured(facts.hevcBottom)) {
+    let mailbox = 0;
+    try { mailbox = adb('logcat', '-d', '-t', '600').split('\n').filter((l) => /non-existent mailbox|invalid mailbox name/.test(l)).length; } catch { /* no logcat */ }
+    facts.hevcGlMailboxErrors = mailbox;
+    if (mailbox > 0) throw new Skip(`the emulator's GL cannot draw HEVC frames (${mailbox} shared-image errors in logcat, no picture); check on the S24 (device run 2)`);
+  }
   if (!red(facts.hevcTop) || !blue(facts.hevcBottom)) throw new Error(`not upright: top ${facts.hevcTop}, bottom ${facts.hevcBottom}`);
 });
 
