@@ -1,6 +1,6 @@
 import { createExportQueue, type Engine, type ExportJob, type ExportProgress, type ExportResult, type QueueItem, type ResumableExport } from "@app/engine-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { audioBitrate, fitsCap, isCancel, learnOvershoot, nextPass, overshootNow, setLearnedOvershoot, MAX_PASSES, OVERSHOOT_KEY, type Pass, type StartSettings } from "./model";
+import { audioBitrate, fitsCap, isCancel, learnOvershoot, nextPass, overshootNow, probeOvershoot, probeWindows, setLearnedOvershoot, MAX_PASSES, OVERSHOOT_KEY, PROBE_SECONDS, type Pass, type StartSettings } from "./model";
 import { finishedNotice } from "./notify";
 import { setLivePicture } from "./LivePicture";
 import { withoutSubtitles } from "../subtitles/subtitleModel";
@@ -75,6 +75,31 @@ function capJob(first: ExportJob, capBytes: number, again: (pass: Pass) => Promi
     onPicture: (l) => { picture.add(l); return () => { picture.delete(l); }; },
     result,
   };
+}
+
+/**
+ * M5 lane AK (FU-33): on a device that has not measured its encoder yet (nothing stored under `OVERSHOOT_KEY`), a capped export first encodes two short windows
+ * of the project at the real bitrate and size and measures what the encoder made of them (`probeOvershoot`). The worst of the two sets the allowance
+ * and the bitrate of the real first try. Any failure or a project too short to be worth it returns the settings as they were.
+ * Every backend that exports through `engine.export.start` gets it (browser WebCodecs and the native shells alike); a backend that reports bytes while
+ * encoding could check the real file mid-way, but none does yet.
+ */
+async function probedBitrate(run: (s: StartSettings) => Promise<ExportJob>, settings: StartSettings, seconds: number, fps: number): Promise<number | null> {
+  try { if (typeof localStorage === "undefined" || localStorage.getItem(OVERSHOOT_KEY) !== null) return null; } catch { return null; }
+  const bps = settings.videoBitrate;
+  if (!bps) return null;
+  const from = settings.range?.startFrame ?? 0;
+  let worst = 1;
+  for (const w of probeWindows(seconds, fps)) {
+    const job = await run({ ...settings, range: { startFrame: from + w.startFrame, endFrame: from + w.endFrame } });
+    const r = await job.result;
+    worst = Math.max(worst, probeOvershoot(r.fileBytes, bps, settings.audioBitrate ?? audioBitrate("aac"), PROBE_SECONDS));
+    await r.remove().catch(() => undefined);
+  }
+  if (worst <= 1) return null;
+  setLearnedOvershoot(worst);
+  try { localStorage.setItem(OVERSHOOT_KEY, String(worst)); } catch { /* storage unavailable: the allowance just lives until reload */ }
+  return Math.max(100_000, Math.round(bps / worst));
 }
 
 export function useExport(engine: Engine | null, sources: (sequence: string) => Promise<Record<string, Blob>>, sourcesOf: (media: string[]) => Promise<Record<string, Blob>>, onPhase?: (s: ExportState) => void) {
@@ -239,7 +264,13 @@ export function useExport(engine: Engine | null, sources: (sequence: string) => 
     project.catch(() => undefined); files.catch(() => undefined); // read when the job starts; a job cancelled before then never awaits them
     const run = async (s: typeof settings) => engine.export.start({ ...s, sequence, sources: await files }, { label, project: await project });
     const r = queue.add(async () => {
-      const job = await run(settings);
+      let first = settings;
+      if (capBytes && !settings.audioOnly) {
+        const rate = settings.frameRate ?? (await project).sequences.find((q) => q.id === sequence)?.frame_rate ?? (await project).sequences[0]?.frame_rate;
+        const bps = await probedBitrate(run, settings, seconds, rate ? rate.num / rate.den : 0).catch(() => null);
+        if (bps) first = { ...settings, videoBitrate: bps };
+      }
+      const job = await run(first);
       // M5F-1: a capped choice (WhatsApp, Discord) is checked when it is made and made again once, smaller, if it came out over its cap.
       return track(() => id, capBytes && !settings.audioOnly ? capJob(job, capBytes, (p) => run({ ...settings, videoBitrate: p.videoBps, ...(p.width && p.height ? { width: p.width, height: p.height } : null) }), settings, seconds, (info) => setRefits((m) => ({ ...m, [id]: info })), (r, p) => passes.current.set(r, p), ceilingBytes) : job);
     }, label);

@@ -93,7 +93,7 @@
   "export.over.textShort": "It will not send as it is. Go back and cut it shorter.",
   "export.over.smaller": "Make it smaller",
   "export.preset.same": "Same file as {names}",
-  "export.warn.limited": "This device made Opus sound: iPhones, WhatsApp and some TVs may play it without sound.",
+  "export.warn.limited": "This device can't make the sound type iPhones expect, so iPhones, WhatsApp and some TVs may play this video without sound.",
   "export.go": "Export",
   "export.go.anyway": "Export anyway",
   "export.canvasSet": "Canvas set to {ratio} from {name}",

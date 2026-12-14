@@ -361,7 +361,7 @@ test("export format copy: MP4 never says 'plays everywhere' next to a limited ma
   const en = enCatalog;
   assert.equal(en["export.format.mp4-h264"], "MP4 · works in most apps and phones"); // r16: plain words, no codec names
   assert.equal(en["export.format.mp4-h264.opus"], "MP4"); // Opus in MP4: no "works in most apps" claim; UX r17 (M2.1-UX-17): no sound warning before export either, the note after the export says what plays
-  assert.match(en["export.warn.limited"]!, /iPhones, WhatsApp and some TVs may play it without sound/);
+  assert.match(en["export.warn.limited"]!, /iPhones, WhatsApp and some TVs may play this video without sound/);
   assert.equal(en["export.format.webm-vp9"], "WebM · for browsers and VLC");
   assert.ok(!/everywhere/i.test(en["export.format.mp4-h264"]));
   assert.ok(!("export.format.limited" in en), "the 'limited support' suffix is gone: the warning note says it instead");
@@ -423,4 +423,24 @@ test("learned overshoot: rises at once, falls back by halves, stays in 1..1.4, a
   setLearnedOvershoot(5); assert.equal(overshootNow(), LEARNED_MAX);
   setLearnedOvershoot(0.2); assert.equal(overshootNow(), 1);
   setLearnedOvershoot(1);
+});
+
+// M5 lane AK (FU-33): a probe before the first capped try on a fresh device.
+import { probeOvershoot, probeWindows, PROBE_MIN_SECONDS, PROBE_SECONDS } from "../../apps/web/src/export/model";
+test("probe windows: two short windows inside the project, none for a short one", () => {
+  assert.deepEqual(probeWindows(PROBE_MIN_SECONDS - 1, 30), []);
+  assert.deepEqual(probeWindows(33, 0), []);
+  const w = probeWindows(33, 30);
+  assert.equal(w.length, 2);
+  for (const x of w) { assert.equal(x.endFrame - x.startFrame, Math.round(PROBE_SECONDS * 30)); assert.ok(x.endFrame <= 33 * 30); assert.ok(x.startFrame >= 0); }
+  assert.ok(w[0]!.startFrame < w[1]!.startFrame);
+});
+test("probe overshoot: what the probe file made over what it was asked, noise counts as none, capped at the learned maximum", () => {
+  const sec = 1.5, bps = 4_000_000, aud = 128_000;
+  const file = (share: number) => Math.round((bps * sec * share) / 8 + (aud * sec) / 8 + 16_000);
+  assert.equal(probeOvershoot(file(1.0), bps, aud, sec), 1);
+  assert.equal(probeOvershoot(file(1.05), bps, aud, sec), 1); // a keyframe's worth of noise is not an overshoot
+  assert.ok(Math.abs(probeOvershoot(file(1.3), bps, aud, sec) - 1.3) < 0.001);
+  assert.equal(probeOvershoot(file(5), bps, aud, sec), LEARNED_MAX);
+  assert.equal(probeOvershoot(0, bps, aud, sec), 1); // nothing measured: no change
 });
