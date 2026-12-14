@@ -508,8 +508,12 @@ function NotifyAsk() {
   const { t } = useI18n();
   const [on, setOn] = useState(notifyOn);
   const [refused, setRefused] = useState(false);
-  if (!canNotify() || on || refused) return null;
-  return <button className="export-secondary export-notify-ask" onClick={() => void setNotify(true).then((ok) => { setOn(ok); setRefused(!ok); })} data-testid="export-notify-ask">{t("export.notify.ask")}</button>;
+  const [asked, setAsked] = useState(false);
+  if (!canNotify()) return null;
+  // M5 lane AK sweep: the button used to vanish without a word after a tap, so the person could not tell "on" from "blocked". Say which, once they have tapped.
+  if (asked && (on || refused)) return <p className="export-note export-notify-state" role="status" data-testid="export-notify-state">{t(on ? "export.notify.on" : "export.notify.blocked")}</p>;
+  if (on || refused) return null;
+  return <button className="export-secondary export-notify-ask" onClick={() => void setNotify(true).then((ok) => { setAsked(true); setOn(ok); setRefused(!ok); })} data-testid="export-notify-ask">{t("export.notify.ask")}</button>;
 }
 
 // ---- 2. progress ----
