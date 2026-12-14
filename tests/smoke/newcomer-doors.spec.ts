@@ -115,6 +115,10 @@ test("M5A-10: a second split in a row says in plain words that the part between 
   await expect(note).toBeVisible();
   await expect(note).toContainText("Split again: the part between your last two splits is selected, so Delete removes it");
   await expect(note).not.toContainText(/\d\d:\d\d/);
+  // Round 2 journey: once Delete ran, "...so Delete removes it" goes (it stayed over the picture after the piece was gone).
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("overcut:command", { detail: { c: "delete" } })));
+  await expect(page.locator("#tl-summary")).toContainText("2 clips");
+  await expect(note).toBeHidden();
 });
 
 test("M5A-14: Add music closes the Audio sheet so the music shows; the mixer says what each track holds", async ({ page }) => {
