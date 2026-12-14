@@ -120,7 +120,7 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "cmd.marker.clearAll", "cmd.edit.addBlank", "timeline.mark.", "timeline.markers.clear", "timeline.say.markers.", "timeline.label.markersCleared", "timeline.blank.", "strip.blank", "timeline.label.blank", "timeline.label.blankColour", "timeline.say.blank.", "blank.colour.", "timeline.space.", "strip.space.", "timeline.gapHint", "timeline.say.space.",
     "timeline.say.noFootage", "timeline.trim.noFootage", // M5 lane AH: a trim held by the end of the footage says so (M5P-33)
     // M5 lane AC: Trim one side (M5P-5), the Premiere preset note (M5P-7), Click / Tap words (M5P-14).
-    "timeline.solo.", "preset.premiere.note", "inspector.sliderFine", "fxtool.empty.touch", "history.hint.touch", "masks.drawing.touch", "masks.drawLabel.touch",
+    "palette.kind.", "timeline.solo.", "preset.premiere.note", "inspector.sliderFine", "fxtool.empty.touch", "history.hint.touch", "masks.drawing.touch", "masks.drawLabel.touch",
     // M3 T1-09 / T2-04: Normalize loudness, measuring, the audio meters.
     "export.field.loudness", "export.loudness.", "export.measuring", "audio.meters", "audio.lufs", "audio.shortTerm", "audio.integrated",
     // M2-048 rest: the keyframe graph.
@@ -184,6 +184,8 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     // M5 lane AF (family polish): the pre-split wording of keys reworded for first-timers.
     "media.sort.added": "Date added", "timeline.say.duplicated": "{count, plural, one {Duplicated # clip} other {Duplicated # clips}}",
     "timeline.label.split": "{count, plural, one {split # clip} other {split # clips}}", "timeline.label.duplicated": "{count, plural, one {duplicate of # clip} other {duplicate of # clips}}",
+    // M5 lane AI (M5P-34): the palette also finds clips, titles and markers.
+    "palette.placeholder": "Type a command, e.g. split, ripple, zoom",
     // M5 lane AC (M5P-38): neutral words where one string serves a mouse and a finger.
     "audio.fx.hint": "One tap for a better sound: EQ, compression or a gate, tuned for voice or music. Amount sets how strong.",
     "tool.filters.blurb": "One-tap colour looks.",

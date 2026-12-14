@@ -55,3 +55,6 @@
 - Tests: `tests/smoke/keyboard-edit.spec.ts` ("FD-7": Import within 8 Tabs, each panel key from the timeline, Details, the rail's arrows, the palette lists Alt+3; "P-03": the colour well and a field), `keyboard-audio` (rail arrows to Audio), `keyboard-text` (Alt+3), `keyboard-captions` (Alt+4); `tests/unit/commands.test.ts` (the panel keys resolve, Option+digit on a Mac, no conflicts in any preset).
 
 - **Presets never take Ctrl+K (M5P-7).** Ctrl/Cmd+K is the command palette in every preset. "Like Premiere Pro" therefore keeps Split on S and Ctrl/Cmd+B (Premiere's own Ctrl+K split is not used) and says so in a note under the preset picker. Key labels in tooltips, menus and the cheat sheet come from one function (`chordLabel`, ⌘ on Apple devices, M5P-15).
+
+## Palette finds clips, titles and markers (M5P-34)
+Typing in the command palette also lists clips, titles and markers whose name holds every typed word, after the matching commands (up to 8, name-starts first, a linked picture + sound pair counts once). Picking one selects the clip and moves the playhead to its start (a marker: just the playhead). No key changes.
