@@ -159,7 +159,7 @@ function Card({ compact, item, tags, onTimeline, uses, selected, stop, onSelect,
       onDragStart={(e) => { e.dataTransfer.setData(BIN_DRAG_TYPE, item.id); if (item.kind === "audio") e.dataTransfer.setData(BIN_DRAG_SOUND, "1"); dragOut(e.dataTransfer, dragFile.current); e.dataTransfer.effectAllowed = "copy"; }}
     >
       <span className="bin-thumb" aria-hidden="true">
-        {item.poster ? <img src={item.poster} alt="" draggable={false} /> : <Icon name={offline ? "warn" : iconForKind(item.kind)} size={22} />}
+        {item.poster ? <img src={item.poster} alt="" draggable={false} /> : <Icon name={offline ? "warn" : iconForKind(item.kind)} size={24} />}
         {duration && <span className="bin-dur">{duration}</span>}
       </span>
       <span className="bin-text">
@@ -189,11 +189,11 @@ function Card({ compact, item, tags, onTimeline, uses, selected, stop, onSelect,
         {needsPermission && onAllow && <button className="bin-link" onClick={onAllow} data-testid="bin-allow">{t("media.permission.allow")}</button>}
         {offline && !needsPermission && offlineReason(item.uri) !== "reopen" && <button className="bin-link" onClick={() => onRelink(item.id)} aria-label={t("media.relinkNamed", { name: item.name })}>{t("media.relink")}</button>}
       </span>
-      {onEditTags && <button className="bin-act bin-tag-btn" aria-label={t("media.tags.edit", { name: item.name })} title={t("media.tags.editShort")} tabIndex={-1} onClick={() => onEditTags(item.id)} data-testid="bin-tag-edit"><Icon name="tag" size={18} /><span className="sr-only">{t("media.tags.editShort")}</span></button>}
+      {onEditTags && <button className="bin-act bin-tag-btn" aria-label={t("media.tags.edit", { name: item.name })} title={t("media.tags.editShort")} tabIndex={-1} onClick={() => onEditTags(item.id)} data-testid="bin-tag-edit"><Icon name="tag" size={20} /><span className="sr-only">{t("media.tags.editShort")}</span></button>}
       {ready && onAddOverlay && item.kind !== "audio" && !onTimeline && <button className="bin-act bin-tag-btn bin-overlay-btn" aria-label={t("media.addOverlay", { name: item.name })} title={t("media.addOverlayShort")} tabIndex={-1} onClick={() => onAddOverlay(item.id)} data-testid="bin-add-overlay"><Icon name="overlay" size={20} /></button>}
       {ready && onMenu && <button className="icon-btn bin-act bin-menu-btn" aria-label={t("media.menu", { name: item.name })} title={t("media.menuShort")} aria-haspopup="menu" tabIndex={-1} data-testid="bin-menu-btn" onClick={(e) => { e.stopPropagation(); onSelect(item.id); onMenu(item.id, e.currentTarget.getBoundingClientRect()); }}><Icon name="more" size={20} /></button>}
       {ready && <button className="icon-btn bin-act" aria-label={t("media.add", { name: item.name })} title={t("media.addShort")} tabIndex={-1} onClick={() => onAdd(item.id)}><Icon name="plus" size={20} /></button>}
-      {item.status === "unsupported" && <button className="icon-btn bin-act" aria-label={t("media.dismiss", { name: item.name })} onClick={() => onRemove(item.id)}><Icon name="close" size={18} /></button>}
+      {item.status === "unsupported" && <button className="icon-btn bin-act" aria-label={t("media.dismiss", { name: item.name })} onClick={() => onRemove(item.id)}><Icon name="close" size={20} /></button>}
     </li>
   );
 }
@@ -507,12 +507,12 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
       {field}
       {/* Import and Filter and sort share one row, so the media starts higher in the panel */}
       <div className="bin-bar">
-      <button className="primary bin-import" onClick={open} title={t("media.import")} data-testid="import-more" data-guide="media-import"><Icon name="plus" size={18} /><span className="bin-import-long">{t("media.import")}</span><span className="bin-import-short" aria-hidden="true">{t("media.importShort")}</span></button>
+      <button className="primary bin-import" onClick={open} title={t("media.import")} data-testid="import-more" data-guide="media-import"><Icon name="plus" size={20} /><span className="bin-import-long">{t("media.import")}</span><span className="bin-import-short" aria-hidden="true">{t("media.importShort")}</span></button>
       {onAllow && items.some((i) => i.needsPermission) && (
-        <button className="bin-filter-toggle bin-relink-all" onClick={onAllow} data-testid="allow-all"><Icon name="check" size={18} /><span>{t("media.permission.allow")}</span></button>
+        <button className="bin-filter-toggle bin-relink-all" onClick={onAllow} data-testid="allow-all"><Icon name="check" size={20} /><span>{t("media.permission.allow")}</span></button>
       )}
       {onRelinkAll && items.filter((i) => i.status === "offline" && !i.needsPermission && offlineReason(i.uri) !== "reopen").length >= 2 && (
-        <button className="bin-filter-toggle bin-relink-all" onClick={onRelinkAll} data-testid="relink-all"><Icon name="upload" size={18} /><span>{t("media.relinkAll", { count: items.filter((i) => i.status === "offline" && !i.needsPermission && offlineReason(i.uri) !== "reopen").length })}</span></button>
+        <button className="bin-filter-toggle bin-relink-all" onClick={onRelinkAll} data-testid="relink-all"><Icon name="upload" size={20} /><span>{t("media.relinkAll", { count: items.filter((i) => i.status === "offline" && !i.needsPermission && offlineReason(i.uri) !== "reopen").length })}</span></button>
       )}
       <button className="bin-view-btn bin-search-btn" aria-label={t("media.search")} title={t("media.search")} aria-expanded={searchOpen || !!query} onClick={() => { if (searchOpen && !query) setSearchOpen(false); else { setSearchOpen(true); searchField()?.focus({ preventScroll: true }); } }} data-testid="bin-search-toggle"><Icon name="search" size={20} /></button>
       <button
@@ -524,7 +524,7 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
         onClick={() => setFilterOpen((o) => !o)}
         data-testid="bin-filter-toggle"
       >
-        <Icon name="filters" size={18} />
+        <Icon name="filters" size={20} />
         <span>{t("media.filterSort")}</span>
         {filtersOn && <span className="bin-on" data-testid="bin-filter-on">{t("media.filterOn")}</span>}
       </button>

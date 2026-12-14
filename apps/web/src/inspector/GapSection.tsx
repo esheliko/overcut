@@ -19,7 +19,7 @@ export function GapSection({ gap }: { gap: Gap }) {
   const close = () => window.dispatchEvent(new CustomEvent<Command>(COMMAND_EVENT, { detail: { c: "delete" } }));
   return (
     <div className="insp-state" data-testid="gap-details">
-      <span className="insp-state-ic" aria-hidden="true"><Icon name="closeGap" size={22} /></span>
+      <span className="insp-state-ic" aria-hidden="true"><Icon name="closeGap" size={24} /></span>
       <strong>{t(tail ? "details.gap.tailTitle" : "details.gap.title", { seconds })}</strong>
       <p>{t(tail ? "details.gap.tailText" : "details.gap.text")}</p>
       <div className="insp-row"><button type="button" data-testid="gap-close" onClick={close}>{t(tail ? "timeline.fit.action" : "details.gap.close")}</button></div>

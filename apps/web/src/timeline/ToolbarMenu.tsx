@@ -91,7 +91,7 @@ export function ToolbarMenu({ name, items, anchor, onClose, testid, portal }: Pr
   const menu = (
     <div ref={box} className={sheet ? "menu-pop tl-menu tl-sheet" : "menu-pop tl-menu"} role="menu" aria-label={name} data-testid={testid ?? "toolbar-menu"} data-more={more || undefined} onKeyDown={onKey} onScroll={edges}
       style={sheet ? undefined : { left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, visibility: pos ? "visible" : "hidden" }}>
-      {sheet && <div className="tl-sheet-title">{name}<button className="icon-btn" role="menuitem" aria-label={t("timeline.close")} onClick={close}><Icon name="close" size={18} /></button></div>}
+      {sheet && <div className="tl-sheet-title">{name}<button className="icon-btn" role="menuitem" aria-label={t("timeline.close")} onClick={close}><Icon name="close" size={20} /></button></div>}
       {shown.map((it) => {
         const head = it.section && it.section !== section ? <div key={`s-${it.id}`} className="menu-group" role="presentation">{it.section}</div> : null;
         section = it.section ?? section;

@@ -17,10 +17,10 @@ export function AudioTool({ onImport, onVoiceOver }: { onImport(s: Source[]): vo
     <div className="audio-tool" data-testid="audio-tool">
       <div className="audio-acts">
         <button type="button" className="audio-act" data-testid="audio-add-music" onClick={() => input.current?.click()}>
-          <Icon name="audio" size={22} /><span>{t("audiotool.music")}</span>
+          <Icon name="audio" size={24} /><span>{t("audiotool.music")}</span>
         </button>
         <button type="button" className="audio-act" data-testid="audio-voiceover" onClick={onVoiceOver}>
-          <Icon name="mic" size={22} /><span>{t("tool.record.label")}</span>
+          <Icon name="mic" size={24} /><span>{t("tool.record.label")}</span>
         </button>
         <input ref={input} type="file" multiple accept="audio/*" hidden data-testid="audio-input"
           onChange={(e) => { onImport(fromFileList(e.target.files)); e.target.value = ""; }} />

@@ -231,10 +231,10 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
         </button>
         {/* M4 UX rethink: copy and paste sit with the stack they copy (they were in a "More" tab, and before that palette-only, FP5-6). */}
         <button type="button" className="fx-main" data-testid="fx-copy" disabled={effects.length === 0} aria-label={t("fxtool.more.copy")} title={t("fxtool.more.copy")} onClick={() => fire("copy")}>
-          <Icon name="copy" size={18} />
+          <Icon name="copy" size={20} />
         </button>
         <button type="button" className="fx-main" data-testid="fx-paste" disabled={readOnly || !clipboardState.effects} aria-label={t("fxtool.more.paste")} title={t("fxtool.more.paste")} onClick={() => fire("paste")}>
-          <Icon name="paste" size={18} />
+          <Icon name="paste" size={20} />
         </button>
       </div>
       {picking && <EffectPicker catalog={catalog} onPick={add} focusSearch={focusSearch} media={project?.media.find((x) => x.id === clip.media) ?? null} />}

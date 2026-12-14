@@ -218,7 +218,7 @@ test("preset hints never promise more than the output delivers", () => {
   // M5A-21: every line carries `about` (the plain size), the pixel size stays in the values.
   assert.deepEqual([presetHint("youtube", tiny).key, presetHint("youtube", tiny).values.size], ["export.preset.youtube.capped", "160×120"]);
   assert.deepEqual([presetHint("small", tiny).key, presetHint("small", tiny).values.size], ["export.preset.small.capped", "160×120"]);
-  assert.match(presetHint("youtube", tiny).values.about!, /^\d+(\.\d+)?(\u2013\d+(\.\d+)?)?\u00a0(KB|MB)$|^\d+(\.\d+)?\u00a0KB\u2013\d+(\.\d+)?\u00a0MB$/);
+  assert.match(presetHint("youtube", tiny).values.about!, /^\d+(\.\d+)?(\u2013\u2060\d+(\.\d+)?)?\u00a0(KB|MB)$|^\d+(\.\d+)?\u00a0KB\u2013\u2060\d+(\.\d+)?\u00a0MB$/);
   assert.equal(presetHint("youtube", { ...HD, width: 3840, height: 2160 }).key, "export.preset.youtube.hint");
   assert.deepEqual([presetHint("youtube", HD).key, presetHint("youtube", HD).values.size], ["export.preset.youtube.hint", "1920×1080"]);
   assert.equal(presetHint("small", HD).key, "export.preset.small.hint");

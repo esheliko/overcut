@@ -171,7 +171,7 @@ export function PersistenceNotes({ state, extra }: { state: ReturnType<typeof us
         <div className="persist-note" role="status" data-testid="recovery-note">
           <span>{t("persist.recovered")}</span>
           <button onClick={() => void undoRecovery()}>{t("persist.undo-recovery")}</button>
-          <button className="icon-btn" aria-label={t("persist.dismiss")} onClick={dismiss}><Icon name="close" size={18} /></button>
+          <button className="icon-btn" aria-label={t("persist.dismiss")} onClick={dismiss}><Icon name="close" size={20} /></button>
         </div>
       )}
     </div>
