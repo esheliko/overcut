@@ -50,7 +50,9 @@ export function toStorageError(thrown: unknown): StorageError {
   if (name === "QuotaExceededError" || errno === "ENOSPC" || /quota|no space|disk full/i.test(text)) code = "quota";
   else if (name === "NotAllowedError" || name === "SecurityError" || errno === "EACCES" || errno === "EPERM") code = "permission";
   else if (name === "NotSupportedError" || name === "InvalidStateError") code = code === "io" ? "unavailable" : code;
-  return new StorageError(code, `${MESSAGES[code]} (${text})`, thrown);
+  // A cause the message names in full (no room, no permission, another tab) is said in plain words only; the browser's own text (English,
+  // technical) stays on `cause` for diagnostics. An unknown failure keeps it in brackets: it is the only clue there is.
+  return new StorageError(code, code === "io" || code === "unavailable" ? `${MESSAGES[code]} (${text})` : MESSAGES[code], thrown);
 }
 
 const CRC_TABLE = (() => {
