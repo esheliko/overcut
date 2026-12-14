@@ -124,6 +124,8 @@
   "export.awake": "The video is made from your project as it was when you pressed Export, so you can keep editing: changes you make now go into your next export, not this one. Keep this page open.",
   "export.awake.paused": "Export paused while OverCut was in the background, continuing.",
   "export.notify.ask": "Tell me when it's done",
+  "export.notify.on": "Done. We will tell you when it is finished if you switch to another app.",
+  "export.notify.blocked": "Notifications are blocked for this site, so keep this page open to see when it is done.",
   "export.cancel": "Cancel export",
   "export.chip.text": "Exporting {percent}%",
   "export.chip.label": "Exporting, {percent} percent. Open to see progress or cancel.",

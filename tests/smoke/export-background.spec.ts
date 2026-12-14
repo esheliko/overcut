@@ -83,6 +83,9 @@ test("background mid-export: one plain line, no restart, the file still finishes
   const cancelBox = (await page.getByTestId("export-cancel").boundingBox())!;
   expect(askBox.y + askBox.height, "above the Cancel row").toBeLessThanOrEqual(cancelBox.y + 1);
   await shoot(page, "paused-line");
+  // M5 lane AK sweep: a tap on the opt-in is answered either way (it used to vanish without a word).
+  await page.getByTestId("export-notify-ask").click();
+  await expect(page.getByTestId("export-notify-state")).toContainText(/We will tell you when it is finished|Notifications are blocked for this site/);
   await expect(dialog).toHaveAttribute("data-phase", "done", { timeout: 180_000 });
   const bar = await page.evaluate(() => (window as unknown as { __bar: number[] }).__bar);
   for (let i = 1; i < bar.length; i++) expect(bar[i]!, "the bar never goes back").toBeGreaterThanOrEqual(bar[i - 1]!);

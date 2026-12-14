@@ -171,7 +171,7 @@
 /* Lane L (A21): the "where Save puts it" line gives way on the shortest phones (320x568), where the done card has no room to spare above the footer (chapters.spec). */
 @media (max-height: 600px) { .ex-save-where { display: none; } }
 /* M5A-8: "Tell me when it's done" is the first row of the sticky action row (full width), so the footer cannot hide it. */
-.export-dialog[data-phase="running"] .export-actions > .export-notify-ask { flex: 1 1 100%; }
+.export-dialog[data-phase="running"] .export-actions > :is(.export-notify-ask, .export-notify-state) { flex: 1 1 100%; }
 
 /* FD5-3 / FP5-7: a transparent export shows the checkerboard behind the dialog's picture, so the switch visibly does something */
 .ex-frame[data-alpha="true"] { background: repeating-conic-gradient(#808080 0 25%, #c0c0c0 0 50%) 0 0 / 14px 14px; }
@@ -198,7 +198,7 @@
 @media (max-width: 420px) {
   .export-dialog[data-phase="running"] .export-body > .export-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
   .export-dialog[data-phase="running"] .export-body > .export-actions > * { flex: none; min-inline-size: 0; padding-inline: var(--space-2); font-size: var(--text-sm); }
-  .export-dialog[data-phase="running"] .export-body > .export-actions > .export-notify-ask { grid-column: 1 / -1; }
+  .export-dialog[data-phase="running"] .export-body > .export-actions > :is(.export-notify-ask, .export-notify-state) { grid-column: 1 / -1; }
 }
 
 /* M5P-19: the Export dialog's chip rows fill their row evenly (every chip grows to share the line, none is cut or ragged at the end); the rows with the longest
