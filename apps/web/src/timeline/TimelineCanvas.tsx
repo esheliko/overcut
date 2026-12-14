@@ -35,6 +35,7 @@ import { mainTrack } from "./ripple";
 import { fitSeconds } from "./fitMusic";
 import { magneticStore } from "./magneticStore";
 import { multiSelectStore } from "./multiSelectStore";
+import { soloTrimStore } from "./soloTrimStore";
 import { postNotice } from "../layout/notices";
 
 export type CanvasHandle = { view: View; invalidate: () => void; draw: () => void; stats: DrawStats; el: HTMLCanvasElement; /** Called after a frame whose zoom, scroll or width changed (the overview bar follows it). */ onView?: () => void;
@@ -504,7 +505,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     l.onFrame(clamp(Math.round(xToTime(view.current, x) * l.fps), 0, l.endFrame));
   };
   const stopFling = () => { cancelAnimationFrame(gesture.current.fling); gesture.current.fling = 0; };
-  const ctxNow = () => ({ anchor: anchor.current, scene: live.current.scene, view: view.current, selected: live.current.selected, selFlags: flags.current, tool: live.current.tool, magnetic: magneticStore.get(), multi: multiSelectStore.get(), playhead: Math.round((fr.current / live.current.fps) * TICKS_PER_SECOND) });
+  const ctxNow = () => ({ anchor: anchor.current, scene: live.current.scene, view: view.current, selected: live.current.selected, selFlags: flags.current, tool: live.current.tool, magnetic: magneticStore.get(), multi: multiSelectStore.get(), solo: soloTrimStore.get(), playhead: Math.round((fr.current / live.current.fps) * TICKS_PER_SECOND) });
   /** Drag from the media bin: a guide line shows where the card will land (snapped), the drop puts it there. */
   const dropAt = (e: React.DragEvent) => {
     const l = live.current;

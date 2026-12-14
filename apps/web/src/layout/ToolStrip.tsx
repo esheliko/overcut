@@ -123,6 +123,7 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
     volume: () => { if (editOpen && audioAsk) { setAudioAsk(false); onEdit(); } else { setAudioAsk(true); requestDetails({ tab: "audio" }); } },
     canvas: onCanvas,
     overlay: () => send({ c: "addMedia", overlay: true }),
+    blank: () => send({ c: "blank" }),
     split: () => send({ c: "split" }),
     back: () => store.setSelection(new Set()),
     speed: () => { setAudioAsk(false); requestDetails({ tab: "speed" }); },
