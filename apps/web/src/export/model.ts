@@ -723,6 +723,18 @@ export function imageEstimate(c: ImageChoice, opt: ImageFormatOption, src: Sourc
   return { startSeconds: start / c.fps, seconds: frames / c.fps, frames, start, end, bytes, height, heightOf, warnings: imageWarnings(opt.id, bytes, frames / c.fps) };
 }
 
+/**
+ * M5 lane AK sweep: an animated GIF / WebP / APNG of a detailed clip came out 30% over the single figure shown ("About 3.4 MB", made 4.4 MB), so, like a video
+ * choice (`OVERSHOOT_MAX`), it is shown as a range up to this share more; easy footage comes out below the low end. A still keeps its single figure.
+ */
+export const IMAGE_ANIM_OVERSHOOT = 1.6;
+/** The size line of the picture export: one figure for a still, a range for an animation (nothing is shown as a range when it would be under 15% wide). */
+export function imageSizeLabel(bytes: number, animated: boolean, locale?: string): string {
+  if (!animated) return formatBytes(bytes, locale);
+  const hi = Math.round(bytes * IMAGE_ANIM_OVERSHOOT);
+  return hi - bytes < bytes * 0.15 ? formatBytes(bytes, locale) : formatApproxRange(bytes, hi, locale);
+}
+
 export function buildImageSettings(c: ImageChoice, opt: ImageFormatOption, src: Source, playhead: number): Omit<ExportSettings, "sequence" | "sources"> {
   const e = imageEstimate(c, opt, src, playhead);
   if (opt.group === "still") {
