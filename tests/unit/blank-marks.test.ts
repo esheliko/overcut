@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { newProject, type Op, type Project } from "@app/engine-client";
-import { BLANK_SECONDS, blankFillPlan, blankInsertPlan } from "../../apps/web/src/timeline/blank";
+import { BLANK_SECONDS, blankColourOf, blankFileName, blankFillPlan, blankInsertPlan } from "../../apps/web/src/timeline/blank";
 import { clearAllMarkerOps } from "../../apps/web/src/timeline/markers";
 import { clipMenuItems } from "../../apps/web/src/timeline/clipMenu";
 import { stripMore } from "../../apps/web/src/layout/toolStrip";
@@ -120,4 +120,12 @@ test("Blank space is first in the phone's More with nothing selected; a music cl
   const base = { clips: 1, anyLinked: false, allLocked: false, still: false, sound: true, muted: false };
   assert.ok(clipMenuItems({ ...base, beats: true }).some((x) => x.id === "beats" && !x.disabled));
   assert.ok(!clipMenuItems(base).some((x) => x.id === "beats"));
+});
+
+test("blank colours: black is Blank.png, the others are named by colour, and only those names count as blanks", () => {
+  assert.equal(blankFileName("black"), "Blank.png");
+  assert.equal(blankFileName("blue"), "Blank blue.png");
+  assert.equal(blankColourOf("Blank.png"), "black");
+  assert.equal(blankColourOf("Blank pink.png"), "pink");
+  for (const n of ["Blank teal.png", "blank.png", "Blank.jpg", "My Blank.png", undefined]) assert.equal(blankColourOf(n), null, String(n));
 });

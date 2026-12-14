@@ -66,7 +66,7 @@ import { TICKS_PER_SECOND } from "./preview/timing";
 import { localLabelStorage } from "./timeline/historyLabels";
 import { mediaToAdd, overlaySource } from "./timeline/addMedia";
 import { buildScene } from "./timeline/scene";
-import { BLANK_FILE, BLANK_SECONDS, blankFillPlan, blankInsertPlan, blankPicture, type BlankWhy } from "./timeline/blank";
+import { BLANK_COLOUR_EVENT, BLANK_FILE, BLANK_SECONDS, blankFileName, blankFillPlan, blankInsertPlan, blankPicture, type BlankColourRequest, type BlankWhy } from "./timeline/blank";
 import { addTrack } from "./timeline/tracks";
 import { BIN_DRAG_TYPE, dragHasFiles, fromDataTransfer, fromFileList, getDesktop, pickMany, pickOne, setDesktop, setNativeMedia, type Source } from "./media/sources";
 import { useShellProfile } from "./layout/useShellProfile";
@@ -605,6 +605,19 @@ function Editor({ store }: { store: ProjectStore }) {
       } else soon(t(why === "locked" ? "timeline.say.blank.locked" : "timeline.say.blank.failed"));
     }).catch(() => soon(t("timeline.say.blank.failed")));
   }, [media, store, soon, t]);
+  // M5 lane AG: a blank clip's colour (the Details swatches): the clip shows the blank picture of that colour (made once, then reused), one undo step.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<BlankColourRequest>).detail;
+      if (!d) return;
+      const plan = (_cur: Project, mediaId: string): Op[] => [{ op: "replace_media", clip: d.clip, media: mediaId, source_in: 0 }];
+      void media.addBlank(plan, t("timeline.label.blankColour"), (w, h) => blankPicture(w, h, d.colour), blankFileName(d.colour))
+        .then((ok) => { if (ok) announce(t("blank.colour.done", { colour: t(`blank.colour.${d.colour}`) })); else soon(t("timeline.say.blank.failed")); })
+        .catch(() => soon(t("timeline.say.blank.failed")));
+    };
+    window.addEventListener(BLANK_COLOUR_EVENT, on);
+    return () => window.removeEventListener(BLANK_COLOUR_EVENT, on);
+  }, [media, t, soon]);
   /** Media card: as an overlay at the playhead. */
   const addOverlayOf = useCallback((id: string) => {
     const r = store.getState().project?.sequences[0]?.frame_rate;

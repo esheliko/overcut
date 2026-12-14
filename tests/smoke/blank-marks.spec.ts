@@ -41,7 +41,16 @@ test("blank space: at the playhead, splitting the clip and its sound; one undo t
   await expect.poll(() => layout(page), { timeout: 15_000 }).toEqual([[[0, 30, ""], [30, 90, "B"], [90, 150, ""]], [[0, 30, ""], [90, 150, ""]]]);
   await expect(page.locator('[data-announcer="polite"]')).toContainText("Added 2 s of blank space");
   if (process.env.AG_SHOTS) await page.screenshot({ path: `${process.env.AG_SHOTS}/blank-${phone ? "p" : "d"}${page.viewportSize()!.width}.png` });
-  await (phone ? page.getByTestId("pb-undo-btn") : page.locator(".tl-bar button.tl-undo").first()).click();
+  const undo = phone ? page.getByTestId("pb-undo-btn") : page.locator(".tl-bar button.tl-undo").first();
+  if (!phone) { // the blank is selected, so Details offers its colours; blue swaps the clip's picture in one undo step
+    await page.getByTestId("blank-colour-blue").click();
+    const names = () => page.evaluate(() => { const p = (window as unknown as { __overcutStore: Store }).__overcutStore.getState().project as unknown as { media: { id: string; name: string }[]; sequences: { tracks: { clips: { media: string }[] }[] }[] }; return p.sequences[0]!.tracks[0]!.clips.map((c) => p.media.find((m) => m.id === c.media)!.name); });
+    await expect.poll(names, { timeout: 15_000 }).toEqual(["flash_click.mp4", "Blank blue.png", "flash_click.mp4"]);
+    await expect(page.getByTestId("blank-colour-blue")).toHaveAttribute("aria-checked", "true");
+    await undo.click();
+    await expect.poll(names).toEqual(["flash_click.mp4", "Blank.png", "flash_click.mp4"]);
+  }
+  await undo.click();
   await expect.poll(() => layout(page)).toEqual([[[0, 90, ""]], [[0, 90, ""]]]);
   expect(await page.evaluate(() => (window as unknown as { __overcutStore: Store }).__overcutStore.getState().project.media.some((m) => m.name === "Blank.png")), "the blank's picture goes with the same undo").toBe(false);
 });
