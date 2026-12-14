@@ -149,6 +149,34 @@ export function learnOvershoot(prev: number, actualBytes: number, videoBps: numb
 }
 
 /**
+ * M5 lane AK (FU-33): a brand-new device has no learned allowance, so its first very detailed capped export overshot and was made twice. Before that first
+ * try a short probe encodes a few seconds of the project at the real bitrate and size; its overshoot (`probeOvershoot`) sets the allowance and the bitrate of
+ * the real try, so it lands under the cap at once. The probe runs only while nothing is learned yet: after one capped export the stored allowance does the job.
+ * A probe window starts with a keyframe, so it reads a little high: a result at or under `PROBE_NOISE` counts as no overshoot (normal exports stay as big as they may be).
+ */
+export const PROBE_SECONDS = 1.5;
+export const PROBE_NOISE = 1.06;
+/** A project this short is simply made and, if needed, made again: the probe would cost as much as the export. */
+export const PROBE_MIN_SECONDS = 6;
+/** Frame ranges `[start, end)` of the probe windows at an output `fps`: one-third and two-thirds into the project, so a clip whose middle is busy and one whose end is busy are both seen. */
+export function probeWindows(seconds: number, fps: number): Array<{ startFrame: number; endFrame: number }> {
+  if (!(seconds >= PROBE_MIN_SECONDS) || !(fps > 0)) return [];
+  const len = Math.max(1, Math.round(PROBE_SECONDS * fps));
+  return [1 / 3, 2 / 3].map((at) => {
+    const startFrame = Math.max(0, Math.round(seconds * at * fps));
+    return { startFrame, endFrame: startFrame + len };
+  });
+}
+/** The overshoot one probe file shows: video bytes made over video bytes asked for (1 to `LEARNED_MAX`; at or under `PROBE_NOISE` it is 1). */
+export function probeOvershoot(actualBytes: number, videoBps: number, audioBps: number, seconds: number): number {
+  const requested = (videoBps * Math.max(0.1, seconds)) / 8;
+  const took = actualBytes - (audioBps * Math.max(0.1, seconds)) / 8 - ESTIMATE_MARGIN.bytes;
+  if (requested <= 0 || took <= 0) return 1;
+  const r = Math.min(LEARNED_MAX, took / requested);
+  return r <= PROBE_NOISE ? 1 : r;
+}
+
+/**
  * Audit 2 (L2-L4): a Full HD platform preset (YouTube, TikTok / Reels / Shorts, Facebook, X) makes a 480p-to-1080p project Full HD, as CapCut does: people
  * pick "TikTok" to get the 1080x1920 those apps expect, and a phone's 720p clip used to come out 720p from every tile. "Original" and "Small file" never
  * enlarge, and a tiny project (under 480p) is not blown up.
