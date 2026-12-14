@@ -266,7 +266,8 @@ test("compact bin: Import and Filter and sort share one row, the count shows onl
   }).map((a) => a.finished.catch(() => undefined))));
   // both measured in the same poll: the phone sheet may still be sliding in
   await expect.poll(async () => Math.abs((await toggle.boundingBox())!.y - (await importBtn.boundingBox())!.y)).toBeLessThan(2); // one row
-  for (const b of [(await importBtn.boundingBox())!, (await toggle.boundingBox())!]) expect(b.height).toBeGreaterThanOrEqual(44);
+  // 44 px target, allowing float rounding (a sheet mid-slide measured 43.99997 on CI)
+  await expect.poll(async () => Math.min((await importBtn.boundingBox())!.height, (await toggle.boundingBox())!.height)).toBeGreaterThanOrEqual(43.99);
   await expect(toggle).toHaveAccessibleName(/Filter and sort/);
   const count = page.getByTestId("bin-count");
   await expect(count).toHaveText("2 of 2 shown"); // still announced
