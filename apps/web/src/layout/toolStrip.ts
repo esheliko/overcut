@@ -12,7 +12,7 @@ export function takeDetailsRequest(): DetailsRequest | null { const d = pending;
 
 /** Names from `icons.tsx` (this file stays free of the React icon module so the unit tests can load it; the strip checks the names at compile time). */
 export type StripIcon = "media" | "text" | "captions" | "overlay" | "split" | "canvas" | "edit" | "chevronLeft" | "speed" | "crop" | "duplicate" | "trash" | "unlink" | "link" | "keyframe" | "film" | "toolRoll" | "audio" | "volume" | "mic" | "effects" | "activity" | "more" | "timing" | "blank";
-export type StripId = "media" | "text" | "captions" | "audio" | "record" | "effects" | "overlay" | "split" | "canvas" | "edit" | "back" | "speed" | "crop" | "duplicate" | "delete" | "detach" | "attach" | "group" | "ungroup" | "keyframe" | "replace" | "extend" | "volume" | "beats" | "more" | "length" | "blank";
+export type StripId = "media" | "text" | "captions" | "audio" | "record" | "effects" | "overlay" | "split" | "canvas" | "edit" | "back" | "speed" | "crop" | "duplicate" | "delete" | "detach" | "attach" | "group" | "ungroup" | "keyframe" | "replace" | "extend" | "volume" | "beats" | "more" | "length" | "blank" | "spaceBefore" | "spaceAfter";
 export interface StripTool { id: StripId; icon: StripIcon; /** i18n key of the visible label (and the accessible name). */ label: string; /** i18n key of a shorter visible text when the label is long (the accessible name stays the full label). */ short?: string; /** A narrow slot (52 px) with a small label: the full label stays the accessible name and the tooltip. */ compact?: boolean; /** Registry id of the shortcut, when it has one (the tooltip shows it). */ key?: string }
 
 const T: Record<StripId, StripTool> = {
@@ -55,6 +55,9 @@ const T: Record<StripId, StripTool> = {
   more: { id: "more", icon: "more", label: "strip.more.label", short: "strip.more" },
   // M5 lane AG (Eshel, APK 3: "a blank empty space between, before or after the videos"): a black blank at the playhead, from the global More.
   blank: { id: "blank", icon: "blank", label: "timeline.blank.add", short: "strip.blank" },
+  // M5 lane AG (lead: a findable way to leave space with Magnetic on): blank space right before / after the selected main-track clip, from the clip's More.
+  spaceBefore: { id: "spaceBefore", icon: "blank", label: "timeline.space.before", short: "strip.space.before" },
+  spaceAfter: { id: "spaceAfter", icon: "blank", label: "timeline.space.after", short: "strip.space.after" },
 };
 
 /** Nothing selected: the tools on the strip itself; Split (at the playhead), Edit and Add as overlay open from More. */
@@ -63,12 +66,12 @@ const GLOBAL_FIRST: StripTool[] = [T.media, T.audio, T.text, T.effects, T.captio
 /** M5 B0-13: how many of a clip's tools the strip shows before More (CapCut's bar showed five of twelve and hid the rest behind a scroll). */
 export const STRIP_FIRST = 5;
 
-export type StripSel = { count: number; linked: boolean; overlay: boolean; detach?: boolean; attach?: boolean; group?: boolean; grouped?: boolean; sound?: boolean; picture?: boolean; still?: boolean };
+export type StripSel = { count: number; linked: boolean; overlay: boolean; detach?: boolean; attach?: boolean; group?: boolean; grouped?: boolean; sound?: boolean; picture?: boolean; still?: boolean; /** M5 lane AG: the selection holds a clip on the main track (Space before / after). */ main?: boolean };
 
 /** Every tool for the selected clip(s), most used first (UX r15 PHONE-6, M4 UX-2, audit 6 N2/N17). */
 export function clipTools(sel: StripSel): StripTool[] {
   const pic = sel.picture !== false, onlySound = !pic && !!sel.sound;
-  return [T.split, T.length, ...(sel.still ? [] : [T.speed]), ...(sel.sound ? [T.volume] : []), ...(pic ? [T.effects] : []), ...(onlySound && sel.count === 1 ? [T.beats] : []), T.delete, T.edit, ...(pic ? [T.crop] : []), T.duplicate, T.replace, T.extend, ...((sel.detach ?? sel.linked) ? [T.detach] : []), ...(sel.attach ? [T.attach] : []), ...(sel.group ? [T.group] : []), ...(sel.grouped ? [T.ungroup] : []), T.keyframe];
+  return [T.split, T.length, ...(sel.still ? [] : [T.speed]), ...(sel.sound ? [T.volume] : []), ...(pic ? [T.effects] : []), ...(onlySound && sel.count === 1 ? [T.beats] : []), T.delete, T.edit, ...(pic ? [T.crop] : []), T.duplicate, ...(sel.main ? [T.spaceBefore, T.spaceAfter] : []), T.replace, T.extend, ...((sel.detach ?? sel.linked) ? [T.detach] : []), ...(sel.attach ? [T.attach] : []), ...(sel.group ? [T.group] : []), ...(sel.grouped ? [T.ungroup] : []), T.keyframe];
 }
 
 /**

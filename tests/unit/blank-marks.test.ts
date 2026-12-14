@@ -7,6 +7,10 @@ import { clearAllMarkerOps } from "../../apps/web/src/timeline/markers";
 import { clipMenuItems } from "../../apps/web/src/timeline/clipMenu";
 import { stripMore } from "../../apps/web/src/layout/toolStrip";
 import { buildScene, TICKS_PER_SECOND as TICKS } from "../../apps/web/src/timeline/scene";
+import { fixtureProject } from "../../apps/web/src/timeline/fixture";
+import { blockedLater, GAP_HINT_PX, pointerDown, pointerMove, pointerUp, type Ctx, type PEvent } from "../../apps/web/src/timeline/interact";
+import { flagsOf } from "../../apps/web/src/timeline/edit";
+import { timeToX, RULER, LANE, type View } from "../../apps/web/src/timeline/view";
 
 const sec = (s: number) => s * TICKS;
 const id = (s: string) => s.padStart(32, "0");
@@ -128,4 +132,57 @@ test("blank colours: black is Blank.png, the others are named by colour, and onl
   assert.equal(blankColourOf("Blank.png"), "black");
   assert.equal(blankColourOf("Blank pink.png"), "pink");
   for (const n of ["Blank teal.png", "blank.png", "Blank.jpg", "My Blank.png", undefined]) assert.equal(blankColourOf(n), null, String(n));
+});
+
+// ---- M5 lane AG follow-up: a findable way to leave space with Magnetic on ----
+
+const fx = buildScene(fixtureProject({ tracks: 2, clipsPerTrack: 6 }));
+const view: View = { pps: 40, scrollX: 0, scrollY: 0, width: 900, height: 400 };
+const mouse = (x: number): PEvent => ({ x, y: RULER + LANE / 2, kind: "mouse", shift: false, additive: false });
+const ctx = (sel: number[]): Ctx => ({ scene: fx, view, selected: new Set(sel.map((i) => fx.id[i]!)), selFlags: flagsOf(fx, sel), playhead: null, magnetic: true });
+const drag = (i: number, px: number) => {
+  const c = ctx([i]), x0 = timeToX(view, (fx.tStart[i]! + fx.tDur[i]! / 2) / TICKS);
+  const d = pointerDown(c, mouse(x0));
+  const m = pointerMove(c, d.g, mouse(x0 + px));
+  return pointerUp(c, m.g, mouse(x0 + px));
+};
+
+test("a drag to the right that the next main-track clip holds back offers space before the clip; a drag that gets there, or jumps over, does not", () => {
+  const room = (fx.tStart[2]! - (fx.tStart[1]! + fx.tDur[1]!)) / TICKS; // fixture: a gap after every clip
+  const held = drag(1, room * view.pps + GAP_HINT_PX + 16);
+  assert.equal(held.fx.gapHint, fx.id[1], "held back past the room: hint for the dragged clip");
+  assert.ok(held.fx.ops?.length, "it still moved as far as it could");
+  assert.equal(drag(1, room * view.pps - 8).fx.gapHint, undefined, "within the room: a plain move");
+  assert.equal(drag(1, -30).fx.gapHint, undefined, "to the left: no hint");
+  const mid = (fx.tStart[2]! + fx.tDur[2]! / 2 - fx.tStart[1]! - fx.tDur[1]!) / TICKS;
+  const hop = drag(1, (mid + 0.3) * view.pps);
+  assert.equal(hop.fx.gapHint, undefined, "past the neighbour's middle it reorders (pros keep that)");
+  assert.deepEqual(hop.fx.ops?.map((o) => o.op), ["reorder"]);
+  assert.equal(drag(5, 300).fx.gapHint, undefined, "the last clip has room to the right: it just moves");
+});
+
+test("blockedLater ignores a selection with nothing on the main track", () => {
+  const audio = fx.trackFirst[1]! + 1;
+  const c = { ...ctx([audio]) };
+  const g = { k: "move" as const, sx: 0, sel: [audio], room: { left: 0, right: 0 }, delta: 0, track: 1, from: 1, mv: null, to: null };
+  assert.equal(blockedLater(c, g, mouse(200)), null);
+});
+
+test("Add space before / after: in the clip menu and the phone's clip More only when a main-track clip is selected", () => {
+  const base = { clips: 1, anyLinked: false, allLocked: false, still: false, sound: true, muted: false };
+  const ids = clipMenuItems({ ...base, space: true }).map((x) => x.id);
+  assert.ok(ids.includes("spaceBefore") && ids.includes("spaceAfter"));
+  assert.ok(!clipMenuItems(base).some((x) => x.id === "spaceBefore"));
+  const more = stripMore({ count: 1, linked: true, overlay: false, sound: true, main: true }).map((x) => x.id);
+  assert.ok(more.includes("spaceBefore") && more.includes("spaceAfter"));
+  assert.ok(!stripMore({ count: 1, linked: false, overlay: false, sound: true, picture: false }).some((x) => x.id === "spaceBefore"));
+});
+
+test("Space before a clip that starts at a cut splits nothing: the clip and everything after move on by the blank's length", () => {
+  const p = project(), sc = buildScene(p);
+  const m = sc.trackFirst[0]! + 1; // the second main-track clip
+  const plan = blankInsertPlan(sc, sc.tStart[m]!, BLANK_SECONDS * TICKS, "mb", newId);
+  assert.ok(!plan.ops.some((o) => o.op === "split"));
+  const ins = plan.ops.find((o) => o.op === "insert_clip");
+  assert.ok(ins && ins.op === "insert_clip" && ins.clip.start === sc.tStart[m]);
 });

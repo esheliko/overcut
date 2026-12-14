@@ -57,5 +57,12 @@
   "blank.colour.blue": "Blue",
   "blank.colour.purple": "Purple",
   "blank.colour.pink": "Pink",
-  "timeline.label.blankColour": "Blank colour"
+  "timeline.label.blankColour": "Blank colour",
+  "timeline.space.before": "Add space before",
+  "timeline.space.after": "Add space after",
+  "strip.space.before": "Space before",
+  "strip.space.after": "Space after",
+  "timeline.gapHint": "No room to move “{name}” later: clips on the main track stay together. Add blank space before it?",
+  "timeline.gapHint.go": "Add space",
+  "timeline.say.space.select": "Select a clip on the main track first"
 }
