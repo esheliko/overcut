@@ -88,12 +88,12 @@ The ONE list of open M5 items. Only the lead edits it. States: `open`, `proposed
 | FU-27 | A coasting fling still travels ~40 % past the finger (it now settles on a cut within 0.5 s); the cut button's hit area shrinks to a third of the piece on very narrow pieces | lane Z | later | open |
 | FU-28 | The android-smoke MEM sampler fix (it counted the previous app's pid) is not confirmed by a run yet: the next `mobile-build` run on m5 (device run 1 build) confirms it; `dumpsys meminfo` kills this WebView app, memory is read from /proc; mobile.yml path filter now includes scripts/android-*.mjs | lane W | device run 1 | open |
 | FU-29 | voice-over phone smoke fails twice in containers on plain m5 too (mic reads as granted); journey.mjs reads a flat-colour whip pan as "no transition" while playing (needs a paused mid-frame check; M4 thread's tool) | lanes AA, X | process | open |
-| FU-30 | First music of a project starts at 0:00, not at the playhead (lane AG journey: mum's song began at 5.8 s) | lane AG #522 | next | open (lead: do it) |
-| FU-31 | On touch, Split selects the new piece, so a pan starting on its edge trims and ripples; proposal: no auto-select after a plain Split on touch | lane AG #522 | next | open (owner pick asked) |
-| FU-32 | Sample title enters at 0.2 s, so the first frame and the home card show no title | lane AG #522 | next | open |
+| FU-30 | First music of a project starts at 0:00, not at the playhead (lane AG journey: mum's song began at 5.8 s) | lane AG #522 | next | fixed (lane AJ, 12-14) |
+| FU-31 | On touch, Split selects the new piece, so a pan starting on its edge trims and ripples; proposal: no auto-select after a plain Split on touch | lane AG #522 | next | fixed (lane AJ, 12-14) |
+| FU-32 | Sample title enters at 0.2 s, so the first frame and the home card show no title | lane AG #522 | next | fixed (lane AJ, 12-14) |
 | FU-33 | A fresh device's first detailed capped export (WhatsApp/Discord) can still re-encode once; later ones use the learned overshoot | lane AI #513 | next | open |
 | FU-34 | Body text 13 vs 14 px drift kept: the token ladder test V-03 requires --text-sm and --text-base to differ (design call) | lane AH #521 | next | open |
-| FU-35 | The "Leave a gap here?" hint on a held-back drag is mouse/pen only; touch uses More > Space before/after | lane AG #519 | next | open |
+| FU-35 | The "Leave a gap here?" hint on a held-back drag is mouse/pen only; touch uses More > Space before/after | lane AG #519 | next | fixed (lane AJ, 12-14) |
 | FU-36 | MEM run step "cut at 1:00" timed out once (run 49193071650, S did not split in 20 s); passed in the next run and locally on the built app: watch | lead | next | watch |
 | CI-01 | RGB parade (PV-04) | M4 T2-05 | wave 3 | done #451 |
 | CI-02 | LUT: DOMAIN other than 0..1; remove a LUT from the library | M4 T1-08 | wave 3 | done #451 (DOMAIN resampled; remove a LUT after a confirm) |

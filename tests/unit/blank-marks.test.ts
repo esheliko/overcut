@@ -150,7 +150,8 @@ const drag = (i: number, px: number) => {
 test("a drag to the right that the next main-track clip holds back offers space before the clip; a drag that gets there, or jumps over, does not", () => {
   const room = (fx.tStart[2]! - (fx.tStart[1]! + fx.tDur[1]!)) / TICKS; // fixture: a gap after every clip
   const held = drag(1, room * view.pps + GAP_HINT_PX + 16);
-  assert.equal(held.fx.gapHint, fx.id[1], "held back past the room: hint for the dragged clip");
+  assert.equal(held.fx.gapHint, fx.id[1], "held back past the room: opens a gap before the dragged clip");
+  assert.ok((held.fx.gapTicks ?? 0) > 0, "and says how much");
   assert.ok(held.fx.ops?.length, "it still moved as far as it could");
   assert.equal(drag(1, room * view.pps - 8).fx.gapHint, undefined, "within the room: a plain move");
   assert.equal(drag(1, -30).fx.gapHint, undefined, "to the left: no hint");

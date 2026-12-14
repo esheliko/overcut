@@ -9,6 +9,11 @@ import { defaultValues, transitionOfChoice } from "../effects/effectsModel";
 import { addTextOps } from "../text/textModel";
 import { templateContent, templateTransform } from "../text/templates";
 
+/** FU-32: the sample's title is on screen from the very first frame (the template's pop-in starts from nothing, so the home card and the first frame showed no title); it keeps its fade out. */
+function shownAtStart<C extends { motion?: { in?: unknown } | null }>(c: C): C {
+  return c.motion ? { ...c, motion: { ...c.motion, in: undefined } } : c;
+}
+
 export const SAMPLE_SHOTS = ["beach", "hills", "city", "sunset"] as const;
 export type SampleShot = (typeof SAMPLE_SHOTS)[number];
 /** Each shot's length: four of them fill the 16 s sample music, whose fade out ends with the last one. */
@@ -213,7 +218,7 @@ export function sampleFinishOps(project: Project, shots: readonly string[], musi
   const songMax = song ? song.start + ((project.media.find((m) => m.id === music)?.duration ?? song.duration) - song.source_in) : 0;
   if (song) { const end = Math.min(len * clips.length, songMax); if (end > song.start && end !== song.start + song.duration) ops.push({ op: "trim_out", clip: song.id, end }); }
   // The titles: big on the first shot, an end card on the last (the second is planned with the first in place, so both share one text track).
-  const first = addTextOps(project, frame * 6, len - frame * 12, templateContent("big_title", words.title), newId, words.trackName, templateTransform("big_title"));
+  const first = addTextOps(project, 0, len - frame * 6, shownAtStart(templateContent("big_title", words.title)), newId, words.trackName, templateTransform("big_title"));
   ops.push(...first.ops);
   const after = structuredClone(project), tracks = after.sequences[0]!.tracks;
   for (const o of first.ops) {
