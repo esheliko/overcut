@@ -69,6 +69,8 @@ export interface Effects {
   say?: Say;
   /** M5 lane AG: a drag to the right was held back by the next main-track clip: offer blank space before this clip (its id). */
   gapHint?: string;
+  /** How much space the drag asked for (ticks): the blank that opens the gap is this long. */
+  gapTicks?: number;
   /** Audit 3 (O19): a tap on a cut's transition button: select this clip (the one after the cut) and open the Transition tab. */
   transition?: number;
 }
@@ -90,7 +92,7 @@ export type Gesture =
       /** Clips jumped over (reorder): > 0 to the right, < 0 to the left. */ hop?: number;
       /** Tick the selection snapped to or landed against: the painter draws a guide line there. */ guide?: number | null }
   /** M5 lane C (B0-15, CapCut): a touch long press on a main-track clip then a drag collapses the main track to equal slots; `from` -> `to` are positions on that track, `x` the finger. */
-  | { k: "reorder"; sel: number[]; lead: number; from: number; to: number; count: number; x: number; y: number; /** Strip scroll (px), moved by edge auto-scroll while the finger is near a side. */ off?: number }
+  | { k: "reorder"; sel: number[]; lead: number; from: number; to: number; count: number; x: number; y: number; /** Where the finger went down (FU-35): a drop in the same slot after a push to the right offers blank space. */ sx?: number; /** Strip scroll (px), moved by edge auto-scroll while the finger is near a side. */ off?: number }
   | { k: "trim"; sx: number; clip: number; edge: Edge; orig: number; value: number; /** Tick the edge snapped to (EP-3): the painter draws a guide line there. */ guide?: number | null; /** Pressed on a cut's transition button (O19, mouse): a click opens it, a drag still trims. */ join?: number; /** Touch (sim9 P1): the press point's y while the trim is not yet armed; a drag that leaves the slop mostly vertically scrolls instead. */ sy?: number; /** M5P-33: the drag reaches past the end of the clip's footage (the bubble says so; letting go without a change explains it). */ stop?: boolean }
   /** An edit-tool drag (TL-04): ripple trim of `edge`, roll of the cut `cuts`, slip or slide of `clip`. `delta` is in timeline ticks, snapped to frames inside [lo, hi]. */
   | { k: "tool"; tool: "ripple" | "roll" | "slip" | "slide"; sx: number; clip: number; edge: Edge | null; cuts: [number, number][]; lo: number; hi: number; delta: number;
@@ -298,7 +300,7 @@ export function pointerMove(c: Ctx, g: Gesture, e: PEvent): R {
       const main = mainTrack(scene), onMain = sel.filter((i) => scene.clipTrack[i] === main);
       if (g.lifted && onMain.length === 1 && main >= 0 && scene.trackFirst[main + 1]! - scene.trackFirst[main]! > 1) { // a long-press carry on the main track: the collapsed reorder strip
         const lead = onMain[0]!, pos = lead - scene.trackFirst[main]!;
-        return pointerMove(c, { k: "reorder", sel: [lead, ...sel.filter((i) => i !== lead)], lead, from: pos, to: pos, count: scene.trackFirst[main + 1]! - scene.trackFirst[main]!, x: e.x, y: e.y }, e);
+        return pointerMove(c, { k: "reorder", sel: [lead, ...sel.filter((i) => i !== lead)], lead, from: pos, to: pos, count: scene.trackFirst[main + 1]! - scene.trackFirst[main]!, x: e.x, y: e.y, sx: g.sx }, e);
       }
       return pointerMove(c, { k: "move", sx: g.sx, sel, room: moveRoom(scene, sel, flags), delta: 0, track: from, from, mv: null, to: null }, e);
     }
@@ -395,6 +397,12 @@ export const GAP_HINT_PX = 24;
  * clip". The answer is the id of the selection's first main-track clip, where the canvas offers "Add space" (a blank clip, so Magnetic keeps working); null when
  * the drag got where it asked to, went left, changed lane, jumped a clip, or holds nothing on the main track.
  */
+/** Eshel 12-14 ("let the user open a gap by dragging a clip"): the length of blank the held-back drag asked for, a whole number of frames (at least one). */
+function gapAsked(c: Ctx, g: Extract<Gesture, { k: "move" }>, e: PEvent): number {
+  const f = c.scene.frameTicks, want = ((e.x - g.sx) / c.view.pps) * TPS - g.delta;
+  return Math.max(f, Math.round(want / f) * f);
+}
+
 export function blockedLater(c: Ctx, g: Extract<Gesture, { k: "move" }>, e: PEvent): string | null {
   const { scene, view } = c;
   const px = e.x - g.sx;
@@ -431,11 +439,11 @@ export function pointerUp(c: Ctx, g: Gesture, e: PEvent): R {
     }
     case "move": {
       const hint = blockedLater(c, g, e);
-      if (g.delta === 0 && !g.mv) return { g: IDLE, fx: hint ? { gapHint: hint } : NONE };
+      if (g.delta === 0 && !g.mv) return { g: IDLE, fx: hint ? { gapHint: hint, gapTicks: gapAsked(c, g, e) } : NONE };
       if (g.hop) return { g: IDLE, fx: { ops: hopOps(scene, g.sel, g.hop), say: { key: "timeline.say.moved", values: { count: groupReps(scene, g.sel).length, name: scene.name[g.sel[0]!]! } } } };
       const ops = g.mv ? [...laneOps(scene, g.sel, g.mv, g.delta, g.plan ?? undefined), ...(c.magnetic && g.plan ? liftCloseOps(scene, g.sel, g.plan.to) : [])] : moveOps(scene, g.sel, g.delta);
       const n = groupReps(scene, g.sel).length;
-      return { g: IDLE, fx: { ops, say: { key: "timeline.say.moved", values: { count: n, name: scene.name[g.sel[0]!]! } }, ...(hint ? { gapHint: hint } : {}) } };
+      return { g: IDLE, fx: { ops, say: { key: "timeline.say.moved", values: { count: n, name: scene.name[g.sel[0]!]! } }, ...(hint ? { gapHint: hint, gapTicks: gapAsked(c, g, e) } : {}) } };
     }
     case "trim": {
       if (g.value === g.orig) {
@@ -452,7 +460,8 @@ export function pointerUp(c: Ctx, g: Gesture, e: PEvent): R {
     }
     case "reorder": {
       const n = g.to - g.from;
-      if (n === 0) return { g: IDLE, fx: NONE };
+      // FU-35: on touch the main track's long-press carry is the reorder strip, so a push to the right that stays in its slot (no clip passed) is "leave a gap": offer the same blank space as the mouse hint.
+      if (n === 0) return { g: IDLE, fx: g.sx !== undefined && e.x - g.sx > GAP_HINT_PX ? { gapHint: scene.id[g.lead]!, gapTicks: Math.max(scene.frameTicks, Math.round(((e.x - g.sx) / view.pps) * TPS)) } : NONE };
       const ops = hopOps(scene, g.sel, n);
       if (ops.length === 0) return { g: IDLE, fx: { say: { key: "timeline.say.reorderRefused" }, visible: true } };
       return { g: IDLE, fx: { ops, say: { key: "timeline.say.moved", values: { count: groupReps(scene, g.sel).length, name: scene.name[g.lead]! } } } };

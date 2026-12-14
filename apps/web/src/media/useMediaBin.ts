@@ -63,6 +63,12 @@ export interface BinText {
 }
 
 /** Where an import goes. `place`: onto the timeline as well (a drop on the timeline); otherwise it lands there only when the timeline is empty. */
+/** FU-30: the project's first song starts at 0:00 (a playhead left somewhere by the person's looking around made it begin late); later songs go at the playhead. A clip of a sound-only file on any track counts as music. */
+function hasMusic(p: Project): boolean {
+  const audio = new Set(p.media.filter((m) => m.kind === "audio").map((m) => m.id));
+  return p.sequences.some((q) => q.tracks.some((t) => t.clips.some((c) => audio.has(c.media))));
+}
+
 export interface ImportOptions { place?: boolean; /** Where sound-only files start (ticks) instead of the playhead: a voice-over take lands where recording began (M3 T2-05). */ at?: number }
 
 interface Live { file: File; probed: Probed }
@@ -227,7 +233,7 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
     const place = !!opts?.place || emptyTimeline;
     // Pictures of a batch go one after another at the end of V1 (sound never moves that point); sound-only files start with the batch, under its pictures,
     // or at the playhead when the batch has no picture that goes on the timeline (UX r16).
-    const batchStart = place && rows.some((r) => r.kind && r.kind !== "audio") ? pictureEnd(startProject) : opts?.at ?? playheadTicks(startProject);
+    const batchStart = place && rows.some((r) => r.kind && r.kind !== "audio") ? pictureEnd(startProject) : opts?.at ?? (hasMusic(startProject) ? playheadTicks(startProject) : 0);
     // Which file sets the canvas: the batch's first video when it has one (a photo picked first must not make the project 4:3), else its first picture.
     const unset = sequenceIsUnset(startProject);
     const batchVideo = rows.some((r) => r.kind === "video");

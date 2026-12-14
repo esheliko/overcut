@@ -45,6 +45,7 @@ test("the sample's finish: four 4 s shots moved latest first, a push on each, a 
   const tracks = ops.filter((o) => o.op === "add_track");
   const titles = ops.filter((o): o is Extract<Op, { op: "insert_clip" }> => o.op === "insert_clip");
   assert.equal(tracks.length, 1, "both titles share one new text track");
+  assert.equal(ops.find((o): o is Extract<Op, { op: "insert_clip" }> => o.op === "insert_clip")!.clip.start, 0, "FU-32: the title is on the first frame");
   assert.deepEqual(titles.map((o) => o.clip.text?.text), ["Our little trip", "See you next time"]);
   assert.ok(titles[1]!.clip.start >= 3 * len, "the end card is on the last shot");
 });
