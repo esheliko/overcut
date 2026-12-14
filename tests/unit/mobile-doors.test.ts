@@ -123,3 +123,30 @@ test("keep awake (FU-12): the flag goes through the bridge; an older APK without
   assert.deepEqual(seen, [true, false]);
   assert.equal(mobileDoors(android(fakeBridge().bridge))!.keepAwake(true), false); // bridge without the method: no throw
 });
+
+test("notifications door (lane AI): asks only when asked, answers by event, falls back quietly", async () => {
+  assert.equal(mobileDoors(android(fakeBridge().bridge))!.notifications, null); // an older APK: no door, the opt-in stays hidden
+  let perm = "denied";
+  const listeners = new Set<() => void>();
+  const asked: string[] = [];
+  const g: DoorsGlobals = {
+    ...android(fakeBridge({
+      notifyPermission: () => perm,
+      askNotifyPermission: () => { asked.push("ask"); perm = "granted"; setTimeout(() => listeners.forEach((l) => l()), 0); },
+      notifyNow: (t, b) => { asked.push(`now:${t}:${b}`); return true; },
+    }).bridge),
+    addEventListener: (_t, cb) => void listeners.add(cb),
+    removeEventListener: (_t, cb) => void listeners.delete(cb),
+  };
+  const n = mobileDoors(g)!.notifications!;
+  assert.equal(n.allowed(), false);
+  assert.deepEqual(asked, []); // nothing is asked at start-up
+  assert.equal(await n.ask(), true);
+  assert.deepEqual(asked, ["ask"]);
+  assert.equal(listeners.size, 0);
+  assert.equal(n.show("Export finished", "Trip"), true);
+  // refused: false, no throw
+  perm = "denied";
+  const refuse: DoorsGlobals = { ...g, OverCutAndroid: { ...g.OverCutAndroid, askNotifyPermission: () => setTimeout(() => listeners.forEach((l) => l()), 0) } };
+  assert.equal(await mobileDoors(refuse)!.notifications!.ask(), false);
+});

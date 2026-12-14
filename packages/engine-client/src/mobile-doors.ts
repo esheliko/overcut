@@ -22,6 +22,10 @@ export interface AndroidBridge {
   /** FU-12 (optional: an older APK lacks it). Sets or clears the window's keep-screen-on flag. */
   keepAwake?(on: boolean): void;
   keepingAwake?(): boolean;
+  /** M5 lane AI (optional: an older APK lacks them). `granted` or `denied`; the prompt's answer arrives as the `overcut-notify-permission` event. */
+  notifyPermission?(): string;
+  askNotifyPermission?(): void;
+  notifyNow?(title: string, body: string): boolean;
 }
 
 export interface MobileDoors {
@@ -35,6 +39,8 @@ export interface MobileDoors {
   onIncoming(cb: () => void): () => void;
   /** Keeps the screen on while a long job runs (the WebView's web Wake Lock is not dependable). Returns false when the app has no such door. */
   keepAwake(on: boolean): boolean;
+  /** "Tell me when it's done" in the app (the WebView has no Notification API): null when this APK has no such door. */
+  notifications: { allowed(): boolean; ask(): Promise<boolean>; show(title: string, body: string): boolean } | null;
 }
 
 /** The page's globals this module reads (a `window`, or a fake one in tests). */
@@ -46,6 +52,8 @@ export interface DoorsGlobals extends ShellGlobals {
 
 /** The event the Kotlin side dispatches on `window` when a received file is ready. */
 export const INCOMING_EVENT = "overcut-incoming";
+/** The event the Kotlin side dispatches on `window` once the person has answered the notification prompt. */
+export const NOTIFY_PERMISSION_EVENT = "overcut-notify-permission";
 /** Bytes per bridge call. */
 export const CHUNK = 2 * 1024 * 1024;
 
@@ -134,6 +142,19 @@ export function mobileDoors(g: DoorsGlobals | undefined = typeof window === "und
       if (typeof bridge.keepAwake !== "function") return false;
       try { bridge.keepAwake(on); return true; } catch { return false; }
     },
+    notifications: typeof bridge.notifyPermission === "function" && typeof bridge.askNotifyPermission === "function" && typeof bridge.notifyNow === "function" ? {
+      allowed: () => { try { return bridge.notifyPermission!() === "granted"; } catch { return false; } },
+      // Asked only from the person's tap. Resolves with the answer; a prompt that never comes back (the person left it) counts as a no after 60 s.
+      ask: () => new Promise<boolean>((resolve) => {
+        const done = () => { g.removeEventListener?.(NOTIFY_PERMISSION_EVENT, done); clearTimeout(timer); try { resolve(bridge.notifyPermission!() === "granted"); } catch { resolve(false); } };
+        const timer = setTimeout(done, 60_000);
+        g.addEventListener?.(NOTIFY_PERMISSION_EVENT, done);
+        try {
+          if (bridge.notifyPermission!() === "granted") done(); else bridge.askNotifyPermission!();
+        } catch { done(); }
+      }),
+      show: (title, body) => { try { return bridge.notifyNow!(title, body); } catch { return false; } },
+    } : null,
     onIncoming(cb) {
       g.addEventListener?.(INCOMING_EVENT, cb);
       return () => g.removeEventListener?.(INCOMING_EVENT, cb);

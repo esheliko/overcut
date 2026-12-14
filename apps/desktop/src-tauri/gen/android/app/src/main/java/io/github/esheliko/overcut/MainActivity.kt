@@ -5,9 +5,13 @@ import android.os.Bundle
 import android.provider.Settings
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 
 class MainActivity : TauriActivity() {
   private var doors: OverCutDoors? = null
+
+  // The system prompt for notifications (Android 13+), shown when the person turns "Tell me when it's done" on.
+  private val notifyPrompt = registerForActivityResult(ActivityResultContracts.RequestPermission()) { doors?.notifyAnswered() }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
@@ -22,6 +26,7 @@ class MainActivity : TauriActivity() {
     super.onWebViewCreate(webView)
     val d = OverCutDoors(this, webView) { runOnUiThread(it) }
     doors = d
+    d.askNotifications = { if (android.os.Build.VERSION.SDK_INT >= 33) notifyPrompt.launch(android.Manifest.permission.POST_NOTIFICATIONS) else d.notifyAnswered() }
     webView.addJavascriptInterface(d, "OverCutAndroid")
     d.handle(intent)
   }

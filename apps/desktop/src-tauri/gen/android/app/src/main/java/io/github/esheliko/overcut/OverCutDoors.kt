@@ -1,9 +1,15 @@
 package io.github.esheliko.overcut
 
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ContentValues
 import android.content.Context
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -131,6 +137,51 @@ class OverCutDoors(private val ctx: Context, private val webView: WebView, priva
     return (w.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0
   }
 
+  // ---- "Tell me when it's done" (a system notification; Android 13+ needs POST_NOTIFICATIONS, asked only when the person turns the option on) ----
+
+  /** Set by MainActivity: shows the system permission prompt. Its answer comes back through `notifyAnswered`. */
+  var askNotifications: (() -> Unit)? = null
+
+  /** `granted` or `denied` (before Android 13 the permission is implied; the person may still have switched the app's notifications off). */
+  @JavascriptInterface
+  fun notifyPermission(): String {
+    val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (!nm.areNotificationsEnabled()) return "denied"
+    if (Build.VERSION.SDK_INT < 33) return "granted"
+    return if (ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) "granted" else "denied"
+  }
+
+  /** Shows the system prompt (nothing happens when it was already answered); the page waits for the `overcut-notify-permission` event. */
+  @JavascriptInterface
+  fun askNotifyPermission() {
+    runOnUi(Runnable {
+      val ask = askNotifications
+      if (ask == null) notifyAnswered() else try { ask() } catch (e: Exception) { notifyAnswered() }
+    })
+  }
+
+  fun notifyAnswered() { main.post { webView.evaluateJavascript("window.dispatchEvent(new Event('overcut-notify-permission'))", null) } }
+
+  /** One notification; tapping it brings the app back. False when nothing could be shown (the person said no, or the OS refused). */
+  @JavascriptInterface
+  fun notifyNow(title: String, body: String): Boolean = try {
+    if (notifyPermission() != "granted") false else {
+      val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      val builder = if (Build.VERSION.SDK_INT >= 26) {
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Export finished", NotificationManager.IMPORTANCE_DEFAULT))
+        Notification.Builder(ctx, CHANNEL)
+      } else {
+        @Suppress("DEPRECATION") Notification.Builder(ctx)
+      }
+      builder.setSmallIcon(ctx.applicationInfo.icon).setContentTitle(title).setContentText(body).setAutoCancel(true)
+      ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let {
+        builder.setContentIntent(PendingIntent.getActivity(ctx, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+      }
+      nm.notify(NOTIFY_ID, builder.build())
+      true
+    }
+  } catch (e: Exception) { false }
+
   // ---- Incoming: "Share to OverCut" and "Open with" --------------------------------------------------------------------------
 
   /** Called from MainActivity with the launch intent and with every new one. Copies in the background, then tells the page. */
@@ -187,5 +238,5 @@ class OverCutDoors(private val ctx: Context, private val webView: WebView, priva
     if (Regex("[0-9a-f-]{36}").matches(id)) File(inbox, id).deleteRecursively()
   }
 
-  companion object { private const val TAG = "OverCutDoors"; private const val HANDLED = "io.github.esheliko.overcut.HANDLED" }
+  companion object { private const val TAG = "OverCutDoors"; private const val CHANNEL = "export-finished"; private const val NOTIFY_ID = 4001; private const val HANDLED = "io.github.esheliko.overcut.HANDLED" }
 }
