@@ -1,6 +1,6 @@
 import { createExportQueue, type Engine, type ExportJob, type ExportProgress, type ExportResult, type QueueItem, type ResumableExport } from "@app/engine-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { audioBitrate, fitsCap, isCancel, nextPass, MAX_PASSES, type Pass, type StartSettings } from "./model";
+import { audioBitrate, fitsCap, isCancel, learnOvershoot, nextPass, overshootNow, setLearnedOvershoot, MAX_PASSES, OVERSHOOT_KEY, type Pass, type StartSettings } from "./model";
 import { finishedNotice } from "./notify";
 import { setLivePicture } from "./LivePicture";
 import { withoutSubtitles } from "../subtitles/subtitleModel";
@@ -41,6 +41,12 @@ function capJob(first: ExportJob, capBytes: number, again: (pass: Pass) => Promi
     let best = { r: r0, pass: { videoBps: base.videoBitrate ?? 0, width: base.width, height: base.height } as Pass };
     if (stopped || !base.videoBitrate) return r0;
     note(r0, best.pass);
+    // M5 lane AI: remember how far this device's encoder overshot, so the next capped choice aims under the cap on its first try.
+    try {
+      const next = learnOvershoot(overshootNow(), r0.fileBytes, base.videoBitrate, base.audioBitrate ?? audioBitrate("aac"), seconds);
+      setLearnedOvershoot(next);
+      localStorage.setItem(OVERSHOOT_KEY, String(next));
+    } catch { /* storage unavailable: the allowance just lives until reload */ }
     try {
       // M5P-10: up to MAX_PASSES tries in all. Each is sized from the file before it and the bitrate that file was made with; the smallest file is kept, so the
       // outcome is never bigger than an earlier try. The third try also lowers the picture size.
