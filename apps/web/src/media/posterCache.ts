@@ -9,7 +9,8 @@ export const POSTER_CAP_BYTES = 32 * 1024 * 1024;
 
 let cache: MediaCache | null = null;
 const poster = (): MediaCache => (cache ??= new MediaCache(defaultStore("overcut-posters"), Math.min(POSTER_CAP_BYTES, memoryCaps().posterBytes)));
-const keyOf = (m: Pick<MediaRef, "hash" | "uri">) => `poster/${fingerprint(m)}`;
+/** `poster2/`: posters before lane AL lay a rotated phone clip on its side; the new key leaves those to age out instead of showing them. */
+const keyOf = (m: Pick<MediaRef, "hash" | "uri">) => `poster2/${fingerprint(m)}`;
 
 /** Remembers a poster picture. Never throws. */
 export async function savePoster(m: Pick<MediaRef, "hash" | "uri">, blob: Blob): Promise<void> {

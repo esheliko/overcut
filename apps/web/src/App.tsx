@@ -90,7 +90,9 @@ import { AutoCaptions } from "./captions/AutoCaptions";
 import { MIXER_EVENT } from "./mixer/Mixer";
 import { VoiceOverHost, VoiceOverPanel } from "./record/VoiceOver";
 import { RECORD_EVENT } from "./record/events";
-import { pressRecord, setRecordHost } from "./record/controller";
+import { pressRecord, recorder, setRecordHost } from "./record/controller";
+import { recoverTakes } from "./record/pending";
+import { formatElapsed, takeName } from "./record/wav";
 import { TextSection } from "./text/TextSection";
 import { CropPanel } from "./inspector/CropPanel";
 import { useCropMode } from "./preview/cropMode";
@@ -497,7 +499,8 @@ function Editor({ store }: { store: ProjectStore }) {
     failed: (n, ext) => t("media.err.failed", { name: n, ext: ext || "?" }),
     damaged: (n) => t("media.err.damaged", { name: n }),
     refusal: (e) => refusalText(e.refusal, t), // M2.1 R-06: the codec in plain words and the next step (media/formats.ts)
-    note: (n) => { const m = t(n.key, n.values); announce(m); setToast(m); },
+    // A copy with no room (M5 lane AM) has its own notice: the "imported" toast that follows must not replace it before it is read.
+    note: (n) => { const m = t(n.key, n.values); announce(m); if (n.key === "keep.noRoom") postNotice({ key: "keep-no-room", text: m, ms: 8_000, testid: "keep-no-room" }); else setToast(m); },
     imported: (count) => t("media.imported", { count }),
     importLabel: (name) => t("media.importLabel", { name }),
     announce,
@@ -549,9 +552,39 @@ function Editor({ store }: { store: ProjectStore }) {
       togglePlay: () => window.dispatchEvent(new CustomEvent<Command>(COMMAND_EVENT, { detail: { c: "play" } })),
       mediaNames: () => store.getState().project?.media.map((m) => m.name) ?? [],
       land: (file, at) => importSources([{ file }], { at }),
+      projectId: () => openIdRef.current,
     });
     return () => setRecordHost(null);
   }, [store, importSources]);
+  const openIdRef = useRef(openId);
+  openIdRef.current = openId;
+  // M5 lane AM: a voice-over cut short (a crash, a killed tab, a flat battery) was written to the device as it recorded; it lands now, as the take
+  // would have, and the person is told (`record/pending.ts`).
+  const projectOpen = project !== null && persistence.ready;
+  useEffect(() => {
+    if (!projectOpen || !openId || recorder.get().phase !== "idle") return;
+    let alive = true;
+    const names = () => store.getState().project?.media.map((m) => m.name) ?? [];
+    // Closing the tab mid-take ends the take on the way out (hidden page), and that landing may have been saved before the page went: then a voice-over
+    // clip already starts at the same place with about the same length, and the leftover is only forgotten, not added twice.
+    const already = (take: { at: number; seconds: number }) => {
+      const p = store.getState().project;
+      const voice = new Set(p?.media.filter((m) => /^Voice-over \d+\.wav$/.test(m.name)).map((m) => m.id));
+      return !!p?.sequences[0]?.tracks.some((tr) => tr.clips.some((c) => voice.has(c.media) && c.start === take.at && Math.abs(c.duration / TICKS - take.seconds) < 1));
+    };
+    void recoverTakes(openId, () => takeName(names()), async (take) => {
+      if (!alive) throw new Error("left");
+      if (already(take)) return false;
+      await importSources([{ file: take.file }], { at: take.at });
+      return true;
+    }).then((list) => {
+      if (!alive || list.length === 0) return;
+      const text = list.length === 1 ? t("record.recovered.one", { time: formatElapsed(list[0]!.seconds * 1000) }) : t("record.recovered.many", { count: list.length });
+      announce(text);
+      postNotice({ key: "voice-recovered", text, ms: 12_000, testid: "record-recovered" });
+    }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [projectOpen, openId, store, importSources, t]);
   // Phone: the Media sheet covers the timeline, so it closes when an import landed on the timeline (the person sees the result); an import that only reached the bin keeps the sheet and says so (toast).
   useEffect(() => setPictureSizes(media.items), [media.items]); // the corner buttons place a picture by its own shape (audit 3, G1)
   const readyCount = media.items.filter((i) => i.status === "ready").length;

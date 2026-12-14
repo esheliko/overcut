@@ -26,9 +26,10 @@ printf '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect wi
 printf '\000\000\000\030ftypheic\000\000\000\000mif1heic\000\000\000\010free' > photo.heic
 # Audio: AAC in M4A
 ffmpeg $Q $A -c:a aac -b:a 32k audio.m4a
-# Containers OverCut does not read (each must be named in the message): AVI, FLAC, Ogg
+# Containers OverCut does not read (each must be named in the message): AVI, FLAC, Ogg Vorbis. Ogg Opus (a voice note) opens (M5 lane AL).
 ffmpeg $Q $V -c:v mpeg4 -q:v 20 clip.avi
 ffmpeg $Q $A -c:a flac sound.flac
 ffmpeg $Q $A -c:a libopus -b:a 24k sound.ogg
+ffmpeg $Q $A -c:a libvorbis -q:a 0 sound-vorbis.ogg
 # H.264 picture with a Dolby AC-3 sound track (FF-1): no browser decodes AC-3, so the clip imports muted with a note naming the codec
 ffmpeg $Q $V $A -c:v libx264 -g 15 -pix_fmt yuv420p -c:a ac3 -b:a 96k -ac 2 h264_ac3.mp4

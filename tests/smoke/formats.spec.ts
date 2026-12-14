@@ -37,6 +37,7 @@ const OPENS: [string, string, RegExp][] = [
   ["M4A, AAC", FMT("audio.m4a"), /AAC/],
   ["MP3", CRATE("tone.mp3"), /MP3/i],
   ["WAV", CRATE("tone.wav"), /PCM|WAV/i],
+  ["Ogg Opus (a WhatsApp voice note)", FMT("sound.ogg"), /OPUS/i],
   ["JPG", CRATE("still_blue_portrait.jpg"), /JPG/],
   ["PNG", CRATE("still_red.png"), /PNG/],
   ["WebP", FMT("still.webp"), /WEBP/i],
@@ -53,7 +54,7 @@ const REFUSED: [string, string, string][] = [
   ["SVG drawing", FMT("drawing.svg"), "OverCut can't open SVG files yet. Convert it to PNG, then import that."],
   ["AVI", FMT("clip.avi"), "OverCut can't open AVI files yet. Convert it to H.264 (MP4), then import that."],
   ["FLAC file", FMT("sound.flac"), "OverCut can't open FLAC files yet. Convert it to AAC (M4A) or WAV, then import that."],
-  ["Ogg file", FMT("sound.ogg"), "OverCut can't open Ogg files yet. Convert it to AAC (M4A) or WAV, then import that."],
+  ["Ogg Vorbis file", FMT("sound-vorbis.ogg"), "OverCut can't open Ogg Vorbis files yet. Convert it to AAC (M4A) or WAV, then import that."],
 ];
 
 test("matrix rows that open in this browser import as cards with their codec; an animated GIF says it comes in as a still", async ({ page }) => {
