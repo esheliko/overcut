@@ -725,3 +725,57 @@ fn webm_opus_is_48_khz_whatever_the_container_says() {
     // The 20 ms block holds 960 samples at 48 kHz, not 320.
     assert_eq!(p.media_info().audio.unwrap().sample_count, 960);
 }
+
+/// M5 lane AL: a voice note (Ogg Opus, what WhatsApp and Telegram send) opens; Ogg Vorbis says what it is.
+#[test]
+fn ogg_opus_voice_note_probes_with_exact_length_and_vorbis_is_named() {
+    let bytes = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fixtures/formats/sound.ogg"
+    ))
+    .unwrap();
+    let p = probe_bytes(&bytes).unwrap();
+    assert_eq!(p.format, ContainerFormat::Ogg);
+    let a = p.audio().unwrap();
+    assert_eq!(
+        (a.codec.as_str(), a.sample_rate, a.channels),
+        ("opus", 48_000, 1)
+    );
+    assert_eq!(&a.codec_description[..8], b"OpusHead");
+    // 1 s of sine: the end granule minus the pre-skip.
+    let second = app_model::TICKS_PER_SECOND;
+    assert!(
+        (a.duration.ticks() - second).abs() <= second / 100,
+        "{:?}",
+        a.duration
+    );
+    assert!(a.packets.len() >= 48, "{} packets", a.packets.len());
+    let mut end = Time::ZERO;
+    for w in a.packets.windows(2) {
+        assert_eq!(
+            w[0].pts.checked_add(w[0].duration),
+            Some(w[1].pts),
+            "gapless timestamps"
+        );
+    }
+    for pk in &a.packets {
+        assert!(pk.offset + u64::from(pk.size) <= bytes.len() as u64);
+        end = pk.pts.checked_add(pk.duration).unwrap();
+    }
+    assert!(end >= a.duration);
+    let vorbis = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fixtures/formats/sound-vorbis.ogg"
+    ))
+    .unwrap();
+    match probe_bytes(&vorbis) {
+        Err(MediaError::Unsupported(m)) => assert!(m.contains("Vorbis"), "{m}"),
+        other => panic!("expected Unsupported, got {other:?}"),
+    }
+    // Cut anywhere (a half-copied file): an answer, never a panic.
+    for n in (0..bytes.len()).step_by(37) {
+        if let Ok(p) = probe_bytes(&bytes[..n]) {
+            assert!(p.audio().unwrap().packets.len() <= a.packets.len());
+        }
+    }
+}

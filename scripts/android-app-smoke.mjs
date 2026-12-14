@@ -354,6 +354,28 @@ await step('Voice-over records 2 s with the microphone granted (M5P-2) and the m
   shot('11-voiceover-done');
 });
 
+await step('an iPhone HEVC portrait clip (stored on its side) plays upright (lane AL)', async () => {
+  needPage();
+  // tests/fixtures/hevc-portrait-rot90.mp4: coded 160x96 HEVC with a -90 display rotation; shown 96x160, red on top, blue at the bottom.
+  const b64 = readFileSync('tests/fixtures/hevc-portrait-rot90.mp4').toString('base64');
+  const before = await page.ev(`${store}.project.media.length`);
+  await page.ev(`(() => { const bin = atob(${JSON.stringify(b64)}); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); const dt = new DataTransfer(); dt.items.add(new File([u], 'IMG_0420.MOV', { type: 'video/quicktime' })); const i = document.querySelector('[data-testid=media-input]'); i.files = dt.files; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await page.until(`${store}.project.media.length > ${before} || !!document.querySelector('[data-testid=bin-error]')`, 60_000, 'the HEVC clip in the bin');
+  facts.hevcBinError = await page.ev(`document.querySelector('[data-testid=bin-error]')?.textContent?.slice(0, 160) ?? null`);
+  if (facts.hevcBinError) throw new Error('HEVC refused on this device: ' + facts.hevcBinError);
+  const clip = await page.until(`${videoClips}.find((c) => c.media === ${store}.project.media.at(-1).id) ?? null`, 30_000, 'the HEVC clip on the timeline');
+  await page.ev(`(() => { const r = ${store}.project.sequences[0].frame_rate; window.__overcutStore.setPlayhead(Math.round(${clip.start} * r.num / r.den / 705600000) + 10); })()`);
+  await sleep(2500);
+  // The project canvas is 4:3 (the first clip), so the portrait picture is pillarboxed: its top and bottom are the canvas's top and bottom middle.
+  const r = await page.ev(`(() => { const e = document.querySelector('.canvas'); const b = e.getBoundingClientRect(); return { x: Math.max(0, b.x), y: Math.max(0, b.y), width: b.width, height: b.height }; })()`);
+  const img = decodePng(Buffer.from((await page.send('Page.captureScreenshot', { format: 'png', clip: { ...r, scale: 1 } })).data, 'base64'));
+  const px = (fy) => { const k = (Math.round(img.height * fy) * img.width + (img.width >> 1)) * img.bpp; return [img.px[k], img.px[k + 1], img.px[k + 2]]; };
+  facts.hevcTop = px(0.1); facts.hevcBottom = px(0.9);
+  shot('12-hevc-portrait');
+  const red = ([r, g, b]) => r > 140 && g < 90 && b < 90, blue = ([r, g, b]) => b > 140 && r < 90 && g < 90;
+  if (!red(facts.hevcTop) || !blue(facts.hevcBottom)) throw new Error(`not upright: top ${facts.hevcTop}, bottom ${facts.hevcBottom}`);
+});
+
 writeFileSync(`${OUT}/result.json`, JSON.stringify({ at: new Date().toISOString(), seconds: Math.round((Date.now() - T0) / 1000), results, facts }, null, 2));
 const failed = results.filter((r) => !r.ok);
 const md = ['| step | result | s |', '|---|---|---|', ...results.map((r) => `| ${r.name} | ${r.ok ? 'pass' : '**FAIL** ' + String(r.error).slice(0, 160).replace(/\|/g, '/')} | ${r.seconds} |`)].join('\n');

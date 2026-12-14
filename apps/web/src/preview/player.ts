@@ -5,7 +5,7 @@
  * the layers to the compositor. A frame that cannot be ready in time is skipped, never waited for.
  * Everything platform-specific (clock, audio output, renderer, media) is injected, so the logic runs under fake clocks in unit tests.
  */
-import { ClipStretchCache, needsClipProcessing, layerOf, syntheticLayerOf, ReverseReader, reverseChunk, type ReverseStats, type AudioSegment, type DecodedFrame, type FrameDescription, type FrameStream, type LayerSource, type MediaHandle, type Stretcher, type Denoiser, type FxProcessor, type DuckSpan } from "@app/engine-client";
+import { ClipStretchCache, toStereo, needsClipProcessing, layerOf, syntheticLayerOf, ReverseReader, reverseChunk, type ReverseStats, type AudioSegment, type DecodedFrame, type FrameDescription, type FrameStream, type LayerSource, type MediaHandle, type Stretcher, type Denoiser, type FxProcessor, type DuckSpan } from "@app/engine-client";
 import { limit, mixSegment, mixStretched, sampleAtTicks, sourceSamplesFor, trackPeakSlot, type TrackPeaks } from "./audioMix";
 import type { RenderLayer, Renderer } from "./renderer";
 import { FrameCache, type Thumb } from "./scrubCache";
@@ -1120,11 +1120,12 @@ export class Player {
       const ch = m?.info.audio?.channels ?? 0;
       const planar = [new Float32Array(count), new Float32Array(count)];
       if (!m || !ch) return planar;
-      const pcm = await m.audio(start, count);
-      const frames = Math.min(count, Math.floor(pcm.length / ch));
+      const pcm = toStereo(await m.audio(start, count), ch); // surround: voices in the centre channel stay (lane AL)
+      const n = Math.min(ch, 2);
+      const frames = Math.min(count, Math.floor(pcm.length / n));
       for (let i = 0; i < frames; i++) {
-        planar[0]![i] = pcm[i * ch]!;
-        planar[1]![i] = pcm[i * ch + (ch > 1 ? 1 : 0)]!;
+        planar[0]![i] = pcm[i * n]!;
+        planar[1]![i] = pcm[i * n + (n > 1 ? 1 : 0)]!;
       }
       return planar;
     }, 3, denoise, fx));

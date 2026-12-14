@@ -32,3 +32,17 @@ rm phone-tmp.mp4
 for c in red blue; do
   ffmpeg -y -hide_banner -loglevel error -bitexact -f lavfi -i "color=c=$c:size=160x120:rate=30:duration=2" -c:v libx264 -preset veryfast -crf 30 -g 30 -bf 0 -pix_fmt yuv420p -movflags +faststart solid-$c.mp4
 done
+# An iPhone-style portrait HEVC clip (M5 lane AL): coded 160x96 landscape, "hvc1" tag, display rotation -90 (shown 96x160 with red on top,
+# blue at the bottom). Headless Linux Chromium cannot decode HEVC; the Android emulator run (scripts/android-app-smoke.mjs) can.
+ffmpeg -y -hide_banner -loglevel error -f lavfi -i "color=c=gray:s=96x160:r=30:d=1,drawbox=x=0:y=0:w=iw:h=40:c=red:t=fill,drawbox=x=0:y=120:w=iw:h=40:c=blue:t=fill,transpose=2" \
+  -c:v libx265 -preset medium -crf 30 -pix_fmt yuv420p -tag:v hvc1 -x265-params log-level=error -an hevc-tmp.mp4
+ffmpeg -y -hide_banner -loglevel error -display_rotation:v:0 -90 -i hevc-tmp.mp4 -c copy -movflags +faststart hevc-portrait-rot90.mp4
+rm hevc-tmp.mp4
+# A phone photo turned by EXIF (M5 lane AL): stored 64x48 with orientation 6; shown 48x64, red on top, blue at the bottom (tests/smoke/home-videos.spec.ts).
+python3 - <<'PY'
+from PIL import Image, ImageDraw
+P = Image.new("RGB", (48, 64), (128, 128, 128)); d = ImageDraw.Draw(P)
+d.rectangle([0, 0, 47, 15], fill=(255, 0, 0)); d.rectangle([0, 48, 47, 63], fill=(0, 0, 255))
+e = Image.Exif(); e[0x0112] = 6
+P.transpose(Image.Transpose.ROTATE_90).save("exif6-portrait.jpg", quality=92, exif=e.tobytes())
+PY
