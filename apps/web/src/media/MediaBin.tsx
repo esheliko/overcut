@@ -250,7 +250,7 @@ function TagsDialog({ item, tags, onTags, onClose }: { item: BinItem; tags: read
       </ul>
       <form className="versions-save" onSubmit={(e) => { e.preventDefault(); add(); }}>
         <label>{t("media.tags.add")}
-          <input value={text} maxLength={40} onChange={(e) => setText(e.target.value)} data-testid="tag-input" />
+          <input dir="auto" value={text} maxLength={40} onChange={(e) => setText(e.target.value)} data-testid="tag-input" />
         </label>
         <button type="submit" className="export-go" disabled={!text.trim()} data-testid="tag-add">{t("media.tags.addButton")}</button>
       </form>

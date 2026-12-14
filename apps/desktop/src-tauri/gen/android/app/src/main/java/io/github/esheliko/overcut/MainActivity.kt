@@ -24,6 +24,9 @@ class MainActivity : TauriActivity() {
   /** M5 MB-04: the share / save / receive bridge (`OverCutDoors.kt`), found by the page as `window.OverCutAndroid`. */
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
+    // M5 lane AN: the phone's font size reaches the page as text zoom (up to 200 % on a Galaxy). The editor's layout is checked up to 130 %
+    // (docs/features/theming-i18n.md, "Big text"); above that the top bar and the tool strip collide, so bigger settings stop at 130 %.
+    webView.settings.textZoom = (resources.configuration.fontScale * 100).toInt().coerceIn(85, 130)
     val d = OverCutDoors(this, webView) { runOnUiThread(it) }
     doors = d
     d.askNotifications = { if (android.os.Build.VERSION.SDK_INT >= 33) notifyPrompt.launch(android.Manifest.permission.POST_NOTIFICATIONS) else d.notifyAnswered() }

@@ -6,6 +6,9 @@
   .tool-strip[data-mode="global"] .tool { flex: 1 1 auto; }
   .tool-strip[data-mode="clip"] .tool.tool-back { flex: 1 1 0; min-width: var(--target); }
   .tool-strip:is([data-mode="clip"], [data-mode="global"]) .tool > span { white-space: nowrap; }
+  /* M5 lane AN: with a big phone font (Android font size, 130 % and up) the labels no longer fit their share; they end in "…" instead of
+     running into the next tool's label. The full name stays the button's accessible name. */
+  .tool-strip:is([data-mode="clip"], [data-mode="global"]) .tool > span { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; }
 }
 /* M5F-18 (lane AA): at 320 px seven 44 px tools plus the strip's gaps and padding (8 + 8 + 6 x 2) were 336 px, so "‹ Tools" scrolled out of sight. Tighter gaps and padding
    (4 + 6 x 0 + 308 = 312 px) keep all seven whole, nothing scrolls; the labels shrink a notch, they stay whole. */

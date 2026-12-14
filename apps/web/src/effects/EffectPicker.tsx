@@ -44,7 +44,7 @@ export function EffectPicker({ catalog, onPick: pickIt, focusSearch, media = nul
     <div className="fx-picker-wrap" data-testid="fx-picker-wrap" data-find={find || query ? "on" : "off"}>
       <label className="tp-search">
         <Icon name="search" />
-        <input ref={search} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("effects.search")} aria-label={t("effects.search")} data-testid="fx-search"
+        <input dir="auto" ref={search} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("effects.search")} aria-label={t("effects.search")} data-testid="fx-search"
           onKeyDown={(e) => { if (e.key === "Enter") { const first = groups[0]?.items[0]; if (first) { e.preventDefault(); onPick(first); } } }} />
       </label>
       <div className="tp-cats fx-cats" role="group" aria-label={t("effects.categories")}>

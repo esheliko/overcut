@@ -68,7 +68,7 @@ export function HelpPanel({ onClose, onShortcuts, initialTab = "articles" }: { o
       </header>
       <div className="help-search">
         <Icon name="search" size={20} />
-        <input ref={search} type="search" value={query} placeholder={t("help.search")} aria-label={t("help.search")} aria-describedby="help-count" data-testid="help-search" onChange={(e) => { setQuery(e.target.value); setOpen(null); lastOpened.current = null; }} />
+        <input dir="auto" ref={search} type="search" value={query} placeholder={t("help.search")} aria-label={t("help.search")} aria-describedby="help-count" data-testid="help-search" onChange={(e) => { setQuery(e.target.value); setOpen(null); lastOpened.current = null; }} />
       </div>
       <div className="help-tabs" role="tablist" aria-label={t("help.title")}>
         {(["articles", "keys"] as const).map((id) => (

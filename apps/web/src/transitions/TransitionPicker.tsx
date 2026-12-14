@@ -156,7 +156,7 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
       )}
       <label className="tp-search">
         <Icon name="search" />
-        <input ref={search} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("transitions.search")} aria-label={t("transitions.search")} data-testid="transition-search" />
+        <input dir="auto" ref={search} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("transitions.search")} aria-label={t("transitions.search")} data-testid="transition-search" />
       </label>
       <div className="tp-cats" role="group" aria-label={t("transitions.categories")}>
         <button type="button" className="tp-cat" aria-pressed={cat === null} onClick={() => setCat(null)} data-testid="transition-cat-all">{t("transitions.cat.all")}</button>

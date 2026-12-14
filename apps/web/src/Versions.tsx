@@ -60,7 +60,7 @@ export function VersionsDialog({ session, onRestore, onClose }: { session: Proje
       <p className="export-note">{t("versions.intro", { max: 20 })}</p>
       <form className="versions-save" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <label>{t("versions.name")}
-          <input value={name} maxLength={80} placeholder={t("versions.defaultName")} onChange={(e) => setName(e.target.value)} data-testid="versions-name" />
+          <input dir="auto" value={name} maxLength={80} placeholder={t("versions.defaultName")} onChange={(e) => setName(e.target.value)} data-testid="versions-name" />
         </label>
         <button type="submit" className="export-go" disabled={busy} data-testid="versions-save">{t("versions.save")}</button>
       </form>
