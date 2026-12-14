@@ -97,6 +97,8 @@ The ONE list of open M5 items. Only the lead edits it. States: `open`, `proposed
 | FU-36 | MEM run step "cut at 1:00" timed out once (run 49193071650, S did not split in 20 s); passed in the next run and locally on the built app: watch | lead | next | watch (passed in APK 4 and APK 5 runs) |
 | FU-37 | Gap push on touch (long-press, 24-56 px right opens space; reorder now needs 56 px) is verified only with CDP touch at 320, 844x390 and 768: check with a real finger on the S24 | lane AJ #530 | device run 2 | open |
 | FU-38 | Under 600 px tall on touch, the effects sheet's Duration block and colour scopes row scroll with the content instead of sticking (taller phones keep them sticky) | lane AJ #529 | - | done, note |
+| FU-39 | Wave 8 rows: Matroska DisplayWidth not read; an Opus packet over 3+ Ogg pages stays silent; 48 MP poster drawn on the main thread (~350 ms task); dark-theme tritan pairs rely on other cues; diagnostics page stays English | lanes AL, AN | next | open |
+| FU-40 | Android smoke HEVC step imported while the Audio sheet was open (no media input): script opens Media first now; the real HEVC upright check is still unrun on a device with an HEVC decoder | lead | APK 7 run, device run 2 | open |
 | CI-01 | RGB parade (PV-04) | M4 T2-05 | wave 3 | done #451 |
 | CI-02 | LUT: DOMAIN other than 0..1; remove a LUT from the library | M4 T1-08 | wave 3 | done #451 (DOMAIN resampled; remove a LUT after a confirm) |
 | CI-03 | Sound during speed ramps (muted today) | M4 T3-03 | wave 3 | done #450 |
@@ -169,6 +171,14 @@ sets a fresh device's first capped try, notify answers a tap, GIF/WebP/APNG size
 768, phone More labels at 320, Duration slider reachable under 600 px tall, gap push on touch). AK export sweep: every preset, custom, GIF, sound only and
 In-Out played with exact lengths and sizes inside the promise. APK 5 = run 49324694212 on 1b2ae42e: 11/11 emulator steps and MEM pass.
 
+## Wave 8 (2026-12-14 IST evening, owner: "new kinds of tests")
+Merged into m5: #535, #537 (AL real home videos: rotated cards, 5.1 centre voice, 48 MP EXIF photos, decode pool for 60 photos, 4K canvas cap, Ogg Opus
+import, anamorphic `pasp`, Ogg page joins, seek guard race, Android HEVC step), #533, #538, #540 (AM life happens: seeded monkey, crash mid-voice-over keeps
+the take, hidden mid-take/mid-play, low storage, two tabs read-only until free, monotonic lock wait, sideways export screen), #532, #534, #536, #539 (AN:
+colour emoji in titles and exports, Hebrew/Arabic direction, Android text size cap 130%, Hebrew UI as a menu choice (owner: setting only), grandparent
+journey fixes, overlay colours for colour-blind users, F6 area jump). APK 6 = run 49391586107 on 15e65434: 11/12 emulator steps (HEVC step failed in the
+script, FU-40) and MEM pass.
+
 ## Lead handoff
 **2026-12-12 17:30 IST** (lead 1). Wave 1 done. Running: D (phone shells, PR #447; workflow and DEPLOYING rows wait for the owner), G (phone sheets, BL-1, Opus). Owner answered both asks 18:41 IST (CI yes but lean; no stores). M4 is NOT accepted (effects/transitions); an M4 fix thread owns effects/**, transitions/** and the drawer on m4 until ~21:35 IST; merge m4 into m5 after it lands. Next when a slot frees: D2 (APK builds), lane H (BL-2 notices, BL-6 landscape, BL-5 tablet; layout files after G), lane I (BL-4 music trim, BL-7 history, BL-8 first run, CI-01..04 carry-ins). Owner asks open: mobile CI workflows, stores. Briefs: /mnt/project-files/m5/briefs/.
 
@@ -183,3 +193,5 @@ In-Out played with exact lengths and sizes inside the promise. APK 5 = run 49324
 **2026-12-14 06:20 IST** (lead 1). Waves 5 and 6 merged (above); no lane running. APK 4 sent to the owner for the S24. Next: owner feedback on APK 4, FU-30/31, device run 2, exit claim, m5 -> main PR (owner OK).
 
 **2026-12-14 18:25 IST** (lead 1). Wave 7 merged (above); no lane running. APK 5 sent to the owner. Next: his APK 4/5 points, device run 2 (FU-26, FU-37, colour tags speed), exit claim, m5 -> main PR (owner OK).
+
+**2026-12-14 23:55 IST** (lead 1). Wave 8 merged (above); no lane running. APK 6 sent to the owner. Next: his APK 4-6 points, device run 2 (FU-26, FU-37, FU-40, colour tags speed), exit claim, m5 -> main PR (owner OK).

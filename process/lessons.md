@@ -124,6 +124,11 @@ Rule: A spec taps points taken from real elements (a bounding box of the target 
 Why: a new toolbar button (Mark) and a moved grab bar made fixed-point taps land on More, which reopened a menu, twice in two days.
 Check: review of new smoke specs.
 
+### L-21 · tests, mobile, harness · Seen 2 (M5 #508 Voice-over step, APK 6 HEVC step)
+Rule: A new step in a CI-only device script starts from a known UI state (open the panel it needs, close sheets) and is run once in a dispatch before the build that matters; it never assumes what the previous step left on screen.
+Why: the Voice-over step needed two runs to learn about taps and the explanation phase; the HEVC step looked for the Media input while the Audio sheet was still open, so APK 6's run showed a red step that never reached the app.
+Check: review of scripts/android-*.mjs changes.
+
 ## Keep (worked; do not lose)
 - A spike first (ADR plus golden harness) before parallel lanes: 7 M4 lanes built on it with goldens within 2/255.
 - Exclusive files per lane and one schema owner per wave: no schema conflicts in M4.

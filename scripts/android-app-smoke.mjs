@@ -365,6 +365,9 @@ await step('an iPhone HEVC portrait clip (stored on its side) plays upright (lan
   // tests/fixtures/hevc-portrait-rot90.mp4: coded 160x96 HEVC with a -90 display rotation; shown 96x160, red on top, blue at the bottom.
   const b64 = readFileSync('tests/fixtures/hevc-portrait-rot90.mp4').toString('base64');
   const before = await page.ev(`${store}.project.media.length`);
+  // The step before leaves the Audio sheet open, and the import input lives in the Media panel: open Media first.
+  await page.ev(`[...document.querySelectorAll('nav[aria-label=Tools] button')].find((b) => b.textContent.trim() === 'Media')?.click()`);
+  await page.until(`!!document.querySelector('[data-testid=media-input]')`, 15_000, 'the Media panel');
   await page.ev(`(() => { const bin = atob(${JSON.stringify(b64)}); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); const dt = new DataTransfer(); dt.items.add(new File([u], 'IMG_0420.MOV', { type: 'video/quicktime' })); const i = document.querySelector('[data-testid=media-input]'); i.files = dt.files; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await page.until(`${store}.project.media.length > ${before} || !!document.querySelector('[data-testid=bin-error]')`, 60_000, 'the HEVC clip in the bin');
   facts.hevcBinError = await page.ev(`document.querySelector('[data-testid=bin-error]')?.textContent?.slice(0, 160) ?? null`);
