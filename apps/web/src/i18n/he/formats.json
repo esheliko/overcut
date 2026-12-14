@@ -1,0 +1,18 @@
+{
+  "formats.head.video": "הסרטון הזה משתמש ב־{what}, ש{on, select, desktop {המחשב הזה} other {הדפדפן הזה}} לא יכול לנגן.",
+  "formats.head.audio": "הצליל בקובץ הזה משתמש ב־{what}, ש{on, select, desktop {המחשב הזה} other {הדפדפן הזה}} לא יכול לנגן.",
+  "formats.head.picture": "התמונה הזו היא {what}, ש{on, select, desktop {המחשב הזה} other {הדפדפן הזה}} לא יכול לפתוח.",
+  "formats.head.notYet": "OverCut עוד לא יכול לפתוח קובצי {what}.",
+  "formats.next.elsewhere": "פותחים אותו ב{where}, או ממירים ל־{target}.",
+  "formats.next.convert": "ממירים ל־{target}, ואז מייבאים.",
+  "formats.where.chromium": "Chrome ב־Windows, ב־Mac או ב־Android",
+  "formats.where.safari": "Safari",
+  "formats.where.firefox": "Firefox",
+  "formats.where.desktop": "אפליקציית OverCut למחשב",
+  "formats.target.video": "H.264 (MP4)",
+  "formats.target.audio": "AAC (M4A) או WAV",
+  "formats.target.picture": "JPG או PNG",
+  "formats.target.png": "PNG",
+  "formats.note.gifStill": "{name} הוא GIF מונפש. הוא נכנס כתמונה סטטית (הפריים הראשון).",
+  "formats.note.mutedAudio": "{name} נכנס בלי צליל: הצליל שלו ({codec}) לא מתנגן בדפדפן הזה. התמונה עובדת. כדי לשמור את הצליל, ממירים את הקובץ ל־MP4 עם צליל AAC, או פותחים אותו באפליקציית OverCut למחשב."
+}
