@@ -427,7 +427,10 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
     if (!box) return;
     const fit = () => {
       const r = box.getBoundingClientRect();
-      const s = canvasBackingSize(r.width, r.height, window.devicePixelRatio || 1, size);
+      // The backing store always has the sequence's shape, even while the box is still animating from the old one (the first big photo of a
+      // project: 16:9 -> 3:4). Sized from the box's current shape it showed the picture squeezed until the debounced resize (lane AL).
+      const shape = size.width > 0 && size.height > 0 ? size.width / size.height : r.width / Math.max(1, r.height);
+      const s = canvasBackingSize(Math.min(r.width, r.height * shape), Math.min(r.height, r.width / shape), window.devicePixelRatio || 1, size);
       hostRef.current?.resize(s.width, s.height);
     };
     fit();

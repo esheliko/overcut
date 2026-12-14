@@ -31,6 +31,8 @@ export interface PacketJson {
   /** Presentation time, microseconds. */
   ts: number;
   dur: number;
+  /** Bytes `[at, at + len)` of the range that are not the packet's (the Ogg page header inside a packet split across pages). Absent: none. */
+  skip?: [number, number];
 }
 
 /** Largest single read when packets are fetched as one contiguous range (bigger spans fall back to per-packet reads). */
@@ -40,6 +42,16 @@ const MAX_SPAN = 32 * 1024 * 1024;
  * Bytes of `packets` in order. Neighbouring packets (a GOP is contiguous in MP4/WebM) are read with one `Blob.slice`;
  * a span larger than 32 MiB or with big gaps is read packet by packet. `isStale` aborts between reads (cancelled seek).
  */
+/** `bytes` with `[at, at + len)` taken out (a packet split across Ogg pages, joined again). */
+export function withoutGap(bytes: Uint8Array, at: number, len: number): Uint8Array {
+  const a = Math.max(0, Math.min(at, bytes.length));
+  const b = Math.max(a, Math.min(at + len, bytes.length));
+  const out = new Uint8Array(bytes.length - (b - a));
+  out.set(bytes.subarray(0, a), 0);
+  out.set(bytes.subarray(b), a);
+  return out;
+}
+
 export async function readPackets(src: ByteSource, packets: readonly PacketJson[], isStale: () => boolean): Promise<Uint8Array[]> {
   const out: Uint8Array[] = new Array<Uint8Array>(packets.length);
   let i = 0;
@@ -65,7 +77,7 @@ export async function readPackets(src: ByteSource, packets: readonly PacketJson[
       const p = span[k]!;
       const slice = bytes.subarray(p.offset - start, p.offset - start + p.size);
       if (slice.length !== p.size) throw new Error("the file ended in the middle of a packet");
-      out[i + k] = slice;
+      out[i + k] = p.skip ? withoutGap(slice, p.skip[0], p.skip[1]) : slice;
     }
     i = j + 1;
   }

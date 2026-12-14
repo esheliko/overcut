@@ -162,6 +162,8 @@ export interface TrackInfo {
   height: number;
   /** Clockwise degrees to apply when displaying (frames are returned in coded orientation). */
   rotation: number;
+  /** Shape of one coded pixel, horizontal : vertical (MP4 `pasp`), absent = square. An HDV camcorder clip is 1440x1080 with [4, 3]: shown 1920x1080. */
+  pixelAspect?: [number, number];
   /** Colour primaries, transfer, matrix and range from the container (WebM `Colour`, MP4 `colr`/`vpcC`); absent when it declares none. Video only. */
   colour?: ColourInfo | null;
   sampleRate: number;

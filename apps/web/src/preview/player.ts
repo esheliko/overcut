@@ -5,7 +5,7 @@
  * the layers to the compositor. A frame that cannot be ready in time is skipped, never waited for.
  * Everything platform-specific (clock, audio output, renderer, media) is injected, so the logic runs under fake clocks in unit tests.
  */
-import { ClipStretchCache, toStereo, needsClipProcessing, layerOf, syntheticLayerOf, ReverseReader, reverseChunk, type ReverseStats, type AudioSegment, type DecodedFrame, type FrameDescription, type FrameStream, type LayerSource, type MediaHandle, type Stretcher, type Denoiser, type FxProcessor, type DuckSpan } from "@app/engine-client";
+import { ClipStretchCache, toStereo, needsClipProcessing, layerOf, uprightSize, syntheticLayerOf, ReverseReader, reverseChunk, type ReverseStats, type AudioSegment, type DecodedFrame, type FrameDescription, type FrameStream, type LayerSource, type MediaHandle, type Stretcher, type Denoiser, type FxProcessor, type DuckSpan } from "@app/engine-client";
 import { limit, mixSegment, mixStretched, sampleAtTicks, sourceSamplesFor, trackPeakSlot, type TrackPeaks } from "./audioMix";
 import type { RenderLayer, Renderer } from "./renderer";
 import { FrameCache, type Thumb } from "./scrubCache";
@@ -683,8 +683,8 @@ export class Player {
     const v = media.info.video;
     const rotation = v?.rotation ?? 0;
     // A proxy frame is smaller than the original: the layer keeps the original's display size, so the picture lands exactly where the original would.
-    const turned = rotation === 90 || rotation === 270;
-    const displayOf = (w: number, h: number) => (v && (v.width !== w || v.height !== h) ? { width: turned ? v.height : v.width, height: turned ? v.width : v.height } : undefined);
+    // Non-square pixels (an HDV 1440x1080 clip) are widened the same way: the display size is the track's upright size, not the frame's.
+    const upright = v ? uprightSize(v) : undefined;
     // Ladder rungs below "proxy": hand the compositor a smaller picture (the upload and the draw of a 4K frame are what a slow device cannot keep up with).
     const gpuFrame = frame.kind === "gpu" ? frame.frame : undefined;
     const small = spec && gpuFrame && (this.d.scaledPicturesHelp?.() ?? true) ? shrinkTo(spec, frame.width, frame.height, this.d.canvasLong?.() ?? 1920) : undefined;
@@ -693,25 +693,22 @@ export class Player {
         const bmp = await createImageBitmap(gpuFrame, { resizeWidth: small.width, resizeHeight: small.height, resizeQuality: "low" });
         this.temp.push(bmp);
         this.stats.scaledPictures++;
-        return layerOf(l, { source: bmp, width: small.width, height: small.height, rotation, display: displayOf(small.width, small.height) }, this.d.size);
+        return layerOf(l, { source: bmp, width: small.width, height: small.height, rotation, display: upright }, this.d.size);
       } catch { /* this browser cannot scale a VideoFrame: draw it as decoded */ }
     }
     const source = this.d.upload ? await this.d.upload(frame, slot) : frame.kind === "gpu" ? frame.frame : { rgba: frame.rgba };
-    return layerOf(l, { source, width: frame.width, height: frame.height, rotation, display: displayOf(frame.width, frame.height) }, this.d.size);
+    return layerOf(l, { source, width: frame.width, height: frame.height, rotation, display: upright }, this.d.size);
   }
 
   /** A scrub-strip picture as a layer (coded orientation, the clip's display rotation applies, display size kept). */
   private stripLayer(l: FrameDescription["layers"][number], p: { bitmap: ImageBitmap; width: number; height: number }, media: MediaHandle): RenderLayer {
     const v = media.info.video!;
-    const turned = v.rotation === 90 || v.rotation === 270;
-    return layerOf(l, { source: p.bitmap, width: p.width, height: p.height, rotation: v.rotation ?? 0, display: { width: turned ? v.height : v.width, height: turned ? v.width : v.height } }, this.d.size);
+    return layerOf(l, { source: p.bitmap, width: p.width, height: p.height, rotation: v.rotation ?? 0, display: uprightSize(v) }, this.d.size);
   }
 
   /** A filmstrip thumbnail as a layer: it is upright already (rotation 0) and small, so the layer's scale grows by display size / thumbnail size. */
   private thumbLayer(l: FrameDescription["layers"][number], t: Thumb<ImageBitmap>, media: MediaHandle): RenderLayer {
-    const v = media.info.video!;
-    const turned = v.rotation === 90 || v.rotation === 270;
-    const display = { width: turned ? v.height : v.width, height: turned ? v.width : v.height };
+    const display = uprightSize(media.info.video!);
     return layerOf(l, { source: t.bitmap, width: t.width, height: t.height, rotation: 0, display }, this.d.size);
   }
 
@@ -777,7 +774,7 @@ export class Player {
           if (!frame && !allowStandIns) continue;
           if (frame) layers.push(await this.layer(w.l, frame, w.media, layers.length));
           else if (w.strip) {
-            layers.push(layerOf(w.l, { source: w.strip.bitmap, width: w.strip.width, height: w.strip.height, rotation: w.media.info.video?.rotation ?? 0 }, this.d.size));
+            layers.push(layerOf(w.l, { source: w.strip.bitmap, width: w.strip.width, height: w.strip.height, rotation: w.media.info.video?.rotation ?? 0, display: w.media.info.video ? uprightSize(w.media.info.video) : undefined }, this.d.size));
             this.stats.standIns++;
             this.stats.stripStandIns++;
             this.stats.standInOff.push(Math.abs(w.strip.index - w.idx));

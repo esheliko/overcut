@@ -38,6 +38,7 @@ const OPENS: [string, string, RegExp][] = [
   ["MP3", CRATE("tone.mp3"), /MP3/i],
   ["WAV", CRATE("tone.wav"), /PCM|WAV/i],
   ["Ogg Opus (a WhatsApp voice note)", FMT("sound.ogg"), /OPUS/i],
+  ["Ogg Opus at a music rate (packets split across pages)", FMT("sound-split.ogg"), /OPUS/i],
   ["JPG", CRATE("still_blue_portrait.jpg"), /JPG/],
   ["PNG", CRATE("still_red.png"), /PNG/],
   ["WebP", FMT("still.webp"), /WEBP/i],

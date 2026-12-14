@@ -352,6 +352,7 @@ fn parse_trak(
         width: entry.width,
         height: entry.height,
         rotation,
+        pixel_aspect: entry.pixel_aspect,
         colour: entry.colour,
         sample_rate: entry.sample_rate,
         channels: entry.channels,
@@ -429,6 +430,19 @@ struct Entry {
     sample_rate: u32,
     channels: u16,
     colour: ColourInfo,
+    pixel_aspect: (u32, u32),
+}
+
+/// `h : v` in lowest terms, or (1, 1) when either is zero or the ratio is beyond 4:1 either way (a broken box, not a real camera).
+fn reduce_aspect(h: u32, v: u32) -> (u32, u32) {
+    if h == 0 || v == 0 || u64::from(h) > 4 * u64::from(v) || u64::from(v) > 4 * u64::from(h) {
+        return (1, 1);
+    }
+    let (mut a, mut b) = (h, v);
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    (h / a, v / a)
 }
 
 fn sample_entry(stsd: &[u8], kind: TrackKind) -> Result<Entry, MediaError> {
@@ -453,6 +467,7 @@ fn sample_entry(stsd: &[u8], kind: TrackKind) -> Result<Entry, MediaError> {
         sample_rate: 0,
         channels: 0,
         colour: ColourInfo::default(),
+        pixel_aspect: (1, 1),
     };
     let name = || String::from_utf8_lossy(&fourcc).trim().to_ascii_lowercase();
     match kind {
@@ -473,6 +488,13 @@ fn sample_entry(stsd: &[u8], kind: TrackKind) -> Result<Entry, MediaError> {
                     matrix: code(8),
                     full_range: Some(c[10] & 0x80 != 0),
                 };
+            }
+            // `pasp`: horizontal and vertical spacing (u32 each). Absent, zero or nonsense (beyond 4:1 either way) = square pixels.
+            if let Some(p) = take(b"pasp").filter(|p| p.len() >= 8) {
+                entry.pixel_aspect = reduce_aspect(
+                    u32::from_be_bytes([p[0], p[1], p[2], p[3]]),
+                    u32::from_be_bytes([p[4], p[5], p[6], p[7]]),
+                );
             }
             match &fourcc {
                 b"avc1" | b"avc3" => {
@@ -813,6 +835,7 @@ fn build_packets(
             offset,
             size,
             keyframe: keyframe[i],
+            skip: None,
         });
         dts = next;
         left -= 1;
@@ -975,6 +998,7 @@ fn append_fragments(
                         offset: cursor,
                         size,
                         keyframe: sflags & 0x0001_0000 == 0,
+                        skip: None,
                     });
                     staged_runs.push(u64::from(dur));
                     cursor = end.unwrap_or(cursor);
