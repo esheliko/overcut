@@ -75,6 +75,7 @@
   "speed.failed": "Could not change the speed of this clip.",
   "speed.ripple": "Move later clips to follow",
   "speed.pitch": "The sound keeps its natural pitch at any speed.",
+  "inspector.sliderFine": "Hold Shift and drag for fine changes. Shift + arrow keys move in tens.",
   "inspector.noneEmpty": "Add media to the timeline, then select a clip to change its position, size, speed and more here.",
   "inspector.noneEmpty.title": "Nothing to edit yet",
   "inspector.none.title": "Nothing selected",

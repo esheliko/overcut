@@ -1,6 +1,6 @@
 /** Markers and the in/out range on the timeline (M2-046, `docs/features/markers.md`): pure planning on top of the engine's marker and range ops. No DOM. */
 import { addMarkerOp, deleteMarkerOp, moveMarkerOp, newMarker, setRangeOp, type Op } from "@app/engine-client";
-import { timecode } from "../timecode";
+import { timecodeHMS } from "../preview/timing";
 import type { Say } from "./edit";
 import { TICKS_PER_SECOND as TPS, type Scene } from "./scene";
 import { gut, MARKER_NAME_PPS, RULER, timeToX, type View } from "./view";
@@ -28,7 +28,7 @@ export interface Plan { ops: Op[]; say: Say }
 /** The frames-per-second a timecode counts in: the sequence's own nominal rate (23.976 counts 24, 29.97 counts 30), never a fixed 30. */
 export const nominalFpsOf = (scene: Scene): number => Math.max(1, Math.round(TPS / scene.frameTicks));
 /** A tick position as the player's timecode in the sequence's own rate (M5P-1). */
-export const stamp = (scene: Scene, ticks: number): string => timecode(Math.round(ticks / scene.frameTicks), nominalFpsOf(scene));
+export const stamp = (scene: Scene, ticks: number): string => timecodeHMS(Math.round(ticks / scene.frameTicks), { num: nominalFpsOf(scene), den: 1 });
 /** Seconds as the same timecode. */
 export const stampSec = (scene: Scene, sec: number): string => stamp(scene, sec * TPS);
 const none = (key: string): Plan => ({ ops: [], say: { key } });
