@@ -17,3 +17,22 @@ test("a phone clip stored on its side gets an upright card in the media bin", as
   // The poster is portrait like the clip, not the coded landscape frame lying on its side.
   expect(await poster.evaluate((i: HTMLImageElement) => i.naturalWidth / i.naturalHeight)).toBeCloseTo(120 / 160, 1);
 });
+
+test("a phone photo turned by its EXIF flag shows upright and portrait in the preview (not black, not on its side)", async ({ page }) => {
+  await page.goto("/?e2e=bare");
+  await expect(page.getByTestId("preview-import")).toBeEnabled({ timeout: 30_000 });
+  // tests/fixtures/exif6-portrait.jpg: stored 64x48, EXIF orientation 6; shown 48x64 with red on top and blue at the bottom.
+  await page.getByTestId("preview-input").setInputFiles(resolve("tests/fixtures/exif6-portrait.jpg"));
+  await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
+  type Hook = { gpu(): Promise<{ canvas: { width: number; height: number } }>; probe(x: number, y: number): Promise<number[]> };
+  const at = (fx: number, fy: number) => page.evaluate(async ([fx, fy]) => {
+    const h = (window as unknown as { __overcutPreview: Hook }).__overcutPreview;
+    const { canvas } = await h.gpu();
+    return h.probe(Math.round(canvas.width * fx!), Math.round(canvas.height * fy!));
+  }, [fx, fy]);
+  // Before: Chromium passed the turn to the VideoFrame as metadata the GPU upload ignored, and the preview stayed black.
+  await expect.poll(async () => { const [r, g, b] = await at(0.5, 0.1); return r! > 150 && g! < 90 && b! < 90; }, { timeout: 15_000 }).toBe(true);
+  const [r, g, b] = await at(0.5, 0.9);
+  expect(b! > 150 && r! < 90 && g! < 90, `bottom is ${[r, g, b]}`).toBe(true);
+  expect(await page.evaluate(async () => { const { canvas } = await (window as unknown as { __overcutPreview: Hook }).__overcutPreview.gpu(); return canvas.height > canvas.width; })).toBe(true);
+});
