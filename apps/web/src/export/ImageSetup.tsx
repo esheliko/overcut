@@ -5,7 +5,7 @@ import { Chips, type ChipOption } from "./Chips";
 import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
-import { formatBytes, formatClock, buildImageSettings, imageDefaults, imageEstimate, imageFpsSteps, imageSpans, imageWidthSteps, loadImageChoice, saveImageChoice, type ImageChoice, type Source } from "./model";
+import { formatBytes, formatClock, buildImageSettings, imageDefaults, imageEstimate, imageFpsSteps, imageSizeLabel, imageSpans, imageWidthSteps, loadImageChoice, saveImageChoice, type ImageChoice, type Source } from "./model";
 import type { ExportSettings } from "@app/engine-client";
 
 let probe: Promise<ImageFormatOption[]> | null = null;
@@ -88,7 +88,7 @@ export function ImageSetup({ src, playhead, locale, blocked, shot, onStart }: { 
           {shot ? <img src={shot} alt="" draggable={false} /> : <Icon name="media" size={28} />}
         </div>
         <div className="ex-hero-tx">
-          <p className="export-estimate" data-testid="export-image-estimate"><strong>{t("export.image.estimate", { size: formatBytes(est.bytes, locale) })}</strong><span className="ex-est-fmt">{t(`export.image.format.${opt.id}`)}</span></p>
+          <p className="export-estimate" data-testid="export-image-estimate"><strong>{t("export.image.estimate", { size: imageSizeLabel(est.bytes, group !== "still", locale) })}</strong><span className="ex-est-fmt">{t(`export.image.format.${opt.id}`)}</span></p>
           <p className="export-summary" data-testid="export-image-what">
             {group === "still"
               ? t("export.image.stillAt", { at: formatClock(est.startSeconds) })

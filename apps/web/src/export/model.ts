@@ -156,6 +156,8 @@ export function learnOvershoot(prev: number, actualBytes: number, videoBps: numb
  */
 export const PROBE_SECONDS = 1.5;
 export const PROBE_NOISE = 1.06;
+/** At or below this bitrate the choice is already at the floor (a cap nothing can meet): lowering it further changes nothing, so the probe would only cost time. */
+export const PROBE_FLOOR_BPS = 150_000;
 /** A project this short is simply made and, if needed, made again: the probe would cost as much as the export. */
 export const PROBE_MIN_SECONDS = 6;
 /** Frame ranges `[start, end)` of the probe windows at an output `fps`: one-third and two-thirds into the project, so a clip whose middle is busy and one whose end is busy are both seen. */
@@ -719,6 +721,18 @@ export function imageEstimate(c: ImageChoice, opt: ImageFormatOption, src: Sourc
   const frames = end - start;
   const bytes = estimateImageBytes(opt.id, c.width, height, frames, sample);
   return { startSeconds: start / c.fps, seconds: frames / c.fps, frames, start, end, bytes, height, heightOf, warnings: imageWarnings(opt.id, bytes, frames / c.fps) };
+}
+
+/**
+ * M5 lane AK sweep: an animated GIF / WebP / APNG of a detailed clip came out 30% over the single figure shown ("About 3.4 MB", made 4.4 MB), so, like a video
+ * choice (`OVERSHOOT_MAX`), it is shown as a range up to this share more; easy footage comes out below the low end. A still keeps its single figure.
+ */
+export const IMAGE_ANIM_OVERSHOOT = 1.6;
+/** The size line of the picture export: one figure for a still, a range for an animation (nothing is shown as a range when it would be under 15% wide). */
+export function imageSizeLabel(bytes: number, animated: boolean, locale?: string): string {
+  if (!animated) return formatBytes(bytes, locale);
+  const hi = Math.round(bytes * IMAGE_ANIM_OVERSHOOT);
+  return hi - bytes < bytes * 0.15 ? formatBytes(bytes, locale) : formatApproxRange(bytes, hi, locale);
 }
 
 export function buildImageSettings(c: ImageChoice, opt: ImageFormatOption, src: Source, playhead: number): Omit<ExportSettings, "sequence" | "sources"> {
