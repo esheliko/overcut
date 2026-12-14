@@ -203,7 +203,13 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
 
   const importSources = useCallback(async (sources: Source[], opts?: ImportOptions): Promise<void> => {
     if (sources.length === 0) return;
-    if (!engine || !ed) { pending.current.push(...sources); return; }
+    if (!engine || !ed) {
+      // Not ready yet: keep the files and try again shortly with the latest import (a caller may hold this one from before the engine was ready, so a
+      // later project change is not a given: M5P-49, an early "Try the sample" waited for one forever).
+      pending.current.push(...sources);
+      window.setTimeout(() => { const early = pending.current.splice(0); if (early.length > 0) void importRef.current(early); }, 250);
+      return;
+    }
     const t = textRef.current;
     // Show every card at once, probe them one after another so the first import is deterministic.
     const rows = sources.map((s) => ({ s, kind: classify(s.file.name, s.file.type), id: newId() }));

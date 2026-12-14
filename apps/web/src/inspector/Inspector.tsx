@@ -4,6 +4,8 @@ import type { BlendMode, Clip, ClipTransform, Fit, Op, Project } from "@app/engi
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
 import { useProjectStore, useStore } from "../store/projectStore";
+import { blankColourOf } from "../timeline/blank";
+import { BlankSwatches } from "../timeline/BlankSwatches";
 import { intentOf, slideValue, touchSlide } from "./touchSlide";
 import { cornerPlacement, isIdentity, newGestureKey, setField, setFields, setFit, toggleFlip, valuesOf, RESET, rangeOf, type Corner, type NumKey, fullyOff } from "./transformModel";
 import { pictureSize } from "../media/pictureSizes";
@@ -425,11 +427,13 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
   const TRANSFORM_KEYS: NumKey[] = adjust ? ["opacity"] : ["position_x", "position_y", "scale_x", "rotation", "opacity"];
   const groupOn = TRANSFORM_GROUP.every((p) => keyNear(tr?.[p], rel, tol));
   const speed = speedTarget(project, selection);
+  const blankColour = blankColourOf(project?.media.find((m) => m.id === clip.media)?.name); // M5 lane AG: a blank clip offers its colours
   return (
     <div className="insp insp-sections" data-testid="inspector-fields" data-anim={animatedAny || undefined}>
       {clip.nested && <div className="insp-row"><button type="button" data-testid="insp-open-nest" onClick={() => nestCommand("open")}>{t("nested.open")}</button></div>}
       {/* EP-17 / EP-18: Fit / Fill / Stretch at the top (they were in the closed "Crop & flip" section: after a change of shape, Fill is one tap, not
           Scale 317 worked out by hand), and the clip's length at the end of the same row, one tap from typing an exact length. */}
+      {blankColour && <BlankSwatches clip={clip.id} current={blankColour} disabled={readOnly} />}
       <div className="insp-toprow">
         {!adjust && (
           <div className="insp-row insp-fitrow" role="group" aria-label={t("inspector.fit")}>

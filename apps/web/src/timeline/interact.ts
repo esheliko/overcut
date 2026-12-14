@@ -67,6 +67,8 @@ export interface Effects {
   markerMenu?: string;
   /** Spoken/visible description of what happened. */
   say?: Say;
+  /** M5 lane AG: a drag to the right was held back by the next main-track clip: offer blank space before this clip (its id). */
+  gapHint?: string;
   /** Audit 3 (O19): a tap on a cut's transition button: select this clip (the one after the cut) and open the Transition tab. */
   transition?: number;
 }
@@ -386,6 +388,25 @@ export function longPress(c: Ctx, g: Gesture): R | null {
  *  reveal); the ripple trim kept the start and grew the clip at its end, the other way from the drag. */
 const earlierStart = (scene: Scene, i: number, edge: Edge, value: number, orig: number): boolean => edge === "start" && scene.timeless[i] === 1 && value < orig;
 
+/** M5 lane AG (lead: "a findable way to open a gap with Magnetic on"): how far past the room a drag to the right must go before it counts as "I wanted it later". */
+export const GAP_HINT_PX = 24;
+/**
+ * M5 lane AG: a drag to the right that the next clip on the main track held back (no room, and not far enough to jump over it) meant "leave a space before this
+ * clip". The answer is the id of the selection's first main-track clip, where the canvas offers "Add space" (a blank clip, so Magnetic keeps working); null when
+ * the drag got where it asked to, went left, changed lane, jumped a clip, or holds nothing on the main track.
+ */
+export function blockedLater(c: Ctx, g: Extract<Gesture, { k: "move" }>, e: PEvent): string | null {
+  const { scene, view } = c;
+  const px = e.x - g.sx;
+  if (g.mv || g.hop || px <= GAP_HINT_PX || !Number.isFinite(g.room.right)) return null;
+  const want = (px / view.pps) * TPS;
+  if (want - g.delta < (GAP_HINT_PX / view.pps) * TPS || g.delta < g.room.right - scene.frameTicks / 2) return null;
+  const main = mainTrack(scene);
+  let lead = -1;
+  for (const i of g.sel) if (scene.clipTrack[i] === main && (lead < 0 || scene.tStart[i]! < scene.tStart[lead]!)) lead = i;
+  return lead < 0 ? null : scene.id[lead]!;
+}
+
 export function pointerUp(c: Ctx, g: Gesture, e: PEvent): R {
   const { scene, view } = c;
   switch (g.k) {
@@ -409,11 +430,12 @@ export function pointerUp(c: Ctx, g: Gesture, e: PEvent): R {
       return { g: IDLE, fx: { seek: xToTime(view, g.sx), ...(g.clearOnTap ? { select: { mode: "set" as const, ids: [] } } : {}) } };
     }
     case "move": {
-      if (g.delta === 0 && !g.mv) return { g: IDLE, fx: NONE };
+      const hint = blockedLater(c, g, e);
+      if (g.delta === 0 && !g.mv) return { g: IDLE, fx: hint ? { gapHint: hint } : NONE };
       if (g.hop) return { g: IDLE, fx: { ops: hopOps(scene, g.sel, g.hop), say: { key: "timeline.say.moved", values: { count: groupReps(scene, g.sel).length, name: scene.name[g.sel[0]!]! } } } };
       const ops = g.mv ? [...laneOps(scene, g.sel, g.mv, g.delta, g.plan ?? undefined), ...(c.magnetic && g.plan ? liftCloseOps(scene, g.sel, g.plan.to) : [])] : moveOps(scene, g.sel, g.delta);
       const n = groupReps(scene, g.sel).length;
-      return { g: IDLE, fx: { ops, say: { key: "timeline.say.moved", values: { count: n, name: scene.name[g.sel[0]!]! } } } };
+      return { g: IDLE, fx: { ops, say: { key: "timeline.say.moved", values: { count: n, name: scene.name[g.sel[0]!]! } }, ...(hint ? { gapHint: hint } : {}) } };
     }
     case "trim": {
       if (g.value === g.orig) {

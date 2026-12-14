@@ -6,7 +6,7 @@ import { useI18n } from "./i18n";
 import { Icon } from "./icons";
 import { clipCount, timelineEnd } from "./media/plan";
 import { useImportPicker } from "./media/MediaBin";
-import { sampleClipFile } from "./onboarding/Guide";
+import { runSampleEdit, sampleClipFile } from "./onboarding/Guide";
 import type { Source } from "./media/sources";
 import { setPosterSource, setFirstFrameSource } from "./posterSource";
 import type { ScopeFrame } from "./scopes/scopeMath";
@@ -248,8 +248,10 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
   const [sampleFailed, setSampleFailed] = useState(false);
   const trySample = useCallback(async () => {
     setSampleBusy(true); setSampleFailed(false);
-    try { onImport([{ file: await sampleClipFile(t("guide.sample.clipName")) }]); } catch { setSampleFailed(true); } finally { setSampleBusy(false); }
-  }, [onImport, t]);
+    try { await runSampleEdit(store, onImport, t); } catch { // M5P-49: the finished little edit; the plain clip when the shots cannot be painted
+      try { await onImport([{ file: await sampleClipFile(t("guide.sample.clipName")) }]); } catch { setSampleFailed(true); }
+    } finally { setSampleBusy(false); }
+  }, [onImport, t, store]);
   const noGpu = useRef(t("preview.noGpu"));
   noGpu.current = t("preview.noGpu");
   const cb = useRef({ onPlaying });
