@@ -1250,3 +1250,6 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 
 /* M5F-4 (lane Z): on touch a slider starts only on a horizontal drag; a vertical swipe that begins on it scrolls the sheet. */
 input[type="range"] { touch-action: pan-y; }
+
+/* M5 lane AN: an empty field with dir="auto" has no typed text to take its direction from, so in the Hebrew UI its placeholder reads (and sits) right to left. */
+[dir="rtl"] :is(input, textarea)[dir="auto"]:placeholder-shown { direction: rtl; }

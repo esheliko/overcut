@@ -443,5 +443,12 @@
   "length.hint": "or drag the ends",
   "length.done": "Done",
   "timeline.say.length.longest": "That is all of this clip: it can't be longer",
-  "timeline.say.length.shortest": "It can't be shorter"
+  "timeline.say.length.shortest": "It can't be shorter",
+  "timeline.canvas.tapAdd": "Tap here to add media",
+  "timeline.canvas.addMedia": "Add media",
+  "timeline.canvas.drop": "Drop media here",
+  "timeline.canvas.dropShort": "Drop here",
+  "timeline.canvas.newTrack": "New track",
+  "timeline.canvas.addVideo": "+ Video",
+  "timeline.canvas.addAudio": "+ Audio"
 }

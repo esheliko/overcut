@@ -1,0 +1,22 @@
+{
+  "help.title": "עזרה",
+  "help.search": "חיפוש בעזרה",
+  "help.tab.articles": "איך עושים",
+  "help.tab.keys": "מקלדת",
+  "help.back": "כל הנושאים",
+  "help.tips": "טיפים",
+  "help.noKey": "אין מקש",
+  "help.results": "{count, plural, =0 {אין נושאים} one {נושא אחד} other {# נושאים}}",
+  "help.keyResults": "{count, plural, =0 {אין קיצורים} one {קיצור אחד} other {# קיצורים}}",
+  "help.none": "שום דבר לא מתאים ל־„{query}”. מנסים מילה אחרת.",
+  "help.keys.none": "אין קיצור שמתאים ל־„{query}”.",
+  "help.keys.hint": "המקשים כפי שהם מוגדרים במכשיר הזה, כולל שינויים.",
+  "help.changeKeys": "שינוי מקשים…",
+  "help.group.media": "מדיה",
+  "help.group.record": "קריינות",
+  "help.offline": "הדפים האלה הם חלק מהאפליקציה: הם עובדים גם בלי אינטרנט.",
+  "menu.help": "עזרה",
+  "cmd.app.help": "פתיחת העזרה וקיצורי המקלדת",
+  "cmd.app.shortcuts": "קיצורי מקלדת",
+  "cmdk.app.shortcuts": "קיצורים מקשים מקלדת קיצורי דרך shortcuts short keys keyboard hotkeys key bindings cheat sheet"
+}

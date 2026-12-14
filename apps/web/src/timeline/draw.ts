@@ -121,6 +121,10 @@ function nameWidth(ctx: CanvasRenderingContext2D, name: string): number {
   return w;
 }
 const rtlNames = new Map<string, boolean>();
+/** Words drawn on the canvas (M5 lane AN: the Hebrew UI). TimelineCanvas sets them from the catalogue on every render; English until then. */
+const WORDS = { tapAdd: "Tap here to add media", addMedia: "Add media", drop: "Drop media here", dropShort: "Drop here", newTrack: "New track", addVideo: "+ Video", addAudio: "+ Audio" };
+export function setCanvasWords(w: typeof WORDS): void { Object.assign(WORDS, w); }
+
 /** M5 lane AN: a name the person typed (clip, marker, track) is drawn in its own direction, so a Hebrew or Arabic name keeps its punctuation
  *  at its end ("סבתא!" ends on the left), as dir="auto" does in HTML. The direction is that of the first strong letter; cached per name. */
 function nameText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, max?: number): void {
@@ -566,7 +570,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
       // M5 B0-22: nothing can be dropped on a touch-only device (no mouse that hovers): the zone says what to do there. M5 lane N (M5A-26, Michal:
       // "Tap + ... where is the +?"): the zone itself is the button there (a tap opens the picker, TimelineCanvas), with the drawn "+" like the mouse's.
       const touchOnly = typeof matchMedia === "function" && matchMedia("(hover: none) and (pointer: coarse)").matches && matchMedia("(any-hover: none)").matches;
-      const [long, short] = touchOnly ? ["Tap here to add media", "Add media"] : ["Drop media here", "Drop here"];
+      const [long, short] = touchOnly ? [WORDS.tapAdd, WORDS.addMedia] : [WORDS.drop, WORDS.dropShort];
       const label = ctx.measureText(long).width + 40 <= zw ? long : short;
       ctx.fillText(label, cx + 8, cy);
       {
@@ -585,7 +589,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
   if (ui.newTrack !== 0) { // an insertion line where the new track will appear, with its name
     const ny = Math.round(ui.newTrack === 1 ? RULER - v.scrollY + 1 : laneY(v, scene.trackCount) + 1);
     ctx.save(); ctx.fillStyle = p.accent; ctx.fillRect(gut(v), ny - 1, W - gut(v), 3);
-    ctx.font = FONT_HEAD; const label = "New track", lw = ctx.measureText(label).width + 16, lx = gut(v) + 12, ly = ui.newTrack === 1 ? ny + 3 : ny - 24;
+    ctx.font = FONT_HEAD; const label = WORDS.newTrack, lw = ctx.measureText(label).width + 16, lx = gut(v) + 12, ly = ui.newTrack === 1 ? ny + 3 : ny - 24;
     rr(ctx, lx, ly, lw, 21, 10.5); ctx.fill();
     ctx.fillStyle = p.accentInk; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(label, lx + 8, ly + 11); ctx.restore();
   }
@@ -695,7 +699,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
     ctx.strokeStyle = p.lineStrong; ctx.lineWidth = 1; ctx.setLineDash([]);
     rr(ctx, r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, 8); ctx.stroke();
     ctx.fillStyle = p.muted; ctx.font = FONT_HEAD; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(kind === "video" ? "+ Video" : "+ Audio", r.x + r.w / 2, r.y + r.h / 2);
+    ctx.fillText(kind === "video" ? WORDS.addVideo : WORDS.addAudio, r.x + r.w / 2, r.y + r.h / 2);
   }
   const td = ui.trackDrag;
   if (td !== null) { // reordering: a line where the track will land, the carried header under the pointer
