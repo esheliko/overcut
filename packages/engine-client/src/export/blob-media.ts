@@ -2,6 +2,7 @@ import type { LayerSource } from "../render";
 import type { DecodedFrame, FrameStream, MediaApi, MediaHandle } from "../types";
 import { MediaDecodeError } from "../types";
 import { ExportError } from "./types";
+import { toStereo } from "../decode/downmix";
 import { TICKS_PER_SECOND } from "./plan";
 import type { DrawableFrame, OpenedMedia } from "./media";
 
@@ -26,7 +27,7 @@ const rotationOf = (deg: number): 0 | 90 | 180 | 270 => (deg === 90 || deg === 1
  *   Asking again for the frame already held reuses it (slow motion and low-fps media decode each picture once); a frame is released once it is closed and a newer one has arrived,
  *   and a frame a layer still holds is never released (two layers of one frame may read the same media at different times).
  *   Variable frame rate media looks the frame up in the clip's own timestamp table (`handle.frameIndexAt`, the rule the preview uses), so it exports at its real speed.
- * - Audio: the decoder gives interleaved f32 at the sequence rate; mono is copied to both channels, more than two channels keep front left and right.
+ * - Audio: the decoder gives interleaved f32 at the sequence rate; mono is copied to both channels, surround is folded down to stereo (`toStereo`: voices in the centre channel stay).
  * - Display rotation from the container is applied by the compositor (`DrawableFrame.rotation`).
  */
 export async function openBlobMedia(media: MediaApi, blob: Blob, sampleRate: number, name: string): Promise<OpenedMedia> {
@@ -132,12 +133,18 @@ export async function openBlobMedia(media: MediaApi, blob: Blob, sampleRate: num
     };
   }
   if (a) {
-    const channels = Math.max(1, a.channels);
+    const srcChannels = Math.max(1, a.channels);
+    const channels = Math.min(2, srcChannels);
+    let fold: Float32Array | undefined;
     out.audio = {
       async read(start, count, planar) {
         let pcm: Float32Array;
         try {
           pcm = await handle.audio(start, count);
+          if (srcChannels > 2) {
+            if (!fold || fold.length < count * 2) fold = new Float32Array(count * 2);
+            pcm = toStereo(pcm, srcChannels, fold);
+          }
         } catch (e) {
           throw clipFailure(name, `audio samples ${start}..${start + count} (${sampleRate} Hz, clip is ${(Number(handle.info.durationTicks) / Number(TICKS_PER_SECOND)).toFixed(3)} s)`, e);
         }
