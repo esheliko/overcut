@@ -63,3 +63,6 @@
 
 ## Palette finds clips, titles and markers (M5P-34)
 Typing in the command palette also lists clips, titles and markers whose name holds every typed word, after the matching commands (up to 8, name-starts first, a linked picture + sound pair counts once). Picking one selects the clip and moves the playhead to its start (a marker: just the playhead). No key changes.
+
+## F6 between areas (M5 lane AN)
+F6 / Shift+F6 move focus to the next / previous editor area (top bar, media, preview, timeline, details), as in browsers and desktop apps. Bound in every preset (no preset used F6), listed under View in the cheat sheet, rebindable like any command. Smoke: `keyboard-newcomer.spec.ts` (order, wrap, Shift+F6; the newcomer journey reaches Export in 1 F6 + 3 Tab instead of 36 Shift+Tab).
