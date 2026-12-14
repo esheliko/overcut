@@ -84,6 +84,9 @@ const PATHS = {
   magnetTrack: "M2 7h6v10H2zM16 7h6v10h-6zM9.5 9.5 12 12l-2.5 2.5M14.5 9.5 12 12l2.5 2.5", // two clips drawn together: the main track closes its gaps (distinct from the snap magnet)
   link: "M9.5 14.5l-2 2a3.5 3.5 0 0 1-5-5l2-2M14.5 9.5l2-2a3.5 3.5 0 0 1 5 5l-2 2M9 15l6-6",
   keyframe: "M12 3l9 9-9 9-9-9z",
+  // M5 lane AG: Mark (a flag on a pole, as a marker sits on the ruler) and Blank (an empty frame between two clips).
+  marker: "M6 21V4M6 4h11l-2.5 4 2.5 4H6",
+  blank: "M2 6h4v12H2M18 6h4v12h-4M9 6h6M9 18h6M9 6v12M15 6v12",
   toolSelect: "M5 3l14 8-6.2 1.6L9.6 19z",
   toolRipple: "M3 6h8v12H3zM15 8l6 4-6 4",
   toolRoll: "M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4",

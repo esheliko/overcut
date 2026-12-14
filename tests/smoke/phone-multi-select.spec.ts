@@ -45,8 +45,10 @@ test("iPhone 13: Select several, tap three clips, Group, move them together by t
   await page.getByTestId("tl-multi-row").click();
   await expect(page.getByTestId("tl-multi-row")).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape").catch(() => undefined);
-  // An empty stretch of the toolbar, well clear of More (device run 1: the grab bar no longer lies over the toolbar, so mid-width is now next to More).
-  await page.touchscreen.tap(box.x + box.width * 0.66, box.y - 24).catch(() => undefined);
+  // An empty stretch of the toolbar: between More and Fit (device run 1: the grab bar no longer lies over the toolbar; M5 lane AG, stale since: Mark
+  // now sits after Split, so a fixed two-thirds point landed on More and opened it again).
+  const more = (await page.getByTestId("tl-more").boundingBox())!, fit = (await page.getByTestId("tl-fit").boundingBox())!;
+  await page.touchscreen.tap((more.x + more.width + fit.x) / 2, box.y - 24).catch(() => undefined);
   await expect(page.getByTestId("tl-more-menu")).toHaveCount(0);
 
   // 2. Three taps, three clips (each with its sound); a second tap takes one out, a third puts it back; empty space keeps the selection.
