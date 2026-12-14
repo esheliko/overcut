@@ -448,14 +448,15 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
         // Audit 6 (K1/K5: "S, S and the selection is the RIGHT piece, not the bit between my cuts"; Shift+Delete then took the rest of the talk): the
         // second of two splits in a row through the same piece selects the piece BETWEEN the two cuts, the one a person cuts out, and says so.
         const last = lastSplit.current, ids = hit.map((i) => sc.id[i]!);
-        const between = last !== null && sel.size === last.size && [...sel].every((x) => last.has(x)) && ids.every((x) => last.has(x));
+        // On touch the first split selected nothing (FU-31), so the second split in a row is recognised by the piece it cuts alone.
+        const between = last !== null && (coarsePointer() || (sel.size === last.size && [...sel].every((x) => last.has(x)))) && ids.every((x) => last.has(x));
         const keep: ReadonlySet<string> = between ? new Set(ids) : right;
         // FU-31: on a touch screen a plain Split keeps the selection as it was before (a person who picked nothing still has nothing picked): a pan that starts at
         // the edge of the new right piece would otherwise trim and ripple it. Mouse and keyboard keep the right piece selected (Split, Delete drops the rest).
         const touchSplit = coarsePointer() && !between;
         commit(ops, say(between ? "timeline.say.splitBetween" : "timeline.say.split", { count: shownCount(sc, hit), time: stamp(sc, tick) }), () => {
           if (!touchSplit) setSelected(keep);
-          lastSplit.current = between || touchSplit ? null : keep;
+          lastSplit.current = between ? null : keep;
           // M5A-10: a plain split says nothing on screen (the cut shows on the timeline); the one note, for the part between two splits, goes with the next split.
           if (between) {
             postNotice({ key: "split-between", text: t("timeline.say.splitBetween"), ms: ACTION_TOAST_MS, testid: "tl-split-between", optional: true });
