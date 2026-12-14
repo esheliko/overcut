@@ -362,6 +362,8 @@ function Editor({ store }: { store: ProjectStore }) {
   const [lastId, setLastId] = useState<string | null>(null);
   const [homeBusy, setHomeBusy] = useState(false);
   const persistence = usePersistence(core, openId);
+  // M5 lane AM: open in another tab: nothing can be changed here until it opens (the note says why), so no edit goes into a project that is not saved.
+  useEffect(() => store.setReadOnly(persistence.locked), [store, persistence.locked]);
   /** A touch tablet reserves the timeline's notice row (M2.1-UX-38, styles.css). Read per render: a pointer change re-renders through the profile. */
   const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
   const copiesRunning = useUnfinishedCopies().length > 0; // a media copy being saved: the save pill says "Saving…" (M2.1-UX-38)
