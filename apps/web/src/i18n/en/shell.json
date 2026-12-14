@@ -219,6 +219,7 @@
   "keep.unfinished.one": "Saving a copy of {name} on this device… {percent}%.",
   "keep.unfinished.many": "Saving copies of {count} files on this device… {percent}%.",
   "keep.unfinished.stay": "Keep this page open until it is done.",
+  "keep.noRoom": "No room on this device to keep {name}. After OverCut closes, you will pick it again.",
   "hint.trim": "Click a clip, then drag its ends to make it shorter",
   "hint.trim.touch": "Tap a clip, then drag its ends to make it shorter",
   "hint.close": "Close hint",

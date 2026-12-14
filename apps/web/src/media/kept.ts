@@ -53,8 +53,9 @@ export async function canKeep(size: number): Promise<boolean> {
   if (!keptSupported()) return false;
   try {
     const u = await keptUse();
-    const quota = (await navigator.storage.estimate()).quota ?? null;
-    return fitsBudget(size, { used: u.used, quota });
+    const est = await navigator.storage.estimate();
+    const quota = est.quota ?? null;
+    return fitsBudget(size, { used: u.used, quota, free: quota !== null && est.usage !== undefined ? quota - est.usage : null });
   } catch { return false; }
 }
 

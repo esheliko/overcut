@@ -9,6 +9,7 @@
 import { setMonitorGain } from "../preview/audio";
 // Emitted as its own file, never inlined as a data: URL (the site's CSP allows scripts from 'self' only; worklet modules count as scripts).
 import workletUrl from "./recorder-worklet.js?url&no-inline";
+import { dropPending, pendingId, writePendingMeta } from "./pending";
 import { COUNT_IN, DUCK_GAIN, MIN_TAKE_SECONDS, micProblem, peakDb, takeName, type MicProblem, type Monitor } from "./wav";
 
 export type Phase = "idle" | "explain" | "opening" | "countIn" | "recording" | "saving";
@@ -38,6 +39,8 @@ export interface RecordHost {
   mediaNames(): string[];
   /** Import `file` and put it on a free (or new) audio track at `at` ticks: one undo step. */
   land(file: File, at: number): Promise<void>;
+  /** The open project's id (M5 lane AM: a take is written to the device as it records, under this project, so a crash cannot lose it). */
+  projectId?(): string | null;
 }
 
 const MONITOR_KEY = "overcut.voiceover.monitor";
@@ -72,6 +75,8 @@ interface Live {
   startedAt: number;
   at: number;
   played: boolean;
+  /** Id of the take's safety-net files on the device (`pending.ts`), or null when the project is unknown. */
+  pending: string | null;
 }
 let live: Live | null = null;
 
@@ -108,13 +113,14 @@ async function open(ctx: AudioContext | null = makeContext()): Promise<void> {
     const node = new AudioWorkletNode(ctx, "overcut-recorder", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
     const worker = new Worker(new URL("./wav-worker.ts", import.meta.url), { type: "module", name: "voice-over" });
     const ch = new MessageChannel();
+    const pending = host?.projectId?.() ? pendingId() : null;
     node.port.postMessage({ port: ch.port1 }, [ch.port1]);
-    worker.postMessage({ port: ch.port2, sampleRate: ctx.sampleRate }, [ch.port2]);
+    worker.postMessage({ port: ch.port2, sampleRate: ctx.sampleRate, pending: pending ?? undefined }, [ch.port2]);
     node.port.onmessage = (e: MessageEvent<{ peak?: number }>) => { if (e.data.peak !== undefined) set({ level: peakDb(e.data.peak) }); };
     ctx.createMediaStreamSource(stream).connect(node);
     node.connect(ctx.destination); // the node outputs silence; being connected keeps it running
     await ctx.resume().catch(() => undefined);
-    live = { stream, ctx, node, worker, timers: [], startedAt: 0, at: 0, played: false };
+    live = { stream, ctx, node, worker, timers: [], startedAt: 0, at: 0, played: false, pending };
     countIn();
   } catch (e) {
     if (stream) for (const t of stream.getTracks()) t.stop();
@@ -142,6 +148,8 @@ function start(): void {
   const l = live;
   if (!l) return;
   l.at = host?.playheadTicks() ?? 0;
+  const projectId = host?.projectId?.();
+  if (l.pending && projectId) void writePendingMeta(l.pending, { projectId, at: l.at, sampleRate: l.ctx.sampleRate });
   setMonitorGain(state.monitor === "duck" ? DUCK_GAIN : 0);
   l.node.port.postMessage({ cmd: "start" });
   l.startedAt = performance.now();
@@ -164,10 +172,11 @@ async function stop(): Promise<void> {
   const at = l.at;
   release();
   const seconds = frames / rate;
-  if (seconds < MIN_TAKE_SECONDS) { set({ phase: "idle", problem: "short" }); return; }
+  if (seconds < MIN_TAKE_SECONDS) { if (l.pending) void dropPending(l.pending); set({ phase: "idle", problem: "short" }); return; }
   const name = takeName(host?.mediaNames() ?? []);
   try {
     await host?.land(new File([wav], name, { type: "audio/wav" }), at);
+    if (l.pending) void dropPending(l.pending); // landed: the safety net is not needed (a take that could not land stays for the next open)
     set({ phase: "idle", last: { name, wallMs, seconds, at } });
   } catch {
     set({ phase: "idle", problem: "save" });
@@ -177,6 +186,7 @@ async function stop(): Promise<void> {
 /** Cancel the count-in or the permission step (nothing is recorded). */
 export function cancelRecording(): void {
   if (state.phase === "recording" || state.phase === "saving") return;
+  if (live?.pending) void dropPending(live.pending);
   release();
   set({ phase: "idle", count: 0 });
 }
@@ -205,3 +215,16 @@ export function setMonitor(m: Monitor): void {
 }
 
 export const stopRecording = (): Promise<void> => stop();
+
+/**
+ * M5 lane AM: leaving OverCut while recording (switching apps, a phone call, locking the phone, hiding the tab) ends the take and keeps it, like
+ * pressing Stop: the video does not play on in the background, so the voice would no longer match it, and a phone may stop the page at any moment.
+ * A count-in is cancelled. (A crash or a killed tab is covered by the safety net in `pending.ts`.)
+ */
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "hidden") return;
+    if (state.phase === "recording") void stop();
+    else if (state.phase === "countIn" || state.phase === "opening") cancelRecording();
+  });
+}

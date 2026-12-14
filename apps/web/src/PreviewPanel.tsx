@@ -501,6 +501,18 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
     window.addEventListener(COMMAND_EVENT, on);
     return () => window.removeEventListener(COMMAND_EVENT, on);
   }, []);
+  // M5 lane AM: leaving OverCut (another app, a call, the lock screen, another tab) pauses playback, as CapCut does: a phone stops drawing a page in
+  // the background, so the sound would run on with no picture and the playhead would be somewhere else on return. Coming back leaves it paused.
+  useEffect(() => {
+    const onVis = () => {
+      const p = playerRef.current;
+      if (document.visibilityState !== "hidden" || !p?.isPlaying) return;
+      rangeRun.current = null;
+      p.pause();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
 
   const picking = usePicking();
   const p = () => playerRef.current;
