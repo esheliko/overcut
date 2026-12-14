@@ -28,6 +28,8 @@ import { openModels } from "./models/manager";
 import { ACTION_TOAST_MS, confirmBodyKey, toastDuration } from "./projectConfirm";
 import { canvasSummary, hasPicture } from "./canvas";
 import { nameOfFile, pickProjectFile, projectFileName, saveProjectBytes } from "./projectFile";
+import { isPlaceholderName, nameFromClip } from "./projectName";
+import { takeSampleName } from "./onboarding/sampleEdit";
 import { PreviewPanel, sequenceView } from "./PreviewPanel";
 import { ProjectStore, ProjectStoreProvider, useProjectStore } from "./store/projectStore";
 import { Inspector, selectedVideoClip } from "./inspector/Inspector";
@@ -816,6 +818,27 @@ function Editor({ store }: { store: ProjectStore }) {
     window.clearTimeout(nameTimer.current);
     nameTimer.current = window.setTimeout(() => commitName(raw), 400);
   };
+  // M5P-49: a project nobody named is named when its first clip lands ("beach - 14 Dec", or the sample's own name), not left "Untitled project".
+  const nameNow = useRef(name);
+  nameNow.current = name;
+  const commitNow = useRef(commitName);
+  commitNow.current = commitName;
+  useEffect(() => {
+    const count = (p: Project | null) => p?.sequences[0]?.tracks.reduce((n, tr) => n + tr.clips.length, 0) ?? 0;
+    let prev = { id: store.getState().project?.id, n: count(store.getState().project) };
+    return store.subscribe(() => {
+      const p = store.getState().project, n = count(p), was = prev;
+      prev = { id: p?.id, n };
+      if (!p || !openId || was.id !== p.id || was.n !== 0 || n === 0 || !isPlaceholderName(nameNow.current, t("projects.auto"), new Date(), locale)) return;
+      const hint = takeSampleName();
+      const main = p.sequences[0]?.tracks.find((tr) => tr.kind === "video" && tr.clips.length > 0) ?? p.sequences[0]?.tracks.find((tr) => tr.clips.length > 0);
+      const firstClip = main?.clips.reduce((a, c) => (c.start < a.start ? c : a));
+      const file = p.media.find((m) => m.id === firstClip?.media)?.name ?? "";
+      const auto = hint ?? nameFromClip(file, new Date(), locale);
+      setName(auto);
+      commitNow.current(auto);
+    });
+  }, [store, openId, locale, t]);
   // Save now (UX r16, DESK-14): autosave keeps every edit, this makes it explicit: flush to storage, then the chip says so for a moment. Ctrl/Cmd+S, the menu row and a click on the chip.
   const [savedAt, setSavedAt] = useState(0);
   const saveNow = async (): Promise<void> => {
