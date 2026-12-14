@@ -372,6 +372,9 @@ await step('an iPhone HEVC portrait clip (stored on its side) plays upright (lan
   await page.until(`${store}.project.media.length > ${before} || !!document.querySelector('[data-testid=bin-error]')`, 60_000, 'the HEVC clip in the bin');
   facts.hevcBinError = await page.ev(`document.querySelector('[data-testid=bin-error]')?.textContent?.slice(0, 160) ?? null`);
   if (facts.hevcBinError) throw new Error('HEVC refused on this device: ' + facts.hevcBinError);
+  // The timeline already has clips, so a picture lands in the bin only (one rule everywhere, useMediaBin): add it the way a person does, with its + button.
+  await page.until(`!!document.querySelector('button[aria-label="Add IMG_0420.MOV to the timeline"]')`, 30_000, 'the HEVC clip ready in the bin');
+  await page.ev(`document.querySelector('button[aria-label="Add IMG_0420.MOV to the timeline"]').click()`);
   const clip = await page.until(`${videoClips}.find((c) => c.media === ${store}.project.media.at(-1).id) ?? null`, 30_000, 'the HEVC clip on the timeline');
   await page.ev(`(() => { const r = ${store}.project.sequences[0].frame_rate; window.__overcutStore.setPlayhead(Math.round(${clip.start} * r.num / r.den / 705600000) + 10); })()`);
   await sleep(2500);
