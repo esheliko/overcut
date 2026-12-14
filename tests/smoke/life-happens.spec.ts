@@ -192,3 +192,45 @@ test("the same project in a second tab: it says so, nothing can be changed there
   await mark(second, "from the second tab");
   await expect.poll(async () => ((await project(second)) as unknown as { sequences: { markers?: unknown[] }[] }).sequences[0]!.markers?.length).toBe(2);
 });
+
+test("a phone turned sideways mid-export: the buttons never cover the percentage, and the done card's buttons share one row", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "a phone held sideways");
+  test.setTimeout(150_000);
+  await page.addInitScript(() => { delete (window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker; });
+  await open(page);
+  await importClip(page);
+  await page.evaluate(async (TICKS) => { // nine seconds of the one-second clip, so the export runs long enough to turn the phone
+    const w = window as unknown as W;
+    const p = w.__overcutStore.getState().project!;
+    const v1 = p.sequences[0]!.tracks.find((t) => t.kind === "video")!;
+    const ops: unknown[] = [];
+    for (let k = 1; k < 9; k++) ops.push({ op: "insert_clip", track: v1.id, clip: { id: (0x9100 + k).toString(16).padStart(32, "0"), media: p.media[0]!.id, start: k * TICKS, source_in: 0, duration: TICKS } });
+    await w.__overcutStore.apply(ops);
+  }, TICKS);
+  const dialog = page.getByTestId("export-dialog");
+  await page.getByTestId("export-open").click();
+  await page.getByTestId("export-go").click();
+  await expect(dialog).toHaveAttribute("data-phase", "running", { timeout: 30_000 });
+  await setVisibility(page, "hidden"); // a phone pauses the export in the background: it holds still while the phone turns
+  const clear = () => page.evaluate(() => {
+    const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+    const pct = box('[data-testid="export-percent"]'), acts = box('[data-testid="export-dialog"] .export-body > .export-actions');
+    const hit = document.elementFromPoint(pct.left + pct.width / 2, pct.top + pct.height / 2);
+    return { below: Math.round(acts.top - pct.bottom), self: !!hit?.closest('[data-testid="export-percent"]') };
+  });
+  for (const [width, height] of [[640, 360], [667, 375], [844, 390]] as const) {
+    await page.setViewportSize({ width, height });
+    if (await dialog.getAttribute("data-phase") !== "running") break;
+    const c = await clear();
+    expect(c.below, `${width}x${height}`).toBeGreaterThanOrEqual(0);
+    expect(c.self, `${width}x${height}`).toBe(true);
+  }
+  await setVisibility(page, "visible");
+  await expect(dialog).toHaveAttribute("data-phase", "done", { timeout: 90_000 });
+  for (const [width, height] of [[640, 360], [844, 390]] as const) {
+    await page.setViewportSize({ width, height });
+    const tops = await page.locator(".export-done-footer button").evaluateAll((bs) => bs.map((b) => Math.round(b.getBoundingClientRect().top)));
+    expect(new Set(tops).size, `${width}x${height}: one row`).toBe(1);
+    await expect(page.getByTestId("export-filename")).toBeInViewport();
+  }
+});
