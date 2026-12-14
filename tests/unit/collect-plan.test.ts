@@ -65,10 +65,10 @@ test("space check, percent, sizes", () => {
   assert.equal(collectPercent(0, 0), 0);
   assert.equal(collectPercent(999, 1000), 99);
   assert.equal(collectPercent(1000, 1000), 100);
-  assert.equal(formatBytes(1_500_000_000), "1.5 GB");
-  assert.equal(formatBytes(350_000_000), "350 MB");
-  assert.equal(formatBytes(12), "1 KB");
-  assert.equal(formatBytes(0), "0 KB");
+  assert.equal(formatBytes(1_500_000_000), "1.5\u00a0GB");
+  assert.equal(formatBytes(350_000_000), "350\u00a0MB");
+  assert.equal(formatBytes(12), "1\u00a0KB");
+  assert.equal(formatBytes(0), "0\u00a0KB");
 });
 
 test("the relink is one set_media per moved media (one op array = one undo step), keeping the fingerprint", () => {

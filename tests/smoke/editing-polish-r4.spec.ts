@@ -158,7 +158,7 @@ test("L2-L4: a 720x1280 project: TikTok / Reels / Shorts is the second tile and 
   await expect(tiles.first()).toHaveAttribute("data-testid", "export-preset-original", { timeout: 20_000 });
   await expect(tiles.nth(1)).toHaveAttribute("data-testid", "export-preset-vertical");
   const tiktok = page.locator(".export-chip-choice", { has: page.getByTestId("export-preset-vertical") });
-  await expect(tiktok).toContainText(/Tall 9:16, Full HD · about .* (MB|KB)/);
+  await expect(tiktok).toContainText(/Tall 9:16, Full HD · about .*\s(MB|KB)/);
   // M5P-22: a tall project's TikTok line leaves YouTube out (nobody posts a 9:16 video as "YouTube 1080p").
   await expect(tiktok).toContainText("Same file as Facebook");
   await expect(tiktok).not.toContainText("YouTube");

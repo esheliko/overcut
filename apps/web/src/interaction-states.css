@@ -81,3 +81,8 @@
 .col-group:hover:not(:disabled):not([aria-pressed="true"]), .fx-trans-at .fx-chip:hover:not(:disabled):not([aria-pressed="true"]) { background: var(--surface-hover); }
 .col-group[aria-pressed="true"]:hover, .fx-trans-at .fx-chip[aria-pressed="true"]:hover { filter: brightness(1.15); }
 .col-group:active:not(:disabled), .fx-trans-at .fx-chip:active:not(:disabled) { transform: scale(0.97); }
+
+/* M5P-43 (lane AH): the Text tool's style tiles (Plain, Outline, Box), its templates and the shape tiles had only the focus ring. Shared tile states. */
+:is(.text-preset, .text-template, .shape-add) { transition: background-color var(--dur-fast) var(--ease-out), scale var(--dur-instant) var(--ease-out); }
+@media (hover: hover) { :is(.text-preset, .text-template, .shape-add):hover:not(:disabled) { background-color: var(--surface-hover); } }
+:is(.text-preset, .text-template, .shape-add):active:not(:disabled) { scale: 0.97; }

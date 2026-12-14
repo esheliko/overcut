@@ -103,10 +103,12 @@ export type IconName = keyof typeof PATHS;
 /** One rule (docs/features/design-system.md): the transport (play, pause, skip, frame step) is filled; every other icon is a 1.7 px outline. */
 const TRANSPORT: ReadonlySet<IconName> = new Set<IconName>(["play", "pause", "back", "forward", "stepBack", "stepForward"]);
 
+/** M5P-41: every icon draws a 1.5 px line on screen whatever its size (the 24-unit paths are scaled, so a fixed 1.7 made 16 px menu icons 1.1 px thin and 24 px toolbar icons 1.7 px). */
+export const ICON_STROKE_PX = 1.5;
 export function Icon({ name, size = 22, ...rest }: { name: IconName; size?: number } & Omit<SVGProps<SVGSVGElement>, "name">) {
   const filled = TRANSPORT.has(name);
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" {...rest}>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth={Math.round((ICON_STROKE_PX * 24 / size) * 100) / 100} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" {...rest}>
       <path d={PATHS[name]} />
     </svg>
   );

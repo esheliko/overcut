@@ -141,7 +141,7 @@ test("M5A-17: AI models offers one recommended download; the other model waits u
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("overcut:open-models", { detail: null })));
   const dialog = page.getByTestId("models-dialog");
   await expect(dialog.getByTestId("model-recommended")).toHaveCount(1);
-  await expect(dialog.getByTestId("model-download").first()).toHaveText(/^Download \(\d+ MB, once\)$/);
+  await expect(dialog.getByTestId("model-download").first()).toHaveText(/^Download \(\d+\sMB, once\)$/);
   const more = dialog.getByTestId("models-more");
   await expect(more).toBeVisible();
   await expect(more.getByTestId("model-download")).toBeHidden(); // folded

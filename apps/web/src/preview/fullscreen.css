@@ -4,7 +4,7 @@
    (a mouse click leaves focus on the button without :focus-visible, so it does not). */
 .stage[data-idle] .player-bar:not(:has(:focus-visible)) { opacity: 0; pointer-events: none; }
 .stage[data-idle] .stage-view { cursor: none; }
-.stage[data-fs] .player-bar, .stage:fullscreen .player-bar { transition: opacity var(--dur-fast, 150ms) ease-out; }
+.stage[data-fs] .player-bar, .stage:fullscreen .player-bar { transition: opacity var(--dur-fast, var(--dur-fast)) ease-out; }
 @media (prefers-reduced-motion: reduce) { .stage .player-bar { transition: none; } }
 
 /* The guides sit over the picture (the .canvas box has the canvas's shape), never in the compositor's output. */

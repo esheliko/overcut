@@ -579,13 +579,16 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
     ctx.fillStyle = p.accentInk; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(label, lx + 8, ly + 11); ctx.restore();
   }
   if (ui.ghosts !== null) {
+    const many = ui.ghosts.length > 16; // dragging a big selection: plain boxes (no names, no rounding, no pictures), the cost stays flat
+    // M5P-52: a faint slot stays where each carried clip was, so the person sees what moves and where it came from.
+    for (let n = 0; n < ui.ghosts.length; n++) { const i = ui.ghosts[n]!; slot(ctx, v, p, scene.clipTrack[i]!, scene.start[i]!, scene.end[i]!, many); }
     for (let n = 0; n < ui.ghosts.length; n++) {
       const i = ui.ghosts[n]!;
       // A lane change gives each ghost its own row (clips of the other kind, like a linked sound, stay on their track).
       const tr = ui.ghostTracks !== null ? ui.ghostTracks[n]! : scene.clipTrack[i]!;
       const dur = scene.end[i]! - scene.start[i]!;
-      const many = ui.ghosts.length > 16; // dragging a big selection: plain boxes (no names, no rounding), the cost stays flat
-      ghost(ctx, v, p, tr, scene.start[i]! + ui.ghostDSec, scene.end[i]! + ui.ghostDSec, tr >= scene.trackCount || scene.trackKind[tr] === 1, many ? "" : ui.ghostLabel ?? `${scene.name[i]} · ${formatBadge(dur)}`, many, scene.clipKind[i]!);
+      const lifted = !many && ui.ghostLabel === null; // a move carries the real clip (its pictures or waveform, a shadow, 90 %); slip / slide keep their plain box
+      ghost(ctx, v, p, tr, scene.start[i]! + ui.ghostDSec, scene.end[i]! + ui.ghostDSec, tr >= scene.trackCount || scene.trackKind[tr] === 1, many ? "" : ui.ghostLabel ?? `${scene.name[i]} · ${formatBadge(dur)}`, many, scene.clipKind[i]!, lifted ? media : undefined, scene, i, false, lifted);
     }
   }
   if (ui.trimClip >= 0) {
@@ -902,8 +905,23 @@ function drawReorder(ctx: CanvasRenderingContext2D, scene: Scene, v: View, p: Pa
   ctx.restore();
 }
 
-/** A translucent copy of a clip at its previewed position. */
-function ghost(ctx: CanvasRenderingContext2D, v: View, p: Palette, track: number, startSec: number, endSec: number, audio: boolean, name = "", plain = false, kind = -1, media?: MediaLayer, scene?: Scene, ci = -1, quiet = false) {
+/** M5P-52: the faint place a carried clip left (a dashed outline on a light wash), drawn under the ghosts. */
+function slot(ctx: CanvasRenderingContext2D, v: View, p: Palette, track: number, startSec: number, endSec: number, plain: boolean) {
+  const x = timeToX(v, startSec) + 1, w = Math.max(2, (endSec - startSec) * v.pps - 2);
+  if (x + w < gut(v) || x > v.width) return;
+  const y = laneY(v, track), h = laneH(v, track);
+  ctx.save();
+  ctx.globalAlpha = 0.35; ctx.fillStyle = p.line;
+  if (plain) { ctx.fillRect(x, y + 3, w, h - 7); ctx.restore(); return; }
+  ctx.beginPath(); rr(ctx, x, y + 3, w, h - 7, R); ctx.fill();
+  ctx.globalAlpha = 0.8; ctx.strokeStyle = p.lineStrong; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+  ctx.beginPath(); rr(ctx, x + 0.5, y + 3.5, w - 1, h - 8, R); ctx.stroke();
+  ctx.restore();
+}
+
+/** A translucent copy of a clip at its previewed position. `lift` (M5P-52, a move): the real clip is carried, its pictures or waveform moving with it,
+ *  at 90 % with a soft shadow, instead of an empty outlined box. */
+function ghost(ctx: CanvasRenderingContext2D, v: View, p: Palette, track: number, startSec: number, endSec: number, audio: boolean, name = "", plain = false, kind = -1, media?: MediaLayer, scene?: Scene, ci = -1, quiet = false, lift = false) {
   const x = timeToX(v, startSec) + 1, w = Math.max(2, (endSec - startSec) * v.pps - 2);
   if (x + w < gut(v) || x > v.width) return;
   const y = laneY(v, track), h = laneH(v, track), thin = h < LANE;
@@ -912,15 +930,19 @@ function ghost(ctx: CanvasRenderingContext2D, v: View, p: Palette, track: number
     ctx.globalAlpha = 1; ctx.strokeStyle = p.accent; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 4, w - 2, h - 9);
     return;
   }
-  ctx.globalAlpha = 0.85;
+  ctx.globalAlpha = lift ? 0.9 : 0.85;
   ctx.fillStyle = kind >= 0 ? bodyOf(p, kind) : audio ? p.audioBody : p.videoBody;
+  if (lift) { ctx.save(); ctx.shadowColor = "rgba(0,0,0,0.45)"; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3; }
   ctx.beginPath(); rr(ctx, x, y + 3, w, h - 7, R); ctx.fill();
+  if (lift) ctx.restore();
   ctx.globalAlpha = 1;
-  if (media && scene && ci >= 0 && w > 28) { // a trim keeps the clip's thumbnails or waveform under the moving edge (they stay where they are; the body grows or shrinks around them)
-    const a = Math.max(x, gut(v)), b = Math.min(x + w, v.width), ox = timeToX(v, scene.start[ci]!) + 1;
+  if (media && scene && ci >= 0 && w > 28) { // a trim keeps the clip's thumbnails or waveform under the moving edge (they stay where they are; the body grows or shrinks around them); a lifted clip carries them along
+    const a = Math.max(x, gut(v)), b = Math.min(x + w, v.width), ox = lift ? x : timeToX(v, scene.start[ci]!) + 1;
     if (b > a) {
       ctx.save(); ctx.beginPath(); rr(ctx, a, y + 3, b - a, h - 7, R); ctx.clip();
-      if (audio) drawWaveform(ctx, media, scene, ci, ox, a, b, y, v, p, h); else if (!thin) drawFilmstrip(ctx, media, scene, ci, ox, a, b, y, v, p);
+      if (lift) ctx.globalAlpha = 0.9;
+      const sound = scene.trackKind[scene.clipTrack[ci]!] === 1; // the clip's own kind: a picture carried to the new-track row still shows its pictures
+      if (sound) drawWaveform(ctx, media, scene, ci, ox, a, b, y, v, p, h); else if (!thin) drawFilmstrip(ctx, media, scene, ci, ox, a, b, y, v, p);
       ctx.restore();
     }
   }
