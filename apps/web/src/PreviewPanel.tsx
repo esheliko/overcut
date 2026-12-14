@@ -393,7 +393,9 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
         // it is an echo only while the player really shows that frame, or is playing (state then lags the player).
         if (!p || p.isPlaying || p.frame === frame) return;
       }
-      if (p) pendingSeek.current = { frame, until: performance.now() + 400 };
+      // Up to 2 s: a seek right after a frame-rate or canvas change waits for the player to re-configure (~0.5 s on a slow machine), and the
+      // frame it re-publishes on the way must not pull the playhead back (an In point set then landed at 0, time-keys smoke on CI).
+      if (p) pendingSeek.current = { frame, until: performance.now() + 2000 };
       p?.seek(frame);
     };
     follow();
