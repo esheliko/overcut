@@ -1,0 +1,11 @@
+{
+  "preview.safe": "אזורים בטוחים",
+  "preview.safe.hint": "אזורים בטוחים: הצגת המסגרות הבטוחות לכותרות ולפעולה (לא נכנסות לייצוא)",
+  "preview.safe.on": "האזורים הבטוחים מוצגים",
+  "preview.safe.off": "האזורים הבטוחים מוסתרים",
+  "preview.safe.action": "בטוח לפעולה",
+  "preview.safe.title": "בטוח לכותרות",
+  "preview.safe.zone.top": "הסרגל העליון של האפליקציה",
+  "preview.safe.zone.side": "כפתורי האפליקציה",
+  "preview.safe.zone.caption": "הכיתוב של האפליקציה"
+}

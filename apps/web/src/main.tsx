@@ -1,7 +1,7 @@
 import { StrictMode, Suspense, createElement, lazy } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import { applyLocale, initialLocale, I18nProvider } from "./i18n";
+import { applyLocale, initialLocale, I18nProvider, loadLocale } from "./i18n";
 import { startNetworkCapture } from "./privacy/networkLog";
 import { watchInstallPrompt } from "./install";
 import { installSelectOnFocus } from "./a11y/selectOnFocus";
@@ -41,11 +41,15 @@ const harness =
 const params = new URLSearchParams(location.search);
 const forced = params.has("e2e") && params.has("force-error") ? Number(params.get("force-error")) || 0 : null;
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    {bench ? <Suspense fallback={null}>{createElement(bench)}</Suspense> : harness ? <Suspense fallback={null}>{createElement(harness)}</Suspense> : <I18nProvider>{onDiagnostics ? <Suspense fallback={null}><Diagnostics /></Suspense> : <ErrorBoundary>{forced !== null && <ForcedError delay={forced} />}<App /><UpdateNotice /></ErrorBoundary>}</I18nProvider>}
-  </StrictMode>,
-);
+// A chosen translation (the Language setting) loads first, so the app never flashes English (English: nothing to wait for).
+void loadLocale(initialLocale()).then(() => {
+  applyLocale(initialLocale());
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      {bench ? <Suspense fallback={null}>{createElement(bench)}</Suspense> : harness ? <Suspense fallback={null}>{createElement(harness)}</Suspense> : <I18nProvider>{onDiagnostics ? <Suspense fallback={null}><Diagnostics /></Suspense> : <ErrorBoundary>{forced !== null && <ForcedError delay={forced} />}<App /><UpdateNotice /></ErrorBoundary>}</I18nProvider>}
+    </StrictMode>,
+  );
+});
 
 if ("serviceWorker" in navigator && import.meta.env.PROD && !("__TAURI_INTERNALS__" in window)) {
   addEventListener("load", () => void navigator.serviceWorker.register("/sw.js").then((reg) => { watchRegistration(reg, navigator.serviceWorker); return cacheLoadedAssets(); }).catch(() => undefined));

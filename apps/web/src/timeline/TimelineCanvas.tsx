@@ -3,7 +3,7 @@ import { memo, useCallback, useDeferredValue, useEffect, useRef, type KeyboardEv
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
 import { onThemeChange } from "../theme/tokens";
-import { DARK, PICKUP_MS, drawBubble, drawPlayheadStrip, drawTimeline, HEAD_W, newOverlay, paletteFromCss, type Bubble, type DrawStats, type Overlay, type Palette } from "./draw";
+import { DARK, PICKUP_MS, drawBubble, setCanvasWords, drawPlayheadStrip, drawTimeline, HEAD_W, newOverlay, paletteFromCss, type Bubble, type DrawStats, type Overlay, type Palette } from "./draw";
 import { describeClip, flagsOf, indicesOf, nearestClip, neighbour, type Say } from "./edit";
 import { addTrackRect, handleAt, hitTest, joinAt, trackAtY } from "./hit";
 import { audioHit } from "./audioEdit";
@@ -122,6 +122,7 @@ const withJoins = (o: Overlay): Overlay => { o.joins = typeof matchMedia === "fu
 
 export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, endFrame, playing, onFrame, summary, selected = NO_SEL, onSelect, onEdit, onCommand, onAnnounce, onNotice, onReady, media, onDropMedia, onTrackMenu, onMarkerMenu, onClipMenu, onGapMenu, onGapHint, tool = "select", onLane }: Props) {
   const { t } = useI18n();
+  setCanvasWords({ tapAdd: t("timeline.canvas.tapAdd"), addMedia: t("timeline.canvas.addMedia"), drop: t("timeline.canvas.drop"), dropShort: t("timeline.canvas.dropShort"), newTrack: t("timeline.canvas.newTrack"), addVideo: t("timeline.canvas.addVideo"), addAudio: t("timeline.canvas.addAudio") });
   const say = t; // the words, inside handlers where `t` names a track
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<View>({ pps: zoomStore.get(), scrollX: 0, scrollY: 0, width: 300, height: 150 });
