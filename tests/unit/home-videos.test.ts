@@ -88,3 +88,25 @@ test("a 48 MP photo or an 8K clip sets a 4K-class canvas of its shape, not a 600
   assert.deepEqual(photo(3840, 2160), { width: 3840, height: 2160 }); // 4K stays
   assert.deepEqual(photo(1081, 1921), { width: 1081, height: 1921 }); // untouched below the cap, as before
 });
+
+test("an HDV clip with non-square pixels is shown at its real shape (1440x1080 at 4:3 pixels = 1920x1080), and placed so", async () => {
+  const { uprightSize, widened, layerOf } = await import("../../packages/engine-client/src/render");
+  assert.equal(widened(1440, [4, 3]), 1920);
+  assert.equal(widened(720, [32, 27]), 853); // a DVD/NTSC-style wide frame
+  assert.equal(widened(1920), 1920);
+  assert.equal(widened(1920, [1, 1]), 1920);
+  assert.deepEqual(uprightSize({ width: 1440, height: 1080, pixelAspect: [4, 3] }), { width: 1920, height: 1080 });
+  assert.deepEqual(uprightSize({ width: 1440, height: 1080, rotation: 90, pixelAspect: [4, 3] }), { width: 1080, height: 1920 });
+  assert.deepEqual(uprightSize({ width: 1280, height: 720, rotation: 270 }), { width: 720, height: 1280 });
+  // On a 1920x1080 canvas the 1440-pixel frame is stretched across the whole width: x scale 4/3, y scale 1 (before: 1440 wide, pillarboxed).
+  const props = { position: [0, 0] as [number, number], scale: [1, 1] as [number, number], rotation: 0, anchor: [0, 0] as [number, number], crop: [0, 0, 0, 0] as [number, number, number, number], opacity: 1, flip: [false, false] as [boolean, boolean], fit: "contain" as const };
+  const g = layerOf({ transform: { center: [960, 540], scale: [1, 1], rotation: 0 }, props, opacity: 1 }, { source: { rgba: new Uint8Array(4) }, width: 1440, height: 1080, rotation: 0, display: uprightSize({ width: 1440, height: 1080, pixelAspect: [4, 3] }) }, { width: 1920, height: 1080 });
+  assert.ok(Math.abs(g.scale[0] * 1440 - 1920) < 1e-6, `drawn ${g.scale[0] * 1440} wide`);
+  assert.ok(Math.abs(g.scale[1] * 1080 - 1080) < 1e-6);
+});
+
+test("an Ogg packet split across pages is joined again by dropping the page header between its halves", async () => {
+  const { withoutGap } = await import("../../packages/engine-client/src/decode/blob-source");
+  assert.deepEqual([...withoutGap(new Uint8Array([1, 2, 9, 9, 9, 3, 4]), 2, 3)], [1, 2, 3, 4]);
+  assert.deepEqual([...withoutGap(new Uint8Array([1, 2]), 5, 3)], [1, 2]); // out of range: nothing dropped
+});

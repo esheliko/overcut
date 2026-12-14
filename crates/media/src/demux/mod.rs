@@ -52,6 +52,9 @@ pub struct Packet {
     pub offset: u64,
     pub size: u32,
     pub keyframe: bool,
+    /// Bytes `[at, at + len)` of the range `offset..offset + size` that are not part of the packet: the Ogg page header between the two
+    /// halves of a packet split across pages. `None` everywhere else (the range is the packet).
+    pub skip: Option<(u32, u32)>,
 }
 
 /// The colour description a container carries for a video track (WebM `Colour`, MP4 `colr`/`nclx`, VP9 `vpcC`), in the ISO 23001-8 code points
@@ -78,6 +81,9 @@ pub struct Track {
     pub height: u32,
     /// Clockwise degrees to apply when displaying: 0, 90, 180 or 270 (from the MP4 `tkhd` matrix; WebM carries none here).
     pub rotation: u16,
+    /// Shape of one coded pixel as horizontal : vertical spacing (MP4 `pasp`), reduced; (1, 1) for square pixels and for audio. An HDV camcorder
+    /// clip is 1440x1080 with (4, 3): shown 1920x1080.
+    pub pixel_aspect: (u32, u32),
     /// Colour primaries, transfer, matrix and range the container declares (default: nothing declared; audio: always default).
     pub colour: ColourInfo,
     pub sample_rate: u32,

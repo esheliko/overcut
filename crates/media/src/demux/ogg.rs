@@ -3,9 +3,10 @@
 //! (RFC 6716 3.1), so timestamps are exact sample counts at 48 kHz without trusting granule positions. Only headers and each packet's first
 //! two bytes are read. The decoder is the platform's (WebCodecs `opus`); the `OpusHead` packet is its `description`, as in WebM.
 //!
-//! Limits (`docs/features/media-io.md`): Vorbis and FLAC in Ogg are `Unsupported`. A packet split across two pages has no single byte
-//! range, so it is left out: its time stays silent (at most one packet, 20 ms, per page break inside a packet; voice-note encoders end pages on
-//! packet boundaries). Pure `std`, bounds-checked, bounded by the file size.
+//! A packet split across two pages (music-rate Opus: a page fills up mid-packet) is one byte range from its first byte to its last with
+//! `Packet::skip` naming the page header in between, which the reader drops. Limits (`docs/features/media-io.md`): Vorbis and FLAC in Ogg are
+//! `Unsupported`; a packet spread over three or more pages (never seen from Opus encoders) is left out, its time silent. Pure `std`,
+//! bounds-checked, bounded by the file size.
 
 use super::reader::{invalid, Reader};
 use super::{to_time, ContainerFormat, Packet, Probe, Track, TrackKind, MAX_PACKETS_PER_TRACK};
@@ -89,8 +90,10 @@ pub(crate) async fn probe<S: Source>(r: &mut Reader<'_, S>) -> Result<Probe, Med
     let mut packets: Vec<Packet> = Vec::new();
     let mut samples: u64 = 0;
     let mut last_granule: i64 = -1;
-    // Packet being assembled: (start offset, bytes so far, spans a page break, its start was never seen).
-    let mut open: Option<(u64, u64, bool, bool)> = None;
+    // Packet being assembled: (start offset, its bytes so far, the page break inside it as (bytes before it, header length), more than one
+    // page break, its start was never seen).
+    type Open = (u64, u64, Option<(u64, u64)>, bool, bool);
+    let mut open: Option<Open> = None;
     let mut index = 0usize; // packets of this stream seen, headers included (0 = OpusHead, 1 = OpusTags)
     let mut at = 0u64;
     while let Some(p) = page(r, at).await? {
@@ -107,17 +110,22 @@ pub(crate) async fn probe<S: Source>(r: &mut Reader<'_, S>) -> Result<Probe, Med
         if !p.continued {
             open = None; // a packet that never finished
         } else if let Some(o) = open.as_mut() {
-            o.2 = true;
+            if o.2.is_some() {
+                o.3 = true;
+            } else {
+                o.2 = Some((o.1, p.body.saturating_sub(o.0 + o.1))); // the bytes between its first half's end and this page's body
+            }
         } else {
-            open = Some((p.body, 0, true, true)); // the rest of a packet whose start we never saw
+            open = Some((p.body, 0, None, false, true)); // the rest of a packet whose start we never saw
         }
         let mut pos = p.body;
         for &l in &p.lacing {
-            let (start, len, split, orphan) = open.take().unwrap_or((pos, 0, false, false));
+            let (start, len, gap, many, orphan) =
+                open.take().unwrap_or((pos, 0, None, false, false));
             let len = len + u64::from(l);
             pos += u64::from(l);
             if l == 255 {
-                open = Some((start, len, split, orphan));
+                open = Some((start, len, gap, many, orphan));
                 continue;
             }
             if orphan {
@@ -127,15 +135,15 @@ pub(crate) async fn probe<S: Source>(r: &mut Reader<'_, S>) -> Result<Probe, Med
             if index <= 2 || len == 0 {
                 continue; // OpusHead, OpusTags (however many pages they take), and empty packets
             }
-            let toc = r.bytes(start, 2.min(len) as usize).await?;
+            let toc = r.bytes(start, 2.min(len) as usize).await?; // a split packet's first half is 255+ bytes: both are in it
             let Some(n) = opus_samples(toc[0], toc.get(1).copied()) else {
                 continue;
             };
             let pts = to_time(samples as i64, u64::from(OPUS_RATE))
                 .ok_or_else(|| invalid("Ogg time out of range"))?;
             samples += n;
-            if split {
-                continue; // no single byte range: left silent (module docs)
+            if many {
+                continue; // over three or more pages: left silent (module docs)
             }
             if packets.len() >= MAX_PACKETS_PER_TRACK {
                 return Err(invalid("too many packets"));
@@ -147,8 +155,16 @@ pub(crate) async fn probe<S: Source>(r: &mut Reader<'_, S>) -> Result<Probe, Med
                 dts: pts,
                 duration,
                 offset: start,
-                size: u32::try_from(len).map_err(|_| invalid("Ogg packet too large"))?,
+                size: u32::try_from(len + gap.map_or(0, |g| g.1))
+                    .map_err(|_| invalid("Ogg packet too large"))?,
                 keyframe: true,
+                skip: match gap {
+                    Some((at, h)) => Some((
+                        u32::try_from(at).map_err(|_| invalid("Ogg packet too large"))?,
+                        u32::try_from(h).map_err(|_| invalid("Ogg page too large"))?,
+                    )),
+                    None => None,
+                },
             });
         }
     }
@@ -175,6 +191,7 @@ pub(crate) async fn probe<S: Source>(r: &mut Reader<'_, S>) -> Result<Probe, Med
             width: 0,
             height: 0,
             rotation: 0,
+            pixel_aspect: (1, 1),
             colour: Default::default(),
             sample_rate: OPUS_RATE,
             channels,

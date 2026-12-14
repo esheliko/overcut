@@ -1,4 +1,4 @@
-import type { LayerSource } from "../render";
+import { uprightSize, type LayerSource } from "../render";
 import type { DecodedFrame, FrameStream, MediaApi, MediaHandle } from "../types";
 import { MediaDecodeError } from "../types";
 import { ExportError } from "./types";
@@ -120,7 +120,7 @@ export async function openBlobMedia(media: MediaApi, blob: Blob, sampleRate: num
         const source: LayerSource = frame.kind === "gpu" ? frame.frame : { rgba: frame.rgba };
         const entry: Held = { frame, users: 1, drawable: undefined as unknown as DrawableFrame };
         // `close` gives the picture back: it is released once nobody holds it and a newer one has arrived.
-        entry.drawable = { source, width: frame.width, height: frame.height, rotation: rotationOf(v.rotation), close: () => { if (entry.users > 0 && --entry.users === 0) trim(); } };
+        entry.drawable = { source, width: frame.width, height: frame.height, rotation: rotationOf(v.rotation), display: uprightSize(v), close: () => { if (entry.users > 0 && --entry.users === 0) trim(); } };
         held.set(index, entry);
         trim();
         return entry.drawable;

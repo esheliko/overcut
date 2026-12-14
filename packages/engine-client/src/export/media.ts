@@ -10,6 +10,8 @@ export interface DrawableFrame {
   height: number;
   /** Display rotation in degrees clockwise (from the container), applied when drawing. Default 0. */
   rotation?: 0 | 90 | 180 | 270;
+  /** The picture's real upright size when it differs from the pixels' (non-square pixels: an HDV 1440x1080 frame is shown 1920x1080). */
+  display?: { width: number; height: number };
   close(): void;
 }
 

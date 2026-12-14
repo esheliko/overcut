@@ -779,3 +779,69 @@ fn ogg_opus_voice_note_probes_with_exact_length_and_vorbis_is_named() {
         }
     }
 }
+
+/// Lane AL round 2: an HDV-style clip stores 1440x1080 with non-square pixels (MP4 `pasp` 4:3) and is shown 16:9. The probe reports the pixel
+/// shape (reduced); square-pixel files say (1, 1).
+#[test]
+fn anamorphic_clip_reports_its_pixel_shape() {
+    let d = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fixtures/hdv-anamorphic.mp4"
+    ))
+    .unwrap();
+    let p = probe_bytes(&d).unwrap();
+    let v = video(&p);
+    assert_eq!((v.width, v.height), (96, 72));
+    assert_eq!(v.pixel_aspect, (4, 3));
+    let square = probe_bytes(&fixture("h264_aac.mp4")).unwrap();
+    assert_eq!(video(&square).pixel_aspect, (1, 1));
+}
+
+/// Lane AL round 2: music-rate Ogg Opus splits packets across pages. Each split packet is one range with the page header in between named by
+/// `skip`; dropping it gives exactly the packet's bytes (checked against a plain lacing walk of the file), and no 20 ms goes missing.
+#[test]
+fn ogg_packets_split_across_pages_are_joined_not_dropped() {
+    let d = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fixtures/formats/sound-split.ogg"
+    ))
+    .unwrap();
+    // Reference: every packet's bytes by concatenating lacing values page by page.
+    let (mut want, mut cur, mut i) = (Vec::<Vec<u8>>::new(), Vec::new(), 0usize);
+    while i + 27 <= d.len() {
+        let n = d[i + 26] as usize;
+        let mut body = i + 27 + n;
+        for &l in &d[i + 27..i + 27 + n] {
+            cur.extend_from_slice(&d[body..body + l as usize]);
+            body += l as usize;
+            if l < 255 {
+                want.push(std::mem::take(&mut cur));
+            }
+        }
+        i = body;
+    }
+    let p = probe_bytes(&d).unwrap();
+    let a = p.audio().expect("audio track");
+    let audio = &want[2..]; // OpusHead, OpusTags
+    assert_eq!(a.packets.len(), audio.len(), "every packet kept");
+    let mut joined = 0;
+    for (k, pk) in a.packets.iter().enumerate() {
+        let range = &d[pk.offset as usize..(pk.offset + u64::from(pk.size)) as usize];
+        let bytes: Vec<u8> = match pk.skip {
+            Some((at, len)) => {
+                joined += 1;
+                [&range[..at as usize], &range[(at + len) as usize..]].concat()
+            }
+            None => range.to_vec(),
+        };
+        assert_eq!(bytes, audio[k], "packet {k}");
+        assert_eq!(
+            pk.pts.ticks(),
+            k as i64 * 705_600_000 / 50,
+            "gapless 20 ms steps"
+        );
+    }
+    assert!(joined >= 2, "the fixture splits packets ({joined})");
+    let ms = a.duration.ticks() / 705_600;
+    assert!((1000..=1030).contains(&ms), "{ms} ms");
+}
