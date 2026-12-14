@@ -98,7 +98,7 @@ The ONE list of open M5 items. Only the lead edits it. States: `open`, `proposed
 | FU-37 | Gap push on touch (long-press, 24-56 px right opens space; reorder now needs 56 px) is verified only with CDP touch at 320, 844x390 and 768: check with a real finger on the S24 | lane AJ #530 | device run 2 | open |
 | FU-38 | Under 600 px tall on touch, the effects sheet's Duration block and colour scopes row scroll with the content instead of sticking (taller phones keep them sticky) | lane AJ #529 | - | done, note |
 | FU-39 | Wave 8 rows: Matroska DisplayWidth not read; an Opus packet over 3+ Ogg pages stays silent; 48 MP poster drawn on the main thread (~350 ms task); dark-theme tritan pairs rely on other cues; diagnostics page stays English | lanes AL, AN | next | open |
-| FU-40 | Android smoke HEVC step imported while the Audio sheet was open (no media input): script opens Media first now; the real HEVC upright check is still unrun on a device with an HEVC decoder | lead | APK 7 run, device run 2 | open |
+| FU-40 | Android smoke HEVC step: opens Media first (#541), adds the clip with its + button (the timeline is not empty, so imports stay in the bin). Run 49413161925: the emulator decodes HEVC but its GL cannot import the frames ("non-existent mailbox"), so nothing is drawn; the step now skips with that reason and still fails on a sideways picture. The upright check needs the S24 | lead | device run 2 | open |
 | CI-01 | RGB parade (PV-04) | M4 T2-05 | wave 3 | done #451 |
 | CI-02 | LUT: DOMAIN other than 0..1; remove a LUT from the library | M4 T1-08 | wave 3 | done #451 (DOMAIN resampled; remove a LUT after a confirm) |
 | CI-03 | Sound during speed ramps (muted today) | M4 T3-03 | wave 3 | done #450 |

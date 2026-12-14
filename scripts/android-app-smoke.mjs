@@ -372,6 +372,9 @@ await step('an iPhone HEVC portrait clip (stored on its side) plays upright (lan
   await page.until(`${store}.project.media.length > ${before} || !!document.querySelector('[data-testid=bin-error]')`, 60_000, 'the HEVC clip in the bin');
   facts.hevcBinError = await page.ev(`document.querySelector('[data-testid=bin-error]')?.textContent?.slice(0, 160) ?? null`);
   if (facts.hevcBinError) throw new Error('HEVC refused on this device: ' + facts.hevcBinError);
+  // The timeline already has clips, so a picture lands in the bin only (one rule everywhere, useMediaBin): add it the way a person does, with its + button.
+  await page.until(`!!document.querySelector('button[aria-label="Add IMG_0420.MOV to the timeline"]')`, 30_000, 'the HEVC clip ready in the bin');
+  await page.ev(`document.querySelector('button[aria-label="Add IMG_0420.MOV to the timeline"]').click()`);
   const clip = await page.until(`${videoClips}.find((c) => c.media === ${store}.project.media.at(-1).id) ?? null`, 30_000, 'the HEVC clip on the timeline');
   await page.ev(`(() => { const r = ${store}.project.sequences[0].frame_rate; window.__overcutStore.setPlayhead(Math.round(${clip.start} * r.num / r.den / 705600000) + 10); })()`);
   await sleep(2500);
@@ -382,6 +385,15 @@ await step('an iPhone HEVC portrait clip (stored on its side) plays upright (lan
   facts.hevcTop = px(0.1); facts.hevcBottom = px(0.9);
   shot('12-hevc-portrait');
   const red = ([r, g, b]) => r > 140 && g < 90 && b < 90, blue = ([r, g, b]) => b > 140 && r < 90 && g < 90;
+  const coloured = ([r, g, b]) => Math.max(r, g, b) - Math.min(r, g, b) > 60;
+  // Run 49413161925: the emulator's HEVC decoder hands WebView frames its GL cannot import ("non-existent mailbox"), so no picture at all is drawn.
+  // Then orientation cannot be judged here (the S24 decodes HEVC in hardware): skip with the reason; a picture that is drawn but sideways still fails.
+  if (!coloured(facts.hevcTop) && !coloured(facts.hevcBottom)) {
+    let mailbox = 0;
+    try { mailbox = adb('logcat', '-d', '-t', '600').split('\n').filter((l) => /non-existent mailbox|invalid mailbox name/.test(l)).length; } catch { /* no logcat */ }
+    facts.hevcGlMailboxErrors = mailbox;
+    if (mailbox > 0) throw new Skip(`the emulator's GL cannot draw HEVC frames (${mailbox} shared-image errors in logcat, no picture); check on the S24 (device run 2)`);
+  }
   if (!red(facts.hevcTop) || !blue(facts.hevcBottom)) throw new Error(`not upright: top ${facts.hevcTop}, bottom ${facts.hevcBottom}`);
 });
 
