@@ -21,6 +21,8 @@ export type Command =
   | { c: "group" } | { c: "ungroup" }
   /** Add an empty video or audio track (UX r15); switch snapping or the magnetic main track on or off; open the file picker; put keyboard focus on the timeline. */
   | { c: "addTrack"; kind: "video" | "audio" } | { c: "toggle"; what: "snap" | "magnetic" } | { c: "import" } | { c: "focus" }
+  /** M5 lane AN: F6 / Shift+F6, keyboard focus to the next or previous region (top bar, media, preview, timeline, details). */
+  | { c: "region"; back: boolean }
   /** Ripple delete (pull the rest of the track in) and close the empty gap before the selection. */
   | { c: "rippleDelete" } | { c: "closeGap" }
   /** Pick the edit tool (the toolbar's), or edit the selection by whole frames: slip the source window, slide between neighbours, roll its end cut. */
@@ -151,6 +153,9 @@ export const COMMANDS: readonly CommandDef[] = [
   D("view.magnetic", "global", ["Alt+G"], { c: "toggle", what: "magnetic" }),
   D("media.import", "global", ["Mod+I"], { c: "import" }),
   D("view.focusTimeline", "global", ["Alt+T"], { c: "focus" }),
+  /** M5 lane AN: F6 is free in every preset (no F-key is bound anywhere). */
+  D("view.nextRegion", "global", ["F6"], { c: "region", back: false }),
+  D("view.prevRegion", "global", ["Shift+F6"], { c: "region", back: true }),
   /** EP-9: S, Ctrl/Cmd+B (CapCut, Final Cut, Resolve) and C (the razor in Premiere) all split. */
   D("edit.split", "global", ["S", "Mod+B", "C"], { c: "split" }),
   D("edit.delete", "global", ["Delete", "Backspace"], { c: "delete" }),

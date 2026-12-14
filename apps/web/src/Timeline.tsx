@@ -80,6 +80,7 @@ const narrowBar = (): boolean => typeof matchMedia === "function" && matchMedia(
 /** EP-13: a portrait tablet's bar (720-899 px) has no room for Overlay; it moves to More there (Fit was cut off the right edge). */
 const tabletBar = (): boolean => typeof matchMedia === "function" && matchMedia("(min-width: 720px) and (max-width: 899px)").matches;
 import { isTouchScreen as coarsePointer } from "./touchWords";
+import { jumpRegion } from "./a11y/regions";
 
 export const TIMELINE_SECONDS = 60;
 export const END_FRAME = TIMELINE_SECONDS * FPS;
@@ -660,6 +661,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
         if (plan.skipped > 0) onNotice(t("timeline.say.pasteSkipped", { count: plan.skipped }));
         break;
       }
+      case "region": jumpRegion(cmd.back); break; // M5 lane AN: F6 / Shift+F6
       case "focus": case "jump": window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: cmd })); break; // the canvas owns focus and the playhead's view
       case "markerEdit": window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: cmd })); break; // the canvas knows where the marker's flag is
       case "markerList": { // UX r17 (A-11): the palette and Alt+M open the list under the More button
@@ -861,7 +863,8 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
       const cmd = globalCommand(e);
       // P-03: the palette's chord (a modifier chord that types nothing) works from a field too: it is the way out to every command.
       // FT4-10: a select types nothing, so an Alt chord (Alt+T, Alt+1..) still moves focus out of it.
-      if (typing(e.target) && cmd?.c !== "palette" && !(e.altKey && e.target instanceof HTMLSelectElement)) return;
+      // M5 lane AN: F6 types nothing either, so it leaves a field for the next area as in browsers.
+      if (typing(e.target) && cmd?.c !== "palette" && cmd?.c !== "region" && !(e.altKey && e.target instanceof HTMLSelectElement)) return;
       if (!cmd || (e.repeat && cmd.c !== "undo" && cmd.c !== "redo")) return;
       e.preventDefault();
       run(cmd);

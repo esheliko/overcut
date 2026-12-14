@@ -221,5 +221,7 @@
   "cmd.clip.copyEffects": "העתקת אפקטים",
   "cmd.clip.pasteEffects": "הדבקת אפקטים (במקום האפקטים של הקטעים הנבחרים)",
   "palette.why.pasteEffects": "קודם מעתיקים את האפקטים של קטע",
-  "keys.did": "{name} · מקש {key}"
+  "keys.did": "{name} · מקש {key}",
+  "cmd.view.nextRegion": "מעבר לאזור הבא (סרגל עליון, מדיה, תצוגה, ציר זמן, פרטים)",
+  "cmd.view.prevRegion": "מעבר לאזור הקודם"
 }
