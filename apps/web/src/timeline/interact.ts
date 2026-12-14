@@ -92,7 +92,7 @@ export type Gesture =
       /** Clips jumped over (reorder): > 0 to the right, < 0 to the left. */ hop?: number;
       /** Tick the selection snapped to or landed against: the painter draws a guide line there. */ guide?: number | null }
   /** M5 lane C (B0-15, CapCut): a touch long press on a main-track clip then a drag collapses the main track to equal slots; `from` -> `to` are positions on that track, `x` the finger. */
-  | { k: "reorder"; sel: number[]; lead: number; from: number; to: number; count: number; x: number; y: number; /** Where the finger went down (FU-35): a drop in the same slot after a push to the right offers blank space. */ sx?: number; /** Strip scroll (px), moved by edge auto-scroll while the finger is near a side. */ off?: number }
+  | { k: "reorder"; sel: number[]; lead: number; from: number; to: number; count: number; x: number; y: number; /** Where the finger went down (FU-35): a drop in the same slot after a push to the right offers blank space. */ sx?: number; /** The finger has been at least REORDER_HOLD_PX from `sx`: the slot under it decides from then on. */ far?: boolean; /** Strip scroll (px), moved by edge auto-scroll while the finger is near a side. */ off?: number }
   | { k: "trim"; sx: number; clip: number; edge: Edge; orig: number; value: number; /** Tick the edge snapped to (EP-3): the painter draws a guide line there. */ guide?: number | null; /** Pressed on a cut's transition button (O19, mouse): a click opens it, a drag still trims. */ join?: number; /** Touch (sim9 P1): the press point's y while the trim is not yet armed; a drag that leaves the slop mostly vertically scrolls instead. */ sy?: number; /** M5P-33: the drag reaches past the end of the clip's footage (the bubble says so; letting go without a change explains it). */ stop?: boolean }
   /** An edit-tool drag (TL-04): ripple trim of `edge`, roll of the cut `cuts`, slip or slide of `clip`. `delta` is in timeline ticks, snapped to frames inside [lo, hi]. */
   | { k: "tool"; tool: "ripple" | "roll" | "slip" | "slide"; sx: number; clip: number; edge: Edge | null; cuts: [number, number][]; lo: number; hi: number; delta: number;
@@ -344,8 +344,13 @@ export function pointerMove(c: Ctx, g: Gesture, e: PEvent): R {
       const s = snapEdge(scene, mates, trimTarget(scene, g.clip, g.edge, desired), r.min, r.max, c.playhead ?? null, reach);
       return { g: { ...g, value: s.value, guide: s.guide, stop: pastFootage(scene, g.clip, g.edge, desired, s.value) }, fx: NONE };
     }
-    case "reorder":
-      return { g: { ...g, x: e.x, y: e.y, to: slotAt(slotLayout(view, g.count, g.off ?? 0), e.x) }, fx: NONE };
+    case "reorder": {
+      // Eshel 12-14 ("open a gap by dragging a clip", phones): the strip's slots are absolute under the finger, so the lifted clip used to hop a slot on the first
+      // few px. A push of less than REORDER_HOLD_PX from where the finger went down keeps the clip in its slot (a short push right = "leave space", GAP_HINT_PX..REORDER_HOLD_PX);
+      // a bigger drag reorders as before.
+      const far = g.far || (g.sx !== undefined && Math.abs(e.x - g.sx) >= REORDER_HOLD_PX);
+      return { g: { ...g, x: e.x, y: e.y, far, to: g.sx !== undefined && !far ? g.from : slotAt(slotLayout(view, g.count, g.off ?? 0), e.x) }, fx: NONE };
+    }
     case "tool": {
       const dx = ((e.x - g.sx) / view.pps) * TPS;
       const d = snapTo(scene, g.tool === "slip" ? -dx : dx, { lo: g.lo, hi: g.hi } as Range);
@@ -392,6 +397,8 @@ const earlierStart = (scene: Scene, i: number, edge: Edge, value: number, orig: 
 
 /** M5 lane AG (lead: "a findable way to open a gap with Magnetic on"): how far past the room a drag to the right must go before it counts as "I wanted it later". */
 export const GAP_HINT_PX = 24;
+/** On touch, how far a lifted main-track clip must be dragged before the reorder strip lets it change slots; a shorter push to the right opens space instead. */
+export const REORDER_HOLD_PX = 56;
 /**
  * M5 lane AG: a drag to the right that the next clip on the main track held back (no room, and not far enough to jump over it) meant "leave a space before this
  * clip". The answer is the id of the selection's first main-track clip, where the canvas offers "Add space" (a blank clip, so Magnetic keeps working); null when

@@ -64,3 +64,25 @@ test("a phone on its side with nothing selected still has Split in the timeline 
   expect(box.width).toBeGreaterThanOrEqual(43.5);
   expect(box.height).toBeGreaterThanOrEqual(43.5);
 });
+
+test("touch: a short push right of a long-pressed clip opens space before it", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "touch only");
+  test.setTimeout(90_000);
+  await page.goto("/?e2e=bare");
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" }).click();
+  await page.getByTestId("media-input").setInputFiles([CLIP, CLIP, CLIP]);
+  await expect(page.locator("#tl-summary")).toContainText("3 clips", { timeout: 30_000 });
+  await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
+  const close = page.getByRole("button", { name: "Close panel" });
+  if (await close.isVisible()) await close.click();
+  const blanks = () => page.evaluate(() => (window as unknown as { __overcutStore: Store }).__overcutStore.getState().project.media.filter((m) => (m as unknown as { name: string }).name.startsWith("Blank")).length);
+  const cv = page.getByTestId("timeline-canvas"), box = (await cv.boundingBox())!;
+  const gut = Number(await cv.getAttribute("data-gutter")), pps = Number(await cv.getAttribute("data-pps")), sx = Number(await cv.getAttribute("data-scrollx"));
+  const x = box.x + gut + 0.6 * pps - sx, y = box.y + 62;
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", xx: number) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: xx, y, id: 1 }] });
+  const push = async (dist: number) => { await touch("touchStart", x); await page.waitForTimeout(800); for (let k = 1; k <= 8; k++) { await touch("touchMove", x + (dist * k) / 8); await page.waitForTimeout(40); } await touch("touchEnd", x + dist); await page.waitForTimeout(1200); };
+  await push(40);
+  await expect.poll(blanks, { timeout: 10_000 }).toBe(1);
+});
