@@ -87,7 +87,7 @@ export function TrackMenu({ scene, target, anchor, onAct, onClose }: Props) {
     const ok = cleanName(draft) !== null;
     body = (
       <form className="tl-rename" onSubmit={(e) => { e.preventDefault(); if (ok) act({ a: "rename", track, name: draft }); }}>
-        <label>{t("timeline.track.name")}<input value={draft} maxLength={64} onChange={(e) => setDraft(e.target.value)} onFocus={(e) => e.currentTarget.select()} data-testid="track-name-input" /></label>
+        <label>{t("timeline.track.name")}<input dir="auto" value={draft} maxLength={64} onChange={(e) => setDraft(e.target.value)} onFocus={(e) => e.currentTarget.select()} data-testid="track-name-input" /></label>
         <button type="submit" className="menu-row" disabled={!ok}>{t("timeline.track.rename.apply")}</button>
       </form>
     );

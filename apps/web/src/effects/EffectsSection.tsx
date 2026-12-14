@@ -245,7 +245,7 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
           <button type="button" className="fx-main" data-testid="fx-save-preset" disabled={effects.length === 0} onClick={() => setNaming("")}>{t("effects.preset.save")}</button>
         ) : (
           <form className="fx-name-form" onSubmit={(ev) => { ev.preventDefault(); savePreset(naming); }}>
-            <input type="text" className="fx-text" data-testid="fx-preset-name" aria-label={t("effects.preset.name")} placeholder={t("effects.preset.name")} maxLength={60} autoFocus value={naming} onChange={(ev) => setNaming(ev.currentTarget.value)} />
+            <input dir="auto" type="text" className="fx-text" data-testid="fx-preset-name" aria-label={t("effects.preset.name")} placeholder={t("effects.preset.name")} maxLength={60} autoFocus value={naming} onChange={(ev) => setNaming(ev.currentTarget.value)} />
             <button type="submit" className="fx-main" data-testid="fx-preset-ok" disabled={!naming.trim()}>{t("effects.preset.ok")}</button>
             <button type="button" className="fx-main" onClick={() => setNaming(null)}>{t("effects.preset.cancel")}</button>
           </form>

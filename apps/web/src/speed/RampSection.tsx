@@ -5,6 +5,7 @@ import { useProjectStore, useStore } from "../store/projectStore";
 import { announce } from "../a11y/announcer";
 import { speedTarget } from "../inspector/speedModel";
 import { addPoint, AT_ONE, isValidRamp, MAX_PACE, MAX_POINTS, MIN_PACE, paceAt, presetOf, RAMP_PRESETS, removePoint, rampOps, setPoint } from "./rampModel";
+import { reducedMotion } from "../timeline/commitCue";
 import "./ramp.css";
 
 const W = 300, H = 120;
@@ -32,7 +33,7 @@ export function RampSection({ clip }: { clip: Clip }): ReactNode {
   useEffect(() => {
     if (!reveal.current || !box.current) return;
     reveal.current = false;
-    box.current.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    box.current.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" }); // M5 lane AN: no glide when motion is reduced
   });
   const target = speedTarget(project, selection);
   if (!target || target.still) return null;

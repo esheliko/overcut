@@ -40,7 +40,7 @@ function RenameDialog({ shown, onApply, onClose }: { shown: string; onApply(name
     <Modal title={t("projects.rename.title")} titleId="rename-title" testId="rename-dialog" onClose={onClose}>
       <form className="export-fields" onSubmit={(e) => { e.preventDefault(); onApply(value.trim() === t("app.untitled") ? "" : value.trim()); }}>
         <label>{t("projects.rename.label")}
-          <input ref={input} value={value} maxLength={60} onChange={(e) => setValue(e.target.value)} spellCheck={false} data-testid="rename-input" />
+          <input dir="auto" ref={input} value={value} maxLength={60} onChange={(e) => setValue(e.target.value)} spellCheck={false} data-testid="rename-input" />
         </label>
         <div className="export-actions">
           <button type="button" className="export-secondary" onClick={onClose} data-testid="rename-cancel">{t("canvas.cancel")}</button>
