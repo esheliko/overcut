@@ -6,7 +6,7 @@ import { Icon } from "../icons";
 import { useProjectStore, useStore } from "../store/projectStore";
 import { blankColourOf } from "../timeline/blank";
 import { BlankSwatches } from "../timeline/BlankSwatches";
-import { intentOf, touchSlide } from "./touchSlide";
+import { intentOf, slideValue, touchSlide } from "./touchSlide";
 import { cornerPlacement, isIdentity, newGestureKey, setField, setFields, setFit, toggleFlip, valuesOf, RESET, rangeOf, type Corner, type NumKey, fullyOff } from "./transformModel";
 import { pictureSize } from "../media/pictureSizes";
 import { announce } from "../a11y/announcer";
@@ -189,6 +189,7 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
   });
   const edit = useTransformEdit();
   const key = useRef<number | undefined>(undefined);
+  const fine = useRef<{ x: number; v: number } | null>(null); // a Shift-drag along a slider (M5P-35)
   const drag = useRef<{ x: number; y: number; v: number; moved: boolean; touch: boolean; off(): void } | null>(null); // a drag-scrub in progress (`off` removes its Escape listener)
   const slide = useRef<Parameters<typeof touchSlide>[0]["current"]>(null); // a touch drag along a slider track (touchSlide.ts)
   // R6 (editing polish audit 2): what is typed stays as typed until the field is left, so "-" (a value not yet a number) is not wiped and "-38" stays -38.
@@ -271,7 +272,9 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
         }
         d.moved = true;
         const mult = e.shiftKey ? 10 : e.altKey ? 0.1 : 1;
-        typed(Math.round((d.v + ((e.clientX - d.x) / 4) * f.step * mult) * 100) / 100);
+        // M5P-36: the value lands on a multiple of the step (35 or 35.5 for a half step), never 35.5 on a whole-number field; Alt (x0.1) is the fine grid.
+        const unit = f.step * Math.min(1, mult);
+        typed(Math.round((Math.round((d.v + ((e.clientX - d.x) / 4) * f.step * mult) / unit) * unit) * 1e6) / 1e6);
       },
       onPointerUp: (e: PointerEvent<HTMLElement>) => {
         const d = drag.current;
@@ -361,10 +364,29 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
           value={Math.min(f.smax, Math.max(f.smin, shown))}
           style={{ "--p": `${((Math.min(f.smax, Math.max(f.smin, shown)) - f.smin) / (f.smax - f.smin)) * 100}%`, "--z": `${((0 - f.smin) / (f.smax - f.smin)) * 100}%` } as CSSProperties}
           // One drag (or one key press) is one undo step: edits share a gesture key from press to release.
-          onPointerDown={() => { key.current = newGestureKey(); }}
-          onPointerUp={() => { key.current = undefined; }}
-          onPointerCancel={() => { key.current = undefined; }}
-          onKeyDown={() => { key.current = newGestureKey(); }}
+          onPointerDown={(e) => {
+            key.current = newGestureKey();
+            // M5P-35: the slider is short in a one-row value, so Shift-drag is the fine way: a tenth of the distance, from where the value is (no jump to the pointer).
+            if (e.shiftKey && e.pointerType !== "touch" && e.button === 0) { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); fine.current = { x: e.clientX, v: Number(e.currentTarget.value) }; }
+          }}
+          onPointerMove={(e) => {
+            const d = fine.current;
+            if (!d) return;
+            const el = e.currentTarget, w = el.getBoundingClientRect().width;
+            typed(slideValue(d.v, ((e.clientX - d.x) * (e.shiftKey ? 0.1 : 1)), w, Number(el.min), Number(el.max), Number(el.step) || 1));
+          }}
+          onPointerUp={() => { key.current = undefined; fine.current = null; }}
+          onPointerCancel={() => { key.current = undefined; fine.current = null; }}
+          onKeyDown={(e) => {
+            key.current = newGestureKey();
+            // M5P-36: Shift + arrow is x10 on the slider, as it is in the number field.
+            if (e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown")) {
+              e.preventDefault();
+              const el = e.currentTarget, dir = e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 1, st = Number(el.step) || 1;
+              typed(Math.min(Number(el.max), Math.max(Number(el.min), Math.round((Number(el.value) + dir * st * 10) * 1e6) / 1e6)));
+            }
+          }}
+          title={t("inspector.sliderFine")}
           onKeyUp={() => { key.current = undefined; }}
           onBlur={() => { key.current = undefined; setClamped(null); }}
           onChange={(e) => typed(Number(e.currentTarget.value))}
