@@ -120,7 +120,7 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "cmd.marker.clearAll", "cmd.edit.addBlank", "timeline.mark.", "timeline.markers.clear", "timeline.say.markers.", "timeline.label.markersCleared", "timeline.blank.", "strip.blank", "timeline.label.blank", "timeline.label.blankColour", "timeline.say.blank.", "blank.colour.",
     "timeline.say.noFootage", "timeline.trim.noFootage", // M5 lane AH: a trim held by the end of the footage says so (M5P-33)
     // M5 lane AC: Trim one side (M5P-5), the Premiere preset note (M5P-7), Click / Tap words (M5P-14).
-    "preset.premiere.note", "fxtool.empty.touch", "history.hint.touch", "masks.drawing.touch", "masks.drawLabel.touch",
+    "timeline.solo.", "preset.premiere.note", "inspector.sliderFine", "fxtool.empty.touch", "history.hint.touch", "masks.drawing.touch", "masks.drawLabel.touch",
     // M3 T1-09 / T2-04: Normalize loudness, measuring, the audio meters.
     "export.field.loudness", "export.loudness.", "export.measuring", "audio.meters", "audio.lufs", "audio.shortTerm", "audio.integrated",
     // M2-048 rest: the keyframe graph.

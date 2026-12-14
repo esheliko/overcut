@@ -153,7 +153,14 @@ export function shouldAutoFit(p: { prevClips: number; clips: number; prevEndSec:
   return !p.userZoomed && p.endSec > p.prevEndSec && p.endSec > p.visibleEndSec;
 }
 
-/** A length for the drag ghost: "4s", "12.5s", "1:05" (seconds, one decimal under 10 s). */
+/** M5P-20: the one badge style for a length (a clip being dragged, a media card): "0:04", "0:04.3" (a tenth only under 10 s and only when not whole), "1:05", "1:02:03". */
+export function formatBadge(sec: number): string {
+  const t = Math.round(Math.max(0, sec) * 10) / 10, whole = Math.floor(t), tenth = Math.round((t - whole) * 10);
+  const h = Math.floor(whole / 3600), m = Math.floor((whole % 3600) / 60), s = whole % 60, two = (n: number) => String(n).padStart(2, "0");
+  return `${h > 0 ? `${h}:${two(m)}` : String(m)}:${two(s)}${t < 10 && tenth > 0 ? `.${tenth}` : ""}`;
+}
+
+/** A length for the inspector's Length row: "4s", "12.5s", "1:05" (seconds, one decimal under 10 s). */
 export function formatDur(sec: number): string {
   const s = Math.max(0, sec);
   if (s < 10) return `${Number(s.toFixed(1))}s`;
@@ -198,7 +205,12 @@ export function minorDivisions(step: number): number {
   return step === 0.2 || step === 2 || step === 120 || step === 7200 || step === 14400 ? 4 : step === 15 || step === 21600 ? 3 : step === 30 || step === 60 || step === 1800 || step === 3600 || step === 43200 ? 6 : 5;
 }
 /** Ruler label for `sec` on a ruler stepping by `step`: m:ss(.f) at short scales, h:mm:ss once past an hour, h:mm when the step is a minute or more. */
-export function formatTick(sec: number, step: number): string {
+export function formatTick(sec: number, step: number, fps?: number): string {
+  // M5P-20: zoomed in to less than a second a step, the ruler reads like the player: MM:SS:FF in the sequence's own frames (an hour in front only past one).
+  if (fps && step < 1) {
+    const f = Math.round(sec * fps), s = Math.floor(f / fps), two = (n: number) => String(n).padStart(2, "0");
+    return `${s >= 3600 ? `${Math.floor(s / 3600)}:` : ""}${two(Math.floor(s / 60) % 60)}:${two(s % 60)}:${two(f % fps)}`;
+  }
   const whole = Math.floor(sec + 1e-9);
   const frac = sec - whole;
   const h = Math.floor(whole / 3600), m = Math.floor((whole % 3600) / 60), s = whole % 60;

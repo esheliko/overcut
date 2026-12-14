@@ -186,3 +186,39 @@ test("H-02: a slide next to a picture with linked sound is one linked op; the ra
   assert.deepEqual([p.lo, p.hi], [-sec(1), sec(14)], "the sound slides with p up to the unlinked clip; m grows into its 14 s of source");
   assert.deepEqual(slideOps(sc, P, sc.frameTicks), [{ op: "slide", clip: sc.id[P], delta: sc.frameTicks, links: true }]);
 });
+
+/** M5P-5: V1 = m 0-4 then p 4-8 (linked l1); A1 = n 0-4 (linked to m) then s 4-8 (linked to p). The cut at 4 s is on both tracks. */
+function pair() {
+  const p = structuredClone(newProject("x"));
+  p.media.push(mediaRef("m1", "v.mp4", "u", video, null));
+  const [v1, a1] = p.sequences[0]!.tracks;
+  v1!.clips.push({ ...clip("m", 0, 2, 4), link: "l0" }, { ...clip("p", 4, 6, 4), link: "l1" });
+  a1!.clips.push({ ...clip("n", 0, 2, 4), link: "l0" }, { ...clip("s", 4, 6, 4), link: "l1" });
+  const sc = buildScene(p);
+  const at = (id: string) => sc.id.indexOf(id.padStart(32, "0"));
+  return { sc, P: at("p"), S: at("s"), N: at("n"), M: at("m") };
+}
+
+test("M5P-5: Alt-drag on the sound's edge at a linked cut rolls the sound alone (a J cut), and the toolbar's Roll tool stays linked", () => {
+  const { sc, S, N } = pair();
+  const c = (extra: Partial<Ctx> = {}): Ctx => ({ scene: sc, view, selected: new Set(), selFlags: flagsOf(sc, []), ...extra });
+  const y = RULER + LANE + LANE / 2; // the sound is on the second row
+  const down = pointerDown(c(), { ...ev(4, { alt: true }), y });
+  assert.equal(down.g.k, "tool");
+  const g = down.g as { tool: string; solo?: boolean; cuts: [number, number][] };
+  assert.equal(g.tool, "roll");
+  assert.equal(g.solo, true);
+  assert.deepEqual(g.cuts, [[N, S]], "the sound's own cut, not the picture's");
+  const up = pointerUp(c(), pointerMove(c(), down.g, { ...ev(3.5, { alt: true }), y }).g, { ...ev(3.5, { alt: true }), y });
+  assert.equal(up.fx.ops!.length, 1);
+  assert.deepEqual(up.fx.ops![0], { op: "roll", left: sc.id[N], right: sc.id[S], to: Math.round(sec(3.5) / sc.frameTicks) * sc.frameTicks, links: false }, "links: false, so the picture keeps its cut");
+  // touch: no Alt key, the "Trim one side" toggle does the same
+  const touch = pointerDown(c({ solo: true }), { ...ev(4), y, kind: "touch" });
+  assert.equal((touch.g as { solo?: boolean }).solo, true);
+  // without the toggle or Alt a plain press on the edge is not a roll
+  assert.notEqual((pointerDown(c(), { ...ev(4), y, kind: "touch" }).g as { tool?: string }).tool, "roll");
+  // the toolbar's Roll tool still moves the linked pair
+  const tool = pointerDown(c({ tool: "roll" }), { ...ev(4), y });
+  assert.equal((tool.g as { solo?: boolean }).solo, undefined);
+  assert.equal((rollOps(sc, [[N, S]], sc.frameTicks)[0] as { links: boolean }).links, true);
+});
