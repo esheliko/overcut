@@ -5,7 +5,7 @@ import { mediaToAdd } from "../../apps/web/src/timeline/addMedia";
 import { pointerDown, pointerMove, TOUCH_SLOP, SLOP, type Ctx, type PEvent } from "../../apps/web/src/timeline/interact";
 import { buildScene } from "../../apps/web/src/timeline/scene";
 import { sampleProject } from "../../apps/web/src/timeline/fixture";
-import { formatDur, GUTTER_WIDE, LANE, RULER, shouldAutoFit, WHEEL_NOTCH, wheelZoomFactor, type View } from "../../apps/web/src/timeline/view";
+import { formatBadge, formatDur, GUTTER_WIDE, LANE, RULER, shouldAutoFit, WHEEL_NOTCH, wheelZoomFactor, type View } from "../../apps/web/src/timeline/view";
 import { flagsOf, indicesOf } from "../../apps/web/src/timeline/edit";
 import { zoomStore } from "../../apps/web/src/timeline/zoomStore";
 import type { Clip, Project } from "@app/engine-client";
@@ -59,6 +59,13 @@ test("lengths on the drag ghost read short", () => {
   assert.equal(formatDur(65), "1:05");
   assert.equal(formatDur(119.7), "2:00");
   assert.equal(formatDur(-1), "0s");
+  // M5P-20: one badge style
+  assert.equal(formatBadge(4), "0:04");
+  assert.equal(formatBadge(4.25), "0:04.3");
+  assert.equal(formatBadge(12.4), "0:12");
+  assert.equal(formatBadge(65), "1:05");
+  assert.equal(formatBadge(3725), "1:02:05");
+  assert.equal(formatBadge(-1), "0:00");
 });
 
 test("clip context menu: rows and why a row is unavailable (T-03)", () => {
