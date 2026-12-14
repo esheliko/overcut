@@ -18,6 +18,6 @@
 .model-pick { margin: 0; color: var(--fg); }
 .model-details > summary, .model-more > summary { min-block-size: var(--target); display: flex; align-items: center; cursor: pointer; color: var(--muted); }
 .model-more > .model-list { margin-block-start: var(--space-2); }
-.model-details > summary::after, .model-more > summary::after { content: "\203A" / ""; margin-inline-start: 8px; font-size: 18px; transition: rotate var(--dur-fast); }
+.model-details > summary::after, .model-more > summary::after { content: "\203A" / ""; margin-inline-start: 8px; font-size: 18px; transition: rotate var(--dur-fast) var(--ease-out); }
 .model-details[open] > summary::after, .model-more[open] > summary::after { rotate: 90deg; }
 .model-details > summary::-webkit-details-marker, .model-more > summary::-webkit-details-marker { display: none; }

@@ -11,7 +11,7 @@
    (4 + 6 x 0 + 308 = 312 px) keep all seven whole, nothing scrolls; the labels shrink a notch, they stay whole. */
 @container editor (max-width: 340px) and (min-height: 501px) {
   .tool-strip:is([data-mode="clip"], [data-mode="global"]) { gap: 0; padding-inline: 2px; }
-  .tool-strip:is([data-mode="clip"], [data-mode="global"]) .tool { padding-inline: 0; font-size: 11px; }
+  .tool-strip:is([data-mode="clip"], [data-mode="global"]) .tool { padding-inline: 0; font-size: var(--text-2xs); }
   .tool-strip[data-mode="clip"] .tool.tool-back { margin-inline-start: 0; }
 }
 /* More: the rest of the clip's tools in one panel over the strip, four to a row. */

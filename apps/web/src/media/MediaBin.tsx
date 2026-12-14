@@ -169,7 +169,7 @@ function Card({ compact, item, tags, onTimeline, uses, selected, stop, onSelect,
         {ready && item.kind === "video" && <ProxyLine id={item.id} selected={selected} compact={compact} />}
         {ready && (
           <span className="bin-line">
-            {onTimeline && <span className="bin-on-timeline" data-testid="bin-on-timeline" title={`${t("media.onTimeline")}${uses > 1 ? ` ×${uses}` : ""}`}><Icon name="check" size={12} strokeWidth={3} aria-hidden="true" /><span className="bin-on-label">{t("media.onTimeline")}{uses > 1 ? ` ×${uses}` : ""}</span></span>}
+            {onTimeline && <span className="bin-on-timeline" data-testid="bin-on-timeline" title={`${t("media.onTimeline")}${uses > 1 ? ` ×${uses}` : ""}`}><Icon name="check" size={12} aria-hidden="true" /><span className="bin-on-label">{t("media.onTimeline")}{uses > 1 ? ` ×${uses}` : ""}</span></span>}
             <span className="bin-meta" title={tooltip}>{meta}</span>
           </span>
         )}
