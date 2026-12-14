@@ -29,7 +29,8 @@
 .export-bar span { background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 70%, var(--fg))); }
 @media (prefers-reduced-motion: reduce) { .export-bar span { transition: none; } }
 .ex-hero .export-estimate { display: flex; flex-direction: column; gap: 2px; }
-.ex-hero .export-estimate strong { font-size: var(--text-xl, 1.5rem); font-weight: 700; line-height: 1.15; white-space: nowrap; }
+/* No font-size here: it comes from .export-estimate, so the phone sizes in the media rules at the top still apply (the size line was cut off at 360 px). */
+.ex-hero .export-estimate strong { font-weight: 700; line-height: 1.15; white-space: nowrap; }
 .ex-est-fmt { color: var(--muted); font-size: var(--text-sm); font-weight: 500; }
 .ex-hero-tx, .ex-hero .export-estimate { text-align: start; align-items: flex-start; }
 

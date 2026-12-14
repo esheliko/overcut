@@ -258,6 +258,12 @@ test("compact bin: Import and Filter and sort share one row, the count shows onl
     }).toPass({ timeout: 10_000 });
   }
   const importBtn = page.getByTestId("import-more");
+  // The phone sheet slides in: a box measured mid-slide came out 43.99997 px tall (a fractional translate). Measure once the panel and the sheet
+  // around it have stopped moving (finite animations on the panel or its ancestors; spinners elsewhere never end and are not waited for).
+  await page.locator(".library").evaluate((el) => Promise.all(document.getAnimations().filter((a) => {
+    const target = (a.effect as KeyframeEffect | null)?.target;
+    return target instanceof Element && (target.contains(el) || el.contains(target)) && Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity);
+  }).map((a) => a.finished.catch(() => undefined))));
   // both measured in the same poll: the phone sheet may still be sliding in
   await expect.poll(async () => Math.abs((await toggle.boundingBox())!.y - (await importBtn.boundingBox())!.y)).toBeLessThan(2); // one row
   for (const b of [(await importBtn.boundingBox())!, (await toggle.boundingBox())!]) expect(b.height).toBeGreaterThanOrEqual(44);

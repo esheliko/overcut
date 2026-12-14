@@ -66,4 +66,7 @@ test("only a name nobody chose is replaced: none, or the projects home's \"Proje
   const now = new Date(2026, 11, 14);
   for (const yes of [null, "", "Project 14 Dec", "Project 14 Dec 2", "Project 3 Mar"]) assert.equal(isPlaceholderName(yes, "Project {date}", now, "en-GB"), true, String(yes));
   for (const no of ["My Project 14 Dec", "Project 14 Dec trip", "beach - 14 Dec", "Holiday"]) assert.equal(isPlaceholderName(no, "Project {date}", now, "en-GB"), false, no);
+  // en-US puts the day last, so the date itself ends in a number (the journey found "Project Dec 14" never renamed).
+  for (const yes of ["Project Dec 14", "Project Dec 14 2", "Project Dec 3"]) assert.equal(isPlaceholderName(yes, "Project {date}", now, "en-US"), true, yes);
+  assert.equal(isPlaceholderName("Project Dec 1999", "Project {date}", now, "en-US"), false);
 });
