@@ -104,7 +104,7 @@ type Props = {
   /** "Add media at playhead" / "Add as overlay on a new track" (the palette, the More menu): the app picks the media (the bin's concern) and puts it at `tick`. */
   onAddMedia?: (overlay: boolean, tick: number) => void;
   /** M5 lane AG: put a blank (black, `timeline/blank.ts`) at `tick`, or exactly into `gap` (seconds; the gap menu's "Fill with blank"). The bin makes the picture. */
-  onAddBlank?: (tick: number, gap?: { start: number; end: number }) => void;
+  onAddBlank?: (tick: number, gap?: { start: number; end: number }, ticks?: number) => void;
   /** Files picked with the timeline's own "Import media" (Ctrl/Cmd+I, the palette, the + in the track column): the app imports them like any other pick. */
   onImport?: (s: Source[]) => void;
 };
@@ -343,16 +343,13 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
     });
     return () => { off(); dropNotice("speed-follow"); };
   }, [store, t, onNotice]);
-  // M5 lane AG: a drag to the right that the next main-track clip held back offers blank space before the clip (Magnetic keeps clips together, so a
-  // gap is a blank clip). Pros who meant nothing lose nothing: the notice goes by itself.
-  const gapHint = useCallback((id: string) => {
+  // Eshel 12-14 ("let the user open a gap by dragging a clip"): a drag to the right (or a push on touch) that the next main-track clip held back opens a blank
+  // clip of the dragged length before the clip (Magnetic keeps clips together, so a gap is a blank clip). One undo step; the notice says what happened.
+  const gapHint = useCallback((id: string, ticks: number) => {
     const sc = live.current.scene, i = sc.id.indexOf(id);
     if (i < 0) return;
-    const text = t("timeline.gapHint", { name: sc.name[i]! });
-    speak({ key: "timeline.gapHint", values: { name: sc.name[i]! } });
-    postNotice({ key: "gap-hint", text, ms: ACTION_TOAST_MS, testid: "tl-gap-hint",
-      action: { label: t("timeline.gapHint.go"), testid: "tl-gap-hint-go", run: () => { const s2 = live.current.scene, j = s2.id.indexOf(id); if (j >= 0) onAddBlank?.(s2.tStart[j]!); } } });
-  }, [t, speak, onAddBlank]);
+    onAddBlank?.(sc.tStart[i]!, undefined, ticks > 0 ? ticks : undefined);
+  }, [onAddBlank]);
   useEffect(() => () => dropNotice("gap-hint"), []);
   const applyFit = useCallback((plan: FitPlan) => {
     const endSec = pictureEndTicks(live.current.scene) / TICKS_PER_SECOND;
@@ -453,9 +450,12 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
         const last = lastSplit.current, ids = hit.map((i) => sc.id[i]!);
         const between = last !== null && sel.size === last.size && [...sel].every((x) => last.has(x)) && ids.every((x) => last.has(x));
         const keep: ReadonlySet<string> = between ? new Set(ids) : right;
+        // FU-31: on a touch screen a plain Split keeps the selection as it was before (a person who picked nothing still has nothing picked): a pan that starts at
+        // the edge of the new right piece would otherwise trim and ripple it. Mouse and keyboard keep the right piece selected (Split, Delete drops the rest).
+        const touchSplit = coarsePointer() && !between;
         commit(ops, say(between ? "timeline.say.splitBetween" : "timeline.say.split", { count: shownCount(sc, hit), time: stamp(sc, tick) }), () => {
-          setSelected(keep);
-          lastSplit.current = between ? null : keep;
+          if (!touchSplit) setSelected(keep);
+          lastSplit.current = between || touchSplit ? null : keep;
           // M5A-10: a plain split says nothing on screen (the cut shows on the timeline); the one note, for the part between two splits, goes with the next split.
           if (between) {
             postNotice({ key: "split-between", text: t("timeline.say.splitBetween"), ms: ACTION_TOAST_MS, testid: "tl-split-between", optional: true });

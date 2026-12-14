@@ -587,11 +587,11 @@ function Editor({ store }: { store: ProjectStore }) {
     addMediaItem(id, overlay, tick);
   }, [store, media, soon, t, addMediaItem]);
   /** M5 lane AG: a black blank at the playhead (a ripple insert on the main track), or filling a gap exactly. One undo step with its picture. */
-  const addBlankAt = useCallback((tick: number, gap?: { start: number; end: number }) => {
+  const addBlankAt = useCallback((tick: number, gap?: { start: number; end: number }, ticks?: number) => {
     let why: BlankWhy | undefined, len = 0;
     const plan = (cur: Project, mediaId: string) => {
       const scene = buildScene(cur);
-      const p = gap ? blankFillPlan(scene, gap, mediaId, newId) : blankInsertPlan(scene, tick, BLANK_SECONDS * TICKS_PER_SECOND, mediaId, newId);
+      const p = gap ? blankFillPlan(scene, gap, mediaId, newId) : blankInsertPlan(scene, tick, ticks ?? BLANK_SECONDS * TICKS_PER_SECOND, mediaId, newId);
       why = p.why;
       const ins = p.ops.find((o) => o.op === "insert_clip");
       len = ins && ins.op === "insert_clip" ? ins.clip.duration : 0;

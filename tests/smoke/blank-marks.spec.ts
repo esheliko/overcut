@@ -114,13 +114,15 @@ test("space with Magnetic on: a drag held back by the next clip offers Add space
   await page.mouse.down();
   for (let k = 1; k <= 8; k++) await page.mouse.move(X(1.5) + k * Math.max(5, (0.9 * pps) / 8), y); // ~0.9 s right: no room, short of the next clip's middle
   await page.mouse.up();
-  await expect(page.getByTestId("tl-gap-hint")).toContainText("No room to move");
-  expect(await layout(page), "the held-back drag moved nothing").toEqual([[[0, 90, ""], [90, 180, ""]], [[0, 90, ""]]]);
-  if (process.env.AG_SHOTS) await page.screenshot({ path: `${process.env.AG_SHOTS}/gap-hint-d1280.png` });
-  await page.getByTestId("tl-gap-hint-go").click();
-  await expect.poll(() => layout(page), { timeout: 15_000 }).toEqual([[[0, 60, "B"], [60, 150, ""], [150, 240, ""]], [[60, 150, ""]]]);
-  const sx2 = Number(await cv.getAttribute("data-scrollx")), pps2 = Number(await cv.getAttribute("data-pps")); // the view may have moved with the edit
-  await page.mouse.click(box.x + gut + 6 * pps2 - sx2, y, { button: "right" });
+  // Eshel 12-14: the held-back drag itself opens the gap (a blank of about the dragged 0.9 s before the clip), one undo step.
+  await expect.poll(async () => { const c = (await layout(page))[0]![0]!; return c[2] === "B" ? (c[1] as number) - (c[0] as number) : 0; }, { timeout: 15_000 }).toBeGreaterThan(22);
+  const opened = await layout(page);
+  expect((opened[0]![0]![1] as number) - (opened[0]![0]![0] as number), "about 0.9 s of space").toBeLessThan(32);
+  if (process.env.AG_SHOTS) await page.screenshot({ path: `${process.env.AG_SHOTS}/gap-drag-d1280.png` });
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => layout(page), { timeout: 15_000 }).toEqual([[[0, 90, ""], [90, 180, ""]], [[0, 90, ""]]]);
+  const sx2 = Number(await cv.getAttribute("data-scrollx")), pps2 = Number(await cv.getAttribute("data-pps"));
+  await page.mouse.click(box.x + gut + 4.5 * pps2 - sx2, y, { button: "right" });
   await page.getByTestId("tl-clip-spaceAfter").click();
-  await expect.poll(() => layout(page), { timeout: 15_000 }).toEqual([[[0, 60, "B"], [60, 150, ""], [150, 240, ""], [240, 300, "B"]], [[60, 150, ""]]]); // after the clip at 5-8 s
+  await expect.poll(() => layout(page), { timeout: 15_000 }).toEqual([[[0, 90, ""], [90, 180, ""], [180, 240, "B"]], [[0, 90, ""]]]); // after the clip at 3-6 s
 });

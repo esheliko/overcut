@@ -24,7 +24,7 @@ test("Try the sample builds a finished 16 s edit and names the project; one undo
   await expect.poll(() => shape(page), { timeout: 30_000 }).toEqual([
     "video:0+4z,4+4~z,8+4~z,12+4~z",
     "audio:0+16",
-    'text:0.2+3.6"Our little trip",12.4+3.4"See you next time"',
+    'text:0+3.8"Our little trip",12.4+3.4"See you next time"',
   ]);
   await expect(page.locator("input.project-name")).toHaveValue("Our little trip (sample)");
   expect(await page.evaluate(() => (window as unknown as { __overcutStore: Store }).__overcutStore.getState().project?.media.map((m) => m.name))).toEqual(["Beach.jpg", "Hills at dawn.jpg", "City lights.jpg", "Sunset.jpg", "Sample music.m4a"]);

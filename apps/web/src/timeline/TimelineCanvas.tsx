@@ -66,7 +66,7 @@ type Props = {
   /** A short visible message (status line), for refusals that must be seen. */
   onNotice?: (say: Say) => void;
   /** M5 lane AG: a drag to the right was held back by the next main-track clip; offer blank space before this clip (its id). */
-  onGapHint?: (clipId: string) => void;
+  onGapHint?: (clipId: string, ticks: number) => void;
   /** Dev/benchmark hook: receives the live view and draw function. */
   onReady?: (h: CanvasHandle) => void;
   /** Real waveforms and filmstrips; without it the canvas draws placeholders. */
@@ -631,7 +631,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     if (fx.addTrack) l.onCommand?.({ c: "addTrack", kind: fx.addTrack });
     if (fx.ops) l.onEdit?.(fx.ops, fx.say ?? { key: "timeline.say.edited" });
     else if (fx.say) { l.onAnnounce?.(fx.say); if (fx.visible) l.onNotice?.(fx.say); }
-    if (fx.gapHint) l.onGapHint?.(fx.gapHint);
+    if (fx.gapHint) l.onGapHint?.(fx.gapHint, fx.gapTicks ?? 0);
   };
   const snapped = useRef<number | null>(null);
   /** Commit cue: an edit landed at `sec`; the overlay record is painted for CUE_MS (one rAF-driven redraw per frame, then it stops). */
