@@ -76,7 +76,8 @@ test("phone: long press then drag on a main-track clip collapses the track to sl
   await page.screenshot({ path: process.env.M5_SHOTS ? `${process.env.M5_SHOTS}/reorder-collapse-phone.png` : "/tmp/reorder-collapse-phone.png" });
   const slotW = Math.min(96, (box.width - gut - 12) / 3);
   const landing = box.x + gut + 6 + slotW * 2.5; // the third slot
-  for (let k = 1; k <= 8; k++) await touch("touchMove", x1 + 24 + ((landing - x1 - 24) * k) / 8);
+  await touch("touchMove", x1 + 70); // lane AJ: the slot under the finger decides only after a drag of 56 px or more (a shorter push right opens space)
+  for (let k = 1; k <= 8; k++) await touch("touchMove", x1 + 70 + ((landing - x1 - 70) * k) / 8);
   await expect(canvas).toHaveAttribute("data-reorder", "0>2");
   await touch("touchEnd", landing);
   await expect(canvas).toHaveAttribute("data-reorder", "");

@@ -8,7 +8,7 @@ import { clipMenuItems } from "../../apps/web/src/timeline/clipMenu";
 import { stripMore } from "../../apps/web/src/layout/toolStrip";
 import { buildScene, TICKS_PER_SECOND as TICKS } from "../../apps/web/src/timeline/scene";
 import { fixtureProject } from "../../apps/web/src/timeline/fixture";
-import { blockedLater, GAP_HINT_PX, pointerDown, pointerMove, pointerUp, type Ctx, type PEvent } from "../../apps/web/src/timeline/interact";
+import { blockedLater, GAP_HINT_PX, longPress, pointerDown, pointerMove, pointerUp, type Ctx, type PEvent } from "../../apps/web/src/timeline/interact";
 import { flagsOf } from "../../apps/web/src/timeline/edit";
 import { timeToX, RULER, LANE, type View } from "../../apps/web/src/timeline/view";
 
@@ -186,4 +186,22 @@ test("Space before a clip that starts at a cut splits nothing: the clip and ever
   assert.ok(!plan.ops.some((o) => o.op === "split"));
   const ins = plan.ops.find((o) => o.op === "insert_clip");
   assert.ok(ins && ins.op === "insert_clip" && ins.clip.start === sc.tStart[m]);
+});
+
+test("touch: a short push right of a long-pressed main-track clip keeps its slot and opens space; a long drag still reorders", () => {
+  const sc = buildScene(fixtureProject({ tracks: 1, clipsPerTrack: 3 }));
+  const v: View = { pps: 25.7, scrollX: 0, scrollY: 0, width: 320, height: 300 };
+  const run = (dist: number) => {
+    const c: Ctx = { scene: sc, view: v, selected: new Set(), selFlags: flagsOf(sc, []), playhead: null, magnetic: true };
+    const x0 = timeToX(v, (sc.tStart[0]! + sc.tDur[0]! * 0.2) / TICKS), y = RULER + LANE / 2;
+    const ev = (x: number): PEvent => ({ x, y, kind: "touch", shift: false, additive: false });
+    const d = pointerDown(c, ev(x0)), lp = longPress(c, d.g)!;
+    c.selected = new Set([sc.id[0]!]); c.selFlags = flagsOf(sc, [0]);
+    let g = lp.g;
+    for (let k = 1; k <= 8; k++) g = pointerMove(c, g, ev(x0 + (dist * k) / 8)).g;
+    return pointerUp(c, g, ev(x0 + dist));
+  };
+  assert.equal(run(10).fx.gapHint, undefined, "a wobble does nothing");
+  for (const d of [30, 45]) { const r = run(d); assert.equal(r.fx.gapHint, sc.id[0], `${d} px right opens space`); assert.ok(!r.fx.ops, `${d} px does not reorder`); }
+  assert.deepEqual(run(120).fx.ops?.map((o) => o.op), ["reorder"], "a long drag reorders");
 });
