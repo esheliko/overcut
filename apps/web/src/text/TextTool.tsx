@@ -58,7 +58,7 @@ export function TextTool(): ReactNode {
   return (
     <div className="text-tool" data-testid="text-tool">
       <button type="button" className="text-add" disabled={!project || readOnly} data-testid="text-add" data-guide="text" onClick={() => void add("plain")}>
-        <Icon name="text" size={22} />
+        <Icon name="text" size={24} />
         <span>{t("text.add")}</span>
       </button>
       <p className="text-hint" id="text-presets-hint">{t(restyling ? "text.restyle.hint" : "text.add.hint")}</p>

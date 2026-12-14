@@ -182,8 +182,8 @@ export function MarkerList({ markers, fps, anchor, onJump, onAct, onClose, chapt
                   <span className="menu-grow marker-name">{nameOf(m)}</span>
                   <span className="marker-time">{time(m)}</span>
                 </button>
-                <button type="button" className="icon-btn marker-act" aria-label={t("marker.renameNamed", { name: nameOf(m) })} title={t("marker.rename.apply")} data-testid="marker-rename" onClick={() => startEdit(m)}><Icon name="pencil" size={18} /></button>
-                <button type="button" className="icon-btn marker-act" data-danger="true" aria-label={t("marker.deleteNamed", { name: nameOf(m) })} title={t("marker.delete")} data-testid="marker-list-delete" onClick={() => { refocus.current = shown.indexOf(m); onAct({ a: "delete", id: m.id }); }}><Icon name="trash" size={18} /></button>
+                <button type="button" className="icon-btn marker-act" aria-label={t("marker.renameNamed", { name: nameOf(m) })} title={t("marker.rename.apply")} data-testid="marker-rename" onClick={() => startEdit(m)}><Icon name="pencil" size={20} /></button>
+                <button type="button" className="icon-btn marker-act" data-danger="true" aria-label={t("marker.deleteNamed", { name: nameOf(m) })} title={t("marker.delete")} data-testid="marker-list-delete" onClick={() => { refocus.current = shown.indexOf(m); onAct({ a: "delete", id: m.id }); }}><Icon name="trash" size={20} /></button>
               </>
             )}
           </li>

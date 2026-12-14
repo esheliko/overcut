@@ -40,7 +40,7 @@ export function EasingMenu({ value, disabled, onPick, testId }: { value: EasingI
       <button type="button" className="insp-ease-btn" data-testid={testId} data-value={value} aria-haspopup="menu" aria-expanded={open} aria-label={`${t("inspector.easing")}: ${name(value)}`} disabled={disabled} onClick={() => setOpen((o) => !o)}>
         <Curve id={value} />
         <span>{name(value)}</span>
-        <Icon name="chevronDown" size={14} />
+        <Icon name="chevronDown" size={16} />
       </button>
       {open && (
         <div className="insp-ease-pop" role="menu" aria-label={t("inspector.easing")}>

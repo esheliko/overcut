@@ -42,7 +42,7 @@ test("M5F-1: an uncapped estimate is a range, a capped one a single figure", () 
   assert.match(estimateLabel(original, src, aac), /–/);
   const wa = presetChoice("whatsapp", src);
   assert.doesNotMatch(estimateLabel(wa, src, aac), /–/);
-  assert.equal(formatRange(12_700_000, 17_200_000), "12.7–17.2\u00a0MB");
+  assert.equal(formatRange(12_700_000, 17_200_000), "12.7–\u206017.2\u00a0MB");
   assert.doesNotMatch(estimateLabel(original, src, aac), /\d\.\d\d/); // M5P-22: no false precision
 });
 
@@ -75,11 +75,11 @@ test("M5P-22 / M5P-28: sizes are said without false precision, ranges round outw
   assert.equal(formatApprox(8_980_000), "9\u00a0MB");
   assert.equal(formatApprox(1_440_000), "1.4\u00a0MB");
   assert.equal(formatApprox(843_000), "840\u00a0KB");
-  assert.equal(formatApproxRange(4_250_000, 6_170_000), "4–7\u00a0MB");
-  assert.equal(formatApproxRange(12_700_000, 19_050_000), "12–20\u00a0MB");
-  assert.equal(formatApproxRange(1_200_000, 1_700_000), "1.2–1.7\u00a0MB");
-  assert.equal(formatApproxRange(1_910_000, 2_870_000), "1.9–2.9\u00a0MB");
-  assert.equal(formatApproxRange(420_000, 610_000), "420–610\u00a0KB");
+  assert.equal(formatApproxRange(4_250_000, 6_170_000), "4–\u20607\u00a0MB");
+  assert.equal(formatApproxRange(12_700_000, 19_050_000), "12–\u206020\u00a0MB");
+  assert.equal(formatApproxRange(1_200_000, 1_700_000), "1.2–\u20601.7\u00a0MB");
+  assert.equal(formatApproxRange(1_910_000, 2_870_000), "1.9–\u20602.9\u00a0MB");
+  assert.equal(formatApproxRange(420_000, 610_000), "420–\u2060610\u00a0KB");
 });
 
 test("M5P-19: broadcast frame rates are exact fractions, and In to Out is output frames", () => {

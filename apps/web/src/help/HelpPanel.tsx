@@ -67,13 +67,13 @@ export function HelpPanel({ onClose, onShortcuts, initialTab = "articles" }: { o
         <button className="icon-btn" onClick={onClose} aria-label={t("export.close")} data-testid="help-close"><Icon name="close" size={20} /></button>
       </header>
       <div className="help-search">
-        <Icon name="search" size={18} />
+        <Icon name="search" size={20} />
         <input ref={search} type="search" value={query} placeholder={t("help.search")} aria-label={t("help.search")} aria-describedby="help-count" data-testid="help-search" onChange={(e) => { setQuery(e.target.value); setOpen(null); lastOpened.current = null; }} />
       </div>
       <div className="help-tabs" role="tablist" aria-label={t("help.title")}>
         {(["articles", "keys"] as const).map((id) => (
           <button key={id} id={`help-tab-${id}`} role="tab" aria-selected={tab === id} aria-controls="help-tabpanel" tabIndex={tab === id ? 0 : -1} data-testid={`help-tab-${id}`} onClick={() => pick(id)} onKeyDown={onTabKey}>
-            <Icon name={id === "articles" ? "info" : "keyboard"} size={18} /><span>{t(`help.tab.${id}`)}</span>
+            <Icon name={id === "articles" ? "info" : "keyboard"} size={20} /><span>{t(`help.tab.${id}`)}</span>
           </button>
         ))}
       </div>
@@ -92,7 +92,7 @@ export function HelpPanel({ onClose, onShortcuts, initialTab = "articles" }: { o
         ))}
         {tab === "articles" && article && (
           <article className="help-article" data-testid="help-article" data-article={article.id}>
-            <button className="help-back chip-btn" onClick={() => setOpen(null)} data-testid="help-back"><Icon name="chevronLeft" size={18} /><span>{t("help.back")}</span></button>
+            <button className="help-back chip-btn" onClick={() => setOpen(null)} data-testid="help-back"><Icon name="chevronLeft" size={20} /><span>{t("help.back")}</span></button>
             <h3 ref={articleHead} tabIndex={-1}>{article.title}</h3>
             <p>{fill(article.intro)}</p>
             <ol>{article.steps.map((s, i) => <li key={i}>{fill(s)}</li>)}</ol>
@@ -103,7 +103,7 @@ export function HelpPanel({ onClose, onShortcuts, initialTab = "articles" }: { o
           <div className="help-keys" data-testid="help-cheatsheet">
             <div className="help-keys-top">
               <p>{t("help.keys.hint")}</p>
-              <button className="chip-btn" data-testid="help-change-keys" onClick={onShortcuts}><Icon name="keyboard" size={18} /><span>{t("help.changeKeys")}</span></button>
+              <button className="chip-btn" data-testid="help-change-keys" onClick={onShortcuts}><Icon name="keyboard" size={20} /><span>{t("help.changeKeys")}</span></button>
             </div>
             {sheet.length === 0 && <p className="help-empty">{t("help.keys.none", { query: query.trim() })}</p>}
             {sheet.map((g) => (

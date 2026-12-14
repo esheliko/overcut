@@ -928,7 +928,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
           <ToolButton icon="marker" label={t("timeline.mark.label")} text={t("timeline.mark.short")} keys={keyHint("marker.add")} disabled={off} className="tl-mark" testid="tl-mark" onClick={markNow} />
           <ToolButton icon={TOOL_ICON[tool]} label={t("timeline.tool.current", { tool: t(`timeline.tool.${tool}`) })} keys={keyHint(`tool.${tool}`)} pressed={tool !== "select" ? true : undefined} dataTool={tool} testid="tl-tool" menu={{ open: menuOpen === "tool" }} onClick={(e) => openBar("tool", e.currentTarget)} />
           <button className="tl-pick" aria-haspopup="menu" aria-expanded={menuOpen === "more"} data-testid="tl-more" title={t("timeline.more")} onClick={(e) => openBar("more", e.currentTarget)}>
-            <span>{t("timeline.more")}</span><Icon name="chevronDown" size={14} className="tl-caret" />
+            <span>{t("timeline.more")}</span><Icon name="chevronDown" size={16} className="tl-caret" />
           </button>
         </div>
         <div className="tl-right">
@@ -1048,10 +1048,10 @@ const ZoomBar = memo(function ZoomBar({ onFit }: { onFit: () => void }) {
   const zoom = useSyncExternalStore(zoomStore.subscribe, zoomStore.get, zoomStore.get);
   return (
     <div className="zoom" role="group" aria-label={t("timeline.zoom")}>
-      <ToolButton icon="minus" size={18} label={t("timeline.zoomOut")} keys="-" className="tl-wide" onClick={() => zoomStore.set(clampPps(zoomStore.get() / 1.25), "user")} />
+      <ToolButton icon="minus" size={20} label={t("timeline.zoomOut")} keys="-" className="tl-wide" onClick={() => zoomStore.set(clampPps(zoomStore.get() / 1.25), "user")} />
       <input type="range" min={0} max={1} step={0.005} value={ppsToSlider(zoom)} onChange={(e) => zoomStore.set(sliderToPps(Number(e.target.value)), "user")} aria-label={t("timeline.zoom")} />
-      <ToolButton icon="plus" size={18} label={t("timeline.zoomIn")} keys="+" className="tl-wide" onClick={() => zoomStore.set(clampPps(zoomStore.get() * 1.25), "user")} />
-      <ToolButton icon="fit" size={18} label={t("timeline.fit")} keys="0" className="tl-fit" testid="tl-fit" onClick={onFit} />
+      <ToolButton icon="plus" size={20} label={t("timeline.zoomIn")} keys="+" className="tl-wide" onClick={() => zoomStore.set(clampPps(zoomStore.get() * 1.25), "user")} />
+      <ToolButton icon="fit" size={20} label={t("timeline.fit")} keys="0" className="tl-fit" testid="tl-fit" onClick={onFit} />
     </div>
   );
 });

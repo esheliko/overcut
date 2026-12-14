@@ -282,7 +282,7 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
             {tools.map((m) => (
               <li key={m.id}>
                 <button type="button" className="fx-main col-chip" data-testid={`col-add-${m.id}`} title={m.description} disabled={readOnly || full} onClick={() => addTool(m)}>
-                  <Icon name="plus" size={14} />
+                  <Icon name="plus" size={16} />
                   <span>{m.name}</span>
                 </button>
               </li>
