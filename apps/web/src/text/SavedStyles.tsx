@@ -42,7 +42,7 @@ export function SavedStyles(): ReactNode {
       <form className="text-style-save" onSubmit={(e) => { e.preventDefault(); save(); }}>
         <label className="text-style-name">
           <span className="sr-only">{t("text.styles.name")}</span>
-          <input type="text" value={name} maxLength={NAME_MAX} placeholder={t("text.styles.name")} disabled={readOnly || !one} data-testid="text-style-name" onChange={(e) => setName(e.currentTarget.value)} />
+          <input dir="auto" type="text" value={name} maxLength={NAME_MAX} placeholder={t("text.styles.name")} disabled={readOnly || !one} data-testid="text-style-name" onChange={(e) => setName(e.currentTarget.value)} />
         </label>
         <button type="submit" disabled={readOnly || !one} data-testid="text-style-save">{t("text.styles.save")}</button>
       </form>
@@ -54,7 +54,7 @@ export function SavedStyles(): ReactNode {
               <form className="text-style-save" onSubmit={(e) => { e.preventDefault(); rename(); }}>
                 <label className="text-style-name">
                   <span className="sr-only">{t("text.styles.rename")}</span>
-                  <input type="text" autoFocus value={renaming.name} maxLength={NAME_MAX} data-testid="text-style-rename-name" onChange={(e) => setRenaming({ id: s.id, name: e.currentTarget.value })}
+                  <input dir="auto" type="text" autoFocus value={renaming.name} maxLength={NAME_MAX} data-testid="text-style-rename-name" onChange={(e) => setRenaming({ id: s.id, name: e.currentTarget.value })}
                     onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setRenaming(null); } }} />
                 </label>
                 <button type="submit" data-testid="text-style-rename-ok">{t("text.styles.renameOk")}</button>

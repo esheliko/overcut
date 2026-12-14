@@ -120,6 +120,17 @@ function nameWidth(ctx: CanvasRenderingContext2D, name: string): number {
   if (w === undefined) { w = ctx.measureText(name).width; if (nameWidths.size > 500) nameWidths.clear(); nameWidths.set(name, w); }
   return w;
 }
+const rtlNames = new Map<string, boolean>();
+/** M5 lane AN: a name the person typed (clip, marker, track) is drawn in its own direction, so a Hebrew or Arabic name keeps its punctuation
+ *  at its end ("סבתא!" ends on the left), as dir="auto" does in HTML. The direction is that of the first strong letter; cached per name. */
+function nameText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, max?: number): void {
+  let rtl = rtlNames.get(text);
+  if (rtl === undefined) { const m = /[A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF]|[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.exec(text); rtl = !!m && /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(m[0]); if (rtlNames.size > 500) rtlNames.clear(); rtlNames.set(text, rtl); }
+  const was = ctx.direction;
+  if (rtl) ctx.direction = "rtl";
+  if (max === undefined) ctx.fillText(text, x, y); else ctx.fillText(text, x, y, max);
+  if (rtl) ctx.direction = was;
+}
 const fitted = new Map<string, string>();
 /** `name` cut with an ellipsis to fit `room` px (cached by name and width: nothing is allocated per frame for a name that fits). */
 function fitName(ctx: CanvasRenderingContext2D, name: string, room: number): string {
@@ -363,7 +374,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
       if (w < nameMin || (sel !== null && sel[i] === 2)) continue;
       const tx = (x < gut(v) ? gut(v) : x) + labIn; // clear of the trim handle
       const xr = Math.min(W, x + w), dw0 = w >= DUR_MIN_W ? nameWidth(ctx, durLabel(scene.end[i]! - scene.start[i]!)) + 10 : 0, room = xr - tx - (dw0 > 0 && xr - 14 - dw0 > tx ? dw0 + 14 : 0) - 4; // M5F-18: the visible edge, and the length badge keeps its place: the name gives way first
-      if (room > 24) ctx.fillText(fitName(ctx, scene.name[i]!, room), tx, y + nameY + 3);
+      if (room > 24) nameText(ctx, fitName(ctx, scene.name[i]!, room), tx, y + nameY + 3);
       if (w >= DUR_MIN_W) { const dl = durLabel(scene.end[i]! - scene.start[i]!), dw = nameWidth(ctx, dl) + 10, rx = Math.min(W, x + w) - 14; if (rx - dw > tx) ctx.fillText(dl, rx - dw + 10, y + nameY + 3); }
     }
     // Speed badge (bottom left, under the name): only clips that do not play at 1x.
@@ -823,7 +834,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
         ctx.fillStyle = p.fg; ctx.textBaseline = "top"; ctx.textAlign = "left"; ctx.font = FONT;
         let name = m.name;
         if (ctx.measureText(name).width > room) { while (name.length > 1 && ctx.measureText(`${name}…`).width > room) name = name.slice(0, -1); name = `${name}…`; }
-        ctx.fillText(name, x + (m.chapter ? 11 : 18), 6);
+        nameText(ctx, name, x + (m.chapter ? 11 : 18), 6);
       }
     }
   }
@@ -895,7 +906,7 @@ function drawReorder(ctx: CanvasRenderingContext2D, scene: Scene, v: View, p: Pa
       ctx.save(); ctx.beginPath(); rr(ctx, x + 2, y + 4, s.w - 4, h - 9, R - 1); ctx.clip();
       const shown = drawPoster(ctx, media, scene, i, x + 2, x + s.w - 2, y);
       ctx.restore();
-      if (shown && s.w >= 72) { ctx.font = FONT_CLIP; ctx.textAlign = "left"; ctx.textBaseline = "top"; const text = fitName(ctx, scene.name[i]!, s.w - 22); ctx.fillStyle = p.chipBg; ctx.beginPath(); rr(ctx, x + 6, y + 8, nameWidth(ctx, text) + 10, 17, 5); ctx.fill(); ctx.fillStyle = p.clipInk; ctx.fillText(text, x + 11, y + 10.5); }
+      if (shown && s.w >= 72) { ctx.font = FONT_CLIP; ctx.textAlign = "left"; ctx.textBaseline = "top"; const text = fitName(ctx, scene.name[i]!, s.w - 22); ctx.fillStyle = p.chipBg; ctx.beginPath(); rr(ctx, x + 6, y + 8, nameWidth(ctx, text) + 10, 17, 5); ctx.fill(); ctx.fillStyle = p.clipInk; nameText(ctx, text, x + 11, y + 10.5); }
     }
   }
   const lead = r.clips[r.from]!, lw = Math.max(s.w, 56), lx = Math.max(gut(v), Math.min(W - lw, r.x - lw / 2));
@@ -956,7 +967,7 @@ function ghost(ctx: CanvasRenderingContext2D, v: View, p: Palette, track: number
     const text = fitName(ctx, name, room);
     const ny = y + (thin ? Math.round((h - 17) / 2) : 7);
     ctx.fillStyle = p.chipBg; ctx.beginPath(); rr(ctx, tx - 5, ny, nameWidth(ctx, text) + 10, 17, 5); ctx.fill();
-    ctx.fillStyle = p.clipInk; ctx.fillText(text, tx, ny + 2.5);
+    ctx.fillStyle = p.clipInk; nameText(ctx, text, tx, ny + 2.5);
   }
 }
 
@@ -993,7 +1004,7 @@ function header(ctx: CanvasRenderingContext2D, scene: Scene, v: View, p: Palette
   ctx.font = FONT_HEAD;
   ctx.textAlign = "left";
   if (v.compact) {
-    ctx.fillText(scene.trackName[t]!, 30, rowY, gut(v) - 48);
+    nameText(ctx, scene.trackName[t]!, 30, rowY, gut(v) - 48);
     // A small chevron: the whole header opens the track menu.
     const cx = gut(v) - 12;
     ctx.strokeStyle = p.muted; ctx.lineWidth = 1.5; ctx.lineCap = "round"; ctx.lineJoin = "round";
@@ -1009,7 +1020,7 @@ function header(ctx: CanvasRenderingContext2D, scene: Scene, v: View, p: Palette
     return;
   }
   const first = switchX(TOGGLES.length - togglesFor(scene.trackKind[t]!).length, gut(v));
-  ctx.fillText(scene.trackName[t]!, 30, rowY, Math.max(20, first - 30 - 4));
+  nameText(ctx, scene.trackName[t]!, 30, rowY, Math.max(20, first - 30 - 4));
   for (const part of togglesFor(scene.trackKind[t]!)) {
     const on = state(scene, t, part), x = switchX(TOGGLES.indexOf(part), gut(v)), by = y + swTop(h);
     if (on) { ctx.fillStyle = part === "mute" ? p.danger : part === "solo" ? p.accent : p.fg; ctx.beginPath(); rr(ctx, x, by, SW.w, SW.h, 6); ctx.fill(); }
@@ -1034,7 +1045,7 @@ function compactHeader(ctx: CanvasRenderingContext2D, scene: Scene, v: View, p: 
   } else {
     ctx.font = '700 10px Inter, system-ui, sans-serif';
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(scene.trackName[t]!, mid, rowY + 0.5, w - 4);
+    nameText(ctx, scene.trackName[t]!, mid, rowY + 0.5, w - 4);
   }
   ctx.globalAlpha = 1;
   if (thin) return; // no room for the chevron or the switch dots; a muted or hidden lane still shows faded

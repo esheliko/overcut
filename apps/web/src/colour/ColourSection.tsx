@@ -298,7 +298,7 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
           <button type="button" className="fx-main" data-testid="col-save" disabled={(clip.effects?.length ?? 0) === 0} onClick={() => setNaming("")}>{t("colour.save")}</button>
         ) : (
           <form className="fx-name-form" onSubmit={(ev) => { ev.preventDefault(); saveMine(naming); }}>
-            <input type="text" className="fx-text" data-testid="col-save-name" aria-label={t("colour.saveName")} placeholder={t("colour.saveName")} maxLength={60} autoFocus value={naming} onChange={(ev) => setNaming(ev.currentTarget.value)} />
+            <input dir="auto" type="text" className="fx-text" data-testid="col-save-name" aria-label={t("colour.saveName")} placeholder={t("colour.saveName")} maxLength={60} autoFocus value={naming} onChange={(ev) => setNaming(ev.currentTarget.value)} />
             <button type="submit" className="fx-main" data-testid="col-save-ok" disabled={!naming.trim()}>{t("effects.preset.ok")}</button>
             <button type="button" className="fx-main" onClick={() => setNaming(null)}>{t("effects.preset.cancel")}</button>
           </form>

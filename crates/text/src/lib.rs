@@ -11,6 +11,7 @@
 //! **Rules**: pure and deterministic (no I/O, no clock, no randomness): same fonts + content + size = same pixels on every platform.
 //! Sits beside `app-fx`, before `app-render` in the module map; depends only on `app-model`.
 
+mod emoji;
 mod layout;
 pub mod motion;
 mod raster;
@@ -33,16 +34,19 @@ pub enum FontSlot {
     Arabic,
     /// Chinese and Japanese (a subset of Noto Sans SC: GB2312 level 1, JIS level 1 kanji, kana, CJK punctuation). Loaded on demand.
     Cjk,
+    /// Colour emoji (Twemoji, COLR v0 layers with a CPAL palette). Loaded on demand, only when a title has an emoji.
+    Emoji,
 }
 
 impl FontSlot {
-    pub const ALL: [FontSlot; 6] = [
+    pub const ALL: [FontSlot; 7] = [
         FontSlot::Sans,
         FontSlot::Serif,
         FontSlot::Display,
         FontSlot::Hebrew,
         FontSlot::Arabic,
         FontSlot::Cjk,
+        FontSlot::Emoji,
     ];
 
     /// File name under the host's font folder (`apps/web/public/fonts`).
@@ -54,6 +58,7 @@ impl FontSlot {
             FontSlot::Hebrew => "NotoSansHebrew-Bold.ttf",
             FontSlot::Arabic => "NotoSansArabic-Bold.ttf",
             FontSlot::Cjk => "NotoSansSC-Bold-subset.ttf",
+            FontSlot::Emoji => "Twemoji.Mozilla.ttf",
         }
     }
 
@@ -65,6 +70,7 @@ impl FontSlot {
             FontSlot::Hebrew => "hebrew",
             FontSlot::Arabic => "arabic",
             FontSlot::Cjk => "cjk",
+            FontSlot::Emoji => "emoji",
         }
     }
 
@@ -146,8 +152,10 @@ impl Fonts {
 /// before it rasterizes (a missing one draws that script with the typeface, usually as empty boxes).
 pub fn fonts_needed(content: &TextContent) -> Vec<FontSlot> {
     let mut out = vec![FontSlot::primary(content.font)];
-    for c in content.text.chars() {
-        if let Some(s) = FontSlot::for_script(c) {
+    let mut chars = content.text.chars().peekable();
+    while let Some(c) = chars.next() {
+        let emoji = emoji::starts(c, chars.peek().copied()).then_some(FontSlot::Emoji);
+        if let Some(s) = emoji.or_else(|| FontSlot::for_script(c)) {
             if !out.contains(&s) {
                 out.push(s);
             }

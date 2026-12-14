@@ -11,7 +11,7 @@ export function PresetRename({ name, onRename }: { name: string; onRename(next: 
   }
   const done = (keep: boolean) => { if (keep && draft.trim()) onRename(draft); setDraft(null); };
   return (
-    <input type="text" className="fx-text" autoFocus maxLength={60} value={draft} data-testid="preset-rename-field" aria-label={t("effects.preset.name")}
+    <input dir="auto" type="text" className="fx-text" autoFocus maxLength={60} value={draft} data-testid="preset-rename-field" aria-label={t("effects.preset.name")}
       onChange={(e) => setDraft(e.currentTarget.value)} onBlur={() => done(true)}
       onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); done(true); } else if (e.key === "Escape") { e.stopPropagation(); done(false); } }} />
   );

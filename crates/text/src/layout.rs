@@ -88,8 +88,24 @@ fn font_per_char(
 ) -> Vec<FontSlot> {
     let mut out = Vec::with_capacity(text.len());
     let mut prev = primary;
-    for c in text.chars() {
+    let mut last = '\0';
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        let emoji = crate::emoji::starts(c, chars.peek().copied())
+            || (prev == FontSlot::Emoji && (crate::emoji::joins(c) || last == '\u{200D}'));
+        last = c;
         let slot = match c.script() {
+            // Emoji (and what joins them) shape together in the colour font, so ZWJ sequences, flags and keycaps become one picture.
+            _ if emoji => {
+                if faces.get(FontSlot::Emoji).is_some() {
+                    FontSlot::Emoji
+                } else {
+                    if !missing.contains(&FontSlot::Emoji) {
+                        missing.push(FontSlot::Emoji);
+                    }
+                    primary
+                }
+            }
             Script::Common | Script::Inherited
                 if faces.covers(prev, c) || c.script() == Script::Inherited =>
             {
@@ -110,6 +126,7 @@ fn font_per_char(
                     FontSlot::Hebrew,
                     FontSlot::Arabic,
                     FontSlot::Cjk,
+                    FontSlot::Emoji,
                 ]
                 .into_iter()
                 .find(|s| faces.covers(*s, c))
@@ -618,6 +635,49 @@ mod tests {
         let l = layout(&fonts, &TextContent::new("Hi 你好"), 1920.0, 1080.0, 1.0);
         assert_eq!(l.missing, vec![FontSlot::Cjk]);
         assert!(l.glyphs.iter().all(|g| g.slot == FontSlot::Sans));
+    }
+
+    #[test]
+    fn emoji_use_the_colour_font_and_joined_sequences_shape_to_one_glyph() {
+        // Family (ZWJ sequence), Israeli flag (regional indicators), a red heart asked for as emoji, a keycap, a skin tone.
+        let text = "אמא 👨\u{200D}👩\u{200D}👧 🇮🇱 ❤\u{FE0F} 1\u{FE0F}\u{20E3} 👍🏽!";
+        let l = lay(text, |_| {});
+        assert!(l.missing.is_empty());
+        let emoji: Vec<_> = l
+            .glyphs
+            .iter()
+            .filter(|g| g.slot == FontSlot::Emoji)
+            .collect();
+        assert_eq!(emoji.len(), 5, "one picture per emoji sequence: {emoji:?}");
+        assert!(emoji.iter().all(|g| g.id != 0), "no missing-glyph boxes");
+        // Letters and punctuation keep their fonts; the Hebrew word still reads right to left.
+        assert!(l.glyphs.iter().any(|g| g.slot == FontSlot::Hebrew));
+        let bang = text.find('!').unwrap();
+        assert!(l
+            .glyphs
+            .iter()
+            .any(|g| g.cluster == bang && g.slot != FontSlot::Emoji));
+        // A heart without the emoji selector is text when a text font has it, and the emoji's picture otherwise (never a box).
+        let plain = lay("I ❤ you", |_| {});
+        assert!(plain.glyphs.iter().all(|g| g.id != 0));
+    }
+
+    #[test]
+    fn a_missing_emoji_font_is_reported() {
+        let mut fonts = Fonts::new();
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../apps/web/public/fonts");
+        fonts
+            .insert(
+                FontSlot::Sans,
+                std::fs::read(format!("{dir}/Inter-Bold.ttf")).unwrap(),
+            )
+            .unwrap();
+        let l = layout(&fonts, &TextContent::new("Party 🎉"), 1920.0, 1080.0, 1.0);
+        assert_eq!(l.missing, vec![FontSlot::Emoji]);
+        assert_eq!(
+            crate::fonts_needed(&TextContent::new("Party 🎉")),
+            vec![FontSlot::Sans, FontSlot::Emoji]
+        );
     }
 
     #[test]

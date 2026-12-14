@@ -71,7 +71,7 @@
   --elev-1: 0 1px 2px rgba(20, 24, 40, 0.1), 0 0 0 1px var(--line);
   --elev-2: 0 6px 18px rgba(20, 24, 40, 0.12);
   --elev-3: 0 20px 60px rgba(20, 24, 40, 0.2);
-  --clip-photo: #b5cdf5; --clip-overlay: #cdc3f3; --clip-ink: #14141a;
+  --clip-photo: #b5cdf5; --clip-overlay: #b9a7ee; --clip-ink: #14141a; /* M5 lane AN: overlay darker than photo so the two differ under deuteranopia (was #cdc3f3: delta E 1.1 simulated) */
   --surface-hover: color-mix(in srgb, var(--surface-2), black 5%); --surface-4: #cfd2da; --accent-hover: color-mix(in srgb, var(--accent), black 10%); --accent-text: color-mix(in srgb, var(--accent), black 15%);
 }
 

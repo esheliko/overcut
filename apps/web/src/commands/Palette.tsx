@@ -100,7 +100,7 @@ export function Palette({ onClose }: { onClose(): void }) {
   return (
     <dialog ref={dlg} className="palette" aria-label={t("palette.title")} data-testid="palette" onCancel={(e) => { e.preventDefault(); onClose(); }}
       onClick={(e) => { if (e.target === dlg.current) onClose(); }}>
-      <input className="palette-input" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-activedescendant={activeId} aria-autocomplete="list"
+      <input dir="auto" className="palette-input" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-activedescendant={activeId} aria-autocomplete="list"
         autoFocus value={q} placeholder={t("palette.placeholder")} aria-label={t("palette.title")} data-testid="palette-input" onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} />
       <ul id="palette-list" ref={list} role="listbox" className="palette-list" aria-label={t("palette.results")}>
         {lead && placeRows}
