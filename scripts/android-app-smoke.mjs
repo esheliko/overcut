@@ -328,15 +328,27 @@ await step('Voice-over records 2 s with the microphone granted (M5P-2) and the m
   facts.vibrateApi = await page.ev(`typeof navigator.vibrate === 'function'`);
   const media0 = await page.ev(`${store}.project.media.length`);
   await page.ev(`[...document.querySelectorAll('nav[aria-label=Tools] button')].find((b) => b.textContent.trim() === 'Audio')?.click()`);
-  await page.tap('[data-testid=audio-voiceover]');
+  // A CDP tap on a button in a sheet that is still settling can miss (the effect step's effectTapNeededClick): tap, then click if nothing came.
+  const tapThen = async (sel, cond, what, fact) => {
+    await page.tap(sel);
+    try { await page.until(cond, 4_000, `${what} after the tap`); }
+    catch { facts[fact] = true; await page.ev(`document.querySelector(${JSON.stringify(sel)})?.click()`); }
+  };
+  await tapThen('[data-testid=audio-voiceover]', `!!document.querySelector('[data-testid=voiceover]')`, 'the Voice-over tool', 'voiceOverTapNeededClick');
   await page.until(`!!document.querySelector('[data-testid=voiceover]')`, 20_000, 'the Voice-over tool');
-  await page.tap('[data-testid=record-main]');
-  if (await page.ev(`!!document.querySelector('[data-testid=record-allow]')`)) await page.tap('[data-testid=record-allow]'); // the page's own explanation comes first
-  await page.until(`document.querySelector('[data-testid=voiceover]')?.dataset.phase === 'recording' || !!document.querySelector('[data-testid=record-denied],[data-testid=record-problem]')`, 30_000, 'recording to start');
-  if (await page.ev(`!!document.querySelector('[data-testid=record-denied],[data-testid=record-problem]')`)) throw new Error('the microphone was refused: ' + (await page.ev(`document.querySelector('[data-testid=record-denied],[data-testid=record-problem]').textContent`)));
+  const phase = `document.querySelector('[data-testid=voiceover]')?.dataset.phase`;
+  const problem = `!!document.querySelector('[data-testid=record-denied],[data-testid=record-problem]')`;
+  await tapThen('[data-testid=record-main]', `${phase} !== 'idle' || ${problem}`, 'the recorder to react', 'recordTapNeededClick');
+  await page.until(`${phase} !== 'idle' || ${problem}`, 10_000, 'the recorder to react');
+  facts.voPhaseAfterRecord = await page.ev(phase);
+  // The page explains the mic before the browser asks (phase "explain", its Continue is record-allow); the test grants the OS permission with pm.
+  if (facts.voPhaseAfterRecord === 'explain') await tapThen('[data-testid=record-allow]', `${phase} !== 'explain'`, 'the explanation to close', 'allowTapNeededClick');
+  try { await page.until(`${phase} === 'recording' || ${problem}`, 30_000, 'recording to start'); }
+  catch (e) { facts.voPhaseStuck = await page.ev(phase); throw e; }
+  if (await page.ev(problem)) throw new Error('the microphone was refused: ' + (await page.ev(`document.querySelector('[data-testid=record-denied],[data-testid=record-problem]').textContent`)));
   shot('10-voiceover-recording');
   await sleep(2000);
-  await page.tap('[data-testid=record-main]');
+  await tapThen('[data-testid=record-main]', `document.querySelector('[data-testid=voiceover]')?.dataset.phase !== 'recording'`, 'the recorder to stop', 'stopTapNeededClick');
   await page.until(`${store}.project.media.length > ${media0}`, 30_000, 'the take in the bin');
   facts.voiceOverTake = await page.ev(`${store}.project.media.at(-1).name`);
   shot('11-voiceover-done');

@@ -278,6 +278,8 @@
   "timeline.say.noGap": "There is no gap before the selection",
   "timeline.say.noRoom.slip": "No extra footage to slip: trim the clip first",
   "timeline.say.slipOtherWay": "No more footage that way: drag the other way to slip this clip",
+  "timeline.say.noFootage": "No more footage {edge, select, start {before} other {after}} {name}: drag the other way to shorten it",
+  "timeline.trim.noFootage": "no more footage",
   "timeline.say.noRoom.roll": "No extra footage to roll: trim one of the clips first",
   "timeline.say.noRoom.slide": "No room to slide: there is no free space or extra footage next to this clip",
   "timeline.say.noCut": "This edge has no touching clip to roll against",
