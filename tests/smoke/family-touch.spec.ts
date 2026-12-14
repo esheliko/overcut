@@ -52,3 +52,15 @@ test("Split: phones keep the selection as it was, a mouse selects the right piec
   if (phone) expect(picked, "nothing was picked before, nothing is picked after").toBe(0);
   else expect(picked, "the right piece is selected (pros rely on it)").toBeGreaterThan(0);
 });
+
+test("a phone on its side with nothing selected still has Split in the timeline bar (44 px)", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "landscape phone only");
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await boot(page, false);
+  const split = page.getByTestId("tl-split");
+  await expect(split).toBeVisible();
+  const box = (await split.boundingBox())!;
+  expect(box.width).toBeGreaterThanOrEqual(43.5);
+  expect(box.height).toBeGreaterThanOrEqual(43.5);
+});
