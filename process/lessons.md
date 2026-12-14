@@ -104,10 +104,10 @@ Rule: A brief gives a time box and a backlog longer than it, and says the finish
 Why: lanes T and U had a day each and reported done after about 40 minutes with items left; V stopped after one PR until told the box was the finish line, then merged four more.
 Check: lead briefs (`process/worker-brief.md` idea: a "Finish line" field).
 
-### L-17 · ci, mobile, debugging · Seen 2 (M5 lane S #473, lane W #488)
-Rule: A job that only runs in CI (emulator, simulator, signing) prints every diagnostic it may need in one run (logcat, screenshots, page console, versions) and uploads them, so each push answers several questions.
-Why: lane S needed 15 pushes to get the Android emulator smoke green, mostly one question per push; lane W lost 2 label runs because `dumpsys meminfo` kills this WebView app (try a measurement tool on the target once before gating CI on it).
-Check: review of mobile.yml changes; lane briefs.
+### L-17 · ci, mobile, debugging, harness · Seen 4 (M5 lane S #473, lane W #488, #508 Voice-over step, APK 6 HEVC step)
+Rule: A CI-only job (emulator, simulator, signing) prints and uploads every diagnostic it may need in one run (logcat, screenshots, console, versions). A new device-script step starts from a known UI state (open its panel, close sheets) and gets one dispatch run first.
+Why: lane S needed 15 pushes to get the Android emulator smoke green, mostly one question per push; lane W lost 2 label runs because `dumpsys meminfo` kills this WebView app (try a measurement tool on the target once before gating CI on it); the Voice-over step needed two runs (taps, explanation phase) and the HEVC step looked for the Media input while the Audio sheet was open, so APK 6 showed a red step that never reached the app.
+Check: review of mobile.yml and scripts/android-*.mjs changes; lane briefs.
 
 ### L-18 · lead, merge-train, waiting · Seen 4 (M5 lane Y #490, lead #504, lane AI #509-#513, lane AH #516)
 Rule: When parallel lanes near their merges, the lead names the merge order in each lane's brief or by message, and a lane whose PR is next holds other merges until it is in; a green verify is stale once the base moves by code.
@@ -123,11 +123,6 @@ Check: lead messages that reassign work.
 Rule: A spec taps points taken from real elements (a bounding box of the target or of the gap between two named controls), never fixed fractions or offsets of a bar.
 Why: a new toolbar button (Mark) and a moved grab bar made fixed-point taps land on More, which reopened a menu, twice in two days.
 Check: review of new smoke specs.
-
-### L-21 · tests, mobile, harness · Seen 2 (M5 #508 Voice-over step, APK 6 HEVC step)
-Rule: A new step in a CI-only device script starts from a known UI state (open the panel it needs, close sheets) and is run once in a dispatch before the build that matters; it never assumes what the previous step left on screen.
-Why: the Voice-over step needed two runs to learn about taps and the explanation phase; the HEVC step looked for the Media input while the Audio sheet was still open, so APK 6's run showed a red step that never reached the app.
-Check: review of scripts/android-*.mjs changes.
 
 ## Keep (worked; do not lose)
 - A spike first (ADR plus golden harness) before parallel lanes: 7 M4 lanes built on it with goldens within 2/255.
