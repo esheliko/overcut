@@ -221,5 +221,7 @@
   "cmd.clip.copyEffects": "Copy effects",
   "cmd.clip.pasteEffects": "Paste effects (replace the selected clips' effects)",
   "palette.why.pasteEffects": "Copy a clip's effects first",
-  "keys.did": "{name} · key {key}"
+  "keys.did": "{name} · key {key}",
+  "cmd.view.nextRegion": "Focus the next area (top bar, media, preview, timeline, details)",
+  "cmd.view.prevRegion": "Focus the previous area"
 }
