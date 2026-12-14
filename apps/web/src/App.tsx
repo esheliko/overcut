@@ -564,7 +564,19 @@ function Editor({ store }: { store: ProjectStore }) {
     if (!projectOpen || !openId || recorder.get().phase !== "idle") return;
     let alive = true;
     const names = () => store.getState().project?.media.map((m) => m.name) ?? [];
-    void recoverTakes(openId, () => takeName(names()), async (take) => { if (!alive) throw new Error("left"); await importSources([{ file: take.file }], { at: take.at }); }).then((list) => {
+    // Closing the tab mid-take ends the take on the way out (hidden page), and that landing may have been saved before the page went: then a voice-over
+    // clip already starts at the same place with about the same length, and the leftover is only forgotten, not added twice.
+    const already = (take: { at: number; seconds: number }) => {
+      const p = store.getState().project;
+      const voice = new Set(p?.media.filter((m) => /^Voice-over \d+\.wav$/.test(m.name)).map((m) => m.id));
+      return !!p?.sequences[0]?.tracks.some((tr) => tr.clips.some((c) => voice.has(c.media) && c.start === take.at && Math.abs(c.duration / TICKS - take.seconds) < 1));
+    };
+    void recoverTakes(openId, () => takeName(names()), async (take) => {
+      if (!alive) throw new Error("left");
+      if (already(take)) return false;
+      await importSources([{ file: take.file }], { at: take.at });
+      return true;
+    }).then((list) => {
       if (!alive || list.length === 0) return;
       const text = list.length === 1 ? t("record.recovered.one", { time: formatElapsed(list[0]!.seconds * 1000) }) : t("record.recovered.many", { count: list.length });
       announce(text);

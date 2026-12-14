@@ -50,13 +50,15 @@ export function pcmSamples(bytes: ArrayBuffer): Float32Array {
 }
 
 export interface RecoveredTake { file: File; at: number; seconds: number }
+/** Lands a take; resolves false when the project already has it (the take was landing when the page went away), so it is only forgotten. */
+type Land = (t: RecoveredTake) => Promise<boolean>;
 
 /**
  * Takes of `projectId` that were cut short, as WAV files ready to land, oldest first. `name(i)` names the i-th one. Each pair is deleted once
- * `land` resolves; a take `land` refuses stays for the next open. Takes of other projects are left alone; a file another window still writes
+ * `land` resolves (true: added; false: the project already had it); a take `land` refuses stays for the next open. Takes of other projects are left alone; a file another window still writes
  * (it is still recording) cannot be read and is skipped.
  */
-export function recoverTakes(projectId: string, name: (i: number) => string, land: (t: RecoveredTake) => Promise<void>): Promise<RecoveredTake[]> {
+export function recoverTakes(projectId: string, name: (i: number) => string, land: Land): Promise<RecoveredTake[]> {
   // One at a time: a second call (the editor re-rendered) waits, and then finds the files the first one landed already gone.
   const run = queue.then(() => recoverNow(projectId, name, land));
   queue = run.catch(() => undefined);
@@ -64,7 +66,7 @@ export function recoverTakes(projectId: string, name: (i: number) => string, lan
 }
 let queue: Promise<unknown> = Promise.resolve();
 
-async function recoverNow(projectId: string, name: (i: number) => string, land: (t: RecoveredTake) => Promise<void>): Promise<RecoveredTake[]> {
+async function recoverNow(projectId: string, name: (i: number) => string, land: Land): Promise<RecoveredTake[]> {
   const d = await dir(false);
   if (!d) return [];
   const metas: { id: string; meta: PendingMeta }[] = [];
@@ -90,11 +92,12 @@ async function recoverNow(projectId: string, name: (i: number) => string, land: 
     const seconds = samples.length / meta.sampleRate;
     if (seconds < MIN_TAKE_SECONDS) { await dropPending(id); continue; }
     const take = { file: new File([encodeWav([samples], meta.sampleRate)], name(out.length), { type: "audio/wav" }), at: meta.at, seconds };
+    let added: boolean;
     try {
-      await land(take);
+      added = await land(take);
     } catch { continue; } // kept for the next open
     await dropPending(id);
-    out.push(take);
+    if (added) out.push(take);
   }
   return out;
 }

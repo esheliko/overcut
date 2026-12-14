@@ -24,7 +24,8 @@ const takes = async (page: Page) => {
 
 async function open(page: Page) {
   page.on("dialog", (d) => void d.dismiss().catch(() => undefined));
-  await page.goto("/?e2e=bare");
+  // Right after a renderer crash Chromium can hand the new tab to the dying process and abort its first navigation: one more try.
+  await page.goto("/?e2e=bare", { timeout: 20_000 }).catch(() => page.goto("/?e2e=bare"));
   await page.waitForFunction(() => !!(window as unknown as W).__overcutStore?.getState().project, undefined, { timeout: 30_000 });
   await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
 }
@@ -52,9 +53,11 @@ test("a crash while recording a voice-over: the next open puts what was recorded
   await importClip(page);
   await recordFor(page, 2_500);
   const cdp = await context.newCDPSession(page);
+  const crashed = page.waitForEvent("crash", { timeout: 10_000 }).catch(() => undefined);
   void cdp.send("Page.crash").catch(() => undefined);
-  await new Promise((r) => setTimeout(r, 500));
+  await crashed;
   await page.close().catch(() => undefined);
+  await new Promise((r) => setTimeout(r, 1_000)); // the dead renderer is gone before the next tab opens
 
   const again = await context.newPage();
   const errors: string[] = [];
