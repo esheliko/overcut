@@ -154,7 +154,7 @@ function ProjectInfo({ project }: { project: Project }) {
       {clipCount(project) > 0 && <button type="button" className="insp-info-edit insp-fx-hint" data-testid="insp-fx-hint" onClick={() => requestEffects({ tab: "effects" })}><Icon name="effects" size={16} /><span>{t("inspector.fxHint")}</span><Icon name="chevronRight" size={16} /></button>}
     </div>
     <dl className="insp-info" data-testid="insp-project-info">
-      <div><dt>{t("inspector.info.canvas")}</dt><dd><button type="button" className="insp-info-edit" onClick={openCanvas} data-testid="insp-canvas-edit">{canvasSummary(seq.resolution, seq.frame_rate)}<Icon name="chevronRight" size={16} /></button></dd></div>
+      <div><dt>{t("inspector.info.canvas")}</dt><dd><button type="button" className="insp-info-edit" onClick={openCanvas} data-testid="insp-canvas-edit"><bdi dir="ltr">{canvasSummary(seq.resolution, seq.frame_rate)}</bdi><Icon name="chevronRight" size={16} /></button></dd></div>
       <div><dt>{t("inspector.info.background")}</dt><dd data-testid="insp-background"><button type="button" className="insp-info-edit" onClick={openCanvas}>{t(`canvas.bg.${seq.background?.mode ?? "black"}`)}<Icon name="chevronRight" size={16} /></button></dd></div>
       <div><dt>{t("inspector.info.length")}</dt><dd>{timecodeHMS(frames, seq.frame_rate)}</dd></div>
       <div><dt>{t("inspector.info.clips")}</dt><dd>{clipCount(project)}</dd></div>

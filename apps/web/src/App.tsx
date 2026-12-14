@@ -42,7 +42,7 @@ import { AudioSection } from "./inspector/AudioSection";
 import { soundTarget } from "./inspector/audioModel";
 import { Timeline } from "./Timeline";
 import { AudioTool } from "./audio/AudioTool";
-import { AccentPicker, FullQualityItem, InstallItem, ScrubPrepItem } from "./AppearanceInstall";
+import { AccentPicker, FullQualityItem, InstallItem, LanguageItem, ScrubPrepItem } from "./AppearanceInstall";
 import { CANVAS_EVENT } from "./inspector/Inspector";
 import { THEME_PREFS, applyTheme, loadPref, savePref, watchSystem, type ThemePref } from "./theme/theme";
 import { ThemeMenu, themeIcon } from "./ThemeMenu";
@@ -299,7 +299,8 @@ function AppMenu({ compact, theme, save, project }: { compact: boolean; theme: {
             <>
               {/* Phone (UX r15 D8): a short menu. "Saved on this device" is the only status (no engine words); the theme is ONE row that opens its choices; the rest is a two-column grid of 44 px rows. */}
               <div className="menu-row menu-status menu-full save-row" role="presentation" data-testid="save-state-menu" data-state={save.state}><span className="dot" aria-hidden="true" data-state={save.state} /><span>{save.text}</span></div>
-              <button className="menu-row menu-full" role="menuitem" aria-expanded={themeOpen} data-testid="menu-theme" onClick={() => setThemeOpen((o) => !o)}><Icon name={themeIcon(theme.pref)} size={16} className="menu-ic" /><span className="menu-grow">{t("theme.row", { theme: t(`theme.${theme.pref}`) })}</span><Icon name="chevronRight" size={16} className="menu-chev" /></button>
+              <button className="menu-row" role="menuitem" aria-expanded={themeOpen} data-testid="menu-theme" onClick={() => setThemeOpen((o) => !o)}><Icon name={themeIcon(theme.pref)} size={16} className="menu-ic" /><span className="menu-grow">{t("theme.row", { theme: t(`theme.${theme.pref}`) })}</span><Icon name="chevronRight" size={16} className="menu-chev" /></button>
+              <LanguageItem onDone={() => setOpen(false)} />
               {themeOpen && (
                 <>
                   {THEME_PREFS.map((p) => (
@@ -325,7 +326,7 @@ function AppMenu({ compact, theme, save, project }: { compact: boolean; theme: {
           <button className="menu-row" role="menuitem" data-testid="menu-versions" onClick={opening(project.onVersions)}><Icon name="history" size={16} className="menu-ic" /><span>{t("menu.versions")}</span></button>
           {/* r15 (customer: "the menu is too long and cluttered, especially View"): the accent swatches live beside the theme (the theme popover, or the
               phone theme rows above), so View keeps one switch with a one-line hint. */}
-          {!compact && <><div className="menu-group" role="presentation">{t("menu.group.view")}</div><ScrubPrepItem /><FullQualityItem /></>}
+          {!compact && <><div className="menu-group" role="presentation">{t("menu.group.view")}</div><ScrubPrepItem /><FullQualityItem /><LanguageItem onDone={() => setOpen(false)} /></>}
           {!compact && <div className="menu-group" role="presentation">{t("menu.group.help")}</div>}
           <button className="menu-row" role="menuitem" data-testid="menu-help" onClick={opening(project.onHelp)}><Icon name="info" size={16} className="menu-ic" /><span>{t("menu.help")}</span>{!compact && <kbd className="menu-hint">?</kbd>}</button>
           {!(compact && matchMedia("(pointer: coarse)").matches) && <button className="menu-row" role="menuitem" data-testid="menu-shortcuts" onClick={opening(project.onShortcuts)}><Icon name="keyboard" size={16} className="menu-ic" /><span>{t("menu.shortcuts")}</span></button>} {/* a touch phone: Help > Keyboard > Change keys… (T3-07; the menu fits 60% of a 640 px screen) */}
