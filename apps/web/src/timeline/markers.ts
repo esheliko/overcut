@@ -1,5 +1,5 @@
 /** Markers and the in/out range on the timeline (M2-046, `docs/features/markers.md`): pure planning on top of the engine's marker and range ops. No DOM. */
-import { addMarkerOp, moveMarkerOp, newMarker, setRangeOp, type Op } from "@app/engine-client";
+import { addMarkerOp, deleteMarkerOp, moveMarkerOp, newMarker, setRangeOp, type Op } from "@app/engine-client";
 import { timecodeHMS } from "../preview/timing";
 import type { Say } from "./edit";
 import { TICKS_PER_SECOND as TPS, type Scene } from "./scene";
@@ -48,6 +48,9 @@ export function addMarkerPlan(scene: Scene, tick: number, id: string, name?: str
   if (markerAtTick(scene, at) >= 0) return none("timeline.say.marker.exists");
   return { ops: [addMarkerOp(scene.sequenceId, newMarker(id, at, name ? { name } : {}))], say: { key: "timeline.say.marker.added", values: { time: stamp(scene, at) } } };
 }
+
+/** M5 lane AG: every marker of the sequence (beats and chapters too) deleted, as one batch = one undo step. */
+export const clearAllMarkerOps = (scene: Scene): Op[] => (scene.markers.length === 0 ? [] : [{ op: "batch", ops: scene.markers.map((m) => deleteMarkerOp(m.id)) } as Op]);
 
 export const moveMarkerPlan = (scene: Scene, id: string, tick: number): Plan => ({ ops: [moveMarkerOp(id, frameTick(scene, tick))], say: { key: "timeline.say.marker.moved" } });
 
