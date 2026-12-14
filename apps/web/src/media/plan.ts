@@ -69,13 +69,22 @@ export function timelineEnd(p: Project): number {
   return end;
 }
 
+/**
+ * Largest canvas a first picture sets: the 4K class (long side 3840, short side 2160, the canvas dialog's top quality). M5 lane AL: a 48 MP
+ * phone photo is 6000x8000 and an S24 shoots 8K video; a canvas that size previewed black and exported a black WebM. Bigger pictures keep
+ * their shape and are scaled to fit (even sizes, as encoders want); the clip itself keeps every pixel for zooms.
+ */
+export const ADOPT_MAX = { long: 3840, short: 2160 } as const;
+
 /** Frame rate and size the sequence should take from this file, or `null` when it has no picture. */
 export function sequenceFrom(p: Probed): { frame_rate: Rational; resolution: Resolution } | null {
   if (!p.hasVideo || !p.width || !p.height) return null;
   const turned = p.rotation === 90 || p.rotation === 270;
   const [w, h] = turned ? [p.height, p.width] : [p.width, p.height];
   const fps = p.fps && p.fps.num > 0 && p.fps.den > 0 ? p.fps : DEFAULT_RATE;
-  return { frame_rate: fps, resolution: { width: w, height: h } };
+  const s = Math.min(1, ADOPT_MAX.long / Math.max(w, h), ADOPT_MAX.short / Math.min(w, h));
+  const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
+  return { frame_rate: fps, resolution: s < 1 ? { width: even(w * s), height: even(h * s) } : { width: w, height: h } };
 }
 
 /** True while no picture has been added: the next picture sets the sequence's frame rate and size. */
