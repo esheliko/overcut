@@ -81,5 +81,5 @@ test("M5A-8 and M5A-7: the notify ask is uncovered above the footer; no AAC enco
   await expect(dialog).toHaveAttribute("data-phase", "done", { timeout: 120_000 });
   const note = page.getByTestId("export-done-limited");
   if (aac) await expect(note).toHaveCount(0);
-  else await expect(note).toContainText("iPhones, WhatsApp and some TVs may play it without sound");
+  else await expect(note).toContainText("iPhones, WhatsApp and some TVs may play this video without sound");
 });
