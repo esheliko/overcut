@@ -46,6 +46,16 @@ function probeOnce(width: number, height: number, fps: number): Promise<ExportFo
 
 const fmtKey = (w: number, h: number, fps: number) => `${w}x${h}@${fps.toFixed(3)}`;
 
+const alphaProbes = new Map<string, Promise<boolean>>();
+/** Whether a transparent export works at this size and rate, asked once per page like `probeOnce` (M5P-55: it was asked again on every render of the dialog,
+ *  and each answer is a round of `isConfigSupported` calls that can hold the page for tens of milliseconds on a phone). */
+function alphaOnce(width: number, height: number, fps: number): Promise<boolean> {
+  const key = fmtKey(width, height, fps);
+  let p = alphaProbes.get(key);
+  if (!p) alphaProbes.set(key, (p = probeTransparentExport({ width, height, fps })));
+  return p;
+}
+
 /** Every size and rate the dialog will ask about for this clip (each preset, and the current choice). */
 function probeKeys(src: Source, extra?: Choice): Map<string, [number, number, number]> {
   const m = new Map<string, [number, number, number]>();
@@ -58,6 +68,8 @@ function probeKeys(src: Source, extra?: Choice): Map<string, [number, number, nu
 export function prefetchExportProbe(src: Source): void {
   if (getDesktop()) return;
   for (const [, [w, h, f]] of probeKeys(src)) void probeOnce(w, h, f);
+  const first = presetChoice(firstPreset(src), src); // the size the dialog most often opens at: its transparency answer is ready too
+  void alphaOnce(first.width, first.height, outputFps(first, src));
 }
 
 
@@ -260,7 +272,8 @@ function Setup({ src: srcAll, shot, locale, gaps, offline, onShowGap, onFitMusic
   const remembered = useMemo(() => (!hasRemembered() && firstPreset(src) !== "original" ? { preset: firstPreset(src) } : loadRemembered()) as ReturnType<typeof loadRemembered>, []); // once, when the dialog opens
   const [preset, setPreset] = useState<PresetId | "custom">(() => (remembered.preset === "custom" && !usableCustom(remembered.custom, src) ? "original" : remembered.preset));
   const [custom, setCustom] = useState<Choice>(() => usableCustom(remembered.custom, src) ?? presetChoice("original", src));
-  const choice = preset === "custom" ? custom : presetChoice(preset, src);
+  // One object per preset and size, not one per render: the probes below are keyed on it (M5P-55: a fresh object each render re-asked the browser every time).
+  const choice = useMemo(() => (preset === "custom" ? custom : presetChoice(preset, src)), [preset, custom, src]);
 
   // What this device can encode at each preset's size, and at the current choice. Offer only what passes.
   const keys = useMemo(() => [...probeKeys(src, choice).entries()], [src, choice]);
@@ -320,7 +333,7 @@ function Setup({ src: srcAll, shot, locale, gaps, offline, onShowGap, onFitMusic
   useEffect(() => {
     if (desktop) return;
     let alive = true;
-    void probeTransparentExport({ width: choice.width, height: choice.height, fps: outputFps(choice, src) }).then((ok) => alive && setAlphaOk(ok));
+    void alphaOnce(choice.width, choice.height, outputFps(choice, src)).then((ok) => alive && setAlphaOk(ok));
     return () => { alive = false; };
   }, [desktop, choice, src]);
   const alpha = transparent && alphaOk === true;
