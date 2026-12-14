@@ -186,6 +186,9 @@ export class ProjectSession {
   }
 
   private setStatus(s: SaveStatus, err?: StorageError) {
+    // Unchanged ("saving" again for every edit of a burst): nobody is told. M5 lane AM: 1,000 edits in one go re-rendered the save pill for each and
+    // React stopped with "Maximum update depth exceeded".
+    if (s === this._status && err === this._error) return;
     this._status = s;
     this._error = err;
     this.opts.onStatus?.(s, err);

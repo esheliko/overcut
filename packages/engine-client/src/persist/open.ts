@@ -32,10 +32,12 @@ export async function acquireProjectLock(project: string, waitMs = 2000): Promis
         .catch(reject);
     });
   // A window that is closing (or React re-mounting in dev) may still hold the lock for a moment: wait briefly before giving up.
-  for (const start = Date.now(); ; ) {
+  // Measured on the monotonic clock: a system clock set back (a phone fixing its time) must not make this wait forever (M5 lane AM).
+  const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+  for (const start = now(); ; ) {
     const release = await once();
     if (release) return release;
-    if (Date.now() - start >= waitMs) throw new StorageError("locked", "This project is open in another tab or window. Close it there first.");
+    if (now() - start >= waitMs) throw new StorageError("locked", "This project is open in another tab or window. Close it there first.");
     await new Promise((r) => setTimeout(r, 100));
   }
 }

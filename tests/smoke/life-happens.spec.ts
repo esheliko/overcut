@@ -171,3 +171,24 @@ test("a seeded monkey (taps, drags, long-presses, keys, undo storms): no page er
   expect(JSON.stringify(await project(page))).toBe(empty);
   expect(errors).toEqual([]);
 });
+
+test("the same project in a second tab: it says so, nothing can be changed there, and it opens by itself once the first tab closes", async ({ page, context }) => {
+  await open(page);
+  const seq = (await project(page)).sequences[0]!.id;
+  const mark = (p: Page, name: string) => p.evaluate(([seq, name]) => (window as unknown as W).__overcutStore.apply({ op: "add_marker", sequence: seq, marker: { id: Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, "0")).join(""), time: 0, name } }), [seq, name] as const);
+  await mark(page, "from the first tab");
+  await page.evaluate(() => (window as unknown as { __overcut: { session: { whenDurable(): Promise<void> } } }).__overcut.session.whenDurable());
+
+  const second = await context.newPage();
+  await second.goto("/?e2e=bare");
+  await expect(second.getByTestId("save-problem")).toContainText("open in another tab or window", { timeout: 15_000 });
+  expect(await second.evaluate(() => (window as unknown as { __overcutStore: { getState(): { readOnly: boolean } } }).__overcutStore.getState().readOnly)).toBe(true);
+
+  await page.close();
+  // The first tab is gone: the second one opens the project by itself, with the first tab's work, and can edit it.
+  await expect.poll(() => second.evaluate(() => (window as unknown as W).__overcutStore.getState().project?.sequences[0]?.id), { timeout: 15_000 }).toBe(seq);
+  await expect(second.getByTestId("save-problem")).toHaveCount(0);
+  await expect.poll(async () => ((await project(second)) as unknown as { sequences: { markers?: { name: string }[] }[] }).sequences[0]!.markers?.map((m) => m.name)).toEqual(["from the first tab"]);
+  await mark(second, "from the second tab");
+  await expect.poll(async () => ((await project(second)) as unknown as { sequences: { markers?: unknown[] }[] }).sequences[0]!.markers?.length).toBe(2);
+});
