@@ -69,7 +69,7 @@ export function VoiceOverPanel() {
           <button ref={main} type="button" className="rec-main" data-on={on || undefined} aria-disabled={busy || undefined} data-testid="record-main" aria-keyshortcuts="Shift+R"
             title={withKey(t(on ? "record.stop" : s.phase === "countIn" ? "record.cancel" : "record.start"), "record.voiceOver")}
             onClick={() => { if (!busy) void pressRecord(); }}>
-            <Icon name={on ? "stop" : "mic"} size={22} />
+            <Icon name={on ? "stop" : "mic"} size={24} />
             <span>{t(on ? "record.stop" : s.phase === "countIn" ? "record.cancel" : "record.start")}</span>
           </button>
           {on && <p className="rec-hint">{t("record.stopKeys")}</p>}

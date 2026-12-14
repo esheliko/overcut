@@ -567,10 +567,10 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
               {!hasMedia && (
                 <>
                   <button className="chip-btn" disabled={!engine} onClick={open} data-testid="preview-import" data-guide="import">
-                    <Icon name="upload" size={18} /><span>{t("media.import")}</span>
+                    <Icon name="upload" size={20} /><span>{t("media.import")}</span>
                   </button>
                   <button className="chip-btn" disabled={!engine} aria-disabled={sampleBusy} onClick={() => { if (!sampleBusy) void trySample(); }} title={t("guide.sample.tryHint")} data-testid="preview-sample">
-                    <Icon name="film" size={18} /><span>{t("guide.sample.try")}</span>
+                    <Icon name="film" size={20} /><span>{t("guide.sample.try")}</span>
                   </button>
                 </>
               )}
@@ -598,7 +598,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
         <div className="transport" role="toolbar" aria-label={t("player.toolbar")}>
           <button className="icon-btn" aria-label={t("player.start")} title={tip(t("player.start"), "Home")} onClick={() => p()?.seek(0)}><Icon name="back" size={20} /></button>
           <button className="icon-btn step-hold" aria-label={t("player.stepBack")} title={tip(t("player.stepBack"), ",")} data-testid="step-back" {...stepBack}><Icon name="stepBack" size={20} /></button>
-          <button className="play" data-focus-home aria-label={playing ? t("player.pause") : t("player.play")} title={tip(playing ? t("player.pause") : t("player.play"), "Space · J K L")} onClick={() => p()?.toggle()}><Icon name={playing ? "pause" : "play"} size={22} /></button>
+          <button className="play" data-focus-home aria-label={playing ? t("player.pause") : t("player.play")} title={tip(playing ? t("player.pause") : t("player.play"), "Space · J K L")} onClick={() => p()?.toggle()}><Icon name={playing ? "pause" : "play"} size={24} /></button>
           <button className="icon-btn step-hold" aria-label={t("player.stepForward")} title={tip(t("player.stepForward"), ".")} data-testid="step-forward" {...stepForward}><Icon name="stepForward" size={20} /></button>
           <button className="icon-btn" aria-label={t("player.end")} title={tip(t("player.end"), "End")} onClick={() => p()?.seek(p()!.endFrame)}><Icon name="forward" size={20} /></button>
         </div>
@@ -616,7 +616,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
           <button className="icon-btn safe-btn" aria-pressed={safe} aria-label={t("preview.safe")} title={t("preview.safe.hint")} onClick={toggleSafe} data-testid="safe-toggle"><Icon name="safeArea" size={20} /></button>
           <button className="icon-btn fs-btn" aria-pressed={fs !== "off"} aria-label={t(fs === "off" ? "preview.fullscreen" : "preview.fullscreen.exit")} title={withKey(t("preview.fullscreen"), "view.fullscreen")} onClick={toggleFullscreen} data-testid="fullscreen-toggle"><Icon name={fs === "off" ? "fullscreen" : "fullscreenExit"} size={20} /></button>
           <button className="ratio chip-btn" onClick={onCanvas} aria-label={t("canvas.open", { summary: canvasText })} title={t("canvas.hint")} data-testid="canvas-open">
-            <Icon name="canvas" size={18} /><span>{ratioLabel(size)}</span>
+            <Icon name="canvas" size={20} /><span>{ratioLabel(size)}</span>
           </button>
         </div>
       </div>

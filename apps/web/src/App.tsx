@@ -124,7 +124,7 @@ const TOOLS: Tool[] = [
 function EmptyState({ icon, title, text }: { icon: IconName; title: string; text: string }) {
   return (
     <div className="empty">
-      <span className="empty-icon"><Icon name={icon} size={26} /></span>
+      <span className="empty-icon"><Icon name={icon} size={28} /></span>
       <strong>{title}</strong>
       <p>{text}</p>
     </div>
@@ -149,7 +149,7 @@ type BinProps = {
 /** The header button that folds a docked side panel into a slim strip (tablet and up; phones use a sheet with its own close button). */
 function CollapseButton({ panel, onClick }: { panel: string; onClick(): void }) {
   const { t, dir } = useI18n();
-  return <button className="icon-btn panel-collapse" aria-label={t("panel.collapse", { panel })} title={t("panel.collapse", { panel })} onClick={onClick} data-testid="panel-collapse"><Icon name={dir === "rtl" ? "chevronRight" : "chevronLeft"} size={18} /></button>;
+  return <button className="icon-btn panel-collapse" aria-label={t("panel.collapse", { panel })} title={t("panel.collapse", { panel })} onClick={onClick} data-testid="panel-collapse"><Icon name={dir === "rtl" ? "chevronRight" : "chevronLeft"} size={20} /></button>;
 }
 
 function Library({ tool, bin, onCollapse, onTool }: { tool: Tool; bin: BinProps; onCollapse(): void; onTool(id: string): void }) {
@@ -164,7 +164,7 @@ function Library({ tool, bin, onCollapse, onTool }: { tool: Tool; bin: BinProps;
         {tool.soon && <span className="pill">{t("panel.coming", { milestone: tool.soon })}</span>}
       </header>
       {tool.id !== "text" && tool.id !== "audio" && tool.id !== "captions" && tool.id !== "record" && tool.id !== "effects" && <label className="search">
-        <Icon name="search" size={18} />
+        <Icon name="search" size={20} />
         <input type="search" placeholder={search} aria-label={search} disabled={!!tool.soon || (tool.id === "media" && bin.items.length === 0)} value={tool.id === "media" ? query : ""} onChange={(e) => setQuery(e.target.value)} />
       </label>}
       <div className="panel-body">
@@ -1272,8 +1272,8 @@ function Editor({ store }: { store: ProjectStore }) {
         {!roomy && sheet && active.id === "media" && <div className="sheet-scrim" data-testid="sheet-scrim" aria-hidden="true" onClick={closeSheet} />}
         <section className="library" data-open={sheet} data-tool={active.id} data-detent={!roomy && sheet ? detent : undefined} data-collapsed={roomy && libCollapsed ? "true" : undefined} aria-label={activeLabel} data-testid="panel-tool">
           {!roomy && sheet && <SheetHandle detent={detent} onDetent={setDetent} onClose={closeSheet} media={active.id === "media"} tool={active.id} />}
-          <button className="sheet-close icon-btn" aria-label={t("panel.close")} onClick={() => setSheet(false)}><Icon name="close" size={18} /></button>
-          {roomy && libCollapsed && <button className="icon-btn panel-expand" aria-label={t("panel.expand", { panel: activeLabel })} title={t("panel.expand", { panel: activeLabel })} onClick={() => setLibCollapsed(false)} data-testid="panel-expand"><Icon name="chevronRight" size={18} /><span className="panel-expand-label" aria-hidden="true">{activeLabel}</span></button>}
+          <button className="sheet-close icon-btn" aria-label={t("panel.close")} onClick={() => setSheet(false)}><Icon name="close" size={20} /></button>
+          {roomy && libCollapsed && <button className="icon-btn panel-expand" aria-label={t("panel.expand", { panel: activeLabel })} title={t("panel.expand", { panel: activeLabel })} onClick={() => setLibCollapsed(false)} data-testid="panel-expand"><Icon name="chevronRight" size={20} /><span className="panel-expand-label" aria-hidden="true">{activeLabel}</span></button>}
           {active.id === "edit" ? <Details /> : <Library tool={active} bin={binProps} onCollapse={() => setLibCollapsed(true)} onTool={setTool} />}
         </section>
 
@@ -1281,7 +1281,7 @@ function Editor({ store }: { store: ProjectStore }) {
 
         {wide && DETAILS_READY && (
           <section className="inspector" data-collapsed={inspFolded ? "true" : undefined} aria-label={t("details.title")} data-testid="panel-inspector">
-            {inspFolded && <button className="icon-btn panel-expand" aria-label={t("panel.expand", { panel: t("details.title") })} title={t("panel.expand", { panel: t("details.title") })} onClick={() => { if (inspCollapsed) setInspCollapsed(false); else setFxDetails(true); }} data-testid="panel-expand"><Icon name="chevronLeft" size={18} /><span className="panel-expand-label" aria-hidden="true">{t("details.title")}</span></button>}
+            {inspFolded && <button className="icon-btn panel-expand" aria-label={t("panel.expand", { panel: t("details.title") })} title={t("panel.expand", { panel: t("details.title") })} onClick={() => { if (inspCollapsed) setInspCollapsed(false); else setFxDetails(true); }} data-testid="panel-expand"><Icon name="chevronLeft" size={20} /><span className="panel-expand-label" aria-hidden="true">{t("details.title")}</span></button>}
             <Details onCollapse={() => { setFxDetails(false); setInspCollapsed(true); }} />
           </section>
         )}
@@ -1316,14 +1316,14 @@ function Editor({ store }: { store: ProjectStore }) {
                 <button onClick={() => void navigator.clipboard?.writeText(failureDetails).then(() => setToast(t("project.open.details.copied"))).catch(() => undefined)} data-testid="failure-copy">{t("project.open.details.copy")}</button>
               </details>
             )}
-            <button className="icon-btn" aria-label={t("persist.dismiss")} onClick={() => { setFailure(null); setFailureDetails(null); }}><Icon name="close" size={18} /></button>
+            <button className="icon-btn" aria-label={t("persist.dismiss")} onClick={() => { setFailure(null); setFailureDetails(null); }}><Icon name="close" size={20} /></button>
           </div>
         )}
         {offline > 0 && !offlineHidden && (
         <div className="persist-note" role="status" data-testid="offline-note">
           <span>{reopen === offline ? t("media.reopen.note", { count: offline }) : reopen === 0 ? t("project.offline", { count: offline }) : t("media.reopen.mixed", { count: offline })}</span>
           <button onClick={() => void locate()} data-testid="locate-files">{t(reopen === offline ? "media.reopen.action" : "project.locate")}</button>
-          <button className="icon-btn" aria-label={t("persist.dismiss")} onClick={() => setOfflineHidden(true)}><Icon name="close" size={18} /></button>
+          <button className="icon-btn" aria-label={t("persist.dismiss")} onClick={() => setOfflineHidden(true)}><Icon name="close" size={20} /></button>
         </div>
       )}</>) : null} />
       {dialog === "versions" && persistence.session && <VersionsDialog session={persistence.session} onRestore={restoreVersion} onClose={() => setDialog(null)} />}
@@ -1344,7 +1344,7 @@ function Editor({ store }: { store: ProjectStore }) {
       {refusals.length > 0 && !roomy && (
         <div className="refusal-note" data-testid="refusal-note">
           <ul>{refusals.map((m) => <li key={m}>{m}</li>)}</ul>
-          <button className="icon-btn" aria-label={t("media.refusalDismiss")} onClick={() => setRefusals([])}><Icon name="close" size={18} /></button>
+          <button className="icon-btn" aria-label={t("media.refusalDismiss")} onClick={() => setRefusals([])}><Icon name="close" size={20} /></button>
         </div>
       )}
     </div>
