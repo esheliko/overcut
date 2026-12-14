@@ -69,10 +69,13 @@ class Cdp {
 // ---- Steps ------------------------------------------------------------------------------------------------------------------
 const results = [];
 const facts = {};
+/** Thrown by a step whose check cannot run on this device (e.g. no HEVC decoder in the emulator): recorded as skipped, not failed. */
+class Skip extends Error {}
 async function step(name, fn) {
   const t = Date.now();
   try { await fn(); results.push({ name, ok: true, seconds: Math.round((Date.now() - t) / 1000) }); log(`PASS  ${name}`); }
   catch (e) {
+    if (e instanceof Skip) { results.push({ name, ok: true, skipped: e.message, seconds: Math.round((Date.now() - t) / 1000) }); log(`SKIP  ${name}: ${e.message}`); return; }
     results.push({ name, ok: false, seconds: Math.round((Date.now() - t) / 1000), error: String(e.message ?? e) });
     log(`FAIL  ${name}: ${e.message ?? e}`);
     try {
@@ -356,6 +359,9 @@ await step('Voice-over records 2 s with the microphone granted (M5P-2) and the m
 
 await step('an iPhone HEVC portrait clip (stored on its side) plays upright (lane AL)', async () => {
   needPage();
+  // Emulator images often ship no HEVC decoder: then this check cannot run here (it is a device run check), so skip instead of failing.
+  facts.hevcDecoder = await page.ev(`(async () => { if (typeof VideoDecoder === 'undefined') return 'no WebCodecs'; for (const codec of ['hvc1.1.6.L93.B0', 'hev1.1.6.L93.B0']) { try { if ((await VideoDecoder.isConfigSupported({ codec, codedWidth: 160, codedHeight: 96 })).supported) return codec; } catch { /* next */ } } return null; })()`);
+  if (!facts.hevcDecoder || facts.hevcDecoder === 'no WebCodecs') throw new Skip(`this device has no HEVC video decoder (${facts.hevcDecoder ?? 'isConfigSupported false'}); check on the S24`);
   // tests/fixtures/hevc-portrait-rot90.mp4: coded 160x96 HEVC with a -90 display rotation; shown 96x160, red on top, blue at the bottom.
   const b64 = readFileSync('tests/fixtures/hevc-portrait-rot90.mp4').toString('base64');
   const before = await page.ev(`${store}.project.media.length`);
@@ -378,7 +384,7 @@ await step('an iPhone HEVC portrait clip (stored on its side) plays upright (lan
 
 writeFileSync(`${OUT}/result.json`, JSON.stringify({ at: new Date().toISOString(), seconds: Math.round((Date.now() - T0) / 1000), results, facts }, null, 2));
 const failed = results.filter((r) => !r.ok);
-const md = ['| step | result | s |', '|---|---|---|', ...results.map((r) => `| ${r.name} | ${r.ok ? 'pass' : '**FAIL** ' + String(r.error).slice(0, 160).replace(/\|/g, '/')} | ${r.seconds} |`)].join('\n');
+const md = ['| step | result | s |', '|---|---|---|', ...results.map((r) => `| ${r.name} | ${r.skipped ? 'skipped: ' + String(r.skipped).slice(0, 140).replace(/\|/g, '/') : r.ok ? 'pass' : '**FAIL** ' + String(r.error).slice(0, 160).replace(/\|/g, '/')} | ${r.seconds} |`)].join('\n');
 writeFileSync(`${OUT}/summary.md`, md + '\n');
 console.log('\n' + md + '\n\nfacts: ' + JSON.stringify(facts));
 process.exit(failed.length ? 1 : 0);

@@ -46,3 +46,11 @@ d.rectangle([0, 0, 47, 15], fill=(255, 0, 0)); d.rectangle([0, 48, 47, 63], fill
 e = Image.Exif(); e[0x0112] = 6
 P.transpose(Image.Transpose.ROTATE_90).save("exif6-portrait.jpg", quality=92, exif=e.tobytes())
 PY
+
+# Lane AL round 2: an HDV-style anamorphic clip (non-square pixels, MP4 `pasp` 4:3): 96x72 coded, shown 128x72 (16:9).
+ffmpeg -v error -y -f lavfi -i "color=c=red:s=96x72:r=30:d=0.2" -vf "setsar=4/3" -c:v libx264 -pix_fmt yuv420p -preset veryfast -movflags +faststart hdv-anamorphic.mp4
+
+# Lane AL round 2: Ogg Opus at a music rate with packets split across pages (pages of 25 lacing values), as music encoders write them.
+# ogg-split.py is /mnt/project-files/m5/wave8/al/harness/ogg-split.py (re-paginates an Ogg Opus file; CRCs recomputed).
+ffmpeg -v error -y -f lavfi -i "sine=f=440:d=1:sample_rate=48000" -ac 1 -c:a libopus -b:a 128k -frame_duration 20 /tmp/src.ogg
+python3 ogg-split.py /tmp/src.ogg formats/sound-split.ogg 25

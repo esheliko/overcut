@@ -4,7 +4,7 @@
  */
 import { memoryCaps, memoryStats, registerMemoryClient, setMemoryTier, shedMemory } from "../memory";
 import { loadLutText } from "../luts/library";
-import { onDecoderStall, setLutLoader, reportWorkerNetwork, openEvaluator, openMediaApi, openRenderer, layerOf, renderExportFrame, syntheticLayerOf, createTextLayers, openTextPainter, textLayerOf, textScale, textsOf, type DecodedFrame, type Evaluator, type FrameDescription, type GpuLayer, type GpuRenderer, type LayerSource, type MediaApi, type MediaHandle, type TextContent, type TextPainter } from "@app/engine-client";
+import { onDecoderStall, setLutLoader, reportWorkerNetwork, openEvaluator, openMediaApi, openRenderer, layerOf, uprightSize, renderExportFrame, syntheticLayerOf, createTextLayers, openTextPainter, textLayerOf, textScale, textsOf, type DecodedFrame, type Evaluator, type FrameDescription, type GpuLayer, type GpuRenderer, type LayerSource, type MediaApi, type MediaHandle, type TextContent, type TextPainter } from "@app/engine-client";
 import { epochNow, type FromPreview, type PreviewConfig, type PreviewRpc, type ToPreview } from "./protocol";
 import { Player, type AudioOut } from "./player";
 import { frameStartTicks } from "./timing";
@@ -628,7 +628,7 @@ async function parity(frame: number): Promise<unknown> {
       if (!h?.info.video) continue;
       const f = await still(h, h.frameIndexAt(l.source_time));
       held.push(f);
-      const g = layerOf(l, { source: f.kind === "gpu" ? f.frame : { rgba: f.rgba }, width: f.width, height: f.height, rotation: h.info.video.rotation }, a.size);
+      const g = layerOf(l, { source: f.kind === "gpu" ? f.frame : { rgba: f.rgba }, width: f.width, height: f.height, rotation: h.info.video.rotation, display: uprightSize(h.info.video) }, a.size);
       layers.push(g);
       exportLayers.push(g);
     }

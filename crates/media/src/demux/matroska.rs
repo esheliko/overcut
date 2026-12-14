@@ -170,6 +170,7 @@ fn parse_tracks(d: &[u8]) -> Result<Vec<Entry>, MediaError> {
                 width,
                 height,
                 rotation: 0,
+                pixel_aspect: (1, 1),
                 colour,
                 sample_rate: rate,
                 channels,
@@ -446,6 +447,7 @@ async fn block<S: Source>(
         offset: body + header_len,
         size: u32::try_from(payload).map_err(|_| invalid("block too large"))?,
         keyframe: key,
+        skip: None,
     });
     Ok(())
 }

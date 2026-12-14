@@ -191,6 +191,7 @@ pub(crate) async fn probe<S: Source>(r: &mut Reader<'_, S>) -> Result<Probe, Med
             offset,
             size: f.size as u32,
             keyframe: true,
+            skip: None,
         });
         samples += f.samples;
     }
@@ -206,6 +207,7 @@ pub(crate) async fn probe<S: Source>(r: &mut Reader<'_, S>) -> Result<Probe, Med
             width: 0,
             height: 0,
             rotation: 0,
+            pixel_aspect: (1, 1),
             colour: Default::default(),
             sample_rate: f0.rate,
             channels: f0.channels,

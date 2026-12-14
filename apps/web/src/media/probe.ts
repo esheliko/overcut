@@ -1,5 +1,5 @@
 /** Looks inside an imported file: what the bin shows (length, size, codec, poster) and what the project needs (frame rate, audio). */
-import { MediaDecodeError, type Engine } from "@app/engine-client";
+import { MediaDecodeError, widened, type Engine } from "@app/engine-client";
 import { codecLabel, extOf, type Probed } from "./plan";
 import type { MediaKind } from "@app/engine-client";
 import { codecDisplayName, explainFailure, gifIsAnimated, platformOf, sniffFormat, type FormatNote } from "./formats";
@@ -87,7 +87,7 @@ async function probeMedia(engine: Engine, file: File): Promise<ProbeResult> {
     const probed: Probed = {
       kind: v ? "video" : "audio",
       durationTicks: info.durationTicks,
-      width: v?.width,
+      width: v ? widened(v.width, v.pixelAspect) : undefined, // the shown width: an HDV 1440x1080 clip is 1920 wide
       height: v?.height,
       rotation: v?.rotation,
       fps: v?.fps,
@@ -99,8 +99,10 @@ async function probeMedia(engine: Engine, file: File): Promise<ProbeResult> {
       try {
         const f = await handle.videoFrame(0);
         try {
-          if (f.kind === "gpu") pic = await jpegUrl(f.frame, f.width, f.height, v.rotation);
-          else pic = await jpegUrl(await createImageBitmap(new ImageData(new Uint8ClampedArray(f.rgba), f.width, f.height)), f.width, f.height, v.rotation);
+          // The poster is drawn at the widened size (non-square pixels): drawImage stretches the frame to its real shape.
+          const w = widened(f.width, v.pixelAspect);
+          if (f.kind === "gpu") pic = await jpegUrl(f.frame, w, f.height, v.rotation);
+          else pic = await jpegUrl(await createImageBitmap(new ImageData(new Uint8ClampedArray(f.rgba), f.width, f.height)), w, f.height, v.rotation);
         } finally {
           f.release();
         }

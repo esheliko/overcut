@@ -320,6 +320,22 @@ export function wrapRenderer(raw: RawGpuRenderer, canvas: { width: number; heigh
   };
 }
 
+/** A coded width shown with non-square pixels (`pixelAspect` horizontal : vertical): 1440 at [4, 3] is 1920. Square or absent: unchanged. */
+export function widened(width: number, pixelAspect?: [number, number]): number {
+  const [h, v] = pixelAspect ?? [1, 1];
+  return h > 0 && v > 0 && h !== v ? Math.round((width * h) / v) : width;
+}
+
+/**
+ * A video track's upright display size: the coded size with non-square pixels widened (`pixelAspect`, an HDV 1440x1080 clip is 1920x1080), then
+ * turned by its display rotation. Every place that sizes or places the picture uses this, never the coded size.
+ */
+export function uprightSize(v: { width: number; height: number; rotation?: number; pixelAspect?: [number, number] }): { width: number; height: number } {
+  const wide = widened(v.width, v.pixelAspect);
+  const turned = ((((v.rotation ?? 0) % 180) + 180) % 180) === 90;
+  return turned ? { width: v.height, height: wide } : { width: wide, height: v.height };
+}
+
 /**
  * How much to scale a picture of `width` x `height` (displayed, i.e. after any right-angle rotation) so it fits inside the canvas without cropping
  * ("contain": letterbox or pillarbox). 1 when the picture already has the canvas's size or shape; never enlarges beyond fitting the canvas.

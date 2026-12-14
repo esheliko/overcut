@@ -393,7 +393,9 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
         // it is an echo only while the player really shows that frame, or is playing (state then lags the player).
         if (!p || p.isPlaying || p.frame === frame) return;
       }
-      if (p) pendingSeek.current = { frame, until: performance.now() + 400 };
+      // Up to 2 s: a seek right after a frame-rate or canvas change waits for the player to re-configure (~0.5 s on a slow machine), and the
+      // frame it re-publishes on the way must not pull the playhead back (an In point set then landed at 0, time-keys smoke on CI).
+      if (p) pendingSeek.current = { frame, until: performance.now() + 2000 };
       p?.seek(frame);
     };
     follow();
@@ -427,7 +429,10 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
     if (!box) return;
     const fit = () => {
       const r = box.getBoundingClientRect();
-      const s = canvasBackingSize(r.width, r.height, window.devicePixelRatio || 1, size);
+      // The backing store always has the sequence's shape, even while the box is still animating from the old one (the first big photo of a
+      // project: 16:9 -> 3:4). Sized from the box's current shape it showed the picture squeezed until the debounced resize (lane AL).
+      const shape = size.width > 0 && size.height > 0 ? size.width / size.height : r.width / Math.max(1, r.height);
+      const s = canvasBackingSize(Math.min(r.width, r.height * shape), Math.min(r.height, r.width / shape), window.devicePixelRatio || 1, size);
       hostRef.current?.resize(s.width, s.height);
     };
     fit();
