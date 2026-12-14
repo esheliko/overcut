@@ -11,10 +11,16 @@
 ## Accent colours (UX-05)
 Seven accents (`ACCENTS` in `theme/theme.ts`: teal = the base tokens, blue, violet, pink, orange, green, yellow) are a second choice next to the theme, picked in the "..." menu (radio swatches, 44 px), stored in `localStorage["overcut.accent"]` (teal removes the key) and applied as `<html data-accent>` before first paint. Each accent overrides `--accent --accent-ink --accent-soft --clip` per theme in `tokens.css` (`:root[data-theme="light"][data-accent="blue"]` ...). `theme-contrast.test.ts` runs the full pair list for every theme x accent (21 combinations) and checks no accent is half-defined. Adding an accent = three override blocks + the `ACCENTS` / swatch / `accent.*` string entries; the test fails until the pairs pass.
 
+## Big text, Hebrew names, colour vision (M5 lane AN)
+- **Big text**: Android passes the phone's font size to the page as text zoom (up to 200 %). Checked with every font size times 1.3 / 1.5 / 2.0 at 360x640 and 1280x800 (`/mnt/project-files/m5/wave8/an/`): fine at 1.3; from 1.5 the top bar and the tool strip collide. The Android app caps text zoom at 130 % (`MainActivity.kt`), and the strip's labels end in "…" rather than run into each other. Browser page zoom (200 %) reflows and is fine down to 320 px.
+- **Typed text follows its own direction**: every field for names, search and words has `dir="auto"` (a Hebrew name keeps "!" at its end, on the left). The timeline canvas draws clip, marker and track names in the direction of their first strong letter (`nameText` in `timeline/draw.ts`).
+- **Colour vision**: clip kinds checked under protanopia, deuteranopia and tritanopia (Machado 2009); the light theme's overlay colour was darker than photo's by too little (delta E 1.1 simulated), now `#b9a7ee`. Lane names (V1, A1, T1), waveforms and thumbnails are the other cues.
+
 ## Rules for new UI
 - No user-visible English in components: add the string to `en.json` and use `t()`. `tests/unit/i18n-hardcoded.test.ts` fails on JSX text and on `aria-label/title/placeholder/alt` literals.
 - New colour pairs: add the pair to `PAIRS` in `tests/unit/theme-contrast.test.ts`; text needs 4.5:1, non-text 3:1.
 - Use logical CSS (`margin-inline-start`, `inset-inline-end`, ...); physical left/right only inside the LTR islands listed in the test.
+- A field or label that shows what a person typed (names, titles, search) gets `dir="auto"`.
 - Dev tools/diagnostic pages are UI too and follow the same rules.
 
 ## Data / edge cases

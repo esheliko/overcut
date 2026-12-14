@@ -65,7 +65,7 @@ export function MarkerMenu({ marker, anchor, onAct, onClose }: Props) {
     <div ref={box} className="menu-pop tl-menu marker-menu" role="menu" aria-label={t("marker.menu", { name: marker.name || t("marker.unnamed") })}
       style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxBlockSize: pos?.maxH, overflowY: "auto", visibility: pos ? "visible" : "hidden" }} onKeyDown={onKey} data-testid="marker-menu">
       <form className="tl-rename" onSubmit={(e) => { e.preventDefault(); if (valid) act({ a: "rename", id: marker.id, name: draft }); }}>
-        <label>{t("marker.name")}<input value={draft} maxLength={120} onChange={(e) => setDraft(e.target.value)} onFocus={(e) => e.currentTarget.select()} data-testid="marker-name-input" /></label>
+        <label>{t("marker.name")}<input dir="auto" value={draft} maxLength={120} onChange={(e) => setDraft(e.target.value)} onFocus={(e) => e.currentTarget.select()} data-testid="marker-name-input" /></label>
         <button type="submit" className="menu-row" disabled={!valid}>{t("marker.rename.apply")}</button>
       </form>
       {/* M3 FP-5: Chapter right under the name, so it shows without a scroll in the phone's short popover (it was under the colours, below the fold). */}
@@ -172,7 +172,7 @@ export function MarkerList({ markers, fps, anchor, onJump, onAct, onClose, chapt
           <li key={m.id} className="marker-li" data-testid="marker-row" data-chapter={m.chapter || undefined}>
             {editing === m.id ? (
               <form className="marker-edit" onSubmit={(e) => { e.preventDefault(); if (valid) { onAct({ a: "rename", id: m.id, name: draft }); setEditing(null); refocus.current = shown.indexOf(m); } }}>
-                <input value={draft} maxLength={120} autoFocus aria-label={t("marker.name")} onChange={(e) => setDraft(e.target.value)} onFocus={(e) => e.currentTarget.select()} data-testid="marker-list-input" />
+                <input dir="auto" value={draft} maxLength={120} autoFocus aria-label={t("marker.name")} onChange={(e) => setDraft(e.target.value)} onFocus={(e) => e.currentTarget.select()} data-testid="marker-list-input" />
                 <button type="submit" className="menu-row" disabled={!valid}>{t("marker.rename.apply")}</button>
               </form>
             ) : (

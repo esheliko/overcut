@@ -2,10 +2,11 @@
 
 use crate::layout::{layout, Faces, Glyph, Layout};
 use crate::motion::{self, Highlight, Look, TextFrame};
-use crate::Fonts;
+use crate::{FontSlot, Fonts};
 use ab_glyph_rasterizer::{point, Point, Rasterizer};
 use app_model::TextContent;
-use rustybuzz::ttf_parser::{GlyphId, OutlineBuilder};
+use rustybuzz::ttf_parser::colr::{ClipBox, CompositeMode, Paint, Painter};
+use rustybuzz::ttf_parser::{GlyphId, OutlineBuilder, RgbaColor, Transform};
 
 /// A drawn text clip: sRGB, straight alpha, tight rows. `width` or `height` 0 = nothing to draw.
 #[derive(Clone, Debug, PartialEq)]
@@ -22,6 +23,18 @@ struct Place {
     ox: f32,
     oy: f32,
     moved: Option<(f32, [f32; 2], f32)>,
+    /// Top-left of the raster the pen draws into, in bitmap pixels (a colour layer draws into the box around its shape only).
+    off: [f32; 2],
+}
+
+impl Place {
+    /// A point already scaled to bitmap pixels, moved by the per-unit look.
+    fn to(&self, px: f32, py: f32) -> [f32; 2] {
+        match self.moved {
+            None => [px, py],
+            Some((dy, c, s)) => [c[0] + (px - c[0]) * s, c[1] + (py + dy - c[1]) * s],
+        }
+    }
 }
 
 struct Pen<'r> {
@@ -34,10 +47,8 @@ struct Pen<'r> {
 impl Pen<'_> {
     fn p(&self, x: f32, y: f32) -> Point {
         let (px, py) = (self.at.ox + x * self.at.k, self.at.oy - y * self.at.k);
-        match self.at.moved {
-            None => point(px, py),
-            Some((dy, c, s)) => point(c[0] + (px - c[0]) * s, c[1] + (py + dy - c[1]) * s),
-        }
+        let [px, py] = self.at.to(px, py);
+        point(px - self.at.off[0], py - self.at.off[1])
     }
 }
 
@@ -90,6 +101,7 @@ fn fill_mask<'g>(
                 ox: g.x,
                 oy: g.y,
                 moved,
+                off: [0.0, 0.0],
             },
             start: point(0.0, 0.0),
             last: point(0.0, 0.0),
@@ -98,6 +110,145 @@ fn fill_mask<'g>(
     }
     let mut out = vec![0.0f32; w * h];
     r.for_each_pixel(|i, a| out[i] = a.clamp(0.0, 1.0));
+    out
+}
+
+/// A glyph the font draws in its own colours (COLR v0: layers of outlines, each in a palette colour), e.g. an emoji.
+fn is_colour(faces: &Faces, g: &Glyph) -> bool {
+    g.slot == FontSlot::Emoji
+        && faces
+            .get(g.slot)
+            .is_some_and(|f| f.is_color_glyph(GlyphId(g.id)))
+}
+
+/// Paints COLR layers into a premultiplied sRGB `w * h` raster, each layer rasterized only inside its own box.
+struct ColourPainter<'p, 'a> {
+    face: &'p rustybuzz::Face<'a>,
+    at: Place,
+    w: usize,
+    h: usize,
+    glyph: GlyphId,
+    out: &'p mut [[f32; 4]],
+}
+
+impl<'a> Painter<'a> for ColourPainter<'_, 'a> {
+    fn outline_glyph(&mut self, glyph: GlyphId) {
+        self.glyph = glyph;
+    }
+    fn paint(&mut self, paint: Paint<'a>) {
+        // COLR v0 (Twemoji) is solid colours only; v1 gradients are not drawn.
+        let Paint::Solid(c) = paint else {
+            return;
+        };
+        let Some(b) = self.face.glyph_bounding_box(self.glyph) else {
+            return;
+        };
+        let k = self.at.k;
+        let corners = [
+            (b.x_min, b.y_min),
+            (b.x_max, b.y_max),
+            (b.x_min, b.y_max),
+            (b.x_max, b.y_min),
+        ]
+        .map(|(x, y)| {
+            self.at
+                .to(self.at.ox + f32::from(x) * k, self.at.oy - f32::from(y) * k)
+        });
+        let x0 = corners
+            .iter()
+            .map(|p| p[0])
+            .fold(f32::MAX, f32::min)
+            .floor()
+            .max(0.0);
+        let y0 = corners
+            .iter()
+            .map(|p| p[1])
+            .fold(f32::MAX, f32::min)
+            .floor()
+            .max(0.0);
+        let x1 = corners
+            .iter()
+            .map(|p| p[0])
+            .fold(f32::MIN, f32::max)
+            .ceil()
+            .min(self.w as f32);
+        let y1 = corners
+            .iter()
+            .map(|p| p[1])
+            .fold(f32::MIN, f32::max)
+            .ceil()
+            .min(self.h as f32);
+        if x1 <= x0 || y1 <= y0 {
+            return;
+        }
+        let (bw, bh) = ((x1 - x0) as usize, (y1 - y0) as usize);
+        let mut r = Rasterizer::new(bw, bh);
+        let mut pen = Pen {
+            r: &mut r,
+            at: Place {
+                off: [x0, y0],
+                ..self.at
+            },
+            start: point(0.0, 0.0),
+            last: point(0.0, 0.0),
+        };
+        self.face.outline_glyph(self.glyph, &mut pen);
+        let ca = f32::from(c.alpha) / 255.0;
+        let rgb = [lin(c.red), lin(c.green), lin(c.blue)];
+        let (ox, oy, w) = (x0 as usize, y0 as usize, self.w);
+        let out = &mut *self.out;
+        r.for_each_pixel_2d(|x, y, a| {
+            let a = a.clamp(0.0, 1.0) * ca;
+            if a <= 0.0 {
+                return;
+            }
+            let p = &mut out[(oy + y as usize) * w + ox + x as usize];
+            let keep = 1.0 - a;
+            p[0] = rgb[0] * a + p[0] * keep;
+            p[1] = rgb[1] * a + p[1] * keep;
+            p[2] = rgb[2] * a + p[2] * keep;
+            p[3] = a + p[3] * keep;
+        });
+    }
+    fn push_clip(&mut self) {}
+    fn push_clip_box(&mut self, _: ClipBox) {}
+    fn pop_clip(&mut self) {}
+    fn push_layer(&mut self, _: CompositeMode) {}
+    fn pop_layer(&mut self) {}
+    fn push_transform(&mut self, _: Transform) {}
+    fn pop_transform(&mut self) {}
+}
+
+/// The colour glyphs among `glyphs`, painted in their own colours (premultiplied sRGB, `w * h`); `None` when there are none.
+fn paint_colour<'g>(
+    faces: &Faces,
+    l: &Layout,
+    w: usize,
+    h: usize,
+    glyphs: impl Iterator<Item = (&'g Glyph, Option<(f32, [f32; 2], f32)>)>,
+) -> Option<Vec<[f32; 4]>> {
+    let mut out: Option<Vec<[f32; 4]>> = None;
+    for (g, moved) in glyphs {
+        let Some(face) = faces.get(g.slot) else {
+            continue;
+        };
+        let buf = out.get_or_insert_with(|| vec![[0.0f32; 4]; w * h]);
+        let mut p = ColourPainter {
+            face,
+            at: Place {
+                k: l.px / face.units_per_em().max(1) as f32,
+                ox: g.x,
+                oy: g.y,
+                moved,
+                off: [0.0, 0.0],
+            },
+            w,
+            h,
+            glyph: GlyphId(g.id),
+            out: buf,
+        };
+        face.paint_color_glyph(GlyphId(g.id), 0, RgbaColor::new(0, 0, 0, 255), &mut p);
+    }
     out
 }
 
@@ -352,22 +503,50 @@ pub fn render_frame(
         }
     }
     groups.sort_unstable();
-    let masks: Vec<Vec<f32>> = groups
+    let in_group = |a: u8, lit: bool| {
+        l.glyphs
+            .iter()
+            .zip(&looks)
+            .filter(move |(_, (look, gl))| level(look.alpha) == a && *gl == lit)
+            .map(|(g, (look, _))| {
+                let moved = (look.dy != 0.0 || look.scale != 1.0).then(|| {
+                    let c = centres[unit_of(g).min(centres.len() - 1)];
+                    (look.dy * l.px, [(c[0] + c[1]) / 2.0, c[2]], look.scale)
+                });
+                (g, moved)
+            })
+    };
+    // Per group: the letters drawn in the text colour, and the emoji drawn in their own colours (outline and shadow take both shapes).
+    let colours: Vec<Option<Vec<[f32; 4]>>> = groups
         .iter()
         .map(|&(a, lit)| {
-            let glyphs = l
-                .glyphs
-                .iter()
-                .zip(&looks)
-                .filter(|(_, (look, gl))| level(look.alpha) == a && *gl == lit)
-                .map(|(g, (look, _))| {
-                    let moved = (look.dy != 0.0 || look.scale != 1.0).then(|| {
-                        let c = centres[unit_of(g).min(centres.len() - 1)];
-                        (look.dy * l.px, [(c[0] + c[1]) / 2.0, c[2]], look.scale)
-                    });
-                    (g, moved)
-                });
-            fill_mask(&faces, &l, w, h, glyphs)
+            paint_colour(
+                &faces,
+                &l,
+                w,
+                h,
+                in_group(a, lit).filter(|(g, _)| is_colour(&faces, g)),
+            )
+        })
+        .collect();
+    let letters: Vec<Vec<f32>> = groups
+        .iter()
+        .map(|&(a, lit)| {
+            fill_mask(
+                &faces,
+                &l,
+                w,
+                h,
+                in_group(a, lit).filter(|(g, _)| !is_colour(&faces, g)),
+            )
+        })
+        .collect();
+    let masks: Vec<Vec<f32>> = letters
+        .iter()
+        .zip(&colours)
+        .map(|(m, c)| match c {
+            None => m.clone(),
+            Some(c) => m.iter().zip(c).map(|(&v, p)| v.max(p[3])).collect(),
         })
         .collect();
     let alpha_of = |a: u8| f32::from(a) / 32.0;
@@ -472,7 +651,7 @@ pub fn render_frame(
             over(&mut acc, i, *c, a);
         }
     }
-    for ((a, lit), m) in groups.iter().zip(&masks) {
+    for (((a, lit), m), painted) in groups.iter().zip(&letters).zip(&colours) {
         let k = alpha_of(*a);
         let colour = match (lit, content.highlight) {
             (true, Some(c)) => c,
@@ -480,6 +659,14 @@ pub fn render_frame(
         };
         for (i, &v) in m.iter().enumerate() {
             over(&mut acc, i, colour, v * k);
+        }
+        if let Some(painted) = painted {
+            for (p, e) in acc.iter_mut().zip(painted) {
+                let keep = 1.0 - e[3] * k;
+                for c in 0..4 {
+                    p[c] = e[c] * k + p[c] * keep;
+                }
+            }
         }
     }
     let mut rgba = vec![0u8; w * h * 4];
@@ -581,6 +768,49 @@ mod tests {
             .filter(|p| p[3] == 255 && p[0] == 0)
             .count();
         assert!(dark > 100, "{dark} shadow pixels");
+    }
+
+    #[test]
+    fn emoji_draw_in_their_own_colours_with_the_outline_around_them() {
+        // White text: a birthday cake must still show its own colours (not a white silhouette, not a box).
+        let b = draw("🎂", |t| {
+            t.colour = [255, 255, 255];
+            t.size = 0.2;
+        });
+        assert!(b.width > 0);
+        let mut colourful = 0;
+        let mut white = 0;
+        for p in b.rgba.chunks_exact(4).filter(|p| p[3] == 255) {
+            let (mx, mn) = (p[0].max(p[1]).max(p[2]), p[0].min(p[1]).min(p[2]));
+            if mx - mn > 60 {
+                colourful += 1;
+            }
+            if mn > 245 {
+                white += 1;
+            }
+        }
+        assert!(colourful > 500, "the cake's colours: {colourful} px");
+        assert!(
+            white < colourful,
+            "not drawn in the text colour: {white} white px"
+        );
+        // An outline goes around the emoji's shape too.
+        let plain = alpha_sum(&b);
+        let outlined = alpha_sum(&draw("🎂", |t| {
+            t.size = 0.2;
+            t.stroke = Some(TextStroke {
+                colour: [0, 0, 0],
+                width: 0.08,
+            });
+        }));
+        assert!(outlined > plain + plain / 10, "{outlined} vs {plain}");
+        assert_eq!(
+            b,
+            draw("🎂", |t| {
+                t.colour = [255, 255, 255];
+                t.size = 0.2;
+            })
+        );
     }
 
     #[test]
