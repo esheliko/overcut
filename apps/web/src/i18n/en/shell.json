@@ -231,6 +231,7 @@
   "track.switch.solo": "Solo {name}",
   "track.switch.lock": "Lock {name}",
   "track.switch.hide": "Hide {name}",
+  "track.switch.headers": "Track headers",
   "strip.more": "More",
   "strip.more.tip": "Tip: press and hold a clip on the timeline, then drag it to move it.",
   "strip.more.label": "More clip tools",

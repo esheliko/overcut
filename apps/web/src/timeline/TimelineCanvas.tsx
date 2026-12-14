@@ -296,6 +296,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
       b.hidden = !r;
       if (r) Object.assign(b.style, { left: `${r.x}px`, top: `${r.y - RULER}px`, inlineSize: `${r.w}px`, blockSize: `${r.h}px`, opacity: r.y >= RULER && r.y + r.h <= v.height ? "1" : "0" });
     }
+    if (![...el.querySelectorAll<HTMLButtonElement>("button")].some((b) => !b.hidden && b.tabIndex === 0)) el.querySelector<HTMLElement>("button[data-row]")?.setAttribute("tabindex", "0"); // the column's Tab stop was a hidden add button (the phone's compact header)
     for (const b of el.querySelectorAll<HTMLElement>("button[data-row]")) {
       const r = Number(b.dataset.row), y = laneTop(v, r) - v.scrollY, h = laneH(v, r);
       b.style.top = `calc(${laneTop(v, r) - 1 + (c ? 6 : swTop(h))}px + var(--sw-y, 0px))`; // round 9: rows follow the thin side lanes; --sw-y scrolls them
