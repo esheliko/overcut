@@ -28,6 +28,8 @@ import { openModels } from "./models/manager";
 import { ACTION_TOAST_MS, confirmBodyKey, toastDuration } from "./projectConfirm";
 import { canvasSummary, hasPicture } from "./canvas";
 import { nameOfFile, pickProjectFile, projectFileName, saveProjectBytes } from "./projectFile";
+import { isPlaceholderName, nameFromClip } from "./projectName";
+import { takeSampleName } from "./onboarding/sampleEdit";
 import { PreviewPanel, sequenceView } from "./PreviewPanel";
 import { ProjectStore, ProjectStoreProvider, useProjectStore } from "./store/projectStore";
 import { Inspector, selectedVideoClip } from "./inspector/Inspector";
@@ -66,7 +68,7 @@ import { TICKS_PER_SECOND } from "./preview/timing";
 import { localLabelStorage } from "./timeline/historyLabels";
 import { mediaToAdd, overlaySource } from "./timeline/addMedia";
 import { buildScene } from "./timeline/scene";
-import { BLANK_FILE, BLANK_SECONDS, blankFillPlan, blankInsertPlan, blankPicture, type BlankWhy } from "./timeline/blank";
+import { BLANK_COLOUR_EVENT, BLANK_FILE, BLANK_SECONDS, blankFileName, blankFillPlan, blankInsertPlan, blankPicture, type BlankColourRequest, type BlankWhy } from "./timeline/blank";
 import { addTrack } from "./timeline/tracks";
 import { BIN_DRAG_TYPE, dragHasFiles, fromDataTransfer, fromFileList, getDesktop, pickMany, pickOne, setDesktop, setNativeMedia, type Source } from "./media/sources";
 import { useShellProfile } from "./layout/useShellProfile";
@@ -605,6 +607,19 @@ function Editor({ store }: { store: ProjectStore }) {
       } else soon(t(why === "locked" ? "timeline.say.blank.locked" : "timeline.say.blank.failed"));
     }).catch(() => soon(t("timeline.say.blank.failed")));
   }, [media, store, soon, t]);
+  // M5 lane AG: a blank clip's colour (the Details swatches): the clip shows the blank picture of that colour (made once, then reused), one undo step.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<BlankColourRequest>).detail;
+      if (!d) return;
+      const plan = (_cur: Project, mediaId: string): Op[] => [{ op: "replace_media", clip: d.clip, media: mediaId, source_in: 0 }];
+      void media.addBlank(plan, t("timeline.label.blankColour"), (w, h) => blankPicture(w, h, d.colour), blankFileName(d.colour))
+        .then((ok) => { if (ok) announce(t("blank.colour.done", { colour: t(`blank.colour.${d.colour}`) })); else soon(t("timeline.say.blank.failed")); })
+        .catch(() => soon(t("timeline.say.blank.failed")));
+    };
+    window.addEventListener(BLANK_COLOUR_EVENT, on);
+    return () => window.removeEventListener(BLANK_COLOUR_EVENT, on);
+  }, [media, t, soon]);
   /** Media card: as an overlay at the playhead. */
   const addOverlayOf = useCallback((id: string) => {
     const r = store.getState().project?.sequences[0]?.frame_rate;
@@ -803,6 +818,27 @@ function Editor({ store }: { store: ProjectStore }) {
     window.clearTimeout(nameTimer.current);
     nameTimer.current = window.setTimeout(() => commitName(raw), 400);
   };
+  // M5P-49: a project nobody named is named when its first clip lands ("beach - 14 Dec", or the sample's own name), not left "Untitled project".
+  const nameNow = useRef(name);
+  nameNow.current = name;
+  const commitNow = useRef(commitName);
+  commitNow.current = commitName;
+  useEffect(() => {
+    const count = (p: Project | null) => p?.sequences[0]?.tracks.reduce((n, tr) => n + tr.clips.length, 0) ?? 0;
+    let prev = { id: store.getState().project?.id, n: count(store.getState().project) };
+    return store.subscribe(() => {
+      const p = store.getState().project, n = count(p), was = prev;
+      prev = { id: p?.id, n };
+      if (!p || !openId || was.id !== p.id || was.n !== 0 || n === 0 || !isPlaceholderName(nameNow.current, t("projects.auto"), new Date(), locale)) return;
+      const hint = takeSampleName();
+      const main = p.sequences[0]?.tracks.find((tr) => tr.kind === "video" && tr.clips.length > 0) ?? p.sequences[0]?.tracks.find((tr) => tr.clips.length > 0);
+      const firstClip = main?.clips.reduce((a, c) => (c.start < a.start ? c : a));
+      const file = p.media.find((m) => m.id === firstClip?.media)?.name ?? "";
+      const auto = hint ?? nameFromClip(file, new Date(), locale);
+      setName(auto);
+      commitNow.current(auto);
+    });
+  }, [store, openId, locale, t]);
   // Save now (UX r16, DESK-14): autosave keeps every edit, this makes it explicit: flush to storage, then the chip says so for a moment. Ctrl/Cmd+S, the menu row and a click on the chip.
   const [savedAt, setSavedAt] = useState(0);
   const saveNow = async (): Promise<void> => {

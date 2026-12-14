@@ -63,10 +63,10 @@ test("export queue: queued exports are listed at once; pause one, cancel one, th
   await expect(row("queued")).toHaveCount(2);
   await expect(row("queued").first().getByTestId("export-q-status")).toHaveText("Waiting (2nd in line)");
   // W3-2: each row names the project and what it makes; its buttons say what they do (text, accessible name with the job, tooltip).
-  for (const n of await page.getByTestId("export-q-name").allTextContents()) expect(n).toMatch(/^Untitled · (MP4|WebM) 360p$/);
+  for (const n of await page.getByTestId("export-q-name").allTextContents()) expect(n).toMatch(/^h264 aac - .+ · (MP4|WebM) 360p$/); // M5P-49: the project is named after its first clip
   const pause = row("running").getByTestId("export-q-pause");
   await expect(pause).toHaveText("Pause");
-  await expect(pause).toHaveAttribute("aria-label", /^Pause: Untitled · (MP4|WebM) 360p$/);
+  await expect(pause).toHaveAttribute("aria-label", /^Pause: h264 aac - .+ · (MP4|WebM) 360p$/);
   await expect(pause).toHaveAttribute("title", /stops within a second/);
   await expect(row("queued").first().getByTestId("export-q-cancel")).toHaveText("Cancel");
   // T2-06: the running row shows the frame it is on.
