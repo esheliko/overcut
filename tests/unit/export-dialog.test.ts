@@ -400,3 +400,27 @@ test("lane L (A19, N5): a first export never enlarges the project, and WhatsApp 
   assert.deepEqual(presetOrder(src(1920, 1080)).slice(0, 3), ["original", "youtube", "whatsapp"]);
   assert.equal(new Set(presetOrder(src(1920, 1080))).size, 8, "every preset is still listed once");
 });
+
+// M5 lane AI: the first try of a capped choice learns from the last measured overshoot.
+import { learnOvershoot, setLearnedOvershoot, overshootNow, LEARNED_MAX, videoBitrate as vb } from "../../apps/web/src/export/model";
+test("learned overshoot: rises at once, falls back by halves, stays in 1..1.4, and lowers a capped first try only", () => {
+  const MB = 1_000_000;
+  // asked 8 Mb/s x 10 s = 10 MB of picture; the file took 12.5 MB of picture (+25 %)
+  const up = learnOvershoot(1, 12.5 * MB + 16_000 + (128_000 * 10) / 8, 8_000_000, 128_000, 10);
+  assert.ok(Math.abs(up - 1.25) < 0.001, String(up));
+  assert.equal(learnOvershoot(1, 100 * MB, 8_000_000, 128_000, 10), LEARNED_MAX); // capped
+  const easy = learnOvershoot(1.25, 9 * MB + 16_000 + (128_000 * 10) / 8, 8_000_000, 128_000, 10); // took less than asked: half way back down
+  assert.ok(easy > 1 && easy < 1.25, String(easy));
+  assert.equal(learnOvershoot(1.2, 0, 8_000_000, 128_000, 10), 1.2); // nothing measured: unchanged
+  // a capped first try aims lower by the learned share; an uncapped one is untouched
+  const src = { ...HD, seconds: 30 };
+  const disc = presetChoice("discord", src), plain = presetChoice("original", src);
+  setLearnedOvershoot(1);
+  const base = vb(disc, src, "h264"), baseOrig = vb(plain, src, "h264");
+  setLearnedOvershoot(1.25);
+  assert.ok(vb(disc, src, "h264") < base * 0.85, "capped first try aims lower");
+  assert.equal(vb(plain, src, "h264"), baseOrig);
+  setLearnedOvershoot(5); assert.equal(overshootNow(), LEARNED_MAX);
+  setLearnedOvershoot(0.2); assert.equal(overshootNow(), 1);
+  setLearnedOvershoot(1);
+});

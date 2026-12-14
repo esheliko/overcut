@@ -125,7 +125,28 @@ const CAP_AUDIO_BPS = 192_000; // worst case (AAC), so the choice does not depen
 
 // W5-6: the shown estimate (target plus `ESTIMATE_MARGIN`) lands at CAP_MARGIN of the cap, so the target itself is that much lower.
 const capVideoBps = (capBytes: number, seconds: number, audioBps: number) =>
-  Math.max(0, (((capBytes * CAP_MARGIN - ESTIMATE_MARGIN.bytes) / ESTIMATE_MARGIN.factor) * 8) / Math.max(0.1, seconds) - audioBps);
+  Math.max(0, (((capBytes * CAP_MARGIN - ESTIMATE_MARGIN.bytes) / ESTIMATE_MARGIN.factor / learnedOvershoot) * 8) / Math.max(0.1, seconds) - audioBps);
+
+/**
+ * M5 lane AI (Discord's first try landed just over 10 MB on very detailed video): the share this device's encoder overshot the bitrate it was asked for at
+ * the last capped export, kept between 1 and `LEARNED_MAX`. The next capped choice aims that much lower, so its first try lands under the cap and the
+ * re-encode (M5F-1) is not needed again. 1 until a capped export has been measured: normal exports are never made smaller than needed, and an easy
+ * clip's measurement lets the allowance fall back (`learnOvershoot`).
+ */
+export const LEARNED_MAX = 1.4;
+export const OVERSHOOT_KEY = "overcut.export.overshoot";
+let learnedOvershoot = 1;
+try { const v = Number(typeof localStorage === "undefined" ? NaN : localStorage.getItem(OVERSHOOT_KEY)); if (Number.isFinite(v)) learnedOvershoot = Math.min(LEARNED_MAX, Math.max(1, v)); } catch { /* storage unavailable: start at 1 */ }
+export const overshootNow = (): number => learnedOvershoot;
+export const setLearnedOvershoot = (x: number): void => { learnedOvershoot = Number.isFinite(x) ? Math.min(LEARNED_MAX, Math.max(1, x)) : 1; };
+/** The allowance after a capped file of `actualBytes` was made from a request of `videoBps`: it rises at once to what was measured and halves its way back down. */
+export function learnOvershoot(prev: number, actualBytes: number, videoBps: number, audioBps: number, seconds: number): number {
+  const requested = (videoBps * Math.max(0.1, seconds)) / 8;
+  const took = actualBytes - (audioBps * Math.max(0.1, seconds)) / 8 - ESTIMATE_MARGIN.bytes;
+  if (requested <= 0 || took <= 0) return prev;
+  const ratio = Math.min(LEARNED_MAX, Math.max(1, took / requested));
+  return ratio >= prev ? ratio : Math.max(1, (prev + ratio) / 2);
+}
 
 /**
  * Audit 2 (L2-L4): a Full HD platform preset (YouTube, TikTok / Reels / Shorts, Facebook, X) makes a 480p-to-1080p project Full HD, as CapCut does: people
