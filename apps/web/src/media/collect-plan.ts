@@ -95,7 +95,7 @@ export const collectPercent = (done: number, total: number): number => (total <=
 
 /** "1.2 GB", "350 MB", "12 KB": sizes for the dialog. */
 export function formatBytes(n: number): string {
-  if (n >= 1e9) return `${(n / 1e9).toFixed(1)} GB`;
-  if (n >= 1e6) return `${Math.round(n / 1e6)} MB`;
-  return n <= 0 ? "0 KB" : `${Math.max(1, Math.round(n / 1e3))} KB`;
+  if (n >= 1e9) return `${(n / 1e9).toFixed(1)}\u00a0GB`; // M5P-45: no-break spaces, a number never wraps away from its unit
+  if (n >= 1e6) return `${Math.round(n / 1e6)}\u00a0MB`;
+  return n <= 0 ? "0\u00a0KB" : `${Math.max(1, Math.round(n / 1e3))}\u00a0KB`;
 }

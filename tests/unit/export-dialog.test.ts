@@ -121,9 +121,9 @@ test("the engine plan can run at a lower frame rate than the project", () => {
 });
 
 test("numbers read well", () => {
-  assert.equal(formatBytes(950, "en"), "950 B");
-  assert.equal(formatBytes(14_200_000, "en"), "14.2 MB");
-  assert.equal(formatBytes(1_500_000_000, "en"), "1.5 GB");
+  assert.equal(formatBytes(950, "en"), "950\u00a0B");
+  assert.equal(formatBytes(14_200_000, "en"), "14.2\u00a0MB");
+  assert.equal(formatBytes(1_500_000_000, "en"), "1.5\u00a0GB");
   assert.equal(formatClock(75), "1:15");
   assert.equal(formatClock(3725), "1:02:05");
   assert.equal(etaSeconds(400), 1);
@@ -218,7 +218,7 @@ test("preset hints never promise more than the output delivers", () => {
   // M5A-21: every line carries `about` (the plain size), the pixel size stays in the values.
   assert.deepEqual([presetHint("youtube", tiny).key, presetHint("youtube", tiny).values.size], ["export.preset.youtube.capped", "160×120"]);
   assert.deepEqual([presetHint("small", tiny).key, presetHint("small", tiny).values.size], ["export.preset.small.capped", "160×120"]);
-  assert.match(presetHint("youtube", tiny).values.about!, /^\d+(\.\d+)?(\u2013\d+(\.\d+)?)? (KB|MB)$|^\d+(\.\d+)? KB\u2013\d+(\.\d+)? MB$/);
+  assert.match(presetHint("youtube", tiny).values.about!, /^\d+(\.\d+)?(\u2013\d+(\.\d+)?)?\u00a0(KB|MB)$|^\d+(\.\d+)?\u00a0KB\u2013\d+(\.\d+)?\u00a0MB$/);
   assert.equal(presetHint("youtube", { ...HD, width: 3840, height: 2160 }).key, "export.preset.youtube.hint");
   assert.deepEqual([presetHint("youtube", HD).key, presetHint("youtube", HD).values.size], ["export.preset.youtube.hint", "1920×1080"]);
   assert.equal(presetHint("small", HD).key, "export.preset.small.hint");
@@ -233,7 +233,7 @@ test("size estimate follows codec bits per pixel with no floor that inflates tin
   const tiny: Source = { width: 160, height: 120, fps: 30, seconds: 5 };
   const c = presetChoice("original", tiny);
   const bytes = estimateBytes(c, tiny, OPT("webm-vp9"));
-  assert.ok(bytes < 200_000, `${bytes}`); // the 1 Mbps floor gave about 705 KB for a file that came out at 182 KB
+  assert.ok(bytes < 200_000, `${bytes}`); // the 1 Mbps floor gave about 705\u00a0KB for a file that came out at 182\u00a0KB
   // 1080p30 VP9 high: 1920*1080*30*0.075 = 4.67 Mbps video + 128 kbps audio over 60 s
   assert.equal(estimateBytes(presetChoice("original", HD), HD, OPT("webm-vp9")), withMargin(((4_665_600 + 128_000) * 60) / 8));
   assert.ok(videoBitrate({ ...c, width: 7680, height: 4320 }, HD, "h264") <= 80_000_000);
@@ -265,7 +265,7 @@ test("Facebook preset: Full HD, 60 fps at most, no cap or duration warning, shap
   assert.equal(presetHint("facebook", clip(10, { width: 640, height: 360 })).key, "export.preset.facebook.capped");
 });
 
-test("size cap: the video bitrate is lowered so the estimate lands under WhatsApp 16 MB and Discord 10 MB", () => {
+test("size cap: the video bitrate is lowered so the estimate lands under WhatsApp 16\u00a0MB and Discord 10\u00a0MB", () => {
   for (const [id, cap] of [["whatsapp", 16_000_000], ["discord", 10_000_000]] as const) {
     for (const seconds of [10, 30, 60, 120]) {
       const src = clip(seconds);
@@ -281,7 +281,7 @@ test("size cap: a longer video steps the size down (never up) so the picture sta
   const short = presetChoice("discord", clip(10));
   assert.deepEqual([short.width, short.height], [1280, 720]);
   const long = presetChoice("discord", clip(120));
-  assert.ok(long.height < 720, "120 s in 10 MB cannot be 720p");
+  assert.ok(long.height < 720, "120 s in 10\u00a0MB cannot be 720p");
   const bpp = (c: Choice, s: Source) => (videoBitrate(c, s, "h264", "aac")) / (c.width * c.height * (c.fps ?? s.fps));
   assert.ok(bpp(long, clip(120)) >= MIN_BPP * 0.95);
   const tiny = presetChoice("whatsapp", clip(10, { width: 640, height: 360 }));
@@ -316,7 +316,7 @@ test("project canvas: a canvas that is not 9:16 gets the bars note on the 9:16 c
   for (const id of ["x", "whatsapp", "discord", "youtube", "small", "original"] as const) assert.equal(needsBars(id, HD), false);
   assert.equal(presetHint("vertical", HD).key, "export.preset.vertical.bars");
   assert.equal(presetHint("vertical", PHONE).key, "export.preset.vertical.hint");
-  assert.deepEqual(presetHint("discord", clip(10), "en").values, { size: "1280×720", about: "4 MB", cap: "10 MB" });
+  assert.deepEqual(presetHint("discord", clip(10), "en").values, { size: "1280×720", about: "4\u00a0MB", cap: "10\u00a0MB" });
 });
 
 test("presets are labelled as targets: caps in the table are sane and every capped preset has one", () => {
@@ -347,11 +347,11 @@ test("export presets at 720p and 360p: YouTube, X and Facebook each get their ow
   // Audit 2: a 720p project is made Full HD by these presets, and the line says so.
   // M5A-21: plain sizes first; the pixel sizes and "made larger" are in the size chip's tooltip, not in the first line.
   assert.equal(lineOf("youtube", P720), "Full HD · about ABOUT");
-  assert.equal(lineOf("x", P720), "Full HD · about ABOUT · aims under 512 MB");
+  assert.equal(lineOf("x", P720), "Full HD · about ABOUT · aims under 512\u00a0MB");
   assert.equal(lineOf("facebook", P720), "Feed and Reels, Full HD · about ABOUT");
   const P360: Source = { width: 640, height: 360, fps: 30, seconds: 60 }; // too small to enlarge: the old honest line
   assert.equal(lineOf("youtube", P360), "Keeps your smaller size · about ABOUT");
-  assert.equal(lineOf("x", P360), "Keeps your smaller size · about ABOUT · aims under 512 MB");
+  assert.equal(lineOf("x", P360), "Keeps your smaller size · about ABOUT · aims under 512\u00a0MB");
   assert.equal(lineOf("facebook", P360), "Feed and Reels · keeps your smaller size · about ABOUT");
   assert.equal(new Set([lineOf("youtube", P720), lineOf("x", P720), lineOf("facebook", P720)]).size, 3);
 });

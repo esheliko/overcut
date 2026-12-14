@@ -401,7 +401,7 @@ function Setup({ src: srcAll, shot, locale, gaps, offline, onShowGap, onFitMusic
               <input type="radio" name="export-preset" value={id} checked={lit} onChange={() => pickPreset(id)} onClick={() => { if (preset === "custom") pickPreset(id); }} data-testid={`export-preset-${id}`} />
               <span className="ex-ic" aria-hidden="true"><Icon name={PRESET_ICON[id]} size={20} /></span>
               <span className="ex-tx"><strong>{t(`export.preset.${id}`)}</strong><span>{t(hint.key, hint.values)}</span>{alias && <span className="ex-same" data-testid={`export-same-${id}`}>{alias}</span>}</span>
-              <span className="ex-check" aria-hidden="true"><Icon name="check" size={12} strokeWidth={3} /></span>
+              <span className="ex-check" aria-hidden="true"><Icon name="check" size={12} /></span>
             </label>
           );
         })}

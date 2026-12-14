@@ -91,8 +91,8 @@
 .insp-note:empty { padding: 0; background: none; box-shadow: none; }
 .insp[data-anim] .insp-field:not(:has(.insp-sub)) { padding-block-end: 44px; } /* the row a keyframed field would show: held in reserve on the others */
 .insp-field[data-keystate="none"] .insp-diamond { color: var(--muted); }
-.insp-field { transition: box-shadow var(--dur-fast); }
-.insp-row button { transition: background var(--dur-fast), transform var(--dur-instant); }
+.insp-field { transition: box-shadow var(--dur-fast) var(--ease-out); }
+.insp-row button { transition: background var(--dur-fast) var(--ease-out), transform var(--dur-instant) var(--ease-out); }
 .insp-row button:hover:not(:disabled):not([aria-pressed="true"]) { background: var(--surface-3); }
 .insp-row button:active:not(:disabled) { transform: scale(0.97); }
 
@@ -129,7 +129,7 @@
 .insp-slider::-webkit-slider-runnable-track { block-size: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--p), var(--surface-3) var(--p)); }
 .insp-slider::-moz-range-track { block-size: 4px; border-radius: 2px; background: var(--surface-3); }
 .insp-slider::-moz-range-progress { block-size: 4px; border-radius: 2px; background: var(--accent); }
-.insp-slider::-webkit-slider-thumb { -webkit-appearance: none; inline-size: 16px; block-size: 16px; margin-block-start: -6px; border-radius: 50%; border: 0; background: var(--fg); box-shadow: 0 0 0 2px var(--surface), var(--elev-1); transition: transform var(--dur-instant); }
+.insp-slider::-webkit-slider-thumb { -webkit-appearance: none; inline-size: 16px; block-size: 16px; margin-block-start: -6px; border-radius: 50%; border: 0; background: var(--fg); box-shadow: 0 0 0 2px var(--surface), var(--elev-1); transition: transform var(--dur-instant) var(--ease-out); }
 .insp-slider::-moz-range-thumb { inline-size: 16px; block-size: 16px; border-radius: 50%; border: 0; background: var(--fg); box-shadow: 0 0 0 2px var(--surface); }
 .insp-slider:active::-webkit-slider-thumb { transform: scale(1.15); }
 .insp-slider:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
@@ -235,7 +235,7 @@
 .insp-diamond[aria-pressed="true"], .insp-diamond[aria-pressed="true"]:hover:not(:disabled), .insp-sec-key[aria-pressed="true"], .insp-sec-key[aria-pressed="true"]:hover:not(:disabled) { color: var(--accent); background: var(--accent-soft); }
 
 /* Scroll cue: while there is more below the fold (`useScrollCue` sets data-more on the body), a fade sits over its bottom edge (no space of its own: negative margin). */
-.insp-fade { flex: none; block-size: 40px; margin-block-start: -40px; pointer-events: none; opacity: 0; background: linear-gradient(to bottom, transparent, var(--surface)); transition: opacity var(--dur-fast); }
+.insp-fade { flex: none; block-size: 40px; margin-block-start: -40px; pointer-events: none; opacity: 0; background: linear-gradient(to bottom, transparent, var(--surface)); transition: opacity var(--dur-fast) var(--ease-out); }
 .insp-body[data-more] + .insp-fade { opacity: 1; }
 
 /* Duration (photo): the number and its two nudge buttons on one row. */
@@ -354,3 +354,11 @@
 .th-crop-sw { left: 0; top: 100%; cursor: nesw-resize; } .th-crop-w { left: 0; top: 50%; cursor: ew-resize; }
 /* M5 FU-13b: the smooth-copy switch row in Details. */
 .insp-proxy { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+/* M5P-44 (lane AH): one look for "selected" in a segmented control, the Details tabs' (`.segmented`): a filled track, the chosen part a raised fill, no
+   accent ring. Fit / Fill / Stretch is one such control, and the clip's length beside it is a quiet clock-and-value button, not a fourth fit mode. */
+.insp-toprow > .insp-fitrow { gap: 2px; padding: 3px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.insp-toprow > .insp-fitrow button { background: none; color: var(--muted); border-radius: calc(var(--radius-sm) - 2px); }
+.insp-toprow > .insp-fitrow button[aria-pressed="true"] { background: var(--surface-3); color: var(--fg); box-shadow: none; }
+.insp-toprow > .insp-len-bare { min-inline-size: 0; padding-inline: 8px; background: none; border: 0; box-shadow: none; color: var(--muted); }
+@media (hover: hover) { .insp-toprow > .insp-len-bare:hover:not(:disabled) { background: var(--surface-hover); color: var(--fg); } }

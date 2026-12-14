@@ -314,8 +314,8 @@ export function nextPass(prev: Pass, actualBytes: number, capBytes: number, audi
 export function formatRange(lo: number, hi: number, locale?: string): string {
   const a = formatBytes(lo, locale);
   const b = formatBytes(hi, locale);
-  const ua = a.split(" ").pop();
-  return a === b ? a : ua === b.split(" ").pop() ? `${a.slice(0, a.length - (ua?.length ?? 0)).trim()}\u2013${b}` : `${a}\u2013${b}`;
+  const ua = a.split(/[ \u00a0]/).pop();
+  return a === b ? a : ua === b.split(/[ \u00a0]/).pop() ? `${a.slice(0, a.length - (ua?.length ?? 0)).trim()}\u2013${b}` : `${a}\u2013${b}`;
 }
 
 /**
@@ -335,7 +335,7 @@ export function formatApprox(n: number, locale?: string): string {
   if (n < 1_000_000) return formatBytes(Math.round(n / 10_000) * 10_000, locale);
   const mb = n / 1e6;
   const text = new Intl.NumberFormat(locale, { maximumFractionDigits: mb >= 2 ? 0 : 1 }).format(mb >= 2 ? Math.round(mb) : Math.round(mb * 10) / 10);
-  return n < 1e9 ? `${text} MB` : formatBytes(n, locale);
+  return n < 1e9 ? `${text}\u00a0MB` : formatBytes(n, locale);
 }
 
 /** M5P-22: the same for a range, rounded outwards so the promise holds ("4.25–6.17 MB" is "4–7 MB"); one unit, on one line. */
@@ -387,7 +387,7 @@ export function formatBytes(n: number, locale?: string): string {
   let i = 0;
   while (v >= 1000 && i < units.length - 1) { v /= 1000; i++; }
   const text = new Intl.NumberFormat(locale, { maximumFractionDigits: v >= 100 || i === 0 ? 0 : v >= 10 ? 1 : 2 }).format(v);
-  return `${text} ${units[i]}`;
+  return `${text}\u00a0${units[i]}`; // M5P-45: a no-break space, so "10 MB" never breaks between the number and its unit
 }
 
 /** `m:ss` (or `h:mm:ss`) for a length in seconds. */

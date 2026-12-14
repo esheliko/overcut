@@ -296,7 +296,7 @@ test("the dialog exports a 2 s edit as GIF, WebP, APNG and a still frame through
       await expect(page.getByTestId("export-image-format")).toBeVisible();
     }
     await pickImage(page, id);
-    await expect(page.getByTestId("export-image-estimate")).toContainText(/About .* (KB|MB|bytes)/);
+    await expect(page.getByTestId("export-image-estimate")).toContainText(/About .*\s(KB|MB|bytes)/);
     let frames = 1;
     let fps = 30;
     if (id !== "still-png") {
