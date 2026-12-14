@@ -1,5 +1,5 @@
 /* Media bin, r14 lane C: grid / list toggle, "On timeline" pill with a use count, press feedback, inviting empty state. */
-.bin-view-btn { flex: none; display: grid; place-items: center; inline-size: 44px; min-block-size: 44px; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--muted); transition: background var(--dur-fast), color var(--dur-fast), transform var(--dur-instant); }
+.bin-view-btn { flex: none; display: grid; place-items: center; inline-size: 44px; min-block-size: 44px; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--muted); transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-instant) var(--ease-out); }
 .bin-view-btn:hover { color: var(--fg); }
 .bin-view-btn:active { transform: scale(0.94); }
 .bin-view-btn[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
@@ -8,7 +8,7 @@
 /* The pill replaces the tiny check: it says it in words and counts the uses. */
 .bin .bin-on-timeline { inline-size: auto; block-size: auto; display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px 1px 5px; border-radius: var(--radius-full, 999px); background: var(--accent-soft); color: var(--accent-text); font-size: var(--text-2xs, 11px); font-weight: 600; line-height: 1.5; white-space: nowrap; flex: none; }
 .bin .bin-card:active:not([data-status="offline"]) { transform: scale(0.985); }
-.bin .bin-card { transition: background var(--dur-fast), transform var(--dur-instant), border-color var(--dur-fast); }
+.bin .bin-card { transition: background var(--dur-fast) var(--ease-out), transform var(--dur-instant) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
 /* r15: the accent outline now means "the card you tapped" (selected), not "on the timeline" (that has its own pill), so the real selection reads clearly. */
 .bin .bin-card[data-selected] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .bin .bin-on-label { color: var(--fg); }
@@ -53,7 +53,7 @@
 
 /* Overlay picker: the bin's pictures and videos as thumbnails. */
 .overlay-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; max-block-size: min(56dvh, 460px); overflow: auto; }
-.overlay-tile { display: grid; gap: 6px; inline-size: 100%; padding: 0 0 6px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-2); color: var(--fg); text-align: start; overflow: hidden; cursor: pointer; min-block-size: 44px; transition: border-color var(--dur-fast), transform var(--dur-instant); }
+.overlay-tile { display: grid; gap: 6px; inline-size: 100%; padding: 0 0 6px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-2); color: var(--fg); text-align: start; overflow: hidden; cursor: pointer; min-block-size: 44px; transition: border-color var(--dur-fast) var(--ease-out), transform var(--dur-instant) var(--ease-out); }
 .overlay-tile:hover { border-color: var(--accent); }
 .overlay-tile:active { transform: scale(0.97); }
 .overlay-tile:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 2px; }
@@ -70,8 +70,8 @@
 .bin-proxy-stopped { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--fg); }
 .bin-proxy-retry { min-height: 44px; min-width: 44px; font-size: var(--text-xs); }
 .bin-proxy-switch { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; font-size: var(--text-xs); text-align: start; }
-.bin-proxy-knob { position: relative; flex: none; width: 28px; height: 16px; border-radius: 8px; background: var(--line); transition: background 120ms; }
-.bin-proxy-knob::after { content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--bg); transition: transform 120ms; }
+.bin-proxy-knob { position: relative; flex: none; width: 28px; height: 16px; border-radius: 8px; background: var(--line); transition: background var(--dur-menu) var(--ease-out); }
+.bin-proxy-knob::after { content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--bg); transition: transform var(--dur-menu) var(--ease-out); }
 .bin-proxy-switch[aria-checked="true"] .bin-proxy-knob { background: var(--accent); }
 .bin-proxy-switch[aria-checked="true"] .bin-proxy-knob::after { transform: translateX(12px); }
 [dir="rtl"] .bin-proxy-switch[aria-checked="true"] .bin-proxy-knob::after { transform: translateX(-12px); }

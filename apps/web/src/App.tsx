@@ -1242,7 +1242,7 @@ function Editor({ store }: { store: ProjectStore }) {
           {/* A click saves now too (mouse convenience; the keyboard has Ctrl/Cmd+S and the menu's Save row, so this stays a status, not a second "Save" button). */}
           <span className="chip save-state" role="status" aria-label={saveLabel} data-testid="save-state" data-state={saveState} data-just={savedAt > 0 && saveState === "saved" ? "" : undefined} title={t("save.now")} onClick={() => void saveNow()}>
             <span className="dot" aria-hidden="true" />
-            {saveState === "saved" && <Icon name="check" size={16} strokeWidth={3} className="save-ic" aria-hidden="true" />}
+            {saveState === "saved" && <Icon name="check" size={16} className="save-ic" aria-hidden="true" />}
             <span className="chip-text">{saveLabel}</span>
           </span>
           <button className="icon-btn palette-btn" aria-label={t("palette.open")} title={`${t("palette.open")} (${paletteKey()})`} data-testid="palette-open" onClick={() => setPalette(true)}><Icon name="search" size={20} /></button>

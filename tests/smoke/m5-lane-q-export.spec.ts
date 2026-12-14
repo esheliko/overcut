@@ -56,9 +56,9 @@ test("M5A-28: the export sheet shows the first frame even when the playhead is a
   expect(Math.abs(shown - firstLuma), "the sheet's picture is the first frame").toBeLessThan(20);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/sheet-${(page.viewportSize()?.width ?? 0) < 720 ? "360x640" : "1280x800"}.png` });
   // M5A-21: the first lines say how big the file is, not its pixels.
-  await expect(page.getByTestId("export-estimate")).toContainText(/^About .* (MB|KB)/);
+  await expect(page.getByTestId("export-estimate")).toContainText(/^About .*\s(MB|KB)/);
   await expect(page.getByTestId("export-summary")).not.toContainText("×");
-  await expect(page.getByTestId("export-preset-original").locator("..")).toContainText(/about .* (MB|KB)/);
+  await expect(page.getByTestId("export-preset-original").locator("..")).toContainText(/about .*\s(MB|KB)/);
 });
 
 test("M5A-8 and M5A-7: the notify ask is uncovered above the footer; no AAC encoder means Opus sound and a plain note", async ({ page }) => {

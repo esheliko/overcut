@@ -37,10 +37,15 @@
   V1 was picked and the key only said "audio only").
 - Every audio track's Mute and Solo are real buttons (`timeline/TrackSwitches.tsx`), named "Mute A1" / "Solo A1" with `aria-pressed`, in a group named
   after the track. They lie exactly over the painted switches (24 px targets), take no pointer events (mouse and touch still hit the canvas as before) and
-  show the shared focus ring. Tab order: the timeline canvas, then each audio track's Mute and Solo. A button whose lane is scrolled out is transparent
+  show the shared focus ring. Tab order (until M5P-56, below): the timeline canvas, then each audio track's Mute and Solo. A button whose lane is scrolled out is transparent
   and focusing it scrolls its lane into view; on the compact touch header only the focused one shows. Space or Enter flips it (one undo step, announced).
 - Tests: `tests/unit/commands.test.ts` (Shift+O in every preset), smoke `tests/smoke/track-a11y.spec.ts` (1440x900, keyboard only: Tab to Mute A1,
   Space, the track is muted and the evaluated frame has no sound segment, Solo with Enter, Shift+O on the selected clip, axe on the buttons).
+- M5P-56 (M5 lane AH): every track's Lock and Hide ("Lock V1", "Hide V1") and the "+ Video" / "+ Audio" buttons under the last track ("Add video
+  track", "Add audio track", wide headers only) are real buttons the same way. The header column is ONE Tab stop (`role="toolbar"`, "Track headers",
+  roving tabindex) placed **before** the timeline canvas, as it sits left of the lanes: Shift+Tab from the timeline enters it on the button focused last
+  (first: the first track's first switch); Left / Right move along a track's switches, Up / Down to the same switch of the next track (else the nearest
+  one), Home / End to the ends of a row; Tab leaves it. Before, each audio track's Mute and Solo were two Tab stops after the timeline.
 
 ## M3 T1-11 (A11Y): keyboard-only paths
 - The path per flow, the skip link and the focus rules after import and on opening Export: [keyboard.md](keyboard.md). Proved by `tests/smoke/keyboard-*.spec.ts`.
