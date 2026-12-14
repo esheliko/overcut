@@ -43,6 +43,8 @@ export type Command =
   | { c: "step"; frames?: number; seconds?: number; to?: "start" | "end" }
   /** Markers (M2-046): add one at the playhead, open the menu of the one at the playhead. */
   | { c: "marker" } | { c: "markerEdit" }
+  /** M5 lane AG: remove every marker (beats included), one undo step; put a black blank on the main track at the playhead (`timeline/blank.ts`). */
+  | { c: "clearMarkers" } | { c: "blank" }
   /** Beats (M3 T3-03): detect them in the selected music (beat markers), cut the selected clips to every 1st/2nd/4th beat, clear them. */
   | { c: "beats"; act: "detect" | "clear" } | { c: "beats"; act: "cut"; every: 1 | 2 | 4 }
   /** Open the marker list (UX r17); end sound that runs past the last picture at the picture's end (UX r17 "Trim to the video"). */
@@ -224,6 +226,7 @@ export const COMMANDS: readonly CommandDef[] = [
 
   D("media.addAtPlayhead", "global", [], { c: "addMedia", overlay: false }),
   D("media.addOverlay", "global", [], { c: "addMedia", overlay: true }),
+  D("edit.addBlank", "global", [], { c: "blank" }),
   // Classic edits (T2-03): W insert and D overwrite like Final Cut, E extend edit like Premiere (EP-9: W is trim end in the default keys like CapCut and Premiere, so insert has no default key and takes W only in the Final Cut preset).
   D("edit.insert", "global", [], { c: "place", mode: "insert" }),
   D("edit.overwrite", "global", ["D"], { c: "place", mode: "overwrite" }),
@@ -232,6 +235,7 @@ export const COMMANDS: readonly CommandDef[] = [
 
   D("marker.add", "global", ["M"], { c: "marker" }),
   D("marker.edit", "global", [], { c: "markerEdit" }),
+  D("marker.clearAll", "global", [], { c: "clearMarkers" }),
   D("marker.list", "global", ["Alt+M"], { c: "markerList" }), // UX r17 (A-11): Alt+M is free in every preset (M adds, Shift+M mutes)
   // M3 T3-03: Alt+B is free in every preset (B is the ripple tool, Mod+B splits in some).
   D("marker.detectBeats", "global", ["Alt+B"], { c: "beats", act: "detect" }),
