@@ -1,6 +1,6 @@
 import { createExportQueue, type Engine, type ExportJob, type ExportProgress, type ExportResult, type QueueItem, type ResumableExport } from "@app/engine-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { audioBitrate, fitsCap, isCancel, learnOvershoot, nextPass, overshootNow, probeOvershoot, probeWindows, setLearnedOvershoot, MAX_PASSES, OVERSHOOT_KEY, PROBE_SECONDS, type Pass, type StartSettings } from "./model";
+import { audioBitrate, fitsCap, isCancel, learnOvershoot, nextPass, overshootNow, probeOvershoot, probeWindows, setLearnedOvershoot, MAX_PASSES, OVERSHOOT_KEY, PROBE_FLOOR_BPS, PROBE_SECONDS, type Pass, type StartSettings } from "./model";
 import { finishedNotice } from "./notify";
 import { setLivePicture } from "./LivePicture";
 import { withoutSubtitles } from "../subtitles/subtitleModel";
@@ -87,7 +87,7 @@ function capJob(first: ExportJob, capBytes: number, again: (pass: Pass) => Promi
 async function probedBitrate(run: (s: StartSettings) => Promise<ExportJob>, settings: StartSettings, seconds: number, fps: number): Promise<number | null> {
   try { if (typeof localStorage === "undefined" || localStorage.getItem(OVERSHOOT_KEY) !== null) return null; } catch { return null; }
   const bps = settings.videoBitrate;
-  if (!bps) return null;
+  if (!bps || bps <= PROBE_FLOOR_BPS) return null;
   const from = settings.range?.startFrame ?? 0;
   let worst = 1;
   for (const w of probeWindows(seconds, fps)) {

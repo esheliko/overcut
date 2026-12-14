@@ -156,6 +156,8 @@ export function learnOvershoot(prev: number, actualBytes: number, videoBps: numb
  */
 export const PROBE_SECONDS = 1.5;
 export const PROBE_NOISE = 1.06;
+/** At or below this bitrate the choice is already at the floor (a cap nothing can meet): lowering it further changes nothing, so the probe would only cost time. */
+export const PROBE_FLOOR_BPS = 150_000;
 /** A project this short is simply made and, if needed, made again: the probe would cost as much as the export. */
 export const PROBE_MIN_SECONDS = 6;
 /** Frame ranges `[start, end)` of the probe windows at an output `fps`: one-third and two-thirds into the project, so a clip whose middle is busy and one whose end is busy are both seen. */
