@@ -4,3 +4,16 @@
    the timeline's top into --tl-fit-bottom when it shows. When the app's own toast shows at the same time, this one sits a row above it. */
 .toast.tl-fit-toast { bottom: var(--tl-fit-bottom, calc(env(safe-area-inset-bottom) + 84px)); }
 :root:has(.toast[data-testid="toast"]:not(:empty)) .toast.tl-fit-toast { bottom: calc(var(--tl-fit-bottom, 84px) + var(--space-2) + var(--target)); }
+
+/* M5 lane AG: "Mark" keeps its word at every width (a newcomer must see what it does while the video plays); a landscape phone with a docked panel
+   has no room for it (its column holds undo, redo and More; M is the key, More > Add marker the row). */
+.tl-bar .tb .tb-btn.tl-mark { width: auto; min-width: var(--target, 44px); padding-inline: 8px; }
+.tl-bar .tb .tl-mark .tb-text { display: inline; }
+@container editor (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) {
+  .workspace[data-sheet] .tl-bar .tb:has(> .tl-mark) { display: none; }
+  .tl-bar .tb .tb-btn.tl-mark { width: var(--target, 44px); padding-inline: 0; } /* the word sits under the flag, so the narrow bar still fits */
+  .tl-bar .tb .tl-mark .tb-text { margin-inline-start: 0; font-size: 11px; }
+}
+@container editor (max-width: 719px) and (min-height: 501px) {
+  .tl-bar .tb .tb-btn.tl-mark { display: inline-grid; grid-auto-flow: column; }
+}
