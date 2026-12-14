@@ -88,6 +88,13 @@ The ONE list of open M5 items. Only the lead edits it. States: `open`, `proposed
 | FU-27 | A coasting fling still travels ~40 % past the finger (it now settles on a cut within 0.5 s); the cut button's hit area shrinks to a third of the piece on very narrow pieces | lane Z | later | open |
 | FU-28 | The android-smoke MEM sampler fix (it counted the previous app's pid) is not confirmed by a run yet: the next `mobile-build` run on m5 (device run 1 build) confirms it; `dumpsys meminfo` kills this WebView app, memory is read from /proc; mobile.yml path filter now includes scripts/android-*.mjs | lane W | device run 1 | open |
 | FU-29 | voice-over phone smoke fails twice in containers on plain m5 too (mic reads as granted); journey.mjs reads a flat-colour whip pan as "no transition" while playing (needs a paused mid-frame check; M4 thread's tool) | lanes AA, X | process | open |
+| FU-30 | First music of a project starts at 0:00, not at the playhead (lane AG journey: mum's song began at 5.8 s) | lane AG #522 | next | open (lead: do it) |
+| FU-31 | On touch, Split selects the new piece, so a pan starting on its edge trims and ripples; proposal: no auto-select after a plain Split on touch | lane AG #522 | next | open (owner pick asked) |
+| FU-32 | Sample title enters at 0.2 s, so the first frame and the home card show no title | lane AG #522 | next | open |
+| FU-33 | A fresh device's first detailed capped export (WhatsApp/Discord) can still re-encode once; later ones use the learned overshoot | lane AI #513 | next | open |
+| FU-34 | Body text 13 vs 14 px drift kept: the token ladder test V-03 requires --text-sm and --text-base to differ (design call) | lane AH #521 | next | open |
+| FU-35 | The "Leave a gap here?" hint on a held-back drag is mouse/pen only; touch uses More > Space before/after | lane AG #519 | next | open |
+| FU-36 | MEM run step "cut at 1:00" timed out once (run 49193071650, S did not split in 20 s); passed in the next run and locally on the built app: watch | lead | next | watch |
 | CI-01 | RGB parade (PV-04) | M4 T2-05 | wave 3 | done #451 |
 | CI-02 | LUT: DOMAIN other than 0..1; remove a LUT from the library | M4 T1-08 | wave 3 | done #451 (DOMAIN resampled; remove a LUT after a confirm) |
 | CI-03 | Sound during speed ramps (muted today) | M4 T3-03 | wave 3 | done #450 |
@@ -137,6 +144,23 @@ Metrics (`node scripts/process-metrics.mjs --base m5 --since 2026-12-13T02:31:00
 0 stalls over 30 min. Lane Y's green verify went stale three times while Z and AA merged (about 40 min, L-18); #492 red on a desktop spec next to the moved
 transition card (L-14: the lane ran the whole phone project but not desktop).
 
+## Wave 5 (2026-12-13 IST)
+Merged into m5: #499 (AB pro persona sim, docs/m5/journeys-pro.md), #500 (AB2 deep pass M5P-33..57), #498 (device run 1 fixes: icon, Play vs grab bar,
+Android decoder detach + caps + stall self-heal, About dialog), #501 and #507 (AC: sliders move only after a sideways drag; In/Out in sequence fps, Ctrl+K
+stays the palette, key labels and Click/Tap words), #502 (AD: RECORD_AUDIO, VIBRATE, notifications via the service worker), #503 (lead: effects panel restyle,
+track menu on screen), #504 (AE: capped exports up to 3 passes, honest size ranges, BT.709 tags), #505 (lead: first-timer polish), #506 (AF: 7 family fixes),
+#508 (lead: Voice-over step in the Android smoke passes: tap then click fallback, the page's mic explanation). APK 3 = run 49162452853.
+#504 was merged by API after a local check without a fresh verify when m5 had moved by code (lead slip, L-18 note).
+
+## Wave 6 overnight (2026-12-14 IST, owner "Yes" 01:16)
+Merged into m5: #509-#513, #520 (AI: AC's parked J/L cuts and one timecode style, slider looks, palette finds clips/titles/markers, Android
+POST_NOTIFICATIONS, Discord first try, palette ordering), #514, #516, #521 (AH: thumbnail flicker = lean mode blanking filmstrips, now 95% -> 0% blank
+frames in a touch scrub; M5P-33; drag ghost, Playhead chip, design tokens, menus fit, Export open 2x faster, keyboard track headers, icon sizes), #515,
+#519, #522 (AG: Blank space, Mark while playing, Remove all markers, Beats in the music menu, colour blanks, Add space before/after, a 16 s sample edit,
+project names, first-run journey fixes). APK 4 = run 49205177038 on e3bfff1a: 11/11 emulator steps and MEM pass.
+Metrics (`node scripts/process-metrics.mjs --base m5 --since 2026-12-13T07:00:00Z`, 06:20 IST): 26 PRs, 4.2 pushes/PR, 3.2 verify runs/PR, 5 red (0.19/PR),
+12 cancelled, 6 stalls over 30 min (worst #507, 65 min, no run while conflicted). The merge train cost about 2 h in lane AI (m5 moved under every PR, L-18).
+
 ## Lead handoff
 **2026-12-12 17:30 IST** (lead 1). Wave 1 done. Running: D (phone shells, PR #447; workflow and DEPLOYING rows wait for the owner), G (phone sheets, BL-1, Opus). Owner answered both asks 18:41 IST (CI yes but lean; no stores). M4 is NOT accepted (effects/transitions); an M4 fix thread owns effects/**, transitions/** and the drawer on m4 until ~21:35 IST; merge m4 into m5 after it lands. Next when a slot frees: D2 (APK builds), lane H (BL-2 notices, BL-6 landscape, BL-5 tablet; layout files after G), lane I (BL-4 music trim, BL-7 history, BL-8 first run, CI-01..04 carry-ins). Owner asks open: mobile CI workflows, stores. Briefs: /mnt/project-files/m5/briefs/.
 
@@ -147,3 +171,5 @@ transition card (L-14: the lane ran the whole phone project but not desktop).
 **2026-12-13 04:30 IST** (lead 1). Wave 3c merged (above); no lane running. Next: an exit-measurements lane (MEM in the emulator job, EXPORT from the diagnostics export check), then device run 1 on 2026-12-14 (one mobile-build run on m5 for the APK, one static preview of m5 for the iPhone, label off right after), then wave 4 (final persona audit with first-timers, device run 2, exit claim 2026-12-16 20:00).
 
 **2026-12-13 09:20 IST** (lead 1). Wave 4a merged (above); no lane running. Next: device run 1 on 2026-12-14 morning (one `mobile-build` run on m5 for the APK, which also confirms FU-28; one static preview of m5 for the iPhone, label off right after; one message to the owner with both links and /mnt/project-files/m5/device-run-1.md), then fixes from it, device run 2 and the exit claim on 2026-12-16 20:00.
+
+**2026-12-14 06:20 IST** (lead 1). Waves 5 and 6 merged (above); no lane running. APK 4 sent to the owner for the S24. Next: owner feedback on APK 4, FU-30/31, device run 2, exit claim, m5 -> main PR (owner OK).

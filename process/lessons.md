@@ -109,10 +109,20 @@ Rule: A job that only runs in CI (emulator, simulator, signing) prints every dia
 Why: lane S needed 15 pushes to get the Android emulator smoke green, mostly one question per push; lane W lost 2 label runs because `dumpsys meminfo` kills this WebView app (try a measurement tool on the target once before gating CI on it).
 Check: review of mobile.yml changes; lane briefs.
 
-### L-18 · lead, merge-train, waiting · Seen 1 (M5 lane Y #490)
+### L-18 · lead, merge-train, waiting · Seen 4 (M5 lane Y #490, lead #504, lane AI #509-#513, lane AH #516)
 Rule: When parallel lanes near their merges, the lead names the merge order in each lane's brief or by message, and a lane whose PR is next holds other merges until it is in; a green verify is stale once the base moves by code.
 Why: lane Y's green verify went stale three times while lanes Z and AA merged into m5 (13 min of CI each, about 40 min lost).
-Check: lead briefs; idea for a process session: `pr-state.mjs` prints the open PRs into the same base and who is ahead.
+Check: lead briefs; idea for a process session: `pr-state.mjs` prints the open PRs into the same base and who is ahead. Worked overnight: update every behind branch at once and merge them in a row; stack a lane's follow-ups on its PR already in CI (one run, not three).
+
+### L-19 · lead, reassigning, lanes · Seen 1 (M5 wave 6, AH #516)
+Rule: Before moving items from one lane to another, the lead reads the first lane's open PRs and commits; a lane told to drop items says so at once.
+Why: the lead moved M5P-53/55/56 from lane AH to lane AI while they were already done in AH's open PR 516; caught by AH within minutes, nothing redone.
+Check: lead messages that reassign work.
+
+### L-20 · tests, touch, phone · Seen 2 (M5 #498 phone-multi-select, lane AG #515)
+Rule: A spec taps points taken from real elements (a bounding box of the target or of the gap between two named controls), never fixed fractions or offsets of a bar.
+Why: a new toolbar button (Mark) and a moved grab bar made fixed-point taps land on More, which reopened a menu, twice in two days.
+Check: review of new smoke specs.
 
 ## Keep (worked; do not lose)
 - A spike first (ADR plus golden harness) before parallel lanes: 7 M4 lanes built on it with goldens within 2/255.
