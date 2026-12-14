@@ -16,6 +16,9 @@ export const BODY_Y = 3, BODY_H = LANE - 7;
 const WAVE_H = BODY_H - 4; // tiles are rendered at the full lane's height and drawn shorter in a thin lane
 const FILM_Y = BODY_Y, FILM_H = BODY_H; // r14: the filmstrip is full-bleed inside the rounded body (the name chip floats over it)
 
+/** A timeline paint slower than this (ms) while the view moves turns on `lean`. */
+export const SLOW_PAINT_MS = 16;
+
 export class MediaLayer {
   readonly waveforms: WaveformService;
   readonly thumbs: ThumbService;
@@ -34,10 +37,14 @@ export class MediaLayer {
   }
   /** A media file left the project: close its decoder handle and forget its derived state. */
   release(mediaId: string) { return this.refresh(mediaId); }
-  /** True while the view is moving AND frames are slow: filmstrips draw as plain tiles so panning and zooming stay fluid; they come back
-   *  120 ms after the motion stops. Fast devices never enter this mode. */
+  /** True while the view is moving AND painting is slow: no NEW thumbnails are asked for (reading and decoding them costs the main thread), so panning
+   *  and zooming stay fluid; asking resumes 120 ms after the motion stops. Thumbnails already in memory always draw (lane AH: this mode used to blank
+   *  the whole filmstrip, and a finger that paused for a moment while scrubbing set it, so the pictures flickered away and back on the S24).
+   *  Slow = the previous paint itself took longer than a frame (`SLOW_PAINT_MS`), not a gap between frames: an idle finger is not a slow device. */
   lean = false;
-  private px = NaN; private pp = NaN; private lastT = 0; private lastMove = 0; private settleTimer = 0;
+  private px = NaN; private pp = NaN; private lastMove = 0; private settleTimer = 0; private t0 = 0;
+  /** How long the latest timeline paint took (ms), from `beginFrame` to `endFrame`. */
+  paintMs = 0;
   private settle = () => {
     this.settleTimer = 0;
     if (performance.now() - this.lastMove < 120) { this.settleTimer = window.setTimeout(this.settle, 60); return; }
@@ -48,18 +55,21 @@ export class MediaLayer {
   fading = false;
   /** Fade-in of a thumbnail (ms); 0 when the person asked for reduced motion. */
   readonly fadeMs = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180;
-  /** Call once per frame before drawing. Slow = more than 28 ms since the previous frame while moving. */
+  /** Call once per frame before drawing. */
   beginFrame(v: View, now: number) {
     this.fading = false;
+    this.thumbs.frame++;
+    this.t0 = now;
     const moved = v.scrollX !== this.px || v.pps !== this.pp;
     this.px = v.scrollX; this.pp = v.pps;
     if (moved) {
-      if (now - this.lastT > 28 && now - this.lastMove < 100 && !this.lean) this.lean = true;
+      if (this.paintMs > SLOW_PAINT_MS && !this.lean) this.lean = true;
       this.lastMove = now;
       if (this.lean && !this.settleTimer) this.settleTimer = window.setTimeout(this.settle, 120);
     }
-    this.lastT = now;
   }
+  /** Call once per frame after drawing (measures the paint for `lean`). */
+  endFrame(now: number) { this.paintMs = now - this.t0; }
   /** Set by the canvas: request a redraw when data or tiles arrive. */
   set onChange(cb: () => void) { this.waveforms.onChange = cb; this.thumbs.onChange = cb; }
   /** Call once per frame before drawing: tiles follow the theme colour and pixel ratio. */
@@ -139,12 +149,11 @@ export function drawWaveform(ctx: CanvasRenderingContext2D, layer: MediaLayer, s
 /** M5A-9: one picture of clip `i` (its first frame, from whichever thumbnail interval is already cached) filling the slot [x0, x1) of the lane at `y`. The reorder slots use a
  *  zoom the real timeline never asked thumbnails for, so the filmstrip there is blank placeholders; any cached frame of the clip beats a blank tile. False when none is cached. */
 export function drawPoster(ctx: CanvasRenderingContext2D, layer: MediaLayer, scene: Scene, i: number, x0: number, x1: number, y: number): boolean {
-  const m = layer.lean ? undefined : scene.mediaById.get(scene.media[i]!);
+  const m = scene.mediaById.get(scene.media[i]!);
   if (!m || x1 - x0 < 4) return false;
   const fp = fingerprint(m), src = scene.srcIn[i]!;
-  const found: { width: number; height: number }[] = [];
-  for (let iv = 0; iv < INTERVALS.length && found.length === 0; iv++) { const b = layer.thumbs.get(m, fp, iv, Math.max(0, Math.floor(src / INTERVALS[iv]!))); if (b) found.push(b as { width: number; height: number }); }
-  const bmp = found[0];
+  let bmp: ImageBitmap | null = null;
+  for (let iv = 0; iv < INTERVALS.length && !bmp; iv++) { const k = Math.max(0, Math.floor(src / INTERVALS[iv]!)); bmp = layer.lean ? layer.thumbs.peek(fp, iv, k) : layer.thumbs.get(m, fp, iv, k); } // lean: what is in memory, no new requests
   if (!bmp) return false;
   const slotAspect = (x1 - x0) / FILM_H, imgAspect = bmp.width / bmp.height;
   let cw = bmp.width, ch = bmp.height, cx = 0, cy = 0;
@@ -153,9 +162,11 @@ export function drawPoster(ctx: CanvasRenderingContext2D, layer: MediaLayer, sce
   return true;
 }
 
-/** Filmstrip for clip `i`; slots without a bitmap yet are drawn as `p.videoTile` rectangles. */
+/** Filmstrip for clip `i`. A slot whose own bitmap is not in memory yet shows a stand-in (the nearest cached frame from another zoom's slots) and,
+ *  failing that, a `p.tilePh` placeholder frame; the bitmap then fades in over it. A slot that once showed a picture never goes blank while
+ *  scrubbing, panning or zooming (lane AH). */
 export function drawFilmstrip(ctx: CanvasRenderingContext2D, layer: MediaLayer, scene: Scene, i: number, x: number, a: number, b: number, y: number, v: View, p: Palette) {
-  const m = layer.lean ? undefined : scene.mediaById.get(scene.media[i]!); // lean: no bitmaps, just the placeholder slots
+  const m = scene.mediaById.get(scene.media[i]!);
   const thumbW = (FILM_H * THUMB_W) / THUMB_H;
   const iv = intervalFor(v.pps, thumbW), step = INTERVALS[iv]!;
   const slotW = step * v.pps;
@@ -166,32 +177,31 @@ export function drawFilmstrip(ctx: CanvasRenderingContext2D, layer: MediaLayer, 
   const k1 = Math.floor((src + (b - x) / v.pps) / step);
   const ty = y + FILM_Y;
   ctx.imageSmoothingEnabled = false;
-  // Slots whose picture has not arrived: a neutral row of frames (one path, a hairline gap between slots), not a flat block of colour. The pictures then fade in over it.
-  ctx.fillStyle = p.tilePh;
-  ctx.beginPath();
-  for (let k = k0; k <= k1; k++) {
-    const sx = x + (k * step - src) * v.pps;
-    const x0 = Math.max(a, sx), x1 = Math.min(b, sx + slotW, clipEnd);
-    if (x1 - x0 < 2) continue;
-    const pic = m ? layer.thumbs.get(m, fp, iv, k) : null;
-    if (pic === null || (layer.fadeMs > 0 && layer.thumbs.age(pic, performance.now()) < layer.fadeMs)) ctx.rect(x0 + 1, ty + 4, Math.max(1, x1 - x0 - 2), FILM_H - 8);
-  }
-  ctx.fill();
   const now = performance.now(), a0 = ctx.globalAlpha;
   for (let k = k0; k <= k1; k++) {
     const sx = x + (k * step - src) * v.pps;
     const x0 = Math.max(a, sx), x1 = Math.min(b, sx + slotW, clipEnd);
     if (x1 - x0 < 2) continue;
-    const bmp = m ? layer.thumbs.get(m, fp, iv, k) : null;
-    if (!bmp) continue;
-    // "Cover": fit the slot, crop what overflows, so thumbnails of any aspect tile without distortion.
-    const slotAspect = slotW / FILM_H, imgAspect = bmp.width / bmp.height;
-    let cw = bmp.width, ch = bmp.height, cx = 0, cy = 0;
-    if (slotAspect > imgAspect) { ch = bmp.width / slotAspect; cy = (bmp.height - ch) / 2; } else { cw = bmp.height * slotAspect; cx = (bmp.width - cw) / 2; }
     const f0 = (x0 - sx) / slotW, f1 = (x1 - sx) / slotW; // visible fraction of the slot
-    const age = layer.fadeMs > 0 ? layer.thumbs.age(bmp, now) : 1e9;
+    // lean (moving on a slow device): only what is already in memory, no new requests
+    const bmp = m ? (layer.lean ? layer.thumbs.peek(fp, iv, k) : layer.thumbs.get(m, fp, iv, k)) : null;
+    const age = bmp && layer.fadeMs > 0 ? layer.thumbs.age(bmp, now) : 1e9;
+    if (!bmp || age < layer.fadeMs) {
+      const under = m ? layer.thumbs.standIn(fp, iv, k * step) : null;
+      if (under) cover(ctx, under, slotW, f0, f1, x0, x1, ty);
+      else { ctx.fillStyle = p.tilePh; ctx.fillRect(x0 + 1, ty + 4, Math.max(1, x1 - x0 - 2), FILM_H - 8); } // a neutral frame until the picture arrives
+    }
+    if (!bmp) continue;
     if (age < layer.fadeMs) { layer.fading = true; ctx.globalAlpha = a0 * (age / layer.fadeMs); }
-    ctx.drawImage(bmp, cx + cw * f0, cy, cw * (f1 - f0), ch, x0, ty, x1 - x0, FILM_H);
+    cover(ctx, bmp, slotW, f0, f1, x0, x1, ty);
     if (age < layer.fadeMs) ctx.globalAlpha = a0;
   }
+}
+
+/** "Cover": fit the slot, crop what overflows, so thumbnails of any aspect tile without distortion; draws the visible fraction [f0, f1] of the slot. */
+function cover(ctx: CanvasRenderingContext2D, bmp: ImageBitmap, slotW: number, f0: number, f1: number, x0: number, x1: number, ty: number) {
+  const slotAspect = slotW / FILM_H, imgAspect = bmp.width / bmp.height;
+  let cw = bmp.width, ch = bmp.height, cx = 0, cy = 0;
+  if (slotAspect > imgAspect) { ch = bmp.width / slotAspect; cy = (bmp.height - ch) / 2; } else { cw = bmp.height * slotAspect; cx = (bmp.width - cw) / 2; }
+  ctx.drawImage(bmp, cx + cw * f0, cy, cw * (f1 - f0), ch, x0, ty, x1 - x0, FILM_H);
 }

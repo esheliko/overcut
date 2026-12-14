@@ -320,6 +320,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     } else {
       layer.current.valid = false;
       paintContent(ctx, view.current, fr.current / l.fps);
+      media?.endFrame(performance.now()); // lane AH: the paint's cost decides whether new thumbnails wait while the view moves
       dc.fullMs += performance.now() - t0;
       c.dataset.fullDraws = String(++dc.full); // test hook (W5-7): whole-canvas repaints and their time
       c.dataset.fullMs = dc.fullMs.toFixed(1);
@@ -688,7 +689,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     // EP-4: a trim reads as what a person is doing to the clip: its new length and how much came off or went on ("6.0 s · −2.0 s"), not a frame timecode.
     const tsc = live.current.scene;
     const trimText = g.k === "trim" ? trimBubbleText(g.edge === "end" ? sec - tsc.start[g.clip]! : tsc.end[g.clip]! - sec, (g.value - g.orig) / TICKS_PER_SECOND * (g.edge === "end" ? 1 : -1), fps) : null;
-    bubble.current = sec >= 0 ? { sec, text: trimText ?? stampSec(tsc, sec) } : null;
+    bubble.current = sec >= 0 ? { sec, text: trimText !== null ? (g.k === "trim" && g.stop ? `${trimText} · ${t("timeline.trim.noFootage")}` : trimText) : stampSec(tsc, sec) } : null; // M5P-33: a trim held by the end of the footage says so
     // FD-2: while playing, the preview keeps playing (a trim drag no longer stops playback): showing the edge's frame would mean seeking, which pauses.
     // The edge's time is still in the bubble, and the trim lands without a stop (PV-06). Paused, the preview shows the frame under the edge as before.
     const shown = live.current.playing ? null : trimTo;
