@@ -24,6 +24,7 @@ export { chaptersText, chaptersVtt, chapterClock, chaptersFitVideoSites, firstCh
 export { cleanupStaleExports, opfsStorage, type ExportStorage } from "./export/storage";
 export { createExportQueue, type ExportQueue, type QueueItem, type QueueItemState } from "./export/queue";
 // Loudness meter, master limiter and export normalization (T1-09 / T1-07, docs/features/loudness.md).
+export { toStereo, stereoWeights } from "./decode/downmix";
 export { LoudnessMeter, measure as measureLoudness, toDb, fromDb } from "./audio-loudness";
 export { Limiter, DEFAULT_CEILING_DB, type LimiterState } from "./audio-limiter";
 export { LOUDNESS_TARGETS, DEFAULT_LOUDNESS_TARGET, type LoudnessTargetId, type LoudnessSettings, type LoudnessReport } from "./export/loudness";

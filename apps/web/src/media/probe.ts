@@ -3,6 +3,7 @@ import { MediaDecodeError, type Engine } from "@app/engine-client";
 import { codecLabel, extOf, type Probed } from "./plan";
 import type { MediaKind } from "@app/engine-client";
 import { codecDisplayName, explainFailure, gifIsAnimated, platformOf, sniffFormat, type FormatNote } from "./formats";
+import { thumbPlan } from "./engine-host";
 
 export interface ProbeResult {
   probed: Probed;
@@ -20,16 +21,19 @@ const GIF_SCAN_BYTES = 4 * 1024 * 1024;
 
 const POSTER_W = 320;
 
-async function jpegUrl(source: CanvasImageSource, w: number, h: number): Promise<{ url: string; blob: Blob } | undefined> {
-  const scale = Math.min(1, POSTER_W / Math.max(1, w));
-  const cw = Math.max(1, Math.round(w * scale));
-  const ch = Math.max(1, Math.round(h * scale));
+/** A small JPEG of `source` (a coded frame `w` x `h`), turned upright by the file's display rotation (degrees clockwise, as the timeline
+ *  filmstrip and the preview do): a phone's portrait clip is stored landscape with a "turn 90" flag, and its card must not lie on its side. */
+async function jpegUrl(source: CanvasImageSource, w: number, h: number, rotation = 0): Promise<{ url: string; blob: Blob } | undefined> {
+  const upright = Math.abs(Math.round(rotation / 90)) % 2 === 1 ? h : w;
+  const plan = thumbPlan(w, h, rotation, Math.min(POSTER_W, Math.max(1, upright)), 0);
   const canvas = document.createElement("canvas");
-  canvas.width = cw;
-  canvas.height = ch;
+  canvas.width = plan.out.w;
+  canvas.height = plan.out.h;
   const ctx = canvas.getContext("2d");
   if (!ctx) return undefined;
-  ctx.drawImage(source, 0, 0, cw, ch);
+  ctx.translate(plan.out.w / 2, plan.out.h / 2);
+  ctx.rotate((plan.rot * Math.PI) / 180);
+  ctx.drawImage(source, -plan.coded.w / 2, -plan.coded.h / 2, plan.coded.w, plan.coded.h);
   const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.72));
   return blob ? { url: URL.createObjectURL(blob), blob } : undefined;
 }
@@ -95,8 +99,8 @@ async function probeMedia(engine: Engine, file: File): Promise<ProbeResult> {
       try {
         const f = await handle.videoFrame(0);
         try {
-          if (f.kind === "gpu") pic = await jpegUrl(f.frame, f.width, f.height);
-          else pic = await jpegUrl(await createImageBitmap(new ImageData(new Uint8ClampedArray(f.rgba), f.width, f.height)), f.width, f.height);
+          if (f.kind === "gpu") pic = await jpegUrl(f.frame, f.width, f.height, v.rotation);
+          else pic = await jpegUrl(await createImageBitmap(new ImageData(new Uint8ClampedArray(f.rgba), f.width, f.height)), f.width, f.height, v.rotation);
         } finally {
           f.release();
         }
