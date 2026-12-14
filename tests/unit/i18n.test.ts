@@ -119,6 +119,7 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     // M5 lane AG: blank space on the timeline, the Mark button, Remove all markers.
     "cmd.marker.clearAll", "cmd.edit.addBlank", "timeline.mark.", "timeline.markers.clear", "timeline.say.markers.", "timeline.label.markersCleared", "timeline.blank.", "strip.blank", "timeline.label.blank", "timeline.say.blank.",
     "timeline.say.noFootage", "timeline.trim.noFootage", // M5 lane AH: a trim held by the end of the footage says so (M5P-33)
+    "track.switch.lock", "track.switch.hide", // M5 lane AH: Lock and Hide of every track are Tab stops (M5P-56)
     // M5 lane AC: Trim one side (M5P-5), the Premiere preset note (M5P-7), Click / Tap words (M5P-14).
     "timeline.solo.", "preset.premiere.note", "inspector.sliderFine", "fxtool.empty.touch", "history.hint.touch", "masks.drawing.touch", "masks.drawLabel.touch",
     // M3 T1-09 / T2-04: Normalize loudness, measuring, the audio meters.

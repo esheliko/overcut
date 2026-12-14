@@ -19,7 +19,7 @@ const a1 = async (page: Page) => (await tracks(page)).find((t) => t.name === "A1
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
-test("keyboard only: Tab from the timeline reaches Mute A1 and Solo A1, Space flips them, Shift+O solos; axe is clean", async ({ page }, info) => {
+test("keyboard only: Shift+Tab from the timeline reaches Mute A1 and Solo A1, Space flips them, Shift+O solos; axe is clean", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "desktop keyboard journey");
   await page.goto("/?e2e=bare");
   await page.waitForFunction(() => !!(window as unknown as { __overcut?: unknown }).__overcut, undefined, { timeout: 30_000 });
@@ -33,8 +33,9 @@ test("keyboard only: Tab from the timeline reaches Mute A1 and Solo A1, Space fl
   await expect(page.getByTestId("timeline-canvas")).toBeFocused();
   const mute = page.getByRole("button", { name: "Mute A1" });
   const solo = page.getByRole("button", { name: "Solo A1" });
-  // Tab walks from the canvas to the track switches (the "to playhead" chip in between is hidden unless the playhead is off screen).
-  for (let i = 0; i < 3 && !(await mute.evaluate((b) => b === document.activeElement)); i++) await page.keyboard.press("Tab");
+  // M5P-56: the header buttons sit left of the lanes, so they come before the timeline in Tab order: Shift+Tab walks back from the canvas
+  // through "Add audio track", "Add video track", Hide / Lock A1 to Solo and Mute A1 (it used to be Tab, after the timeline).
+  for (let i = 0; i < 8 && !(await mute.evaluate((b) => b === document.activeElement)); i++) await page.keyboard.press("Shift+Tab");
   await expect(mute).toBeFocused();
   await expect(mute).toHaveAttribute("aria-pressed", "false");
   // The focus ring is visible and sits on the painted switch inside the A1 header.
@@ -80,6 +81,19 @@ test("keyboard only: Tab from the timeline reaches Mute A1 and Solo A1, Space fl
   expect((await a1(page)).solo).toBe(true);
   await page.keyboard.press("Shift+O");
   await expect(solo).toHaveAttribute("aria-pressed", "false");
+
+  // M5P-56: Lock and Hide of a video track and the add-track buttons are Tab stops too, and work from the keyboard.
+  const lockV1 = page.getByRole("button", { name: "Lock V1" });
+  await lockV1.focus();
+  await page.keyboard.press("Space");
+  await expect(lockV1).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Space");
+  await expect(lockV1).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("button", { name: "Hide V1" })).toHaveAttribute("aria-pressed", "false");
+  const before = (await tracks(page)).length;
+  await page.getByRole("button", { name: "Add audio track" }).focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await tracks(page)).length).toBe(before + 1);
 
   const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).include("[data-testid=tl-switches]").analyze();
   const bad = r.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);

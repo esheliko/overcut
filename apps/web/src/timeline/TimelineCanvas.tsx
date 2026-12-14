@@ -5,7 +5,7 @@ import { Icon } from "../icons";
 import { onThemeChange } from "../theme/tokens";
 import { DARK, PICKUP_MS, drawBubble, drawPlayheadStrip, drawTimeline, HEAD_W, newOverlay, paletteFromCss, type Bubble, type DrawStats, type Overlay, type Palette } from "./draw";
 import { describeClip, flagsOf, indicesOf, nearestClip, neighbour, type Say } from "./edit";
-import { handleAt, hitTest, joinAt, trackAtY } from "./hit";
+import { addTrackRect, handleAt, hitTest, joinAt, trackAtY } from "./hit";
 import { audioHit } from "./audioEdit";
 import { headerPart, IND, SW, swTop, switchX, type Toggle } from "./header";
 import { TrackSwitches } from "./TrackSwitches";
@@ -289,6 +289,13 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     el.style.setProperty("--sw-top", `${c ? 6 : SW.y}px`);
     el.style.setProperty("--sw-mx", `${c ? IND.x0 : switchX(0, g)}px`);
     el.style.setProperty("--sw-sx", `${c ? IND.x0 + 26 : switchX(1, g)}px`);
+    el.style.setProperty("--sw-lx", `${c ? IND.x0 + 52 : switchX(2, g)}px`);
+    el.style.setProperty("--sw-hx", `${c ? IND.x0 + 78 : switchX(3, g)}px`);
+    for (const b of el.querySelectorAll<HTMLElement>("button[data-add]")) { // M5P-56: "+ Video" / "+ Audio" (wide headers only)
+      const r = addTrackRect(sc, v, b.dataset.add as "video" | "audio");
+      b.hidden = !r;
+      if (r) Object.assign(b.style, { left: `${r.x}px`, top: `${r.y - RULER}px`, inlineSize: `${r.w}px`, blockSize: `${r.h}px`, opacity: r.y >= RULER && r.y + r.h <= v.height ? "1" : "0" });
+    }
     for (const b of el.querySelectorAll<HTMLElement>("button[data-row]")) {
       const r = Number(b.dataset.row), y = laneTop(v, r) - v.scrollY, h = laneH(v, r);
       b.style.top = `calc(${laneTop(v, r) - 1 + (c ? 6 : swTop(h))}px + var(--sw-y, 0px))`; // round 9: rows follow the thin side lanes; --sw-y scrolls them
@@ -580,6 +587,8 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     const l = live.current, r = toggleTrack(l.scene, t, part);
     if (r.ops.length === 0) l.onNotice?.(r.say); else l.onEdit?.(r.ops, r.say);
   }, []);
+  /** M5P-56: the "+ Video" / "+ Audio" button from the keyboard, the same command as a click on the painted one. */
+  const addTrack = useCallback((kind: "video" | "audio") => { live.current.onCommand?.({ c: "addTrack", kind }); }, []);
   /** A focused Mute / Solo button brings its lane into view (the lanes scroll inside the canvas, not the page). */
   const focusRow = useCallback((t: number) => {
     const v = view.current, y = laneTop(v, t) - v.scrollY, h = laneH(v, t), room = v.height - RULER;
@@ -1064,6 +1073,8 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
 
   return (
     <>
+      {/* M5P-56: the header buttons come before the timeline in Tab order, as they sit left of it */}
+      <TrackSwitches ref={sw} scene={scene} onToggle={toggleSwitch} onFocusRow={focusRow} onBlur={() => requestAnimationFrame(syncSwitches)} onAdd={addTrack} />
       <canvas
         ref={canvas}
         className="tl-canvas"
@@ -1118,7 +1129,6 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
       <button ref={chip} type="button" className="tl-ph-chip" hidden data-side="" data-testid="tl-to-playhead" aria-label={t("timeline.toPlayhead")} title={t("timeline.toPlayhead")} onClick={toPlayhead} style={{ left: "var(--gutter-w, 60px)" }}>
         <Icon name="chevronLeft" size={16} className="ph-l" /><span>{t("timeline.toPlayheadShort")}</span><Icon name="chevronRight" size={16} className="ph-r" />
       </button>
-      <TrackSwitches ref={sw} scene={scene} onToggle={toggleSwitch} onFocusRow={focusRow} onBlur={() => requestAnimationFrame(syncSwitches)} />
       <div ref={hclip} className="tl-playhead-clip" aria-hidden="true"><canvas ref={hcv} className="tl-playhead-head" /></div>
       <canvas ref={pcv} className="tl-playhead-layer" aria-hidden="true" style={{ display: "none" }} />
       <div ref={dropHint} className="tl-drop-hint" role="status" data-testid="tl-drop-hint" hidden
