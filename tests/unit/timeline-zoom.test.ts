@@ -26,6 +26,7 @@ test("ruler labels never overlap: the step times the zoom is at least the minimu
 
 test("tick labels switch to h:mm at long scales", () => {
   assert.equal(formatTick(75, 5), "1:15");
+  assert.equal(formatTick(2.48, 0.1, 25), "00:02:12", "M5P-20: below a second a step the ruler reads in frames, like the player");
   assert.equal(formatTick(75.5, 0.5), "1:15.5");
   assert.equal(formatTick(3600, 60), "1:00");
   assert.equal(formatTick(5400, 600), "1:30");

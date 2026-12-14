@@ -3,7 +3,7 @@
 import { trimCues, slotLayout, CUE } from "./touch";
 import { readColors, readToken } from "../theme/tokens";
 import { CK_MUSIC, CK_OVERLAY, CK_PHOTO, CK_SOUND, CK_VIDEO, firstEndingAfter, TICKS_PER_SECOND, type Scene } from "./scene";
-import { centreX, clipDetail, contentHeight, formatDur, formatTick, gut, LANE, laneAt, laneH, laneY, MARKER_NAME_PPS, minorDivisions, NAME_MIN, RULER, tickStep, timeToX, type View } from "./view";
+import { centreX, clipDetail, contentHeight, formatBadge, formatTick, gut, LANE, laneAt, laneH, laneY, MARKER_NAME_PPS, minorDivisions, NAME_MIN, RULER, tickStep, timeToX, type View } from "./view";
 import { addTrackRect, eachJoin, joinSize } from "./hit";
 import { BEAT_COLOUR, rulerLabelUnderMarker } from "./markers";
 import { IND, SW, swTop, switchX, TOGGLES, togglesFor, type Toggle } from "./header";
@@ -73,10 +73,10 @@ const tileOf = (p: Palette, k: number): string => (k === CK_MUSIC ? p.musicStrip
 
 const labels = new Map<number, string>();
 /** Ruler text for `sec`, cached (a few hundred distinct values at most): nothing is allocated per frame once seen. */
-function label(sec: number, step: number): string {
-  const key = Math.round(sec * 10) * 100000 + Math.round(step * 10) % 100000;
+function label(sec: number, step: number, fps: number): string {
+  const key = (Math.round(sec * 10) * 100000 + Math.round(step * 10) % 100000) * 128 + fps; // frames matter below one second a step (M5P-20)
   let s = labels.get(key);
-  if (s === undefined) { if (labels.size > 2000) labels.clear(); s = formatTick(sec, step); labels.set(key, s); }
+  if (s === undefined) { if (labels.size > 2000) labels.clear(); s = formatTick(sec, step, fps); labels.set(key, s); }
   return s;
 }
 
@@ -155,7 +155,7 @@ const durLabels = new Map<number, string>();
 function durLabel(sec: number): string {
   const key = Math.round(sec * 10);
   let s = durLabels.get(key);
-  if (s === undefined) { if (durLabels.size > 500) durLabels.clear(); s = formatDur(sec); durLabels.set(key, s); }
+  if (s === undefined) { if (durLabels.size > 500) durLabels.clear(); s = formatBadge(sec); durLabels.set(key, s); }
   return s;
 }
 const FONT_CLIP = '600 11px Inter, system-ui, sans-serif';
@@ -588,20 +588,20 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
       const tr = ui.ghostTracks !== null ? ui.ghostTracks[n]! : scene.clipTrack[i]!;
       const dur = scene.end[i]! - scene.start[i]!;
       const lifted = !many && ui.ghostLabel === null; // a move carries the real clip (its pictures or waveform, a shadow, 90 %); slip / slide keep their plain box
-      ghost(ctx, v, p, tr, scene.start[i]! + ui.ghostDSec, scene.end[i]! + ui.ghostDSec, tr >= scene.trackCount || scene.trackKind[tr] === 1, many ? "" : ui.ghostLabel ?? `${scene.name[i]} · ${formatDur(dur)}`, many, scene.clipKind[i]!, lifted ? media : undefined, scene, i, false, lifted);
+      ghost(ctx, v, p, tr, scene.start[i]! + ui.ghostDSec, scene.end[i]! + ui.ghostDSec, tr >= scene.trackCount || scene.trackKind[tr] === 1, many ? "" : ui.ghostLabel ?? `${scene.name[i]} · ${formatBadge(dur)}`, many, scene.clipKind[i]!, lifted ? media : undefined, scene, i, false, lifted);
     }
   }
   if (ui.trimClip >= 0) {
     const i = ui.trimClip;
     const a = ui.trimEnd ? scene.start[i]! : ui.trimSec, b = ui.trimEnd ? ui.trimSec : scene.end[i]!;
-    ghost(ctx, v, p, scene.clipTrack[i]!, a, b, scene.trackKind[scene.clipTrack[i]!] === 1, `${scene.name[i]} · ${formatDur(b - a)}`, false, scene.clipKind[i]!, media, scene, i);
+    ghost(ctx, v, p, scene.clipTrack[i]!, a, b, scene.trackKind[scene.clipTrack[i]!] === 1, `${scene.name[i]} · ${formatBadge(b - a)}`, false, scene.clipKind[i]!, media, scene, i);
     const L = scene.link[i]; // linked partners follow the edge by the same amount (their bodies are hidden by the selection flag 2)
     if (L) {
       const d = ui.trimSec - (ui.trimEnd ? scene.end[i]! : scene.start[i]!);
       for (let k = 0; k < scene.link.length; k++) {
         if (k === i || scene.link[k] !== L) continue;
         const ka = ui.trimEnd ? scene.start[k]! : scene.start[k]! + d, kb = ui.trimEnd ? scene.end[k]! + d : scene.end[k]!;
-        if (kb > ka) ghost(ctx, v, p, scene.clipTrack[k]!, ka, kb, scene.trackKind[scene.clipTrack[k]!] === 1, `${scene.name[k]} · ${formatDur(kb - ka)}`, false, scene.clipKind[k]!, media, scene, k);
+        if (kb > ka) ghost(ctx, v, p, scene.clipTrack[k]!, ka, kb, scene.trackKind[scene.clipTrack[k]!] === 1, `${scene.name[k]} · ${formatBadge(kb - ka)}`, false, scene.clipKind[k]!, media, scene, k);
       }
     }
     if (ui.trimRight >= 0) ghost(ctx, v, p, scene.clipTrack[ui.trimRight]!, ui.trimSec, scene.end[ui.trimRight]!, scene.trackKind[scene.clipTrack[ui.trimRight]!] === 1, "", false, scene.clipKind[ui.trimRight]!, media, scene, ui.trimRight); // a seam: the right clip follows the boundary
@@ -759,7 +759,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
     ctx.lineTo(Math.round(x) + 0.5, RULER);
     if (x + 6 < phx + 10 && x + 36 > phx - 10) continue; // the playhead's head sits on this label: leave it out rather than print under the head
     if (scene.markers.length > 0 && rulerLabelUnderMarker(scene, v, x + 4, x + 36, markerWidthOf)) { hidden++; continue; } // r17 A-12: a marker's flag or name sits here
-    ctx.fillText(label(s, step), x + 6, 9);
+    ctx.fillText(label(s, step, Math.max(1, Math.round(TICKS_PER_SECOND / scene.frameTicks))), x + 6, 9);
   }
   ctx.stroke();
   ctx.fillStyle = p.surface;

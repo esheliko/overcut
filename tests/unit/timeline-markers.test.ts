@@ -116,8 +116,8 @@ test("M5P-1: the In/Out notice and the stored point use the sequence's own frame
     const inn = rangePlan(sc, "start", nominal * 2 * ft);
     const op = inn.ops[0] as Extract<typeof inn.ops[0], { op: "set_range" }>;
     assert.equal(op.range!.start, nominal * 2 * ft, `${num}/${den}: In is stored at the frame's own ticks`);
-    assert.equal(inn.say.values!.time, "00:02:00", `${num}/${den}: the notice reads the player's 2 s`);
+    assert.equal(inn.say.values!.time, "00:00:02:00", `${num}/${den}: the notice reads the player's 2 s`);
     const out = rangePlan(sc, "end", (nominal * 4 + 12) * ft);
-    assert.equal(out.say.values!.time, "00:04:12", `${num}/${den}: Out reads 4 s 12 frames`);
+    assert.equal(out.say.values!.time, "00:00:04:12", `${num}/${den}: Out reads 4 s 12 frames`);
   }
 });
