@@ -66,6 +66,7 @@ import { TICKS_PER_SECOND } from "./preview/timing";
 import { localLabelStorage } from "./timeline/historyLabels";
 import { mediaToAdd, overlaySource } from "./timeline/addMedia";
 import { buildScene } from "./timeline/scene";
+import { BLANK_FILE, BLANK_SECONDS, blankFillPlan, blankInsertPlan, blankPicture, type BlankWhy } from "./timeline/blank";
 import { addTrack } from "./timeline/tracks";
 import { BIN_DRAG_TYPE, dragHasFiles, fromDataTransfer, fromFileList, getDesktop, pickMany, pickOne, setDesktop, setNativeMedia, type Source } from "./media/sources";
 import { useShellProfile } from "./layout/useShellProfile";
@@ -486,6 +487,7 @@ function Editor({ store }: { store: ProjectStore }) {
   /** EP-18: set while a file picked from the overlay picker is importing; the import's result puts it on as the overlay. */
   const overlayLand = useRef<((ids: string[]) => void) | null>(null);
   const addMediaRef = useRef<(id: string, overlay: boolean, tick: number) => void>(() => undefined);
+  const blankSelect = useRef<string | null>(null);
   const media = useMediaBin(core, editing, !!persistence.session, t("app.untitled"), {
     notMedia: (n) => t("media.err.notMedia", { name: n }),
     unsupported: (n, ext, detail) => t("media.err.unsupported", { name: n, ext: ext || "?", detail }),
@@ -582,6 +584,27 @@ function Editor({ store }: { store: ProjectStore }) {
     if (!id) { soon(t("timeline.addMedia.none")); return; }
     addMediaItem(id, overlay, tick);
   }, [store, media, soon, t, addMediaItem]);
+  /** M5 lane AG: a black blank at the playhead (a ripple insert on the main track), or filling a gap exactly. One undo step with its picture. */
+  const addBlankAt = useCallback((tick: number, gap?: { start: number; end: number }) => {
+    let why: BlankWhy | undefined, len = 0;
+    const plan = (cur: Project, mediaId: string) => {
+      const scene = buildScene(cur);
+      const p = gap ? blankFillPlan(scene, gap, mediaId, newId) : blankInsertPlan(scene, tick, BLANK_SECONDS * TICKS_PER_SECOND, mediaId, newId);
+      why = p.why;
+      const ins = p.ops.find((o) => o.op === "insert_clip");
+      len = ins && ins.op === "insert_clip" ? ins.clip.duration : 0;
+      if (!p.why && ins && ins.op === "insert_clip") blankSelect.current = ins.clip.id;
+      return p.why ? null : p.ops;
+    };
+    void media.addBlank(plan, t("timeline.label.blank"), blankPicture, BLANK_FILE).then((ok) => {
+      if (ok) {
+        const m = t(gap ? "timeline.say.blank.filled" : "timeline.say.blank.added", { seconds: Math.round((len / TICKS_PER_SECOND) * 10) / 10 });
+        soon(m); announce(m);
+        const id = blankSelect.current;
+        if (id && !gap) store.setSelection(new Set([id])); // a new blank at the playhead is selected (its ends drag); a filled gap is left as it was
+      } else soon(t(why === "locked" ? "timeline.say.blank.locked" : "timeline.say.blank.failed"));
+    }).catch(() => soon(t("timeline.say.blank.failed")));
+  }, [media, store, soon, t]);
   /** Media card: as an overlay at the playhead. */
   const addOverlayOf = useCallback((id: string) => {
     const r = store.getState().project?.sequences[0]?.frame_rate;
@@ -1236,7 +1259,7 @@ function Editor({ store }: { store: ProjectStore }) {
           e.preventDefault();
           void media.addToTimeline(id, Math.round((store.getState().playhead * TICKS * seq.rate.den) / seq.rate.num)).then((ok) => ok && announce(t("media.added")));
         }}>
-          <Timeline playing={playing} fps={seq.rate.num / seq.rate.den} endFrame={seq.endFrame} onNotice={soon} onAddMedia={addMediaAt} onImport={(s) => void importFiles(s)} engine={core} fileOf={media.fileOf} readyIds={media.readyIds} onDropMedia={(id, tick, track) => void media.addToTimeline(id, tick, track, true).then((ok) => ok && announce(t("media.added")))} />
+          <Timeline playing={playing} fps={seq.rate.num / seq.rate.den} endFrame={seq.endFrame} onNotice={soon} onAddMedia={addMediaAt} onAddBlank={addBlankAt} onImport={(s) => void importFiles(s)} engine={core} fileOf={media.fileOf} readyIds={media.readyIds} onDropMedia={(id, tick, track) => void media.addToTimeline(id, tick, track, true).then((ok) => ok && announce(t("media.added")))} />
         </div>
       </main>
 

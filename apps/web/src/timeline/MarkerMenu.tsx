@@ -86,13 +86,13 @@ export function MarkerMenu({ marker, anchor, onAct, onClose }: Props) {
   );
 }
 
-type ListProps = { markers: readonly SceneMarker[]; fps: number; anchor: DOMRect; onJump: (m: SceneMarker) => void; onAct: (a: MarkerAction) => void; onClose: () => void; chapters?: boolean };
+type ListProps = { markers: readonly SceneMarker[]; fps: number; anchor: DOMRect; onJump: (m: SceneMarker) => void; onAct: (a: MarkerAction) => void; onClose: () => void; chapters?: boolean; /** M5 lane AG: "Remove all" at the foot of the list (every marker, beats too; one undo step). */ onClearAll?: () => void };
 
 /** The marker list (T2-06, opened from the More menu's Markers section): every marker in time order with its name and time; Jump moves the playhead there,
  *  Rename edits the name in place (Enter applies, Escape cancels), Delete removes it. Up / Down move between rows, Escape closes and hands focus back. 44 px targets on touch.
  *  **Chapters** (M3 T2-06): the All / Chapters switch at the top shows only the markers flagged as chapters (their names are the chapter titles in the
  *  export); `chapters` opens it that way (More > Chapter list). A chapter's dot is a diamond, as on the ruler. */
-export function MarkerList({ markers, fps, anchor, onJump, onAct, onClose, chapters = false }: ListProps) {
+export function MarkerList({ markers, fps, anchor, onJump, onAct, onClose, chapters = false, onClearAll }: ListProps) {
   const { t } = useI18n();
   const box = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -189,6 +189,7 @@ export function MarkerList({ markers, fps, anchor, onJump, onAct, onClose, chapt
           </li>
         ))}
       </ul>
+      {onClearAll && !only && <button type="button" className="menu-row" data-danger="true" data-testid="marker-list-clear" onClick={onClearAll}>{t("timeline.markers.clear")}</button>}
     </div>
   );
 }

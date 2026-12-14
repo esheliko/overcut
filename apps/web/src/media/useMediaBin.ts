@@ -314,6 +314,49 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
     });
   }, [ed, store, enqueue, timelineOps]);
 
+  /**
+   * M5 lane AG: put a blank (a black picture the size of the canvas, `timeline/blank.ts`) on the timeline. `plan` gets the project with the blank's
+   * media in it and that media's id, and returns the timeline ops (null = refused, nothing changes). The picture is made once per project and size,
+   * saved like any import (a kept copy on the device), and reused by every later blank. The media entry and the edit are ONE undo step.
+   */
+  const addBlank = useCallback((plan: (cur: Project, media: string) => Op[] | null, label: string, picture: (w: number, h: number) => Promise<File>, fileName: string): Promise<boolean> => {
+    if (!engine || !ed) return Promise.resolve(false);
+    return enqueue(async () => {
+      const cur = store.getState().project ?? (await ed.project());
+      const seq = cur.sequences[0];
+      const w = seq?.resolution.width || 1920, h = seq?.resolution.height || 1080;
+      let have: string | null = null;
+      for (const m of cur.media) {
+        if (m.kind !== "image" || m.name !== fileName) continue;
+        const l = await fileFor(m.id, m.uri, m.kind, m.name).catch(() => null);
+        if (l && (!l.probed.width || !l.probed.height || l.probed.width * h === l.probed.height * w)) { have = m.id; break; }
+      }
+      if (have) {
+        const ops = plan(cur, have);
+        if (!ops || ops.length === 0) return false;
+        await store.apply(ops, undefined, label);
+        return true;
+      }
+      const file = await picture(w, h);
+      const id = newId();
+      const res = await probeFile(engine, file, "image");
+      const keep = keptSupported() && (await canKeep(file.size));
+      const uri = keep ? `kept:${id}` : `file:${file.name}:${file.size}`;
+      const hash = await fingerprintFile(engine, file).catch(() => null);
+      const ref = mediaRef(id, file.name, uri, res.probed, hash);
+      const pre = importOps(cur, ref, res.probed, false);
+      const ops = plan({ ...cur, media: [...cur.media, ref] }, id);
+      if (!ops || ops.length === 0) { if (res.poster) URL.revokeObjectURL(res.poster); return false; }
+      live.current.set(id, { file, probed: res.probed });
+      if (res.poster) posters.current.add(res.poster);
+      if (res.posterBlob) void savePoster(ref, res.posterBlob);
+      setItems((all) => [{ id, name: file.name, kind: "image", size: file.size, status: "ready", durationTicks: null, width: res.probed.width, height: res.probed.height, codec: res.codec, poster: res.poster, hasAudio: false, uri }, ...all]);
+      await store.apply([...pre, ...ops], undefined, label);
+      if (keep) void keepCopy(file, id, () => undefined).then((ok) => { if (!ok) void enqueue(() => store.apply({ op: "set_media", media: id, uri: `file:${file.name}:${file.size}`, hash })).catch(() => undefined); });
+      return true;
+    });
+  }, [engine, ed, store, enqueue, fileFor]);
+
   const remove = useCallback((id: string) => {
     setItems((all) => {
       const gone = all.find((i) => i.id === id);
@@ -390,5 +433,5 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
 
   /** Ids of the media whose file is readable now (ready cards), as a stable string: consumers re-request derived data when it changes. */
   const readyIds = items.filter((i) => i.status === "ready").map((i) => i.id).sort().join(",");
-  return { items, readyIds, importSources, addToTimeline, remove, relink, relinkMany, allowAccess, fileOf };
+  return { items, readyIds, importSources, addToTimeline, addBlank, remove, relink, relinkMany, allowAccess, fileOf };
 }

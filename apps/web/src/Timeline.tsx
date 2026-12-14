@@ -25,7 +25,7 @@ import { fitSeconds, fitToVideoPlan, importFitPlan, isVoiceOverName, newOverrun,
 import { opsLabelKey, SAY_LABELS } from "./timeline/historyLabels";
 import { ACTION_TOAST_MS } from "./projectConfirm";
 import "./timeline/r17.css";
-import { addMarkerPlan, nextMarkerName, stamp, stampSec, clearRangePlan, frameTick, loopPlan, markerAtTick, moveMarkerPlan, rangePlan } from "./timeline/markers";
+import { addMarkerPlan, clearAllMarkerOps, nextMarkerName, stamp, stampSec, clearRangePlan, frameTick, loopPlan, markerAtTick, moveMarkerPlan, rangePlan } from "./timeline/markers";
 import { MarkerList, MarkerMenu, type MarkerAction } from "./timeline/MarkerMenu";
 import { deleteMarkerOp, newProject, setMarkerPropsOp, setRangeOp } from "@app/engine-client";
 import { rangeCutOps } from "./timeline/rangeCut";
@@ -102,6 +102,8 @@ type Props = {
   onDropMedia?: (id: string, tick: number, track?: string) => void;
   /** "Add media at playhead" / "Add as overlay on a new track" (the palette, the More menu): the app picks the media (the bin's concern) and puts it at `tick`. */
   onAddMedia?: (overlay: boolean, tick: number) => void;
+  /** M5 lane AG: put a blank (black, `timeline/blank.ts`) at `tick`, or exactly into `gap` (seconds; the gap menu's "Fill with blank"). The bin makes the picture. */
+  onAddBlank?: (tick: number, gap?: { start: number; end: number }) => void;
   /** Files picked with the timeline's own "Import media" (Ctrl/Cmd+I, the palette, the + in the track column): the app imports them like any other pick. */
   onImport?: (s: Source[]) => void;
 };
@@ -123,8 +125,10 @@ const HistoryDialog = lazy(() => import("./timeline/EditDialogs").then((m) => ({
 const TimingDialog = lazy(() => import("./timeline/EditDialogs").then((m) => ({ default: m.TimingDialog })));
 
 const NOOP_IMPORT = (): void => undefined;
+/** Set once the Mark tip has been shown (M5 lane AG). */
+const MARK_TIP_KEY = "overcut.markTip";
 
-export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END_FRAME, engine, fileOf, readyIds = "", onDropMedia, onAddMedia, onImport }: Props) {
+export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END_FRAME, engine, fileOf, readyIds = "", onDropMedia, onAddMedia, onAddBlank, onImport }: Props) {
   const { t } = useI18n();
   // The sample project uses synthetic media; imported files are decoded by the engine from the bin's files (placeholders while extracting or offline).
   const fileOfRef = useRef(fileOf);
@@ -513,6 +517,13 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
         break;
       }
       case "addMedia": onAddMedia?.(cmd.overlay, tick); break;
+      case "blank": onAddBlank?.(tick); break;
+      case "clearMarkers": { // M5 lane AG: every marker (beats too) in one undo step
+        const n = sc.markers.length;
+        if (n === 0) { speak(say("timeline.say.markers.none")); onNotice(t("timeline.say.markers.none")); break; }
+        commit(clearAllMarkerOps(sc), say("timeline.say.markers.cleared", { count: n }));
+        break;
+      }
       case "length": { // M5 lane N (M5A-1): the phone strip's Length (seconds only, the end moves like a dragged end)
         const reps = groupReps(sc, mine); // a linked picture and sound count as one clip
         if (reps.length !== 1) { speak(locked ?? say("timeline.say.selectOne")); break; }
@@ -779,7 +790,16 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
       }
       default: break;
     }
-  }, [speak, commit, undoRedo, onNotice, t, setSelected, store, onAddMedia, setSpeed, openPicker, revealClip]);
+  }, [speak, commit, undoRedo, onNotice, t, setSelected, store, onAddMedia, onAddBlank, setSpeed, openPicker, revealClip]);
+  /** M5 lane AG (Eshel: his sister marks the beats while the video plays): the Mark button drops a marker on the frame on screen, without pausing,
+   *  with a light tick on phones. The first mark says once what marks are for (they are snap points for trims, moves and splits). */
+  const markNow = useCallback(() => {
+    haptic();
+    run({ c: "marker" });
+    try {
+      if (localStorage.getItem(MARK_TIP_KEY) !== "1") { localStorage.setItem(MARK_TIP_KEY, "1"); onNotice(t("timeline.mark.tip")); }
+    } catch { /* private mode: no tip */ }
+  }, [run, onNotice, t]);
 
   const trackAction = useCallback((a: TrackAction) => {
     const sc = live.current.scene;
@@ -884,7 +904,9 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
             ? <ToolButton icon="unlink" label={t("timeline.unlink")} keys={keyHint("edit.link")} disabled={off} className="tl-op" testid="tl-unlink-btn" onClick={() => run({ c: "unlink" })} />
             : <ToolButton icon="link" label={t("timeline.link")} keys={keyHint("edit.link")} reason={none ? t("timeline.why.select") : t("timeline.why.link")} disabled={off || !canLink} className="tl-op" testid="tl-link-btn" onClick={() => run({ c: "link" })} />}
           {onAddMedia && <ToolButton icon="overlay" label={t("timeline.addMedia.overlay")} text={t("timeline.addMedia.overlay.short")} disabled={off} className="tl-op tl-overlay" testid="tl-overlay-btn" onClick={() => run({ c: "addMedia", overlay: true })} />}
+          {onAddBlank && <ToolButton icon="blank" label={t("timeline.blank.add")} text={t("timeline.blank.short")} disabled={off} className="tl-op tl-overlay" testid="tl-blank-btn" onClick={() => run({ c: "blank" })} />}
           <span className="sep tl-op" aria-hidden="true" />
+          <ToolButton icon="marker" label={t("timeline.mark.label")} text={t("timeline.mark.short")} keys={keyHint("marker.add")} disabled={off} className="tl-mark" testid="tl-mark" onClick={markNow} />
           <ToolButton icon={TOOL_ICON[tool]} label={t("timeline.tool.current", { tool: t(`timeline.tool.${tool}`) })} keys={keyHint(`tool.${tool}`)} pressed={tool !== "select" ? true : undefined} dataTool={tool} testid="tl-tool" menu={{ open: menuOpen === "tool" }} onClick={(e) => openBar("tool", e.currentTarget)} />
           <button className="tl-pick" aria-haspopup="menu" aria-expanded={menuOpen === "more"} data-testid="tl-more" title={t("timeline.more")} onClick={(e) => openBar("more", e.currentTarget)}>
             <span>{t("timeline.more")}</span><Icon name="chevronDown" size={14} className="tl-caret" />
@@ -929,6 +951,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
             { id: "topts", label: t("timeline.track.optionsButton"), hidden: none, disabled: off || oneIdx.length === 0, reason: t("timeline.why.select"), testid: "tl-track-options", onSelect: () => openMenu({ kind: "track", track: scene.clipTrack[oneIdx[0]!]! }, bar!) },
             ...(onAddMedia ? [
               { id: "addm", disabled: off, label: t("timeline.addMedia.atPlayhead"), testid: "tl-add-media", onSelect: () => run({ c: "addMedia", overlay: false }) },
+              ...(onAddBlank ? [{ id: "addb", disabled: off, label: t("timeline.blank.add"), testid: "tl-add-blank", onSelect: () => run({ c: "blank" }) }] : []),
               ...(narrowBar() || landscapePhone() || tabletBar() ? [{ id: "addo", disabled: off, label: t("timeline.addMedia.overlay"), testid: "tl-add-overlay", onSelect: () => run({ c: "addMedia", overlay: true }) }] : []),
             ] : []),
             { id: "rin", section: t("timeline.more.markers"), label: t("timeline.range.in"), disabled: off, hint: keyHint("range.in"), testid: "tl-range-in", onSelect: () => run({ c: "range", what: "in" }) },
@@ -942,6 +965,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
             { id: "bdetect", label: t("timeline.beats.detect"), disabled: off || scene.clipCount === 0, reason: t("timeline.why.sound"), hint: keyHint("marker.detectBeats"), testid: "tl-beats-detect", onSelect: () => run({ c: "beats", act: "detect" }) },
             ...([1, 2, 4] as const).map((n) => ({ id: `bcut${n}`, label: t(`timeline.beats.cut${n}`), disabled: off || !scene.markers.some((m) => m.beat) || none, reason: t(scene.markers.some((m) => m.beat) ? "timeline.why.select" : "timeline.why.beats"), testid: `tl-beats-cut${n}`, onSelect: () => run({ c: "beats", act: "cut", every: n }) })),
             { id: "bclear", label: t("timeline.beats.clear"), disabled: off || !scene.markers.some((m) => m.beat), reason: t("timeline.why.beats"), testid: "tl-beats-clear", onSelect: () => run({ c: "beats", act: "clear" }) },
+            { id: "mclear", label: t("timeline.markers.clear"), disabled: off || scene.markers.length === 0, reason: t("timeline.why.markers"), testid: "tl-markers-clear", onSelect: () => run({ c: "clearMarkers" }) },
             { id: "clist", label: t("timeline.chapter.list"), disabled: off || scene.markers.length === 0, reason: t("timeline.why.markers"), testid: "tl-chapter-list", onSelect: () => { setListChapters(true); setMarkerList(bar ?? new DOMRect(8, 80, 0, 0)); } },
             { id: "zsel", section: t("timeline.more.view"), label: t("timeline.zoomSelection"), hint: keyHint("view.zoomSelection"), hidden: none, disabled: off || none, reason: t("timeline.why.select"), testid: "tl-zoom-selection", onSelect: () => window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: { c: "zoom", how: "selection" } })) },
             ...(narrowBar() ? [
@@ -955,17 +979,18 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
       {dialog === "timing" && oneClip && <Suspense fallback={null}><TimingDialog scene={scene} clip={oneClip[0]!} fps={fps} magnetic={rippleOn && onMagnetic(scene, oneClip[0]!)} onClose={closeDialog}
         onApply={(ops, field, name) => commit(mirrorTrims(scene, ops), say("timeline.say.timed", { field, name }))} /></Suspense>}
       {gapMenu && <ToolbarMenu name={t("timeline.gapMenu")} anchor={gapMenu} onClose={closeGapMenu} testid="tl-gap-menu"
-        items={[{ id: "closeGap", label: t("details.gap.close"), testid: "tl-gap-close", onSelect: () => run({ c: "delete" }) }]} />}
+        items={[{ id: "closeGap", label: t("details.gap.close"), testid: "tl-gap-close", onSelect: () => run({ c: "delete" }) },
+          ...(onAddBlank ? [{ id: "fillGap", label: t("timeline.blank.fill"), testid: "tl-gap-fill", onSelect: () => { const g = gapSelection.get(); if (g) onAddBlank(store.getState().playhead * scene.frameTicks, g); } }] : [])]} />}
       {clipMenu && <ToolbarMenu name={t("timeline.clipMenu")} anchor={clipMenu} onClose={closeClipMenu} testid="tl-clip-menu"
         items={clipMenuItems({ clips: clipCount, anyLinked, allLocked: oneIdx.length > 0 && editable(scene, oneIdx).length === 0, still: speedTarget(project, selected)?.still ?? false, sound: muteSounds.length > 0, muted: muteSounds.length > 0 && muteSounds.every((c) => (c.audio?.volume ?? 1) === 0),
           detach: detachOps(scene, project, editable(scene, oneIdx), () => "x").why, attach: attachOps(scene, editable(scene, oneIdx), "x").why,
           group: groupOps(scene, oneIdx, "x").why, grouped: ungroupOps(scene, oneIdx).length > 0,
           fit: (() => { const snd = oneIdx.filter((i) => scene.trackKind[scene.clipTrack[i]!] === 1 && !scene.link[i]); return snd.length ? fitToVideoPlan(scene, snd).why : undefined; })(),
-          nest: { open: !!selectedNested(project, selected) }, hop: { earlier: canHop(-1), later: canHop(1) } }).map((it) => {
+          nest: { open: !!selectedNested(project, selected) }, hop: { earlier: canHop(-1), later: canHop(1) }, beats: oneIdx.length === 1 && scene.trackKind[scene.clipTrack[oneIdx[0]!]!] === 1 && !scene.link[oneIdx[0]!] }).map((it) => {
           const speed = it.id.startsWith("speed:") ? Number(it.id.slice(6)) : null;
-          const label = speed !== null ? formatSpeed(speed) : it.id === "split" ? t("timeline.split") : it.id === "duplicate" ? t("timeline.duplicate") : it.id === "delete" ? t("timeline.delete") : it.id === "rippleDelete" ? t("timeline.rippleDelete") : it.id === "mute" ? t(muteSounds.length > 0 && muteSounds.every((c) => (c.audio?.volume ?? 1) === 0) ? "audio.unmute" : "audio.mute") : it.id === "detachAudio" ? t("timeline.detachAudio") : it.id === "attachAudio" ? t("timeline.attachAudio") : it.id === "replace" ? t("timeline.replaceWith") : it.id === "extend" ? t("timeline.extendEdit") : it.id === "group" ? t("clip.menu.group") : it.id === "ungroup" ? t("clip.menu.ungroup") : it.id === "fitToVideo" ? t("timeline.fit.action") : it.id === "nest" ? t("cmd.nest.make") : it.id === "openNest" ? t("cmd.nest.open") : it.id === "moveEarlier" ? t("timeline.moveEarlier") : it.id === "moveLater" ? t("timeline.moveLater") : t("timeline.unlink");
-          const hint = it.id === "split" ? KEYS.split : it.id === "duplicate" ? KEYS.dup : it.id === "delete" ? KEYS.del : it.id === "rippleDelete" ? KEYS.rippleDel : speed === 2 ? keyHint("clip.speed2x") : speed === 0.5 ? keyHint("clip.speedHalf") : speed === 1 ? keyHint("clip.speedNormal") : it.id === "detachAudio" ? keyHint("clip.detachAudio") : it.id === "extend" ? keyHint("edit.extend") : it.id === "group" ? keyHint("clip.group") : it.id === "ungroup" ? keyHint("clip.ungroup") : it.id === "moveEarlier" ? keyHint("clip.hopBack") : it.id === "moveLater" ? keyHint("clip.hopForward") : "";
-          const cmd: Command | null = it.id === "split" ? { c: "split" } : it.id === "duplicate" ? { c: "duplicate" } : it.id === "delete" ? { c: "delete" } : it.id === "rippleDelete" ? { c: "rippleDelete" } : it.id === "unlink" ? { c: "unlink" } : it.id === "detachAudio" ? { c: "detachAudio" } : it.id === "attachAudio" ? { c: "attachAudio" } : it.id === "replace" ? { c: "replace" } : it.id === "extend" ? { c: "extend" } : it.id === "group" ? { c: "group" } : it.id === "ungroup" ? { c: "ungroup" } : it.id === "fitToVideo" ? { c: "fitToVideo" } : it.id === "moveEarlier" ? { c: "hop", dir: -1 } : it.id === "moveLater" ? { c: "hop", dir: 1 } : null;
+          const label = speed !== null ? formatSpeed(speed) : it.id === "split" ? t("timeline.split") : it.id === "duplicate" ? t("timeline.duplicate") : it.id === "delete" ? t("timeline.delete") : it.id === "rippleDelete" ? t("timeline.rippleDelete") : it.id === "mute" ? t(muteSounds.length > 0 && muteSounds.every((c) => (c.audio?.volume ?? 1) === 0) ? "audio.unmute" : "audio.mute") : it.id === "detachAudio" ? t("timeline.detachAudio") : it.id === "attachAudio" ? t("timeline.attachAudio") : it.id === "replace" ? t("timeline.replaceWith") : it.id === "extend" ? t("timeline.extendEdit") : it.id === "group" ? t("clip.menu.group") : it.id === "ungroup" ? t("clip.menu.ungroup") : it.id === "fitToVideo" ? t("timeline.fit.action") : it.id === "nest" ? t("cmd.nest.make") : it.id === "openNest" ? t("cmd.nest.open") : it.id === "moveEarlier" ? t("timeline.moveEarlier") : it.id === "moveLater" ? t("timeline.moveLater") : it.id === "beats" ? t("timeline.beats.detect") : t("timeline.unlink");
+          const hint = it.id === "split" ? KEYS.split : it.id === "duplicate" ? KEYS.dup : it.id === "delete" ? KEYS.del : it.id === "rippleDelete" ? KEYS.rippleDel : speed === 2 ? keyHint("clip.speed2x") : speed === 0.5 ? keyHint("clip.speedHalf") : speed === 1 ? keyHint("clip.speedNormal") : it.id === "detachAudio" ? keyHint("clip.detachAudio") : it.id === "extend" ? keyHint("edit.extend") : it.id === "group" ? keyHint("clip.group") : it.id === "ungroup" ? keyHint("clip.ungroup") : it.id === "moveEarlier" ? keyHint("clip.hopBack") : it.id === "moveLater" ? keyHint("clip.hopForward") : it.id === "beats" ? keyHint("marker.detectBeats") : "";
+          const cmd: Command | null = it.id === "split" ? { c: "split" } : it.id === "duplicate" ? { c: "duplicate" } : it.id === "delete" ? { c: "delete" } : it.id === "rippleDelete" ? { c: "rippleDelete" } : it.id === "unlink" ? { c: "unlink" } : it.id === "detachAudio" ? { c: "detachAudio" } : it.id === "attachAudio" ? { c: "attachAudio" } : it.id === "replace" ? { c: "replace" } : it.id === "extend" ? { c: "extend" } : it.id === "group" ? { c: "group" } : it.id === "ungroup" ? { c: "ungroup" } : it.id === "fitToVideo" ? { c: "fitToVideo" } : it.id === "moveEarlier" ? { c: "hop", dir: -1 } : it.id === "moveLater" ? { c: "hop", dir: 1 } : it.id === "beats" ? { c: "beats", act: "detect" } : null;
           return { id: it.id, section: it.id === "split" ? t("timeline.more.clip") : speed === SPEED_PRESETS[0] ? t("timeline.speed.section") : undefined, label, hint, disabled: it.disabled, reason: it.why ? t(`timeline.why.${it.why}`) : undefined,
             testid: `tl-clip-${it.id.replace(":", "-")}`, onSelect: () => (cmd ? run(cmd) : it.id === "nest" || it.id === "openNest" ? nestCommand(it.id === "nest" ? "make" : "open") : it.id === "mute" ? toggleMute() : setSpeed(speed!)) };
         })} />}
@@ -982,7 +1007,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
             onSelect: () => run({ c: "replace", media: m.id, clip: replaceMenu.clip }) }));
         })()} />}
       {markerMenu && scene.markers.find((m) => m.id === markerMenu.id) && <MarkerMenu marker={scene.markers.find((m) => m.id === markerMenu.id)!} anchor={markerMenu.anchor} onAct={markerAction} onClose={closeMarkerMenu} />}
-      {markerList && scene.markers.length > 0 && <MarkerList key={listChapters ? "chapters" : "all"} markers={listMarkers} fps={fps} anchor={markerList} chapters={listChapters} onAct={markerAction} onClose={closeMarkerList}
+      {markerList && scene.markers.length > 0 && <MarkerList key={listChapters ? "chapters" : "all"} markers={listMarkers} fps={fps} anchor={markerList} chapters={listChapters} onAct={markerAction} onClose={closeMarkerList} onClearAll={() => { closeMarkerList(); run({ c: "clearMarkers" }); }}
         onJump={(m) => { const f = Math.round(m.ticks / live.current.scene.frameTicks); onFrame(f); speak(say("timeline.say.markerJumped", { name: m.name || t("marker.unnamed"), time: stamp(live.current.scene, m.ticks) })); if (coarsePointer()) closeMarkerList(); /* W5-5: on touch the list closes after a Jump (it covers the timeline); mouse and keyboard keep it to jump on */ }} />}
       {menu && <TrackMenu scene={scene} target={menu.target} anchor={menu.anchor} onAct={trackAction} onClose={closeMenu} />}
       <NestBar />
