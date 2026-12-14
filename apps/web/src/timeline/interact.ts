@@ -344,12 +344,13 @@ export function pointerMove(c: Ctx, g: Gesture, e: PEvent): R {
       const s = snapEdge(scene, mates, trimTarget(scene, g.clip, g.edge, desired), r.min, r.max, c.playhead ?? null, reach);
       return { g: { ...g, value: s.value, guide: s.guide, stop: pastFootage(scene, g.clip, g.edge, desired, s.value) }, fx: NONE };
     }
-    case "reorder":
+    case "reorder": {
       // Eshel 12-14 ("open a gap by dragging a clip", phones): the strip's slots are absolute under the finger, so the lifted clip used to hop a slot on the first
       // few px. A push of less than REORDER_HOLD_PX from where the finger went down keeps the clip in its slot (a short push right = "leave space", GAP_HINT_PX..REORDER_HOLD_PX);
       // a bigger drag reorders as before.
       const far = g.far || (g.sx !== undefined && Math.abs(e.x - g.sx) >= REORDER_HOLD_PX);
       return { g: { ...g, x: e.x, y: e.y, far, to: g.sx !== undefined && !far ? g.from : slotAt(slotLayout(view, g.count, g.off ?? 0), e.x) }, fx: NONE };
+    }
     case "tool": {
       const dx = ((e.x - g.sx) / view.pps) * TPS;
       const d = snapTo(scene, g.tool === "slip" ? -dx : dx, { lo: g.lo, hi: g.hi } as Range);
