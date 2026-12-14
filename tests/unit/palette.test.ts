@@ -57,3 +57,19 @@ test("M4 UX-2: effects, transitions and looks are found by the words a first-tim
   assert.equal(fx("blur")[0], "fx.blur");
   assert.ok(fx("effects").indexOf("view.panel.effects") >= 0, "the panel itself");
 });
+
+// M5P-34: clips, titles and markers are found by name.
+import { searchPlaces as places } from "../../apps/web/src/commands/palette";
+test("searchPlaces finds clips, titles and markers by name, names that start with it first", () => {
+  const scene = {
+    id: ["a", "b", "c"], name: ["Beach day", "Opening title", "Day two"], tStart: [0, 10, 50], trackFirst: [0, 1, 3], trackText: [0, 1],
+    markers: [{ id: "m", name: "Day end", ticks: 99 }, { id: "bt", name: "Day beat", ticks: 5, beat: true }],
+  };
+  assert.deepEqual(places("", scene), []);
+  assert.deepEqual(places("day", scene).map((p) => [p.kind, p.name]), [["title", "Day two"], ["marker", "Day end"], ["clip", "Beach day"]]);
+  assert.deepEqual(places("open title", scene).map((p) => [p.kind, p.clip]), [["title", "b"]]);
+  assert.equal(places("zzz", scene).length, 0);
+  // a linked pair (same name and start on two tracks) is one hit
+  const pair = { ...scene, id: ["v", "a"], name: ["Trip", "Trip"], tStart: [0, 0], trackFirst: [0, 1, 2], trackText: [0, 0], markers: [] };
+  assert.deepEqual(places("trip", pair).map((p) => p.clip), ["v"]);
+});
