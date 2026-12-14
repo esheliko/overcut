@@ -50,7 +50,7 @@ export const FORMAT_MATRIX: readonly FormatRow[] = [
   row("mpegps", "container", "MPEG-PS (.mpg, .vob)", "video", NONE),
   row("asf", "container", "WMV", "video", NONE),
   row("flv", "container", "FLV", "video", NONE),
-  row("ogg", "container", "Ogg", "audio", NONE),
+  row("ogg", "container", "Ogg Vorbis", "audio", NONE), // Ogg Opus (a voice note) opens: the engine reads it (M5 lane AL); a refused Ogg is Vorbis or FLAC
   row("flac", "container", "FLAC", "audio", NONE),
   row("aiff", "container", "AIFF", "audio", NONE),
   // Video codecs (WebCodecs on the web, libav on desktop). `device` = the capability probe decides on this device.

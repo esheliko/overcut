@@ -32,7 +32,7 @@ test("a phone photo turned by its EXIF flag shows upright and portrait in the pr
   }, [fx, fy]);
   // Before: Chromium passed the turn to the VideoFrame as metadata the GPU upload ignored, and the preview stayed black.
   await expect.poll(async () => { const [r, g, b] = await at(0.5, 0.1); return r! > 150 && g! < 90 && b! < 90; }, { timeout: 15_000 }).toBe(true);
-  const [r, g, b] = await at(0.5, 0.9);
-  expect(b! > 150 && r! < 90 && g! < 90, `bottom is ${[r, g, b]}`).toBe(true);
-  expect(await page.evaluate(async () => { const { canvas } = await (window as unknown as { __overcutPreview: Hook }).__overcutPreview.gpu(); return canvas.height > canvas.width; })).toBe(true);
+  await expect.poll(async () => { const [r, g, b] = await at(0.5, 0.9); return b! > 150 && r! < 90 && g! < 90; }, { timeout: 15_000 }).toBe(true);
+  // The backing store follows the box once it stops animating (debounced resize, as in preview.spec): poll for the portrait shape.
+  await expect.poll(() => page.evaluate(async () => { const { canvas } = await (window as unknown as { __overcutPreview: Hook }).__overcutPreview.gpu(); return canvas.height > canvas.width; }), { timeout: 10_000 }).toBe(true);
 });

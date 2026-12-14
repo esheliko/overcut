@@ -129,7 +129,8 @@ A picture on the timeline is a **one-frame clip**: `Engine.media.open` sniffs th
 | MP4, MOV, M4A (our demuxer) | yes | yes | yes | yes | unit + smoke |
 | WebM, **MKV** (Matroska demux, `crates/media/src/demux/matroska.rs`, DocType `webm` or `matroska`) | yes | yes | yes | yes | unit + smoke (VP9/Opus and H.264/AAC in MKV) |
 | MP3, WAV | yes | yes | yes | yes | unit + smoke |
-| AVI, MPEG-TS (.ts/.mts/.m2ts), MPEG-PS, WMV, FLV, Ogg, FLAC files, AIFF | no | no | no | no | unit; smoke for AVI, FLAC, Ogg |
+| Ogg Opus (voice notes: WhatsApp, Telegram, Android recorders) | yes | device | yes | yes | Rust `demux/ogg.rs` (exact length from TOC bytes and the end granule); a packet split across pages is left silent; smoke |
+| AVI, MPEG-TS (.ts/.mts/.m2ts), MPEG-PS, WMV, FLV, Ogg Vorbis / FLAC in Ogg, FLAC files, AIFF | no | no | no | no | unit; smoke for AVI, FLAC, Ogg Vorbis |
 | H.264 | yes | yes | yes | yes | unit + smoke |
 | H.265 (HEVC) | device (hardware on Windows, Mac, Android) | yes | device (Windows) | yes (libav) | unit + smoke (refused here) |
 | VP9, VP8 | yes | device | yes | yes | unit + smoke (VP9) |

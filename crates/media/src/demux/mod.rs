@@ -1,4 +1,4 @@
-//! Container demuxers (MP4/MOV, WebM/Matroska, and audio-only WAV and MP3) over the async [`Source`] trait. Pure `std`: no threads, no fs, WASM-safe.
+//! Container demuxers (MP4/MOV, WebM/Matroska, and audio-only WAV, MP3 and Ogg Opus) over the async [`Source`] trait. Pure `std`: no threads, no fs, WASM-safe.
 //!
 //! Hand-rolled, read-only, no dependencies: the available crates read through blocking `Read + Seek`, which cannot sit on the host's
 //! async `Source` (browser Blobs, network ranges), and a small parser is easier to bound and fuzz. See `docs/features/media-io.md`.
@@ -10,6 +10,7 @@ mod codec;
 mod matroska;
 mod mp3;
 mod mp4;
+mod ogg;
 mod reader;
 mod wav;
 
@@ -32,6 +33,8 @@ pub enum ContainerFormat {
     Wav,
     /// MPEG Layer III (audio only).
     Mp3,
+    /// Ogg with Opus (audio only: voice notes).
+    Ogg,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -189,6 +192,9 @@ pub async fn probe<S: Source>(source: &S) -> Result<Probe, MediaError> {
     }
     if wav::is_wav(&head) {
         return wav::probe(&mut r).await;
+    }
+    if ogg::is_ogg(&head) {
+        return ogg::probe(&mut r).await;
     }
     if mp3::is_mp3(&head) {
         return mp3::probe(&mut r).await;
