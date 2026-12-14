@@ -81,44 +81,36 @@ export function stillPoolStats(): { pictures: number; bytes: number } {
   return { pictures: pool.size, bytes };
 }
 
-async function decodePicture(file: Blob, gpu: boolean): Promise<ImageBitmap> {
-  let bitmap: ImageBitmap;
+async function decodePicture(file: Blob): Promise<ImageBitmap> {
   try {
-    bitmap = await createImageBitmap(file);
+    return await createImageBitmap(file);
   } catch {
     throw new MediaDecodeError("unsupported", "This device cannot open this kind of picture.");
   }
-  return gpu ? upright(bitmap) : bitmap;
 }
 
 /**
  * A phone photo's EXIF orientation, baked into the pixels for the GPU path. Chromium keeps a turned photo's bitmap as stored and hands the turn
  * to a `VideoFrame` made from it as `rotation`/`flip` (coded 8000x6000, rotation 90); the GPU upload reads the coded pixels, so a portrait
- * photo came out black (sizes disagreed) and an upside-down one stayed upside down, in the preview and the export (M5 lane AL). Drawing the
- * bitmap applies the orientation; an upright photo is returned as it is.
+ * photo came out black (sizes disagreed) and an upside-down one stayed upside down, in the preview and the export (M5 lane AL).
  */
-function upright(bitmap: ImageBitmap): ImageBitmap {
-  let turned = false;
-  try {
-    const probe = new VideoFrame(bitmap, { timestamp: 0 }) as VideoFrame & { rotation?: number; flip?: boolean };
-    turned = (probe.rotation ?? 0) !== 0 || probe.flip === true;
-    probe.close();
-  } catch {
-    return bitmap;
-  }
-  if (!turned) return bitmap;
+const turned = (f: VideoFrame): boolean => {
+  const t = f as VideoFrame & { rotation?: number; flip?: boolean };
+  return (t.rotation ?? 0) !== 0 || t.flip === true;
+};
+/** The bitmap drawn once (drawing applies the orientation): an upright copy with no turn left to pass on. */
+function baked(bitmap: ImageBitmap): ImageBitmap | undefined {
   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
   const g = canvas.getContext("2d");
-  if (!g) return bitmap;
+  if (!g) return undefined;
   g.drawImage(bitmap, 0, 0);
-  bitmap.close();
   return canvas.transferToImageBitmap();
 }
 
 /** Decodes a blob already known to be a picture. */
 export async function decodeStill(file: Blob, opts: OpenMediaOptions = {}): Promise<MediaHandle> {
   const gpu = (opts.gpu ?? true) && typeof VideoFrame !== "undefined";
-  const bitmap = await decodePicture(file, gpu);
+  const bitmap = await decodePicture(file);
   const h = new StillHandle(file, bitmap.width, bitmap.height, opts.audioRate ?? 48_000, gpu);
   poolPut(h, bitmap);
   return h;
@@ -154,7 +146,7 @@ class StillHandle implements MediaHandle {
     for (let tries = 0; tries < 3; tries++) {
       const hit = poolGet(this);
       if (hit) return hit;
-      this.decoding ??= decodePicture(this.file, this.frameKind === "gpu").then((b) => {
+      this.decoding ??= decodePicture(this.file).then((b) => {
         if (this.closed) b.close();
         else poolPut(this, b);
         return b;
@@ -180,7 +172,13 @@ class StillHandle implements MediaHandle {
       after?.();
     };
     if (this.frameKind === "gpu") {
-      const frame = new VideoFrame(pic.bitmap, { timestamp: 0 });
+      let frame = new VideoFrame(pic.bitmap, { timestamp: 0 });
+      const upright = turned(frame) ? baked(pic.bitmap) : undefined;
+      if (upright) {
+        frame.close();
+        frame = new VideoFrame(upright, { timestamp: 0 });
+        poolPut(this, upright); // the pool keeps the upright copy (and lets the stored one go): the next frame needs no drawing
+      }
       return { ...base, kind: "gpu", frame, release: () => release(() => frame.close()) };
     }
     // A copy each time: the desktop bridge transfers the buffer to the preview Worker, which detaches it.
