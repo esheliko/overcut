@@ -30,9 +30,10 @@ export function nameFromClip(fileName: string, when: Date, locale: string): stri
  */
 export function isPlaceholderName(name: string | null, label: string, now: Date, locale: string): boolean {
   if (name === null || name.trim() === "") return true;
-  const n = name.trim().replace(/ \d+$/, "");
+  // Both the name as is and without a " 2" suffix: in en-US the date itself ends in a number ("Project Dec 14").
+  const names = new Set([name.trim(), name.trim().replace(/ \d+$/, "")]);
   let fmt: Intl.DateTimeFormat;
   try { fmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }); } catch { return false; }
-  for (let k = 0; k <= 366; k++) if (label.replace("{date}", fmt.format(new Date(now.getFullYear(), now.getMonth(), now.getDate() - k))) === n) return true;
+  for (let k = 0; k <= 366; k++) if (names.has(label.replace("{date}", fmt.format(new Date(now.getFullYear(), now.getMonth(), now.getDate() - k))))) return true;
   return false;
 }

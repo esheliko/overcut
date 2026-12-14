@@ -29,6 +29,12 @@ test("Try the sample builds a finished 16 s edit and names the project; one undo
   await expect(page.locator("input.project-name")).toHaveValue("Our little trip (sample)");
   expect(await page.evaluate(() => (window as unknown as { __overcutStore: Store }).__overcutStore.getState().project?.media.map((m) => m.name))).toEqual(["Beach.jpg", "Hills at dawn.jpg", "City lights.jpg", "Sunset.jpg", "Sample music.m4a"]);
   await expect(page.getByTestId("tl-fit-done")).toHaveCount(0); // the import's "music trimmed to the video" notice is gone: its Undo would undo the edit
+  // Round 2 journey (dad, mouse): the sample button goes once the media lands; focus went to the time button, so his first Space opened "Go to time".
+  await expect(page.getByTestId("timecode-button")).not.toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(page.locator("button.play")).toHaveAttribute("aria-label", "Pause");
+  await page.keyboard.press("Space");
+  await expect(page.locator("button.play")).toHaveAttribute("aria-label", "Play");
   if (process.env.AG_SHOTS) await page.screenshot({ path: `${process.env.AG_SHOTS}/sample-${page.viewportSize()!.width}.png` });
   await page.evaluate(() => (window as unknown as { __overcutStore: Store }).__overcutStore.undo());
   await expect.poll(() => shape(page)).toEqual(["video:0+3,3+3,6+3,9+3", "audio:0+12"]);

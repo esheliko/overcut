@@ -467,6 +467,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
         break;
       }
       case "delete": {
+        dropNotice("split-between"); // "...so Delete removes it" is done once Delete ran (it stayed over the picture for 5 s after the piece was gone)
         const gap = picked.length === 0 ? gapSelection.get() : null;
         if (gap) { // a selected gap (T2-06): Delete closes it on the main track, linked sound following
           const ops = closeSelectedGapOps(sc, mainTrack(sc), gap);
