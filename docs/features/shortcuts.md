@@ -41,6 +41,9 @@
   and focusing it scrolls its lane into view; on the compact touch header only the focused one shows. Space or Enter flips it (one undo step, announced).
 - Tests: `tests/unit/commands.test.ts` (Shift+O in every preset), smoke `tests/smoke/track-a11y.spec.ts` (1440x900, keyboard only: Tab to Mute A1,
   Space, the track is muted and the evaluated frame has no sound segment, Solo with Enter, Shift+O on the selected clip, axe on the buttons).
+- M5P-56 (M5 lane AH): every track's Lock and Hide ("Lock V1", "Hide V1") and the "+ Video" / "+ Audio" buttons under the last track ("Add video
+  track", "Add audio track", wide headers only) are real buttons the same way. They come **before** the timeline canvas in Tab order, in visual order
+  (per track: Mute, Solo, Lock, Hide; then the two add buttons), because the headers sit left of the lanes: Shift+Tab from the timeline reaches them.
 
 ## M3 T1-11 (A11Y): keyboard-only paths
 - The path per flow, the skip link and the focus rules after import and on opening Export: [keyboard.md](keyboard.md). Proved by `tests/smoke/keyboard-*.spec.ts`.

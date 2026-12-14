@@ -23,11 +23,16 @@
 | Timeline UI | pan/zoom, 1000 clips, 20 tracks | 30 fps | 60 fps | 60 fps | 60 fps |
 | Editing op | apply op + patch UI, 5k clips | <= 8 ms | <= 4 ms | <= 2 ms | <= 1 ms |
 | Input | pointer-to-visual response while dragging | <= 33 ms | <= 20 ms | <= 16 ms | <= 16 ms |
+| Input | tap / click to the first paint of what it opens (a dialog, a menu, a sheet; Event Timing `duration`) | <= 150 ms | <= 100 ms | <= 100 ms | <= 100 ms |
 | Export | 1080p30 H.264, real-time multiple | >= 0.7x | >= 1.5x | >= 3x | >= 5x (HW) |
 | Export | 4K30 | n/a | >= 0.5x | >= 1.5x | >= 3x |
 | Memory | 30 min 4K project (with proxies) | no OOM at 4 GB | | <= 3 GB | <= 4 GB |
 | Battery | 10 min editing session | <= 8% drain on mid phone (indicative) | | | |
 | Size | native install (no models) | <= 80 MB mobile | | <= 150 MB desktop | |
+
+Interaction budget (M5P-55, M5 lane AH, 2026-12-14): the pro audit found Export the one control over 100 ms (128 ms laptop, 176 ms phone). The dialog asked
+the browser's encoder about transparency again on every render; asked once per size now, opening Export measured in the container (headless Chromium,
+software): phone 360x640 128-160 ms before, 64-88 ms after; 4x CPU slowdown 456-528 ms before, 168-280 ms after. To confirm on the S24.
 
 ## M1 exit criteria and where each is measured
 | Exit criterion (ROADMAP M1) | Metric (`tests/perf/metrics.mjs`) | Budget | Measured today |
