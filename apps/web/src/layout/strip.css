@@ -1,7 +1,10 @@
 /* M5 B0-13: a clip's strip is its five most used tools, More and "‹ Tools" (last). On a phone in portrait the seven share the width (at least 44 px
    each; a 320 px screen scrolls the last one in, with the scroll cue), so nothing is hidden behind a sideways scroll at 360 px and up. */
 @container editor (max-width: 719px) and (min-height: 501px) {
-  .tool-strip:is([data-mode="clip"], [data-mode="global"]) .tool { flex: 1 1 0; min-width: var(--target); padding-inline: 2px; }
+  /* M5 lane AN (grandparent run, 130 % text): the strip's gaps and padding and each tool's 2 px went to air while "אפקטים", "Captions" lost
+     letters; the labels now get the whole width (every tool is still at least 44 px), so all seven read whole at 360 px and 130 %. */
+  .tool-strip:is([data-mode="clip"], [data-mode="global"]) { gap: 0; padding-inline: 2px; }
+  .tool-strip:is([data-mode="clip"], [data-mode="global"]) .tool { flex: 1 1 0; min-width: var(--target); padding-inline: 0; }
   /* Nothing selected: buttons start from their label width, so "Captions" stays whole at 360 px while short labels give up slack. */
   .tool-strip[data-mode="global"] .tool { flex: 1 1 auto; }
   .tool-strip[data-mode="clip"] .tool.tool-back { flex: 1 1 0; min-width: var(--target); }
