@@ -47,7 +47,7 @@ export function ProjectMenu({ label, items, anchor, onClose }: { label: string; 
     <div ref={box} className="lib-menu" role="menu" aria-label={label} data-testid="project-menu" style={{ left: pos?.left ?? -9999, top: pos?.top ?? 0 }} onKeyDown={onKey}>
       {items.map((it) => (
         <button key={it.id} role="menuitem" className="lib-menu-row" data-danger={it.danger || undefined} data-testid={`project-${it.id}`} onClick={() => { onClose(); it.onPick(); }}>
-          <Icon name={it.icon} size={18} /><span>{it.label}</span>
+          <Icon name={it.icon} size={20} /><span>{it.label}</span>
         </button>
       ))}
     </div>

@@ -125,7 +125,7 @@ export function Inspector(): ReactNode {
 function EmptyCard({ icon, title, text, testId }: { icon: "duplicate" | "audio"; title: string; text: string; testId: string }): ReactNode {
   return (
     <div className="insp-state" data-testid={testId}>
-      <span className="insp-state-ic" aria-hidden="true"><Icon name={icon} size={22} /></span>
+      <span className="insp-state-ic" aria-hidden="true"><Icon name={icon} size={24} /></span>
       <strong>{title}</strong>
       <p>{text}</p>
     </div>
@@ -149,11 +149,11 @@ function ProjectInfo({ project }: { project: Project }) {
       <strong>{t(clipCount(project) === 0 ? "inspector.noneEmpty.title" : "inspector.none.title")}</strong>
       <p className="insp-empty">{t(clipCount(project) === 0 ? "inspector.noneEmpty" : "inspector.none")}</p>
       {/* M4 UX-2: where effects, transitions and looks are (the audit's first-timers never found them from here). */}
-      {clipCount(project) > 0 && <button type="button" className="insp-info-edit insp-fx-hint" data-testid="insp-fx-hint" onClick={() => requestEffects({ tab: "effects" })}><Icon name="effects" size={16} /><span>{t("inspector.fxHint")}</span><Icon name="chevronRight" size={14} /></button>}
+      {clipCount(project) > 0 && <button type="button" className="insp-info-edit insp-fx-hint" data-testid="insp-fx-hint" onClick={() => requestEffects({ tab: "effects" })}><Icon name="effects" size={16} /><span>{t("inspector.fxHint")}</span><Icon name="chevronRight" size={16} /></button>}
     </div>
     <dl className="insp-info" data-testid="insp-project-info">
-      <div><dt>{t("inspector.info.canvas")}</dt><dd><button type="button" className="insp-info-edit" onClick={openCanvas} data-testid="insp-canvas-edit">{canvasSummary(seq.resolution, seq.frame_rate)}<Icon name="chevronRight" size={14} /></button></dd></div>
-      <div><dt>{t("inspector.info.background")}</dt><dd data-testid="insp-background"><button type="button" className="insp-info-edit" onClick={openCanvas}>{t(`canvas.bg.${seq.background?.mode ?? "black"}`)}<Icon name="chevronRight" size={14} /></button></dd></div>
+      <div><dt>{t("inspector.info.canvas")}</dt><dd><button type="button" className="insp-info-edit" onClick={openCanvas} data-testid="insp-canvas-edit">{canvasSummary(seq.resolution, seq.frame_rate)}<Icon name="chevronRight" size={16} /></button></dd></div>
+      <div><dt>{t("inspector.info.background")}</dt><dd data-testid="insp-background"><button type="button" className="insp-info-edit" onClick={openCanvas}>{t(`canvas.bg.${seq.background?.mode ?? "black"}`)}<Icon name="chevronRight" size={16} /></button></dd></div>
       <div><dt>{t("inspector.info.length")}</dt><dd>{timecodeHMS(frames, seq.frame_rate)}</dd></div>
       <div><dt>{t("inspector.info.clips")}</dt><dd>{clipCount(project)}</dd></div>
     </dl>
@@ -392,7 +392,7 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
         <span className="insp-note" role="status" aria-live="polite" data-testid={`insp-note-${f.key}`}>{clamped?.key === f.key ? clamped.text : f.key === "position_y" && off ? t("inspector.offCanvas") : ""}</span>
         {state !== "none" && (
           <div className="insp-sub">
-            <button type="button" className="insp-kbtn" data-testid={`insp-prevkey-${f.key}`} aria-label={t("inspector.prevKey", { name })} title={t("inspector.prevKey", { name })} disabled={neighbourKey(anim, rel, tol, -1) === undefined} onClick={() => step(f, -1)}><Icon name="chevronLeft" size={18} /></button>
+            <button type="button" className="insp-kbtn" data-testid={`insp-prevkey-${f.key}`} aria-label={t("inspector.prevKey", { name })} title={t("inspector.prevKey", { name })} disabled={neighbourKey(anim, rel, tol, -1) === undefined} onClick={() => step(f, -1)}><Icon name="chevronLeft" size={20} /></button>
             {near ? (
               <EasingMenu
                 testId={`insp-ease-${f.key}`}
@@ -403,7 +403,7 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
             ) : (
               <span className="insp-between">{t("inspector.betweenKeys")}</span>
             )}
-            <button type="button" className="insp-kbtn" data-testid={`insp-nextkey-${f.key}`} aria-label={t("inspector.nextKey", { name })} title={t("inspector.nextKey", { name })} disabled={neighbourKey(anim, rel, tol, 1) === undefined} onClick={() => step(f, 1)}><Icon name="chevronRight" size={18} /></button>
+            <button type="button" className="insp-kbtn" data-testid={`insp-nextkey-${f.key}`} aria-label={t("inspector.nextKey", { name })} title={t("inspector.nextKey", { name })} disabled={neighbourKey(anim, rel, tol, 1) === undefined} onClick={() => step(f, 1)}><Icon name="chevronRight" size={20} /></button>
           </div>
         )}
       </div>
@@ -527,7 +527,7 @@ function FxLink({ clip }: { clip?: Clip }): ReactNode {
   if (m > 0) parts.push(m === 1 ? t("fxtool.summary.mask") : t("fxtool.summary.masks", { n: String(m) }));
   return (
     <button type="button" className="insp-fx-link" data-testid="insp-fx-link" onClick={() => requestEffects({ tab: "effects" })}>
-      <Icon name="effects" size={18} />
+      <Icon name="effects" size={20} />
       <span className="insp-fx-text">
         <span>{t("fxtool.summary")}</span>
         {clip && <small data-testid="insp-fx-summary">{parts.length ? parts.join(" · ") : t("fxtool.summary.none")}</small>}

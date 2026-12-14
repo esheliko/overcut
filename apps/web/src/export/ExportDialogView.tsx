@@ -711,7 +711,7 @@ function Done({ state, src, shot, locale, onClose, onAgain, sidecar, over }: { s
       {/* W2A-1 / B-11: the picture and the short facts side by side, the file name on its own line under them, so the notes and the subtitle
           buttons below fit above the sticky footer on a 360 x 640 phone without a scroll. */}
       <div className="ex-done-head" data-testid="export-done">
-        <div className="ex-stage" draggable={file.size > 0 || undefined} onDragStart={(e) => { dragOut(e.dataTransfer, file); e.dataTransfer.effectAllowed = "copy"; }} data-testid="export-dragout"><PreviewFrame shot={still} width={src.width} height={src.height} audio={sound} badge={<span className="export-ok" aria-hidden="true"><Icon name="check" size={22} /></span>} /></div>
+        <div className="ex-stage" draggable={file.size > 0 || undefined} onDragStart={(e) => { dragOut(e.dataTransfer, file); e.dataTransfer.effectAllowed = "copy"; }} data-testid="export-dragout"><PreviewFrame shot={still} width={src.width} height={src.height} audio={sound} badge={<span className="export-ok" aria-hidden="true"><Icon name="check" size={24} /></span>} /></div>
         <dl className="export-facts ex-done-facts">
           <div><dt>{t("export.fact.size")}</dt><dd data-testid="export-filesize">{formatBytes(result.fileBytes, locale)}</dd></div>
           <div><dt>{t("export.fact.length")}</dt><dd>{formatClock(result.stats.durationSeconds || src.seconds)}</dd></div>

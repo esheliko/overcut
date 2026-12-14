@@ -125,7 +125,7 @@ export function AutoCaptions({ fileOf, onImport }: { fileOf(id: string): Promise
   return (
     <div className="captions-tool" data-testid="captions-tool">
       <button ref={runBtn} type="button" className="captions-run" disabled={!project || readOnly || running} data-testid="captions-run" onClick={() => void run()}>
-        <Icon name="captions" size={22} />
+        <Icon name="captions" size={24} />
         <span>{t("captions.run")}</span>
       </button>
       <p className="captions-hint">{t("captions.hint")}</p>

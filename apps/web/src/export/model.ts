@@ -331,12 +331,12 @@ export function nextPass(prev: Pass, actualBytes: number, capBytes: number, audi
   return smaller ? { videoBps: bps, ...smaller } : { videoBps: bps, ...(prev.width ? { width: prev.width, height: prev.height } : null) };
 }
 
-/** "12.7 to 17.2 MB": a range without repeating the unit when both ends have it. */
+/** "12.7 to 17.2 MB": a range without repeating the unit when both ends have it. A word joiner after the dash keeps it on one line (a dash allows a break after it; M5P-45). */
 export function formatRange(lo: number, hi: number, locale?: string): string {
   const a = formatBytes(lo, locale);
   const b = formatBytes(hi, locale);
   const ua = a.split(/[ \u00a0]/).pop();
-  return a === b ? a : ua === b.split(/[ \u00a0]/).pop() ? `${a.slice(0, a.length - (ua?.length ?? 0)).trim()}\u2013${b}` : `${a}\u2013${b}`;
+  return a === b ? a : ua === b.split(/[ \u00a0]/).pop() ? `${a.slice(0, a.length - (ua?.length ?? 0)).trim()}\u2013\u2060${b}` : `${a}\u2013\u2060${b}`;
 }
 
 /**

@@ -82,9 +82,9 @@ export function CanvasDialog({ sequence, media = [], hasPicture, onApply, onClos
       <div className="export-fields">
         <Chips tiles label={t("canvas.shape")} testid="canvas-shape" rowTestid="canvas-ratios" value={c.shape} onChange={(v) => edit({ shape: v })}
           options={[
-            { value: "match", label: t("canvas.match"), disabled: !matchOk, glyph: <Icon name="link" size={22} /> },
+            { value: "match", label: t("canvas.match"), disabled: !matchOk, glyph: <Icon name="link" size={24} /> },
             ...SHAPES.map((sh) => ({ value: sh.id, label: t(`canvas.shape.${sh.id}`), glyph: <span className="ratio-glyph" aria-hidden="true" style={{ aspectRatio: `${sh.w} / ${sh.h}`, inlineSize: sh.w >= sh.h ? 28 : undefined, blockSize: sh.w < sh.h ? 28 : undefined }} /> })),
-            { value: "custom", label: t("canvas.shape.custom"), glyph: <Icon name="crop" size={22} /> },
+            { value: "custom", label: t("canvas.shape.custom"), glyph: <Icon name="crop" size={24} /> },
           ]} />
         {c.shape !== "custom" && c.shape !== "match" && (
           <Chips label={t("canvas.resolution")} testid="canvas-resolution" value={c.short} onChange={(v) => edit({ short: v })}

@@ -183,7 +183,7 @@ export function Guide({ ready, onImport }: { ready: boolean; onImport(s: Source[
       >
         <div className="guide-head">
           <span className="guide-count">{t("guide.count", { n: (step + 1).toLocaleString(locale), total: STEPS.length.toLocaleString(locale) })}</span>
-          <button type="button" className="icon-btn guide-close" aria-label={t("guide.skip")} title={t("guide.skip")} onClick={() => end("skipped")} data-testid="guide-close"><Icon name="close" size={18} /></button>
+          <button type="button" className="icon-btn guide-close" aria-label={t("guide.skip")} title={t("guide.skip")} onClick={() => end("skipped")} data-testid="guide-close"><Icon name="close" size={20} /></button>
         </div>
         <h2 id="guide-title">{t(id === "music" && music ? "guide.music.lowerTitle" : `guide.${id}.title`)}</h2>
         <p id="guide-text">{text}</p>

@@ -20,7 +20,7 @@ export function KindTabs({ kind, onKind }: { kind: DialogKind; onKind(k: DialogK
     <div className="ex-kind" role="radiogroup" aria-label={t("export.kind.label")} data-testid="export-kind">
       {(["video", "image", "audio"] as const).map((k) => (
         <button key={k} role="radio" aria-checked={kind === k} className={kind === k ? "ex-kind-on" : ""} onClick={() => onKind(k)} data-testid={`export-kind-${k}`}>
-          <Icon name={k === "video" ? "video" : k === "audio" ? "audio" : "media"} size={18} />
+          <Icon name={k === "video" ? "video" : k === "audio" ? "audio" : "media"} size={20} />
           <span>{t(`export.kind.${k}`)}</span>
         </button>
       ))}

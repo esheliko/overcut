@@ -47,7 +47,7 @@ export function QueuePanel({ rows }: { rows: QueueRow[] }) {
   const act = (r: QueueRow, kind: "pause" | "resume" | "cancel" | "remove" | "open", icon: IconName, fn?: () => void) =>
     fn ? (
       <button className="export-secondary ex-q-btn" onClick={fn} data-testid={`export-q-${kind}`} aria-label={t("export.queue.action", { action: t(`export.queue.${kind}`), name: r.label ?? t("export.queue.untitled") })} title={t(`export.queue.${kind}.tip`)}>
-        <Icon name={icon} size={18} /><span>{t(`export.queue.${kind}`)}</span>
+        <Icon name={icon} size={20} /><span>{t(`export.queue.${kind}`)}</span>
       </button>
     ) : null;
   return (

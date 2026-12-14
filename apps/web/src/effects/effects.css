@@ -272,12 +272,12 @@
 .fx-name { font-size: 15px; letter-spacing: -0.01em; }
 .fx-controls { gap: 6px; padding-inline-end: 8px; }
 .fx-field { gap: 0 2px; }
-.fx-field > .fx-label { color: var(--muted); font-size: 13px; font-weight: 500; }
+.fx-field > .fx-label { color: var(--muted); font-size: var(--text-sm); font-weight: 500; }
 /* The value reads as text, not as a grey box; a tap shows it is a field (underline), the keyboard caret works as before. */
 .fx-num { inline-size: 52px; min-block-size: 32px; background: transparent; border-radius: 8px; padding: 0 2px; font-size: 15px; font-weight: 600; color: var(--fg); transition: background var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
 .fx-num:hover:not(:disabled) { background: var(--surface-3); }
 .fx-num:focus { outline: none; background: var(--surface-3); box-shadow: inset 0 -2px 0 var(--accent); }
-.fx-unit { color: var(--muted); font-size: 13px; }
+.fx-unit { color: var(--muted); font-size: var(--text-sm); }
 .fx-diamond { color: var(--muted); border-radius: 50%; }
 .fx-diamond svg { inline-size: 14px; block-size: 14px; }
 .fx-diamond[aria-pressed="true"] { color: var(--accent); }
@@ -314,3 +314,4 @@
   .library[data-detent] .fxt-body .fx-list > .fx-card:first-child { scroll-margin-block-start: 124px; } /* the first effect is shown with Add effect above it, not with a sliver of it under the tabs */
   .library[data-detent] .fxt-body .fx-addrow { order: -1; position: static; z-index: auto; padding-block: 2px 4px; background: none; box-shadow: none; } /* z auto: a grid item with a z-index paints over the sticky tabs */
 }
+.fxt-empty .fx-main { inline-size: min(100%, 280px); } /* lane AH: the two offers stacked in the empty Effects tool are one width, not two ragged pills */

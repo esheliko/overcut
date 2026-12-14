@@ -12,7 +12,7 @@
 @container editor (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) {
   .workspace[data-sheet] .tl-bar .tb:has(> .tl-mark) { display: none; }
   .tl-bar .tb .tb-btn.tl-mark { width: var(--target, 44px); padding-inline: 0; } /* the word sits under the flag, so the narrow bar still fits */
-  .tl-bar .tb .tl-mark .tb-text { margin-inline-start: 0; font-size: 11px; }
+  .tl-bar .tb .tl-mark .tb-text { margin-inline-start: 0; font-size: var(--text-2xs); }
 }
 @container editor (max-width: 719px) and (min-height: 501px) {
   .tl-bar .tb .tb-btn.tl-mark { display: inline-grid; grid-auto-flow: column; }
