@@ -17,6 +17,11 @@ test("a file is kept only when it fits next to what is already kept", () => {
   assert.equal(fitsBudget(0, { used: 0, quota: null }), false);
   assert.equal(fitsBudget(300 * 1024 ** 2, { used: 0, quota: 1 * GB }), true);
   assert.equal(fitsBudget(600 * 1024 ** 2, { used: 0, quota: 1 * GB }), false);
+  // M5 lane AM: a nearly full device. Within the budget but not within what is actually free (less the spare room the project needs): not kept.
+  assert.equal(fitsBudget(100 * 1024 ** 2, { used: 0, quota: 1 * GB, free: 50 * 1024 ** 2 }), false);
+  assert.equal(fitsBudget(40 * 1024 ** 2, { used: 0, quota: 1 * GB, free: 50 * 1024 ** 2 }), true);
+  assert.equal(fitsBudget(45 * 1024 ** 2, { used: 0, quota: 1 * GB, free: 50 * 1024 ** 2 }), false); // would leave less than KEEP_SPARE_BYTES
+  assert.equal(fitsBudget(40 * 1024 ** 2, { used: 0, quota: 1 * GB, free: null }), true); // unknown: the budget alone decides
 });
 
 test("kept: uris carry their key", () => {

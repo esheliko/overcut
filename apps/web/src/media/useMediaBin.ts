@@ -255,7 +255,11 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
           const cur = store.getState().project ?? (await ed.project());
           const path = pathOf(s.file); // desktop: the file stays where it is, the project remembers its path
           // No handle to keep (Safari, Firefox, phones): keep a copy on the device when there is room, so a reload finds the file without a relink.
-          const keep = !s.handle && !path && keptSupported() && (await canKeep(s.file.size));
+          const keepable = !s.handle && !path && keptSupported();
+          const keep = keepable && (await canKeep(s.file.size));
+          // M5 lane AM (low storage): no room for the copy means the file has to be chosen again after a reload; say so now, not after the reload.
+          const noRoom = () => t.note?.({ key: "keep.noRoom", values: { name: s.file.name } });
+          if (keepable && !keep) noRoom();
           const uri = s.handle ? `fs:${id}` : path ? `path:${path}` : keep ? `kept:${id}` : `file:${s.file.name}:${s.file.size}`;
           if (s.handle) await saveHandle(uri, s.handle);
           const hash = await fingerprintFile(engine, s.file).catch(() => null); // 128 KiB read at most, however big the file
@@ -282,6 +286,7 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
             patch(id, { keeping: 0 });
             void keepCopy(s.file, id, (p) => patch(id, { keeping: p })).then((ok) => {
               patch(id, { keeping: undefined });
+              if (!ok) noRoom();
               if (!ok) void enqueue(() => store.apply({ op: "set_media", media: id, uri: `file:${s.file.name}:${s.file.size}`, hash })).catch(() => undefined);
             });
           }

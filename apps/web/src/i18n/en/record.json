@@ -27,5 +27,7 @@
   "record.problem.unsupported": "This browser cannot record from the microphone here.",
   "record.problem.failed": "The microphone could not be started. Press Record to try again.",
   "record.problem.short": "That take was too short to keep. Press Record and talk, then stop.",
-  "record.problem.save": "The take could not be added to the project. Press Record to try again."
+  "record.problem.save": "The take could not be added to the project. Press Record to try again.",
+  "record.recovered.one": "Voice-over cut short when OverCut closed. The {time} recorded is back on the timeline.",
+  "record.recovered.many": "{count, plural, one {# voice-over} other {# voice-overs}} cut short when OverCut closed: what was recorded is back on the timeline."
 }
