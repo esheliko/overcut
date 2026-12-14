@@ -41,7 +41,16 @@ test("blank space: at the playhead, splitting the clip and its sound; one undo t
   await expect.poll(() => layout(page), { timeout: 15_000 }).toEqual([[[0, 30, ""], [30, 90, "B"], [90, 150, ""]], [[0, 30, ""], [90, 150, ""]]]);
   await expect(page.locator('[data-announcer="polite"]')).toContainText("Added 2 s of blank space");
   if (process.env.AG_SHOTS) await page.screenshot({ path: `${process.env.AG_SHOTS}/blank-${phone ? "p" : "d"}${page.viewportSize()!.width}.png` });
-  await (phone ? page.getByTestId("pb-undo-btn") : page.locator(".tl-bar button.tl-undo").first()).click();
+  const undo = phone ? page.getByTestId("pb-undo-btn") : page.locator(".tl-bar button.tl-undo").first();
+  if (!phone) { // the blank is selected, so Details offers its colours; blue swaps the clip's picture in one undo step
+    await page.getByTestId("blank-colour-blue").click();
+    const names = () => page.evaluate(() => { const p = (window as unknown as { __overcutStore: Store }).__overcutStore.getState().project as unknown as { media: { id: string; name: string }[]; sequences: { tracks: { clips: { media: string }[] }[] }[] }; return p.sequences[0]!.tracks[0]!.clips.map((c) => p.media.find((m) => m.id === c.media)!.name); });
+    await expect.poll(names, { timeout: 15_000 }).toEqual(["flash_click.mp4", "Blank blue.png", "flash_click.mp4"]);
+    await expect(page.getByTestId("blank-colour-blue")).toHaveAttribute("aria-checked", "true");
+    await undo.click();
+    await expect.poll(names).toEqual(["flash_click.mp4", "Blank.png", "flash_click.mp4"]);
+  }
+  await undo.click();
   await expect.poll(() => layout(page)).toEqual([[[0, 90, ""]], [[0, 90, ""]]]);
   expect(await page.evaluate(() => (window as unknown as { __overcutStore: Store }).__overcutStore.getState().project.media.some((m) => m.name === "Blank.png")), "the blank's picture goes with the same undo").toBe(false);
 });
@@ -75,4 +84,43 @@ test("Mark while playing: each tap marks the frame on screen without pausing; Re
   await page.getByTestId("tl-markers-clear").click();
   await expect.poll(() => page.evaluate(() => ((window as unknown as { __overcutStore: Store }).__overcutStore.getState().project.sequences[0]!.markers ?? []).length)).toBe(0);
   await expect(page.locator('[data-announcer="polite"]')).toContainText("3 markers removed");
+});
+
+/** A second copy of the clip right after the first (3-6 s), so the first has a neighbour that holds it back. */
+const second = (page: Page) => page.evaluate(async () => {
+  const st = (window as unknown as { __overcutStore: Store & { apply(ops: unknown[]): Promise<unknown> } }).__overcutStore;
+  const q = st.getState().project.sequences[0]! as unknown as { tracks: { id: string; kind: string; clips: { id: string; start: number; duration: number; media: string }[] }[] };
+  const v = q.tracks.find((t) => t.kind === "video")!, c = v.clips[0]!;
+  await st.apply([{ op: "insert_clip", track: v.id, clip: { id: "ab".repeat(16), media: c.media, start: c.start + c.duration, source_in: 0, duration: c.duration } }]);
+});
+
+test("space with Magnetic on: a drag held back by the next clip offers Add space; the clip menu / phone More add space before or after", async ({ page }, info) => {
+  test.setTimeout(90_000);
+  const phone = info.project.name === "phone";
+  await boot(page, phone);
+  await second(page);
+  await expect.poll(() => layout(page)).toEqual([[[0, 90, ""], [90, 180, ""]], [[0, 90, ""]]]);
+  if (phone) { // a finger drag scrolls on a phone, so the door is the clip's More
+    await page.evaluate(() => { const st = (window as unknown as { __overcutStore: Store & { setSelection(s: Set<string>): void } }).__overcutStore; st.setSelection(new Set(["ab".repeat(16)])); });
+    await page.getByTestId("strip-more").click();
+    await page.getByTestId("strip-more-menu").getByTestId("strip-spaceBefore").click();
+    await expect.poll(() => layout(page), { timeout: 15_000 }).toEqual([[[0, 90, ""], [90, 150, "B"], [150, 240, ""]], [[0, 90, ""]]]);
+    return;
+  }
+  const cv = page.getByTestId("timeline-canvas"), box = (await cv.boundingBox())!;
+  const gut = Number(await cv.getAttribute("data-gutter")), pps = Number(await cv.getAttribute("data-pps")), sx = Number(await cv.getAttribute("data-scrollx"));
+  const X = (sec: number) => box.x + gut + sec * pps - sx, y = box.y + 60;
+  await page.mouse.move(X(1.5), y);
+  await page.mouse.down();
+  for (let k = 1; k <= 8; k++) await page.mouse.move(X(1.5) + k * Math.max(5, (0.9 * pps) / 8), y); // ~0.9 s right: no room, short of the next clip's middle
+  await page.mouse.up();
+  await expect(page.getByTestId("tl-gap-hint")).toContainText("No room to move");
+  expect(await layout(page), "the held-back drag moved nothing").toEqual([[[0, 90, ""], [90, 180, ""]], [[0, 90, ""]]]);
+  if (process.env.AG_SHOTS) await page.screenshot({ path: `${process.env.AG_SHOTS}/gap-hint-d1280.png` });
+  await page.getByTestId("tl-gap-hint-go").click();
+  await expect.poll(() => layout(page), { timeout: 15_000 }).toEqual([[[0, 60, "B"], [60, 150, ""], [150, 240, ""]], [[60, 150, ""]]]);
+  const sx2 = Number(await cv.getAttribute("data-scrollx")), pps2 = Number(await cv.getAttribute("data-pps")); // the view may have moved with the edit
+  await page.mouse.click(box.x + gut + 6 * pps2 - sx2, y, { button: "right" });
+  await page.getByTestId("tl-clip-spaceAfter").click();
+  await expect.poll(() => layout(page), { timeout: 15_000 }).toEqual([[[0, 60, "B"], [60, 150, ""], [150, 240, ""], [240, 300, "B"]], [[60, 150, ""]]]); // after the clip at 5-8 s
 });

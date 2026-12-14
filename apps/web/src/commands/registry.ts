@@ -44,7 +44,7 @@ export type Command =
   /** Markers (M2-046): add one at the playhead, open the menu of the one at the playhead. */
   | { c: "marker" } | { c: "markerEdit" }
   /** M5 lane AG: remove every marker (beats included), one undo step; put a black blank on the main track at the playhead (`timeline/blank.ts`). */
-  | { c: "clearMarkers" } | { c: "blank" }
+  | { c: "clearMarkers" } | { c: "blank"; at?: "before" | "after" }
   /** Beats (M3 T3-03): detect them in the selected music (beat markers), cut the selected clips to every 1st/2nd/4th beat, clear them. */
   | { c: "beats"; act: "detect" | "clear" } | { c: "beats"; act: "cut"; every: 1 | 2 | 4 }
   /** Open the marker list (UX r17); end sound that runs past the last picture at the picture's end (UX r17 "Trim to the video"). */

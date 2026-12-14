@@ -65,6 +65,8 @@ type Props = {
   onAnnounce?: (say: Say) => void;
   /** A short visible message (status line), for refusals that must be seen. */
   onNotice?: (say: Say) => void;
+  /** M5 lane AG: a drag to the right was held back by the next main-track clip; offer blank space before this clip (its id). */
+  onGapHint?: (clipId: string) => void;
   /** Dev/benchmark hook: receives the live view and draw function. */
   onReady?: (h: CanvasHandle) => void;
   /** Real waveforms and filmstrips; without it the canvas draws placeholders. */
@@ -118,7 +120,7 @@ export const HOLD_HINT_KEY = "overcut.hint.hold";
 /** O19: the cuts' transition buttons are drawn at touch size under a finger-first pointer. */
 const withJoins = (o: Overlay): Overlay => { o.joins = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? 2 : 1; return o; };
 
-export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, endFrame, playing, onFrame, summary, selected = NO_SEL, onSelect, onEdit, onCommand, onAnnounce, onNotice, onReady, media, onDropMedia, onTrackMenu, onMarkerMenu, onClipMenu, onGapMenu, tool = "select", onLane }: Props) {
+export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, endFrame, playing, onFrame, summary, selected = NO_SEL, onSelect, onEdit, onCommand, onAnnounce, onNotice, onReady, media, onDropMedia, onTrackMenu, onMarkerMenu, onClipMenu, onGapMenu, onGapHint, tool = "select", onLane }: Props) {
   const { t } = useI18n();
   const say = t; // the words, inside handlers where `t` names a track
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -128,8 +130,8 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   const stats = useRef<DrawStats>({ clipsDrawn: 0, tracksDrawn: 0 });
   const raf = useRef(0);
   const appliedSel = useRef<ReadonlySet<string> | null>(null);
-  const live = useRef({ scene, fps, endFrame, playing, onFrame, selected, onSelect, onEdit, onCommand, onAnnounce, onNotice, onTrackMenu, onMarkerMenu, onClipMenu, onGapMenu, tool, onLane });
-  live.current = { scene, fps, endFrame, playing, onFrame, selected, onSelect, onEdit, onCommand, onAnnounce, onNotice, onTrackMenu, onMarkerMenu, onClipMenu, onGapMenu, tool, onLane };
+  const live = useRef({ scene, fps, endFrame, playing, onFrame, selected, onSelect, onEdit, onCommand, onAnnounce, onNotice, onTrackMenu, onMarkerMenu, onClipMenu, onGapMenu, onGapHint, tool, onLane });
+  live.current = { scene, fps, endFrame, playing, onFrame, selected, onSelect, onEdit, onCommand, onAnnounce, onNotice, onTrackMenu, onMarkerMenu, onClipMenu, onGapMenu, onGapHint, tool, onLane };
   /** The playhead in whole frames, kept current by the subscription below (no React render per tick). */
   const fr = useRef(playhead ? playhead.get() : frameProp);
   const firstFrame = useRef(fr.current);
@@ -629,6 +631,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     if (fx.addTrack) l.onCommand?.({ c: "addTrack", kind: fx.addTrack });
     if (fx.ops) l.onEdit?.(fx.ops, fx.say ?? { key: "timeline.say.edited" });
     else if (fx.say) { l.onAnnounce?.(fx.say); if (fx.visible) l.onNotice?.(fx.say); }
+    if (fx.gapHint) l.onGapHint?.(fx.gapHint);
   };
   const snapped = useRef<number | null>(null);
   /** Commit cue: an edit landed at `sec`; the overlay record is painted for CUE_MS (one rAF-driven redraw per frame, then it stops). */

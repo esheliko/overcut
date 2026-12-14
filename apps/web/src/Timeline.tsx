@@ -343,6 +343,17 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
     });
     return () => { off(); dropNotice("speed-follow"); };
   }, [store, t, onNotice]);
+  // M5 lane AG: a drag to the right that the next main-track clip held back offers blank space before the clip (Magnetic keeps clips together, so a
+  // gap is a blank clip). Pros who meant nothing lose nothing: the notice goes by itself.
+  const gapHint = useCallback((id: string) => {
+    const sc = live.current.scene, i = sc.id.indexOf(id);
+    if (i < 0) return;
+    const text = t("timeline.gapHint", { name: sc.name[i]! });
+    speak({ key: "timeline.gapHint", values: { name: sc.name[i]! } });
+    postNotice({ key: "gap-hint", text, ms: ACTION_TOAST_MS, testid: "tl-gap-hint",
+      action: { label: t("timeline.gapHint.go"), testid: "tl-gap-hint-go", run: () => { const s2 = live.current.scene, j = s2.id.indexOf(id); if (j >= 0) onAddBlank?.(s2.tStart[j]!); } } });
+  }, [t, speak, onAddBlank]);
+  useEffect(() => () => dropNotice("gap-hint"), []);
   const applyFit = useCallback((plan: FitPlan) => {
     const endSec = pictureEndTicks(live.current.scene) / TICKS_PER_SECOND;
     commit(plan.ops, say("timeline.say.fitted", { count: plan.clips.length }), (out) => {
@@ -518,7 +529,13 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
         break;
       }
       case "addMedia": onAddMedia?.(cmd.overlay, tick); break;
-      case "blank": onAddBlank?.(tick); break;
+      case "blank": { // M5 lane AG: at the playhead, or (clip menu, phone More, the blocked-drag hint) right before / after the selected main-track clip
+        if (!cmd.at) { onAddBlank?.(tick); break; }
+        const main = mainTrack(sc), v = picked.find((i) => sc.clipTrack[i] === main);
+        if (v === undefined) { const m = say("timeline.say.space.select"); speak(m); onNotice(t(m.key)); break; }
+        onAddBlank?.(cmd.at === "before" ? sc.tStart[v]! : sc.tStart[v]! + sc.tDur[v]!);
+        break;
+      }
       case "clearMarkers": { // M5 lane AG: every marker (beats too) in one undo step
         const n = sc.markers.length;
         if (n === 0) { speak(say("timeline.say.markers.none")); onNotice(t("timeline.say.markers.none")); break; }
@@ -989,11 +1006,12 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
           detach: detachOps(scene, project, editable(scene, oneIdx), () => "x").why, attach: attachOps(scene, editable(scene, oneIdx), "x").why,
           group: groupOps(scene, oneIdx, "x").why, grouped: ungroupOps(scene, oneIdx).length > 0,
           fit: (() => { const snd = oneIdx.filter((i) => scene.trackKind[scene.clipTrack[i]!] === 1 && !scene.link[i]); return snd.length ? fitToVideoPlan(scene, snd).why : undefined; })(),
-          nest: { open: !!selectedNested(project, selected) }, hop: { earlier: canHop(-1), later: canHop(1) }, beats: oneIdx.length === 1 && scene.trackKind[scene.clipTrack[oneIdx[0]!]!] === 1 && !scene.link[oneIdx[0]!] }).map((it) => {
+          nest: { open: !!selectedNested(project, selected) }, hop: { earlier: canHop(-1), later: canHop(1) }, beats: oneIdx.length === 1 && scene.trackKind[scene.clipTrack[oneIdx[0]!]!] === 1 && !scene.link[oneIdx[0]!],
+          space: oneIdx.some((i) => scene.clipTrack[i] === mainTrack(scene)) }).map((it) => {
           const speed = it.id.startsWith("speed:") ? Number(it.id.slice(6)) : null;
-          const label = speed !== null ? formatSpeed(speed) : it.id === "split" ? t("timeline.split") : it.id === "duplicate" ? t("timeline.duplicate") : it.id === "delete" ? t("timeline.delete") : it.id === "rippleDelete" ? t("timeline.rippleDelete") : it.id === "mute" ? t(muteSounds.length > 0 && muteSounds.every((c) => (c.audio?.volume ?? 1) === 0) ? "audio.unmute" : "audio.mute") : it.id === "detachAudio" ? t("timeline.detachAudio") : it.id === "attachAudio" ? t("timeline.attachAudio") : it.id === "replace" ? t("timeline.replaceWith") : it.id === "extend" ? t("timeline.extendEdit") : it.id === "group" ? t("clip.menu.group") : it.id === "ungroup" ? t("clip.menu.ungroup") : it.id === "fitToVideo" ? t("timeline.fit.action") : it.id === "nest" ? t("cmd.nest.make") : it.id === "openNest" ? t("cmd.nest.open") : it.id === "moveEarlier" ? t("timeline.moveEarlier") : it.id === "moveLater" ? t("timeline.moveLater") : it.id === "beats" ? t("timeline.beats.detect") : t("timeline.unlink");
+          const label = speed !== null ? formatSpeed(speed) : it.id === "split" ? t("timeline.split") : it.id === "duplicate" ? t("timeline.duplicate") : it.id === "delete" ? t("timeline.delete") : it.id === "rippleDelete" ? t("timeline.rippleDelete") : it.id === "mute" ? t(muteSounds.length > 0 && muteSounds.every((c) => (c.audio?.volume ?? 1) === 0) ? "audio.unmute" : "audio.mute") : it.id === "detachAudio" ? t("timeline.detachAudio") : it.id === "attachAudio" ? t("timeline.attachAudio") : it.id === "replace" ? t("timeline.replaceWith") : it.id === "extend" ? t("timeline.extendEdit") : it.id === "group" ? t("clip.menu.group") : it.id === "ungroup" ? t("clip.menu.ungroup") : it.id === "fitToVideo" ? t("timeline.fit.action") : it.id === "nest" ? t("cmd.nest.make") : it.id === "openNest" ? t("cmd.nest.open") : it.id === "moveEarlier" ? t("timeline.moveEarlier") : it.id === "moveLater" ? t("timeline.moveLater") : it.id === "spaceBefore" ? t("timeline.space.before") : it.id === "spaceAfter" ? t("timeline.space.after") : it.id === "beats" ? t("timeline.beats.detect") : t("timeline.unlink");
           const hint = it.id === "split" ? KEYS.split : it.id === "duplicate" ? KEYS.dup : it.id === "delete" ? KEYS.del : it.id === "rippleDelete" ? KEYS.rippleDel : speed === 2 ? keyHint("clip.speed2x") : speed === 0.5 ? keyHint("clip.speedHalf") : speed === 1 ? keyHint("clip.speedNormal") : it.id === "detachAudio" ? keyHint("clip.detachAudio") : it.id === "extend" ? keyHint("edit.extend") : it.id === "group" ? keyHint("clip.group") : it.id === "ungroup" ? keyHint("clip.ungroup") : it.id === "moveEarlier" ? keyHint("clip.hopBack") : it.id === "moveLater" ? keyHint("clip.hopForward") : it.id === "beats" ? keyHint("marker.detectBeats") : "";
-          const cmd: Command | null = it.id === "split" ? { c: "split" } : it.id === "duplicate" ? { c: "duplicate" } : it.id === "delete" ? { c: "delete" } : it.id === "rippleDelete" ? { c: "rippleDelete" } : it.id === "unlink" ? { c: "unlink" } : it.id === "detachAudio" ? { c: "detachAudio" } : it.id === "attachAudio" ? { c: "attachAudio" } : it.id === "replace" ? { c: "replace" } : it.id === "extend" ? { c: "extend" } : it.id === "group" ? { c: "group" } : it.id === "ungroup" ? { c: "ungroup" } : it.id === "fitToVideo" ? { c: "fitToVideo" } : it.id === "moveEarlier" ? { c: "hop", dir: -1 } : it.id === "moveLater" ? { c: "hop", dir: 1 } : it.id === "beats" ? { c: "beats", act: "detect" } : null;
+          const cmd: Command | null = it.id === "split" ? { c: "split" } : it.id === "duplicate" ? { c: "duplicate" } : it.id === "delete" ? { c: "delete" } : it.id === "rippleDelete" ? { c: "rippleDelete" } : it.id === "unlink" ? { c: "unlink" } : it.id === "detachAudio" ? { c: "detachAudio" } : it.id === "attachAudio" ? { c: "attachAudio" } : it.id === "replace" ? { c: "replace" } : it.id === "extend" ? { c: "extend" } : it.id === "group" ? { c: "group" } : it.id === "ungroup" ? { c: "ungroup" } : it.id === "fitToVideo" ? { c: "fitToVideo" } : it.id === "moveEarlier" ? { c: "hop", dir: -1 } : it.id === "moveLater" ? { c: "hop", dir: 1 } : it.id === "spaceBefore" ? { c: "blank", at: "before" } : it.id === "spaceAfter" ? { c: "blank", at: "after" } : it.id === "beats" ? { c: "beats", act: "detect" } : null;
           return { id: it.id, section: it.id === "split" ? t("timeline.more.clip") : speed === SPEED_PRESETS[0] ? t("timeline.speed.section") : undefined, label, hint, disabled: it.disabled, reason: it.why ? t(`timeline.why.${it.why}`) : undefined,
             testid: `tl-clip-${it.id.replace(":", "-")}`, onSelect: () => (cmd ? run(cmd) : it.id === "nest" || it.id === "openNest" ? nestCommand(it.id === "nest" ? "make" : "open") : it.id === "mute" ? toggleMute() : setSpeed(speed!)) };
         })} />}
@@ -1017,7 +1035,7 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
       <div className="tl-stage">
         {scene.clipCount === 0 && <p className="tl-empty" data-testid="tl-empty">{t(coarsePointer() ? "timeline.empty.touch" : "timeline.empty")}</p>}
         <TimelineCanvas scene={scene} fps={fps} playhead={playhead} endFrame={endFrame} playing={playing} onFrame={onFrame} summary={summary}
-          selected={selected} onSelect={(ids) => { const all = expandLinks(scene, ids); setSelected(all.size === ids.size ? ids : all); }} onEdit={commit} onCommand={run} onAnnounce={speak} onNotice={(s) => onNotice(t(s.key, s.values))} onReady={ready} media={media} onDropMedia={dropMedia} onTrackMenu={(track, at) => openMenu({ kind: "track", track }, at)} onMarkerMenu={openMarkerMenu} onClipMenu={(at) => setClipMenu(at)} onGapMenu={setGapMenu} tool={tool} onLane={(id) => { armed.current = id; }} />
+          selected={selected} onSelect={(ids) => { const all = expandLinks(scene, ids); setSelected(all.size === ids.size ? ids : all); }} onEdit={commit} onCommand={run} onAnnounce={speak} onNotice={(s) => onNotice(t(s.key, s.values))} onReady={ready} media={media} onDropMedia={dropMedia} onTrackMenu={(track, at) => openMenu({ kind: "track", track }, at)} onMarkerMenu={openMarkerMenu} onClipMenu={(at) => setClipMenu(at)} onGapMenu={setGapMenu} onGapHint={gapHint} tool={tool} onLane={(id) => { armed.current = id; }} />
       </div>
       <Overview scene={scene} lengthSec={lengthSec} handle={getHandle} />
     </section>

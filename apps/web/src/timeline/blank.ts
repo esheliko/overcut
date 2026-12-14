@@ -13,6 +13,25 @@ export const BLANK_SECONDS = 2;
 /** The blank picture's file name in the media bin. One per project and colour is reused by every later blank. */
 export const BLANK_FILE = "Blank.png";
 
+/** The colours a blank can take (the Details swatches); black first, the default. Each colour is its own picture in the bin ("Blank blue.png"). */
+export const BLANK_COLOURS = [
+  { id: "black", hex: "#000000" }, { id: "white", hex: "#ffffff" }, { id: "grey", hex: "#6b7280" }, { id: "red", hex: "#ef4444" },
+  { id: "yellow", hex: "#facc15" }, { id: "green", hex: "#22c55e" }, { id: "blue", hex: "#3b82f6" }, { id: "purple", hex: "#a855f7" }, { id: "pink", hex: "#ec4899" },
+] as const;
+export type BlankColour = (typeof BLANK_COLOURS)[number]["id"];
+/** The bin name of a blank of `colour`. */
+export const blankFileName = (colour: BlankColour): string => (colour === "black" ? BLANK_FILE : `Blank ${colour}.png`);
+/** The colour of a blank picture named `name`, or null when it is not one. */
+export function blankColourOf(name: string | undefined): BlankColour | null {
+  if (!name) return null;
+  if (name === BLANK_FILE) return "black";
+  const m = /^Blank ([a-z]+)\.png$/.exec(name);
+  return m && BLANK_COLOURS.some((c) => c.id === m[1]) ? (m[1] as BlankColour) : null;
+}
+/** Asks the app to give blank clip `clip` the colour `colour` (the Details swatches; handled by App, which owns the media bin). */
+export const BLANK_COLOUR_EVENT = "overcut:blank-colour";
+export interface BlankColourRequest { clip: string; colour: BlankColour }
+
 export type BlankWhy = "noTrack" | "locked";
 export interface BlankPlan {
   /** The ops (splits, moves, then the insert), one undo step with the media's own `add_media` in front. Empty when `why` is set. */
@@ -84,12 +103,12 @@ export function blankFillPlan(scene: Scene, gap: { start: number; end: number },
 }
 
 /** The blank picture: a black PNG the size of the canvas (a still that fits the canvas exactly, so no bars ever show beside it). */
-export async function blankPicture(width: number, height: number, colour = "#000000"): Promise<File> {
+export async function blankPicture(width: number, height: number, colour: BlankColour = "black"): Promise<File> {
   const w = Math.max(2, Math.min(4096, Math.round(width))), h = Math.max(2, Math.min(4096, Math.round(height)));
   const c = document.createElement("canvas");
   c.width = w; c.height = h;
   const g = c.getContext("2d");
-  if (g) { g.fillStyle = colour; g.fillRect(0, 0, w, h); }
+  if (g) { g.fillStyle = BLANK_COLOURS.find((c) => c.id === colour)?.hex ?? "#000000"; g.fillRect(0, 0, w, h); }
   const blob = await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("no PNG"))), "image/png"));
-  return new File([blob], BLANK_FILE, { type: "image/png" });
+  return new File([blob], blankFileName(colour), { type: "image/png" });
 }
