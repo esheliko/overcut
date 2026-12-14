@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { createEngine, type EffectManifest, type EffectParam, type MediaRef } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { useTouchSlide } from "../inspector/touchSlide";
@@ -214,8 +214,8 @@ function ParamRow({ p, v, set }: { p: EffectParam; v: number[]; set(next: number
     case "point":
       control = (
         <span className="tp-pair">
-          <input id={id} type="range" min={0} max={1} step={0.01} value={v[0]} aria-label={`${p.name} X`} onChange={(e) => set([Number(e.target.value), v[1]!])} data-testid={`tparam-${p.id}-x`} />
-          <input type="range" min={0} max={1} step={0.01} value={v[1]} aria-label={`${p.name} Y`} onChange={(e) => set([v[0]!, Number(e.target.value)])} data-testid={`tparam-${p.id}-y`} />
+          <AxisSlider id={id} label={`${p.name} X`} value={v[0]!} onChange={(n) => set([n, v[1]!])} testId={`tparam-${p.id}-x`} />
+          <AxisSlider label={`${p.name} Y`} value={v[1]!} onChange={(n) => set([v[0]!, n])} testId={`tparam-${p.id}-y`} />
         </span>
       );
       out = `${Math.round(v[0]! * 100)}, ${Math.round(v[1]! * 100)}`;
@@ -223,6 +223,21 @@ function ParamRow({ p, v, set }: { p: EffectParam; v: number[]; set(next: number
   }
   if (p.type === "choice") return <div className="tp-row tp-wide"><label htmlFor={id}>{p.name}</label>{control}</div>;
   return <div className="tp-row"><label htmlFor={id}>{p.name}</label>{control}{out !== null ? <output htmlFor={id}>{out}</output> : <span />}</div>;
+}
+
+/** The filled part of a restyled slider's track (`--p`, effects.css `.fx-slider`). */
+function fillOf(value: number, min: number, max: number): CSSProperties {
+  return { "--p": `${max > min ? Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100)) : 0}%` } as CSSProperties;
+}
+
+/** One 0..1 axis of a point parameter (a position's X or Y): the restyled slider, and on touch a sideways drag only (M5P-4), like the effect sliders. */
+function AxisSlider({ id, label, value, onChange, testId }: { id?: string; label: string; value: number; onChange(next: number): void; testId: string }) {
+  const slide = useTouchSlide({ begin: () => {}, set: (x) => onChange(Math.min(1, Math.max(0, x))), end: () => {} });
+  return (
+    <div className="tp-axis" {...slide}>
+      <input id={id} type="range" className="fx-slider" style={fillOf(value, 0, 1)} min={0} max={1} step={0.01} value={value} aria-label={label} onChange={(e) => onChange(Number(e.target.value))} data-testid={testId} />
+    </div>
+  );
 }
 
 /**
@@ -238,7 +253,7 @@ function RangeRow({ id, label, min, max, step, value, scale = 1, unit, digits, o
   return (
     <div className="tp-row tp-range" {...slide}>
       <label htmlFor={id}>{label}</label>
-      <input id={id} type="range" aria-label={label} min={min * scale} max={max * scale} step={Math.max(step * scale, 1e-6)} value={shown(value)} onChange={(e) => onChange(Number(e.target.value) / scale)} data-testid={testId} />
+      <input id={id} type="range" className="fx-slider" style={fillOf(value, min, max)} aria-label={label} min={min * scale} max={max * scale} step={Math.max(step * scale, 1e-6)} value={shown(value)} onChange={(e) => onChange(Number(e.target.value) / scale)} data-testid={testId} />
       <NumberField className="tp-num" min={min * scale} max={max * scale} step={Math.max(step * scale, 1e-6)} value={shown(value)} aria-label={t("transitions.valueOf", { name: label })}
         onCommit={(n) => onChange(Math.min(max, Math.max(min, n / scale)))} data-testid={`${testId}-num`} />
       <span className="tp-unit" aria-hidden="true">{unit}</span>

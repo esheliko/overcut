@@ -1009,6 +1009,7 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 /* TL-19: the canvas dialog's background row: the mode and blur amount are ordinary fields; the colour swatches reuse .swatch (44 px targets). */
 .bg-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
 .bg-fields .bg-range { padding: 0; accent-color: var(--accent); }
+.bg-fields .bg-range.fx-slider { border: 0; background: none; box-shadow: none; } /* lane AI: the restyled slider, not a bordered field */
 .bg-colours { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); padding-block-end: var(--space-2); }
 .bg-colours .swatch { cursor: pointer; }
 .bg-colours .swatch[aria-checked="true"] { background: var(--surface-3); outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--radius-sm); }

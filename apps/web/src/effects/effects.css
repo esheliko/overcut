@@ -260,8 +260,8 @@
 /* M5P-4: on touch the slider track takes no finger (no jump to the touch, a vertical swipe always scrolls the sheet); a sideways drag on the row moves
    the value from where it is (inspector/touchSlide.ts, the same as the Details sliders). */
 @media (pointer: coarse) {
-  .fx-field:has(> input[type="range"]), .tp-range { touch-action: pan-y pinch-zoom; }
-  .fx-field > input[type="range"], .tp-range > input[type="range"] { pointer-events: none; }
+  .fx-field:has(> input[type="range"]), .tp-range, .tp-axis, .bg-blur { touch-action: pan-y pinch-zoom; }
+  .fx-field > input[type="range"], .tp-range > input[type="range"], .tp-axis > input[type="range"], .bg-blur > input[type="range"] { pointer-events: none; }
 }
 /* ---- Device run 1 (owner on the S24, 2026-12-13): "the whole effect attributes editing interface looks bulky and squary and old instead of
    slick and modern and smooth", and "Add effect" sat oddly while the settings scrolled (a sticky foot that let go halfway and floated up with
