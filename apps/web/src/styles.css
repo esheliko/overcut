@@ -283,7 +283,7 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
 .transport .play { width: max(var(--target), 44px); height: max(var(--target), 44px); }
 /* A narrow stage (a laptop with both side panels open): still ONE row (full UX pass, 2026-12-11; it was two rows, 52 px taken from the picture), like
    CapCut's player: the time | step, Play, step | the switches. Jump to start / end leave the bar (Home / End, the palette); the shape chip keeps its icon. */
-@container stage (max-width: 640px) { .player-bar .transport > :is(:first-child, :last-child) { display: none; } .player-bar .ratio { padding: 0; min-inline-size: 36px; justify-content: center; } .player-bar .ratio span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); } }
+@container stage (max-width: 640px) { .player-bar .transport > :is(:first-child, :last-child) { display: none; } .player-bar .ratio { padding: 0; min-inline-size: 44px; justify-content: center; } .player-bar .ratio span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); } }
 /* EP-13: a stage under 480 px (the portrait tablet's side by side) is the phone's row: the time | Play | the switches. The total and the step buttons
    leave (tap the time to go to a frame, EP-8); they overlapped the time at 394 px. */
 @container stage (max-width: 480px) { .player-bar .tc-total { display: none; } .player-bar .transport > .step-hold { display: none; } }
