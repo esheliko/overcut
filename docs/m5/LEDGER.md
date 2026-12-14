@@ -91,10 +91,12 @@ The ONE list of open M5 items. Only the lead edits it. States: `open`, `proposed
 | FU-30 | First music of a project starts at 0:00, not at the playhead (lane AG journey: mum's song began at 5.8 s) | lane AG #522 | next | fixed (lane AJ, 12-14) |
 | FU-31 | On touch, Split selects the new piece, so a pan starting on its edge trims and ripples; proposal: no auto-select after a plain Split on touch | lane AG #522 | next | fixed (lane AJ, 12-14) |
 | FU-32 | Sample title enters at 0.2 s, so the first frame and the home card show no title | lane AG #522 | next | fixed (lane AJ, 12-14) |
-| FU-33 | A fresh device's first detailed capped export (WhatsApp/Discord) can still re-encode once; later ones use the learned overshoot | lane AI #513 | next | open |
+| FU-33 | A fresh device's first detailed capped export (WhatsApp/Discord) can still re-encode once; later ones use the learned overshoot | lane AI #513 | next | fixed (lane AK #525: two 1.5 s probe windows set the first try; #526 skips the probe at the bitrate floor) |
 | FU-34 | Body text 13 vs 14 px drift kept: the token ladder test V-03 requires --text-sm and --text-base to differ (design call) | lane AH #521 | next | open |
 | FU-35 | The "Leave a gap here?" hint on a held-back drag is mouse/pen only; touch uses More > Space before/after | lane AG #519 | next | fixed (lane AJ, 12-14) |
-| FU-36 | MEM run step "cut at 1:00" timed out once (run 49193071650, S did not split in 20 s); passed in the next run and locally on the built app: watch | lead | next | watch |
+| FU-36 | MEM run step "cut at 1:00" timed out once (run 49193071650, S did not split in 20 s); passed in the next run and locally on the built app: watch | lead | next | watch (passed in APK 4 and APK 5 runs) |
+| FU-37 | Gap push on touch (long-press, 24-56 px right opens space; reorder now needs 56 px) is verified only with CDP touch at 320, 844x390 and 768: check with a real finger on the S24 | lane AJ #530 | device run 2 | open |
+| FU-38 | Under 600 px tall on touch, the effects sheet's Duration block and colour scopes row scroll with the content instead of sticking (taller phones keep them sticky) | lane AJ #529 | - | done, note |
 | CI-01 | RGB parade (PV-04) | M4 T2-05 | wave 3 | done #451 |
 | CI-02 | LUT: DOMAIN other than 0..1; remove a LUT from the library | M4 T1-08 | wave 3 | done #451 (DOMAIN resampled; remove a LUT after a confirm) |
 | CI-03 | Sound during speed ramps (muted today) | M4 T3-03 | wave 3 | done #450 |
@@ -161,6 +163,12 @@ project names, first-run journey fixes). APK 4 = run 49205177038 on e3bfff1a: 11
 Metrics (`node scripts/process-metrics.mjs --base m5 --since 2026-12-13T07:00:00Z`, 06:20 IST): 26 PRs, 4.2 pushes/PR, 3.2 verify runs/PR, 5 red (0.19/PR),
 12 cancelled, 6 stalls over 30 min (worst #507, 65 min, no run while conflicted). The merge train cost about 2 h in lane AI (m5 moved under every PR, L-18).
 
+## Wave 7 (2026-12-14 IST, owner allowed 14:00)
+Merged into m5: #524 (AJ: first song at 0:00, no auto-select after Split on touch, sample title on frame 0, drag right opens a gap), #525, #526 (AK: probe
+sets a fresh device's first capped try, notify answers a tap, GIF/WebP/APNG sizes as a range), #527-#530 (AJ: Split in the landscape bar, 44 px Canvas at
+768, phone More labels at 320, Duration slider reachable under 600 px tall, gap push on touch). AK export sweep: every preset, custom, GIF, sound only and
+In-Out played with exact lengths and sizes inside the promise. APK 5 = run 49324694212 on 1b2ae42e: 11/11 emulator steps and MEM pass.
+
 ## Lead handoff
 **2026-12-12 17:30 IST** (lead 1). Wave 1 done. Running: D (phone shells, PR #447; workflow and DEPLOYING rows wait for the owner), G (phone sheets, BL-1, Opus). Owner answered both asks 18:41 IST (CI yes but lean; no stores). M4 is NOT accepted (effects/transitions); an M4 fix thread owns effects/**, transitions/** and the drawer on m4 until ~21:35 IST; merge m4 into m5 after it lands. Next when a slot frees: D2 (APK builds), lane H (BL-2 notices, BL-6 landscape, BL-5 tablet; layout files after G), lane I (BL-4 music trim, BL-7 history, BL-8 first run, CI-01..04 carry-ins). Owner asks open: mobile CI workflows, stores. Briefs: /mnt/project-files/m5/briefs/.
 
@@ -173,3 +181,5 @@ Metrics (`node scripts/process-metrics.mjs --base m5 --since 2026-12-13T07:00:00
 **2026-12-13 09:20 IST** (lead 1). Wave 4a merged (above); no lane running. Next: device run 1 on 2026-12-14 morning (one `mobile-build` run on m5 for the APK, which also confirms FU-28; one static preview of m5 for the iPhone, label off right after; one message to the owner with both links and /mnt/project-files/m5/device-run-1.md), then fixes from it, device run 2 and the exit claim on 2026-12-16 20:00.
 
 **2026-12-14 06:20 IST** (lead 1). Waves 5 and 6 merged (above); no lane running. APK 4 sent to the owner for the S24. Next: owner feedback on APK 4, FU-30/31, device run 2, exit claim, m5 -> main PR (owner OK).
+
+**2026-12-14 18:25 IST** (lead 1). Wave 7 merged (above); no lane running. APK 5 sent to the owner. Next: his APK 4/5 points, device run 2 (FU-26, FU-37, colour tags speed), exit claim, m5 -> main PR (owner OK).
