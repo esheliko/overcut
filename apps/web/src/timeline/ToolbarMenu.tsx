@@ -30,6 +30,20 @@ export interface MenuItem {
 /** `portal`: render the menu on the page body instead of inside its parent. A panel that clips or contains its children (the Media panel) would otherwise cut a fixed menu to a sliver (EP-11). */
 type Props = { name: string; items: readonly MenuItem[]; anchor: DOMRect; onClose(): void; testid?: string; portal?: boolean };
 
+/**
+ * Where a popover menu of size `w` x `h` goes for an `anchor` rectangle in a `vw` x `vh` window. Downward when it fits below; else upward when it fits above;
+ * else (M5P-53: a tall clip menu at 1440x900 was cut to the 608 px above the pointer and needed a hidden scroll while 280 px were free below) slid up
+ * along the window so it still shows whole, and only a menu taller than the window scrolls, using the whole height.
+ */
+export function placeMenu(anchor: { top: number; bottom: number; left: number }, w: number, h: number, vw: number, vh: number): { left: number; top: number; maxHeight?: number } {
+  const left = Math.max(8, Math.min(anchor.left, vw - w - 8));
+  const roomBelow = vh - anchor.bottom - 12, roomAbove = anchor.top - 12;
+  if (h <= roomBelow) return { left, top: Math.max(8, anchor.bottom + 4) };
+  if (h <= roomAbove) return { left, top: Math.max(8, anchor.top - h - 4) };
+  if (h <= vh - 16) return { left, top: Math.max(8, vh - h - 8) }; // fits the window whole: slide it up, no scroll
+  return { left, top: 8, maxHeight: vh - 16 };
+}
+
 /** A toolbar menu (tool picker, "More"): a popover under its button on wide screens, a bottom sheet on phones. Every row is a 44 px button;
  *  arrows, Home and End move, Escape closes and hands focus back, and a disabled row says why instead of silently doing nothing. */
 export function ToolbarMenu({ name, items, anchor, onClose, testid, portal }: Props) {
@@ -45,12 +59,7 @@ export function ToolbarMenu({ name, items, anchor, onClose, testid, portal }: Pr
     const el = box.current;
     if (!el || sheet) return;
     const w = el.offsetWidth, h = el.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
-    // Downward when it fits; else the side with more room, with an internal scroll when neither side holds it (r16 FIRST-11, PHONE-14).
-    const roomBelow = vh - anchor.bottom - 12, roomAbove = anchor.top - 12;
-    const down = h <= roomBelow || (h > roomAbove && roomBelow >= roomAbove);
-    const room = Math.max(160, down ? roomBelow : roomAbove), hh = Math.min(h, room);
-    const top = down ? anchor.bottom + 4 : anchor.top - hh - 4;
-    setPos({ left: Math.max(8, Math.min(anchor.left, vw - w - 8)), top: Math.max(8, top), maxHeight: h > room ? room : undefined });
+    setPos(placeMenu(anchor, w, h, vw, vh));
   }, [anchor, sheet]);
   const placed = sheet || pos !== null; // a hidden (not yet placed) menu cannot take focus
   useEffect(() => {
