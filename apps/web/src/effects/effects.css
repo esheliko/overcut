@@ -315,3 +315,13 @@
   .library[data-detent] .fxt-body .fx-addrow { order: -1; position: static; z-index: auto; padding-block: 2px 4px; background: none; box-shadow: none; } /* z auto: a grid item with a z-index paints over the sticky tabs */
 }
 .fxt-empty .fx-main { inline-size: min(100%, 280px); } /* lane AH: the two offers stacked in the empty Effects tool are one width, not two ragged pills */
+
+/* M5 lane AJ (journey at 320x568 and 844x390): on a short touch screen the sheet body is ~176 px (portrait) or ~330 px (landscape) under a tab row of up to
+   96 px, so the sticky Duration block (up to 140 px) and the sticky scopes row left no room: a slider was parked under or below the sheet's edge, out of
+   reach. Under 600 px of height those rows scroll with the content instead (a taller phone keeps them sticky). */
+@media (pointer: coarse) {
+  @container editor (max-height: 600px) and (max-width: 1000px) {
+    .library .tp-stick { position: static; }
+    .library .fxt .scopes { position: static; }
+  }
+}
