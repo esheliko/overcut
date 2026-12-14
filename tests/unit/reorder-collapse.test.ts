@@ -30,7 +30,9 @@ test("long press + drag on a main-track clip collapses to the reorder strip; dro
   const lp = longPress(c, down.g)!;
   const lifted = { ...c, selected: new Set([scene.id[1]!]), selFlags: flagsOf(scene, [1]) };
   const s = slotLayout(view, 6);
-  const r = pointerMove(lifted, lp.g, touch(s.x0 + s.w * 3.5, row));
+  // lane AJ: the slot under the finger decides once the finger has been 56 px from where it went down (a shorter push right opens space)
+  const away = pointerMove(lifted, lp.g, touch(x1 + 60, row));
+  const r = pointerMove(lifted, away.g, touch(s.x0 + s.w * 3.5, row));
   assert.equal(r.g.k, "reorder");
   if (r.g.k !== "reorder") return;
   assert.equal(r.g.from, 1);
