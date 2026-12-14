@@ -291,6 +291,16 @@ function ownTrimRange(scene: Scene, i: number, edge: Edge): { min: number; max: 
   return { min: s + ft, max: Math.min(nextStart, tail), at: e };
 }
 
+/** M5P-33: where the clip's own media runs out at `edge` (a timeline tick), or null when it does not (a picture, a title, media of unknown length).
+ *  A trim dragged past it stops there, and the bubble and a notice say why ("No more footage after vlog.mp4"). */
+export function footageLimit(scene: Scene, i: number, edge: Edge): number | null {
+  if (scene.timeless[i]) return null;
+  const num = scene.speedNum[i]! || 1, den = scene.speedDen[i]! || 1, s = scene.tStart[i]!;
+  if (edge === "start") return s - Math.floor((scene.tSrcIn[i]! * den) / num);
+  const md = scene.mediaDur[i]!;
+  return md > 0 ? s + Math.floor(((md - scene.tSrcIn[i]!) * den) / num) : null;
+}
+
 /** The boundary value (ticks) closest to `desired` that is a whole number of frames from the original and inside the range. */
 export function trimTarget(scene: Scene, i: number, edge: Edge, desired: number): number {
   const r = trimRange(scene, i, edge);
