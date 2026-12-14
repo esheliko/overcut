@@ -415,6 +415,8 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
 @container editor (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) {
   .tl-bar .tl-op, .tl-bar .tb:has(> .tl-op), .tl-bar .sep.tl-op, .tl-bar .tl-toggle, .tl-bar .tb:has(> .tl-toggle) { display: none; }
   .library .panel-head, .topbar-projects { min-block-size: 44px; }
+  /* M5 lane AJ: the rail has Split only for a selected clip, so with nothing selected the bar keeps its own (as on a portrait phone, M5A-29) */
+  .tl-bar .tb:has(> .tl-split-free), .tl-bar .tb .tb-btn.tl-split-free { display: inline-flex; } /* the icon alone (44 px): the bar has no room for its word */
 }
 /* r16 FIRST-12: tablet widths, the toolbar collapses instead of overflowing: no selection chip, no zoom slider (the - and + buttons stay). */
 @container editor (min-width: 720px) and (max-width: 819px) { .tl-sel { display: none; } }
