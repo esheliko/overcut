@@ -75,6 +75,7 @@ function TrackStrip({ strip, readOnly }: { strip: Strip; readOnly: boolean }): R
         <button type="button" className="mx-sw" data-part="solo" aria-pressed={strip.solo} aria-label={t("mixer.solo", { name })} title={t("mixer.solo", { name })} disabled={readOnly} data-testid={`mixer-solo-${name}`} onClick={() => toggle("solo")}>{t("mixer.s")}</button>
         <input
           className="mx-db"
+          dir="ltr"
           type="text"
           inputMode="decimal"
           enterKeyHint="done"
