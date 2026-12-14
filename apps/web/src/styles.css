@@ -731,6 +731,11 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 .menu-label { min-width: 0; display: grid; }
 .menu-why { color: var(--muted); font-size: var(--text-2xs); line-height: 1.2; }
 .tl-menu { max-height: calc(100dvh - 16px); overflow-y: auto; }
+/* M5P-53: a menu with rows out of sight fades its content into the card at that edge (ToolbarMenu sets data-more on scroll); the card's border stays crisp. */
+.tl-menu[data-more]::before, .tl-menu[data-more]::after { content: ""; position: sticky; z-index: 1; display: block; block-size: 40px; pointer-events: none; }
+.tl-menu[data-more]::before { inset-block-start: -6px; margin-block: -6px -34px; background: linear-gradient(var(--surface-2) 15%, transparent); }
+.tl-menu[data-more]::after { inset-block-end: -6px; margin-block: -34px -6px; background: linear-gradient(transparent, var(--surface-2) 85%); }
+.tl-menu[data-more="below"]::before, .tl-menu[data-more="above"]::after { visibility: hidden; }
 .tl-menu .menu-row[aria-disabled="true"] { opacity: var(--disabled-opacity); }
 /* Phones: the menu is a bottom sheet and the zoom +/- buttons leave the bar (pinch, the Fit button and the More menu cover them). */
 .tl-sheet { position: fixed; inset: auto 0 0 0 !important; width: auto; min-width: 0; max-height: 70dvh; overflow: auto; border-radius: var(--radius-lg) var(--radius-lg) 0 0; animation: rise var(--dur-dialog) var(--ease-out); padding-bottom: max(8px, env(safe-area-inset-bottom)); }
