@@ -1,7 +1,7 @@
 /** Split into scenes (AI-11) and Remove silent parts (AI-07), `docs/features/scenes-silence.md`: the detectors on synthetic media. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findSceneCuts, levelEnvelope, quietSpans, sceneFeatures, suggestQuietDb, SCENE_H, SCENE_W, LEVEL_STEP_SEC, type SceneFeature } from "../../packages/engine-client/src";
+import { findSceneCuts, levelEnvelope, quietSpans, sceneFeatures, suggestQuietDb, yuvToTiny, SCENE_H, SCENE_W, LEVEL_STEP_SEC, type SceneFeature } from "../../packages/engine-client/src";
 import type { Op, Project } from "../../packages/engine-client/src";
 import { buildScene } from "../../apps/web/src/timeline/scene";
 import { extractOps, quietRanges, sceneSplitPlan, sceneTargetOf, silencePlan, silenceTargetOf } from "../../apps/web/src/timeline/smartCut";
@@ -92,6 +92,29 @@ function talk(rate: number, parts: [("talk" | "quiet"), number][], noise = 0.003
   }
   return out;
 }
+
+test("YUV planes to the tiny picture: grey stays grey, I420 and NV12 agree, a red half lands on the left", () => {
+  const w = 64, h = 36, cw = w / 2, ch = h / 2;
+  // I420: Y (w x h), U (cw x ch), V (cw x ch); left half red (Y 81, U 90, V 240), right half mid grey (Y 126, U 128, V 128).
+  const i420 = new Uint8Array(w * h + 2 * cw * ch), nv12 = new Uint8Array(w * h + 2 * cw * ch);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) i420[y * w + x] = nv12[y * w + x] = x < w / 2 ? 81 : 126;
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+    const red = x < cw / 2;
+    i420[w * h + y * cw + x] = red ? 90 : 128;
+    i420[w * h + cw * ch + y * cw + x] = red ? 240 : 128;
+    nv12[w * h + y * w + 2 * x] = red ? 90 : 128;
+    nv12[w * h + y * w + 2 * x + 1] = red ? 240 : 128;
+  }
+  const a = yuvToTiny(i420, [{ offset: 0, stride: w }, { offset: w * h, stride: cw }, { offset: w * h + cw * ch, stride: cw }], false, w, h, new Uint8Array(SCENE_W * SCENE_H * 4));
+  const b = yuvToTiny(nv12, [{ offset: 0, stride: w }, { offset: w * h, stride: w }], true, w, h, new Uint8Array(SCENE_W * SCENE_H * 4));
+  assert.deepEqual([...a], [...b]);
+  const px = (x: number, y: number) => [...a.subarray((y * SCENE_W + x) * 4, (y * SCENE_W + x) * 4 + 4)];
+  const [r, g, bl] = px(4, 9);
+  assert.ok(r! > 220 && g! < 40 && bl! < 40, `left is red: ${px(4, 9)}`);
+  const grey = px(SCENE_W - 4, 9);
+  assert.ok(Math.abs(grey[0]! - 128) < 4 && grey[0] === grey[1] && grey[1] === grey[2], `right is grey: ${grey}`);
+  assert.equal(grey[3], 255);
+});
 
 test("level envelope: a full-scale sine reads about -3 dB, silence the floor", () => {
   const rate = 11_025;

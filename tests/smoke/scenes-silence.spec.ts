@@ -55,10 +55,14 @@ test("split a clip into scenes, then remove its silent parts, each one undo step
   // Split into scenes: the count first, nothing changed until Split.
   await open(page, phone, "scenes", pic.id);
   await expect(page.getByTestId("smart-result")).toHaveAttribute("data-count", "3", { timeout: 60_000 });
+  const marks = page.getByTestId("timeline-canvas");
+  await expect(marks).toHaveAttribute("data-smart-marks", "2/0"); // the two scene changes are marked on the clip before Apply
+  await expect(page.getByTestId("smart-map")).toBeVisible();
   expect(await v1()).toHaveLength(1);
   await page.screenshot({ path: info.outputPath(`scenes-${info.project.name}.png`) });
   await page.getByTestId("smart-apply").click();
   await expect.poll(async () => secs(await v1())).toEqual([[0, 3], [3, 3], [6, 3]]);
+  await expect(marks).toHaveAttribute("data-smart-marks", ""); // and gone once applied
   expect(secs(await a1())).toEqual([[0, 3], [3, 3], [6, 3]]);
   await page.evaluate(() => (window as unknown as Win).__overcutStore.undo());
   await expect.poll(async () => secs(await v1())).toEqual([[0, 9]]);
@@ -66,6 +70,7 @@ test("split a clip into scenes, then remove its silent parts, each one undo step
   // Remove silent parts: 2 quiet parts (2.5-4.5 s inside, 6.5-9 s at the end), cut out with the gaps closed.
   await open(page, phone, "silence", pic.id);
   await expect(page.getByTestId("smart-result")).toHaveAttribute("data-count", "2", { timeout: 60_000 });
+  await expect(marks).toHaveAttribute("data-smart-marks", "0/2");
   await page.screenshot({ path: info.outputPath(`silence-${info.project.name}.png`) });
   await page.getByTestId("smart-apply").click();
   await expect.poll(async () => (await v1()).length).toBe(2);

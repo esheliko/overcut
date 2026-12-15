@@ -25,6 +25,9 @@ export interface SceneResult {
   /** Pictures analysed and how long it took (ms). */
   frames: number;
   ms: number;
+  /** Of `ms`: waiting for decoded pictures, and drawing them small plus features (diagnostics). */
+  decodeMs?: number;
+  drawMs?: number;
 }
 
 /** The clip's sound level: one dBFS value per `stepTicks` from `startTick` (timeline ticks), as it plays (speed, trims, volume). */

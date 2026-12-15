@@ -36,6 +36,7 @@ import { fitSeconds } from "./fitMusic";
 import { magneticStore } from "./magneticStore";
 import { multiSelectStore } from "./multiSelectStore";
 import { soloTrimStore } from "./soloTrimStore";
+import { smartMarksStore } from "./smartMarksStore";
 import { postNotice } from "../layout/notices";
 
 export type CanvasHandle = { view: View; invalidate: () => void; draw: () => void; stats: DrawStats; el: HTMLCanvasElement; /** Called after a frame whose zoom, scroll or width changed (the overview bar follows it). */ onView?: () => void;
@@ -347,6 +348,16 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   drawAgain.current = draw;
   const invalidate = useCallback(() => { if (!raf.current) raf.current = requestAnimationFrame(draw); }, [draw]);
   useEffect(() => onHintBelow(invalidate), [invalidate]); // the first-run hint took or freed its row: the drop zone moves
+  useEffect(() => { // lane AQ round 2: scene changes / quiet parts marked on the clip while the sheet shows them
+    const on = () => {
+      const m = smartMarksStore.get();
+      ui.current.smart = m;
+      if (canvas.current) canvas.current.dataset.smartMarks = m ? `${m.cuts.length}/${m.quiet.length}` : ""; // test hook: cuts/quiet parts marked
+      invalidate();
+    };
+    on();
+    return smartMarksStore.subscribe(on);
+  }, [invalidate]);
   /** Only the playhead layer changed (playback, the time bubble): the clips, ruler and thumbnails are not repainted. */
   const invalidatePlayhead = useCallback(() => {
     if (raf.current || phRaf.current) return; // a full draw is queued: it paints the playhead too

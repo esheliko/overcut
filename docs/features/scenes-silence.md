@@ -6,7 +6,7 @@ Both run on the device, offline, in a Worker; nothing is uploaded.
 
 ## Behaviour
 - **Where**: the clip's menu (right click on the desktop: "Split into scenes", "Remove silent parts"), the phone strip's **More**
-  ("Scenes", "Silence"), and the command palette ("scenes", "silence", "quiet", "pauses", "shots", ...). Scenes is offered when the selection is one
+  ("Split scenes", "Remove silence": selected clip, More, the tool = 3 taps), and the command palette ("scenes", "silence", "quiet", "pauses", "shots", ...). Scenes is offered when the selection is one
   video clip (with its own sound or not); Silence when it is one clip with sound (a sound, or a picture whose linked sound is used). From the palette
   with nothing fitting selected, a note says what to select. On a locked track: the usual "locked" note.
 - **Nothing changes until the person says so.** A sheet opens (bottom sheet on a phone, a card at the bottom right on a desktop) and shows progress
@@ -14,6 +14,11 @@ Both run on the device, offline, in a Worker; nothing is uploaded.
   a **How quiet counts as silent** slider (ends: "Only near silence" / "Also soft sounds"), the choice **Cut them out and close the gaps** (default)
   or **Only cut around them (keep them, selected)**, and **Remove 3 quiet parts** / Cancel. The count and the time update live as the slider moves
   (no second analysis). Cancel, Esc, the X or a tap outside stops the analysis and changes nothing.
+- **What was found is shown before Apply** (round 2): light marks on the clip in the timeline (and its linked partner): a scene change is a thin
+  accent line with a dark edge and a small notch on top; a quiet part is a dark wash with light diagonal hatching between two light edges. The
+  sheet shows the same marks on a small bar of the clip in place of its hint (on a phone the sheet covers the timeline). The marks follow the
+  slider live and go away when the sheet closes (Apply, Cancel, Esc). They are drawn by the canvas from `smartMarksStore.ts` (`Overlay.smart`);
+  nothing is stored.
 - **One undo step** each (one `batch` op, ADR 0006); the history names it "Split into scenes" / "Remove silent parts". All times are ticks on the
   sequence's frame grid (ADR 0010): every cut lands on a frame.
 - **Split into scenes**: the picture and its linked sound are split at each scene change; the pieces stay linked pairwise. Nothing else moves.
@@ -24,7 +29,9 @@ Both run on the device, offline, in a Worker; nothing is uploaded.
 
 ## Detection
 - **Scenes** (`packages/engine-client/src/scenes.ts`): one picture per timeline frame inside the clip is decoded (the production decoder, streaming
-  forward) and drawn to 32x18; each gets a 16x9 luma grid and a luma/chroma histogram. Frame distance = half histogram earth mover's distance
+  forward) and made 32x18: an 8-bit 4:2:0 picture (I420 / NV12, what decoders give) is copied out with `VideoFrame.copyTo` and sampled
+  straight from its planes (`yuvToTiny`: 3x3 samples per tiny pixel, BT.601 to RGB); any other picture is drawn through a 2D canvas (the
+  round 1 path, which spent ~90 % of the time drawing and reading back); each gets a 16x9 luma grid and a luma/chroma histogram. Frame distance = half histogram earth mover's distance
   (a fade or a light change slides every pixel a little and reads small) + half grid difference. A **hard cut** is a peak over 0.3 that is
   2.6x the mean of its +-0.5 s neighbours (a pan or a shaky hand changes every frame a little and never peaks) and whose next frames still differ
   from the previous ones (a camera flash or a one-frame glitch does not count). A **dissolve** is a large change across +-0.4 s whose middle frame
@@ -52,11 +59,12 @@ None new: the result is `split` / `delete` / `move` ops in one `batch`. No schem
 - A cut less than one frame from the clip's edge is skipped (no one-frame pieces).
 
 ## Cost (container, 4 vCPU, software decode, headless Chromium)
-- 22 s 720p30 test video: 660 pictures analysed in ~4 s (~160 pictures/s); its sound in ~0.4 s. The UI thread stays free (progress updates
-  every 150 ms). 20 min 720p30 clip on the built app: scenes in 172 s (36 000 pictures, ~210/s), silence in 28 s; while it ran the UI thread's
-  worst frame gap was 33 ms and there were no long tasks. Progress shows throughout and Cancel stops it at once. A phone decodes in hardware,
+- 22 s 720p30 test video: 660 pictures analysed in ~1.6 s (round 1: ~4 s); its sound in ~0.3 s. The UI thread stays free (progress updates
+  every 150 ms). 20 min 720p30 clip on the built app: scenes in 39 s (round 1: 172 s; 36 000 pictures, ~940/s: decoding 27 s, sampling 11 s),
+  silence in 31 s; while it ran the UI thread's worst frame gap was 17 ms and there were no long tasks. Progress shows throughout and Cancel stops it at once. A phone decodes in hardware,
   so expect a similar order (not yet measured on the S24).
-- Known limit: a change of colour only (the same picture tinted) is not a new scene; a cut between two shots of the same place in the same light
+- Known limit: a change of colour only (the same picture tinted) is not a new scene (on a test clip tinted every 30 s, about half the tints still
+  count, a little more with the plane sampler than with the canvas); a cut between two shots of the same place in the same light
   may be missed (the threshold favours no false cuts).
 - Memory: ~0.3 KB of features per analysed picture (36 000 pictures = ~12 MB in the Worker, freed when it ends); the level envelope is 4 bytes per
   20 ms (240 KB for 20 minutes).
@@ -70,4 +78,7 @@ None new: the result is `split` / `delete` / `move` ops in one `batch`. No schem
 - `tests/smoke/scenes-silence.spec.ts` (desktop and phone): `tests/fixtures/scenes-talk.mp4` (hard cuts at 3 s and 6 s, quiet at 2.5-4.5 s and the
   end): 3 scenes from the clip menu / More, one undo; 2 quiet parts from the palette / More, cut out with picture and sound in sync, one undo.
 - Journey on the built app at 360x640 and 1280x800 (shots in the PR): a 22 s family-style clip (cuts, pan, fade, dark scene, dissolve) gives its
-  6 scenes; its talk with pauses gives 3 quiet parts.
+  6 scenes; its talk with pauses gives 3 quiet parts. Round 2: the same counts through the plane sampler on every fixture (longgop,
+  phone-portrait60, uhd4k, hdv-anamorphic: one scene; vfr-step's number stripes: the same 6 changes as the ffmpeg reference); the marks show before
+  Apply and clear after; at 360x640 Cancel at 18 % (scenes) and 5 % (silence) leaves the project and the undo history untouched.
+- `yuvToTiny` unit test: grey stays grey, I420 and NV12 give the same picture, a red half lands on the left.

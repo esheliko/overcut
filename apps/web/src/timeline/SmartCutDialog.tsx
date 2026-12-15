@@ -9,7 +9,8 @@ import { useI18n } from "../i18n";
 import { useStore } from "../store/projectStore";
 import { Sheet } from "./EditDialogs";
 import "./smartCut.css";
-import { newClipId, type Say } from "./edit";
+import { newClipId, partnersOf, type Say } from "./edit";
+import { smartMarksStore } from "./smartMarksStore";
 import type { Scene } from "./scene";
 import { TICKS_PER_SECOND } from "./scene";
 import { quietRanges, sceneSplitPlan, silencePlan, type SilenceMode } from "./smartCut";
@@ -60,7 +61,7 @@ export function SmartCutDialog({ kind, clip, scene, fileOf, onApply, onClose }: 
         const api = openAnalysis();
         if (kind === "scenes") {
           const r = await api.scenes({ ...input, frameTicks: scene.frameTicks }, { signal: ctl.signal, onProgress });
-          console.info(`scenes: ${r.cuts.length} cuts (${r.kinds.join(",")}) in ${r.frames} frames, ${r.ms.toFixed(0)} ms`);
+          console.info(`scenes: ${r.cuts.length} cuts (${r.kinds.join(",")}) in ${r.frames} frames, ${r.ms.toFixed(0)} ms (decode ${r.decodeMs?.toFixed(0)} ms, draw ${r.drawMs?.toFixed(0)} ms)`);
           setState({ phase: "scenes", cuts: r.cuts });
         } else {
           const r = await api.levels(input, { signal: ctl.signal, onProgress });
@@ -88,6 +89,18 @@ export function SmartCutDialog({ kind, clip, scene, fileOf, onApply, onClose }: 
     return { ranges, ticks: ranges.reduce((n, r) => n + r.end - r.start, 0), all };
   }, [state, db, scene, idx]);
 
+  // Round 2: what was found is marked on the clip in the timeline (and on the small map below) until the sheet closes.
+  const marks = useMemo(() => {
+    if (idx < 0) return null;
+    if (state.phase === "scenes") return { cuts: state.cuts.map((c) => c / TICKS_PER_SECOND), quiet: [] };
+    if (silence && !silence.all) return { cuts: [], quiet: silence.ranges.map((r) => ({ start: r.start / TICKS_PER_SECOND, end: r.end / TICKS_PER_SECOND })) };
+    return null;
+  }, [state, silence, idx]);
+  useEffect(() => {
+    smartMarksStore.set(marks && idx >= 0 ? { clips: [clip, ...partnersOf(scene, idx).map((j) => scene.id[j]!)], ...marks } : null);
+  }, [marks, scene, idx, clip]);
+  useEffect(() => () => smartMarksStore.set(null), []);
+
   const title = t(kind === "scenes" ? "smart.scenes.title" : "smart.silence.title");
   const apply = () => {
     if (idx < 0) return onClose();
@@ -108,7 +121,9 @@ export function SmartCutDialog({ kind, clip, scene, fileOf, onApply, onClose }: 
   const canApply = (state.phase === "scenes" && state.cuts.length > 0) || (!!silence && silence.ranges.length > 0 && !silence.all);
   return (
     <Sheet title={title} testid={`smart-${kind}`} onClose={onClose}>
-      <p className="sheet-hint">{t(kind === "scenes" ? "smart.scenes.hint" : "smart.silence.hint")}</p>
+      {marks && idx >= 0 && (marks.cuts.length > 0 || marks.quiet.length > 0)
+        ? <ClipMap start={scene.start[idx]!} end={scene.end[idx]!} cuts={marks.cuts} quiet={marks.quiet} label={t(kind === "scenes" ? "smart.map.scenes" : "smart.map.silence")} />
+        : <p className="sheet-hint">{t(kind === "scenes" ? "smart.scenes.hint" : "smart.silence.hint")}</p>}
       <div className="smart-body">
         {state.phase === "working" && (
           <div className="smart-working" data-testid="smart-working">
@@ -148,5 +163,20 @@ export function SmartCutDialog({ kind, clip, scene, fileOf, onApply, onClose }: 
         )}
       </div>
     </Sheet>
+  );
+}
+
+/** The clip as a bar with what was found on it (the same marks as on the timeline, which the sheet may cover on a phone). Seconds. */
+function ClipMap({ start, end, cuts, quiet, label }: { start: number; end: number; cuts: number[]; quiet: { start: number; end: number }[]; label: string }) {
+  const len = Math.max(1e-6, end - start);
+  const pc = (s: number) => `${(Math.min(Math.max(s - start, 0), len) / len) * 100}%`;
+  return (
+    <div className="smart-map-wrap">
+      <span className="smart-map-label">{label}</span>
+      <div className="smart-map" data-testid="smart-map" aria-hidden="true">
+        {quiet.map((q, k) => <span key={`q${k}`} className="smart-map-quiet" style={{ insetInlineStart: pc(q.start), inlineSize: `calc(${pc(q.end)} - ${pc(q.start)})` }} />)}
+        {cuts.map((c, k) => <span key={`c${k}`} className="smart-map-cut" style={{ insetInlineStart: pc(c) }} />)}
+      </div>
+    </div>
   );
 }

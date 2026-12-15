@@ -15,6 +15,8 @@ import { hintBelow, hintFoot } from "./hintSlot";
 import { drawAudioHandles, drawAudioLines, newAudioPreview, type AudioPreview } from "./audioDraw";
 import { drawFilmstrip, drawPoster, drawWaveform, type MediaLayer } from "./media-layer";
 
+import type { SmartMarks } from "./smartMarksStore";
+
 export interface Palette {
   bg: string; surface: string; line: string; lineStrong: string; fg: string; muted: string; accent: string;
   videoBody: string; videoTile: string; audioBody: string; audioWave: string; videoStrip: string; audioStrip: string;
@@ -211,10 +213,12 @@ export interface Overlay {
   reorder: { track: number; clips: number[]; from: number; to: number; x: number; off?: number } | null;
   /** M5 lane C (MB-08): a clip edge the pen hovers over (the trim handle it would grab): clip index (-1 none) and which edge. One record, mutated. */
   hover: { clip: number; end: boolean };
+  /** Lane AQ round 2: what "Split into scenes" / "Remove silent parts" found, marked on the clip before Apply (`smartMarksStore.ts`). Null = none. */
+  smart: SmartMarks | null;
 }
 /** How long a touch must rest on a clip to pick it up (the canvas's long-press timer). */
 export const PICKUP_MS = 250;
-export const newOverlay = (): Overlay => ({ selected: null, ghosts: null, ghostDSec: 0, ghostTracks: null, trimClip: -1, trimEnd: false, trimSec: 0, trimRight: -1, ghostLabel: null, lane: -1, newTrack: 0, marquee: null, guideSec: null, trackDrag: null, markerDrag: null, press: { clip: -1 }, joins: 0, reorder: null, hover: { clip: -1, end: false }, cue: { sec: 0, t0: -1, kind: "" }, audio: newAudioPreview() });
+export const newOverlay = (): Overlay => ({ selected: null, ghosts: null, ghostDSec: 0, ghostTracks: null, trimClip: -1, trimEnd: false, trimSec: 0, trimRight: -1, ghostLabel: null, lane: -1, newTrack: 0, marquee: null, guideSec: null, trackDrag: null, markerDrag: null, press: { clip: -1 }, joins: 0, reorder: null, hover: { clip: -1, end: false }, cue: { sec: 0, t0: -1, kind: "" }, audio: newAudioPreview(), smart: null });
 
 const NO_UI: Overlay = newOverlay();
 
@@ -582,6 +586,8 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
     }
   }
 
+  if (ui.smart !== null) drawSmartMarks(ctx, v, p, scene, ui.smart);
+
   // Drag and trim previews (drawn under the sticky gutter and ruler).
   if (ui.lane >= 0 && ui.lane < scene.trackCount) {
     ctx.save(); ctx.globalAlpha = 0.14; ctx.fillStyle = p.accent; ctx.fillRect(gut(v), laneY(v, ui.lane), v.width - gut(v), laneH(v, ui.lane) - 1); ctx.restore();
@@ -917,6 +923,47 @@ function drawReorder(ctx: CanvasRenderingContext2D, scene: Scene, v: View, p: Pa
   slotView.pps = (lw - 2) / Math.max(0.001, scene.end[lead]! - scene.start[lead]!); slotView.scrollX = gut(v) + scene.start[lead]! * slotView.pps - lx;
   ghost(ctx, slotView, p, r.track, scene.start[lead]!, scene.end[lead]!, false, "", false, scene.clipKind[lead]!, media, scene, lead);
   ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+/**
+ * Lane AQ round 2: the scene changes and quiet parts found on a clip, before Apply. Quiet parts: a dark wash with light diagonal hatching over
+ * the clip's body (what would go); scene changes: a light line with a dark edge across the clip (reads on any picture), with a small notch on top.
+ */
+function drawSmartMarks(ctx: CanvasRenderingContext2D, v: View, p: Palette, scene: Scene, m: SmartMarks) {
+  const g = gut(v);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(g, RULER, v.width - g, v.height - RULER); ctx.clip();
+  for (const id of m.clips) {
+    const i = scene.id.indexOf(id);
+    if (i < 0) continue;
+    const tr = scene.clipTrack[i]!, y = laneY(v, tr) + 3, h = laneH(v, tr) - 7;
+    if (y + h < RULER || y > v.height) continue;
+    const s = scene.start[i]!, e = scene.end[i]!;
+    for (const q of m.quiet) {
+      const a = Math.max(s, q.start), b = Math.min(e, q.end);
+      if (b <= a) continue;
+      const x0 = timeToX(v, a), x1 = timeToX(v, b);
+      if (x1 < g || x0 > v.width) continue;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(x0, y, x1 - x0, h); ctx.clip();
+      ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.fillRect(x0, y, x1 - x0, h);
+      ctx.strokeStyle = "rgba(255,255,255,0.32)"; ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (let x = x0 - h; x < x1; x += 7) { ctx.moveTo(x, y + h); ctx.lineTo(x + h, y); }
+      ctx.stroke();
+      ctx.fillStyle = "rgba(255,255,255,0.85)"; ctx.fillRect(x0, y, 1.5, h); ctx.fillRect(x1 - 1.5, y, 1.5, h);
+      ctx.restore();
+    }
+    for (const c of m.cuts) {
+      if (c <= s || c >= e) continue;
+      const x = Math.round(timeToX(v, c));
+      if (x < g - 4 || x > v.width + 4) continue;
+      ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(x - 2, y, 4, h);
+      ctx.fillStyle = p.accent; ctx.fillRect(x - 1, y, 2, h);
+      ctx.beginPath(); ctx.moveTo(x - 5, y); ctx.lineTo(x + 5, y); ctx.lineTo(x, y + 6); ctx.closePath(); ctx.fill();
+    }
+  }
   ctx.restore();
 }
 
