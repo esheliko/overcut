@@ -363,6 +363,7 @@ async function rpc(r: PreviewRpc): Promise<unknown> {
         return { ok: false, error: err instanceof Error ? err.message : String(err) };
       }
     }
+    case "lut-remove": gpu?.removeLut(r.key); redrawPaused(); return null;
     case "decode-pace": player?.setDecodePace(r.ms); return null;
     case "upload-path": upload = { path: r.path, ms: upload?.ms ?? {}, source: "default" }; return null;
     case "fail-gpu": failNextPresent = true; redrawPaused(); return null;

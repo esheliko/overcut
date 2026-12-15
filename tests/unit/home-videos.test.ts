@@ -109,4 +109,6 @@ test("an Ogg packet split across pages is joined again by dropping the page head
   const { withoutGap } = await import("../../packages/engine-client/src/decode/blob-source");
   assert.deepEqual([...withoutGap(new Uint8Array([1, 2, 9, 9, 9, 3, 4]), 2, 3)], [1, 2, 3, 4]);
   assert.deepEqual([...withoutGap(new Uint8Array([1, 2]), 5, 3)], [1, 2]); // out of range: nothing dropped
+  const { withoutGaps } = await import("../../packages/engine-client/src/decode/blob-source");
+  assert.deepEqual([...withoutGaps(new Uint8Array([1, 9, 9, 2, 9, 3]), [[1, 2], [4, 1]])], [1, 2, 3]); // three pages: two headers, original positions
 });

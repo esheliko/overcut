@@ -83,3 +83,21 @@ test("M5A-20 and Looks length: 360x640, Looks: tiles are drawn from the clip's o
   const sheet = await page.locator(".library .panel-body").first().evaluate((el) => ({ h: el.clientHeight, s: el.scrollHeight }));
   expect(sheet.s / sheet.h).toBeLessThanOrEqual(2.25);
 });
+
+test("FU-18: Looks tiles are drawn from the frame under the playhead, not always the poster", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "sets its own viewport");
+  await setup(page, 1280, 800, "colour");
+  await page.getByTestId("col-part-looks").evaluate((el) => (el as HTMLElement).click());
+  await expect(page.locator(".col-look-thumb")).toHaveCount(20, { timeout: 30_000 });
+  const tiles = () => page.locator(".col-look-thumb").evaluateAll((els) => els.map((el) => (el as HTMLImageElement).src));
+  const atStart = await tiles();
+  // Leave the clip (another clip selected: the list closes), move the playhead 0.8 s in, come back: the tiles are made from that frame.
+  type Store = { setSelection(s: Set<string>): void; setPlayhead(f: number): void; getState(): { project: { sequences: { tracks: { kind: string; clips: { id: string }[] }[] }[] } } };
+  await page.evaluate(() => { const s = (window as unknown as { __overcutStore: Store }).__overcutStore; const v = s.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!; s.setSelection(new Set([v.clips[1]!.id])); });
+  await expect(page.locator(".col-look-thumb")).toHaveCount(0);
+  await page.evaluate(() => { const s = (window as unknown as { __overcutStore: Store }).__overcutStore; const v = s.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!; s.setPlayhead(24); s.setSelection(new Set([v.clips[0]!.id])); });
+  await page.getByTestId("col-part-looks").evaluate((el) => (el as HTMLElement).click());
+  await expect(page.locator(".col-look-thumb")).toHaveCount(20, { timeout: 30_000 });
+  const later = await tiles();
+  expect(later.filter((src, i) => src !== atStart[i]).length, "a frame 0.8 s in is not the first frame").toBeGreaterThan(10);
+});
