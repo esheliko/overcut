@@ -175,7 +175,7 @@ export async function createSegmentedOutput(plan: ExportPlan, preset: ResolvedPr
       flush: () => flushed(aenc),
     },
     peakQueue: () => peak,
-    finish: async () => {
+    finish: async (beat) => {
       check();
       journal.audio.flush();
       const muxer: Muxer = await makeMuxer({
@@ -191,7 +191,7 @@ export async function createSegmentedOutput(plan: ExportPlan, preset: ResolvedPr
         target: file.writable,
       });
       try {
-        await muxLogs(muxer, journal, audioConfig, signal);
+        await muxLogs(muxer, journal, audioConfig, signal, beat);
         await muxer.finalize();
       } catch (e) {
         await muxer.cancel().catch(() => undefined);
@@ -225,7 +225,7 @@ function* entries(log: JobLog, end: number): Generator<{ key: boolean; timestamp
 }
 
 /** Both logs into the muxer, merged by timestamp (video first on a tie), so the tracks interleave the same way on every run. */
-async function muxLogs(muxer: Muxer, journal: Journal, audioConfig: StoredDecoderConfig | undefined, signal: AbortSignal): Promise<void> {
+async function muxLogs(muxer: Muxer, journal: Journal, audioConfig: StoredDecoderConfig | undefined, signal: AbortSignal, beat?: () => void): Promise<void> {
   const v = entries(journal.video, journal.record.videoBytes);
   const a = entries(journal.audio, journal.audio.size());
   let nv = v.next();
@@ -234,6 +234,7 @@ async function muxLogs(muxer: Muxer, journal: Journal, audioConfig: StoredDecode
   let firstA = true;
   while (!nv.done || !na.done) {
     if (signal.aborted) throw new ExportError("cancelled", "The export was cancelled.");
+    beat?.();
     if (!nv.done && (na.done || nv.value.timestamp <= na.value.timestamp)) {
       const e = nv.value;
       const chunk = new EncodedVideoChunk({ type: e.key ? "key" : "delta", timestamp: e.timestamp, duration: e.duration, data: e.data });

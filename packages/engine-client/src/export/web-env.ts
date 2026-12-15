@@ -246,8 +246,8 @@ export async function createWebEnv(input: WebEnvInput): Promise<WebEnv> {
     master: { limiter: settings.limiter, loudness: settings.loudness, ceilingDb: LOSSY_CEILING_DB },
     video: output.video,
     audio: output.audio,
-    finish: async () => {
-      const r = await output.finish();
+    finish: async (beat) => {
+      const r = await output.finish(beat);
       mime = r.mime;
       return { fileBytes: r.fileBytes };
     },
