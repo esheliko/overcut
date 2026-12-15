@@ -18,7 +18,8 @@ export interface WebOutput {
   /** Most frames that were waiting in the video encoder when `video.ready` was called. */
   peakQueue(): number;
   /** Flushes happened already: writes the index and closes the file. */
-  finish(): Promise<{ fileBytes: number; mime: string }>;
+  /** `beat` is called as the file is written, so a long finish keeps telling the host it is alive. */
+  finish(beat?: () => void): Promise<{ fileBytes: number; mime: string }>;
   /** Closes the encoders and the muxer without flushing and deletes the partial file. Idempotent. */
   abort(): Promise<void>;
 }

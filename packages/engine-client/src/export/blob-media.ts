@@ -125,6 +125,7 @@ export async function openBlobMedia(media: MediaApi, blob: Blob, sampleRate: num
         trim();
         return entry.drawable;
       },
+      ...(handle.info.container === "image" ? { idle: () => { for (const [i, h] of [...held]) if (h.users === 0) { h.frame.release(); held.delete(i); } } } : null),
       close: () => {
         release();
         closeStream();
