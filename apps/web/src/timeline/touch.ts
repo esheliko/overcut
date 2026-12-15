@@ -71,10 +71,12 @@ export function slotLayout(v: View, n: number, off = 0): Slots {
 /** Slot index (0..n-1) under x, clamped. */
 export const slotAt = (s: Slots, x: number): number => Math.max(0, Math.min(s.n - 1, Math.floor((x - s.x0) / s.w)));
 
-/** M5 lane N (M5A-18, Michal: "aimed at the 12 s cut, landed at 29 s"): a fling coasts gentler and shorter than before (tau 325 ms, no cap). */
-export const FLING_TAU_MS = 220;
+/** M5 lane N (M5A-18, Michal: "aimed at the 12 s cut, landed at 29 s"): a fling coasts gentler and shorter than before (tau 325 ms, no cap). Lane AO
+ *  (FU-27): 220 still ran ~40 % past the finger in the S24 sims; 160 stops a flick about a quarter sooner, like a native list. Slow drags (under
+ *  FLING_MIN) never coast, so scrub precision is untouched. */
+export const FLING_TAU_MS = 160;
 /** The fastest a fling coasts, px per ms: a hard flick travels at most FLING_VMAX * FLING_TAU_MS px (330) past the finger. */
-export const FLING_VMAX = 1.5;
+export const FLING_VMAX = 1.4;
 /** A fling that would stop this close (px) to a cut stops on the cut. */
 export const FLING_SNAP_PX = 40;
 /**
