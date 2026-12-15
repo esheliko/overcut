@@ -1,4 +1,5 @@
 import type { MediaRef, Project } from "../model.generated";
+import { LOSSY_CEILING_DB } from "./loudness";
 import type { FrameDescription, MediaApi } from "../types";
 import { openBlobMedia } from "./blob-media";
 import { AudioMixer } from "./audio-mix";
@@ -239,7 +240,7 @@ export async function createWebEnv(input: WebEnvInput): Promise<WebEnv> {
       }
     },
     mix: (desc, frames, out) => mixer.mix(desc, frames, out),
-    master: { limiter: settings.limiter, loudness: settings.loudness },
+    master: { limiter: settings.limiter, loudness: settings.loudness, ceilingDb: LOSSY_CEILING_DB },
     video: output.video,
     audio: output.audio,
     finish: async () => {

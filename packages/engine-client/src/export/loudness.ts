@@ -11,6 +11,13 @@ export const LOUDNESS_TARGETS = { web: -14, podcast: -16, broadcast: -23, /** M5
 export type LoudnessTargetId = keyof typeof LOUDNESS_TARGETS;
 export const DEFAULT_LOUDNESS_TARGET = LOUDNESS_TARGETS.web;
 
+/**
+ * Limiter ceiling when the file's sound is AAC or Opus (lane AP). The limiter holds the mix at -1 dBTP *before* the encoder; a lossy encoder then
+ * overshoots by a few tenths of a dB (measured on the built app: a WAV of the same mix peaks at -1.1 dBTP, its Opus file at -0.9). 0.5 dB of
+ * headroom keeps the decoded file under -1 dBTP, the level streaming sites and phones expect. Lossless files keep the -1 dBTP ceiling.
+ */
+export const LOSSY_CEILING_DB = DEFAULT_CEILING_DB - 0.5;
+
 export interface LoudnessSettings {
   /** Integrated loudness to land at, LUFS (-14 web, -16 podcasts, -23 broadcast). */
   target: number;

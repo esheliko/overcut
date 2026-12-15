@@ -59,6 +59,10 @@ Three pieces share one bus: the **master limiter** (preview and export), **Norma
 - Normalization with heavy limiting may land a few tenths under the target; the acceptance range is +-1 LU.
 - The encoder (AAC/Opus) can add a little intersample overshoot after the limiter; the 0.1 dB safety plus -1 dBTP keeps decoded files under -1 dBTP
   in the smoke test, but a lossy codec gives no hard guarantee (that is why platforms ask for -1, not 0).
+  **Lane AP (wave 9) measured it on the built app:** a peaky mix (1 kHz beeps over a quiet bed) exported as WAV peaked at -1.1 dBTP, as Opus at -0.9 (and an
+  MP4 with Opus the same). So when the sound goes into AAC or Opus (every video preset, Sound only AAC / Opus) the limiter and the normalizer use a
+  **-1.5 dBTP ceiling** (`LOSSY_CEILING_DB`, `export/loudness.ts`; the `ceilingDb` of `ExportEnv.master`): the decoded files then peak at -1.4 / -1.5 and
+  integrated loudness moves by at most 0.1 LU. WAV and FLAC keep -1 dBTP. The preview limiter is unchanged (-1).
 - Meters while scrubbing or stepping: no sound is scheduled, so they fall to zero; the readouts keep the last playback's values.
 
 ## Test plan

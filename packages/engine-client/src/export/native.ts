@@ -1,4 +1,5 @@
 import type { Project } from "../model.generated";
+import { LOSSY_CEILING_DB } from "./loudness";
 import type { GpuLayer, GpuRenderer } from "../render";
 import { layerOf, syntheticLayerOf } from "../render";
 import { createTextLayers } from "../text";
@@ -225,7 +226,7 @@ export async function createNativeEnv(
       }
     },
     mix: (desc, frames, out) => mixer.mix(desc, frames, out),
-    master: { limiter: settings.limiter, loudness: settings.loudness },
+    master: { limiter: settings.limiter, loudness: settings.loudness, ceilingDb: LOSSY_CEILING_DB },
     video: videoPort,
     audio: audioPort,
     finish: async () => {
