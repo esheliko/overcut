@@ -210,3 +210,45 @@ export function findSceneCuts(f: readonly SceneFeature[], opts: SceneOptions): S
   }
   return kept.filter((c) => c.frame > 0 && c.frame < n);
 }
+
+/** Luma samples averaged per tiny pixel in each direction (a plain nearest pick flickers on fine detail). */
+const YUV_SUB = 3;
+
+/**
+ * 8-bit 4:2:0 planes (I420: Y, U, V; NV12: Y, interleaved UV) of a `w` x `h` picture, as `VideoFrame.copyTo` lays them out, to RGBA of
+ * `SCENE_W` x `SCENE_H` in `out`: each tiny pixel averages a 3 x 3 grid of samples, BT.601 limited range to RGB. Close enough for the scene
+ * features (the same conversion for every frame of a clip); the analysis Worker uses it instead of drawing each frame through a canvas.
+ */
+export function yuvToTiny<T extends Uint8Array | Uint8ClampedArray>(buf: Uint8Array, layout: readonly { offset: number; stride: number }[], nv12: boolean, w: number, h: number, out: T): T {
+  const yL = layout[0]!, uL = layout[1]!, vL = nv12 ? layout[1]! : layout[2]!;
+  const n = YUV_SUB * YUV_SUB;
+  for (let ty = 0; ty < SCENE_H; ty++) {
+    for (let tx = 0; tx < SCENE_W; tx++) {
+      let ys = 0, us = 0, vs = 0;
+      for (let j = 0; j < YUV_SUB; j++) {
+        const sy = Math.min(h - 1, Math.floor(((ty * YUV_SUB + j + 0.5) * h) / (SCENE_H * YUV_SUB)));
+        const cy = sy >> 1;
+        for (let i = 0; i < YUV_SUB; i++) {
+          const sx = Math.min(w - 1, Math.floor(((tx * YUV_SUB + i + 0.5) * w) / (SCENE_W * YUV_SUB)));
+          const cx = sx >> 1;
+          ys += buf[yL.offset + sy * yL.stride + sx]!;
+          if (nv12) {
+            const o = uL.offset + cy * uL.stride + cx * 2;
+            us += buf[o]!; vs += buf[o + 1]!;
+          } else {
+            us += buf[uL.offset + cy * uL.stride + cx]!;
+            vs += buf[vL.offset + cy * vL.stride + cx]!;
+          }
+        }
+      }
+      const Y = 1.164 * (ys / n - 16), U = us / n - 128, V = vs / n - 128;
+      const q = (ty * SCENE_W + tx) * 4;
+      out[q] = clamp8(Y + 1.596 * V);
+      out[q + 1] = clamp8(Y - 0.392 * U - 0.813 * V);
+      out[q + 2] = clamp8(Y + 2.017 * U);
+      out[q + 3] = 255;
+    }
+  }
+  return out;
+}
+const clamp8 = (x: number) => (x < 0 ? 0 : x > 255 ? 255 : Math.round(x));

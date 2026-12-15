@@ -21,7 +21,7 @@ const TICKS_PER_SECOND = 705_600_000;
 export type AnalysisWorkerIn = ({ type: "scenes" } & SceneInput) | ({ type: "levels" } & AnalysisInput) | { type: "cancel" };
 export type AnalysisWorkerOut =
   | { type: "progress"; done: number }
-  | { type: "scenes"; cuts: number[]; kinds: ("cut" | "dissolve" | "fade")[]; frames: number; ms: number }
+  | { type: "scenes"; cuts: number[]; kinds: ("cut" | "dissolve" | "fade")[]; frames: number; ms: number; decodeMs?: number; drawMs?: number }
   | { type: "levels"; env: Float32Array; startTick: number; stepTicks: number; ms: number }
   | { type: "error"; code: AnalysisErrorCode; message: string };
 
@@ -34,7 +34,7 @@ export interface AnalysisWorkerDeps {
   /** The clip's media as pictures (`openBlobMedia(...).video`), undefined when it has none. */
   openVideo(blob: Blob, name: string): Promise<MediaVideo | undefined>;
   /** A decoded picture as RGBA of `SCENE_W` x `SCENE_H`. */
-  tiny(frame: DrawableFrame): Uint8Array | Uint8ClampedArray;
+  tiny(frame: DrawableFrame): Uint8Array | Uint8ClampedArray | Promise<Uint8Array | Uint8ClampedArray>;
   openEvaluator(projectJson: string): Promise<Evaluator>;
   now(): number;
 }
@@ -75,17 +75,21 @@ export function serveAnalysisWorker(scope: AnalysisWorkerScope, deps: AnalysisWo
             const g0 = Math.ceil(clip.start / ft), g1 = Math.ceil((clip.start + clip.duration) / ft);
             const total = Math.max(0, g1 - g0);
             const feats: SceneFeature[] = [];
+            let decodeMs = 0, drawMs = 0;
             let last = deps.now();
             for (let g = g0; g < g1; g++) {
               check();
               const src = clip.source_in + Math.floor(((g * ft - clip.start) * num) / den);
+              const ta = deps.now();
               const frame = await video.frame(src);
-              try { feats.push(sceneFeatures(deps.tiny(frame))); } finally { frame.close(); }
+              const tb = deps.now();
+              try { feats.push(sceneFeatures(await deps.tiny(frame))); } finally { frame.close(); }
+              decodeMs += tb - ta; drawMs += deps.now() - tb;
               const now = deps.now();
               if (now - last > 150) { last = now; scope.postMessage({ type: "progress", done: (g - g0 + 1) / Math.max(1, total) }); }
             }
             const found = findSceneCuts(feats, { fps: TICKS_PER_SECOND / ft });
-            scope.postMessage({ type: "scenes", cuts: found.map((c) => (g0 + c.frame) * ft), kinds: found.map((c) => c.kind), frames: feats.length, ms: deps.now() - t0 });
+            scope.postMessage({ type: "scenes", cuts: found.map((c) => (g0 + c.frame) * ft), kinds: found.map((c) => c.kind), frames: feats.length, ms: deps.now() - t0, decodeMs, drawMs });
           } finally {
             video.close();
           }

@@ -39,7 +39,7 @@ export { BEAT_RATE, BeatError, type BeatErrorCode, type BeatInput, type BeatResu
 export { soloClip, type BeatsWorkerIn, type BeatsWorkerOut } from "./beats-worker";
 export { AnalysisError, MAX_ANALYSIS_SECONDS, type AnalysisApi, type AnalysisErrorCode, type AnalysisInput, type AnalysisOptions, type LevelResult, type SceneInput, type SceneResult } from "./analysis";
 export { type AnalysisWorkerIn, type AnalysisWorkerOut } from "./analysis-worker";
-export { findSceneCuts, frameDistance, sceneFeatures, SCENE_H, SCENE_W, type SceneCut, type SceneFeature, type SceneOptions } from "./scenes";
+export { findSceneCuts, frameDistance, sceneFeatures, yuvToTiny, SCENE_H, SCENE_W, type SceneCut, type SceneFeature, type SceneOptions } from "./scenes";
 export { levelEnvelope, quietSpans, suggestQuietDb, LEVEL_FLOOR_DB, LEVEL_STEP_SEC, QUIET_MAX_DB, QUIET_MIN_DB, type QuietOptions } from "./silence";
 export { addMarkerOp, addTrackOp, createEditing, deleteMarkerOp, moveMarkerOp, moveTrackOp, newMarker, newTrack, parseEditOutcome, removeTrackOp, setMarkerPropsOp, setRangeOp, setTrackPropsOp, type RawEditing } from "./editing";
 export { probeHost } from "./probe";
@@ -139,7 +139,7 @@ export function createAnalysisApi(spawn: () => AnalysisWorkerLike): AnalysisApi 
       w.postMessage(msg);
     });
   return {
-    scenes: (input, opts = {}) => run({ type: "scenes", ...input }, "scenes", opts, (d) => (d.type === "scenes" ? { cuts: d.cuts, kinds: d.kinds, frames: d.frames, ms: d.ms } : (undefined as never))),
+    scenes: (input, opts = {}) => run({ type: "scenes", ...input }, "scenes", opts, (d) => (d.type === "scenes" ? { cuts: d.cuts, kinds: d.kinds, frames: d.frames, ms: d.ms, decodeMs: d.decodeMs, drawMs: d.drawMs } : (undefined as never))),
     levels: (input, opts = {}) => run({ type: "levels", ...input }, "levels", opts, (d) => (d.type === "levels" ? { env: d.env, startTick: d.startTick, stepTicks: d.stepTicks, ms: d.ms } : (undefined as never))),
   };
 }

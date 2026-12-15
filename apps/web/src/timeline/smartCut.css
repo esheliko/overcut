@@ -12,3 +12,8 @@
 .smart-mode input { inline-size: 20px; block-size: 20px; accent-color: var(--accent); margin: 0; }
 .smart-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 8px 16px 16px; }
 .smart-actions .primary { max-inline-size: 100%; }
+/* Round 2: the clip as a bar with the found marks (quiet parts hatched, scene changes as lines); the same marks are on the timeline clip. */
+.smart-map-wrap { display: grid; gap: 4px; padding: 0 16px; font-size: var(--text-xs); color: var(--muted); }
+.smart-map { position: relative; block-size: 24px; border-radius: 6px; background: var(--clip-video, #17403f); overflow: hidden; direction: ltr; }
+.smart-map-quiet { position: absolute; inset-block: 0; background: repeating-linear-gradient(135deg, rgba(255,255,255,0.35) 0 2px, rgba(0,0,0,0.55) 2px 7px); border-inline: 1.5px solid rgba(255,255,255,0.85); box-sizing: border-box; }
+.smart-map-cut { position: absolute; inset-block: 0; inline-size: 2px; margin-inline-start: -1px; background: var(--accent); box-shadow: 0 0 0 1px rgba(0,0,0,0.6); }
