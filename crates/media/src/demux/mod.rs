@@ -44,7 +44,7 @@ pub enum TrackKind {
 }
 
 /// One compressed access unit. `dts <= pts` order differs only with B-frames. `offset`/`size` address the bytes in the source.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Packet {
     pub pts: Time,
     pub dts: Time,
@@ -52,9 +52,9 @@ pub struct Packet {
     pub offset: u64,
     pub size: u32,
     pub keyframe: bool,
-    /// Bytes `[at, at + len)` of the range `offset..offset + size` that are not part of the packet: the Ogg page header between the two
-    /// halves of a packet split across pages. `None` everywhere else (the range is the packet).
-    pub skip: Option<(u32, u32)>,
+    /// Byte ranges `(at, len)` of the range `offset..offset + size` that are not part of the packet, in order, `at` counted in the range: the
+    /// Ogg page headers between the pieces of a packet split across pages. Empty everywhere else (the range is the packet).
+    pub skip: Vec<(u32, u32)>,
 }
 
 /// The colour description a container carries for a video track (WebM `Colour`, MP4 `colr`/`nclx`, VP9 `vpcC`), in the ISO 23001-8 code points

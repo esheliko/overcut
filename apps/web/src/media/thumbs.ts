@@ -106,6 +106,12 @@ export class ThumbService {
     return hit;
   }
 
+  /** One frame of `media` at `seconds`, `THUMB_W` x `THUMB_H` (covered), made now and not kept (the effect and look tiles draw it once). The caller closes it. */
+  async frameAt(media: MediaRef, seconds: number): Promise<ImageBitmap> {
+    await pace();
+    return this.host.thumbnail(media, Math.max(0, seconds), THUMB_W, THUMB_H);
+  }
+
   private async drain() {
     while (this.active < MAX_PARALLEL && this.queue.length) {
       const job = this.queue.pop()!; // newest first

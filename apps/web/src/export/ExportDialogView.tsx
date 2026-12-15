@@ -1,4 +1,5 @@
 /** The export dialog itself (settings, progress, done, failed). Loaded on first use so it stays out of the first-load JavaScript. */
+import { probeInWorker } from "./probeRemote";
 import { LivePicture } from "./LivePicture";
 import { rememberFocus } from "../a11y/restoreFocus";
 import { mobileDoors, h264Percent, parseH264Failure, probeExportFormats, probeTransparentExport, type DesktopCodecs, type ExportFormatOption, type ExportFormats, type H264FailureCode, type H264Progress } from "@app/engine-client";
@@ -40,7 +41,7 @@ const probes = new Map<string, Promise<ExportFormats>>();
 function probeOnce(width: number, height: number, fps: number): Promise<ExportFormats> {
   const key = `${width}x${height}@${fps.toFixed(3)}`;
   let p = probes.get(key);
-  if (!p) probes.set(key, (p = probeExportFormats({ width, height, fps })));
+  if (!p) probes.set(key, (p = probeInWorker("formats", { width, height, fps }, () => probeExportFormats({ width, height, fps }))));
   return p;
 }
 
@@ -52,7 +53,7 @@ const alphaProbes = new Map<string, Promise<boolean>>();
 function alphaOnce(width: number, height: number, fps: number): Promise<boolean> {
   const key = fmtKey(width, height, fps);
   let p = alphaProbes.get(key);
-  if (!p) alphaProbes.set(key, (p = probeTransparentExport({ width, height, fps })));
+  if (!p) alphaProbes.set(key, (p = probeInWorker("alpha", { width, height, fps }, () => probeTransparentExport({ width, height, fps }))));
   return p;
 }
 

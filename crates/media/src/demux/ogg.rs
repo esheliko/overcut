@@ -5,7 +5,7 @@
 //!
 //! A packet split across two pages (music-rate Opus: a page fills up mid-packet) is one byte range from its first byte to its last with
 //! `Packet::skip` naming the page header in between, which the reader drops. Limits (`docs/features/media-io.md`): Vorbis and FLAC in Ogg are
-//! `Unsupported`; a packet spread over three or more pages (never seen from Opus encoders) is left out, its time silent. Pure `std`,
+//! `Unsupported`; a packet over any number of pages is joined (every page header in it is a `Packet::skip` range). Pure `std`,
 //! bounds-checked, bounded by the file size.
 
 use super::reader::{invalid, Reader};
@@ -90,9 +90,9 @@ pub(crate) async fn probe<S: Source>(r: &mut Reader<'_, S>) -> Result<Probe, Med
     let mut packets: Vec<Packet> = Vec::new();
     let mut samples: u64 = 0;
     let mut last_granule: i64 = -1;
-    // Packet being assembled: (start offset, its bytes so far, the page break inside it as (bytes before it, header length), more than one
-    // page break, its start was never seen).
-    type Open = (u64, u64, Option<(u64, u64)>, bool, bool);
+    // Packet being assembled: (start offset, its bytes so far, the page breaks inside it as (bytes of the range before it, header length),
+    // its start was never seen).
+    type Open = (u64, u64, Vec<(u64, u64)>, bool);
     let mut open: Option<Open> = None;
     let mut index = 0usize; // packets of this stream seen, headers included (0 = OpusHead, 1 = OpusTags)
     let mut at = 0u64;
@@ -110,22 +110,19 @@ pub(crate) async fn probe<S: Source>(r: &mut Reader<'_, S>) -> Result<Probe, Med
         if !p.continued {
             open = None; // a packet that never finished
         } else if let Some(o) = open.as_mut() {
-            if o.2.is_some() {
-                o.3 = true;
-            } else {
-                o.2 = Some((o.1, p.body.saturating_sub(o.0 + o.1))); // the bytes between its first half's end and this page's body
-            }
+            let gone: u64 = o.2.iter().map(|g| g.1).sum();
+            // The bytes between the end of what was read so far and this page's body are the page header.
+            o.2.push((o.1 + gone, p.body.saturating_sub(o.0 + o.1 + gone)));
         } else {
-            open = Some((p.body, 0, None, false, true)); // the rest of a packet whose start we never saw
+            open = Some((p.body, 0, Vec::new(), true)); // the rest of a packet whose start we never saw
         }
         let mut pos = p.body;
         for &l in &p.lacing {
-            let (start, len, gap, many, orphan) =
-                open.take().unwrap_or((pos, 0, None, false, false));
+            let (start, len, gaps, orphan) = open.take().unwrap_or((pos, 0, Vec::new(), false));
             let len = len + u64::from(l);
             pos += u64::from(l);
             if l == 255 {
-                open = Some((start, len, gap, many, orphan));
+                open = Some((start, len, gaps, orphan));
                 continue;
             }
             if orphan {
@@ -142,9 +139,6 @@ pub(crate) async fn probe<S: Source>(r: &mut Reader<'_, S>) -> Result<Probe, Med
             let pts = to_time(samples as i64, u64::from(OPUS_RATE))
                 .ok_or_else(|| invalid("Ogg time out of range"))?;
             samples += n;
-            if many {
-                continue; // over three or more pages: left silent (module docs)
-            }
             if packets.len() >= MAX_PACKETS_PER_TRACK {
                 return Err(invalid("too many packets"));
             }
@@ -155,16 +149,18 @@ pub(crate) async fn probe<S: Source>(r: &mut Reader<'_, S>) -> Result<Probe, Med
                 dts: pts,
                 duration,
                 offset: start,
-                size: u32::try_from(len + gap.map_or(0, |g| g.1))
+                size: u32::try_from(len + gaps.iter().map(|g| g.1).sum::<u64>())
                     .map_err(|_| invalid("Ogg packet too large"))?,
                 keyframe: true,
-                skip: match gap {
-                    Some((at, h)) => Some((
-                        u32::try_from(at).map_err(|_| invalid("Ogg packet too large"))?,
-                        u32::try_from(h).map_err(|_| invalid("Ogg page too large"))?,
-                    )),
-                    None => None,
-                },
+                skip: gaps
+                    .iter()
+                    .map(|&(at, h)| {
+                        Ok((
+                            u32::try_from(at).map_err(|_| invalid("Ogg packet too large"))?,
+                            u32::try_from(h).map_err(|_| invalid("Ogg page too large"))?,
+                        ))
+                    })
+                    .collect::<Result<_, MediaError>>()?,
             });
         }
     }

@@ -39,6 +39,8 @@ export type PreviewRpc =
   | { name: "upload-path"; path: "frame" | "cpu" }
   /** Test and import: reads a LUT file's text with the compositor's parser and keeps it under `key`. Answers `{ ok, dims, size }` or `{ ok: false, error }`. */
   | { name: "lut-check"; key: string; text: string }
+  /** A LUT left the device library: the compositor frees it and the picture is drawn again without that grade (FU-20). */
+  | { name: "lut-remove"; key: string }
   /** Test hook (`?e2e` only, checked on the UI thread): the next present fails as a wgpu panic would (a trapped WebAssembly call), to check the preview recovers on WebGL2. */
   | { name: "fail-gpu" }
   /** The picture at the playhead as a small JPEG for the project card (`docs/features/projects.md`); `null` when it is black or cannot be had. */

@@ -1,6 +1,6 @@
 import { touchSlide } from "../inspector/touchSlide";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { newId, type Animated, type Clip, type ClipTransition, type EffectInstance, type EffectManifest, type Op } from "@app/engine-client";
+import { newId, type Animated, type Clip, type ClipTransition, type EffectInstance, type EffectManifest, type MediaRef, type Op } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { NumberField } from "../inspector/NumberField";
 import { Icon } from "../icons";
@@ -30,6 +30,10 @@ import { clipboardState } from "../commands/availability";
 import "./effects.css";
 
 const TICKS_PER_SECOND = 705_600_000;
+/** FU-18: the media and the second of its own time that is under the playhead (held at the clip's ends), for the tiles to draw. Null for a clip with no
+ *  media or a reversed one (its window is stored mirrored): those tiles use the poster. Speed is not applied: the frame is near enough for a tile. */
+export const frameUnderPlayhead = (media: MediaRef | undefined, clip: Clip, rel: number): { media: MediaRef; seconds: number } | null =>
+  media && clip.source_in >= 0 ? { media, seconds: (clip.source_in + Math.max(0, Math.min(rel, clip.duration - 1))) / TICKS_PER_SECOND } : null;
 
 function Diamond({ filled }: { filled: boolean }): ReactNode {
   return (
@@ -237,7 +241,7 @@ export function EffectsSection({ clip, part = "all", open, focusSearch }: { clip
           <Icon name="paste" size={20} />
         </button>
       </div>
-      {picking && <EffectPicker catalog={catalog} onPick={add} focusSearch={focusSearch} media={project?.media.find((x) => x.id === clip.media) ?? null} />}
+      {picking && <EffectPicker catalog={catalog} onPick={add} focusSearch={focusSearch} media={project?.media.find((x) => x.id === clip.media) ?? null} at={frameUnderPlayhead(project?.media.find((x) => x.id === clip.media), clip, rel)} />}
       {/* FP4-10 (lane R): nothing to save and nothing saved: no Presets block at all. Otherwise the empty list says what a preset is for. */}
       {(effects.length > 0 || ownPresets.length > 0) && <div className="fx-sub" data-testid="fx-presets">
         <h4>{t("effects.presets")}</h4>

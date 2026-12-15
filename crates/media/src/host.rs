@@ -14,13 +14,13 @@ use app_model::{Time, TICKS_PER_SECOND};
 use std::sync::Arc;
 
 /// One compressed packet as the host needs it: where its bytes are and the timestamps to put on the `EncodedVideoChunk`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PacketRef {
     pub offset: u64,
     pub size: u32,
     pub keyframe: bool,
     /// See `Packet::skip`: bytes of the range the reader drops (an Ogg page header inside a split packet).
-    pub skip: Option<(u32, u32)>,
+    pub skip: Vec<(u32, u32)>,
     /// Presentation time in microseconds (the WebCodecs timestamp unit); unique per frame, so the host matches output by it.
     pub ts_us: i64,
     pub dur_us: i64,
@@ -84,7 +84,7 @@ pub fn packet_ref(p: &Packet) -> PacketRef {
         offset: p.offset,
         size: p.size,
         keyframe: p.keyframe,
-        skip: p.skip,
+        skip: p.skip.clone(),
         ts_us: ticks_to_us(p.pts),
         dur_us: ticks_to_us(p.duration),
     }

@@ -125,8 +125,8 @@ test("LUT: Remove asks first; Yes takes it off this device, the clip keeps its r
   expect((await clip(page)).effects![0]!.lut?.key).toBe(key);
   await expect.poll(async () => (await options()).filter((v) => v === key).length).toBe(1); // only the "(not on this device)" row for the clip's own reference
   await expect(page.getByTestId(`fx-lut-select-${fx.id}`).locator(`option[value="${key}"]`)).toContainText("not on this device");
-  // (Not asserted: the preview worker keeps the parsed LUT it already holds until the page reloads, so the picture stays graded for the session; the
-  // note's "drawn without it" is true after a reload. Reported as a gap in the M5 lane L report, not locked in here.)
+  // FU-20: the compositor frees the LUT too, so the picture is drawn without the grade at once (no reload needed).
+  await expect.poll(async () => Math.max(...(await centre(page))), { timeout: 10_000 }).toBeGreaterThan(30);
 
   // Importing the same file again brings it back (the key is the hash of its bytes): no longer missing, drawn again.
   await page.getByTestId(`fx-lut-file-${fx.id}`).setInputFiles(file);

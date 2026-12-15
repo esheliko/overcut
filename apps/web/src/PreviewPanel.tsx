@@ -48,7 +48,7 @@ import { useIdleHide } from "./preview/fullscreen";
 import { SafeAreaGuides } from "./preview/SafeAreaGuides";
 import { loadSafeAreas, saveSafeAreas } from "./preview/safeAreas";
 import { loopStore } from "./preview/loopStore";
-import { setLutChecker, type LutCheck } from "./luts/checker";
+import { setLutChecker, setLutForgetter, type LutCheck } from "./luts/checker";
 import { cancelPick, finishPick, setPixelSampler, usePicking } from "./effects/eyedropper";
 
 const IDLE = { rate: { num: 30, den: 1 } as Rate, size: { width: 1920, height: 1080 }, endTicks: 60 * TICKS_PER_SECOND };
@@ -321,6 +321,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
     setFirstFrameSource(() => host.rpc<Blob | null>({ name: "first-frame" }));
     setScopeSource(() => host.rpc<ScopeFrame | null>({ name: "scope" }));
     setLutChecker((key, text) => host.rpc<LutCheck>({ name: "lut-check", key, text }));
+    setLutForgetter((key) => void host.rpc<null>({ name: "lut-remove", key }).catch(() => undefined));
     setPixelSampler(async (u, v) => { const px = await host.rpc<number[]>({ name: "pixel", u, v }); return px.length >= 3 ? [px[0]! / 255, px[1]! / 255, px[2]! / 255] : null; });
     setHostVersion((v) => v + 1);
     void host.ready.then((info) => recordRenderer(info), () => setProblem(noGpu.current));
@@ -340,7 +341,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
       /** Tests: show a lighter-copy status (progress, a copy in use) without making a real one (r17-shell.spec.ts). */
       proxyStatus: (st: Parameters<typeof setProxyStatus>[0]) => setProxyStatus(st),
     };
-    return () => { setPosterSource(null); setFirstFrameSource(null); setScopeSource(null); setLutChecker(null); setPixelSampler(null); cancelPick(); release(); if (hostRef.current === host) { hostRef.current = null; playerRef.current = null; } };
+    return () => { setPosterSource(null); setFirstFrameSource(null); setScopeSource(null); setLutChecker(null); setLutForgetter(null); setPixelSampler(null); cancelPick(); release(); if (hostRef.current === host) { hostRef.current = null; playerRef.current = null; } };
   }, [emit, canvasGen]);
 
   // The decoders the player reads: the Worker opens its own, from the bin's files.

@@ -6,6 +6,7 @@ import { importedMediaHost } from "./media/engine-host";
 import { FakeMediaHost, routeMedia } from "./media/host";
 import { editErrorName } from "./timeline/editError";
 import { MediaLayer } from "./timeline/media-layer";
+import { setFrameSource } from "./media/frameSource";
 import { useImportPicker } from "./media/MediaBin";
 import type { Source } from "./media/sources";
 import { announce } from "./a11y/announcer";
@@ -142,6 +143,12 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
     const real = importedMediaHost(engine, async (id) => (await fileOfRef.current?.(id)) ?? null);
     return new MediaLayer(engine, routeMedia(new FakeMediaHost({ seconds: 30 }), real));
   }, [engine]);
+  // FU-18: the effect and look tiles draw the frame under the playhead; they ask the filmstrip's thumbnail service for it.
+  useEffect(() => {
+    if (!media) return;
+    setFrameSource((m, s) => media.thumbs.frameAt(m, s));
+    return () => setFrameSource(null);
+  }, [media]);
   // The one shared project (M1-024): read here, changed only through the store's engine ops. Without a project the sample is shown read-only.
   const store = useStore();
   // M2.1-UX-34 (h): an edit applied without a name (a clip or an overlay added from Media) is named from its operations, never a bare "Edit" in History.
