@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ClipId, EffectInstance, EffectManifest } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { announce } from "../a11y/announcer";
-import { checkLut } from "./checker";
+import { checkLut, forgetLut } from "./checker";
 import { MAX_LUT_BYTES, deleteLut, listLuts, lutKeyOf, putLut, type LutListing } from "./library";
 import "./luts.css";
 
@@ -41,6 +41,7 @@ export function LutPicker({ clipId, effect, manifest, readOnly, send, label }: {
     setConfirming(false);
     try {
       await deleteLut(current.key);
+      forgetLut(current.key);
       setLibrary(await listLuts());
       announce(t("effects.lut.removed", { name }), "polite");
     } catch {

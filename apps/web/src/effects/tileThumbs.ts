@@ -4,6 +4,7 @@ import { defaultValues } from "./effectsModel";
 import { previewBackend } from "../preview/gpuChoice";
 import { fingerprint } from "../media/cache";
 import { loadPoster } from "../media/posterCache";
+import { frameAt } from "../media/frameSource";
 import { testPicture } from "../colour/lookThumbs";
 
 /**
@@ -27,14 +28,44 @@ export const tileGate = { paused: false };
 /** Measured by the smoke test and the PR: ms from the first request to the first and to the last tile, per picture key. */
 export const tileStats = { firstMs: 0, lastMs: 0, rendered: 0 };
 
-/** The clip's poster as W x H RGBA (cover crop), or the stock test picture when there is none. */
-export function clipPicture(m: Pick<MediaRef, "hash" | "uri"> | null): Promise<Pic> {
-  const key = m ? fingerprint(m) : "stock";
+const rgbaOf = (bmp: ImageBitmap): Uint8Array | null => {
+  const c = new OffscreenCanvas(TILE_W, TILE_H);
+  const g = c.getContext("2d");
+  if (!g) return null;
+  const s = Math.max(TILE_W / bmp.width, TILE_H / bmp.height);
+  g.drawImage(bmp, (TILE_W - bmp.width * s) / 2, (TILE_H - bmp.height * s) / 2, bmp.width * s, bmp.height * s);
+  return new Uint8Array(g.getImageData(0, 0, TILE_W, TILE_H).data.buffer);
+};
+/** A picture kept for the session is dropped, oldest first, past this many (each frame the tiles were made from is its own picture). */
+const KEEP_PICS = 6;
+const forget = (): void => {
+  while (pics.size > KEEP_PICS) {
+    const k = pics.keys().next().value as string;
+    pics.delete(k); tiles.delete(k); queues.delete(k);
+  }
+};
+
+/**
+ * The clip's picture as W x H RGBA (cover crop): the frame at `seconds` of its own time when the timeline can decode one (FU-18: the tiles show the
+ * frame under the playhead), else the media poster, else the stock test picture. `seconds` is rounded to half a second so a still playhead reuses it.
+ */
+export function clipPicture(m: Pick<MediaRef, "hash" | "uri"> | null, seconds?: number, full?: MediaRef | null): Promise<Pic> {
+  const at = seconds === undefined || !full ? undefined : Math.round(seconds * 2) / 2;
+  const key = m ? fingerprint(m) + (at === undefined ? "" : `@${at}`) : "stock";
   let p = pics.get(key);
   if (!p) {
     p = (async (): Promise<Pic> => {
       const stock: Pic = { key: "stock", rgba: testPicture(TILE_W, TILE_H) };
       if (!m) return stock;
+      if (at !== undefined && full) {
+        const bmp = await frameAt(full, at);
+        if (bmp) {
+          try {
+            const rgba = rgbaOf(bmp);
+            if (rgba) return { key, rgba };
+          } catch { /* the poster below */ } finally { bmp.close(); }
+        }
+      }
       let url: string | undefined;
       try {
         url = await loadPoster(m);
@@ -43,16 +74,13 @@ export function clipPicture(m: Pick<MediaRef, "hash" | "uri"> | null): Promise<P
         img.src = url;
         await img.decode();
         const bmp = await createImageBitmap(img);
-        const c = new OffscreenCanvas(TILE_W, TILE_H);
-        const g = c.getContext("2d");
-        if (!g) return stock;
-        const s = Math.max(TILE_W / bmp.width, TILE_H / bmp.height);
-        g.drawImage(bmp, (TILE_W - bmp.width * s) / 2, (TILE_H - bmp.height * s) / 2, bmp.width * s, bmp.height * s);
+        const rgba = rgbaOf(bmp);
         bmp.close();
-        return { key, rgba: new Uint8Array(g.getImageData(0, 0, TILE_W, TILE_H).data.buffer) };
+        return rgba ? { key, rgba } : stock;
       } catch { return stock; } finally { if (url) URL.revokeObjectURL(url); }
     })();
     pics.set(key, p);
+    forget();
   }
   return p;
 }
@@ -96,15 +124,19 @@ export const tileable = (m: EffectManifest): boolean => m.kind === "effect" && m
  * Tiles (effect id -> JPEG data URL) for `manifests` made from the picture of `media` (null: the stock picture). What is ready shows at once and the
  * rest arrives a few at a time, in the order given; the clip changing starts over from the cache. Re-renders when more tiles arrive.
  */
-export function useTileThumbs(media: Pick<MediaRef, "hash" | "uri"> | null, manifests: readonly EffectManifest[]): ReadonlyMap<string, string> {
+export function useTileThumbs(media: Pick<MediaRef, "hash" | "uri"> | null, manifests: readonly EffectManifest[], at?: { media: MediaRef; seconds: number } | null): ReadonlyMap<string, string> {
   const [, tick] = useState(0);
   const [pic, setPic] = useState<Pic | null>(null);
   const fp = media ? fingerprint(media) : "stock";
   const mediaRef = useRef(media);
   mediaRef.current = media;
+  // The playhead is read once per clip (when the list opens): tiles that re-made themselves at every playhead move would never settle.
+  const latched = useRef<{ fp: string; at: { media: MediaRef; seconds: number } | null }>({ fp: "", at: null });
+  if (latched.current.fp !== fp) latched.current = { fp, at: at ?? null };
   useEffect(() => {
     let live = true;
-    void clipPicture(mediaRef.current).then((p) => { if (live) setPic(p); });
+    const l = latched.current.at;
+    void clipPicture(mediaRef.current, l?.seconds, l?.media).then((p) => { if (live) setPic(p); });
     return () => { live = false; };
   }, [fp]);
   const ids = manifests.map((m) => m.id).join("|");

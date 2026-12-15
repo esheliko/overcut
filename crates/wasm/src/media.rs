@@ -109,10 +109,13 @@ struct WebHost(Rc<JsHost>);
 
 fn packets_json(p: &[PacketRef]) -> serde_json::Value {
     p.iter()
-        .map(|p| match p.skip {
-            // An Ogg packet split across pages: the reader drops the page header in between.
-            Some((at, len)) => json!({"offset": p.offset, "size": p.size, "key": p.keyframe, "ts": p.ts_us, "dur": p.dur_us, "skip": [at, len]}),
-            None => json!({"offset": p.offset, "size": p.size, "key": p.keyframe, "ts": p.ts_us, "dur": p.dur_us}),
+        .map(|p| {
+            // An Ogg packet split across pages: the reader drops the page headers in between.
+            if p.skip.is_empty() {
+                json!({"offset": p.offset, "size": p.size, "key": p.keyframe, "ts": p.ts_us, "dur": p.dur_us})
+            } else {
+                json!({"offset": p.offset, "size": p.size, "key": p.keyframe, "ts": p.ts_us, "dur": p.dur_us, "skip": p.skip})
+            }
         })
         .collect()
 }

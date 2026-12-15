@@ -157,9 +157,24 @@ export function joinSize(room: number, touch: boolean): { draw: number; half: nu
   const half = Math.max(5, Math.min(maxHalf, room / 3));
   return { draw: Math.max(JOIN_MIN, Math.min(maxDraw, room - 4, half * 2 - 2)), half };
 }
+/** FU-27: how far the target of a cut button reaches to the left and to the right of the cut, for a left piece `wl` px wide and a right one `wr` px.
+ *  Each side keeps at most a third of its own piece free for taps on the clip itself, so beside a narrow piece the target is short on that side;
+ *  a piece at least three times as wide as that one then gives what is missing, so a finger still has a 44 px reach (touch), never more than half of that piece (the far cut's button
+ *  has the other half) and never past `maxHalf` there. */
+export function joinReach(wl: number, wr: number, touch: boolean): { left: number; right: number } {
+  const maxHalf = touch ? 22 : JOIN_HALF_MOUSE;
+  let left = Math.max(5, Math.min(maxHalf, wl / 3)), right = Math.max(5, Math.min(maxHalf, wr / 3));
+  const want = maxHalf * 2;
+  // Only a piece at least three times as wide as its neighbour gives: two pieces of similar width would otherwise cover each other's bodies.
+  if (touch && left + right < want && Math.max(wl, wr) >= 3 * Math.min(wl, wr)) {
+    if (wl <= wr) right = Math.min(want - left, Math.max(right, wr / 2), 2 * maxHalf - 5);
+    else left = Math.min(want - right, Math.max(left, wl / 2), 2 * maxHalf - 5);
+  }
+  return { left, right };
+}
 /** The cuts that show a transition button: on the main track, where two clips touch and no transition is set yet (a set one shows its bow-tie,
  *  which is the same target). On touch not beside a selected clip, whose trim handle owns that spot. Calls `f(right, x, room)` with the clip after the cut. */
-export function eachJoin(scene: Scene, v: View, selected: Uint8Array | null, touch: boolean, width: number, f: (right: number, x: number, room: number) => void): void {
+export function eachJoin(scene: Scene, v: View, selected: Uint8Array | null, touch: boolean, width: number, f: (right: number, x: number, room: number, wl: number, wr: number) => void): void {
   const t = mainTrack(scene);
   if (t < 0) return;
   const lo = scene.trackFirst[t]!, hi = scene.trackFirst[t + 1]!;
@@ -167,11 +182,12 @@ export function eachJoin(scene: Scene, v: View, selected: Uint8Array | null, tou
   for (let i = Math.max(lo, firstEndingAfter(scene, lo, hi, t0)); i + 1 < hi && scene.start[i]! < t1; i++) {
     if (scene.tStart[i]! + scene.tDur[i]! !== scene.tStart[i + 1]!) continue;
     if (touch && selected && (selected[i] || selected[i + 1])) continue;
-    const room = Math.min((scene.end[i]! - scene.start[i]!) * v.pps, (scene.end[i + 1]! - scene.start[i + 1]!) * v.pps);
+    const wl = (scene.end[i]! - scene.start[i]!) * v.pps, wr = (scene.end[i + 1]! - scene.start[i + 1]!) * v.pps;
+    const room = Math.min(wl, wr);
     if (room < JOIN_ROOM) continue; // a sliver: nothing fits (the Effects tool still reaches the cut)
     const x = gut(v) + scene.end[i]! * v.pps - v.scrollX;
     if (x < gut(v) || x > width) continue;
-    f(i + 1, x, room);
+    f(i + 1, x, room, wl, wr);
   }
 }
 /** The transition button under (x, y): the index of the clip after the cut (the transition into it plays there), or -1. */
@@ -181,6 +197,10 @@ export function joinAt(scene: Scene, v: View, selected: Uint8Array | null, x: nu
   const cy = laneY(v, t) + LANE / 2, top = touch ? 22 : JOIN_HALF_MOUSE;
   if (Math.abs(y - cy) > top) return -1;
   let best = -1, bestD = Infinity;
-  eachJoin(scene, v, selected, touch, x + top + 1, (right, bx, room) => { const half = joinSize(room, touch).half, d = Math.abs(x - bx); if (d <= half && Math.abs(y - cy) <= half && d < bestD) { best = right; bestD = d; } });
+  eachJoin(scene, v, selected, touch, x + top + 1 + 22, (right, bx, room, wl, wr) => {
+    const reach = joinReach(wl, wr, touch), half = joinSize(room, touch).half, d = Math.abs(x - bx), dx = x - bx;
+    // Left of the cut the target is the left piece's share, right of it the right piece's; up and down it keeps the old half height (a finger's 44 px on touch).
+    if ((dx < 0 ? -dx <= reach.left : dx <= reach.right) && Math.abs(y - cy) <= (touch ? Math.max(half, 22) : half) && d < bestD) { best = right; bestD = d; }
+  });
   return best;
 }

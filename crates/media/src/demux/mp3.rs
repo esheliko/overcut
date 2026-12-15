@@ -191,7 +191,7 @@ pub(crate) async fn probe<S: Source>(r: &mut Reader<'_, S>) -> Result<Probe, Med
             offset,
             size: f.size as u32,
             keyframe: true,
-            skip: None,
+            skip: Vec::new(),
         });
         samples += f.samples;
     }
