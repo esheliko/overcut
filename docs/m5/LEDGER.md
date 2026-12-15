@@ -73,9 +73,9 @@ The ONE list of open M5 items. Only the lead edits it. States: `open`, `proposed
 | UX-0b | Apply to all clips (look, effect) and all cuts (transition), Copied/Pasted notes; picker fixes (M5A-2, 3, 12, 15, 16, 20) | J-mid | R | done #471; colour starters visible #485 (with m4 #480) |
 | EX-M5 | Export for the family's phones: destination first, no upscaling (M5A-4), AAC sound where the platform encodes it, H.264 constant bitrate and "About X MB", plain sizes, first-frame thumbnail (M5A-6, 7, 8, 21, 28) | J-mid | L, Q | done #465, #468; real-phone check in device run 1 |
 | FU-17 | Speed is one tap further on phones (under More since #470); a photo's Crop is under More: watch the final persona run for CapCut users | lane N | final audit | closed: keep Speed under More (final audit: found in 2 taps), now always first there (#491) |
-| FU-18 | Effect and look tiles use the media poster, not the frame at the playhead (the timeline thumbnail service could give it) | lane R | later | open |
+| FU-18 | Effect and look tiles use the media poster, not the frame at the playhead (the timeline thumbnail service could give it) | lane R | later | fixed #544 (tiles from the frame at the playhead) |
 | FU-19 | VP9/AV1 exports stay variable bitrate (constant broke VP9 alpha), so their size can pass "About X MB" | lane Q | later | open |
-| FU-20 | A removed LUT stays graded in the preview worker until reload; the timeline shifts 92 px late at 400 px wide; button-chrome desktop spec hung once in CI | lane L | later | open |
+| FU-20 | A removed LUT un-grades at once (fixed #544); "timeline 92 px late at 400 px" not reproduced (needs the exact scenario); button-chrome desktop spec hung once in CI | lane L, AO | later | mostly fixed (#544) |
 | FU-21 | Device run 1 extra checks: AAC sound in Photos and WhatsApp on the iPhone; file size vs "About"; S24 "Preview runs on" WebGPU or WebGL2 with effects visible | lanes P, Q | device run | open |
 | FU-13b | Tablet media cards: smooth-copy line into the clip details, ... and + off the poster | lane P | T | done #477 (smooth copy in Details, card actions off the poster) |
 | FU-22 | FT5-11 chords for copy/paste effects and open/leave a nested clip (needs an owner choice of keys; shortcuts never change meaning by context) | lane V | later | open |
@@ -85,7 +85,7 @@ The ONE list of open M5 items. Only the lead edits it. States: `open`, `proposed
 | EXIT-W | Exit measurements in docs/m5/exit-measurements.md: SIZE pass (APK 18.2 MB arm64, iOS app 15.8 MB); MEM pass on the 4 GB emulator; EXPORT pass needs a 5 min 1080p30 S24 export <= 85 s (S24 time x 3.46, Geekbench 6 multi-core S24 vs Galaxy A15, "calibrated proxy"); emulator 0.21x realtime (software encoder, not the exit number) | lane W | W | done #488 except the S24 export (device run 1) |
 | M5F | Final audit findings M5F-1..21 | J-final | Y, Z, AA | done: Y #490 (M5F-1 size check after encode, one re-encode, "Make it smaller"; M5F-2, 15, 16, 21), Z #492-#494 (M5F-3, 4, 5, 7, 10, 11, 12, 17, 18), AA #491 (M5F-6, 8, 9, 13, 14, 18 strip, 19, 20) |
 | FU-26 | Hardware encoders (S24, iPhone 14) may overshoot differently: measure in device run 2, tune OVERSHOOT_MAX / REFIT_MARGIN; a capped job paused and resumed after its re-encode skips the size check | lane Y | device run 2 / later | open |
-| FU-27 | A coasting fling still travels ~40 % past the finger (it now settles on a cut within 0.5 s); the cut button's hit area shrinks to a third of the piece on very narrow pieces | lane Z | later | open |
+| FU-27 | Fling coast 220 -> 160 ms, top speed 1.4 px/ms (normal flick <= 128 px, was 176) and cut button reach beside narrow pieces: fixed #544, #549. Feel it on the S24 | lane Z, AO | device run 2 | fixed, device check |
 | FU-28 | The android-smoke MEM sampler fix (it counted the previous app's pid) is not confirmed by a run yet: the next `mobile-build` run on m5 (device run 1 build) confirms it; `dumpsys meminfo` kills this WebView app, memory is read from /proc; mobile.yml path filter now includes scripts/android-*.mjs | lane W | device run 1 | open |
 | FU-29 | voice-over phone smoke fails twice in containers on plain m5 too (mic reads as granted); journey.mjs reads a flat-colour whip pan as "no transition" while playing (needs a paused mid-frame check; M4 thread's tool) | lanes AA, X | process | open |
 | FU-30 | First music of a project starts at 0:00, not at the playhead (lane AG journey: mum's song began at 5.8 s) | lane AG #522 | next | fixed (lane AJ, 12-14) |
@@ -97,8 +97,10 @@ The ONE list of open M5 items. Only the lead edits it. States: `open`, `proposed
 | FU-36 | MEM run step "cut at 1:00" timed out once (run 49193071650, S did not split in 20 s); passed in the next run and locally on the built app: watch | lead | next | watch (passed in APK 4 and APK 5 runs) |
 | FU-37 | Gap push on touch (long-press, 24-56 px right opens space; reorder now needs 56 px) is verified only with CDP touch at 320, 844x390 and 768: check with a real finger on the S24 | lane AJ #530 | device run 2 | open |
 | FU-38 | Under 600 px tall on touch, the effects sheet's Duration block and colour scopes row scroll with the content instead of sticking (taller phones keep them sticky) | lane AJ #529 | - | done, note |
-| FU-39 | Wave 8 rows: Matroska DisplayWidth not read; an Opus packet over 3+ Ogg pages stays silent; 48 MP poster drawn on the main thread (~350 ms task); dark-theme tritan pairs rely on other cues; diagnostics page stays English | lanes AL, AN | next | open |
+| FU-39 | Wave 8 rows: Matroska DisplayWidth, Ogg Opus over 3+ pages, 48 MP import freeze (it was the export-format probe, 0.9 s), Hebrew Device check: fixed #544. Left: dark-theme tritan pairs rely on other cues | lanes AL, AN, AO | next | mostly fixed (#544) |
 | FU-40 | Android smoke HEVC step: opens Media first (#541), adds the clip with its + button (the timeline is not empty, so imports stay in the bin). Run 49413161925: the emulator decodes HEVC but its GL cannot import the frames ("non-existent mailbox"), so nothing is drawn; the step now skips with that reason and still fails on a sideways picture. The upright check needs the S24 | lead | device run 2 | open |
+| FU-41 | Wave 9 export rows (lane AP, /mnt/project-files/m5/wave9/ap/findings.md): AP-2 colour tags full range (= M5P-6, readback speed on S24); AP-3 half-speed sound starts up to 34 ms early (under a frame); AP-4 hardware AAC untestable in containers; AP-6 Opus re-import adds ~6 ms per generation; AP-8 a capped preset that cannot fit (WhatsApp, 20 min) retries 4 passes instead of saying so first; AP-9 a 6-line portrait title reaches the 9:16 app UI zones; AP-10 an unbreakable long word overflows; no free-space check before export. AP-11 fix (20 min export died at 100%) has a unit test but no full run: S24 | lane AP | next / device run 2 | open |
+| FU-42 | New tools (#545, #547, #548: Split scenes, Remove silence, Cut to beat; AI-11, AI-07 silence, AI-12 pulled from M6 under the owner's 2026-12-15 02:20 IST "progress beyond the family release"): AI-12 waits on his OK for this release (revert #548 alone if not). Fresh-eyes calls: the done toast has no Undo button of its own; Cut to the beat is not in the desktop right-click menu. S24: a real 1-3 min video (counts, progress, Cancel, words clipped at the default level), VideoFrame.copyTo path on phone decoders | lanes AQ, AO | device run 2 / owner | open |
 | CI-01 | RGB parade (PV-04) | M4 T2-05 | wave 3 | done #451 |
 | CI-02 | LUT: DOMAIN other than 0..1; remove a LUT from the library | M4 T1-08 | wave 3 | done #451 (DOMAIN resampled; remove a LUT after a confirm) |
 | CI-03 | Sound during speed ramps (muted today) | M4 T3-03 | wave 3 | done #450 |
@@ -179,6 +181,15 @@ colour emoji in titles and exports, Hebrew/Arabic direction, Android text size c
 journey fixes, overlay colours for colour-blind users, F6 area jump). APK 6 = run 49391586107 on 15e65434: 11/12 emulator steps (HEVC step failed in the
 script, FU-40) and MEM pass.
 
+## Wave 9 overnight (2026-12-15 IST, owner: "more tests and fixes ... even progress beyond the family release")
+Merged into m5: #544, #549 (AO: wave 8 leftovers, fresh-eyes test of the new tools, shorter fling), #546, #550 (AP: export file forensics on every preset:
+sync 0 ms, CFR, exact duration, faststart, -14 LUFS; lossy true-peak ceiling -1.5 dBTP; 60-photo slideshow memory leak; 20 min export kept reporting
+while finishing), #545, #547, #548 (AQ: Split into scenes, Remove silent parts, Cut to the beat; scenes 172 s -> 39 s on a 20 min clip). APK 7 = run
+49466908595 on 2f7f4823: 11/11 emulator steps (HEVC skipped: emulator GL, FU-40) and MEM pass (peak 664 MB).
+Lessons (not added: the ledger is at its cap of 20): profile before fixing (AO: the 48 MP freeze was the export probe, not the poster; AQ: 91 % of
+scene time was canvas readback, not decode); a phone bottom sheet hides the timeline, so timeline-only feedback needs a copy in the sheet. Lanes AP and
+AQ again reported done hours early (L-16): a follow-up list sent by the lead kept them going.
+
 ## Lead handoff
 **2026-12-12 17:30 IST** (lead 1). Wave 1 done. Running: D (phone shells, PR #447; workflow and DEPLOYING rows wait for the owner), G (phone sheets, BL-1, Opus). Owner answered both asks 18:41 IST (CI yes but lean; no stores). M4 is NOT accepted (effects/transitions); an M4 fix thread owns effects/**, transitions/** and the drawer on m4 until ~21:35 IST; merge m4 into m5 after it lands. Next when a slot frees: D2 (APK builds), lane H (BL-2 notices, BL-6 landscape, BL-5 tablet; layout files after G), lane I (BL-4 music trim, BL-7 history, BL-8 first run, CI-01..04 carry-ins). Owner asks open: mobile CI workflows, stores. Briefs: /mnt/project-files/m5/briefs/.
 
@@ -195,3 +206,5 @@ script, FU-40) and MEM pass.
 **2026-12-14 18:25 IST** (lead 1). Wave 7 merged (above); no lane running. APK 5 sent to the owner. Next: his APK 4/5 points, device run 2 (FU-26, FU-37, colour tags speed), exit claim, m5 -> main PR (owner OK).
 
 **2026-12-14 23:55 IST** (lead 1). Wave 8 merged (above); no lane running. APK 6 sent to the owner. Next: his APK 4-6 points, device run 2 (FU-26, FU-37, FU-40, colour tags speed), exit claim, m5 -> main PR (owner OK).
+
+**2026-12-15 07:45 IST** (lead 1). Wave 9 merged (above); no lane running. APK 7 sent to the owner. Next: his APK 4-7 points, the AI-12 OK (FU-42), device run 2 (FU-26, FU-27, FU-37, FU-40, FU-41, FU-42, colour tags speed), Android signing key (ask once, he is home from Dec 15), exit claim, m5 -> main PR (owner OK).
