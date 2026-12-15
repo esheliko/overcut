@@ -2,6 +2,8 @@ import type { Engine, MediaApi } from "./types";
 import type { SpeechApi } from "./speech";
 import { BeatError, type BeatResult, type BeatsApi } from "./beats";
 import type { BeatsWorkerIn, BeatsWorkerOut } from "./beats-worker";
+import { AnalysisError, type AnalysisApi, type AnalysisOptions } from "./analysis";
+import type { AnalysisWorkerIn, AnalysisWorkerOut } from "./analysis-worker";
 import { createSpeechApi, type SpeechWorkerLike } from "./speech-api";
 import { currentShell, hasNativeEngine, stampShell } from "./platform";
 
@@ -35,6 +37,10 @@ export { createTextLayers, fetchFonts, openTextPainter, textLayerOf, textScale, 
 export type { Evaluator };
 export { BEAT_RATE, BeatError, type BeatErrorCode, type BeatInput, type BeatResult, type BeatsApi } from "./beats";
 export { soloClip, type BeatsWorkerIn, type BeatsWorkerOut } from "./beats-worker";
+export { AnalysisError, MAX_ANALYSIS_SECONDS, type AnalysisApi, type AnalysisErrorCode, type AnalysisInput, type AnalysisOptions, type LevelResult, type SceneInput, type SceneResult } from "./analysis";
+export { type AnalysisWorkerIn, type AnalysisWorkerOut } from "./analysis-worker";
+export { findSceneCuts, frameDistance, sceneFeatures, SCENE_H, SCENE_W, type SceneCut, type SceneFeature, type SceneOptions } from "./scenes";
+export { levelEnvelope, quietSpans, suggestQuietDb, LEVEL_FLOOR_DB, LEVEL_STEP_SEC, QUIET_MAX_DB, QUIET_MIN_DB, type QuietOptions } from "./silence";
 export { addMarkerOp, addTrackOp, createEditing, deleteMarkerOp, moveMarkerOp, moveTrackOp, newMarker, newTrack, parseEditOutcome, removeTrackOp, setMarkerPropsOp, setRangeOp, setTrackPropsOp, type RawEditing } from "./editing";
 export { probeHost } from "./probe";
 export { applyEditPatch, type ClipSplice, type EditPatch, type SequencePatch, type TrackPatch } from "./patch";
@@ -94,6 +100,53 @@ export function createBeatsApi(spawn: () => BeatsWorkerLike): BeatsApi {
 /** Beat detection (M3 T3-03) on every platform: a Worker running the wasm detector (the desktop webview runs the same one). */
 export function openBeats(): BeatsApi {
   return createBeatsApi(() => new Worker(new URL("./beats-worker-entry.ts", import.meta.url), { type: "module" }) as unknown as BeatsWorkerLike);
+}
+
+export interface AnalysisWorkerLike {
+  postMessage(msg: AnalysisWorkerIn): void;
+  onmessage: ((e: { data: AnalysisWorkerOut }) => void) | null;
+  onerror: ((e: unknown) => void) | null;
+  terminate(): void;
+}
+
+/** Runs each analysis job in a fresh `spawn()` Worker; cancel through `signal`, progress through `onProgress`. Exported for tests (a fake Worker). */
+export function createAnalysisApi(spawn: () => AnalysisWorkerLike): AnalysisApi {
+  const run = <T>(msg: AnalysisWorkerIn, want: "scenes" | "levels", opts: AnalysisOptions, pick: (d: AnalysisWorkerOut) => T): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      const w = spawn();
+      const end = () => {
+        opts.signal?.removeEventListener("abort", abort);
+        w.terminate();
+      };
+      const abort = () => {
+        w.postMessage({ type: "cancel" });
+        end();
+        reject(new AnalysisError("cancelled", "Cancelled."));
+      };
+      if (opts.signal?.aborted) return abort();
+      opts.signal?.addEventListener("abort", abort);
+      w.onerror = (e) => {
+        end();
+        reject(new AnalysisError("failed", `The analysis worker stopped: ${e instanceof ErrorEvent ? e.message : String(e)}`));
+      };
+      w.onmessage = ({ data }) => {
+        if (data.type === "progress") return opts.onProgress?.(data.done);
+        end();
+        if (data.type === "error") return reject(new AnalysisError(data.code, data.message));
+        if (data.type !== want) return reject(new AnalysisError("failed", `Unexpected answer: ${data.type}`));
+        resolve(pick(data));
+      };
+      w.postMessage(msg);
+    });
+  return {
+    scenes: (input, opts = {}) => run({ type: "scenes", ...input }, "scenes", opts, (d) => (d.type === "scenes" ? { cuts: d.cuts, kinds: d.kinds, frames: d.frames, ms: d.ms } : (undefined as never))),
+    levels: (input, opts = {}) => run({ type: "levels", ...input }, "levels", opts, (d) => (d.type === "levels" ? { env: d.env, startTick: d.startTick, stepTicks: d.stepTicks, ms: d.ms } : (undefined as never))),
+  };
+}
+
+/** Scene and silence analysis (AI-11, AI-07) on every platform: a Worker decoding and mixing with the wasm engine (the desktop webview runs the same one). */
+export function openAnalysis(): AnalysisApi {
+  return createAnalysisApi(() => new Worker(new URL("./analysis-worker-entry.ts", import.meta.url), { type: "module" }) as unknown as AnalysisWorkerLike);
 }
 
 /** One entry point for every platform: the native engine in the desktop shell, the WebAssembly engine in browsers and the phone apps (ADR 0023). */

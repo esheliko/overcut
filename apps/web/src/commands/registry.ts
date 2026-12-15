@@ -49,6 +49,8 @@ export type Command =
   | { c: "clearMarkers" } | { c: "blank"; at?: "before" | "after" }
   /** Beats (M3 T3-03): detect them in the selected music (beat markers), cut the selected clips to every 1st/2nd/4th beat, clear them. */
   | { c: "beats"; act: "detect" | "clear" } | { c: "beats"; act: "cut"; every: 1 | 2 | 4 }
+  /** M5 lane AQ (`docs/features/scenes-silence.md`): split the selected video into scenes; remove the silent parts of the selected clip. Each opens a sheet that shows what was found first. */
+  | { c: "scenes" } | { c: "silence" }
   /** Open the marker list (UX r17); end sound that runs past the last picture at the picture's end (UX r17 "Trim to the video"). */
   | { c: "markerList" } | { c: "fitToVideo"; all?: boolean }
   /** Copy the selected clip's effects / paste them onto the selected clips (replacing theirs, UX-7). Handled by `EffectClipboard`. */
@@ -249,6 +251,8 @@ export const COMMANDS: readonly CommandDef[] = [
   D("marker.cutToBeat4", "global", [], { c: "beats", act: "cut", every: 4 }),
   D("marker.clearBeats", "global", [], { c: "beats", act: "clear" }),
   D("clip.fitToVideo", "global", [], { c: "fitToVideo" }),
+  K("clip.scenes", "cmdk.clip.scenes", { c: "scenes" }),
+  K("clip.silence", "cmdk.clip.silence", { c: "silence" }),
   D("clip.copyEffects", "global", [], { c: "fxClipboard", act: "copy" }),
   D("clip.pasteEffects", "global", [], { c: "fxClipboard", act: "paste" }),
   D("range.in", "global", ["I"], { c: "range", what: "in" }),

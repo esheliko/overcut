@@ -26,8 +26,9 @@ import text from "./en/text.json";
 import shapes from "./en/shapes.json";
 import timeline from "./en/timeline.json";
 import transitions from "./en/transitions.json";
+import smartcut from "./en/smartcut.json";
 
-export const EN_PARTS: Record<string, Record<string, string>> = { timeline, export: exportJson, media, commands, inspector, diag, effects, shell, formats, audio, text, shapes, subtitles, onboarding, captions, models, record, help, preview, markers, transitions, colour, masks, scopes, nested, ramp };
+export const EN_PARTS: Record<string, Record<string, string>> = { timeline, export: exportJson, media, commands, inspector, diag, effects, shell, formats, audio, text, shapes, subtitles, onboarding, captions, models, record, help, preview, markers, transitions, colour, masks, scopes, nested, ramp, smartcut };
 
 export function mergeParts(parts: Record<string, Record<string, string>>): Record<string, string> {
   const out: Record<string, string> = {};

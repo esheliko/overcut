@@ -119,11 +119,11 @@ All models are open-weight, downloaded on request, cached, removable, run locall
 | AI-04 | Smart reframe: keep subjects in frame when changing aspect ratio | P0 | M6 | = | Detection + tracking |
 | AI-05 | Speech enhancement / noise suppression (neural) | P1 | M6 | = | |
 | AI-06 | Stem / vocal separation | P2 | M6 | + | |
-| AI-07 | Silence, filler-word and retake removal; edit video by editing the transcript | P0 | M6 | = | Text-based editing is a flagship |
+| AI-07 | Silence, filler-word and retake removal; edit video by editing the transcript | P0 | M6 (silence removal: M5) | = | Text-based editing is a flagship. Silence part pulled into M5, owner OK 2026-12-15 02:20 IST ([scenes-silence.md](features/scenes-silence.md)); filler words, retakes and transcript editing stay M6 |
 | AI-08 | Text to speech with multiple voices/languages | P1 | M6 | = | Open voices |
 | AI-09 | Frame interpolation for smooth slow motion | P1 | M6 | = | |
 | AI-10 | Upscaling and video denoise | P2 | M6 | = | |
-| AI-11 | Scene detection and auto-split; highlight detection | P1 | M6 | = | |
+| AI-11 | Scene detection and auto-split; highlight detection | P1 | M6 (scene split: M5) | = | Scene detection and auto-split pulled into M5, owner OK 2026-12-15 02:20 IST ([scenes-silence.md](features/scenes-silence.md)); highlight detection stays M6 |
 | AI-12 | Auto beat-synced edit; auto-cut a draft from raw clips | P2 | M6 | = | |
 | AI-13 | Object removal / inpainting | P3 | post | = | Heavy; evaluate |
 | AI-14 | Optional bring-your-own-key cloud integrations (e.g. generative) clearly marked as off-device | P3 | post | + | Never required, never default |
