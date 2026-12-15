@@ -74,6 +74,22 @@ test("D8/S17 + M5F-5: a narrow piece still has a cut button (shrunk); only a sli
   assert.deepEqual(joins(40), [id("b"), id("c"), id("d")], "at 40 px/s the 1 s piece (40 px) still has both cut buttons");
   assert.deepEqual(joins(80), [id("b"), id("c"), id("d")], "zoomed in, every cut has one");
   assert.deepEqual(joins(10), [id("d")], "a 10 px sliver (under JOIN_ROOM) has none; the c|d cut keeps its own");
+  // FU-27: beside a 30 px piece the cut button used to reach 10 px; the wide piece now gives the rest, so a finger has a 44 px reach.
+  const { joinReach } = await import("../../apps/web/src/timeline/hit");
+  const narrow = joinReach(30, 400, true);
+  assert.equal(narrow.left, 10, "a third of the narrow piece stays free for taps on it");
+  assert.equal(narrow.left + narrow.right, 44, "44 px in all");
+  assert.equal(joinReach(400, 30, true).right, 10, "and the same the other way round");
+  assert.ok(joinReach(400, 30, true).left <= 200, "never past half of the wide piece");
+  const both = joinReach(30, 30, true);
+  assert.ok(both.left <= 10 && both.right <= 10, "two narrow pieces: a third of each, no more");
+  assert.deepEqual(joinReach(50, 50, true), { left: 50 / 3, right: 50 / 3 }, "similar pieces do not give, or they would cover each other's bodies");
+  assert.deepEqual(joinReach(400, 400, true), { left: 22, right: 22 });
+  assert.deepEqual(joinReach(30, 400, false), { left: 10, right: 12 }, "mouse: unchanged, a third of the piece up to 12 px each side");
+  // eachJoin passes both widths: the 1 s piece b (30 px at 30 px/s) beside the 4 s piece a (120 px).
+  const widths: number[][] = [];
+  eachJoin(scene, { pps: 30, scrollX: 0, scrollY: 0, width: 2000, height: 300 }, null, true, 2000, (r, _x, _room, wl, wr) => { if (scene.id[r] === id("b")) widths.push([wl, wr]); });
+  assert.deepEqual(widths, [[120, 30]]);
   assert.ok(JOIN_ROOM > 0 && joinSize(48, true).half >= 16 && joinSize(200, true).half === 22 && joinSize(200, true).draw === 18, "an 18 px mark in a 44 px target when there is room");
 });
 

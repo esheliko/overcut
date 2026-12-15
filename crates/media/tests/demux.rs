@@ -435,13 +435,23 @@ fn ebml_uint(id: &[u8], n: u64) -> Vec<u8> {
 
 /// A one-block Matroska file whose block starts at `timecode` units and lasts `duration` units (1 ms units).
 fn mkv_one_block(timecode: u64, duration: u64) -> Vec<u8> {
+    mkv_sized(timecode, duration, &[])
+}
+
+/// The same file with `extra` video-settings elements (Display size) added after the pixel size.
+fn mkv_sized(timecode: u64, duration: u64, extra: &[u8]) -> Vec<u8> {
     let video = [
         ebml_uint(&[0xD7], 1),
         ebml_uint(&[0x83], 1),
         ebml(&[0x86], b"V_VP9"),
         ebml(
             &[0xE0],
-            &[ebml_uint(&[0xB0], 16), ebml_uint(&[0xBA], 16)].concat(),
+            &[
+                ebml_uint(&[0xB0], 144),
+                ebml_uint(&[0xBA], 108),
+                extra.to_vec(),
+            ]
+            .concat(),
         ),
     ]
     .concat();
@@ -482,6 +492,38 @@ fn block_end_beyond_i64_ticks_does_not_overflow() {
     // The same shape in a sane file ends where it should.
     let ok = probe_bytes(&mkv_one_block(1000, 40)).unwrap();
     assert_eq!(ok.video().unwrap().duration.ticks(), 1040 * 705_600);
+}
+
+/// Lane AO (FU-39): Matroska DisplayWidth/DisplayHeight give the pixel shape (144x108 stored, shown 192x108 = 4:3 pixels); no Display
+/// elements, or the same shape as the stored size, is square.
+#[test]
+fn matroska_display_size_gives_the_pixel_shape() {
+    let wide = mkv_sized(
+        0,
+        40,
+        &[ebml_uint(&[0x54, 0xB0], 192), ebml_uint(&[0x54, 0xBA], 108)].concat(),
+    );
+    assert_eq!(
+        probe_bytes(&wide).unwrap().video().unwrap().pixel_aspect,
+        (4, 3)
+    );
+    let same = mkv_sized(
+        0,
+        40,
+        &[ebml_uint(&[0x54, 0xB0], 144), ebml_uint(&[0x54, 0xBA], 108)].concat(),
+    );
+    assert_eq!(
+        probe_bytes(&same).unwrap().video().unwrap().pixel_aspect,
+        (1, 1)
+    );
+    assert_eq!(
+        probe_bytes(&mkv_one_block(0, 40))
+            .unwrap()
+            .video()
+            .unwrap()
+            .pixel_aspect,
+        (1, 1)
+    );
 }
 
 // ---- audio-only containers: WAV (PCM) and MP3 ----
@@ -797,6 +839,84 @@ fn anamorphic_clip_reports_its_pixel_shape() {
     assert_eq!(video(&square).pixel_aspect, (1, 1));
 }
 
+/// The packet's bytes: `range` with every `skip` range (original coordinates) taken out.
+fn without_skips(range: &[u8], skip: &[(u32, u32)]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut from = 0usize;
+    for &(at, len) in skip {
+        out.extend_from_slice(&range[from..at as usize]);
+        from = (at + len) as usize;
+    }
+    out.extend_from_slice(&range[from..]);
+    out
+}
+
+/// Lane AO (FU-39): a voice note muxed with tiny pages (every packet over 3+ pages) keeps all its packets, bytes intact, and no silence.
+#[test]
+fn ogg_packets_over_three_or_more_pages_are_joined() {
+    let d = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fixtures/formats/sound.ogg"
+    ))
+    .unwrap();
+    let serial = &d[14..18];
+    let (mut pages, mut i) = (Vec::<(usize, usize)>::new(), 0usize);
+    let mut want = Vec::<Vec<u8>>::new();
+    let mut cur = Vec::new();
+    while i + 27 <= d.len() {
+        let n = d[i + 26] as usize;
+        let mut body = i + 27 + n;
+        let start = i;
+        for &l in &d[i + 27..i + 27 + n] {
+            cur.extend_from_slice(&d[body..body + l as usize]);
+            body += l as usize;
+            if l < 255 {
+                want.push(std::mem::take(&mut cur));
+            }
+        }
+        pages.push((start, body));
+        i = body;
+    }
+    // Keep the two header pages as they are; every audio packet is padded to 700 bytes (only its TOC byte matters to the demuxer) and goes
+    // out one 255-byte lacing value per page: three pages each.
+    let mut out = d[pages[0].0..pages[1].1].to_vec();
+    let mut seq = 2u32;
+    let mut want_padded = Vec::new();
+    for pk in &want[2..] {
+        let mut pk = pk.clone();
+        pk.resize(700, 7);
+        want_padded.push(pk.clone());
+        let chunks: Vec<&[u8]> = pk.chunks(255).collect();
+        for (k, c) in chunks.iter().enumerate() {
+            out.extend_from_slice(b"OggS");
+            out.push(0);
+            out.push(u8::from(k > 0));
+            out.extend_from_slice(&(-1i64).to_le_bytes());
+            out.extend_from_slice(serial);
+            out.extend_from_slice(&seq.to_le_bytes());
+            out.extend_from_slice(&[0; 4]);
+            out.push(1);
+            out.push(c.len() as u8); // 255 continues the packet on the next page, the last piece (190) ends it
+            out.extend_from_slice(c);
+            seq += 1;
+        }
+    }
+    let p = probe_bytes(&out).unwrap();
+    let a = p.audio().unwrap();
+    assert_eq!(a.packets.len(), want_padded.len(), "no packet dropped");
+    let mut multi = 0;
+    for (k, pk) in a.packets.iter().enumerate() {
+        let range = &out[pk.offset as usize..(pk.offset + u64::from(pk.size)) as usize];
+        assert_eq!(without_skips(range, &pk.skip), want_padded[k], "packet {k}");
+        multi += usize::from(pk.skip.len() == 2);
+    }
+    assert_eq!(
+        multi,
+        want_padded.len(),
+        "every packet crosses two page breaks"
+    );
+}
+
 /// Lane AL round 2: music-rate Ogg Opus splits packets across pages. Each split packet is one range with the page header in between named by
 /// `skip`; dropping it gives exactly the packet's bytes (checked against a plain lacing walk of the file), and no 20 ms goes missing.
 #[test]
@@ -827,13 +947,8 @@ fn ogg_packets_split_across_pages_are_joined_not_dropped() {
     let mut joined = 0;
     for (k, pk) in a.packets.iter().enumerate() {
         let range = &d[pk.offset as usize..(pk.offset + u64::from(pk.size)) as usize];
-        let bytes: Vec<u8> = match pk.skip {
-            Some((at, len)) => {
-                joined += 1;
-                [&range[..at as usize], &range[(at + len) as usize..]].concat()
-            }
-            None => range.to_vec(),
-        };
+        let bytes = without_skips(range, &pk.skip);
+        joined += usize::from(!pk.skip.is_empty());
         assert_eq!(bytes, audio[k], "packet {k}");
         assert_eq!(
             pk.pts.ticks(),

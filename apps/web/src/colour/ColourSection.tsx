@@ -18,6 +18,7 @@ import { setCompare, useCompare } from "./compare";
 import { toggleScopes, useScopeView } from "../scopes/scopeSource";
 import { firstControlOf, useFocusAfter } from "../effects/focusAfter";
 import { useTileThumbs } from "../effects/tileThumbs";
+import { frameUnderPlayhead } from "../effects/EffectsSection";
 import { useReveal } from "../effects/revealHook";
 import { SheetPartTabs, useSheetParts } from "../layout/SheetParts";
 import "./colour.css";
@@ -50,7 +51,7 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
   const tools = allTools.filter((m) => !isQuickTool(m.id)); // EP-16: the quick four are sliders in Adjust, not chips
   const looks = starterLooks(catalog);
   const media = project?.media.find((m) => m.id === clip.media) ?? null;
-  const thumbs = useTileThumbs(media, looks); // M5A-20: each look drawn from this clip's own picture
+  const thumbs = useTileThumbs(media, looks, frameUnderPlayhead(media ?? undefined, clip, rate ? relativeTicks(clip, playhead, rate) : 0)); // M5A-20: each look drawn from this clip's own picture
   const [group, setGroup] = useState<LookGroup | null>(null);
   const shownLooks = groupedLooks(looks, group);
   const [moreOf, setMoreOf] = useState<string | null>(null);

@@ -31,7 +31,7 @@ test("every Hebrew key exists in English, with the same arguments, and parses", 
 });
 
 test("Hebrew covers the main shell, timeline, media, text, onboarding and export strings", () => {
-  for (const k of ["player.play", "lang.switchTo", "menu.about"]) if (k in en) assert.ok(k in HE, k);
+  for (const k of ["player.play", "lang.switchTo", "menu.about", "diag.title", "diag.run", "diag.s.fillRate"]) if (k in en) assert.ok(k in HE, k);
   assert.ok(Object.keys(HE).length > 1000);
 });
 

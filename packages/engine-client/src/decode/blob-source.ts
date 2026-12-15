@@ -31,8 +31,8 @@ export interface PacketJson {
   /** Presentation time, microseconds. */
   ts: number;
   dur: number;
-  /** Bytes `[at, at + len)` of the range that are not the packet's (the Ogg page header inside a packet split across pages). Absent: none. */
-  skip?: [number, number];
+  /** Ranges `[at, at + len)` of the packet's bytes that are not its own (the Ogg page headers inside a packet split across pages), in order, in the range's own coordinates. Absent: none. */
+  skip?: [number, number][];
 }
 
 /** Largest single read when packets are fetched as one contiguous range (bigger spans fall back to per-packet reads). */
@@ -49,6 +49,13 @@ export function withoutGap(bytes: Uint8Array, at: number, len: number): Uint8Arr
   const out = new Uint8Array(bytes.length - (b - a));
   out.set(bytes.subarray(0, a), 0);
   out.set(bytes.subarray(b), a);
+  return out;
+}
+
+/** `bytes` with every `[at, len]` gap (original coordinates, in order) taken out. */
+export function withoutGaps(bytes: Uint8Array, gaps: readonly [number, number][]): Uint8Array {
+  let out = bytes;
+  for (let i = gaps.length - 1; i >= 0; i--) out = withoutGap(out, gaps[i]![0], gaps[i]![1]); // last first: earlier positions stay valid
   return out;
 }
 
@@ -77,7 +84,7 @@ export async function readPackets(src: ByteSource, packets: readonly PacketJson[
       const p = span[k]!;
       const slice = bytes.subarray(p.offset - start, p.offset - start + p.size);
       if (slice.length !== p.size) throw new Error("the file ended in the middle of a packet");
-      out[i + k] = p.skip ? withoutGap(slice, p.skip[0], p.skip[1]) : slice;
+      out[i + k] = p.skip && p.skip.length ? withoutGaps(slice, p.skip) : slice;
     }
     i = j + 1;
   }

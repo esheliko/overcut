@@ -434,7 +434,7 @@ struct Entry {
 }
 
 /// `h : v` in lowest terms, or (1, 1) when either is zero or the ratio is beyond 4:1 either way (a broken box, not a real camera).
-fn reduce_aspect(h: u32, v: u32) -> (u32, u32) {
+pub(super) fn reduce_aspect(h: u32, v: u32) -> (u32, u32) {
     if h == 0 || v == 0 || u64::from(h) > 4 * u64::from(v) || u64::from(v) > 4 * u64::from(h) {
         return (1, 1);
     }
@@ -835,7 +835,7 @@ fn build_packets(
             offset,
             size,
             keyframe: keyframe[i],
-            skip: None,
+            skip: Vec::new(),
         });
         dts = next;
         left -= 1;
@@ -998,7 +998,7 @@ fn append_fragments(
                         offset: cursor,
                         size,
                         keyframe: sflags & 0x0001_0000 == 0,
-                        skip: None,
+                        skip: Vec::new(),
                     });
                     staged_runs.push(u64::from(dur));
                     cursor = end.unwrap_or(cursor);
