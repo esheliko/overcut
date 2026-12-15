@@ -17,3 +17,8 @@
 .smart-map { position: relative; block-size: 24px; border-radius: 6px; background: var(--clip-video, #17403f); overflow: hidden; direction: ltr; }
 .smart-map-quiet { position: absolute; inset-block: 0; background: repeating-linear-gradient(135deg, rgba(255,255,255,0.35) 0 2px, rgba(0,0,0,0.55) 2px 7px); border-inline: 1.5px solid rgba(255,255,255,0.85); box-sizing: border-box; }
 .smart-map-cut { position: absolute; inset-block: 0; inline-size: 2px; margin-inline-start: -1px; background: var(--accent); box-shadow: 0 0 0 1px rgba(0,0,0,0.6); }
+/* Cut to the beat (AI-12): what it uses, a note, and the pace choice in one row where it fits. */
+.smart-using { margin: 0; font-size: var(--text-sm); color: var(--muted); overflow-wrap: anywhere; }
+.smart-note { margin: 0; font-size: var(--text-sm); }
+.smart-pace { display: flex; flex-wrap: wrap; column-gap: 16px; }
+.smart-pace legend { inline-size: 100%; }

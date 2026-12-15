@@ -59,6 +59,7 @@ import { binChoice, binHasAudio } from "./timeline/binChoice";
 import { muteOps, mutableSounds, soundTarget } from "./inspector/audioModel";
 import { beatMarkerOps, clearBeatOps, cutToBeatPlan } from "./timeline/markersBeats";
 import { sceneTargetOf, silenceTargetOf } from "./timeline/smartCut";
+import { beatEditTarget, type BeatEditTarget } from "./timeline/beatEdit";
 import { openBeats, BeatError } from "@app/engine-client";
 import { selectedVideoClip } from "./inspector/Inspector";
 import { opacityKeyOps } from "./inspector/keyframeModel";
@@ -127,6 +128,7 @@ const say = (key: string, values?: Say["values"]): Say => ({ key, values });
 
 const HistoryDialog = lazy(() => import("./timeline/EditDialogs").then((m) => ({ default: m.HistoryDialog })));
 const SmartCutDialog = lazy(() => import("./timeline/SmartCutDialog").then((m) => ({ default: m.SmartCutDialog }))); // M5 lane AQ
+const BeatEditDialog = lazy(() => import("./timeline/BeatEditDialog").then((m) => ({ default: m.BeatEditDialog }))); // AI-12
 const TimingDialog = lazy(() => import("./timeline/EditDialogs").then((m) => ({ default: m.TimingDialog })));
 
 const NOOP_IMPORT = (): void => undefined;
@@ -209,6 +211,8 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
   const [dialog, setDialog] = useState<"history" | "timing" | null>(null);
   /** M5 lane AQ: the open "Split into scenes" / "Remove silent parts" sheet and its clip. */
   const [smart, setSmart] = useState<{ kind: "scenes" | "silence"; clip: string } | null>(null);
+  /** AI-12: the open "Cut to the beat" sheet and what it works on. */
+  const [beatEdit, setBeatEdit] = useState<BeatEditTarget | null>(null);
   const [menu, setMenu] = useState<{ target: TrackMenuTarget; anchor: DOMRect } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const [markerMenu, setMarkerMenu] = useState<{ id: string; anchor: DOMRect } | null>(null);
@@ -736,6 +740,12 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
         setSmart({ kind: cmd.c, clip });
         break;
       }
+      case "beatEdit": { // AI-12 (docs/features/beat-edit.md): the sheet finds the beats, shows the count, applies on OK
+        const r = beatEditTarget(store.getState().project, store.getState().selection);
+        if ("why" in r) { const m = say(r.why === "noSong" ? "smart.say.beatNoSong" : r.why === "locked" ? "smart.say.beatLocked" : "smart.say.beatNoClips"); speak(m); onNotice(t(m.key)); break; }
+        setBeatEdit(r);
+        break;
+      }
       case "marker": {
         const plan = addMarkerPlan(sc, tick, newClipId(), nextMarkerName(sc, t("marker.unnamed")));
         if (plan.ops.length === 0) { speak(plan.say); onNotice(t(plan.say.key, plan.say.values)); break; }
@@ -1019,6 +1029,8 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
             ...(narrowBar() || landscapePhone() ? [{ id: "loop", label: t("preview.loop"), toggle: true, checked: loopOn, testid: "tl-loop-row", onSelect: () => window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: { c: "preview", what: "loop" } })) }] : []),
             { id: "history", disabled: off, label: t("timeline.history"), testid: "tl-history", onSelect: () => setDialog("history") },
           ]} />}
+      {beatEdit && <Suspense fallback={null}><BeatEditDialog target={beatEdit} frameTicks={scene.frameTicks} fileOf={fileOf} onClose={() => setBeatEdit(null)}
+        onApply={(ops, s) => commit(ops, s, () => onNotice(t(s.key, s.values)))} /></Suspense>}
       {smart && <Suspense fallback={null}><SmartCutDialog kind={smart.kind} clip={smart.clip} scene={scene} fileOf={fileOf} onClose={() => setSmart(null)}
         onApply={(ops, s, pick) => commit(ops, s, () => { onNotice(t(s.key, s.values)); if (pick?.length) setSelected(new Set(pick)); })} /></Suspense>}
       {dialog === "history" && <Suspense fallback={null}><HistoryDialog onClose={closeDialog} onJumped={(what) => { speak(say("history.jumped", { what })); onNotice(t("history.jumped", { what })); }} /></Suspense>}
@@ -1033,11 +1045,11 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
           group: groupOps(scene, oneIdx, "x").why, grouped: ungroupOps(scene, oneIdx).length > 0,
           fit: (() => { const snd = oneIdx.filter((i) => scene.trackKind[scene.clipTrack[i]!] === 1 && !scene.link[i]); return snd.length ? fitToVideoPlan(scene, snd).why : undefined; })(),
           nest: { open: !!selectedNested(project, selected) }, hop: { earlier: canHop(-1), later: canHop(1) }, beats: oneIdx.length === 1 && scene.trackKind[scene.clipTrack[oneIdx[0]!]!] === 1 && !scene.link[oneIdx[0]!],
-          space: oneIdx.some((i) => scene.clipTrack[i] === mainTrack(scene)), scenes: sceneTargetOf(project, selected) !== null, silence: silenceTargetOf(project, selected) !== null }).map((it) => {
+          space: oneIdx.some((i) => scene.clipTrack[i] === mainTrack(scene)), scenes: sceneTargetOf(project, selected) !== null, silence: silenceTargetOf(project, selected) !== null, beatEdit: !("why" in beatEditTarget(project, selected)) }).map((it) => {
           const speed = it.id.startsWith("speed:") ? Number(it.id.slice(6)) : null;
-          const label = speed !== null ? formatSpeed(speed) : it.id === "split" ? t("timeline.split") : it.id === "duplicate" ? t("timeline.duplicate") : it.id === "delete" ? t("timeline.delete") : it.id === "rippleDelete" ? t("timeline.rippleDelete") : it.id === "mute" ? t(muteSounds.length > 0 && muteSounds.every((c) => (c.audio?.volume ?? 1) === 0) ? "audio.unmute" : "audio.mute") : it.id === "detachAudio" ? t("timeline.detachAudio") : it.id === "attachAudio" ? t("timeline.attachAudio") : it.id === "replace" ? t("timeline.replaceWith") : it.id === "extend" ? t("timeline.extendEdit") : it.id === "group" ? t("clip.menu.group") : it.id === "ungroup" ? t("clip.menu.ungroup") : it.id === "fitToVideo" ? t("timeline.fit.action") : it.id === "nest" ? t("cmd.nest.make") : it.id === "openNest" ? t("cmd.nest.open") : it.id === "moveEarlier" ? t("timeline.moveEarlier") : it.id === "moveLater" ? t("timeline.moveLater") : it.id === "spaceBefore" ? t("timeline.space.before") : it.id === "spaceAfter" ? t("timeline.space.after") : it.id === "beats" ? t("timeline.beats.detect") : it.id === "scenes" ? t("smart.scenes") : it.id === "silence" ? t("smart.silence") : t("timeline.unlink");
+          const label = speed !== null ? formatSpeed(speed) : it.id === "split" ? t("timeline.split") : it.id === "duplicate" ? t("timeline.duplicate") : it.id === "delete" ? t("timeline.delete") : it.id === "rippleDelete" ? t("timeline.rippleDelete") : it.id === "mute" ? t(muteSounds.length > 0 && muteSounds.every((c) => (c.audio?.volume ?? 1) === 0) ? "audio.unmute" : "audio.mute") : it.id === "detachAudio" ? t("timeline.detachAudio") : it.id === "attachAudio" ? t("timeline.attachAudio") : it.id === "replace" ? t("timeline.replaceWith") : it.id === "extend" ? t("timeline.extendEdit") : it.id === "group" ? t("clip.menu.group") : it.id === "ungroup" ? t("clip.menu.ungroup") : it.id === "fitToVideo" ? t("timeline.fit.action") : it.id === "nest" ? t("cmd.nest.make") : it.id === "openNest" ? t("cmd.nest.open") : it.id === "moveEarlier" ? t("timeline.moveEarlier") : it.id === "moveLater" ? t("timeline.moveLater") : it.id === "spaceBefore" ? t("timeline.space.before") : it.id === "spaceAfter" ? t("timeline.space.after") : it.id === "beats" ? t("timeline.beats.detect") : it.id === "scenes" ? t("smart.scenes") : it.id === "silence" ? t("smart.silence") : it.id === "beatEdit" ? t("smart.beat") : t("timeline.unlink");
           const hint = it.id === "split" ? KEYS.split : it.id === "duplicate" ? KEYS.dup : it.id === "delete" ? KEYS.del : it.id === "rippleDelete" ? KEYS.rippleDel : speed === 2 ? keyHint("clip.speed2x") : speed === 0.5 ? keyHint("clip.speedHalf") : speed === 1 ? keyHint("clip.speedNormal") : it.id === "detachAudio" ? keyHint("clip.detachAudio") : it.id === "extend" ? keyHint("edit.extend") : it.id === "group" ? keyHint("clip.group") : it.id === "ungroup" ? keyHint("clip.ungroup") : it.id === "moveEarlier" ? keyHint("clip.hopBack") : it.id === "moveLater" ? keyHint("clip.hopForward") : it.id === "beats" ? keyHint("marker.detectBeats") : "";
-          const cmd: Command | null = it.id === "split" ? { c: "split" } : it.id === "duplicate" ? { c: "duplicate" } : it.id === "delete" ? { c: "delete" } : it.id === "rippleDelete" ? { c: "rippleDelete" } : it.id === "unlink" ? { c: "unlink" } : it.id === "detachAudio" ? { c: "detachAudio" } : it.id === "attachAudio" ? { c: "attachAudio" } : it.id === "replace" ? { c: "replace" } : it.id === "extend" ? { c: "extend" } : it.id === "group" ? { c: "group" } : it.id === "ungroup" ? { c: "ungroup" } : it.id === "fitToVideo" ? { c: "fitToVideo" } : it.id === "moveEarlier" ? { c: "hop", dir: -1 } : it.id === "moveLater" ? { c: "hop", dir: 1 } : it.id === "spaceBefore" ? { c: "blank", at: "before" } : it.id === "spaceAfter" ? { c: "blank", at: "after" } : it.id === "beats" ? { c: "beats", act: "detect" } : it.id === "scenes" ? { c: "scenes" } : it.id === "silence" ? { c: "silence" } : null;
+          const cmd: Command | null = it.id === "split" ? { c: "split" } : it.id === "duplicate" ? { c: "duplicate" } : it.id === "delete" ? { c: "delete" } : it.id === "rippleDelete" ? { c: "rippleDelete" } : it.id === "unlink" ? { c: "unlink" } : it.id === "detachAudio" ? { c: "detachAudio" } : it.id === "attachAudio" ? { c: "attachAudio" } : it.id === "replace" ? { c: "replace" } : it.id === "extend" ? { c: "extend" } : it.id === "group" ? { c: "group" } : it.id === "ungroup" ? { c: "ungroup" } : it.id === "fitToVideo" ? { c: "fitToVideo" } : it.id === "moveEarlier" ? { c: "hop", dir: -1 } : it.id === "moveLater" ? { c: "hop", dir: 1 } : it.id === "spaceBefore" ? { c: "blank", at: "before" } : it.id === "spaceAfter" ? { c: "blank", at: "after" } : it.id === "beats" ? { c: "beats", act: "detect" } : it.id === "scenes" ? { c: "scenes" } : it.id === "silence" ? { c: "silence" } : it.id === "beatEdit" ? { c: "beatEdit" } : null;
           return { id: it.id, section: it.id === "split" ? t("timeline.more.clip") : speed === SPEED_PRESETS[0] ? t("timeline.speed.section") : undefined, label, hint, disabled: it.disabled, reason: it.why ? t(`timeline.why.${it.why}`) : undefined,
             testid: `tl-clip-${it.id.replace(":", "-")}`, onSelect: () => (cmd ? run(cmd) : it.id === "nest" || it.id === "openNest" ? nestCommand(it.id === "nest" ? "make" : "open") : it.id === "mute" ? toggleMute() : setSpeed(speed!)) };
         })} />}

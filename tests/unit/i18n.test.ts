@@ -118,7 +118,7 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "timeline.err.", "timeline.multi.",
     // M5 lane AG: blank space on the timeline, the Mark button, Remove all markers.
     "cmd.marker.clearAll", "cmd.edit.addBlank", "timeline.mark.", "timeline.markers.clear", "timeline.say.markers.", "timeline.label.markersCleared", "timeline.blank.", "strip.blank", "timeline.label.blank", "timeline.label.blankColour", "timeline.say.blank.", "blank.colour.", "timeline.space.", "strip.space.", "timeline.say.space.", "sample.edit.", "sample.shot.", // M5P-49: the sample edit
-    "smart.", "cmd.clip.scenes", "cmd.clip.silence", // M5 lane AQ: Split into scenes, Remove silent parts
+    "smart.", "cmd.clip.scenes", "cmd.clip.silence", "cmd.clip.beatEdit", // M5 lane AQ: Split into scenes, Remove silent parts, Cut to the beat
     "lang.", "timeline.canvas.", // M5 lane AN: the Language row (English / Hebrew), words drawn on the timeline canvas
     "timeline.say.noFootage", "timeline.trim.noFootage", // M5 lane AH: a trim held by the end of the footage says so (M5P-33)
     "track.switch.lock", "track.switch.hide", "track.switch.headers", // M5 lane AH: Lock and Hide of every track are Tab stops (M5P-56)
