@@ -18,6 +18,8 @@ export interface DrawableFrame {
 export interface MediaVideo {
   /** The picture visible at `sourceTicks` of the media (the media's own frame grid, floor). */
   frame(sourceTicks: number): Promise<DrawableFrame>;
+  /** Gives back the idle picture kept for a repeated frame. Only a still defines it (lane AP: a 60-photo slideshow held 60 full-size pictures to the end of the export). */
+  idle?(): void;
   close(): void;
 }
 

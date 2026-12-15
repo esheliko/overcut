@@ -97,7 +97,7 @@ export async function createNativeEnv(
   jobId: string,
 ): Promise<{ env: ExportEnv<RawFrame>; plan: ExportPlan; fileName: string; encoder: () => string; dispose(): void }> {
   const plan = planExport(project, settings);
-  const { videoOf, audioOf, dispose: disposeMedia } = await openUsedMedia(plan, project, settings, host.media);
+  const { videoOf, audioOf, idleExcept, dispose: disposeMedia } = await openUsedMedia(plan, project, settings, host.media);
 
   const canvas = new OffscreenCanvas(plan.width, plan.height);
   let renderer: GpuRenderer;
@@ -205,7 +205,8 @@ export async function createNativeEnv(
   const env: ExportEnv<RawFrame> = {
     plan,
     evaluate: (ticks, samples) => host.evaluate(settings.sequence, ticks, samples),
-    render: async (desc) => {
+    render: async (desc, index) => {
+      if (index % 30 === 0) idleExcept(new Set(desc.layers.map((l) => l.media))); // stills whose clip is over give their picture back
       const drawn: DrawableFrame[] = [];
       try {
         const layers: GpuLayer[] = [];
