@@ -5,6 +5,8 @@ import { useI18n } from "../i18n";
 import { Icon } from "../icons";
 import { speedTarget } from "../inspector/speedModel";
 import { soundTarget } from "../inspector/audioModel";
+import { sceneTargetOf } from "../timeline/smartCut";
+import { beatEditTarget } from "../timeline/beatEdit";
 import { useProjectStore, useStore } from "../store/projectStore";
 import { requestDetails, stripMore, stripTools, type StripId, type StripTool } from "./toolStrip";
 import { useBackClose } from "./backStack";
@@ -89,7 +91,9 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
   const nameOf = (x: { id: StripId; label: string; short?: string }) => (x.id === CANVAS ? canvasName : x.id === "more" && selection.size === 0 ? t("strip.more.global") : x.short ? t(x.label) : undefined);
   const still = selection.size > 0 && (speedTarget(project, selection)?.still ?? false);
   const main = useMemo(() => { if (!project || selection.size === 0) return false; const sc = buildScene(project), m = mainTrack(sc); return indicesOf(sc, selection).some((i) => sc.clipTrack[i] === m); }, [project, selection]);
-  const sel = { count: selection.size, linked, overlay: canOverlay, detach, attach, group, grouped, sound, picture, still, main };
+  const video = useMemo(() => sceneTargetOf(project, selection) !== null, [project, selection]); // M5 lane AQ
+  const beatEdit = useMemo(() => selection.size > 0 && !("why" in beatEditTarget(project, selection)), [project, selection]); // AI-12
+  const sel = { count: selection.size, linked, overlay: canOverlay, detach, attach, group, grouped, sound, picture, still, main, video, audible: sound, beatEdit };
   const tools = stripTools(sel);
   const more = stripMore(sel);
   // M5 B0-13: More opens the clip's other tools in a panel over the strip; a tool, a tap outside, Escape, Back or a new selection closes it.
@@ -145,6 +149,9 @@ export function ToolStrip({ mediaOpen, editOpen, editTab = "video", onMedia, onT
     replace: () => send({ c: "replace" }),
     extend: () => send({ c: "extend" }),
     beats: () => send({ c: "beats", act: "detect" }),
+    scenes: () => send({ c: "scenes" }),
+    silence: () => send({ c: "silence" }),
+    beatEdit: () => send({ c: "beatEdit" }),
     more: () => setMoreOpen((o) => !o),
     length: () => { send({ c: "length", reveal: true }); setLengthOpen(true); },
   };

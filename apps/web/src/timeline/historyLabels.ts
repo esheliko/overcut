@@ -22,6 +22,7 @@ export const SAY_LABELS: Readonly<Record<string, string>> = {
   "timeline.say.replaced": "timeline.label.replaced", "timeline.say.inserted": "timeline.label.inserted", "timeline.say.overwritten": "timeline.label.overwritten",
   "timeline.say.extended": "timeline.label.extended", "timeline.say.track.added": "timeline.label.track.added", "timeline.say.track.removed": "timeline.label.track.removed",
   "timeline.say.track.moved": "timeline.label.track.edited", "timeline.say.track.renamed": "timeline.label.track.edited",
+  "smart.say.scenes": "smart.label.scenes", "smart.say.silenceRemoved": "smart.label.silence", "smart.say.silenceSplit": "smart.label.silence", "smart.say.beat": "smart.label.beat",
   "timeline.say.grouped": "history.op.group", "timeline.say.ungrouped": "history.op.ungroup", "timeline.say.edited": "history.op.set_clip",
   ...Object.fromEntries(TRACK_SAY_KEYS.map((k) => [k, "timeline.label.track.edited"])),
 };

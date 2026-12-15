@@ -54,3 +54,14 @@ ffmpeg -v error -y -f lavfi -i "color=c=red:s=96x72:r=30:d=0.2" -vf "setsar=4/3"
 # ogg-split.py is /mnt/project-files/m5/wave8/al/harness/ogg-split.py (re-paginates an Ogg Opus file; CRCs recomputed).
 ffmpeg -v error -y -f lavfi -i "sine=f=440:d=1:sample_rate=48000" -ac 1 -c:a libopus -b:a 128k -frame_duration 20 /tmp/src.ogg
 python3 ogg-split.py /tmp/src.ogg formats/sound-split.ogg 25
+# Split into scenes / Remove silent parts (M5 lane AQ, docs/features/scenes-silence.md, tests/smoke/scenes-silence.spec.ts): 320x180, 30 fps, 9 s, three 3 s
+# shots with hard cuts at 3 s and 6 s (a moving test card, a slow pan over a fractal, grainy colour bars); a talk-like tone with quiet stretches at
+# 2.5-4.5 s and 6.5-9 s over faint room noise.
+ffmpeg -y -hide_banner -loglevel error -bitexact -f lavfi -i "testsrc2=size=320x180:rate=30:duration=3" \
+  -f lavfi -i "mandelbrot=size=640x180:rate=30,trim=duration=3,crop=320:180:'t*40':0" -f lavfi -i "smptehdbars=size=320x180:rate=30:duration=3,noise=alls=6:allf=t" \
+  -f lavfi -i "aevalsrc='(between(t\,0\,2.5)+between(t\,4.5\,6.5))*0.25*sin(2*PI*170*t)*(0.55+0.45*sin(2*PI*3.7*t)):s=48000:d=9'" -f lavfi -i "anoisesrc=d=9:c=pink:a=0.004:r=48000:seed=7" \
+  -filter_complex "[0:v]settb=1/30,setpts=N/30/TB[a];[1:v]settb=1/30,setpts=N/30/TB[b];[2:v]settb=1/30,setpts=N/30/TB[c];[a][b][c]concat=n=3:v=1:a=0,format=yuv420p[v];[3:a][4:a]amix=inputs=2:normalize=0[s]" \
+  -map "[v]" -map "[s]" -c:v libx264 -preset veryfast -crf 30 -g 30 -bf 0 -pix_fmt yuv420p -c:a aac -b:a 32k -movflags +faststart scenes-talk.mp4
+# Cut to the beat (AI-12, tests/smoke/beat-edit.spec.ts): a 16 s 120 BPM beat (a low kick on every half second, a high tick between), mono MP3.
+ffmpeg -y -hide_banner -loglevel error -bitexact -f lavfi -i "aevalsrc='0.8*sin(2*PI*55*t)*exp(-18*mod(t,0.5))+0.3*sin(2*PI*880*t)*exp(-40*mod(t+0.25,0.5))':s=22050:d=16" \
+  -ac 1 -c:a libmp3lame -b:a 24k beat120.mp3

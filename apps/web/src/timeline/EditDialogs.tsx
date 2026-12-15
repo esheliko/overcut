@@ -14,7 +14,7 @@ import { TICKS_PER_SECOND, type Scene } from "./scene";
 import { useProjectStore, useStore } from "../store/projectStore";
 import type { Op } from "@app/engine-client";
 
-function Sheet({ title, testid, onClose, children }: { title: string; testid: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ title, testid, onClose, children }: { title: string; testid: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const { t } = useI18n();
   useEffect(() => {
