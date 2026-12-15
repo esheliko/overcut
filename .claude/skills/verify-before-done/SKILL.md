@@ -46,6 +46,8 @@ The owner tests things themselves and catches claims that aren't true. Every fal
 
 If the build can't run here (no login, no data, no device), prove what you can: tests for the logic, a full build, and a read of the changed code path. Then list the rest as device checks for the owner. Never let a passing build stand in for "it works".
 
+Before you rename a button, label or screen-reader name, search the end-to-end tests for it. They often find elements by those exact names, and only a full run would show the break.
+
 ## Claims from elsewhere
 
 - A worker's or another session's "fixed" is a claim. Check it at the source before you repeat it.
