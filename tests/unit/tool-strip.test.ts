@@ -81,13 +81,15 @@ test("M5 lane N (M5A-18): a fling coasts at most FLING_VMAX * tau and rests on a
   const far = flingRest(0, 99, pps, offset, []);
   assert.equal(far.x, FLING_VMAX * FLING_TAU_MS, "capped");
   assert.equal(far.cut, false);
-  // Lands at (0 + 1 * 220 + 100) / 50 = 6.4 s; a cut at 6 s is 20 px away: rest on it.
-  const near = flingRest(0, 1, pps, offset, [2, 6, 12]);
-  assert.deepEqual(near, { x: 6 * pps - offset, cut: true });
+  // Lands at (0 + 1 * 160 + 100) / 50 = 5.2 s; a cut at 5 s is 10 px away: rest on it.
+  const near = flingRest(0, 1, pps, offset, [2, 5, 12]);
+  assert.deepEqual(near, { x: 5 * pps - offset, cut: true });
   // A cut further than FLING_SNAP_PX away is left alone.
-  const none = flingRest(0, 1, pps, offset, [6.4 + (FLING_SNAP_PX + 5) / pps]);
+  const none = flingRest(0, 1, pps, offset, [5.2 + (FLING_SNAP_PX + 5) / pps]);
   assert.equal(none.cut, false);
   assert.equal(flingRest(500, -1, pps, offset, []).x, 500 - FLING_TAU_MS, "leftwards too");
+  // FU-27: a normal flick (0.8 px/ms) coasts at most ~130 px, and the hardest one under 225 px (was 176 and 330).
+  assert.ok(flingRest(0, 0.8, pps, offset, []).x <= 130 && flingRest(0, 99, pps, offset, []).x < 225);
 });
 
 test("M5 lane N (M5A-25): only a bare letter that runs a not-quiet command gets the key notice", async () => {
