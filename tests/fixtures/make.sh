@@ -62,3 +62,6 @@ ffmpeg -y -hide_banner -loglevel error -bitexact -f lavfi -i "testsrc2=size=320x
   -f lavfi -i "aevalsrc='(between(t\,0\,2.5)+between(t\,4.5\,6.5))*0.25*sin(2*PI*170*t)*(0.55+0.45*sin(2*PI*3.7*t)):s=48000:d=9'" -f lavfi -i "anoisesrc=d=9:c=pink:a=0.004:r=48000:seed=7" \
   -filter_complex "[0:v]settb=1/30,setpts=N/30/TB[a];[1:v]settb=1/30,setpts=N/30/TB[b];[2:v]settb=1/30,setpts=N/30/TB[c];[a][b][c]concat=n=3:v=1:a=0,format=yuv420p[v];[3:a][4:a]amix=inputs=2:normalize=0[s]" \
   -map "[v]" -map "[s]" -c:v libx264 -preset veryfast -crf 30 -g 30 -bf 0 -pix_fmt yuv420p -c:a aac -b:a 32k -movflags +faststart scenes-talk.mp4
+# Cut to the beat (AI-12, tests/smoke/beat-edit.spec.ts): a 16 s 120 BPM beat (a low kick on every half second, a high tick between), mono MP3.
+ffmpeg -y -hide_banner -loglevel error -bitexact -f lavfi -i "aevalsrc='0.8*sin(2*PI*55*t)*exp(-18*mod(t,0.5))+0.3*sin(2*PI*880*t)*exp(-40*mod(t+0.25,0.5))':s=22050:d=16" \
+  -ac 1 -c:a libmp3lame -b:a 24k beat120.mp3

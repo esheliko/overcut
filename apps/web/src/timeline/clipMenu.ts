@@ -5,7 +5,7 @@ import type { SoundWhy } from "./detach";
 import type { GroupWhy } from "./edit";
 import type { FitWhy } from "./fitMusic";
 
-export type ClipMenuId = "split" | "duplicate" | "delete" | "rippleDelete" | "unlink" | "detachAudio" | "attachAudio" | "group" | "ungroup" | "mute" | "replace" | "extend" | "fitToVideo" | "nest" | "openNest" | "moveEarlier" | "moveLater" | "spaceBefore" | "spaceAfter" | "beats" | "scenes" | "silence" | `speed:${number}`;
+export type ClipMenuId = "split" | "duplicate" | "delete" | "rippleDelete" | "unlink" | "detachAudio" | "attachAudio" | "group" | "ungroup" | "mute" | "replace" | "extend" | "fitToVideo" | "nest" | "openNest" | "moveEarlier" | "moveLater" | "spaceBefore" | "spaceAfter" | "beats" | "scenes" | "silence" | "beatEdit" | `speed:${number}`;
 /** Why a row is unavailable: an i18n key suffix (`timeline.why.<reason>`). */
 export type ClipMenuWhy = "select" | "linked" | "one" | "still" | "locked" | "silent" | "ungrouped" | "cantHop" | SoundWhy | GroupWhy | FitWhy;
 export interface ClipMenuItem { id: ClipMenuId; section?: "clip" | "speed"; disabled: boolean; why?: ClipMenuWhy }
@@ -41,6 +41,8 @@ export interface ClipMenuState {
   /** M5 lane AQ: the selection is one video clip ("Split into scenes") / one clip with sound ("Remove silent parts"). Absent = not offered. */
   scenes?: boolean;
   silence?: boolean;
+  /** AI-12: Cut to the beat is possible (a song and two or more pictures). */
+  beatEdit?: boolean;
 }
 
 export function clipMenuItems(s: ClipMenuState): ClipMenuItem[] {
@@ -65,6 +67,7 @@ export function clipMenuItems(s: ClipMenuState): ClipMenuItem[] {
     ...(s.beats ? [{ id: "beats" as const, disabled: false }] : []),
     ...(s.scenes ? [edit("scenes")] : []),
     ...(s.silence ? [edit("silence")] : []),
+    ...(s.beatEdit ? [{ id: "beatEdit" as const, disabled: false }] : []),
     { id: "mute", disabled: none || !s.sound || s.allLocked, why: none ? "select" : !s.sound ? "silent" : s.allLocked ? "locked" : undefined },
     ...SPEED_PRESETS.map((x): ClipMenuItem => ({ id: `speed:${x}`, section: "speed", disabled: speedWhy !== undefined, why: speedWhy })),
   ];

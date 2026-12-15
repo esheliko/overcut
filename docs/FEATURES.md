@@ -124,7 +124,7 @@ All models are open-weight, downloaded on request, cached, removable, run locall
 | AI-09 | Frame interpolation for smooth slow motion | P1 | M6 | = | |
 | AI-10 | Upscaling and video denoise | P2 | M6 | = | |
 | AI-11 | Scene detection and auto-split; highlight detection | P1 | M6 (scene split: M5) | = | Scene detection and auto-split pulled into M5, owner OK 2026-12-15 02:20 IST ([scenes-silence.md](features/scenes-silence.md)); highlight detection stays M6 |
-| AI-12 | Auto beat-synced edit; auto-cut a draft from raw clips | P2 | M6 | = | |
+| AI-12 | Auto beat-synced edit; auto-cut a draft from raw clips | P2 | M6 (beat-synced edit: M5) | = | Cut to the beat pulled into M5 at the M5 lead's request under the owner OK of 2026-12-15 02:20 IST ([beat-edit.md](features/beat-edit.md)); the auto-cut draft from raw clips stays M6 |
 | AI-13 | Object removal / inpainting | P3 | post | = | Heavy; evaluate |
 | AI-14 | Optional bring-your-own-key cloud integrations (e.g. generative) clearly marked as off-device | P3 | post | + | Never required, never default |
 
