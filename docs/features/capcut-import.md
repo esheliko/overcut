@@ -72,7 +72,7 @@ Limits: 64 MB per draft file, 256 MB in all, 100k zip entries. Errors carry a co
 - Text size: CapCut's size 15 at 1080x1920 is about 7 % of the short side; we scale by that (close; may need a device check).
 
 ## Test plan
-- Rust: `cargo test -p app-interchange` (23 tests: full draft, timing and speed, linked sound, fades, keyframes and crop, transitions,
+- Rust: `cargo test -p app-interchange` (22 tests: full draft, timing and speed, linked sound, fades, keyframes and crop, transitions,
   titles, effects and filters, blur background, frame snapping, reverse, nested timelines in a zip, newest root file, encrypted and other
   refusals, folder bundle, NTSC, damaged drafts, overlap lanes). Real drafts from the open-source CapCut tools (6.2.8, 8.7, JianYing 9):
   `CAPCUT_DRAFTS=<dir> cargo test -p app-interchange real -- --ignored --nocapture`.
