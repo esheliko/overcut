@@ -1,0 +1,164 @@
+{
+  "id": "6A1F3C2E-0000-4000-8000-000000000001",
+  "version": 360000,
+  "new_version": "171.0.0",
+  "name": "",
+  "duration": 9000000,
+  "fps": 30.0,
+  "create_time": 1790000000000000,
+  "update_time": 1790000000000000,
+  "canvas_config": { "ratio": "9:16", "width": 1080, "height": 1920, "background": null },
+  "platform": { "app_source": "cc", "app_version": "9.5.0", "os": "mac" },
+  "tracks": [
+    {
+      "id": "T-VIDEO", "type": "video", "name": "", "attribute": 0, "flag": 0,
+      "segments": [
+        {
+          "id": "S-1", "material_id": "M-VID-A", "visible": true, "speed": 1.0, "volume": 1.0, "reverse": false,
+          "target_timerange": { "start": 0, "duration": 3000000 },
+          "source_timerange": { "start": 2000000, "duration": 3000000 },
+          "clip": { "alpha": 1.0, "rotation": 0.0, "scale": { "x": 1.0, "y": 1.0 }, "transform": { "x": 0.0, "y": 0.0 }, "flip": { "horizontal": false, "vertical": false } },
+          "extra_material_refs": ["X-SPEED-1", "X-CANVAS", "X-TRANS", "X-FADE-1"],
+          "common_keyframes": []
+        },
+        {
+          "id": "S-2", "material_id": "M-VID-B", "visible": true, "speed": 2.0, "volume": 0.5, "reverse": false,
+          "target_timerange": { "start": 3000000, "duration": 2000000 },
+          "source_timerange": { "start": 0, "duration": 4000000 },
+          "clip": { "alpha": 0.8, "rotation": 10.0, "scale": { "x": 1.5, "y": 1.5 }, "transform": { "x": 0.5, "y": 0.5 }, "flip": { "horizontal": true, "vertical": false } },
+          "extra_material_refs": ["X-SPEED-2", "X-MASK"],
+          "common_keyframes": [
+            { "id": "K-1", "property_type": "UNIFORM_SCALE", "keyframe_list": [
+              { "id": "K-1a", "time_offset": 0, "values": [1.0], "curveType": "Line" },
+              { "id": "K-1b", "time_offset": 1000000, "values": [1.2], "curveType": "Line" }
+            ] },
+            { "id": "K-2", "property_type": "KFTypeSaturation", "keyframe_list": [
+              { "id": "K-2a", "time_offset": 0, "values": [0.5], "curveType": "Line" }
+            ] }
+          ]
+        },
+        {
+          "id": "S-3", "material_id": "M-PHOTO", "visible": true, "speed": 1.0, "volume": 1.0,
+          "target_timerange": { "start": 5000000, "duration": 2000000 },
+          "source_timerange": { "start": 0, "duration": 2000000 },
+          "clip": { "alpha": 1.0, "rotation": 0.0, "scale": { "x": 1.0, "y": 1.0 }, "transform": { "x": 0.0, "y": 0.0 }, "flip": { "horizontal": false, "vertical": false } },
+          "extra_material_refs": []
+        },
+        {
+          "id": "S-4", "material_id": "M-VID-A", "visible": false, "speed": 1.0, "volume": 1.0,
+          "target_timerange": { "start": 7000000, "duration": 1000000 },
+          "source_timerange": { "start": 0, "duration": 1000000 },
+          "clip": null,
+          "extra_material_refs": []
+        }
+      ]
+    },
+    {
+      "id": "T-TEXT", "type": "text", "name": "", "attribute": 0, "flag": 0,
+      "segments": [
+        {
+          "id": "S-T1", "material_id": "M-TEXT-1", "visible": true,
+          "target_timerange": { "start": 500000, "duration": 2500000 },
+          "source_timerange": null,
+          "clip": { "alpha": 1.0, "rotation": 0.0, "scale": { "x": 1.0, "y": 1.0 }, "transform": { "x": 0.0, "y": -0.6 }, "flip": { "horizontal": false, "vertical": false } },
+          "extra_material_refs": ["X-ANIM-T1"]
+        },
+        {
+          "id": "S-T2", "material_id": "M-TEXT-2", "visible": true,
+          "target_timerange": { "start": 4000000, "duration": 2000000 },
+          "source_timerange": { "start": 0, "duration": 2000000 },
+          "clip": { "alpha": 1.0, "rotation": 0.0, "scale": { "x": 1.0, "y": 1.0 }, "transform": { "x": 0.0, "y": 0.0 }, "flip": { "horizontal": false, "vertical": false } },
+          "extra_material_refs": []
+        }
+      ]
+    },
+    {
+      "id": "T-FX", "type": "effect", "name": "", "attribute": 0, "flag": 0,
+      "segments": [
+        { "id": "S-E1", "material_id": "M-FX-VHS", "target_timerange": { "start": 1000000, "duration": 1000000 }, "extra_material_refs": [] },
+        { "id": "S-E2", "material_id": "M-FX-STARS", "target_timerange": { "start": 3000000, "duration": 1000000 }, "extra_material_refs": [] }
+      ]
+    },
+    {
+      "id": "T-FILTER", "type": "filter", "name": "", "attribute": 0, "flag": 0,
+      "segments": [
+        { "id": "S-F1", "material_id": "M-FILTER-BW", "target_timerange": { "start": 5000000, "duration": 2000000 }, "extra_material_refs": [] }
+      ]
+    },
+    {
+      "id": "T-STICKER", "type": "sticker", "name": "", "attribute": 0, "flag": 0,
+      "segments": [
+        { "id": "S-K1", "material_id": "M-STICKER", "target_timerange": { "start": 0, "duration": 1000000 }, "extra_material_refs": [] }
+      ]
+    },
+    {
+      "id": "T-AUDIO", "type": "audio", "name": "", "attribute": 0, "flag": 0,
+      "segments": [
+        {
+          "id": "S-A1", "material_id": "M-MUSIC", "visible": true, "speed": 1.0, "volume": 0.6,
+          "target_timerange": { "start": 0, "duration": 9000000 },
+          "source_timerange": { "start": 10000000, "duration": 9000000 },
+          "clip": null,
+          "extra_material_refs": ["X-FADE-2"],
+          "common_keyframes": []
+        }
+      ]
+    }
+  ],
+  "materials": {
+    "videos": [
+      { "id": "M-VID-A", "type": "video", "material_name": "beach.mp4", "path": "/Users/someone/Movies/Holiday/beach.mp4", "duration": 12000000, "width": 1920, "height": 1080, "has_audio": true,
+        "crop": { "upper_left_x": 0.0, "upper_left_y": 0.0, "upper_right_x": 1.0, "upper_right_y": 0.0, "lower_left_x": 0.0, "lower_left_y": 1.0, "lower_right_x": 1.0, "lower_right_y": 1.0 } },
+      { "id": "M-VID-B", "type": "video", "material_name": "C0148.MP4", "path": "C:\\Users\\someone\\Desktop\\C0148.MP4", "duration": 8000000, "width": 3840, "height": 2160, "has_audio": false,
+        "crop": { "upper_left_x": 0.1, "upper_left_y": 0.0, "upper_right_x": 0.9, "upper_right_y": 0.0, "lower_left_x": 0.1, "lower_left_y": 1.0, "lower_right_x": 0.9, "lower_right_y": 1.0 } },
+      { "id": "M-PHOTO", "type": "photo", "material_name": "IMG_0042.JPG", "path": "/Users/someone/Pictures/IMG_0042.JPG", "duration": 10800000000, "width": 4032, "height": 3024 }
+    ],
+    "audios": [
+      { "id": "M-MUSIC", "type": "music", "name": "Summer Vibes", "music_id": "7123", "path": "/Users/someone/Movies/CapCut/User Data/Cache/music/7123.m4a", "duration": 60000000 }
+    ],
+    "texts": [
+      { "id": "M-TEXT-1", "type": "text",
+        "content": "{\"text\":\"Hello beach \ud83d\udc4b\",\"styles\":[{\"fill\":{\"content\":{\"render_type\":\"solid\",\"solid\":{\"color\":[1,0.84,0]}}},\"font\":{\"path\":\"/Applications/CapCut.app/Contents/Resources/Font/SystemFont/en.ttf\",\"id\":\"\"},\"size\":15,\"range\":[0,13]}]}",
+        "font_size": 15, "text_color": "#FFD600", "alignment": 1, "line_spacing": 0.02, "letter_spacing": 0,
+        "has_shadow": true, "shadow_color": "#000000", "shadow_alpha": 0.9, "shadow_distance": 5, "shadow_angle": -45, "shadow_smoothing": 0.45,
+        "border_color": "", "border_width": 0.08, "background_color": "", "background_alpha": 1 },
+      { "id": "M-TEXT-2", "type": "subtitle",
+        "content": "{\"text\":\"Two colours\",\"styles\":[{\"fill\":{\"content\":{\"solid\":{\"color\":[1,1,1]}}},\"size\":10,\"range\":[0,3]},{\"fill\":{\"content\":{\"solid\":{\"color\":[1,0,0]}}},\"size\":10,\"range\":[3,11]}]}",
+        "font_size": 10, "text_color": "#FFFFFF", "alignment": 0, "border_color": "#000000", "border_width": 0.1, "border_alpha": 1,
+        "background_color": "#202020", "background_alpha": 0.5 }
+    ],
+    "transitions": [
+      { "id": "X-TRANS", "type": "transition", "name": "Pull in", "effect_id": "6724", "duration": 500000, "is_overlap": true }
+    ],
+    "speeds": [
+      { "id": "X-SPEED-1", "type": "speed", "mode": 0, "speed": 1.0, "curve_speed": null },
+      { "id": "X-SPEED-2", "type": "speed", "mode": 1, "speed": 2.0, "curve_speed": { "name": "Montage", "speed_points": [] } }
+    ],
+    "canvases": [
+      { "id": "X-CANVAS", "type": "canvas_blur", "blur": 0.375, "color": "", "image": "" }
+    ],
+    "audio_fades": [
+      { "id": "X-FADE-1", "type": "audio_fade", "fade_in_duration": 250000, "fade_out_duration": 0 },
+      { "id": "X-FADE-2", "type": "audio_fade", "fade_in_duration": 1000000, "fade_out_duration": 2000000 }
+    ],
+    "masks": [
+      { "id": "X-MASK", "type": "mask", "resource_type": "circle", "name": "Circle", "config": { "centerX": 0, "centerY": 0, "height": 0.5, "width": 0.5, "feather": 0, "rotation": 0, "invert": false } }
+    ],
+    "material_animations": [
+      { "id": "X-ANIM-T1", "type": "sticker_animation", "animations": [
+        { "id": "A-1", "name": "Typewriter", "type": "in", "duration": 800000, "start": 0, "material_type": "text" },
+        { "id": "A-2", "name": "Mystery sparkle", "type": "out", "duration": 400000, "start": 2100000, "material_type": "text" }
+      ] }
+    ],
+    "video_effects": [
+      { "id": "M-FX-VHS", "type": "video_effect", "name": "VHS II", "effect_id": "10001", "value": 1.0, "apply_target_type": 2 },
+      { "id": "M-FX-STARS", "type": "video_effect", "name": "Sparkle Stars", "effect_id": "10002", "value": 1.0, "apply_target_type": 2 }
+    ],
+    "effects": [
+      { "id": "M-FILTER-BW", "type": "filter", "name": "B&W", "value": 0.8 }
+    ],
+    "stickers": [
+      { "id": "M-STICKER", "type": "sticker", "resource_id": "123", "name": "Heart" }
+    ]
+  }
+}

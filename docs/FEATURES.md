@@ -19,6 +19,7 @@
 | PM-12 | Offline everywhere; installable PWA | P0 | M1 | + | Service worker app shell; models downloaded on demand are cached |
 | PM-13 | Bring-your-own-storage sync (folder, WebDAV, S3-compatible, Drive/Dropbox via user auth) | P2 | M8 | + | Optional; local-first remains the source of truth |
 | PM-14 | Interchange import/export: EDL, FCPXML, OpenTimelineIO, SRT/VTT/ASS | P2 | M7 | + | Subtitles earlier (TX-10) |
+| PM-15 | Import a CapCut desktop project (clips, trims, speed, titles, sound, transitions, effects and looks as close matches) with a report of what came over | P1 | M5 | + | Owner request 2026-12-18; [features/capcut-import.md](features/capcut-import.md), ADR 0024. Phone and encrypted (JianYing 6+, templates) projects cannot be read |
 
 ## 2. Timeline and editing (TL)
 | ID | Feature | Pri | M | CC | Notes |

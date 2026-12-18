@@ -72,6 +72,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "app-interchange"
+version = "0.3.0"
+dependencies = [
+ "app-fx",
+ "app-model",
+ "serde",
+ "serde_json",
+ "zip",
+]
+
+[[package]]
 name = "app-media"
 version = "0.3.0"
 dependencies = [
@@ -144,6 +155,7 @@ dependencies = [
  "app-core",
  "app-export",
  "app-fx",
+ "app-interchange",
  "app-media",
  "app-model",
  "app-render",

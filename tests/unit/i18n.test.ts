@@ -181,7 +181,9 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     // M3 T3-02: shapes, lines, arrows and SVG graphics.
     "shapes.",
     // M4 T2-05: the scopes panel.
-    "scopes.", "cmd.view.scopes", "cmdk.view.scopes"];
+    "scopes.", "cmd.view.scopes", "cmdk.view.scopes",
+    // M5 PM-15: import a CapCut project (Import file is a two-item menu now).
+    "capcut.", "projects.import."];
   // Copy deliberately reworded after the split (M2.1 R-03): compared with its pre-split text, so any other change still fails.
   const REWORDED_AFTER_SPLIT: Record<string, string> = {
     // M5 lane AF (family polish): the pre-split wording of keys reworded for first-timers.
