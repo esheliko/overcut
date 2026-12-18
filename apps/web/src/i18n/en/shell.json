@@ -258,7 +258,7 @@
   "capcut.where.macLabel": "Mac:",
   "capcut.where.macPath": "~/Movies/CapCut/User Data/Projects/com.lveditor.draft",
   "capcut.where.each": "Choose the project's folder there, or a .zip of it (on a phone, send yourself the .zip).",
-  "capcut.phone": "Made in CapCut on a phone? The phone app keeps its projects where no other app can read them. Open the project in CapCut on a computer first (CapCut's cloud space moves it there), then import it from that computer.",
+  "capcut.phone": "Made in CapCut on a phone? The phone app keeps its projects where no other app can read them, so the project goes through a computer: in CapCut on the phone, tap ⋯ next to the project, then Upload to space. In CapCut on the computer, sign in with the same account, open Space, then ⋯ > Download. Then choose that project's folder here.",
   "capcut.pickFolder": "Choose the project folder",
   "capcut.pickFile": "Choose a .zip or draft file",
   "capcut.pickFile.hint": "The project folder zipped, or the draft_content.json or draft_info.json inside it",
