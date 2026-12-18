@@ -105,7 +105,7 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "timeline.say.replaced", "timeline.say.inserted", "timeline.say.overwritten", "timeline.say.extended", "timeline.label.replaced", "timeline.label.inserted", "timeline.label.overwritten", "timeline.label.extended",
     "cmd.edit.insert", "cmd.edit.overwrite", "cmd.edit.extend", "cmd.clip.replace", "cmd.view.nextRegion", "cmd.view.prevRegion",
     "app.beta", "transitions.", "colour.",
-    "crash.save", "crash.includeNames", "crash.keep", "crash.privacy.", "crash.kept.", "crash.session",
+    "crash.save", "crash.includeNames", "crash.keep", "crash.privacy.", "report.", "crash.kept.", "crash.session",
     "freeze.", "reverse.", "loop.", "speed.cannot", "speed.noRoomOther", "speed.beyond",
     "export.transparent", // M4 T2-06
     "export.saveWhere.", "timeline.speedFollow", // M5 lane L

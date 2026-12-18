@@ -19,6 +19,8 @@ import { percent } from "../preview/proxy/status";
 import { ToolbarMenu, type MenuItem } from "../timeline/ToolbarMenu";
 import { setBinState } from "../timeline/binChoice";
 import { COMMAND_EVENT } from "../commands/palette";
+import { buildCrashReport, importFailure } from "../errorScreen/crash";
+import { SendReport } from "../errorScreen/ReportActions";
 import type { Command } from "../commands/registry";
 import { dragOut } from "../export/dragout";
 import "./media.css";
@@ -183,6 +185,11 @@ function Card({ compact, item, tags, onTimeline, uses, selected, stop, onSelect,
                 <summary>{t("media.err.details")}</summary>
                 <span>{[item.details, t("media.err.works")].join(" ")}</span>
               </details>
+            )}
+            {importFailure(item.id) && (
+              <span className="bin-report" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+                <SendReport compact testId="bin-report" build={(caps) => { const f = importFailure(item.id); return f ? buildCrashReport(f, caps) : null; }} />
+              </span>
             )}
           </span>
         )}
