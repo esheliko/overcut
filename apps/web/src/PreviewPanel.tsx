@@ -521,8 +521,9 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
   };
   const pickTitle = (e: RPointerEvent<HTMLDivElement>) => {
     if (e.button > 0 || !e.isPrimary) return;
-    const hit = titleUnder(e) ?? clipUnder(e);
-    if (!hit || (selection.size === 1 && selection.has(hit.id))) return;
+    const title = titleUnder(e), hit = title ?? clipUnder(e);
+    // A title already alone in the selection keeps it; a picture that is anywhere in the selection (a clip selected with its linked sound) keeps it too, so its drag and pinch still work.
+    if (!hit || (title ? selection.size === 1 && selection.has(hit.id) : selection.has(hit.id))) return;
     e.stopPropagation(); // the selected video's frame under it must not start a drag
     store.setSelection(new Set([hit.id]));
   };
