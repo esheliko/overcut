@@ -4,6 +4,7 @@ import { fromDb, measure } from "../../packages/engine-client/src/audio-loudness
 import { runExport, type ExportEnv } from "../../packages/engine-client/src/export/pipeline";
 import type { ExportPlan } from "../../packages/engine-client/src/export/plan";
 import type { ExportProgress } from "../../packages/engine-client/src/export/types";
+import { LOSSY_CEILING_DB } from "../../packages/engine-client/src/export/loudness";
 
 const RATE = 48_000;
 
@@ -101,4 +102,16 @@ test("silence: normalization measures nothing and adds no gain", async () => {
   assert.equal(r.loudness?.gainDb, 0);
   assert.equal(r.loudness?.measured, null);
   assert.equal(out.integrated, -Infinity);
+});
+
+test("lane AP: sound headed for AAC or Opus keeps 0.5 dB more headroom (the encoder overshoots), with or without normalization", async () => {
+  assert.equal(LOSSY_CEILING_DB, -1.5);
+  const loud = fixtureMix(8).map((c) => c.map((v) => v * 3)) as [Float32Array, Float32Array];
+  const plain = await exportMix({ ceilingDb: LOSSY_CEILING_DB }, loud);
+  assert.ok(plain.out.truePeakDb <= LOSSY_CEILING_DB + 0.05, `limiter only: ${plain.out.truePeakDb} dBTP`);
+  const norm = await exportMix({ loudness: { target: -14 }, ceilingDb: LOSSY_CEILING_DB });
+  assert.ok(norm.out.truePeakDb <= LOSSY_CEILING_DB + 0.05, `normalized: ${norm.out.truePeakDb} dBTP`);
+  assert.ok(Math.abs(norm.out.integrated - -14) <= 1, `${norm.out.integrated} LUFS`);
+  const lossless = await exportMix({ loudness: { target: -14 } });
+  assert.ok(lossless.out.truePeakDb > LOSSY_CEILING_DB + 0.2, `a lossless file still fills up to -1 dBTP: ${lossless.out.truePeakDb}`);
 });

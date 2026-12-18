@@ -1,13 +1,13 @@
-import { isTauriRuntime } from "./runtime";
+import { hasNativeStorage } from "../platform";
 import { StorageError, type ProjectStorage } from "./storage";
 
 /**
- * The right storage for this platform: the project folder in a Tauri shell, else the persistence Worker (OPFS, falling back to IndexedDB).
+ * The right storage for this platform: the project folder in the desktop shell, else the persistence Worker (OPFS, falling back to IndexedDB), in browsers and the phone apps.
  * `project` is a flat id (letters, digits, `-`, `_`). The returned object has `terminate()` when a Worker backs it.
  */
 export async function openProjectStorage(project: string): Promise<ProjectStorage & { terminate?: () => void }> {
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(project)) throw new StorageError("io", "Invalid project id.");
-  if (isTauriRuntime()) return (await import("../tauri")).createTauriStorage(project);
+  if (hasNativeStorage()) return (await import("../tauri")).createTauriStorage(project);
   if (typeof Worker === "undefined") throw new StorageError("unavailable", "This browser cannot run the saving process, so your changes will not be saved.");
   return (await import("./worker-client")).createWorkerStorage(project);
 }
@@ -32,10 +32,12 @@ export async function acquireProjectLock(project: string, waitMs = 2000): Promis
         .catch(reject);
     });
   // A window that is closing (or React re-mounting in dev) may still hold the lock for a moment: wait briefly before giving up.
-  for (const start = Date.now(); ; ) {
+  // Measured on the monotonic clock: a system clock set back (a phone fixing its time) must not make this wait forever (M5 lane AM).
+  const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+  for (const start = now(); ; ) {
     const release = await once();
     if (release) return release;
-    if (Date.now() - start >= waitMs) throw new StorageError("locked", "This project is open in another tab or window. Close it there first.");
+    if (now() - start >= waitMs) throw new StorageError("locked", "This project is open in another tab or window. Close it there first.");
     await new Promise((r) => setTimeout(r, 100));
   }
 }

@@ -129,6 +129,7 @@ pub(crate) async fn probe<S: Source>(r: &mut Reader<'_, S>) -> Result<Probe, Med
             offset: off + first * u64::from(f.block_align),
             size: (n * u64::from(f.block_align)) as u32,
             keyframe: true,
+            skip: Vec::new(),
         });
     }
     let duration = at(frames).ok_or_else(|| invalid("WAV time overflow"))?;
@@ -143,6 +144,7 @@ pub(crate) async fn probe<S: Source>(r: &mut Reader<'_, S>) -> Result<Probe, Med
             width: 0,
             height: 0,
             rotation: 0,
+            pixel_aspect: (1, 1),
             colour: Default::default(),
             sample_rate: f.rate,
             channels: f.channels,

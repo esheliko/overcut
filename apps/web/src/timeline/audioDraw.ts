@@ -1,6 +1,7 @@
 /** Painting of the volume line, fade ramps and fade handles on the audio clips of one lane (`docs/features/clip-audio.md`). Called by `drawTimeline` once per audio lane;
  *  no allocation per frame: typed-array reads, one path per layer, strings only while a drag shows its value. */
-import { HANDLE_Y, HANDLES_MIN_W, LINE_BOT, LINE_MIN_W, levelY } from "./audioEdit";
+import { MAX_VOLUME } from "../inspector/audioModel";
+import { HANDLE_Y, HANDLES_MIN_W, LINE_BOT, LINE_TOP, LINE_MIN_W, levelY } from "./audioEdit";
 import type { Scene } from "./scene";
 import { gut, timeToX, type View } from "./view";
 
@@ -19,11 +20,13 @@ const fout = (s: Scene, i: number, a: AudioPreview) => (a.clip === i ? a.fadeOut
 
 /** The envelope of every audio clip in [first, last) of the lane at `y`: a line at the real level, ramps at the ends. Clips at the default level with no fades draw nothing
  *  unless selected (then a quiet line shows where the level is, ready to be dragged). */
-export function drawAudioLines(ctx: CanvasRenderingContext2D, scene: Scene, v: View, W: number, y: number, laneH: number, first: number, last: number, sel: Uint8Array | null, a: AudioPreview): void {
+export function drawAudioLines(ctx: CanvasRenderingContext2D, scene: Scene, v: View, W: number, y: number, laneH: number, first: number, last: number, sel: Uint8Array | null, a: AudioPreview, thin = false): void {
   ctx.save();
   ctx.beginPath(); ctx.rect(gut(v), y, W - gut(v), laneH); ctx.clip(); // a clip scrolled under the track column must not paint over it
   const base = ctx.globalAlpha;
-  for (let pass = 0; pass < 2; pass++) { // pass 0: clips that changed (full line), pass 1: selected clips still at their original level (a quiet line)
+  // EP M8/K13: a thin side lane (26 px, phones and short windows) has no room for handles, but a changed clip still shows its level and ramps squeezed into the lane.
+  const top = thin ? y + 4 : y + LINE_TOP, bot = thin ? y + laneH - 4 : y + LINE_BOT;
+  for (let pass = 0; pass < (thin ? 1 : 2); pass++) { // pass 0: clips that changed (full line), pass 1: selected clips still at their original level (a quiet line)
     ctx.beginPath();
     let n = 0;
     for (let i = first; i < last; i++) {
@@ -34,7 +37,7 @@ export function drawAudioLines(ctx: CanvasRenderingContext2D, scene: Scene, v: V
       if (pass === 1 && !(sel !== null && sel[i] === 1)) continue;
       const x = timeToX(v, scene.start[i]!) + 1, w = (scene.end[i]! - scene.start[i]!) * v.pps - 2;
       if (w < LINE_MIN_W || x + w < gut(v) || x > W) continue;
-      const yl = levelY(y, vl), yb = y + LINE_BOT;
+      const yl = thin ? bot - (Math.min(MAX_VOLUME, Math.max(0, vl)) / MAX_VOLUME) * (bot - top) : levelY(y, vl), yb = thin ? bot : y + LINE_BOT;
       const rampIn = Math.min(w / 2, (fi / TICKS) * v.pps), rampOut = Math.min(w / 2, (fo / TICKS) * v.pps);
       if (rampIn > 0) { ctx.moveTo(x, yb); ctx.lineTo(x + rampIn, yl); } else ctx.moveTo(x, yl);
       ctx.lineTo(x + w - rampOut, yl);

@@ -2,8 +2,9 @@
  * The preview Worker (M1-023): the Rust GPU compositor on the transferred canvas, the player loop (`Player`), decoding and audio mixing, all off the
  * UI thread. The UI thread sends commands and the audible clock; it receives the playhead, state, and mixed audio to schedule.
  */
+import { memoryCaps, memoryStats, registerMemoryClient, setMemoryTier, shedMemory } from "../memory";
 import { loadLutText } from "../luts/library";
-import { setLutLoader, reportWorkerNetwork, openEvaluator, openMediaApi, openRenderer, layerOf, renderExportFrame, syntheticLayerOf, createTextLayers, openTextPainter, textLayerOf, textScale, textsOf, type DecodedFrame, type Evaluator, type FrameDescription, type GpuLayer, type GpuRenderer, type LayerSource, type MediaApi, type MediaHandle, type TextContent, type TextPainter } from "@app/engine-client";
+import { onDecoderStall, setLutLoader, reportWorkerNetwork, openEvaluator, openMediaApi, openRenderer, layerOf, uprightSize, renderExportFrame, syntheticLayerOf, createTextLayers, openTextPainter, textLayerOf, textScale, textsOf, type DecodedFrame, type Evaluator, type FrameDescription, type GpuLayer, type GpuRenderer, type LayerSource, type MediaApi, type MediaHandle, type TextContent, type TextPainter } from "@app/engine-client";
 import { epochNow, type FromPreview, type PreviewConfig, type PreviewRpc, type ToPreview } from "./protocol";
 import { Player, type AudioOut } from "./player";
 import { frameStartTicks } from "./timing";
@@ -12,7 +13,7 @@ import { createRemoteMedia, type NativeCall } from "./nativeMedia";
 import { StripManager } from "./strip/manager";
 import { ProxyManager } from "./proxy/manager";
 import { remoteNativeProxyStore, type NativeProxyCall } from "./proxy/native";
-import { computeScopes, renderDensity, vectorTint, LEVELS, VEC, type ScopeFrame } from "../scopes/scopeMath";
+import { computeScopes, paradeTint, renderDensity, vectorTint, LEVELS, VEC, type ScopeFrame } from "../scopes/scopeMath";
 import { isFatalGpuError } from "./gpuChoice";
 import { chooseUploadPath, median, parseChoice, uploadKey, UPLOAD_PATHS, type UploadChoice, type UploadPath } from "./uploadPath";
 
@@ -90,7 +91,11 @@ let disturbed = false;
 /** Where the upload-path decision is (for `rpc gpu` and the device report): `none` until a GPU frame was drawn. */
 let uploadState = "none";
 const rgbaSlots: Uint8Array[] = [];
-const thumbs = new ThumbStore<ImageBitmap>();
+const thumbs = new ThumbStore<ImageBitmap>(memoryCaps().workerThumbs);
+// A starved decoder (Android: every hardware surface held open) lets go of every held frame, so the next scrub or Play decodes again (device run 1).
+let stalls = 0;
+onDecoderStall(() => { stalls++; shedMemory("hard", "decoder-stall"); });
+registerMemoryClient({ name: "worker-thumbnails", apply: (caps) => thumbs.setMax(caps.workerThumbs), shed: (_level, keep) => thumbs.shed(keep) });
 /** Background scrub strips for clips that seek slowly (`strip/`, docs/features/preview.md "Smooth scrubbing"). Waits while the player is busy. */
 // It also waits while a lighter copy is being made (both decode the same heavy file: together they took 17 s for 30 s of 4K, the copy alone 11 s).
 const strips = new StripManager({ idle: () => (player?.isIdle() ?? true) && !proxies.busy(), progress: (progress) => post({ type: "strip", progress }) });
@@ -339,6 +344,7 @@ async function rpc(r: PreviewRpc): Promise<unknown> {
     case "frames": return [...handles.values()].map((h) => h.stats());
     case "strip": return strips.stats();
     case "proxy": return proxies.status();
+    case "memory": if (r.shed) shedMemory(r.shed, "rpc"); return { ...memoryStats(), decoderStalls: stalls, frames: player?.cached ?? 0, frameBytes: player?.cachedBytes ?? 0, workerThumbs: thumbs.size, openFeeds: player?.openFeeds ?? 0, caps: memoryCaps() };
     case "gpu": return { info: gpu?.info, alloc: gpu?.allocStats(), canvas: backing, upload, uploadState };
     case "probe": return probe(r.x, r.y);
     case "pixel": { const d = await presented(); return probe2(d, r.u, r.v); }
@@ -346,6 +352,7 @@ async function rpc(r: PreviewRpc): Promise<unknown> {
     case "bench": return bench(r.width, r.height, r.frames);
     case "parity": return parity(r.frame);
     case "poster": return poster();
+    case "first-frame": return firstFrame();
     case "scope": return scopeFrame();
     case "lut-check": {
       try {
@@ -356,6 +363,7 @@ async function rpc(r: PreviewRpc): Promise<unknown> {
         return { ok: false, error: err instanceof Error ? err.message : String(err) };
       }
     }
+    case "lut-remove": gpu?.removeLut(r.key); redrawPaused(); return null;
     case "decode-pace": player?.setDecodePace(r.ms); return null;
     case "upload-path": upload = { path: r.path, ms: upload?.ms ?? {}, source: "default" }; return null;
     case "fail-gpu": failNextPresent = true; redrawPaused(); return null;
@@ -399,11 +407,42 @@ async function poster(): Promise<Blob | null> {
   }
 }
 
+/**
+ * The first frame of the project (frame 0) for the export sheet: seeks there, takes the presented frame, puts the playhead back. Not while playing.
+ * Kept at the project's own shape (the sheet's frame has that shape), at most 480 wide. `null` when black or when nothing arrives within a second.
+ */
+async function firstFrame(): Promise<Blob | null> {
+  if (!player || !canvas || player.isPlaying) return null;
+  const back = player.frame;
+  const bmp = await new Promise<ImageBitmap | null>((resolve) => {
+    const timer = setTimeout(() => { pendingCapture = undefined; resolve(null); }, 1000);
+    pendingCapture = (p) => void p.then((b) => { clearTimeout(timer); resolve(b); }, () => { clearTimeout(timer); resolve(null); });
+    player?.seek(0);
+  });
+  if (back !== 0 && player && !player.isPlaying) player.seek(back);
+  if (!bmp) return null;
+  try {
+    const k = Math.min(1, 480 / bmp.width);
+    const w = Math.max(1, Math.round(bmp.width * k)), h = Math.max(1, Math.round(bmp.height * k));
+    const c = new OffscreenCanvas(w, h);
+    const g = c.getContext("2d", { willReadFrequently: true })!;
+    g.imageSmoothingQuality = "high";
+    g.drawImage(bmp, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h).data;
+    let lit = false;
+    for (let i = 0; i < d.length; i += 64) if (d[i]! > 24 || d[i + 1]! > 24 || d[i + 2]! > 24) { lit = true; break; }
+    return lit ? await c.convertToBlob({ type: "image/jpeg", quality: 0.72 }) : null;
+  } finally {
+    bmp.close();
+  }
+}
+
 /** Long side of the picture the scopes are made from: 256 columns is a readable waveform and ~37k pixels a frame (docs/features/scopes.md). */
 const SCOPE_LONG = 256;
 let scopeCanvas: OffscreenCanvas | undefined;
 let scopeWave: Uint8ClampedArray<ArrayBuffer> | undefined;
 let scopeVec: Uint8ClampedArray<ArrayBuffer> | undefined;
+let scopeParade: Uint8ClampedArray<ArrayBuffer> | undefined;
 
 /**
  * The scopes of the frame the preview presents (T2-05): the presented canvas is copied once (`createImageBitmap`, taken right after the present),
@@ -433,10 +472,13 @@ async function scopeFrame(): Promise<ScopeFrame | null> {
     if (!scopeVec) scopeVec = new Uint8ClampedArray(VEC * VEC * 4);
     renderDensity(d.waveform, w, LEVELS, scopeWave);
     renderDensity(d.vector, VEC, VEC, scopeVec, vectorTint);
+    if (!scopeParade || scopeParade.length !== 3 * w * LEVELS * 4) scopeParade = new Uint8ClampedArray(3 * w * LEVELS * 4);
+    renderDensity(d.parade, 3 * w, LEVELS, scopeParade, paradeTint(3 * w));
     return {
       source: { width: bmp.width, height: bmp.height },
       waveform: { width: w, height: LEVELS, rgba: scopeWave },
       vector: { width: VEC, height: VEC, rgba: scopeVec },
+      parade: { width: 3 * w, height: LEVELS, rgba: scopeParade },
       hist: d.hist, stats: d.stats, ms: performance.now() - t0,
     };
   } finally {
@@ -587,7 +629,7 @@ async function parity(frame: number): Promise<unknown> {
       if (!h?.info.video) continue;
       const f = await still(h, h.frameIndexAt(l.source_time));
       held.push(f);
-      const g = layerOf(l, { source: f.kind === "gpu" ? f.frame : { rgba: f.rgba }, width: f.width, height: f.height, rotation: h.info.video.rotation }, a.size);
+      const g = layerOf(l, { source: f.kind === "gpu" ? f.frame : { rgba: f.rgba }, width: f.width, height: f.height, rotation: h.info.video.rotation, display: uprightSize(h.info.video) }, a.size);
       layers.push(g);
       exportLayers.push(g);
     }
@@ -729,6 +771,10 @@ async function handle(m: ToPreview): Promise<void> {
         else player?.reconfigure({}); // redraw the paused frame from the other source
       }
       break;
+    case "memory":
+      if (m.tier) setMemoryTier(m.tier);
+      if (m.shed) shedMemory(m.shed, "page");
+      return;
     case "proxy-clear":
       void proxies.clear();
       return;

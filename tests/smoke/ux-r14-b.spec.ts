@@ -13,7 +13,13 @@ test("clip actions: an icon toolbar on desktop, a tool strip on the phone, both 
 
   if (phone) {
     await expect(strip).toHaveAttribute("data-mode", "global");
-    for (const id of ["media", "split", "canvas", "edit"]) await expect(page.getByTestId(`strip-${id}`)).toBeVisible();
+    // M5 lane N (M5A-29, stale since: Split and Edit were on the strip and scrolled past 360 px): Media and Canvas on it, Edit under More,
+    // Split at the playhead in the timeline's bar.
+    for (const id of ["media", "canvas", "more"]) await expect(page.getByTestId(`strip-${id}`)).toBeVisible();
+    await expect(page.getByTestId("tl-split")).toBeVisible();
+    await page.getByTestId("strip-more").click();
+    await expect(page.getByTestId("strip-edit")).toBeVisible();
+    await page.keyboard.press("Escape");
   } else {
     // Unavailable actions stay in place, really disabled, and the tooltip says why.
     const del = page.getByRole("button", { name: "Delete", exact: true });
@@ -28,11 +34,20 @@ test("clip actions: an icon toolbar on desktop, a tool strip on the phone, both 
   if (phone) await page.touchscreen.tap(box.x + dg + 108, box.y + 56); else await page.mouse.click(box.x + dg + 108, box.y + 56); // the first clip of the sample
   if (phone) {
     await expect(strip).toHaveAttribute("data-mode", "clip");
-    for (const id of ["back", "edit", "split", "speed", "crop", "duplicate", "delete", "keyframe"]) {
+    // M5 B0-13 (stale: every clip tool was on the strip): the five most used, More and Tools; Speed, Crop, Duplicate and Keyframe open from More (M5F-9: Speed is More's first tool for every clip, so a silent clip's fifth slot is Edit).
+    for (const id of ["back", "split", "edit", "delete", "more"]) {
       const b = page.getByTestId(`strip-${id}`);
       await expect(b).toBeVisible();
       expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
+    await page.getByTestId("strip-more").click();
+    for (const id of ["speed", "crop", "duplicate", "keyframe"]) {
+      const b = page.getByTestId(`strip-${id}`);
+      await expect(b).toBeVisible();
+      expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+    await page.getByTestId("strip-more").click();
+    await page.getByTestId("strip-more").click(); // M5 lane N: Speed (and, with nothing selected, Add as overlay) opens from More
     await page.getByTestId("strip-speed").click(); // the sheet opens on the Speed tab
     await expect(page.getByRole("tab", { name: "Speed" })).toHaveAttribute("aria-selected", "true");
     await page.getByRole("button", { name: "Close panel" }).click();

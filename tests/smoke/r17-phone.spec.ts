@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { originShift } from "./timeline-geometry";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * UX round 17, lane L2 (phone sheets, media and Details): on a phone you see what you are editing while you edit it, the Media sheet leaves the
@@ -29,7 +30,7 @@ const rect = (page: Page, sel: string) => page.locator(sel).first().evaluate((e)
 async function openEdit(page: Page) {
   const box = (await page.getByTestId("timeline-canvas").boundingBox())!;
   await page.touchscreen.tap(box.x + (await originShift(page)) + 68, box.y + 60);
-  await tools(page).getByRole("button", { name: "Edit", exact: true }).click();
+  await stripTool(page, "edit");
   const sheet = page.locator('.library[data-open="true"][data-detent="half"]'); // EP-12: a tool sheet opens at half (it opened at the peek)
   await expect(sheet).toBeVisible();
   await expect.poll(async () => Math.round((await rect(page, ".canvas")).height)).toBeGreaterThan(0);
@@ -159,9 +160,14 @@ test("UX-22: the bin card says what the smooth-editing copy does in plain words 
   const h0 = (await card.boundingBox())!.height;
   const heights: number[] = [];
   while (await progress.count()) { heights.push((await card.boundingBox())!.height); await page.waitForTimeout(150); if (heights.length > 600) break; }
-  await expect(page.getByTestId("bin-proxy-switch")).toHaveText("Smooth editing copy", { timeout: 60_000 });
-  heights.push((await card.boundingBox())!.height);
-  for (const h of heights) expect(Math.abs(h - h0)).toBeLessThanOrEqual(0.5);
+  for (const h of heights) expect(Math.abs(h - h0)).toBeLessThanOrEqual(0.5); // while it is made the card never changes height
+  expect((await card.boundingBox())!.height).toBeLessThanOrEqual(h0 + 0.5); // M5 FU-13b: when it is done the status row leaves (the switch lives in Details), the card never grows
+  // M5 FU-13b: the card keeps no switch; it is in the clip's Details, in plain words.
+  await expect(page.getByTestId("bin-proxy-switch")).toHaveCount(0);
+  const cv = page.getByTestId("timeline-canvas");
+  const tl = (await cv.boundingBox())!;
+  await page.mouse.click(tl.x + Number(await cv.getAttribute("data-gutter")) + 20, tl.y + 60);
+  await expect(page.getByTestId("insp-proxy-switch")).toHaveText("Smooth editing copy", { timeout: 30_000 });
 });
 
 test("UX-24: the first clip shows one trim hint, once: gone after Close, not back after a reload or the next clip", async ({ page }, info) => {
@@ -169,7 +175,7 @@ test("UX-24: the first clip shows one trim hint, once: gone after Close, not bac
   await ready(page);
   await importClip(page, false);
   const hint = page.getByTestId("trim-hint");
-  await expect(hint).toHaveText(/Drag an edge to trim · ✂ splits at the playhead/, { timeout: 10_000 });
+  await expect(hint).toHaveText(/(Click|Tap) a clip, then drag its ends to make it shorter/, { timeout: 10_000 });
   await expect(page.getByTestId("toast")).toBeEmpty({ timeout: 10_000 }); // a toast takes the stage while it shows (the hint steps aside)
   await expect(hint).toBeVisible();
   // Never on the picture, the transport, the toolbar, the ruler or a lane: it sits in the empty timeline space under the last lane.
@@ -259,7 +265,11 @@ test("UX-13: a selected gap is named in Details, and its Close gap closes it", a
   await expect(page.locator("#tl-summary")).toContainText("1 clip", { timeout: 30_000 });
   await page.getByTestId("media-input").setInputFiles({ name: "song.wav", mimeType: "audio/wav", buffer: song() });
   await expect(page.locator("#tl-summary")).toContainText("2 clips", { timeout: 30_000 });
+  // M5 BL-4: the import cut the song to the picture; Undo puts the whole song back so the black tail is there to work with.
+  await expect(page.getByTestId("tl-fit-done")).toBeVisible({ timeout: 20_000 });
+  await page.keyboard.press("ControlOrMeta+Z");
   await page.keyboard.press("Escape");
+  await page.keyboard.press("0"); // Fit: the trim had zoomed to the 3 s picture, the black after it is off the view
   const c = page.getByTestId("timeline-canvas"), b = (await c.boundingBox())!;
   const [g, pps, sx] = await Promise.all(["data-gutter", "data-pps", "data-scrollx"].map(async (k) => Number(await c.getAttribute(k))));
   await page.mouse.click(b.x + g! + 4 * pps! - sx!, b.y + 30 + 30); // the black after the picture, on the main track

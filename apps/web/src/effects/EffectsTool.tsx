@@ -1,3 +1,4 @@
+import { tapKey } from "../touchWords";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
@@ -43,6 +44,8 @@ export function EffectsTool(): ReactNode {
   const addAdjustment = useAddAdjustment();
   // A new tab starts at its top (the panel, not the tab, is what scrolls).
   useEffect(() => { top.current?.closest(".panel-body")?.scrollTo?.({ top: 0 }); }, [tab]);
+  // M5A-3: a narrow panel scrolls its tab row sideways; the picked tab is brought into view.
+  useEffect(() => { top.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.scrollIntoView?.({ inline: "nearest", block: "nearest" }); }, [tab]);
   const clip = selectedVideoClip(project, selection);
   // An adjustment layer (M4 T2-03) has no transition of its own: its effects reach what is below it.
   const tabs = clip?.adjustment ? EFFECTS_TABS.filter((x) => x !== "transition") : EFFECTS_TABS;
@@ -57,9 +60,9 @@ export function EffectsTool(): ReactNode {
       <div className="fxt" data-testid="fx-tool">
         <ScopesPanel />
         <div className="insp-state fxt-empty" data-testid="fx-tool-empty">
-          <span className="insp-state-ic" aria-hidden="true"><Icon name="effects" size={22} /></span>
+          <span className="insp-state-ic" aria-hidden="true"><Icon name="effects" size={24} /></span>
           <strong>{t("fxtool.empty.title")}</strong>
-          <p>{t(offer ? "fxtool.empty" : "fxtool.empty.noClips")}</p>
+          <p>{t(offer ? tapKey("fxtool.empty", "fxtool.empty.touch") : "fxtool.empty.noClips")}</p>
           {offer && <button type="button" className="fx-main" data-testid="fx-tool-select" onClick={() => store.setSelection(new Set([offer.id]))}>{t(offer.at === "playhead" ? "fxtool.selectAtPlayhead" : "fxtool.selectFirst")}</button>}
           {offer && <button type="button" className="fx-main" data-testid="fx-tool-adjust" onClick={() => void addAdjustment()} title={t("nested.adjust.hint")}>{t("nested.adjust.add")}</button>}
         </div>

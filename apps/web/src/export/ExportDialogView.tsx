@@ -1,21 +1,25 @@
 /** The export dialog itself (settings, progress, done, failed). Loaded on first use so it stays out of the first-load JavaScript. */
+import { probeInWorker } from "./probeRemote";
 import { LivePicture } from "./LivePicture";
 import { rememberFocus } from "../a11y/restoreFocus";
-import { h264Percent, parseH264Failure, probeExportFormats, probeTransparentExport, type DesktopCodecs, type ExportFormatOption, type ExportFormats, type H264FailureCode, type H264Progress } from "@app/engine-client";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { mobileDoors, h264Percent, parseH264Failure, probeExportFormats, probeTransparentExport, type DesktopCodecs, type ExportFormatOption, type ExportFormats, type H264FailureCode, type H264Progress } from "@app/engine-client";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { announce } from "../a11y/announcer";
 import { useI18n } from "../i18n";
 import { useBackClose } from "../layout/backStack";
 import { Icon, type IconName } from "../icons";
 import { useReturnFocus } from "../a11y/returnFocus";
 import { saveFile, shareFile } from "./deliver";
+import { dragOut } from "./dragout";
 import { copyFile, detectDone } from "./share";
+import { canNotify, notifyOn, setNotify } from "./notify";
+import { captureFirstFrame } from "../posterSource";
 import { getDesktop } from "../media/sources";
 import { OPENH264_HOST_URL, recordNetworkEvent } from "../privacy/networkLog";
 import { buildCrashReport } from "../errorScreen/crash";
 import { ReportActions } from "../errorScreen/ReportActions";
-import { setTransparentPreview } from "../preview/transparentPreview";
-import { QUALITIES, PRESET_IDS, mergePresets, presetKey, presetOrder, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateBytes, formatBytes, formatGapSeconds, newEta, stepEta, ETA_MIN_FRACTION, formatClock, fpsSteps, hasRemembered, loadRemembered, loadLoudness, loudnessSettings, saveLoudness, LOUDNESS_CHOICES, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionSteps, videoBitrate, saveName, saveRemembered, usableCustom, withoutCap, type Choice, type LoudnessChoice, type PresetId, type Source, type StartSettings } from "./model";
+import { setTransparentPreview, transparentPreviewOn } from "../preview/transparentPreview";
+import { QUALITIES, PRESET_IDS, mergePresets, presetKey, presetOrder, buildSettings, canOfferH264Download, desktopFormats, describeFailure, errorKey, formatLabelKey, formatNote, estimateLabel, fitsCap, presetEnlarges, noWhatsappSound, nextPass, smallerSize, formatBytes, formatGapSeconds, newEta, stepEta, ETA_MIN_FRACTION, formatClock, fpsSteps, formatFps, inOutRange, firstPreset, hasRemembered, loadRemembered, loadLoudness, loudnessSettings, saveLoudness, LOUDNESS_CHOICES, outputFps, pickFormat, needsBars, presetChoice, presetHint, presetWarnings, resolutionName, resolutionSteps, videoBitrate, saveName, saveRemembered, usableCustom, withoutCap, type Pass, type Choice, type LoudnessChoice, type PresetId, type Source, type StartSettings } from "./model";
 import type { ExportState } from "./useExport";
 import { QueuePanel, type QueueRow } from "./QueuePanel";
 import { ImageSetup, KindTabs, type DialogKind } from "./ImageSetup";
@@ -37,11 +41,21 @@ const probes = new Map<string, Promise<ExportFormats>>();
 function probeOnce(width: number, height: number, fps: number): Promise<ExportFormats> {
   const key = `${width}x${height}@${fps.toFixed(3)}`;
   let p = probes.get(key);
-  if (!p) probes.set(key, (p = probeExportFormats({ width, height, fps })));
+  if (!p) probes.set(key, (p = probeInWorker("formats", { width, height, fps }, () => probeExportFormats({ width, height, fps }))));
   return p;
 }
 
 const fmtKey = (w: number, h: number, fps: number) => `${w}x${h}@${fps.toFixed(3)}`;
+
+const alphaProbes = new Map<string, Promise<boolean>>();
+/** Whether a transparent export works at this size and rate, asked once per page like `probeOnce` (M5P-55: it was asked again on every render of the dialog,
+ *  and each answer is a round of `isConfigSupported` calls that can hold the page for tens of milliseconds on a phone). */
+function alphaOnce(width: number, height: number, fps: number): Promise<boolean> {
+  const key = fmtKey(width, height, fps);
+  let p = alphaProbes.get(key);
+  if (!p) alphaProbes.set(key, (p = probeInWorker("alpha", { width, height, fps }, () => probeTransparentExport({ width, height, fps }))));
+  return p;
+}
 
 /** Every size and rate the dialog will ask about for this clip (each preset, and the current choice). */
 function probeKeys(src: Source, extra?: Choice): Map<string, [number, number, number]> {
@@ -55,6 +69,8 @@ function probeKeys(src: Source, extra?: Choice): Map<string, [number, number, nu
 export function prefetchExportProbe(src: Source): void {
   if (getDesktop()) return;
   for (const [, [w, h, f]] of probeKeys(src)) void probeOnce(w, h, f);
+  const first = presetChoice(firstPreset(src), src); // the size the dialog most often opens at: its transparency answer is ready too
+  void alphaOnce(first.width, first.height, outputFps(first, src));
 }
 
 
@@ -79,11 +95,11 @@ function snapshotPreview(): string | null {
 }
 
 /** The output frame at its real shape (a 9:16 preset is tall), with the project's picture placed inside it as the export will place it (bars where the shape differs). */
-function PreviewFrame({ shot, width, height, badge, children, audio }: { shot: string | null; width: number; height: number; badge?: ReactNode; children?: ReactNode; audio?: boolean }) {
+function PreviewFrame({ shot, width, height, badge, children, audio, alpha }: { shot: string | null; width: number; height: number; badge?: ReactNode; children?: ReactNode; audio?: boolean; alpha?: boolean }) {
   // A sound-only export (T2-07) has no picture: a waveform stands in for it.
   if (audio) return <div className="ex-frame ex-audio-frame" data-testid="export-frame"><WaveGlyph />{badge}</div>;
   return (
-    <div className="ex-frame" data-testid="export-frame" style={{ aspectRatio: `${width} / ${height}` }}>
+    <div className="ex-frame" data-testid="export-frame" data-alpha={alpha ? "true" : undefined} style={{ aspectRatio: `${width} / ${height}`, "--ar": width / height } as CSSProperties}>
       {shot ? <img src={shot} alt="" draggable={false} /> : <Icon name="film" size={28} />}
       {badge}
       {children}
@@ -154,6 +170,11 @@ export function Dialog({ src, gaps, offline, onShowGap, onFitMusic, state, local
   const head = useRef<HTMLHeadingElement>(null);
   const running = state.phase === "running";
   const [shot] = useState<string | null>(snapshotPreview);
+  // M5A-28: the sheet's picture for a video is the video's first frame, not wherever the playhead happens to be (stills keep the playhead frame: they export it).
+  // At the start there is nothing to fetch; elsewhere the film icon stands in for a moment, never a wrong frame, and the playhead frame is the fallback.
+  const [first, setFirst] = useState<string | null | undefined>(playhead > 0 ? undefined : shot);
+  useEffect(() => { if (playhead > 0) void captureFirstFrame().then((f) => setFirst(f ?? shot)); }, [playhead, shot]);
+  const videoShot = first === undefined ? null : first;
   const lastSettings = useRef<StartSettings | null>(null);
   // While one export runs, "Export another" shows the settings again; pressing Export there queues the new one.
   const [another, setAnother] = useState(false);
@@ -192,14 +213,23 @@ export function Dialog({ src, gaps, offline, onShowGap, onFitMusic, state, local
     {soundOnly ? null : <KindTabs kind={kind} onKind={setKind} />}
     {kind === "image" ? <ImageSetup src={src} playhead={playhead} locale={locale} blocked={offline.clips > 0} shot={shot} onStart={start} />
       : kind === "audio" ? <AudioSetup src={src} locale={locale} blocked={offline.clips > 0} onStart={start} />
-      : <Setup src={src} shot={shot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onFitMusic={onFitMusic} subtitles={Boolean(sidecar)} onStart={start} />}
+      : <Setup src={src} shot={videoShot} locale={locale} gaps={gaps} offline={offline} onShowGap={onShowGap} onFitMusic={onFitMusic} subtitles={Boolean(sidecar)} onStart={start} />}
   </>;
+  // M5F-1: the choice's cap, and what "Make it smaller" starts: the next size down at the bitrate the measured file says is needed (a quarter less on top).
+  const overCap = (bytes: number, pass?: Pass) => {
+    const last = lastSettings.current;
+    if (!last?.capBytes || fitsCap(bytes, last.capBytes) || last.audioOnly) return undefined;
+    const from: Pass | null = pass ?? (last.videoBitrate ? { videoBps: last.videoBitrate, width: last.width, height: last.height } : null);
+    // The next try is sized from the bitrate and size the shown file was really made at (the last try, not the first), one size down, and under the file shown.
+    const next = from && from.width && from.height && smallerSize(from.width, from.height) ? nextPass(from, bytes, last.capBytes, last.audioBitrate ?? 192_000, src.seconds, { resize: true, ceilingBytes: bytes }) : null;
+    return { cap: last.capBytes, onSmaller: next ? () => start({ ...last, width: next.width, height: next.height, videoBitrate: next.videoBps, ceilingBytes: bytes }) : null };
+  };
   const audioJob = Boolean(lastSettings.current?.audioOnly) || (soundOnly && !lastSettings.current);
   let body: ReactNode;
   let title = t(kind === "image" ? "export.image.title" : kind === "audio" ? "export.audio.title" : "export.title");
   if (state.phase === "running" && another) body = <>{setup}</>;
-  else if (state.phase === "running") { title = t("export.running.title"); body = <Progress state={state} src={src} shot={shot} audio={audioJob} onCancel={onCancel} onTuck={onTuck} onAnother={() => setAnother(true)} />; }
-  else if (state.phase === "done") { title = t(state.result.mime.startsWith("audio/") ? "export.audio.doneTitle" : "export.done.title"); body = <Done state={state} src={src} shot={shot} locale={locale} onClose={onClose} onAgain={onBack} sidecar={sidecar} />; }
+  else if (state.phase === "running") { title = t("export.running.title"); body = <Progress state={state} src={src} shot={videoShot} audio={audioJob} onCancel={onCancel} onTuck={onTuck} onAnother={() => setAnother(true)} />; }
+  else if (state.phase === "done") { title = t(state.result.mime.startsWith("audio/") ? "export.audio.doneTitle" : "export.done.title"); body = <Done state={state} src={src} shot={videoShot} locale={locale} onClose={onClose} onAgain={onBack} sidecar={sidecar} over={overCap(state.result.fileBytes, state.pass)} />; }
   else if (state.phase === "failed") { title = t("export.failed.title"); body = <Failed error={state.error} onRetry={() => lastSettings.current && start(lastSettings.current)} onBack={onBack} />; }
   else body = <>{resume && <ResumeCard offer={resume} />}{setup}</>;
 
@@ -231,14 +261,20 @@ function ResumeCard({ offer }: { offer: ResumeOffer }) {
 }
 
 // ---- 1. settings ----
-function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtitles, onStart }: { src: Source; shot: string | null; locale: string; gaps: DialogGaps; offline: DialogOffline; onShowGap(): void; onFitMusic?(): void; subtitles: boolean; onStart(s: StartSettings): void }) {
+function Setup({ src: srcAll, shot, locale, gaps, offline, onShowGap, onFitMusic, subtitles, onStart }: { src: Source; shot: string | null; locale: string; gaps: DialogGaps; offline: DialogOffline; onShowGap(): void; onFitMusic?(): void; subtitles: boolean; onStart(s: StartSettings): void }) {
   const { t } = useI18n();
+  // M5P-19: "Only In to Out" (off by default: the whole project, as before). On, every figure below is for the marked part: the length, the estimate, the cap.
+  const [inOut, setInOut] = useState(false);
+  const hasRange = Boolean(srcAll.range && srcAll.range.end > srcAll.range.start);
+  const inOutOn = inOut && hasRange;
+  const src = useMemo<Source>(() => (inOutOn ? { ...srcAll, seconds: srcAll.range!.end - srcAll.range!.start } : srcAll), [srcAll, inOutOn]);
   // Audit 3 (O25): nothing chosen yet on this device and a tall project: start on TikTok / Shorts (Full HD), what a phone video is made for,
   // not "Original" (a 720p file nobody picked). A remembered choice still wins.
-  const remembered = useMemo(() => (!hasRemembered() && src.height > src.width ? { preset: "vertical" as const } : loadRemembered()) as ReturnType<typeof loadRemembered>, []); // once, when the dialog opens
+  const remembered = useMemo(() => (!hasRemembered() && firstPreset(src) !== "original" ? { preset: firstPreset(src) } : loadRemembered()) as ReturnType<typeof loadRemembered>, []); // once, when the dialog opens
   const [preset, setPreset] = useState<PresetId | "custom">(() => (remembered.preset === "custom" && !usableCustom(remembered.custom, src) ? "original" : remembered.preset));
   const [custom, setCustom] = useState<Choice>(() => usableCustom(remembered.custom, src) ?? presetChoice("original", src));
-  const choice = preset === "custom" ? custom : presetChoice(preset, src);
+  // One object per preset and size, not one per render: the probes below are keyed on it (M5P-55: a fresh object each render re-asked the browser every time).
+  const choice = useMemo(() => (preset === "custom" ? custom : presetChoice(preset, src)), [preset, custom, src]);
 
   // What this device can encode at each preset's size, and at the current choice. Offer only what passes.
   const keys = useMemo(() => [...probeKeys(src, choice).entries()], [src, choice]);
@@ -294,15 +330,15 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
 
   // M4 T2-06: "Transparent background" keeps the picture's alpha (WebM VP9). Offered only where this browser's encoder can; the preview shows a checkerboard while it is on.
   const [alphaOk, setAlphaOk] = useState<boolean | null>(desktop ? false : null);
-  const [transparent, setTransparent] = useState(false);
+  const [transparent, setTransparent] = useState(() => transparentPreviewOn()); // FD5-3/FP5-7: the choice survives closing the dialog, and the editor preview keeps its checkerboard until it is switched off
   useEffect(() => {
     if (desktop) return;
     let alive = true;
-    void probeTransparentExport({ width: choice.width, height: choice.height, fps: outputFps(choice, src) }).then((ok) => alive && setAlphaOk(ok));
+    void alphaOnce(choice.width, choice.height, outputFps(choice, src)).then((ok) => alive && setAlphaOk(ok));
     return () => { alive = false; };
   }, [desktop, choice, src]);
   const alpha = transparent && alphaOk === true;
-  useEffect(() => { setTransparentPreview(alpha); return () => setTransparentPreview(false); }, [alpha]);
+  useEffect(() => { if (alphaOk === null) return; setTransparentPreview(alpha); }, [alpha, alphaOk]);
 
   const go = () => {
     if (!format) return;
@@ -310,13 +346,16 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
     saveLoudness(loud);
     const base = buildSettings(choice, src, format);
     const settings = alpha ? { ...base, container: "webm" as const, videoCodec: "vp9" as const, audioCodec: "opus" as const, videoBitrate: videoBitrate(choice, src, "vp9", "opus"), audioBitrate: 128_000, transparent: true } : base;
-    onStart({ ...settings, ...loudnessSettings(loud), ...(subtitles ? { burnSubtitles: burn } : {}) });
+    const part = inOutOn ? inOutRange(choice, srcAll) : null;
+    onStart({ ...settings, ...(part ? { range: part.range } : null), ...loudnessSettings(loud), ...(subtitles ? { burnSubtitles: burn } : {}), ...(choice.capBytes !== undefined && !alpha ? { capBytes: choice.capBytes } : {}) });
   };
 
   const ofps = outputFps(choice, src);
-  const outFps = ofps % 1 === 0 ? String(ofps) : ofps.toFixed(2);
+  const outFps = formatFps(ofps);
   const fmtName = (o: ExportFormatOption) => t(formatLabelKey(o, Boolean(desktop)));
-  const fps = src.fps % 1 === 0 ? String(src.fps) : src.fps.toFixed(2);
+  /** M5P-19: the chip says the container and codec in few words ("WebM (VP9)"); the longer description is its tooltip. */
+  const fmtChip = (o: ExportFormatOption) => t(`export.fmtchip.${o.container === "mp4" ? "mp4" : o.id === "webm-av1" ? "webm-av1" : "webm-vp9"}`);
+  const fps = formatFps(src.fps);
 
   // Not answered yet: the final layout's skeleton (same tiles, same footer), so nothing jumps when the answer arrives.
   if (!ready) return (
@@ -350,18 +389,37 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
         </div>
       )}
       <div className="ex-hero">
-        <PreviewFrame shot={shot} width={choice.width} height={choice.height} />
+        <PreviewFrame shot={shot} width={choice.width} height={choice.height} alpha={alpha} />
         <div className="ex-hero-tx">
           {format && (
-            <p className="export-estimate" data-testid="export-estimate" title={t("export.estimate", { size: formatBytes(estimateBytes(choice, src, format), locale), format: fmtName(format) })}>
-              <strong>{t("export.estimate.size", { size: formatBytes(estimateBytes(choice, src, format), locale) })}</strong>
+            <p className="export-estimate" data-testid="export-estimate" title={t("export.estimate", { size: estimateLabel(choice, src, format, locale), format: fmtName(format) })}>
+              <strong>{t("export.estimate.size", { size: estimateLabel(choice, src, format, locale) })}</strong>
               <span className="ex-est-fmt">{fmtName(format)}</span>
             </p>
           )}
-          <p className="export-summary" data-testid="export-summary"><strong>{formatClock(src.seconds)}</strong><span>{shape(choice)} · {t("export.fps.value", { fps: outFps })}</span></p>
+          <p className="export-summary" data-testid="export-summary"><strong>{formatClock(src.seconds)}</strong><span title={`${shape(choice)}`}>{resolutionName(Math.min(choice.width, choice.height))} · {t("export.fps.value", { fps: outFps })}</span></p>
           <p className="ex-source">{t("export.summary", { size: `${src.width}×${src.height}`, fps, length: formatClock(src.seconds) })}</p>
         </div>
       </div>
+      {/* Lane L (A19, N5, D19): "Where is it going?" comes first, so WhatsApp is on the first screen of a phone; size and frame rate follow. */}
+      <fieldset className="export-presets">
+        <legend>{t("export.presets")}</legend>
+        {groups.map(({ id, same }) => {
+          const lit = preset === "custom" ? shapeOnly && tileOf(base) === id : tileOf(preset) === id;
+          const hint = lit && preset === "custom" ? { key: "export.preset.yours", values: { size: resolutionName(Math.min(choice.width, choice.height)), fps: outFps } } : presetHint(id, src, locale, format ?? undefined);
+          // M5P-22: a tall project's TikTok file is also the YouTube one, but nobody uploads a 9:16 video there as "YouTube 1080p": the line leaves YouTube out.
+          const names = same.filter((o) => !(o === "youtube" && src.height > src.width));
+          const alias = names.length ? t("export.preset.same", { names: names.map((o) => t(o === "youtube" && Math.min(src.width, src.height) < 1080 && !presetEnlarges(src, 1080) ? "export.preset.youtube.plain" : `export.preset.${o}`)).join(", ") }) : "";
+          return (
+            <label key={id} className="export-chip-choice" data-checked={lit} title={`${t(`export.preset.${id}`)}: ${t(hint.key, hint.values)}${alias ? `. ${alias}` : ""}`}>
+              <input type="radio" name="export-preset" value={id} checked={lit} onChange={() => pickPreset(id)} onClick={() => { if (preset === "custom") pickPreset(id); }} data-testid={`export-preset-${id}`} />
+              <span className="ex-ic" aria-hidden="true"><Icon name={PRESET_ICON[id]} size={20} /></span>
+              <span className="ex-tx"><strong>{t(`export.preset.${id}`)}</strong><span>{t(hint.key, hint.values)}</span>{alias && <span className="ex-same" data-testid={`export-same-${id}`}>{alias}</span>}</span>
+              <span className="ex-check" aria-hidden="true"><Icon name="check" size={12} /></span>
+            </label>
+          );
+        })}
+      </fieldset>
       {/* EP-19 (editing polish round 3): size and frame rate are on the first screen; they were under Advanced, at the bottom of a scrolling sheet that
           already looked finished, so people never saw 1080p or 60 fps. Format, quality and loudness stay under Advanced. */}
       <div className="export-fields ex-adv-chips ex-first-chips">
@@ -375,26 +433,16 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
           options={[
             ...fpsSteps(src.fps).map((f) => (f === null
               ? { value: "same", label: t("export.fps.same", { fps }), title: t("export.fps.value", { fps }) }
-              : { value: String(f), label: String(f), title: t("export.fps.value", { fps: f }) })),
-            ...(choice.fps !== null && !fpsSteps(src.fps).includes(choice.fps) ? [{ value: String(choice.fps), label: String(choice.fps), title: t("export.fps.value", { fps: choice.fps }) }] : []),
+              : { value: String(f), label: formatFps(f), title: t("export.fps.value", { fps: formatFps(f) }) })),
+            ...(choice.fps !== null && !fpsSteps(src.fps).includes(choice.fps) ? [{ value: String(choice.fps), label: formatFps(choice.fps), title: t("export.fps.value", { fps: formatFps(choice.fps) }) }] : []),
           ]} />
       </div>
-      <fieldset className="export-presets">
-        <legend>{t("export.presets")}</legend>
-        {groups.map(({ id, same }) => {
-          const lit = preset === "custom" ? shapeOnly && tileOf(base) === id : tileOf(preset) === id;
-          const hint = lit && preset === "custom" ? { key: "export.preset.yours", values: { size: shape(choice), fps: outFps } } : presetHint(id, src, locale);
-          const alias = same.length ? t("export.preset.same", { names: same.map((o) => t(`export.preset.${o}`)).join(", ") }) : "";
-          return (
-            <label key={id} className="export-chip-choice" data-checked={lit} title={`${t(`export.preset.${id}`)}: ${t(hint.key, hint.values)}${alias ? `. ${alias}` : ""}`}>
-              <input type="radio" name="export-preset" value={id} checked={lit} onChange={() => pickPreset(id)} onClick={() => { if (preset === "custom") pickPreset(id); }} data-testid={`export-preset-${id}`} />
-              <span className="ex-ic" aria-hidden="true"><Icon name={PRESET_ICON[id]} size={20} /></span>
-              <span className="ex-tx"><strong>{t(`export.preset.${id}`)}</strong><span>{t(hint.key, hint.values)}</span>{alias && <span className="ex-same" data-testid={`export-same-${id}`}>{alias}</span>}</span>
-              <span className="ex-check" aria-hidden="true"><Icon name="check" size={12} strokeWidth={3} /></span>
-            </label>
-          );
-        })}
-      </fieldset>
+      {hasRange && (
+        <label className="ex-toggle" data-testid="export-inout-row">
+          <input type="checkbox" role="switch" checked={inOutOn} onChange={(e) => setInOut(e.currentTarget.checked)} data-testid="export-inout" aria-describedby="export-inout-hint" />
+          <span className="ex-tx"><strong>{t("export.inout")}</strong><span id="export-inout-hint">{inOutOn ? t("export.inout.on", { from: formatClock(srcAll.range!.start), to: formatClock(srcAll.range!.end), length: formatClock(src.seconds) }) : t("export.inout.off", { length: formatClock(srcAll.seconds) })}</span></span>
+        </label>
+      )}
       {letterbox && <p className="export-note">{t("export.verticalNote")}</p>}
       {subtitles && (
         <label className="ex-toggle" data-testid="export-burn-row">
@@ -409,7 +457,7 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
             frame rates 24 to 60 with the project's own marked; the exact pixels are in each size chip's tooltip and in the summary above. */}
         <div className="export-fields ex-adv-chips">
           {!alpha && <Chips label={t("export.field.format")} testid="export-format" value={format?.id ?? ""} onChange={(v) => edit({ format: v as Choice["format"] })}
-            options={(fmts?.options ?? []).map((o) => ({ value: o.id, label: fmtName(o) }))} />}
+            options={(fmts?.options ?? []).map((o) => ({ value: o.id, label: fmtChip(o), title: fmtName(o) }))} />}
           <Chips label={t("export.field.quality")} testid="export-quality" value={choice.quality} onChange={(v) => edit({ quality: v })}
             options={QUALITIES.map((q) => ({ value: q, label: t(`export.quality.${q}`) }))} />
           <Chips label={t("export.field.loudness")} testid="export-loudness" value={loud} onChange={(v) => setLoud(v as LoudnessChoice)}
@@ -421,6 +469,7 @@ function Setup({ src, shot, locale, gaps, offline, onShowGap, onFitMusic, subtit
         </label>
       </details>
 
+      {format && noWhatsappSound(preset === "custom" ? "custom" : tileOf(preset), format) && <p className="export-note" role="status" data-testid="export-whatsapp-noaac">{t("export.whatsapp.noAac")}</p>}
       {format && choice.capBytes !== undefined && <p className="export-note" data-testid="export-cap-note">{t("export.cap.aims", { cap: formatBytes(choice.capBytes, locale) })}</p>}
       {format && presetWarnings(preset, choice, src, format, locale).map((w) => <p key={w.key} className="export-note" role="status" data-testid={w.key === "export.warn.cap" ? "export-cap-warning" : "export-duration-warning"}>{t(w.key, w.values)}</p>)}
       {/* UX r17 (M2.1-UX-17): the "may play without sound in older apps" caveat is said after the export (export-done-...), not before it. */}
@@ -439,6 +488,9 @@ function useKeepAwake(): boolean {
   useEffect(() => {
     let lock: { release(): Promise<void> } | null = null;
     let alive = true;
+    // FU-12: in the Android app the window flag (through the shell's bridge) keeps the screen on; the web Wake Lock stays as well where it exists.
+    const doors = mobileDoors();
+    doors?.keepAwake(true);
     const ask = () => {
       const nav = navigator as Navigator & { wakeLock?: { request(type: "screen"): Promise<{ release(): Promise<void> }> } };
       if (!nav.wakeLock || document.visibilityState !== "visible") return;
@@ -447,9 +499,22 @@ function useKeepAwake(): boolean {
     const onVis = () => { if (document.visibilityState === "hidden") setAway(true); else ask(); };
     ask();
     document.addEventListener("visibilitychange", onVis);
-    return () => { alive = false; document.removeEventListener("visibilitychange", onVis); void lock?.release().catch(() => undefined); };
+    return () => { alive = false; doors?.keepAwake(false); document.removeEventListener("visibilitychange", onVis); void lock?.release().catch(() => undefined); };
   }, []);
   return away;
+}
+
+/** M5 MB-06: "Tell me when it's done", offered while an export runs (a tap is the user action the permission prompt needs; never asked on load). Gone once on or refused. */
+function NotifyAsk() {
+  const { t } = useI18n();
+  const [on, setOn] = useState(notifyOn);
+  const [refused, setRefused] = useState(false);
+  const [asked, setAsked] = useState(false);
+  if (!canNotify()) return null;
+  // M5 lane AK sweep: the button used to vanish without a word after a tap, so the person could not tell "on" from "blocked". Say which, once they have tapped.
+  if (asked && (on || refused)) return <p className="export-note export-notify-state" role="status" data-testid="export-notify-state">{t(on ? "export.notify.on" : "export.notify.blocked")}</p>;
+  if (on || refused) return null;
+  return <button className="export-secondary export-notify-ask" onClick={() => void setNotify(true).then((ok) => { setAsked(true); setOn(ok); setRefused(!ok); })} data-testid="export-notify-ask">{t("export.notify.ask")}</button>;
 }
 
 // ---- 2. progress ----
@@ -478,8 +543,11 @@ function Progress({ state, src, shot, audio, onCancel, onTuck, onAnother }: { st
         <span data-testid={measuring ? "export-measuring" : undefined}>{measuring ? t("export.measuring", { percent: Math.floor((p?.measured ?? 0) * 100) }) : p ? t("export.frames", { done: p.framesDone, total: p.totalFrames }) : t("export.starting")}</span>
         <span>{finishing ? "" : left}</span>
       </p>
+      {state.refit ? <p className="export-note" role="status" data-testid="export-refit">{t("export.refit", { size: formatBytes(state.refit.size, locale), cap: formatBytes(state.refit.cap, locale) })}</p> : null}
       <p className="export-note ex-awake" data-testid="export-awake" role={away ? "alert" : undefined}>{t(away ? "export.awake.paused" : "export.awake")}</p>
+      {/* M5A-8: inside the sticky action row, so no footer can cover it at 360 x 640. */}
       <div className="export-actions">
+        <NotifyAsk />
         <button className="export-secondary" onClick={onTuck} data-testid="export-minimize">{t("export.keepEditing")}</button>
         <button className="export-secondary" onClick={onAnother} data-testid="export-another">{t("export.another")}</button>
         <button className="export-secondary export-danger" onClick={onCancel} data-testid="export-cancel">{t("export.cancel")}</button>
@@ -604,7 +672,7 @@ function useOutputFrame(file: Blob, fallback: string | null, skip = false): stri
 }
 
 // ---- 3. done ----
-function Done({ state, src, shot, locale, onClose, onAgain, sidecar }: { state: Extract<ExportState, { phase: "done" }>; src: Source; shot: string | null; locale: string; onClose(): void; onAgain(): void; sidecar?: Sidecar }) {
+function Done({ state, src, shot, locale, onClose, onAgain, sidecar, over }: { state: Extract<ExportState, { phase: "done" }>; src: Source; shot: string | null; locale: string; onClose(): void; onAgain(): void; sidecar?: Sidecar; over?: { cap: number; onSmaller: (() => void) | null } }) {
   const { t } = useI18n();
   const { result } = state;
   const file = useMemo(() => new File([state.file], saveName(result.fileName, src.name), { type: state.file.type }), [state.file, result.fileName, src.name]);
@@ -615,8 +683,7 @@ function Done({ state, src, shot, locale, onClose, onAgain, sidecar }: { state: 
   const [savedAt, setSavedAt] = useState<string | null>(null);
   // T3-06 (EX-08): which of Save / Show in folder / Share / Copy this device can do (share.ts); one it cannot do is not shown.
   const caps = useMemo(() => detectDone(file, Boolean(desktop), Boolean(savedAt)), [file, desktop, savedAt]);
-  const has = (a: "reveal" | "share" | "copy") => caps.actions.includes(a);
-  const picture = useImageUrl(result.mime, state.file);
+    const picture = useImageUrl(result.mime, state.file);
   const sound = result.mime.startsWith("audio/");
   const frameShot = useOutputFrame(state.file, picture ?? shot, Boolean(picture) || result.mime === "application/zip" || sound);
   const still = picture ?? frameShot;
@@ -637,7 +704,7 @@ function Done({ state, src, shot, locale, onClose, onAgain, sidecar }: { state: 
         if (path) { setSavedAt(path); setNote(t("export.savedTo", { path })); }
       } else if (what === "save") {
         const r = await saveFile(file);
-        if (r !== "dismissed") setNote(t(r === "saved" ? "export.saved" : caps.platform === "android" ? "export.downloaded.android" : caps.platform === "ios" ? "export.downloaded.ios" : "export.downloaded", { name: file.name }));
+        if (r !== "dismissed") setNote(t(r === "saved" ? "export.saved" : r === "gallery" ? "export.savedGallery" : caps.platform === "android" ? "export.downloaded.android" : caps.platform === "ios" ? "export.downloaded.ios" : "export.downloaded", { name: file.name }));
       } else if ((await shareFile(file, file.name)) === "shared") setNote(t("export.shared"));
     } catch {
       setFailed(true);
@@ -649,7 +716,7 @@ function Done({ state, src, shot, locale, onClose, onAgain, sidecar }: { state: 
       {/* W2A-1 / B-11: the picture and the short facts side by side, the file name on its own line under them, so the notes and the subtitle
           buttons below fit above the sticky footer on a 360 x 640 phone without a scroll. */}
       <div className="ex-done-head" data-testid="export-done">
-        <div className="ex-stage"><PreviewFrame shot={still} width={src.width} height={src.height} audio={sound} badge={<span className="export-ok" aria-hidden="true"><Icon name="check" size={22} /></span>} /></div>
+        <div className="ex-stage" draggable={file.size > 0 || undefined} onDragStart={(e) => { dragOut(e.dataTransfer, file); e.dataTransfer.effectAllowed = "copy"; }} data-testid="export-dragout"><PreviewFrame shot={still} width={src.width} height={src.height} audio={sound} badge={<span className="export-ok" aria-hidden="true"><Icon name="check" size={24} /></span>} /></div>
         <dl className="export-facts ex-done-facts">
           <div><dt>{t("export.fact.size")}</dt><dd data-testid="export-filesize">{formatBytes(result.fileBytes, locale)}</dd></div>
           <div><dt>{t("export.fact.length")}</dt><dd>{formatClock(result.stats.durationSeconds || src.seconds)}</dd></div>
@@ -659,20 +726,30 @@ function Done({ state, src, shot, locale, onClose, onAgain, sidecar }: { state: 
           <div><dt>{t("export.fact.file")}</dt><dd data-testid="export-filename">{file.name}</dd></div>
         </dl>
       </div>
+      {/* M5F-1: a file over its platform's cap is never handed over as a fit: say so and offer a smaller one. */}
+      {over && !fitsCap(result.fileBytes, over.cap) && (
+        <div className="ex-alert" role="alert" data-testid="export-over-cap">
+          <p><strong>{t("export.over.title", { size: formatBytes(result.fileBytes, locale), cap: formatBytes(over.cap, locale) })}</strong><span>{t(over.onSmaller ? "export.over.text" : "export.over.textShort")}</span></p>
+          {over.onSmaller && <button type="button" className="export-secondary ex-alert-btn" onClick={over.onSmaller} data-testid="export-make-smaller">{t("export.over.smaller")}</button>}
+        </div>
+      )}
       {/* Only what is true of this file: Opus sound inside an MP4 (no AAC encoder here), compatibility settings after an encoder failure, a resume that had to start over. */}
       {result.mime.startsWith("video/mp4") && /opus/i.test(`${result.stats.codecs} ${result.mime}`) && <p className="export-note" data-testid="export-done-limited">{t("export.warn.limited")}</p>}
       {(result.stats.safeLevel ?? 0) > 0 && <p className="export-note">{t("export.warn.compat")}</p>}
       {result.warnings.some((w) => w.startsWith("The saved export could not be continued")) && <p className="export-note">{t("export.warn.restarted")}</p>}
       {failed && <p className="export-error" role="alert" data-testid="export-save-error">{t("export.err.save")}</p>}
-      {note && <p className="export-note" role="status" data-testid="export-note">{note}</p>}
+      {note ? <p className="export-note" role="status" data-testid="export-note">{note}</p> : <p className="export-note ex-save-where" data-testid="export-save-where">{t(`export.saveWhere.${caps.platform}`)}</p>}
       {sidecar && result.mime.startsWith("video/") && <SidecarActions sidecar={sidecar} videoName={file.name} />}
       {result.mime.startsWith("video/") && (result.chapters?.length ?? 0) > 0 && <ChapterActions chapters={result.chapters!} videoName={file.name} />}
       <div className="export-footer export-done-footer">
       <div className="export-actions">
-        <button className="primary export-go" onClick={() => void run("save")} data-testid="export-save"><Icon name="download" size={20} /><span>{t("export.save")}</span></button>
-        {desktop && savedAt && has("reveal") && <button className="export-secondary" onClick={() => void desktop.reveal(savedAt).catch(() => setFailed(true))} data-testid="export-reveal"><Icon name="media" size={20} /><span>{t("export.showFolder")}</span></button>}
-        {has("share") && <button className="export-secondary" onClick={() => void run("share")} data-testid="export-share"><Icon name="share" size={20} /><span>{t("export.share")}</span></button>}
-        {has("copy") && <button className="export-secondary" onClick={() => void run("copy")} data-testid="export-copy" aria-label={t("export.copy.label")} title={t("export.copy.label")}><Icon name="copy" size={20} /><span>{t("export.copy")}</span></button>}
+        {caps.actions.map((a, i) => {
+          const cls = i === 0 ? "primary export-go" : "export-secondary";
+          if (a === "save") return <button key={a} className={cls} onClick={() => void run("save")} data-testid="export-save"><Icon name="download" size={20} /><span>{t("export.save")}</span></button>;
+          if (a === "reveal") return desktop && savedAt ? <button key={a} className={cls} onClick={() => void desktop.reveal(savedAt).catch(() => setFailed(true))} data-testid="export-reveal"><Icon name="media" size={20} /><span>{t("export.showFolder")}</span></button> : null;
+          if (a === "share") return <button key={a} className={cls} onClick={() => void run("share")} data-testid="export-share"><Icon name="share" size={20} /><span>{t("export.share")}</span></button>;
+          return <button key={a} className={cls} onClick={() => void run("copy")} data-testid="export-copy" aria-label={t("export.copy.label")} title={t("export.copy.label")}><Icon name="copy" size={20} /><span>{t("export.copy")}</span></button>;
+        })}
       </div>
       <div className="export-actions">
         <button className="export-secondary" onClick={onAgain} data-testid="export-again">{t("export.again")}</button>

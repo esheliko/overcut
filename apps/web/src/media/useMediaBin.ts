@@ -64,6 +64,12 @@ export interface BinText {
 }
 
 /** Where an import goes. `place`: onto the timeline as well (a drop on the timeline); otherwise it lands there only when the timeline is empty. */
+/** FU-30: the project's first song starts at 0:00 (a playhead left somewhere by the person's looking around made it begin late); later songs go at the playhead. A clip of a sound-only file on any track counts as music. */
+function hasMusic(p: Project): boolean {
+  const audio = new Set(p.media.filter((m) => m.kind === "audio").map((m) => m.id));
+  return p.sequences.some((q) => q.tracks.some((t) => t.clips.some((c) => audio.has(c.media))));
+}
+
 export interface ImportOptions { place?: boolean; /** Where sound-only files start (ticks) instead of the playhead: a voice-over take lands where recording began (M3 T2-05). */ at?: number }
 
 interface Live { file: File; probed: Probed }
@@ -204,7 +210,13 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
 
   const importSources = useCallback(async (sources: Source[], opts?: ImportOptions): Promise<void> => {
     if (sources.length === 0) return;
-    if (!engine || !ed) { pending.current.push(...sources); return; }
+    if (!engine || !ed) {
+      // Not ready yet: keep the files and try again shortly with the latest import (a caller may hold this one from before the engine was ready, so a
+      // later project change is not a given: M5P-49, an early "Try the sample" waited for one forever).
+      pending.current.push(...sources);
+      window.setTimeout(() => { const early = pending.current.splice(0); if (early.length > 0) void importRef.current(early); }, 250);
+      return;
+    }
     const t = textRef.current;
     // Show every card at once, probe them one after another so the first import is deterministic.
     const rows = sources.map((s) => ({ s, kind: classify(s.file.name, s.file.type), id: newId() }));
@@ -222,7 +234,7 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
     const place = !!opts?.place || emptyTimeline;
     // Pictures of a batch go one after another at the end of V1 (sound never moves that point); sound-only files start with the batch, under its pictures,
     // or at the playhead when the batch has no picture that goes on the timeline (UX r16).
-    const batchStart = place && rows.some((r) => r.kind && r.kind !== "audio") ? pictureEnd(startProject) : opts?.at ?? playheadTicks(startProject);
+    const batchStart = place && rows.some((r) => r.kind && r.kind !== "audio") ? pictureEnd(startProject) : opts?.at ?? (hasMusic(startProject) ? playheadTicks(startProject) : 0);
     // Which file sets the canvas: the batch's first video when it has one (a photo picked first must not make the project 4:3), else its first picture.
     const unset = sequenceIsUnset(startProject);
     const batchVideo = rows.some((r) => r.kind === "video");
@@ -244,7 +256,11 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
           const cur = store.getState().project ?? (await ed.project());
           const path = pathOf(s.file); // desktop: the file stays where it is, the project remembers its path
           // No handle to keep (Safari, Firefox, phones): keep a copy on the device when there is room, so a reload finds the file without a relink.
-          const keep = !s.handle && !path && keptSupported() && (await canKeep(s.file.size));
+          const keepable = !s.handle && !path && keptSupported();
+          const keep = keepable && (await canKeep(s.file.size));
+          // M5 lane AM (low storage): no room for the copy means the file has to be chosen again after a reload; say so now, not after the reload.
+          const noRoom = () => t.note?.({ key: "keep.noRoom", values: { name: s.file.name } });
+          if (keepable && !keep) noRoom();
           const uri = s.handle ? `fs:${id}` : path ? `path:${path}` : keep ? `kept:${id}` : `file:${s.file.name}:${s.file.size}`;
           if (s.handle) await saveHandle(uri, s.handle);
           const hash = await fingerprintFile(engine, s.file).catch(() => null); // 128 KiB read at most, however big the file
@@ -271,6 +287,7 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
             patch(id, { keeping: 0 });
             void keepCopy(s.file, id, (p) => patch(id, { keeping: p })).then((ok) => {
               patch(id, { keeping: undefined });
+              if (!ok) noRoom();
               if (!ok) void enqueue(() => store.apply({ op: "set_media", media: id, uri: `file:${s.file.name}:${s.file.size}`, hash })).catch(() => undefined);
             });
           }
@@ -316,6 +333,49 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
       return true;
     });
   }, [ed, store, enqueue, timelineOps]);
+
+  /**
+   * M5 lane AG: put a blank (a black picture the size of the canvas, `timeline/blank.ts`) on the timeline. `plan` gets the project with the blank's
+   * media in it and that media's id, and returns the timeline ops (null = refused, nothing changes). The picture is made once per project and size,
+   * saved like any import (a kept copy on the device), and reused by every later blank. The media entry and the edit are ONE undo step.
+   */
+  const addBlank = useCallback((plan: (cur: Project, media: string) => Op[] | null, label: string, picture: (w: number, h: number) => Promise<File>, fileName: string): Promise<boolean> => {
+    if (!engine || !ed) return Promise.resolve(false);
+    return enqueue(async () => {
+      const cur = store.getState().project ?? (await ed.project());
+      const seq = cur.sequences[0];
+      const w = seq?.resolution.width || 1920, h = seq?.resolution.height || 1080;
+      let have: string | null = null;
+      for (const m of cur.media) {
+        if (m.kind !== "image" || m.name !== fileName) continue;
+        const l = await fileFor(m.id, m.uri, m.kind, m.name).catch(() => null);
+        if (l && (!l.probed.width || !l.probed.height || l.probed.width * h === l.probed.height * w)) { have = m.id; break; }
+      }
+      if (have) {
+        const ops = plan(cur, have);
+        if (!ops || ops.length === 0) return false;
+        await store.apply(ops, undefined, label);
+        return true;
+      }
+      const file = await picture(w, h);
+      const id = newId();
+      const res = await probeFile(engine, file, "image");
+      const keep = keptSupported() && (await canKeep(file.size));
+      const uri = keep ? `kept:${id}` : `file:${file.name}:${file.size}`;
+      const hash = await fingerprintFile(engine, file).catch(() => null);
+      const ref = mediaRef(id, file.name, uri, res.probed, hash);
+      const pre = importOps(cur, ref, res.probed, false);
+      const ops = plan({ ...cur, media: [...cur.media, ref] }, id);
+      if (!ops || ops.length === 0) { if (res.poster) URL.revokeObjectURL(res.poster); return false; }
+      live.current.set(id, { file, probed: res.probed });
+      if (res.poster) posters.current.add(res.poster);
+      if (res.posterBlob) void savePoster(ref, res.posterBlob);
+      setItems((all) => [{ id, name: file.name, kind: "image", size: file.size, status: "ready", durationTicks: null, width: res.probed.width, height: res.probed.height, codec: res.codec, poster: res.poster, hasAudio: false, uri }, ...all]);
+      await store.apply([...pre, ...ops], undefined, label);
+      if (keep) void keepCopy(file, id, () => undefined).then((ok) => { if (!ok) void enqueue(() => store.apply({ op: "set_media", media: id, uri: `file:${file.name}:${file.size}`, hash })).catch(() => undefined); });
+      return true;
+    });
+  }, [engine, ed, store, enqueue, fileFor]);
 
   const remove = useCallback((id: string) => {
     setItems((all) => {
@@ -393,5 +453,5 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
 
   /** Ids of the media whose file is readable now (ready cards), as a stable string: consumers re-request derived data when it changes. */
   const readyIds = items.filter((i) => i.status === "ready").map((i) => i.id).sort().join(",");
-  return { items, readyIds, importSources, addToTimeline, remove, relink, relinkMany, allowAccess, fileOf };
+  return { items, readyIds, importSources, addToTimeline, addBlank, remove, relink, relinkMany, allowAccess, fileOf };
 }

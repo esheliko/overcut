@@ -1,6 +1,6 @@
 /** Markers and the in/out range on the timeline (M2-046, `docs/features/markers.md`): pure planning on top of the engine's marker and range ops. No DOM. */
-import { addMarkerOp, moveMarkerOp, newMarker, setRangeOp, type Op } from "@app/engine-client";
-import { timecode } from "../timecode";
+import { addMarkerOp, deleteMarkerOp, moveMarkerOp, newMarker, setRangeOp, type Op } from "@app/engine-client";
+import { timecodeHMS } from "../preview/timing";
 import type { Say } from "./edit";
 import { TICKS_PER_SECOND as TPS, type Scene } from "./scene";
 import { gut, MARKER_NAME_PPS, RULER, timeToX, type View } from "./view";
@@ -25,7 +25,12 @@ export const markerAtTick = (scene: Scene, tick: number): number => scene.marker
 export const frameTick = (scene: Scene, ticks: number): number => Math.max(0, Math.round(ticks / scene.frameTicks) * scene.frameTicks);
 
 export interface Plan { ops: Op[]; say: Say }
-const stamp = (scene: Scene, ticks: number): string => timecode(Math.round(ticks / scene.frameTicks));
+/** The frames-per-second a timecode counts in: the sequence's own nominal rate (23.976 counts 24, 29.97 counts 30), never a fixed 30. */
+export const nominalFpsOf = (scene: Scene): number => Math.max(1, Math.round(TPS / scene.frameTicks));
+/** A tick position as the player's timecode in the sequence's own rate (M5P-1). */
+export const stamp = (scene: Scene, ticks: number): string => timecodeHMS(Math.round(ticks / scene.frameTicks), { num: nominalFpsOf(scene), den: 1 });
+/** Seconds as the same timecode. */
+export const stampSec = (scene: Scene, sec: number): string => stamp(scene, sec * TPS);
 const none = (key: string): Plan => ({ ops: [], say: { key } });
 
 /** W5-5: the name of a new marker, "<word> N" with N one more than the highest number already used that way ("Marker 1", "Marker 2"...); a
@@ -43,6 +48,9 @@ export function addMarkerPlan(scene: Scene, tick: number, id: string, name?: str
   if (markerAtTick(scene, at) >= 0) return none("timeline.say.marker.exists");
   return { ops: [addMarkerOp(scene.sequenceId, newMarker(id, at, name ? { name } : {}))], say: { key: "timeline.say.marker.added", values: { time: stamp(scene, at) } } };
 }
+
+/** M5 lane AG: every marker of the sequence (beats and chapters too) deleted, as one batch = one undo step. */
+export const clearAllMarkerOps = (scene: Scene): Op[] => (scene.markers.length === 0 ? [] : [{ op: "batch", ops: scene.markers.map((m) => deleteMarkerOp(m.id)) } as Op]);
 
 export const moveMarkerPlan = (scene: Scene, id: string, tick: number): Plan => ({ ops: [moveMarkerOp(id, frameTick(scene, tick))], say: { key: "timeline.say.marker.moved" } });
 

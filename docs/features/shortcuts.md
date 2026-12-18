@@ -37,10 +37,15 @@
   V1 was picked and the key only said "audio only").
 - Every audio track's Mute and Solo are real buttons (`timeline/TrackSwitches.tsx`), named "Mute A1" / "Solo A1" with `aria-pressed`, in a group named
   after the track. They lie exactly over the painted switches (24 px targets), take no pointer events (mouse and touch still hit the canvas as before) and
-  show the shared focus ring. Tab order: the timeline canvas, then each audio track's Mute and Solo. A button whose lane is scrolled out is transparent
+  show the shared focus ring. Tab order (until M5P-56, below): the timeline canvas, then each audio track's Mute and Solo. A button whose lane is scrolled out is transparent
   and focusing it scrolls its lane into view; on the compact touch header only the focused one shows. Space or Enter flips it (one undo step, announced).
 - Tests: `tests/unit/commands.test.ts` (Shift+O in every preset), smoke `tests/smoke/track-a11y.spec.ts` (1440x900, keyboard only: Tab to Mute A1,
   Space, the track is muted and the evaluated frame has no sound segment, Solo with Enter, Shift+O on the selected clip, axe on the buttons).
+- M5P-56 (M5 lane AH): every track's Lock and Hide ("Lock V1", "Hide V1") and the "+ Video" / "+ Audio" buttons under the last track ("Add video
+  track", "Add audio track", wide headers only) are real buttons the same way. The header column is ONE Tab stop (`role="toolbar"`, "Track headers",
+  roving tabindex) placed **before** the timeline canvas, as it sits left of the lanes: Shift+Tab from the timeline enters it on the button focused last
+  (first: the first track's first switch); Left / Right move along a track's switches, Up / Down to the same switch of the next track (else the nearest
+  one), Home / End to the ends of a row; Tab leaves it. Before, each audio track's Mute and Solo were two Tab stops after the timeline.
 
 ## M3 T1-11 (A11Y): keyboard-only paths
 - The path per flow, the skip link and the focus rules after import and on opening Export: [keyboard.md](keyboard.md). Proved by `tests/smoke/keyboard-*.spec.ts`.
@@ -53,3 +58,11 @@
 - The tool rail (tablet and desktop) is **one Tab stop**: the open tool, or the one last focused. Up / Down (and Left / Right), Home and End move along it, Enter or Space opens; each tool button carries `aria-keyshortcuts`. Tab from page load to the empty Media panel's Import is 8 presses (skip link, Projects, name, Commands, Theme, Menu, the rail, Import; was 14): the search field is disabled while the bin is empty, and the panel's collapse button comes after its controls in the Tab order (it is still drawn in the header's corner).
 - **Typing** (`commands/typing.ts`, P-03): global keys stay out of text fields, text areas, selects and editable content, but not out of inputs that take no text (colour well, checkbox, radio, range, file, buttons). Tab from the Text tab's size field lands on the colour well, and every global key, `Ctrl/Cmd+K` included, did nothing there. `Ctrl/Cmd+K` (`app.palette`) now also opens the palette from inside a text field: the chord types nothing and is the way out to every command.
 - Tests: `tests/smoke/keyboard-edit.spec.ts` ("FD-7": Import within 8 Tabs, each panel key from the timeline, Details, the rail's arrows, the palette lists Alt+3; "P-03": the colour well and a field), `keyboard-audio` (rail arrows to Audio), `keyboard-text` (Alt+3), `keyboard-captions` (Alt+4); `tests/unit/commands.test.ts` (the panel keys resolve, Option+digit on a Mac, no conflicts in any preset).
+
+- **Presets never take Ctrl+K (M5P-7).** Ctrl/Cmd+K is the command palette in every preset. "Like Premiere Pro" therefore keeps Split on S and Ctrl/Cmd+B (Premiere's own Ctrl+K split is not used) and says so in a note under the preset picker. Key labels in tooltips, menus and the cheat sheet come from one function (`chordLabel`, ⌘ on Apple devices, M5P-15).
+
+## Palette finds clips, titles and markers (M5P-34)
+Typing in the command palette also lists clips, titles and markers whose name holds every typed word, after the matching commands (up to 8, name-starts first, a linked picture + sound pair counts once). Picking one selects the clip and moves the playhead to its start (a marker: just the playhead). No key changes.
+
+## F6 between areas (M5 lane AN)
+F6 / Shift+F6 move focus to the next / previous editor area (top bar, media, preview, timeline, details), as in browsers and desktop apps. Bound in every preset (no preset used F6), listed under View in the cheat sheet, rebindable like any command. Smoke: `keyboard-newcomer.spec.ts` (order, wrap, Shift+F6; the newcomer journey reaches Export in 1 F6 + 3 Tab instead of 36 Shift+Tab).

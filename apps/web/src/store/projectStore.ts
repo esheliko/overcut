@@ -1,3 +1,4 @@
+import { memoryCaps } from "../memory";
 import { applyEditPatch, type Editing, type EditOutcome, type Op, type Project } from "@app/engine-client";
 import { createContext, createElement, useContext, useSyncExternalStore, type ReactNode } from "react";
 
@@ -51,6 +52,17 @@ const NO_NEST: readonly string[] = [];
  * (ADR 0006). Calls are serialised so the engine sees them in the order the user made them. Selection and playhead live here too so
  * the bin, timeline, preview and transport cannot disagree.
  */
+/** Where the names of the history steps are kept between page loads (lane L, FU-9): the engine's journal keeps the steps, not their names. */
+export interface LabelStorage {
+  load(projectId: string): { undo: (string | null)[]; redo: (string | null)[] } | null;
+  save(projectId: string, v: { undo: (string | null)[]; redo: (string | null)[] }): void;
+}
+
+/** The names saved for this project, or null (nothing saved, or storage unavailable). */
+function safeLoad(l: LabelStorage | null, id: string): ReturnType<LabelStorage["load"]> {
+  try { return l?.load(id) ?? null; } catch { return null; }
+}
+
 export class ProjectStore {
   private state: ProjectState = { project: null, canUndo: false, canRedo: false, selection: NO_SELECTION, playhead: 0, readOnly: false, undoLabel: null, redoLabel: null, undoSteps: NO_STEPS, redoSteps: NO_STEPS, earlierEdits: false, nest: NO_NEST, main: null };
   private full: Project | null = null; // the project as the engine holds it; `state.project` is its view (`nestView`)
@@ -64,7 +76,17 @@ export class ProjectStore {
   private lastCoalesce: number | undefined;
   /** Names a step made without a label from its operations (M2.1-UX-34 h: History never shows a bare "Edit"); set by the editor, which knows the words. */
   private unnamed: ((ops: Op | Op[]) => string) | null = null;
+  /** Undo steps the engine keeps (memory policy, per device tier; 0 = unlimited); `undoStack` follows it so the History panel never lists a step Undo cannot reach. */
+  private undoLimit = 0;
   private recovered = false; // the engine held history before this session's first edit
+  private labelStorage: LabelStorage | null = null;
+  /** Remember the step names (see `LabelStorage`); a recovered history takes them back when they are exactly as many as its steps. */
+  readonly setLabelStorage = (l: LabelStorage | null): void => { this.labelStorage = l; };
+  private saveLabels(): void {
+    const id = this.full?.id;
+    if (!this.labelStorage || !id) return;
+    try { this.labelStorage.save(id, { undo: this.undoStack, redo: this.redoStack }); } catch { /* names are a nicety: never fail an edit */ }
+  }
   private rev: number | null = null; // the engine revision `state.project` reflects (null until the first outcome after a read)
 
   readonly getState = (): ProjectState => this.state;
@@ -92,7 +114,7 @@ export class ProjectStore {
    * Point the store at an engine edit surface (or none) and read its project. Call again with the same surface to re-read it (undo recovery).
    * `history` says what the engine can already undo/redo at this moment (a recovered session has history before the first edit); default none.
    */
-  attach(editing: Editing | null, history: { canUndo?: boolean; canRedo?: boolean } = {}): Promise<void> {
+  attach(editing: Editing | null, history: { canUndo?: boolean; canRedo?: boolean; undoSteps?: number; redoSteps?: number } = {}): Promise<void> {
     const mine = ++this.token;
     this.editing = editing;
     this.undoStack = [];
@@ -104,9 +126,16 @@ export class ProjectStore {
       this.set({ full: null, canUndo: false, canRedo: false, selection: NO_SELECTION, undoLabel: null, redoLabel: null, undoSteps: NO_STEPS, redoSteps: NO_STEPS, earlierEdits: false });
       return Promise.resolve();
     }
+    this.undoLimit = memoryCaps().undoSteps;
     return this.enqueue(async () => {
+      // Memory policy: bound the engine's undo history for this device tier (0 = unlimited). Absent on a stand-in without it.
+      if (this.undoLimit > 0) await editing.setUndoLimit?.(this.undoLimit).catch(() => 0);
       const project = await editing.project().catch(() => null); // no project open yet: stay empty until the opener calls reload()
-      if (project && this.token === mine) this.set({ full: project, nest: NO_NEST, canUndo: history.canUndo ?? false, canRedo: history.canRedo ?? false, selection: this.pruned(project), undoLabel: null, redoLabel: null, undoSteps: NO_STEPS, redoSteps: NO_STEPS, earlierEdits: history.canUndo ?? false });
+      // FU-9: a recovered history gets its step names back when the saved names are exactly as many as the steps the journal left.
+      const saved = project && (history.canUndo || history.canRedo) && history.undoSteps !== undefined && history.redoSteps !== undefined ? safeLoad(this.labelStorage, project.id) : null;
+      const named = !!saved && saved.undo.length === history.undoSteps && saved.redo.length === history.redoSteps;
+      if (named) { this.undoStack = [...saved!.undo]; this.redoStack = [...saved!.redo]; this.recovered = false; }
+      if (project && this.token === mine) this.set({ full: project, nest: NO_NEST, canUndo: history.canUndo ?? false, canRedo: history.canRedo ?? false, selection: this.pruned(project), undoLabel: named ? this.undoStack[this.undoStack.length - 1] ?? null : null, redoLabel: named ? this.redoStack[this.redoStack.length - 1] ?? null : null, undoSteps: named ? [...this.undoStack] : NO_STEPS, redoSteps: named ? [...this.redoStack].reverse() : NO_STEPS, earlierEdits: !named && (history.canUndo ?? false) });
     });
   }
 
@@ -187,6 +216,7 @@ export class ProjectStore {
       }
       this.lastCoalesce = undefined;
       if (this.token !== mine || !out || !moved) return out;
+      this.saveLabels();
       this.publish(proj ?? (await ed.project()), out);
       return out;
     });
@@ -197,13 +227,15 @@ export class ProjectStore {
     if (!changed) return;
     const merged = coalesce !== undefined && coalesce === this.lastCoalesce && this.undoStack.length > 0; // same undo step as the one before
     if (!merged) this.undoStack.push(label ?? this.unnamed?.(ops) ?? null);
+    if (this.undoLimit > 0 && this.undoStack.length > this.undoLimit) { this.undoStack.shift(); this.recovered = true; } // the engine dropped its oldest step: the panel shows one "earlier edits" row
     this.lastCoalesce = coalesce;
     this.redoStack = [];
+    this.saveLabels();
   });
   /** The fallback name of a step applied without a label (see `unnamed`). */
   readonly setUnnamedLabel = (fn: ((ops: Op | Op[]) => string) | null): void => { this.unnamed = fn; };
-  readonly undo = () => this.run((e) => e.undo(), (changed) => { if (changed) { this.redoStack.push(this.undoStack.pop() ?? null); this.lastCoalesce = undefined; } });
-  readonly redo = () => this.run((e) => e.redo(), (changed) => { if (changed) { this.undoStack.push(this.redoStack.pop() ?? null); this.lastCoalesce = undefined; } });
+  readonly undo = () => this.run((e) => e.undo(), (changed) => { if (changed) { this.redoStack.push(this.undoStack.pop() ?? null); this.lastCoalesce = undefined; this.saveLabels(); } });
+  readonly redo = () => this.run((e) => e.redo(), (changed) => { if (changed) { this.undoStack.push(this.redoStack.pop() ?? null); this.lastCoalesce = undefined; this.saveLabels(); } });
 
   readonly setSelection = (selection: ReadonlySet<string>): void => {
     if (selection !== this.state.selection) this.set({ selection: selection.size === 0 ? NO_SELECTION : selection });

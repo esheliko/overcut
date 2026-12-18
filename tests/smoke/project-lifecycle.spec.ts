@@ -65,12 +65,12 @@ test("canvas settings are a project edit (undo), survive an import, and new proj
   const saved = page.waitForEvent("download");
   await menu(page, "Save project as…");
   const file = await saved;
-  expect(file.suggestedFilename()).toBe("Untitled project.overcut");
+  expect(file.suggestedFilename()).toMatch(/^flash click - .+\.overcut$/); // M5P-49: a new project is named after its first clip
   const path = await file.path();
   const bytes = readFileSync(path);
   expect(bytes.subarray(0, 2).toString("latin1")).toBe("PK");
   expect(bytes.includes(Buffer.from("project.json"))).toBe(true);
-  await expect(page.locator(".toast")).toContainText("Saved Untitled project.overcut");
+  await expect(page.locator(".toast")).toContainText(/Saved flash click - .+\.overcut/);
 
   // 4. New project asks first (there is unsaved work... saving just now counts as saved, so edit once more), then starts empty with the default canvas.
   await page.getByRole("button", { name: /^Undo/ }).click();

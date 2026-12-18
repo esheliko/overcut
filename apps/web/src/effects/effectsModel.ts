@@ -66,10 +66,11 @@ const STARTER: Record<string, Record<string, number | number[]>> = {
   "overcut.colour-contrast": { contrast: 0.25 },
   "overcut.colour-exposure": { exposure: 0.5 },
   "overcut.colour-saturation": { saturation: 0.35 },
-  "overcut.colour-temperature": { temperature: 0.35 },
+  "overcut.colour-temperature": { temperature: 0.6 },
   "overcut.colour-tonal": { shadows: 0.35, highlights: -0.3 },
   "overcut.colour-hsl": { red_sat: 0.3, yellow_sat: 0.3, green_sat: 0.3, cyan_sat: 0.3, blue_sat: 0.3, magenta_sat: 0.3 },
-  "overcut.colour-wheels": { shadows: [0.55, 0.75, 1, 1], shadows_level: -0.05, highs: [1, 0.85, 0.6, 1], highs_level: 0.05 },
+  // M5F-14: the midtones move too (a warm tint and a lift), so the first pick changes most of the picture, not only its whites and blacks.
+  "overcut.colour-wheels": { shadows: [0.4, 0.65, 1, 1], shadows_level: -0.05, mids: [1, 0.78, 0.55, 1], mids_level: 0.12, highs: [1, 0.75, 0.45, 1], highs_level: 0.05 },
   "overcut.curves": { m1: 0.27, m2: 0.73 },
 };
 
@@ -326,4 +327,24 @@ export function pickerGroups<T extends { id: string; kind: string; category: str
   if (category === "popular") return head;
   const taken = new Set(popular.map((m) => m.id));
   return [...head, ...byRank(groupByCategory(catalog.filter((m) => !taken.has(m.id))))];
+}
+
+/** Lane R (M5A-2): the clips "Apply to all" reaches: every picture clip on a video track (titles and adjustment layers keep their own look). */
+export function pictureClips(project: Project | null): Clip[] {
+  return (project?.sequences[0]?.tracks ?? []).filter((tr) => tr.kind === "video").flatMap((tr) => tr.clips.filter((c) => !c.text && !c.adjustment));
+}
+
+/** One batch that copies one effect (values and keyframes as they are) onto every other clip that has room, each with its own instance id. */
+export function effectToClipsOps(clips: readonly Pick<Clip, "id" | "effects">[], from: { id: string; effect: EffectInstance }, newId: () => string): Op[] {
+  return clips.filter((c) => c.id !== from.id && (c.effects?.length ?? 0) < MAX_EFFECTS).map((c) => addEffectOp(c.id, { ...structuredClone(from.effect), id: newId() }));
+}
+
+/** The clips that start at a cut (a clip right after another on its track): where "Apply to all cuts" puts the transition. */
+export function cutClips(project: Project | null): Clip[] {
+  return pictureClips(project).filter((c) => touchingBefore(project, c) !== null);
+}
+
+/** One batch that gives every cut the chosen transition (its length kept within the clip it leads into). */
+export function transitionToCutsOps(project: Project | null, choice: TransitionChoice): Op[] {
+  return cutClips(project).map((c): Op => ({ op: "set_clip_transition", clip: c.id, transition: transitionOfChoice(choice, c.duration) }));
 }

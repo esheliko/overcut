@@ -5,6 +5,7 @@ import { useProjectStore, useStore } from "../store/projectStore";
 import { announce } from "../a11y/announcer";
 import { speedTarget } from "../inspector/speedModel";
 import { addPoint, AT_ONE, isValidRamp, MAX_PACE, MAX_POINTS, MIN_PACE, paceAt, presetOf, RAMP_PRESETS, removePoint, rampOps, setPoint } from "./rampModel";
+import { reducedMotion } from "../timeline/commitCue";
 import "./ramp.css";
 
 const W = 300, H = 120;
@@ -16,7 +17,7 @@ const coarse = (): boolean => typeof matchMedia === "function" && matchMedia("(p
 let session = 9000; // one undo step per drag or per run of arrow keys (store.apply coalesces by key)
 
 /** The curve of a clip's speed over its own time (T3-03): presets, a graph with 2 to 4 points to drag (or arrow-key, or type below), and
- *  "Remove ramp". The clip keeps its length and window; only the pace inside changes. Its sound is muted while a ramp is set. */
+ *  "Remove ramp". The clip keeps its length and window; only the pace inside changes. Its sound plays through the ramp, pitch kept (a reversed clip stays silent). */
 export function RampSection({ clip }: { clip: Clip }): ReactNode {
   const { t } = useI18n();
   const store = useStore();
@@ -32,7 +33,7 @@ export function RampSection({ clip }: { clip: Clip }): ReactNode {
   useEffect(() => {
     if (!reveal.current || !box.current) return;
     reveal.current = false;
-    box.current.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    box.current.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" }); // M5 lane AN: no glide when motion is reduced
   });
   const target = speedTarget(project, selection);
   if (!target || target.still) return null;
@@ -156,7 +157,7 @@ export function RampSection({ clip }: { clip: Clip }): ReactNode {
             <button type="button" disabled={readOnly || ramp.points.length >= MAX_POINTS} data-testid="ramp-add" onClick={() => edit(addPoint(ramp))}>{t("ramp.add")}</button>
             <button type="button" disabled={readOnly} data-testid="ramp-clear" onClick={() => void commit(null, t("ramp.announceClear"))}>{t("ramp.clear")}</button>
           </div>
-          <p className="insp-help" data-testid="ramp-silent">{t("ramp.silent")}</p>
+          {clip.reverse && <p className="insp-help" data-testid="ramp-silent">{t("ramp.silent")}</p>}
         </>
       )}
       {message && <p className="insp-help" role="alert" data-testid="ramp-message">{message}</p>}

@@ -218,9 +218,9 @@ export function KeyframeGraph({ clip, rate }: { clip: Clip; rate: Rational }): R
             ))}
           </select>
         </label>
-        <button type="button" className="insp-kbtn" data-testid="kf-zoom-out" aria-label={t("inspector.graph.zoomOut")} title={t("inspector.graph.zoomOut")} disabled={!span} onClick={() => zoom(0.5)}><Icon name="minus" size={18} /></button>
-        <button type="button" className="insp-kbtn" data-testid="kf-zoom-in" aria-label={t("inspector.graph.zoomIn")} title={t("inspector.graph.zoomIn")} onClick={() => zoom(2)}><Icon name="plus" size={18} /></button>
-        <button type="button" className="insp-kbtn" data-testid="kf-fit" aria-label={t("inspector.graph.fit")} title={t("inspector.graph.fit")} disabled={!span} onClick={() => setSpan(null)}><Icon name="fit" size={18} /></button>
+        <button type="button" className="insp-kbtn" data-testid="kf-zoom-out" aria-label={t("inspector.graph.zoomOut")} title={t("inspector.graph.zoomOut")} disabled={!span} onClick={() => zoom(0.5)}><Icon name="minus" size={20} /></button>
+        <button type="button" className="insp-kbtn" data-testid="kf-zoom-in" aria-label={t("inspector.graph.zoomIn")} title={t("inspector.graph.zoomIn")} onClick={() => zoom(2)}><Icon name="plus" size={20} /></button>
+        <button type="button" className="insp-kbtn" data-testid="kf-fit" aria-label={t("inspector.graph.fit")} title={t("inspector.graph.fit")} disabled={!span} onClick={() => setSpan(null)}><Icon name="fit" size={20} /></button>
       </div>
       <div className="kf-box" ref={box}>
         <svg
@@ -272,9 +272,9 @@ export function KeyframeGraph({ clip, rate }: { clip: Clip; rate: Rational }): R
         {selKey && keys[one + 1] && (
           <EasingMenu testId="kf-ease" value={easingId(selKey.easing)} disabled={readOnly} onPick={(e) => setEasing([selKey.t], e)} />
         )}
-        <button type="button" className="insp-kbtn" data-testid="kf-delete" aria-label={t("inspector.graph.delete")} title={t("inspector.graph.delete")} disabled={readOnly || sel.size === 0} onClick={() => deleteKeys(sel)}><Icon name="trash" size={18} /></button>
-        <button type="button" className="insp-kbtn" data-testid="kf-copy" aria-label={t("inspector.graph.copy")} title={t("inspector.graph.copy")} disabled={keys.length === 0} onClick={copy}><Icon name="copy" size={18} /></button>
-        <button type="button" className="insp-kbtn" data-testid="kf-paste" aria-label={t("inspector.graph.paste")} title={t("inspector.graph.paste")} disabled={readOnly || !cb} onClick={paste}><Icon name="paste" size={18} /></button>
+        <button type="button" className="insp-kbtn" data-testid="kf-delete" aria-label={t("inspector.graph.delete")} title={t("inspector.graph.delete")} disabled={readOnly || sel.size === 0} onClick={() => deleteKeys(sel)}><Icon name="trash" size={20} /></button>
+        <button type="button" className="insp-kbtn" data-testid="kf-copy" aria-label={t("inspector.graph.copy")} title={t("inspector.graph.copy")} disabled={keys.length === 0} onClick={copy}><Icon name="copy" size={20} /></button>
+        <button type="button" className="insp-kbtn" data-testid="kf-paste" aria-label={t("inspector.graph.paste")} title={t("inspector.graph.paste")} disabled={readOnly || !cb} onClick={paste}><Icon name="paste" size={20} /></button>
       </div>
       <span className="kf-note" role="status" aria-live="polite" data-testid="kf-note">{note}</span>
     </div>

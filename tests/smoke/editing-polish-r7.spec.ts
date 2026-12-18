@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { reveal } from "./phone-tools"; // M5 B0-17: a phone sheet shows one part of a long tool at a time
 
 /**
  * Editing polish round 7 (docs/m4/editing-polish.md), room and reach, from the third persona audit (docs/m4/editing-polish/omer.md, grace.md):
@@ -149,8 +150,9 @@ test("O10 / O9: a picked speed ramp shows its whole graph, in touch words on a p
   const phone = phoneOf(info);
   await boot(page, phone, [B_FILE]);
   await selectFirst(page);
-  if (phone) await page.getByTestId("strip-speed").click();
+  if (phone) { await page.getByTestId("strip-more").click(); await page.getByTestId("strip-speed").click(); } // M5 lane N: Speed opens from More now
   else await page.getByRole("tab", { name: "Speed" }).first().click();
+  await reveal(page.locator("[data-testid^=ramp-preset-]")); // M5 B0-17: open its part of the phone sheet
   await page.locator("[data-testid^=ramp-preset-]").nth(1).click();
   const graph = page.getByTestId("ramp-graph");
   await expect(graph).toBeInViewport({ ratio: 0.9 });
@@ -163,6 +165,7 @@ test("O10 / O9: a picked speed ramp shows its whole graph, in touch words on a p
   }
   if (phone) await expect(page.getByTestId("ramp-keys")).toContainText("Drag a point");
   else await expect(page.getByTestId("ramp-keys")).toContainText("arrow keys");
+  await reveal(page.getByTestId("ramp-frozen-note")); // M5 B0-17: open its part of the phone sheet
   await expect(page.getByTestId("ramp-frozen-note")).toBeVisible();
 });
 
@@ -170,6 +173,9 @@ test("O26: at 360 px the export kinds share one row and the black-after-the-vide
   test.skip(!phoneOf(info), "a 360 px phone");
   await page.setViewportSize({ width: 360, height: 640 });
   await boot(page, true, [A_FILE, songFile()], 1);
+  // M5 BL-4: the import cut the song to the picture; Undo puts the whole song back so the black tail is there to work with.
+  await expect(page.getByTestId("tl-fit-done")).toBeVisible({ timeout: 20_000 });
+  await page.keyboard.press("ControlOrMeta+Z");
   await page.getByTestId("export-open").click();
   const tops = await page.locator(".ex-kind button").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
   expect(tops.length).toBeGreaterThanOrEqual(3);
@@ -191,6 +197,7 @@ test("O12: Add text puts the cursor in its words, and Size has a slider next to 
   const slider = page.getByTestId("text-slider-size"), size = page.getByTestId("text-size");
   await expect(slider).toBeAttached();
   const before = Number(await size.inputValue());
+  await reveal(slider); // M5 B0-17: open its part of the phone sheet
   await slider.focus();
   await page.keyboard.press("ArrowRight");
   await expect.poll(async () => Number(await size.inputValue())).toBe(before + 1);

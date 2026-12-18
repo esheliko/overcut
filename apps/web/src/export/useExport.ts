@@ -1,14 +1,14 @@
-import { createExportQueue, type Engine, type ExportJob, type ExportProgress, type ExportResult, type ExportSettings, type QueueItem, type ResumableExport } from "@app/engine-client";
+import { createExportQueue, type Engine, type ExportJob, type ExportProgress, type ExportResult, type QueueItem, type ResumableExport } from "@app/engine-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { isCancel } from "./model";
+import { audioBitrate, fitsCap, isCancel, learnOvershoot, nextPass, overshootNow, probeOvershoot, probeWindows, setLearnedOvershoot, MAX_PASSES, OVERSHOOT_KEY, PROBE_FLOOR_BPS, PROBE_SECONDS, type Pass, type StartSettings } from "./model";
 import { finishedNotice } from "./notify";
 import { setLivePicture } from "./LivePicture";
 import { withoutSubtitles } from "../subtitles/subtitleModel";
 
 export type ExportState =
   | { phase: "idle" }
-  | { phase: "running"; progress: ExportProgress | null }
-  | { phase: "done"; result: ExportResult; file: File }
+  | { phase: "running"; progress: ExportProgress | null; /** M5F-1: the first file came out over the platform's cap and is being made again, smaller. */ refit?: { cap: number; size: number } }
+  | { phase: "done"; result: ExportResult; file: File; /** M5P-10: the try that made the file (a capped choice), so "Make it smaller" is sized from it. */ pass?: Pass }
   | { phase: "failed"; error: unknown };
 
 /**
@@ -19,12 +19,99 @@ export type ExportState =
 /** Pointer, wheel and key input that means the person is using the app: the running export leaves room for the UI for this long (R-04). */
 const INTERACTIVE_MS = 800;
 
+/**
+ * M5F-1: a job whose finished file must fit `capBytes`. The software encoder overshoots the bitrate it is asked for (up to +45 %), so the file is measured
+ * when it is done: over the cap, it is thrown away and made once more at the bitrate scaled by cap / size (`refitVideoBps`), said in plain words while it
+ * runs (`onRefit`). The result of the second try is handed over whatever its size; the dialog then offers "Make it smaller" when it still does not fit.
+ */
+function capJob(first: ExportJob, capBytes: number, again: (pass: Pass) => Promise<ExportJob>, base: { videoBitrate?: number; audioBitrate?: number; width?: number; height?: number }, seconds: number, onRefit: (r: { cap: number; size: number }) => void, note: (r: ExportResult, p: Pass) => void, ceilingBytes?: number): ExportJob {
+  let cur = first;
+  let stopped = false;
+  const progress = new Set<(p: ExportProgress) => void>();
+  const picture = new Set<(b: ImageBitmap) => void>();
+  let offs: Array<() => void> = [];
+  const attach = (j: ExportJob) => {
+    for (const o of offs) o();
+    offs = [j.onProgress((p) => { for (const l of progress) l(p); })];
+    if (j.onPicture) offs.push(j.onPicture((b) => { const a = picture.values().next().value; if (a) a(b); else b.close(); }));
+  };
+  attach(first);
+  const result = (async () => {
+    const r0 = await first.result;
+    let best = { r: r0, pass: { videoBps: base.videoBitrate ?? 0, width: base.width, height: base.height } as Pass };
+    if (stopped || !base.videoBitrate) return r0;
+    note(r0, best.pass);
+    // M5 lane AI: remember how far this device's encoder overshot, so the next capped choice aims under the cap on its first try.
+    try {
+      const next = learnOvershoot(overshootNow(), r0.fileBytes, base.videoBitrate, base.audioBitrate ?? audioBitrate("aac"), seconds);
+      setLearnedOvershoot(next);
+      localStorage.setItem(OVERSHOOT_KEY, String(next));
+    } catch { /* storage unavailable: the allowance just lives until reload */ }
+    try {
+      // M5P-10: up to MAX_PASSES tries in all. Each is sized from the file before it and the bitrate that file was made with; the smallest file is kept, so the
+      // outcome is never bigger than an earlier try. The third try also lowers the picture size.
+      let last = best;
+      for (let n = 2; n <= MAX_PASSES && !stopped && !fitsCap(best.r.fileBytes, capBytes); n++) {
+        onRefit({ cap: capBytes, size: best.r.fileBytes });
+        const pass = nextPass(last.pass, last.r.fileBytes, capBytes, base.audioBitrate ?? audioBitrate("aac"), seconds, { resize: n === MAX_PASSES, ceilingBytes });
+        const next = await again(pass);
+        if (stopped) { next.cancel(); }
+        cur = next;
+        attach(next);
+        const nr = await next.result;
+        last = { r: nr, pass };
+        if (nr.fileBytes < best.r.fileBytes) { await best.r.remove().catch(() => undefined); best = last; } else await nr.remove().catch(() => undefined);
+      }
+    } catch (e) { await best.r.remove().catch(() => undefined); throw e; }
+    note(best.r, best.pass);
+    return best.r;
+  })();
+  return {
+    id: first.id,
+    onProgress: (l) => { progress.add(l); return () => { progress.delete(l); }; },
+    cancel: () => { stopped = true; cur.cancel(); },
+    pause: first.pause ? () => cur.pause?.() : undefined,
+    yieldTo: (ms) => cur.yieldTo?.(ms),
+    onPicture: (l) => { picture.add(l); return () => { picture.delete(l); }; },
+    result,
+  };
+}
+
+/**
+ * M5 lane AK (FU-33): on a device that has not measured its encoder yet (nothing stored under `OVERSHOOT_KEY`), a capped export first encodes two short windows
+ * of the project at the real bitrate and size and measures what the encoder made of them (`probeOvershoot`). The worst of the two sets the allowance
+ * and the bitrate of the real first try. Any failure or a project too short to be worth it returns the settings as they were.
+ * Every backend that exports through `engine.export.start` gets it (browser WebCodecs and the native shells alike); a backend that reports bytes while
+ * encoding could check the real file mid-way, but none does yet.
+ */
+async function probedBitrate(run: (s: StartSettings) => Promise<ExportJob>, settings: StartSettings, seconds: number, fps: number): Promise<number | null> {
+  try { if (typeof localStorage === "undefined" || localStorage.getItem(OVERSHOOT_KEY) !== null) return null; } catch { return null; }
+  const bps = settings.videoBitrate;
+  if (!bps || bps <= PROBE_FLOOR_BPS) return null;
+  const from = settings.range?.startFrame ?? 0;
+  let worst = 1;
+  for (const w of probeWindows(seconds, fps)) {
+    const job = await run({ ...settings, range: { startFrame: from + w.startFrame, endFrame: from + w.endFrame } });
+    const r = await job.result;
+    worst = Math.max(worst, probeOvershoot(r.fileBytes, bps, settings.audioBitrate ?? audioBitrate("aac"), PROBE_SECONDS));
+    await r.remove().catch(() => undefined);
+  }
+  if (worst <= 1) return null;
+  setLearnedOvershoot(worst);
+  try { localStorage.setItem(OVERSHOOT_KEY, String(worst)); } catch { /* storage unavailable: the allowance just lives until reload */ }
+  return Math.max(100_000, Math.round(bps / worst));
+}
+
 export function useExport(engine: Engine | null, sources: (sequence: string) => Promise<Record<string, Blob>>, sourcesOf: (media: string[]) => Promise<Record<string, Blob>>, onPhase?: (s: ExportState) => void) {
   const queue = useMemo(() => createExportQueue(), []);
   const [items, setItems] = useState<readonly QueueItem[]>([]);
   const [outcome, setOutcome] = useState<ExportState | null>(null);
+  /** Queue items being made again because the first file was over its cap (M5F-1). */
+  const [refits, setRefits] = useState<Record<number, { cap: number; size: number }>>({});
   const [resumable, setResumable] = useState<ResumableExport[]>([]);
   const kept = useRef<ExportResult | null>(null);
+  /** The bitrate and size each capped file was made at (M5P-10). */
+  const passes = useRef(new WeakMap<ExportResult, Pass>());
   /** Finished files waiting in the queue panel (a second export finished while the first was still shown), by queue item id. */
   const waiting = useRef(new Map<number, ExportResult>());
   const seen = useRef(new Set<number>());
@@ -48,7 +135,7 @@ export function useExport(engine: Engine | null, sources: (sequence: string) => 
     if (!alive.current) return;
     discard();
     kept.current = result;
-    const s: ExportState = { phase: "done", result, file };
+    const s: ExportState = { phase: "done", result, file, pass: passes.current.get(result) };
     setOutcome(s);
     cb.current?.(s);
   }, [engine, discard]);
@@ -80,6 +167,7 @@ export function useExport(engine: Engine | null, sources: (sequence: string) => 
         continue;
       }
       if (it.state === "failed" && !isCancel(it.error)) {
+        if (hiddenRun.current || document.visibilityState === "hidden") { void refreshResumable(); queue.remove(it.id); continue; } // died in the background: resumed on return (MB-06)
         finishedNotice(it.label, false);
         if (showing.current) continue; // listed as failed in the panel
         const s: ExportState = { phase: "failed", error: it.error };
@@ -89,6 +177,35 @@ export function useExport(engine: Engine | null, sources: (sequence: string) => 
       queue.remove(it.id);
     }
   }), [queue, showDone, refreshResumable]);
+
+  // M5 MB-06: a phone may freeze or kill the page while it is in the background (Android Chrome, iOS Safari). The export keeps going where the browser lets
+  // it run; where it did not survive, the stored job (segment checkpoints, ADR 0018) is continued from its last finished segment when the person is back:
+  // never restarted from 0, never lost. `hiddenRun` marks "an export was running when the page went away"; a failure in that window is not shown as a
+  // failure (the job is stored), it is resumed.
+  const hiddenRun = useRef(false);
+  const itemsRef = useRef<readonly QueueItem[]>([]);
+  itemsRef.current = items;
+  const resumeRef = useRef<(r: ResumableExport) => number>(() => 0);
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenRun.current = itemsRef.current.some((i) => i.state === "running" || i.state === "queued" || i.state === "pausing");
+        return;
+      }
+      if (!hiddenRun.current) return;
+      hiddenRun.current = false;
+      // Back in front: after the browser had a moment to settle, a job still running is left alone; one that stopped is continued.
+      window.setTimeout(() => {
+        if (!alive.current || itemsRef.current.some((i) => i.state === "running" || i.state === "queued" || i.state === "pausing")) return;
+        void engine?.export.resumable().then((list) => {
+          const r = list.find((x) => !x.done);
+          if (r && alive.current && !itemsRef.current.some((i) => i.state === "running" || i.state === "queued")) { setOutcome(null); resumeRef.current(r); }
+        }).catch(() => undefined);
+      }, 600);
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, [engine]);
 
   // R-04: while the person scrubs, taps or types, the running export steps aside (a short gap after each frame) so the UI stays smooth.
   useEffect(() => {
@@ -110,7 +227,7 @@ export function useExport(engine: Engine | null, sources: (sequence: string) => 
   const running = items.find((i) => i.state === "running" || i.state === "pausing") ?? null;
   const queued = items.filter((i) => i.state === "queued").length;
   const active = running !== null || queued > 0;
-  const state: ExportState = outcome ?? (running ? { phase: "running", progress: running.progress } : { phase: "idle" });
+  const state: ExportState = outcome ?? (running ? { phase: "running", progress: running.progress, ...(refits[running.id] ? { refit: refits[running.id] } : null) } : { phase: "idle" });
 
   // The page asks before it is left: closing it would stop the export. (Editing stays open: each job exports its own snapshot, FD-3.)
   const wasActive = useRef(false);
@@ -136,7 +253,7 @@ export function useExport(engine: Engine | null, sources: (sequence: string) => 
   }, []);
 
   /** Adds an export; returns its place in the queue (1 = it starts now). */
-  const start = useCallback((sequence: string, { burnSubtitles, ...settings }: Omit<ExportSettings, "sequence" | "sources"> & { burnSubtitles?: boolean }, label?: string): number => {
+  const start = useCallback((sequence: string, { burnSubtitles, capBytes, ceilingBytes, ...settings }: StartSettings, label?: string, seconds = 0): number => {
     if (!engine) return 0;
     if (!active) { discard(); setOutcome(null); }
     let id = 0;
@@ -145,7 +262,18 @@ export function useExport(engine: Engine | null, sources: (sequence: string) => 
     const project = burnSubtitles === false ? engine.editing.project().then(withoutSubtitles) : engine.editing.project();
     const files = sources(sequence);
     project.catch(() => undefined); files.catch(() => undefined); // read when the job starts; a job cancelled before then never awaits them
-    const r = queue.add(async () => track(() => id, await engine.export.start({ ...settings, sequence, sources: await files }, { label, project: await project })), label);
+    const run = async (s: typeof settings) => engine.export.start({ ...s, sequence, sources: await files }, { label, project: await project });
+    const r = queue.add(async () => {
+      let first = settings;
+      if (capBytes && !settings.audioOnly) {
+        const rate = settings.frameRate ?? (await project).sequences.find((q) => q.id === sequence)?.frame_rate ?? (await project).sequences[0]?.frame_rate;
+        const bps = await probedBitrate(run, settings, seconds, rate ? rate.num / rate.den : 0).catch(() => null);
+        if (bps) first = { ...settings, videoBitrate: bps };
+      }
+      const job = await run(first);
+      // M5F-1: a capped choice (WhatsApp, Discord) is checked when it is made and made again once, smaller, if it came out over its cap.
+      return track(() => id, capBytes && !settings.audioOnly ? capJob(job, capBytes, (p) => run({ ...settings, videoBitrate: p.videoBps, ...(p.width && p.height ? { width: p.width, height: p.height } : null) }), settings, seconds, (info) => setRefits((m) => ({ ...m, [id]: info })), (r, p) => passes.current.set(r, p), ceilingBytes) : job);
+    }, label);
     id = r.item.id;
     return r.place;
   }, [engine, sources, queue, active, discard, track]);
@@ -162,6 +290,7 @@ export function useExport(engine: Engine | null, sources: (sequence: string) => 
     return added.place;
   }, [engine, sourcesOf, queue, active, discard, track]);
 
+  resumeRef.current = resume;
   const drop = useCallback((r: ResumableExport) => {
     setResumable((list) => list.filter((x) => x.id !== r.id));
     void engine?.export.discard(r.id).catch(() => undefined);

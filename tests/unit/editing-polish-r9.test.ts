@@ -7,7 +7,7 @@ import { audioHit } from "../../apps/web/src/timeline/audioEdit";
 import { handleAt, hitTest, trackAtY } from "../../apps/web/src/timeline/hit";
 import { mainTrack } from "../../apps/web/src/timeline/ripple";
 import { buildScene } from "../../apps/web/src/timeline/scene";
-import { contentHeight, LANE, laneAt, laneH, laneTop, lanesSpan, laneY, layoutLanes, RULER, rowAtY, THIN, type View } from "../../apps/web/src/timeline/view";
+import { ADD_ROW, contentHeight, LANE, laneAt, laneH, laneTop, lanesSpan, laneY, layoutLanes, maxScrollY, RULER, rowAtY, THIN, THIN_TOUCH, type View } from "../../apps/web/src/timeline/view";
 import { newTrack } from "../../packages/engine-client/src/editing";
 import { newProject } from "../../packages/engine-client/src/project";
 
@@ -27,7 +27,8 @@ function scene4() {
 }
 const sc = scene4();
 const row = (name: string) => sc.trackName.indexOf(name);
-const phone = (): View => ({ pps: 40, scrollX: 0, scrollY: 0, width: 360, height: 169, gutter: 44, compact: true }); // the 360x640 timeline canvas
+const phone = (): View => ({ pps: 40, scrollX: 0, scrollY: 0, width: 360, height: 169, gutter: 44, compact: false }); // the 360x640 timeline canvas, laid out with the mouse-size thin lanes (26 px)
+const touchPhone = (): View => ({ ...phone(), compact: true }); // M5F-7: on touch the side lanes are THIN_TOUCH (44 px) and the canvas scrolls
 
 test("round 9: four lanes in a 169 px phone timeline: the main track keeps 60 px, the others get 26, and all of them fit under the ruler", () => {
   const v = phone(), main = mainTrack(sc);
@@ -36,9 +37,18 @@ test("round 9: four lanes in a 169 px phone timeline: the main track keeps 60 px
   assert.equal(laneH(v, main), LANE);
   for (const name of ["V2", "A1", "A2"]) assert.equal(laneH(v, row(name)), THIN, name);
   assert.ok(RULER + laneTop(v, sc.trackCount) <= v.height, `lanes end at ${RULER + laneTop(v, sc.trackCount)} in a ${v.height} px canvas`);
-  assert.equal(contentHeight(v, sc.trackCount), laneTop(v, sc.trackCount), "no scrolling is needed");
-  assert.equal(lanesSpan(sc.trackCount, v.height), laneTop(v, sc.trackCount), "the shell's sum agrees with the canvas");
+  assert.equal(contentHeight(v, sc.trackCount), laneTop(v, sc.trackCount) + ADD_ROW, "the lanes themselves need no scrolling (a mouse timeline adds the add-track row)");
+  assert.equal(lanesSpan(sc.trackCount, v.height, false), laneTop(v, sc.trackCount), "the shell's sum agrees with the canvas");
   assert.equal(layoutLanes(v, sc.trackCount, main), false, "the same layout again: nothing changed, nothing allocated");
+});
+
+test("M5F-7: on touch every side lane is at least 44 px and the lanes scroll vertically when they do not fit", () => {
+  const v = touchPhone(), main = mainTrack(sc);
+  layoutLanes(v, sc.trackCount, main);
+  for (const name of ["V2", "A1", "A2"]) assert.equal(laneH(v, row(name)), THIN_TOUCH, name);
+  assert.ok(THIN_TOUCH >= 44);
+  assert.equal(lanesSpan(sc.trackCount, v.height, true), laneTop(v, sc.trackCount), "the shell's sum agrees with the canvas");
+  assert.ok(maxScrollY(v, sc.trackCount) > 0, "the lanes do not fit 169 px: the timeline scrolls");
 });
 
 test("round 9: lanes that fit keep the full height (a laptop with three lanes is unchanged)", () => {

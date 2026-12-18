@@ -1,5 +1,5 @@
-import type { MediaRef, Op, Sequence } from "@app/engine-client";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { currentShell, type MediaRef, type Op, type Sequence } from "@app/engine-client";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { BACKGROUND_MODES, BACKGROUND_SWATCHES, FPS_CHOICES, IMAGE_FITS, QUALITIES, SHAPES, backgroundOf, backgroundPictures, backgroundReady, canvasDialogOps, choiceOf, fpsLabel, frameRateOf, hexOf, resolutionOf, rgbOf, type BackgroundChoice, type CanvasChoice } from "./canvas";
 import { rememberFocus } from "./a11y/restoreFocus";
 import { useI18n } from "./i18n";
@@ -9,6 +9,8 @@ import { useBackClose } from "./layout/backStack";
 import { NetworkLog } from "./privacy/NetworkLog";
 import { openModels } from "./models/manager";
 import { Chips } from "./export/Chips";
+import { useTouchSlide } from "./inspector/touchSlide";
+import "./effects/effects.css"; // the restyled .fx-slider (the blur amount shares it)
 
 /** A modal `<dialog>` that closes on Esc and starts focused on its title. Shared by the canvas settings and the confirmations. */
 export function Modal({ title, titleId, testId, onClose, children, role }: { title: string; titleId: string; testId: string; onClose(): void; children: ReactNode; role?: "alertdialog" }) {
@@ -60,6 +62,8 @@ export function CanvasDialog({ sequence, media = [], hasPicture, onApply, onClos
   const edit = (patch: Partial<CanvasChoice>) => setC((cur) => ({ ...cur, ...patch }));
   const [bg, setBg] = useState<BackgroundChoice>(() => backgroundOf(sequence));
   const editBg = (patch: Partial<BackgroundChoice>) => setBg((cur) => ({ ...cur, ...patch }));
+  // M5P-4: on touch the blur slider moves only on a sideways drag (a vertical swipe scrolls the dialog), like the effect sliders.
+  const blurSlide = useTouchSlide({ begin: () => {}, set: (x) => editBg({ blur: Math.min(100, Math.max(0, Math.round(x))) }), end: () => {} });
   // T3-02: the project's pictures. Choosing "Image" with none chosen yet takes the first one, so Apply works in one tap.
   const pictures = useMemo(() => backgroundPictures(media), [media]);
   const pickMode = (mode: BackgroundChoice["mode"]) => editBg(mode === "image" && !bg.image && pictures[0] ? { mode, image: pictures[0].id } : { mode });
@@ -78,9 +82,9 @@ export function CanvasDialog({ sequence, media = [], hasPicture, onApply, onClos
       <div className="export-fields">
         <Chips tiles label={t("canvas.shape")} testid="canvas-shape" rowTestid="canvas-ratios" value={c.shape} onChange={(v) => edit({ shape: v })}
           options={[
-            { value: "match", label: t("canvas.match"), disabled: !matchOk, glyph: <Icon name="link" size={22} /> },
+            { value: "match", label: t("canvas.match"), disabled: !matchOk, glyph: <Icon name="link" size={24} /> },
             ...SHAPES.map((sh) => ({ value: sh.id, label: t(`canvas.shape.${sh.id}`), glyph: <span className="ratio-glyph" aria-hidden="true" style={{ aspectRatio: `${sh.w} / ${sh.h}`, inlineSize: sh.w >= sh.h ? 28 : undefined, blockSize: sh.w < sh.h ? 28 : undefined }} /> })),
-            { value: "custom", label: t("canvas.shape.custom"), glyph: <Icon name="crop" size={22} /> },
+            { value: "custom", label: t("canvas.shape.custom"), glyph: <Icon name="crop" size={24} /> },
           ]} />
         {c.shape !== "custom" && c.shape !== "match" && (
           <Chips label={t("canvas.resolution")} testid="canvas-resolution" value={c.short} onChange={(v) => edit({ short: v })}
@@ -112,8 +116,8 @@ export function CanvasDialog({ sequence, media = [], hasPicture, onApply, onClos
           </>
         )}
         {(bg.mode === "blur" || (bg.mode === "image" && bg.imageFit === "blur" && pictures.length > 0)) && (
-          <label>{t("canvas.bg.amount", { value: bg.blur })}
-            <input type="range" min={0} max={100} step={1} value={bg.blur} className="bg-range" onChange={(e) => editBg({ blur: Number(e.target.value) })} data-testid="canvas-bg-blur" />
+          <label className="bg-blur" {...blurSlide}>{t("canvas.bg.amount", { value: bg.blur })}
+            <input type="range" min={0} max={100} step={1} value={bg.blur} className="bg-range fx-slider" style={{ "--p": `${bg.blur}%` } as CSSProperties} onChange={(e) => editBg({ blur: Number(e.target.value) })} data-testid="canvas-bg-blur" />
           </label>
         )}
       </div>
@@ -136,6 +140,25 @@ export function CanvasDialog({ sequence, media = [], hasPicture, onApply, onClos
       <div className="export-actions export-footer">
         <button className="export-secondary" onClick={onClose} data-testid="canvas-cancel">{t("canvas.cancel")}</button>
         <button className="export-go" disabled={ops.length === 0 || !backgroundReady(bg)} onClick={() => onApply(ops)} data-testid="canvas-apply">{t("canvas.apply")}</button>
+      </div>
+    </Modal>
+  );
+}
+
+/** App menu > About OverCut (device run 1, owner: "an about button shows something different" from diagnostics): what the app is, its
+ *  version and engine, and the doors to Help, Privacy and the device check. */
+export function AboutDialog({ version, onHelp, onPrivacy, onClose }: { version: string; onHelp(): void; onPrivacy(): void; onClose(): void }) {
+  const { t } = useI18n();
+  const shell = currentShell().kind;
+  return (
+    <Modal title={t("menu.about")} titleId="about-title" testId="about-dialog" onClose={onClose}>
+      <p className="export-note">{t("about.tagline")}</p>
+      <p className="export-note" data-testid="about-version">{t("about.version", { version })} · {t(`about.runsOn.${shell}`)}</p>
+      <div className="about-links">
+        <button className="export-secondary" data-testid="about-help" onClick={() => { onClose(); onHelp(); }}>{t("menu.help")}</button>
+        <button className="export-secondary" data-testid="about-privacy" onClick={() => { onClose(); onPrivacy(); }}>{t("menu.privacy")}</button>
+        <a className="export-secondary" data-testid="about-check" href="/diagnostics">{t("about.check")}</a>
+        <a className="export-secondary" data-testid="about-source" href="https://github.com/esheliko/overcut" target="_blank" rel="noreferrer">{t("about.source")}</a>
       </div>
     </Modal>
   );

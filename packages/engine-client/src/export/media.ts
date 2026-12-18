@@ -10,12 +10,16 @@ export interface DrawableFrame {
   height: number;
   /** Display rotation in degrees clockwise (from the container), applied when drawing. Default 0. */
   rotation?: 0 | 90 | 180 | 270;
+  /** The picture's real upright size when it differs from the pixels' (non-square pixels: an HDV 1440x1080 frame is shown 1920x1080). */
+  display?: { width: number; height: number };
   close(): void;
 }
 
 export interface MediaVideo {
   /** The picture visible at `sourceTicks` of the media (the media's own frame grid, floor). */
   frame(sourceTicks: number): Promise<DrawableFrame>;
+  /** Gives back the idle picture kept for a repeated frame. Only a still defines it (lane AP: a 60-photo slideshow held 60 full-size pictures to the end of the export). */
+  idle?(): void;
   close(): void;
 }
 

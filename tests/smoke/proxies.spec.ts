@@ -73,6 +73,7 @@ test("a 4K clip gets a lighter copy in the background that survives a reload, th
   const hint = page.getByTestId("proxy-hint");
   await expect(hint).toBeVisible({ timeout: 30_000 });
   await expect(hint).toHaveAttribute("title", /Preparing smooth playback \d+%/);
+  await expect(page.getByTestId("proxy-caption")).toContainText(/Preparing smooth playback \d+ %/); // M5F-13: the words are on the picture, the bar keeps only its ring
   await showBin(page);
   await expect(page.getByTestId("bin-proxy-progress")).toContainText(/Preparing smooth playback \d+%/);
   await expect(page.getByTestId("bin-proxy-switch")).toHaveAttribute("aria-checked", "true");

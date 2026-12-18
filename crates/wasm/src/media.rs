@@ -109,7 +109,14 @@ struct WebHost(Rc<JsHost>);
 
 fn packets_json(p: &[PacketRef]) -> serde_json::Value {
     p.iter()
-        .map(|p| json!({"offset": p.offset, "size": p.size, "key": p.keyframe, "ts": p.ts_us, "dur": p.dur_us}))
+        .map(|p| {
+            // An Ogg packet split across pages: the reader drops the page headers in between.
+            if p.skip.is_empty() {
+                json!({"offset": p.offset, "size": p.size, "key": p.keyframe, "ts": p.ts_us, "dur": p.dur_us})
+            } else {
+                json!({"offset": p.offset, "size": p.size, "key": p.keyframe, "ts": p.ts_us, "dur": p.dur_us, "skip": p.skip})
+            }
+        })
         .collect()
 }
 
@@ -227,7 +234,7 @@ fn json_colour(t: &Track) -> serde_json::Value {
 }
 
 fn json_track(t: &Track) -> serde_json::Value {
-    json!({"codec": t.codec, "width": t.width, "height": t.height, "rotation": t.rotation, "colour": json_colour(t), "sampleRate": t.sample_rate,
+    json!({"codec": t.codec, "width": t.width, "height": t.height, "rotation": t.rotation, "pixelAspect": json!([t.pixel_aspect.0, t.pixel_aspect.1]), "colour": json_colour(t), "sampleRate": t.sample_rate,
         "channels": t.channels, "timescale": t.timescale, "durationTicks": t.duration.ticks(), "packets": t.packets.len(),
         "fps": t.nominal_fps.map(|f| json!([f.num, f.den])), "vfr": t.vfr})
 }

@@ -1,3 +1,4 @@
+import { tapKey } from "../touchWords";
 import { useEffect, useRef, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import type { Clip, Mask } from "@app/engine-client";
 import { useI18n } from "../i18n";
@@ -60,7 +61,7 @@ export function MaskHandles({ clip, canvas, picture, boxRef, rel, active }: Prop
     };
     return (
       <div className="mh" style={frame} data-testid="mask-draw-layer">
-        <div className="mh-draw" role="button" tabIndex={0} aria-label={t("masks.drawLabel")} data-testid="mask-draw-surface" onPointerDown={add} />
+        <div className="mh-draw" role="button" tabIndex={0} aria-label={t(tapKey("masks.drawLabel", "masks.drawLabel.touch"))} data-testid="mask-draw-surface" onPointerDown={add} />
         <svg className="mh-outline" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><polyline points={pts.map((p) => `${p.x},${p.y}`).join(" ")} style={{ fill: "none" }} /></svg>
         {pts.map((p, i) => <span key={i} className="mh-dot" style={{ left: `${p.x * 100}%`, top: `${p.y * 100}%` }} />)}
       </div>

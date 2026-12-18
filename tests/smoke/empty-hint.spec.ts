@@ -8,7 +8,7 @@ test("empty timeline shows the start hint, hides it once a clip is in", async ({
   await expect(page.getByTestId("preview-import")).toBeEnabled({ timeout: 20_000 });
   const hint = page.getByTestId("tl-empty");
   await expect(hint).toBeVisible();
-  await expect(hint).toContainText("Export turns on");
+  await expect(hint).toContainText(info.project.name === "phone" ? "Import media to start" : "Export turns on"); // M5P-47: the phone hint fits the slot beside the playhead
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: "/tmp/claude-0/-home-user-overcut/d1542f7e-6dcf-52b8-b7c1-efef7b6b1a0e/scratchpad/empty-" + info.project.name + ".png" });
   if (info.project.name === "phone") await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" }).click();

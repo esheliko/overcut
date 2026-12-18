@@ -31,6 +31,8 @@ export interface PacketJson {
   /** Presentation time, microseconds. */
   ts: number;
   dur: number;
+  /** Ranges `[at, at + len)` of the packet's bytes that are not its own (the Ogg page headers inside a packet split across pages), in order, in the range's own coordinates. Absent: none. */
+  skip?: [number, number][];
 }
 
 /** Largest single read when packets are fetched as one contiguous range (bigger spans fall back to per-packet reads). */
@@ -40,6 +42,23 @@ const MAX_SPAN = 32 * 1024 * 1024;
  * Bytes of `packets` in order. Neighbouring packets (a GOP is contiguous in MP4/WebM) are read with one `Blob.slice`;
  * a span larger than 32 MiB or with big gaps is read packet by packet. `isStale` aborts between reads (cancelled seek).
  */
+/** `bytes` with `[at, at + len)` taken out (a packet split across Ogg pages, joined again). */
+export function withoutGap(bytes: Uint8Array, at: number, len: number): Uint8Array {
+  const a = Math.max(0, Math.min(at, bytes.length));
+  const b = Math.max(a, Math.min(at + len, bytes.length));
+  const out = new Uint8Array(bytes.length - (b - a));
+  out.set(bytes.subarray(0, a), 0);
+  out.set(bytes.subarray(b), a);
+  return out;
+}
+
+/** `bytes` with every `[at, len]` gap (original coordinates, in order) taken out. */
+export function withoutGaps(bytes: Uint8Array, gaps: readonly [number, number][]): Uint8Array {
+  let out = bytes;
+  for (let i = gaps.length - 1; i >= 0; i--) out = withoutGap(out, gaps[i]![0], gaps[i]![1]); // last first: earlier positions stay valid
+  return out;
+}
+
 export async function readPackets(src: ByteSource, packets: readonly PacketJson[], isStale: () => boolean): Promise<Uint8Array[]> {
   const out: Uint8Array[] = new Array<Uint8Array>(packets.length);
   let i = 0;
@@ -65,7 +84,7 @@ export async function readPackets(src: ByteSource, packets: readonly PacketJson[
       const p = span[k]!;
       const slice = bytes.subarray(p.offset - start, p.offset - start + p.size);
       if (slice.length !== p.size) throw new Error("the file ended in the middle of a packet");
-      out[i + k] = slice;
+      out[i + k] = p.skip && p.skip.length ? withoutGaps(slice, p.skip) : slice;
     }
     i = j + 1;
   }

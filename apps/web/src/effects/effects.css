@@ -12,7 +12,7 @@
 .fx-fold { flex: 1 1 auto; min-inline-size: 0; min-block-size: 44px; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 8px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--fg); font: inherit; text-align: start; cursor: pointer; }
 .fx-card[data-open] .fx-fold { padding-inline-start: 0; }
 .fx-fold:hover { background: var(--surface-3); }
-.fx-chev { display: inline-grid; flex: none; transform: rotate(-90deg); transition: transform 0.15s; }
+.fx-chev { display: inline-grid; flex: none; transform: rotate(-90deg); transition: transform var(--dur-fast) var(--ease-out); }
 [dir="rtl"] .fx-chev { transform: rotate(90deg); }
 .fx-fold[aria-expanded="true"] .fx-chev { transform: none; }
 .fx-keyed { display: inline-grid; flex: none; color: var(--accent); }
@@ -73,7 +73,7 @@
 .fx-field-colour > .fx-field { grid-area: alpha; }
 .fx-picker { gap: 10px; }
 .fx-group { display: grid; gap: 6px; }
-.fx-group-title { margin: 0; font-size: var(--text-xs, 0.75em); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7; }
+.fx-group-title { margin: 0; font-size: var(--text-xs, 0.75em); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7; }
 .fx-group-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .fx-field select:hover:not(:disabled) { background: var(--surface-hover); }
 .fx-field select:active:not(:disabled) { box-shadow: inset 0 0 0 2px var(--accent); }
@@ -122,6 +122,15 @@
   .fxt-top > .segmented::before, .fxt-top > .segmented::after { content: ""; position: absolute; z-index: -1; pointer-events: none; }
   .fxt-top > .segmented::before { inset: -4px calc(-1 * (var(--target, 44px) + var(--space-2) + var(--panel-pad))) -8px calc(-1 * var(--panel-pad)); background: var(--surface); }
   .fxt-top > .segmented::after { inset: 0; border-radius: inherit; background: var(--surface-2); }
+  /* M5 V FP5-3: the scopes are one compact row (the trace left, the four kinds as 2x2 44 px targets right) that sticks under the tab row, so a colour
+     slider is tuned with its scope in view and the card leaves most of a 360x640 sheet to the sliders. The summary line stays for screen readers. */
+  .fxt .scopes { position: sticky; inset-block-start: 48px; z-index: 1; grid-template-columns: minmax(0, 1fr) auto 44px; align-items: start; column-gap: var(--space-1); box-shadow: 0 0 0 12px var(--surface), -40px 0 0 12px var(--surface), 40px 0 0 12px var(--surface); } /* the shadows is the opaque band that hides the sliders scrolling under the card */
+  .fxt .scopes-head { display: contents; }
+  .fxt .scopes-kinds { grid-column: 2; grid-row: 1; display: grid; grid-template-columns: repeat(2, 58px); }
+  .fxt .scopes-kind { min-inline-size: 0; padding: 0; font-size: var(--text-2xs); letter-spacing: -0.01em; }
+  .fxt .scopes-head .icon-btn { grid-column: 3; grid-row: 1; }
+  .fxt .scopes-view { grid-column: 1; grid-row: 1; max-block-size: 96px; aspect-ratio: auto; block-size: 96px; }
+  .fxt .scopes-summary { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 /* Effects: Add effect takes the row, Copy and Paste sit beside it as icons (their names are the tooltip and the accessible name). */
 .fx-addrow { flex-wrap: nowrap; }
@@ -207,4 +216,112 @@
   .library[data-detent] .fx-picker-wrap { gap: 6px; }
   .library[data-detent] .fx-picker > .fx-note { grid-column: 1 / -1; }
   .library[data-detent] .fx-slider { touch-action: pan-y; }
+}
+
+/* ---- M5 lane R: "Apply to all" sits right under what was picked (M5A-2, M5A-12): a full-width 44 px row. ---- */
+.fx-all, .col-all { inline-size: 100%; justify-content: center; }
+
+/* M5A-15 (lane R): on a tablet the panel body is taller than its content and the grid spread its rows over the extra height ("Add effect" was a
+   204x210 block): rows keep their own height and stack from the top. */
+.fx { align-content: start; }
+
+/* M5A-3 (lane R) then M5F-6 (lane AA): a narrow tool (a landscape phone's docked panel is about 200 px wide) cannot fit four tab names on one row. They
+   scrolled sideways with "Transit" and "ffects" cut off; now they sit in two rows of two, every name whole, each 44 px high (the row still scrolls
+   with the tab's content: only the tab row sticks). */
+@container fxt (max-inline-size: 290px) {
+  .fxt .segmented { flex-wrap: wrap; margin-inline-start: 4px; }
+  .fxt .segmented button { flex: 1 1 calc(50% - 2px); min-inline-size: 0; min-block-size: 44px; padding-inline: 2px; font-size: 12px; }
+}
+
+/* M5A-16 (lane R): the phone sheet opens at its peek, and the Transition tab spent its first view on a padded frame and a "Popular" heading: the
+   first row of tiles was cut at the sheet's edge. The padding goes, the heading is read out (not drawn) and the gaps close, so a whole row
+   shows with the next one starting, as in the Effects tab. */
+@container editor (max-width: 719px) {
+  .library[data-detent] .fx-trans { gap: 6px; }
+  .library[data-detent] .tp { padding: 0; gap: 8px; }
+  .library[data-detent] .tp-stick { margin: 0; padding-inline: 0; }
+  .library[data-detent] .tp-popular > .tp-gh { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
+  .library[data-detent] .tp-card { min-block-size: 48px; padding: 6px 10px; }
+}
+
+/* M5A-20 (lane R): an effect tile whose picture is ready is that picture (the clip's own, through the effect) with the name over its foot, like the
+   Looks tiles; until then it keeps its gradient swatch. */
+.fx-pick[data-thumb]::before { display: none; }
+.fx-pick[data-thumb] { overflow: hidden; align-content: end; }
+.fx-pick-thumb { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; }
+.fx-pick[data-thumb] .fx-pick-name { position: relative; margin: 0 -6px -6px; padding: 14px 6px 4px; color: #fff; background: linear-gradient(transparent, rgb(0 0 0 / 0.78)); }
+@media (pointer: coarse) { .fxt .segmented button { min-block-size: 44px; } } /* a finger: every tab is a full touch target in a docked panel too */
+
+/* M5F-3 (lane Z): name + "Apply to all cuts" + Remove pinned with Duration. */
+.fx-trans-now { flex-wrap: wrap; }
+.tp-stick > .fx-trans-now { margin-block-end: 4px; }
+.fx-all-pin { inline-size: auto; min-inline-size: 44px; padding-inline: 10px; gap: 6px; display: inline-flex; align-items: center; font-size: var(--text-sm); }
+
+/* M5P-4: on touch the slider track takes no finger (no jump to the touch, a vertical swipe always scrolls the sheet); a sideways drag on the row moves
+   the value from where it is (inspector/touchSlide.ts, the same as the Details sliders). */
+@media (pointer: coarse) {
+  .fx-field:has(> input[type="range"]), .tp-range, .tp-axis, .bg-blur { touch-action: pan-y pinch-zoom; }
+  .fx-field > input[type="range"], .tp-range > input[type="range"], .tp-axis > input[type="range"], .bg-blur > input[type="range"] { pointer-events: none; }
+}
+/* ---- Device run 1 (owner on the S24, 2026-12-13): "the whole effect attributes editing interface looks bulky and squary and old instead of
+   slick and modern and smooth", and "Add effect" sat oddly while the settings scrolled (a sticky foot that let go halfway and floated up with
+   the list). The settings are now quiet rows on a soft card: the name in muted text, the value as plain bold numbers you can tap to type,
+   a thin track with the accent fill and a round thumb, pills instead of boxes. Add effect leads the stack on a phone and scrolls with it. ---- */
+.fx-card { border-radius: 14px; background: color-mix(in srgb, var(--surface-2) 82%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 60%, transparent); }
+.fx-card.fx-foldable[data-open] { padding: 0 4px 10px 12px; }
+.fx-name { font-size: 15px; letter-spacing: -0.01em; }
+.fx-controls { gap: 6px; padding-inline-end: 8px; }
+.fx-field { gap: 0 2px; }
+.fx-field > .fx-label { color: var(--muted); font-size: var(--text-sm); font-weight: 500; }
+/* The value reads as text, not as a grey box; a tap shows it is a field (underline), the keyboard caret works as before. */
+.fx-num { inline-size: 52px; min-block-size: 32px; background: transparent; border-radius: 8px; padding: 0 2px; font-size: 15px; font-weight: 600; color: var(--fg); transition: background var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+.fx-num:hover:not(:disabled) { background: var(--surface-3); }
+.fx-num:focus { outline: none; background: var(--surface-3); box-shadow: inset 0 -2px 0 var(--accent); }
+.fx-unit { color: var(--muted); font-size: var(--text-sm); }
+.fx-diamond { color: var(--muted); border-radius: 50%; }
+.fx-diamond svg { inline-size: 14px; block-size: 14px; }
+.fx-diamond[aria-pressed="true"] { color: var(--accent); }
+/* The slider: a 44 px touch box (unchanged), drawn as a 4 px rounded track filled up to the value, and a 22 px round thumb that grows a little under
+   the finger. --p is set by every .fx-slider (effects, masks, a look's strength). */
+.fx-slider:not(.col-quick-slider) { appearance: none; -webkit-appearance: none; background: none; cursor: pointer; accent-color: initial; }
+.fx-slider:not(.col-quick-slider)::-webkit-slider-runnable-track { block-size: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--p, 0%), var(--surface-3) var(--p, 0%)); }
+[dir="rtl"] .fx-slider:not(.col-quick-slider)::-webkit-slider-runnable-track { background: linear-gradient(to left, var(--accent) var(--p, 0%), var(--surface-3) var(--p, 0%)); }
+.fx-slider:not(.col-quick-slider)::-moz-range-track { block-size: 4px; border-radius: 2px; background: var(--surface-3); }
+.fx-slider:not(.col-quick-slider)::-moz-range-progress { block-size: 4px; border-radius: 2px; background: var(--accent); }
+.fx-slider:not(.col-quick-slider)::-webkit-slider-thumb { -webkit-appearance: none; inline-size: 22px; block-size: 22px; margin-block-start: -9px; border-radius: 50%; border: 0; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.45), 0 0 0 0.5px rgb(0 0 0 / 0.2); transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+.fx-slider:not(.col-quick-slider)::-moz-range-thumb { inline-size: 22px; block-size: 22px; border-radius: 50%; border: 0; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.45); transition: transform var(--dur-fast) var(--ease-out); }
+.fx-slider:not(.col-quick-slider):active::-webkit-slider-thumb { transform: scale(1.18); }
+.fx-slider:not(.col-quick-slider):active::-moz-range-thumb { transform: scale(1.18); }
+.fx-slider:focus { outline: none; }
+.fx-slider:not(.col-quick-slider):focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--focus-ring), 0 1px 3px rgb(0 0 0 / 0.45); }
+.fx-slider:not(.col-quick-slider):focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px var(--focus-ring); }
+.fx-slider:disabled { opacity: var(--disabled-opacity); cursor: default; }
+@media (prefers-reduced-motion: reduce) { .fx-slider::-webkit-slider-thumb, .fx-slider::-moz-range-thumb, .fx-num { transition: none; } }
+/* Buttons inside the stack are pills (Apply to all, Up / Down, presets), quieter than the primary actions. */
+.fx .fx-main { border-radius: 999px; background: var(--surface-3); font-size: 14px; font-weight: 600; }
+.fx .fx-main:hover:not(:disabled) { background: var(--surface-hover, var(--surface-3)); filter: brightness(1.12); }
+.fx .fx-btn { border-radius: 50%; }
+.fx-card .fx-btn { color: var(--muted); }
+.fx-card .fx-btn[aria-pressed="true"] { color: var(--accent); }
+/* Add effect: the one action that is not about the effect below it, so it is the accent pill; Copy and Paste are round icon buttons beside it. */
+.fx-addrow { gap: 6px; align-items: center; }
+.fx-addrow .fx-main.fx-grow { justify-content: center; background: var(--accent-soft); color: var(--fg); }
+.fx-addrow .fx-main.fx-grow > svg, .fx-addrow .fx-main.fx-grow > .fx-flip { color: var(--accent); }
+.fx-addrow .fx-main:not(.fx-grow) { border-radius: 50%; background: transparent; color: var(--muted); }
+.fx-addrow .fx-main:not(.fx-grow):hover:not(:disabled) { background: var(--surface-3); color: var(--fg); }
+@container editor (max-width: 719px) {
+  /* Phone sheet: Add effect is the stack's first row and scrolls with it (no sticky foot that lets go halfway). */
+  .library[data-detent] .fxt-body .fx-list > .fx-card:first-child { scroll-margin-block-start: 124px; } /* the first effect is shown with Add effect above it, not with a sliver of it under the tabs */
+  .library[data-detent] .fxt-body .fx-addrow { order: -1; position: static; z-index: auto; padding-block: 2px 4px; background: none; box-shadow: none; } /* z auto: a grid item with a z-index paints over the sticky tabs */
+}
+.fxt-empty .fx-main { inline-size: min(100%, 280px); } /* lane AH: the two offers stacked in the empty Effects tool are one width, not two ragged pills */
+
+/* M5 lane AJ (journey at 320x568 and 844x390): on a short touch screen the sheet body is ~176 px (portrait) or ~330 px (landscape) under a tab row of up to
+   96 px, so the sticky Duration block (up to 140 px) and the sticky scopes row left no room: a slider was parked under or below the sheet's edge, out of
+   reach. Under 600 px of height those rows scroll with the content instead (a taller phone keeps them sticky). */
+@media (pointer: coarse) {
+  @container editor (max-height: 600px) and (max-width: 1000px) {
+    .library .tp-stick { position: static; }
+    .library .fxt .scopes { position: static; }
+  }
 }

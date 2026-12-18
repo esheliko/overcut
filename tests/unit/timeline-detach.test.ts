@@ -5,7 +5,7 @@ import { TICKS, mediaRef, type Probed } from "../../apps/web/src/media/plan";
 import { attachOps, detachOps } from "../../apps/web/src/timeline/detach";
 import { clipMenuItems } from "../../apps/web/src/timeline/clipMenu";
 import { buildScene } from "../../apps/web/src/timeline/scene";
-import { stripTools } from "../../apps/web/src/layout/toolStrip";
+import { stripMore, stripTools } from "../../apps/web/src/layout/toolStrip";
 import { newProject } from "../../packages/engine-client/src/project";
 
 const video: Probed = { kind: "video", durationTicks: 20 * TICKS, width: 1920, height: 1080, rotation: 0, fps: { num: 30, den: 1 }, hasAudio: true, hasVideo: true };
@@ -66,7 +66,7 @@ test("the clip menu and the phone strip offer Detach and Attach with the reason 
   assert.equal(items.find((i) => i.id === "detachAudio")!.disabled, false);
   assert.equal(items.find((i) => i.id === "attachAudio")!.why, "pair");
   assert.ok(!clipMenuItems(base).some((i) => i.id === "detachAudio"), "not offered when the caller does not say");
-  const ids = (o: Parameters<typeof stripTools>[0]) => stripTools(o).map((t) => t.id);
+  const ids = (o: Parameters<typeof stripTools>[0]) => [...stripTools(o), ...stripMore(o)].map((t) => t.id); // M5 B0-13: on the strip or under its More
   assert.ok(ids({ count: 1, linked: false, overlay: true, detach: true }).includes("detach"));
   assert.ok(ids({ count: 2, linked: false, overlay: true, detach: false, attach: true }).includes("attach"));
   assert.ok(!ids({ count: 1, linked: false, overlay: true, detach: false }).includes("detach"));

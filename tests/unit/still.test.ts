@@ -90,3 +90,25 @@ test("export reads a picture through the same adapter: one decode, held for the 
   opened.video.close();
   assert.equal(h.stats().open, 0);
 });
+
+test("lane AP: a still whose clip is over gives its kept picture back in the export (idle), and asks for it again if the clip comes back", async () => {
+  stubBrowser({ videoFrame: true, decodes: true });
+  const h = (await openStill(file(PNG)))!;
+  const opened = await openBlobMedia({ open: async () => h }, file(PNG), 48_000, "photo.png");
+  const v = opened.video!;
+  assert.equal(typeof v.idle, "function", "a still can be idled");
+  const d = await v.frame(0);
+  d.close(); // the compositor is done with it: the newest idle picture is kept for a repeat
+  assert.equal(closedFrames, 0);
+  const again = await v.frame(0); // a repeat is served from what was kept: no second picture
+  assert.equal(made, 1);
+  v.idle!(); // in use: stays
+  assert.equal(closedFrames, 0);
+  again.close();
+  v.idle!(); // idle: given back
+  assert.equal(closedFrames, 1);
+  const back = await v.frame(0); // the clip comes back later
+  assert.equal(made, 2);
+  back.close();
+  v.close();
+});

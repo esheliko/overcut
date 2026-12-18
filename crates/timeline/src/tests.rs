@@ -6568,3 +6568,88 @@ fn cut_to_beat_batch_parks_then_places_as_one_undo_step() {
     assert_eq!(p, p0, "one undo takes the whole cut back");
     assert!(!h.can_undo());
 }
+
+#[test]
+fn the_undo_limit_drops_the_oldest_steps_and_leaves_project_journal_and_redo_alone() {
+    let (p, mut ids) = base();
+    let tr = p.sequences[0].tracks[0].id;
+    let m = p.media[0].id;
+    let c = clip(&mut ids, m, 0, 0, 10);
+    let cid = c.id;
+    let mut e = Editor::from_project(p);
+    e.apply_json(
+        &serde_json::to_string(&Op::InsertClip { track: tr, clip: c }).unwrap(),
+        None,
+    )
+    .unwrap();
+    for i in 1..=20u32 {
+        let op = Op::Move {
+            clip: cid,
+            track: tr,
+            start: Time::from_ticks(i as i64 * 100),
+        };
+        e.apply_json(&serde_json::to_string(&op).unwrap(), None)
+            .unwrap();
+    }
+    assert_eq!(e.history().held().0, 21);
+    let (project, journal) = (e.project_json(), e.history().journal().len());
+    assert_eq!(e.set_undo_limit(5), 16, "21 steps held, 5 kept");
+    assert_eq!(e.history().held().0, 5);
+    assert_eq!(e.project_json(), project, "the document is not touched");
+    assert_eq!(
+        e.history().journal().len(),
+        journal,
+        "the journal is never trimmed"
+    );
+    assert_eq!(e.set_undo_limit(5), 0);
+    // Exactly 5 undos work, the sixth has nothing to undo; redo still works after them.
+    for _ in 0..5 {
+        assert!(
+            serde_json::from_str::<serde_json::Value>(&e.undo_json().unwrap()).unwrap()["changed"]
+                .as_bool()
+                .unwrap()
+        );
+    }
+    assert!(
+        !serde_json::from_str::<serde_json::Value>(&e.undo_json().unwrap()).unwrap()["changed"]
+            .as_bool()
+            .unwrap()
+    );
+    assert!(e.history().can_redo());
+    // New edits past the limit keep dropping the oldest; 0 = unlimited again.
+    assert_eq!(e.set_undo_limit(0), 0);
+}
+
+/// Memory report: what an undo step costs. A step holds its ops and their inverses; this prints the serialized size of a typical session
+/// (docs/PERFORMANCE.md "Memory"): `cargo test -p app-timeline undo_step_cost -- --nocapture`.
+#[test]
+fn undo_step_cost_is_small_enough_to_report() {
+    let (p, mut ids) = base();
+    let tr = p.sequences[0].tracks[0].id;
+    let m = p.media[0].id;
+    let c = clip(&mut ids, m, 0, 0, 10);
+    let cid = c.id;
+    let mut e = Editor::from_project(p);
+    e.apply_json(
+        &serde_json::to_string(&Op::InsertClip { track: tr, clip: c }).unwrap(),
+        None,
+    )
+    .unwrap();
+    for i in 1..=1000u32 {
+        let op = Op::Move {
+            clip: cid,
+            track: tr,
+            start: Time::from_ticks(i as i64 * 100),
+        };
+        e.apply_json(&serde_json::to_string(&op).unwrap(), None)
+            .unwrap();
+    }
+    let (steps, _, ops) = e.history().held();
+    let journal_bytes = crate::history::journal_to_jsonl(e.history().journal()).len();
+    println!(
+        "undo steps {steps}, ops held {ops}, journal {journal_bytes} bytes ({} per op)",
+        journal_bytes / e.history().journal().len()
+    );
+    assert_eq!(steps, 1001);
+    assert!(journal_bytes / e.history().journal().len() < 400);
+}

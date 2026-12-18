@@ -1,4 +1,5 @@
 import type { MediaRef, Project } from "../model.generated";
+import { LOSSY_CEILING_DB } from "./loudness";
 import type { FrameDescription, MediaApi } from "../types";
 import { openBlobMedia } from "./blob-media";
 import { AudioMixer } from "./audio-mix";
@@ -73,6 +74,8 @@ export interface WebEnv {
 export interface UsedMedia {
   videoOf(id: string): MediaVideo | undefined;
   audioOf(id: string): Promise<MediaAudio | undefined>;
+  /** Lets every still that is not in `active` give back the picture it keeps (a repeat of the same frame needs it; a clip that is over does not). */
+  idleExcept(active: ReadonlySet<string>): void;
   /** Releases every decoder; call once the job is over, success or not. */
   dispose(): void;
 }
@@ -128,7 +131,7 @@ export async function openUsedMedia(plan: ExportPlan, project: Project, settings
     }
     opened.set(id, m);
   }
-  return { videoOf: (id) => opened.get(id)?.video, audioOf: async (id) => opened.get(id)?.audio, dispose };
+  return { videoOf: (id) => opened.get(id)?.video, audioOf: async (id) => opened.get(id)?.audio, idleExcept: (active) => { for (const [id, m] of opened) if (!active.has(id)) m.video?.idle?.(); }, dispose };
 }
 
 /** Everything in the real export that needs a browser: media, canvas compositing, WebCodecs, OPFS. Fails fast (before the file exists) on anything it cannot do. */
@@ -141,7 +144,7 @@ export async function createWebEnv(input: WebEnvInput): Promise<WebEnv> {
   const configs = { video: describeVideoConfig(preset.video), audio: describeAudioConfig(preset.audio) };
 
   stage("media", configs);
-  const { videoOf, audioOf, dispose } = await openUsedMedia(plan, project, settings, input.media);
+  const { videoOf, audioOf, idleExcept, dispose } = await openUsedMedia(plan, project, settings, input.media);
 
   // The compositor is opened before the file exists, so "no GPU" fails at 0% with a plain message.
   stage("renderer");
@@ -208,6 +211,7 @@ export async function createWebEnv(input: WebEnvInput): Promise<WebEnv> {
     plan,
     evaluate: (ticks, samples) => input.evaluate(settings.sequence, ticks, samples),
     render: async (desc, index) => {
+      if (index % 30 === 0) idleExcept(new Set(desc.layers.map((l) => l.media))); // stills whose clip is over give their picture back (about 48 MB each at 12 MP)
       const drawn: DrawableFrame[] = [];
       try {
         const layers: GpuLayer[] = [];
@@ -239,11 +243,11 @@ export async function createWebEnv(input: WebEnvInput): Promise<WebEnv> {
       }
     },
     mix: (desc, frames, out) => mixer.mix(desc, frames, out),
-    master: { limiter: settings.limiter, loudness: settings.loudness },
+    master: { limiter: settings.limiter, loudness: settings.loudness, ceilingDb: LOSSY_CEILING_DB },
     video: output.video,
     audio: output.audio,
-    finish: async () => {
-      const r = await output.finish();
+    finish: async (beat) => {
+      const r = await output.finish(beat);
       mime = r.mime;
       return { fileBytes: r.fileBytes };
     },

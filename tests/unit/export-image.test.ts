@@ -189,3 +189,13 @@ test("range from the playhead: whole frames at the output rate, the last seconds
   assert.deepEqual(still.range, { startFrame: 299, endFrame: 300 }); // clamped to the last frame, at the project's rate
   assert.equal(still.frameRate, undefined);
 });
+
+// M5 lane AK sweep: an animation's size is a range (a detailed GIF made 4.4 MB against "About 3.4 MB"); a still keeps one figure.
+import { imageSizeLabel, IMAGE_ANIM_OVERSHOOT } from "../../apps/web/src/export/model";
+test("image size label: a range for an animation that holds a detailed clip's real size, one figure for a still", () => {
+  const MB = 1_000_000;
+  const range = imageSizeLabel(3.4 * MB, true, "en-US");
+  assert.match(range, /3.*6\sMB/, range);
+  assert.ok(4.4 * MB <= 3.4 * MB * IMAGE_ANIM_OVERSHOOT);
+  assert.doesNotMatch(imageSizeLabel(3.4 * MB, false, "en-US"), /–|-/);
+});

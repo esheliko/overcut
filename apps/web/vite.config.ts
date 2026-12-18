@@ -37,5 +37,8 @@ export default defineConfig({
   server: { port: 5173, strictPort: true, headers: isolation },
   preview: { port: 4173, strictPort: true, headers: isolation },
   // The Effects check fetches the golden PNGs from crates/ as files: a data: URL would be refused by the CSP's connect-src.
+  // Workers are ES modules (every `new Worker` here is `type: "module"`): the export-probe Worker imports the client, which has dynamic imports, and the default
+  // iife output cannot be split into chunks.
+  worker: { format: "es" },
   build: { target: "es2022", sourcemap: true, assetsInlineLimit: (file) => (file.includes("/crates/") ? false : undefined) },
 });

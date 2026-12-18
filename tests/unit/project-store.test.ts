@@ -275,3 +275,56 @@ test("jumpTo applies every step's patch and reads nothing", async () => {
   assert.deepEqual(idsOf(s), ["b"]);
   assert.equal(e.stats.reads, 1);
 });
+
+test("memory policy: the store sets the tier's undo limit and its step list follows what the engine keeps", async () => {
+  const { setMemoryTier } = await import("../../apps/web/src/memory");
+  setMemoryTier("low"); // 300 undo steps
+  try {
+    const limits: number[] = [];
+    const s = new ProjectStore();
+    await s.attach({ ...engine(), setUndoLimit: async (n: number) => (limits.push(n), 0) } as unknown as Editing);
+    assert.deepEqual(limits, [300]);
+    for (let i = 0; i < 305; i++) await s.apply(set([`c${i}`]), undefined, `step ${i}`);
+    const st = s.getState();
+    assert.equal(st.undoSteps.length, 300, "the list never shows a step Undo cannot reach");
+    assert.equal(st.undoSteps[299], "step 304");
+    assert.equal(st.undoSteps[0], "step 5");
+    assert.equal(st.earlierEdits, true, "the panel shows one 'earlier edits' row");
+    setMemoryTier("high"); // unlimited: no call, no trimming
+    const s2 = new ProjectStore();
+    const limits2: number[] = [];
+    await s2.attach({ ...engine(), setUndoLimit: async (n: number) => (limits2.push(n), 0) } as unknown as Editing);
+    assert.deepEqual(limits2, []);
+  } finally { setMemoryTier(undefined); }
+});
+
+test("lane L (FU-9): step names are saved with each edit and come back after a reload when they are exactly as many as the recovered steps", async () => {
+  const mem = new Map<string, string>();
+  const { localLabelStorage } = await import("../../apps/web/src/timeline/historyLabels");
+  const storage = localLabelStorage({ getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, v) });
+  const withId = (e: Editing): Editing => ({ ...e, project: async () => ({ ...(await e.project()), id: "p1" }) }) as Editing;
+  const a = new ProjectStore();
+  a.setLabelStorage(storage);
+  await a.attach(withId(engine()));
+  await a.apply(set(["a"]), undefined, "import of a.mp4");
+  await a.apply(set(["a", "b"]), undefined, "split");
+  await a.apply(set(["a", "b", "c"]), undefined, "speed");
+  await a.undo(); // a step undone: its name is the next Redo
+  // the page reloads: a new store, the engine replayed 2 undo steps and 1 redo step
+  const b = new ProjectStore();
+  b.setLabelStorage(storage);
+  await b.attach(withId(engine(["a", "b"])), { canUndo: true, canRedo: true, undoSteps: 2, redoSteps: 1 });
+  assert.deepEqual(b.getState().undoSteps, ["import of a.mp4", "split"]);
+  assert.equal(b.getState().undoLabel, "split");
+  assert.equal(b.getState().redoLabel, "speed");
+  assert.equal(b.getState().earlierEdits, false);
+  // a different count (the journal and the names disagree): never guess, the steps stay unnamed behind one "earlier edits" row
+  const c = new ProjectStore();
+  c.setLabelStorage(storage);
+  await c.attach(withId(engine(["a", "b"])), { canUndo: true, canRedo: true, undoSteps: 3, redoSteps: 1 });
+  assert.deepEqual(c.getState().undoSteps, []);
+  assert.equal(c.getState().earlierEdits, true);
+  // an edit after the reload keeps naming
+  await b.apply(set(["a", "b", "d"]), undefined, "text");
+  assert.deepEqual(b.getState().undoSteps, ["import of a.mp4", "split", "text"]);
+});

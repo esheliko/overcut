@@ -40,7 +40,7 @@ function RenameDialog({ shown, onApply, onClose }: { shown: string; onApply(name
     <Modal title={t("projects.rename.title")} titleId="rename-title" testId="rename-dialog" onClose={onClose}>
       <form className="export-fields" onSubmit={(e) => { e.preventDefault(); onApply(value.trim() === t("app.untitled") ? "" : value.trim()); }}>
         <label>{t("projects.rename.label")}
-          <input ref={input} value={value} maxLength={60} onChange={(e) => setValue(e.target.value)} spellCheck={false} data-testid="rename-input" />
+          <input dir="auto" ref={input} value={value} maxLength={60} onChange={(e) => setValue(e.target.value)} spellCheck={false} data-testid="rename-input" />
         </label>
         <div className="export-actions">
           <button type="button" className="export-secondary" onClick={onClose} data-testid="rename-cancel">{t("canvas.cancel")}</button>
@@ -113,8 +113,8 @@ export function Home({ entries, current, busy, onOpen, onNew, onOpenFile, onRena
       <header className="home-head">
         <div className="brand"><span className="logo" aria-hidden="true"><Icon name="split" size={16} /></span><strong>{t("app.name")}</strong><span className="beta-badge" data-testid="beta-badge">{t("app.beta")}</span></div>
         <div className="home-actions">
-          <button className="export-secondary" onClick={onOpenFile} disabled={busy} title={t("projects.openFile.hint")} data-testid="projects-open-file"><Icon name="upload" size={18} /><span className="home-btn-label">{t("projects.openFile")}</span></button>
-          <button className="export-go home-new" onClick={onNew} disabled={busy} data-reach={entries ? "" : undefined} data-testid="projects-new"><Icon name="plus" size={18} />{t("projects.new")}</button>
+          <button className="export-secondary" onClick={onOpenFile} disabled={busy} title={t("projects.openFile.hint")} data-testid="projects-open-file"><Icon name="upload" size={20} /><span className="home-btn-label">{t("projects.openFile")}</span></button>
+          <button className="export-go home-new" onClick={onNew} disabled={busy} data-reach={entries ? "" : undefined} data-testid="projects-new"><Icon name="plus" size={20} />{t("projects.new")}</button>
         </div>
       </header>
       <main className="home-body">
@@ -122,7 +122,7 @@ export function Home({ entries, current, busy, onOpen, onNew, onOpenFile, onRena
           <h1>{t("projects.title")}</h1>
           {entries && entries.length > 0 && <span className="home-count" data-testid="projects-count">{view.active}</span>}
           {/* T1-10: a new project with the sample clip; the guide (if not done) takes it from there. */}
-          <button className="export-secondary home-sample" onClick={() => { requestSample(); onNew(); }} disabled={busy || entries === null} title={t("guide.sample.tryHint")} data-testid="projects-sample"><Icon name="film" size={18} />{t("guide.sample.try")}</button>
+          <button className="export-secondary home-sample" onClick={() => { requestSample(); onNew(); }} disabled={busy || entries === null} title={t("guide.sample.tryHint")} data-testid="projects-sample"><Icon name="film" size={20} />{t("guide.sample.try")}</button>
         </div>
         {entries === null && <p className="export-note" role="status">{t("projects.loading")}</p>}
         {entries?.length === 0 && (
@@ -195,7 +195,7 @@ export function Home({ entries, current, busy, onOpen, onNew, onOpenFile, onRena
         <div className="lib-note" role="status" data-testid="library-note" onPointerEnter={() => setNoteHeld(true)} onPointerLeave={() => setNoteHeld(false)} onFocus={() => setNoteHeld(true)} onBlur={() => setNoteHeld(false)}>
           <span>{note.text}</span>
           {note.undo && <button onClick={note.undo} disabled={busy} data-testid="library-undo">{t("projects.undo")}</button>}
-          <button onClick={() => setNote(null)} aria-label={t("projects.dismiss")}><Icon name="close" size={18} /></button>
+          <button onClick={() => setNote(null)} aria-label={t("projects.dismiss")}><Icon name="close" size={20} /></button>
         </div>
       )}
       {renaming && <RenameDialog shown={nameOf(renaming)} onClose={() => { setRenaming(null); focusMore(); }} onApply={(name) => { const e = renaming; setRenaming(null); onRename(e, name); focusMore(); }} />}

@@ -23,6 +23,13 @@ test("mixer strips: the audio tracks in order, with gain, Mute, Solo and whether
   assert.deepEqual(mixerStrips(null), []);
 });
 
+test("M5 lane N (M5A-14): each strip says in plain words what its track holds", () => {
+  const tr = (id: string, clips: object[]) => ({ id, kind: "audio", name: id, muted: false, locked: false, clips });
+  const project = { media: [{ id: "m1", name: "beach.mp4" }, { id: "m2", name: "song.mp3" }, { id: "m3", name: "Voice-over 1.wav" }],
+    sequences: [{ tracks: [tr("A1", [{ media: "m1", link: "l1" }]), tr("A2", [{ media: "m2" }]), tr("A3", [{ media: "m3" }]), tr("A4", []), tr("A5", [{ media: "m1", link: "l2" }, { media: "m2" }])] }] } as unknown as Project;
+  assert.deepEqual(mixerStrips(project).map((x) => x.holds), ["video", "music", "voice", null, null]);
+});
+
 test("dB field and fader values: clamp, unity snap, readout and typing", () => {
   assert.equal(clampDb(20), MAX_TRACK_GAIN_DB);
   assert.equal(clampDb(-99), MIN_TRACK_GAIN_DB);

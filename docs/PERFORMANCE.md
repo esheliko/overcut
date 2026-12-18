@@ -23,11 +23,16 @@
 | Timeline UI | pan/zoom, 1000 clips, 20 tracks | 30 fps | 60 fps | 60 fps | 60 fps |
 | Editing op | apply op + patch UI, 5k clips | <= 8 ms | <= 4 ms | <= 2 ms | <= 1 ms |
 | Input | pointer-to-visual response while dragging | <= 33 ms | <= 20 ms | <= 16 ms | <= 16 ms |
+| Input | tap / click to the first paint of what it opens (a dialog, a menu, a sheet; Event Timing `duration`) | <= 150 ms | <= 100 ms | <= 100 ms | <= 100 ms |
 | Export | 1080p30 H.264, real-time multiple | >= 0.7x | >= 1.5x | >= 3x | >= 5x (HW) |
 | Export | 4K30 | n/a | >= 0.5x | >= 1.5x | >= 3x |
 | Memory | 30 min 4K project (with proxies) | no OOM at 4 GB | | <= 3 GB | <= 4 GB |
 | Battery | 10 min editing session | <= 8% drain on mid phone (indicative) | | | |
 | Size | native install (no models) | <= 80 MB mobile | | <= 150 MB desktop | |
+
+Interaction budget (M5P-55, M5 lane AH, 2026-12-14): the pro audit found Export the one control over 100 ms (128 ms laptop, 176 ms phone). The dialog asked
+the browser's encoder about transparency again on every render; asked once per size now, opening Export measured in the container (headless Chromium,
+software): phone 360x640 128-160 ms before, 64-88 ms after; 4x CPU slowdown 456-528 ms before, 168-280 ms after. To confirm on the S24.
 
 ## M1 exit criteria and where each is measured
 | Exit criterion (ROADMAP M1) | Metric (`tests/perf/metrics.mjs`) | Budget | Measured today |
@@ -180,3 +185,23 @@ The 4x CPU throttle approximates a phone but is not one; a throttled-container n
 5. Allocation-free hot paths (frame evaluate, mixer callback); arenas and ring buffers.
 6. Quality adapts before smoothness does (drop preview resolution, then effects quality, never audio).
 7. Every long operation is a cancellable, resumable job.
+
+## Memory (M5 lane A, MB-07; docs/features/memory.md)
+Rebuildable RAM caps per device tier (one table, `apps/web/src/memory/policy.ts`; tier = `deviceTier` + iOS counts as mid):
+| Cache | Low phone (4 GB) | Mid phone | Laptop/desktop |
+|---|---|---|---|
+| Decoded scrub frames | 48 MB / 4 frames | 96 MB / 12 | 192 MB / 12 |
+| Filmstrip bitmaps (page) | 150 | 300 | 600 |
+| Preview thumbnail copies (Worker) | 80 | 200 | 300 |
+| Waveform tiles | 16 MB | 32 MB | 64 MB |
+| Strip cache (disk) / memory-store fallback | 128 MB / 32 MB | 256 MB / 64 MB | 512 MB / 128 MB |
+| Sum of the RAM caps above | ~100 MB | ~200 MB | ~360 MB |
+
+Measured 2026-12-12, **container only** (headless Chromium, software decode, 1080x1920 portrait 60 fps clip, 80 scrubs + 3.2 s play, `?mem=` forced; not a phone, labelled as such):
+| Tier forced | Peak decoded-frame cache | Peak main-thread JS heap |
+|---|---|---|
+| high (before = the old fixed cap) | 12 frames, 94.9 MB | 33 MB |
+| low (after) | 4 frames, 31.6 MB | 34.2 MB |
+Undo history: ~113 bytes per op serialized, 1000 simple steps well under 1 MB (Rust test `undo_step_cost_is_small_enough_to_report`); caps 300 / 1000 / unlimited steps per tier, journal never trimmed.
+
+The 5 min 1080p phone journey (peak process memory, wasm heap) needs the S24 / 4 GB emulator device run; the frame cache was the largest rebuildable RAM holder in the container (the page JS heap is small because frames live in the Worker). Not measured yet: wasm heap and undo history (state, never shed).

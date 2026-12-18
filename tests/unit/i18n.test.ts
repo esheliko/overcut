@@ -95,22 +95,35 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
   const { default: merged, EN_PARTS, mergeParts } = await import("../../apps/web/src/i18n/en");
   const keys = Object.keys(merged);
   // Keys added after the split (by prefix) are left out of the comparison with the pre-split file; everything else must be unchanged.
-  const ADDED_AFTER_SPLIT = ["audiotool.", "strip.beats", "ramp.", "history.op.set_clip_ramp", "timeline.err.BadRamp", "effects.", "nested.", "cmd.nest.", "history.op.add_sequence", "history.op.remove_sequence", "timeline.err.BadNesting", "timeline.err.SequenceInUse", "fxtool.", "cmd.fx.", "cmdk.", "cmd.view.panel.effects", "inspector.fxHint", "masks.", "history.op.add_mask", "history.op.remove_mask", "history.op.move_mask", "history.op.set_mask", "timeline.err.BadMask", "timeline.err.NoMask", "inspector.blend", "curves.", "history.op.add_effect", "history.op.remove_effect", "history.op.move_effect", "history.op.set_effect_", "history.op.set_clip_transition", "history.op.set_clip_blend", "timeline.err.BadEffect", "timeline.err.NoEffect", "a11y.", "guide.", "text.", "details.tab.text", "details.tab.place", "strip.text", "history.op.set_clip_text", "timeline.err.BadText", "timeline.say.range.lifted", "timeline.say.splitBetween", "timeline.say.range.extracted", "media.proxy.", "media.quality.", "diag.e3.", "keep.unfinished.", "export.resume.", "export.queued", "export.another", "export.warn.compat", "export.warn.restarted", "export.chip.queue", "export.resumed", "export.queue.", "export.notify.", "export.kind.", "export.image.",
+  const ADDED_AFTER_SPLIT = ["media.sort.newest", "about.", "menu.about", "keyframe.say.", "audiotool.", "export.savedGallery", "timeline.say.reorderRefused", "strip.beats", "ramp.", "history.op.set_clip_ramp", "timeline.err.BadRamp", "effects.", "nested.", "cmd.nest.", "history.op.add_sequence", "history.op.remove_sequence", "timeline.err.BadNesting", "timeline.err.SequenceInUse", "fxtool.", "cmd.fx.", "cmdk.", "cmd.view.panel.effects", "inspector.fxHint", "masks.", "history.op.add_mask", "history.op.remove_mask", "history.op.move_mask", "history.op.set_mask", "timeline.err.BadMask", "timeline.err.NoMask", "inspector.blend", "curves.", "history.op.add_effect", "history.op.remove_effect", "history.op.move_effect", "history.op.set_effect_", "history.op.set_clip_transition", "history.op.set_clip_blend", "timeline.err.BadEffect", "timeline.err.NoEffect", "a11y.", "guide.", "text.", "details.tab.text", "details.tab.place", "strip.text", "history.op.set_clip_text", "timeline.err.BadText", "timeline.say.range.lifted", "timeline.say.splitBetween", "timeline.say.range.extracted", "media.proxy.", "media.quality.", "diag.e3.", "keep.unfinished.", "keep.noRoom", "export.resume.", "export.queued", "export.another", "export.warn.compat", "export.warn.restarted", "export.chip.queue", "export.resumed", "export.queue.", "export.notify.", "export.kind.", "export.image.",
     "timeline.detachAudio", "timeline.attachAudio", "timeline.say.detached", "timeline.label.detached", "timeline.say.attached", "timeline.label.attached", "timeline.why.picture", "timeline.why.detached", "timeline.why.pair", "timeline.why.media", "timeline.why.sync", "strip.attach", "cmd.clip.detachAudio", "cmd.clip.attachAudio", "formats.", "transitions.another", "transitions.valueOf",
     "marker.list", "marker.jumpTo", "marker.renameNamed", "marker.deleteNamed", "timeline.marker.list", "timeline.why.markers", "timeline.say.markerJumped", "timeline.say.gapSelected",
-    "strip.group", "cmd.view.panel.", "strip.ungroup", "clip.menu.", "timeline.why.few", "timeline.why.grouped", "timeline.why.ungrouped", "timeline.say.grouped", "timeline.say.ungrouped", "cmd.clip.group", "cmd.clip.ungroup", "cmd.clip.copyEffects", "cmd.clip.pasteEffects", "palette.why.pasteEffects",
+    "timeline.moveEarlier", "timeline.volumeTo", "timeline.volumeUndo", "timeline.say.volumeAll", "timeline.moveLater", "timeline.why.cantHop", "strip.group", "cmd.view.panel.", "strip.ungroup", "clip.menu.", "timeline.why.few", "timeline.why.grouped", "timeline.why.ungrouped", "timeline.say.grouped", "timeline.say.ungrouped", "cmd.clip.group", "cmd.clip.ungroup", "cmd.clip.copyEffects", "cmd.clip.pasteEffects", "palette.why.pasteEffects",
     // T2-03 editor side: classic edits (replace, extend, insert, overwrite).
     "timeline.replace", "timeline.insertAtPlayhead", "timeline.overwriteAtPlayhead", "timeline.extendEdit", "timeline.binMenu.", "timeline.drop.", "strip.replace", "strip.extend",
     "timeline.why.noMedia", "timeline.why.noTrack", "timeline.why.kind", "timeline.why.short", "timeline.why.same", "timeline.why.atEdge", "timeline.why.noOther",
     "timeline.say.replaced", "timeline.say.inserted", "timeline.say.overwritten", "timeline.say.extended", "timeline.label.replaced", "timeline.label.inserted", "timeline.label.overwritten", "timeline.label.extended",
-    "cmd.edit.insert", "cmd.edit.overwrite", "cmd.edit.extend", "cmd.clip.replace",
+    "cmd.edit.insert", "cmd.edit.overwrite", "cmd.edit.extend", "cmd.clip.replace", "cmd.view.nextRegion", "cmd.view.prevRegion",
     "app.beta", "transitions.", "colour.",
     "crash.save", "crash.includeNames", "crash.keep", "crash.privacy.", "report.", "crash.kept.", "crash.session",
     "freeze.", "reverse.", "loop.", "speed.cannot", "speed.noRoomOther", "speed.beyond",
     "export.transparent", // M4 T2-06
-    "inspector.length", "colour.quick", "colour.undo.quick", "colour.compare", "colour.group.", "overlay.device", "export.res.up", "export.preset.vertical.up", "export.preset.youtube.up", "export.preset.facebook.up", "export.preset.x.up", "export.preset.yours", "export.gap.tail", "captions.firstTime", "audio.duck", "timeline.holdHint", "timeline.join.", "audio.endWithVideo", "inspector.corner", "details.gap.tail", "export.gap.showTail", "audio.endsWithVideo", // editing polish EP-17, audit 2
+    "export.saveWhere.", "timeline.speedFollow", // M5 lane L
+    "export.preset.youtube.plain", "export.preset.whatsapp.noAac", "export.whatsapp.noAac", "export.refit", "export.over.", // M5 lane Y: size caps (M5F-1/2/15)
+    "export.fmtchip.", "export.inout", // M5 lane AE: format chip names, Only In to Out (M5P-19)
+    "speed.part.", "audio.part.", "crop.", "strip.more", "diag.gfx.running", "preview.undo.crop", "preview.cropFrame", // M5 lane G: phone sheet parts, More, on-picture Crop
+    "strip.length", "length.", "timeline.say.length.", "keys.did", "models.downloadOnce", "models.recommended", "models.details", "models.more", // M5 lane N: newcomer doors
+    "inspector.length", "colour.quick", "colour.undo.quick", "colour.compare", "colour.group.", "overlay.device", "export.saveWhere.", "export.res.up", "export.preset.vertical.up", "export.preset.youtube.up", "export.preset.facebook.up", "export.preset.x.up", "export.preset.yours", "export.gap.tail", "captions.firstTime", "audio.duck", "timeline.holdHint", "timeline.join.", "audio.endWithVideo", "inspector.corner", "details.gap.tail", "export.gap.showTail", "audio.endsWithVideo", // editing polish EP-17, audit 2
     // M2.1 W5: plain words for every engine edit error (W5-2), Select several (W5-3).
     "timeline.err.", "timeline.multi.",
+    // M5 lane AG: blank space on the timeline, the Mark button, Remove all markers.
+    "cmd.marker.clearAll", "cmd.edit.addBlank", "timeline.mark.", "timeline.markers.clear", "timeline.say.markers.", "timeline.label.markersCleared", "timeline.blank.", "strip.blank", "timeline.label.blank", "timeline.label.blankColour", "timeline.say.blank.", "blank.colour.", "timeline.space.", "strip.space.", "timeline.say.space.", "sample.edit.", "sample.shot.", // M5P-49: the sample edit
+    "smart.", "cmd.clip.scenes", "cmd.clip.silence", "cmd.clip.beatEdit", // M5 lane AQ: Split into scenes, Remove silent parts, Cut to the beat
+    "lang.", "timeline.canvas.", // M5 lane AN: the Language row (English / Hebrew), words drawn on the timeline canvas
+    "timeline.say.noFootage", "timeline.trim.noFootage", // M5 lane AH: a trim held by the end of the footage says so (M5P-33)
+    "track.switch.lock", "track.switch.hide", "track.switch.headers", // M5 lane AH: Lock and Hide of every track are Tab stops (M5P-56)
+    // M5 lane AC: Trim one side (M5P-5), the Premiere preset note (M5P-7), Click / Tap words (M5P-14).
+    "palette.kind.", "timeline.solo.", "preset.premiere.note", "inspector.sliderFine", "fxtool.empty.touch", "history.hint.touch", "masks.drawing.touch", "masks.drawLabel.touch",
     // M3 T1-09 / T2-04: Normalize loudness, measuring, the audio meters.
     "export.field.loudness", "export.loudness.", "export.measuring", "audio.meters", "audio.lufs", "audio.shortTerm", "audio.integrated",
     // M2-048 rest: the keyframe graph.
@@ -148,7 +161,7 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     // M3 W2A-3: the export's Burn in subtitles switch.
     "export.burn",
     // M3 T1-02: the AI models section (app menu).
-    "models.", "menu.models",
+    "models.", "menu.models", "update.",
     // M3 W5 (W1A-4): the phone clip strip's "Tools" label on Back.
     "strip.back.short",
     // M3 T1-11: the Captions check (CAP) on /diagnostics.
@@ -171,6 +184,30 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "scopes.", "cmd.view.scopes", "cmdk.view.scopes"];
   // Copy deliberately reworded after the split (M2.1 R-03): compared with its pre-split text, so any other change still fails.
   const REWORDED_AFTER_SPLIT: Record<string, string> = {
+    // M5 lane AF (family polish): the pre-split wording of keys reworded for first-timers.
+    "media.sort.added": "Date added", "timeline.say.duplicated": "{count, plural, one {Duplicated # clip} other {Duplicated # clips}}",
+    "timeline.label.split": "{count, plural, one {split # clip} other {split # clips}}", "timeline.label.duplicated": "{count, plural, one {duplicate of # clip} other {duplicate of # clips}}",
+    // M5 lane AI (M5P-34): the palette also finds clips, titles and markers.
+    "palette.placeholder": "Type a command, e.g. split, ripple, zoom",
+    // M5 lane AC (M5P-38): neutral words where one string serves a mouse and a finger.
+    "audio.fx.hint": "One tap for a better sound: EQ, compression or a gate, tuned for voice or music. Amount sets how strong.",
+    "tool.filters.blurb": "One-tap colour looks.",
+    "effects.preset.none": "Save this clip's effects as a preset to put the same stack on another clip in one tap. Presets stay on this device.",
+    "effects.pick.hint": "Click the colour to key out",
+    "diag.test.hint": "Keep this page open and in front while it runs. If you are sending us the result, tap Run, wait for it to finish, then tap Copy results.",
+    "inspector.noneEmpty": "Add media to the timeline, then click a clip to change its position, size, speed and more here.",
+    "inspector.none": "Click a clip on the timeline to change its position, size, speed and more here. The project settings below can be changed now.",
+    "inspector.graph.empty": "No keyframes yet. Double-click the line, or use the diamond next to the value, to add one.",
+    "media.importHint": "Videos, photos and audio. Drop files here, or tap to choose.",
+    "models.intro": "AI features such as auto captions run on this device. A model is downloaded only when you click Download, and then works offline.",
+    "timeline.say.noTrack": "Select a clip (or click a track) first",
+    "timeline.join.add": "Add a transition here (click). Drag to trim.",
+    "timeline.join.change": "Change this transition (click). Drag to trim.",
+    // M5 lane AC (M5P-14): a mouse clicks, a finger taps; the "Tap" wording moved to the .touch keys.
+    "fxtool.empty": "Tap a clip on the timeline, then pick an effect, a look or a transition.",
+    "history.hint": "Tap a step to go back or forward to it. Steps after the marked one are undone; a new edit replaces them.",
+    "masks.drawing": "Tap the preview to place corners ({n} placed, {min} to {max}).",
+    "masks.drawLabel": "Drawing surface: tap to place a corner",
     // EP-16: exposure, contrast, saturation and warmth are Adjust sliders now, so the tools note names what is left.
     "colour.none": "Add a tool to correct exposure, contrast, saturation, white balance and more.",
     // EP-18: the overlay picker opens the device's picker itself, so an empty bin is no dead end.
@@ -180,7 +217,7 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "timing.invalid": "That is not a time. Use minutes:seconds:frames, for example 00:12:15.",
     // EP-2 / EP-9: the timeline key summary names the new keys (arrows always step; Ctrl+B and C split; Q / W trim).
     "timeline.keys": "Arrow keys move the playhead; once a clip is selected (click, tap, or Enter to pick the clip at the playhead) they move the selection between clips and Alt with arrows steps the playhead. Shift with arrows steps a second. S splits at the playhead, Delete removes the selection, comma and period nudge it a frame, left and right brackets trim its start or end to the playhead, Alt with comma or period trims its end by a frame (add Shift for its start), Control or Command with Z undoes and with Shift redoes, Escape clears the selection, plus and minus zoom, 0 fits the project, Page Up and Page Down scroll, Up and Down arrows scroll tracks.",
-    "export.preset.x": "X", "export.awake": "Editing is paused until it finishes. Keep this screen open.",
+    "export.preset.x": "X", "export.awake": "Editing is paused until it finishes. Keep this screen open.", "export.awake.paused": "The app was in the background, so the export may have paused. Stay on this screen until it finishes.",
     // T3-04: local-only crash reports (copy and save) replaced the diagnostics-report wording.
     "crash.copy": "Copy diagnostics report", "crash.report": "Diagnostics report",
     "crash.privacy": "The report stays on this device unless you paste it somewhere. It describes the error and your device, never your project or files.",
@@ -190,8 +227,16 @@ test("catalogue split: merged en equals the pre-split en.json (1052 keys, same v
     "export.res.same": "Same as project ({size})", "export.fps.same": "Same as project ({fps} fps)", "export.format.mp4-h264.opus": "MP4 · the sound may not play in some apps",
     // UX r17 L5c (M2.1-UX-34 f): the image tab fits 320 px.
     "export.kind.image": "GIF & stills",
+    // M5 lane Q (M5A-6/7/21): sizes in plain words ("about 9 MB"), the sound note names the phones.
+    "export.preset.original.hint": "Same as your project, {size}", "export.preset.youtube.hint": "Full HD, {size}", "export.preset.vertical.hint": "Tall 9:16, {size}", "export.preset.vertical.up": "Tall 9:16, Full HD {size}, made larger from your {from} project", "export.preset.youtube.up": "Full HD {size}, made larger from your {from} project", "export.preset.facebook.up": "Feed and Reels, Full HD {size}, made larger from your {from} project", "export.preset.x.up": "Full HD {size} \u00b7 aims under {cap} \u00b7 made larger from your {from} project", "export.preset.small.hint": "720p, easy to send, {size}", "export.preset.x.hint": "Full HD at most, {size}", "export.preset.x.capped": "Full HD at most \u00b7 aims under {cap} \u00b7 stays {size}", "export.preset.facebook.hint": "Feed and Reels, Full HD, {size}", "export.preset.facebook.capped": "Feed and Reels \u00b7 Full HD at most \u00b7 no file-size cap set \u00b7 stays {size}", "export.preset.capped.hint": "Aims under {cap}, {size}", "export.estimate": "Up to about {size} \u00b7 {format}", "export.estimate.size": "Up to about {size}", "export.warn.limited": "Plays in browsers, VLC and most phones. Some older apps (e.g. QuickTime) may play it without sound.", "export.preset.youtube.capped": "Full HD at most \u00b7 no file-size cap set \u00b7 stays {size}", "export.preset.small.capped": "720p at most \u00b7 stays {size}, never enlarged", "export.preset.vertical.bars": "Tall 9:16 \u00b7 {size}, adds black bars",
     // M3 W5 (W1A-4): the clip strip's Back says where it goes ("‹ Tools").
-    "strip.back": "Back" };
+    "strip.back": "Back",
+    // M5 lane Z (M5F-10): the split note names the time, not a clip count.
+    "timeline.say.split": "{count, plural, one {Split # clip} other {Split # clips}} at {time}",
+    // Device run 1 (owner): the menu item that opens the device check was "About OverCut"; it says what it opens now.
+    "menu.diagnostics": "About OverCut",
+    // M5P-47 (family MVP): the phone hint fits the empty slot right of the playhead (the dimmed Export button says the rest).
+    "timeline.empty.touch": "Import media to start. Export turns on once there is a clip." };
   const old = Object.entries(merged).filter(([k]) => !ADDED_AFTER_SPLIT.some((p) => k.startsWith(p))).map(([k, v]) => [k, REWORDED_AFTER_SPLIT[k] ?? v] as [string, string]);
   assert.equal(old.length, 1052);
   const digest = createHash("sha256").update(JSON.stringify(old.sort(([a], [b]) => (a < b ? -1 : 1)))).digest("hex");

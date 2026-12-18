@@ -62,7 +62,7 @@ test("the 'sound runs past the video' notice never lies on a toolbar control (it
   while (Date.now() < end) {
     // The one notice host: a shown fit offer is placed (not waiting) and has its text; its box must meet no toolbar control.
     const hit = await page.evaluate(() => {
-      const t = document.querySelector<HTMLElement>('.toast[data-testid="tl-fit-toast"]');
+      const t = document.querySelector<HTMLElement>('.toast[data-testid="tl-fit-done"]');
       if (!t || !t.textContent || t.dataset.wait !== undefined || getComputedStyle(t).visibility === "hidden") return null;
       const a = t.getBoundingClientRect();
       const over = [...document.querySelectorAll<HTMLElement>(".tl-bar button, .tl-bar .tl-sel")].filter((c) => {
@@ -94,6 +94,10 @@ test("Audio leads with Add music and Voice-over; Voice-over is no longer its own
   }
   await page.getByTestId("audio-input").setInputFiles(song());
   await expect(page.locator("#tl-summary")).toContainText("1 clip", { timeout: 20_000 }); // music goes onto the timeline
+  if (phone) { // M5 lane N (M5A-14): on a phone Add music closes the sheet so the new music track shows; Audio opens it again
+    await expect(music).toBeHidden();
+    await audio.click();
+  }
   await voice.click();
   await expect(page.getByTestId("voiceover")).toBeVisible();
   await expect(audio).toHaveAttribute("aria-pressed", "true"); // Audio stays the open tool

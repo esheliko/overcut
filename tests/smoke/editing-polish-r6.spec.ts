@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * Editing polish round 6 (docs/m4/editing-polish.md), from the third persona audit (docs/m4/editing-polish/omer.md, grace.md):
@@ -53,7 +54,7 @@ test("G2: the Length dialog has the cursor in Length: type 2, Enter, and the cli
   const phone = phoneOf(info);
   await boot(page, phone, [A_FILE, B_FILE]);
   await selectFirst(page);
-  if (phone) await page.getByTestId("strip-edit").click();
+  if (phone) await stripTool(page, "edit");
   await page.getByTestId("insp-length").click();
   await expect(page.getByTestId("timing-duration")).toBeFocused();
   await page.keyboard.type("2");
@@ -134,9 +135,10 @@ test("O25: the first export of a tall project starts on TikTok / Shorts; a remem
   await page.evaluate(async () => {
     const s = (window as unknown as { __overcutStore: { getState(): { project: { sequences: { id: string; frame_rate: unknown }[] } }; apply(ops: unknown[]): Promise<unknown> } }).__overcutStore;
     const q = s.getState().project.sequences[0]!;
-    await s.apply([{ op: "set_sequence_format", sequence: q.id, frame_rate: q.frame_rate, resolution: { width: 720, height: 1280 } }]);
+    await s.apply([{ op: "set_sequence_format", sequence: q.id, frame_rate: q.frame_rate, resolution: { width: 2160, height: 3840 } }]);
     localStorage.removeItem("overcut.export");
   });
+  // Lane L (A19, N5): a tall project that TikTok only shrinks (4K) starts on TikTok; 720x1280 would be made larger, so it starts on Original (export-defaults.spec).
   await page.getByTestId("export-open").click();
   await expect(page.getByTestId("export-preset-vertical")).toBeChecked();
   await page.keyboard.press("Escape");

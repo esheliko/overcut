@@ -36,5 +36,7 @@
   "colour.group.cool": "Cool",
   "colour.group.mono": "Black & white",
   "colour.group.film": "Film",
-  "colour.group.bright": "Bright"
+  "colour.group.bright": "Bright",
+  "colour.parts": "Colour",
+  "colour.part.tools": "Tools"
 }

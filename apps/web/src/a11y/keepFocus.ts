@@ -15,6 +15,10 @@ export function fallbackFor(lost: HTMLElement | null, group: HTMLElement | null)
   if (group.matches('[data-testid="tl-bar"]')) return group.closest("section")?.querySelector<HTMLElement>('[data-testid="timeline-canvas"]') ?? null;
   const all = [...group.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((e) => e !== lost && e.getClientRects().length > 0);
   if (all.length === 0) return null;
+  // A group may name where focus lands when a control in it is gone (the player's Play: the preview's empty state goes once media lands, and the next
+  // control was the time button, so Space opened "Go to time" instead of playing; round 2 journey).
+  const home = group.querySelector<HTMLElement>("[data-focus-home]");
+  if (lost && !lost.isConnected && home && all.includes(home)) return home;
   // the control that follows where the lost one was, else the one before it
   if (lost && lost.isConnected) return all.find((e) => lost.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING) ?? all[all.length - 1]!;
   return all[0]!;

@@ -1,2 +1,5 @@
 /target/
-/gen/
+# gen/android is committed (MB-01b); the rest of gen/ is regenerated. Build outputs inside gen/android are ignored by gen/android/.gitignore.
+/gen/*
+!/gen/android/
+/gen/android/.tauri

@@ -9,6 +9,7 @@ Key bindings themselves live in [shortcuts.md](shortcuts.md) (registry, presets,
 - **After an import** from the media panel's Import control, focus goes to the first new card once it is ready (before: the empty-state button vanished and
   focus fell to "Collapse Media"). Only when focus was lost or is still in the panel; an import by drop, `Ctrl/Cmd+I` or the preview's Import keeps focus where it is.
 - **Export dialog** opens on its first control (Video / GIF & stills), not the heading; Export is 5 Tabs on (was 8). Later views (progress, done, error) still start at their heading.
+- **F6 / Shift+F6** (M5 lane AN): focus jumps to the next / previous area: top bar, media, preview, timeline, details (wraps; hidden areas skipped; a field is no obstacle since F6 types nothing; an open dialog keeps focus). Focus lands on the area's first control and the area's name is announced. No preset bound F6 before (`a11y/regions.ts`, `view.nextRegion` / `view.prevRegion`).
 - **Theme menu**: opens on the checked row; Up/Down/Home/End move between the four themes (it was a `role="menu"` without arrow keys).
 
 ## Keyboard path per flow (what the specs do)

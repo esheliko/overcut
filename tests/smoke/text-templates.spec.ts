@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { resolve } from "node:path";
+import { reveal } from "./phone-tools"; // M5 B0-17: a phone sheet shows one part of a long tool at a time
 
 /**
  * M3 T3-01 (`docs/features/text.md`): text templates and saved styles, desktop 1280x800 and phone 390x844. Add a title from a template (and on
@@ -104,6 +105,7 @@ test("templates and saved styles: add a lower third, save its look, apply it to 
   expect(lower.text!.background).toBeTruthy();
   expect(lower.text!.motion).toBeTruthy();
   expect(lower.transform?.position_y?.value).toBeCloseTo(0.3);
+  await reveal(page.getByTestId("text-colour")); // M5 B0-17: open its part of the phone sheet
   await page.getByTestId("text-colour").fill("#ff0000");
   await expect.poll(async () => (await titles(page))[0]!.text!.colour?.slice(0, 3)).toEqual([255, 0, 0]);
 
@@ -113,6 +115,7 @@ test("templates and saved styles: add a lower third, save its look, apply it to 
   expect(Math.abs(where.high - base.high) * 10).toBeLessThan(where.low - base.low);
 
   // Save its look.
+  await reveal(page.getByTestId("text-section").getByTestId("text-style-name")); // M5 B0-17: open its part of the phone sheet
   await page.getByTestId("text-section").getByTestId("text-style-name").fill("Red lower");
   await page.getByTestId("text-section").getByTestId("text-style-save").click();
   await expect(page.getByTestId("text-section").getByTestId("text-style")).toHaveCount(1);
@@ -124,6 +127,7 @@ test("templates and saved styles: add a lower third, save its look, apply it to 
   await textTool(page, phone);
   await page.getByTestId("text-add").click();
   await expect.poll(async () => (await titles(page)).length).toBe(2);
+  await reveal(page.getByTestId("text-section").getByTestId("text-style-name")); // M5 B0-17: open its part of the phone sheet
   await page.getByTestId("text-section").getByRole("button", { name: "Apply style Red lower to the selected titles" }).click();
   await expect.poll(async () => (await titles(page)).map((c) => `${c.text!.colour?.slice(0, 3).join(",")}|${!!c.text!.background}`)).toEqual(["255,0,0|true", "255,0,0|true"]);
   const plain = (await titles(page)).find((c) => c.text!.text !== lower.text!.text)!;

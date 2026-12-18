@@ -2,6 +2,8 @@ import type { ColourInfo } from "../types";
 import { colourSpaceInit } from "./colour";
 import { codecName, MediaDecodeError, unsupported } from "./errors";
 import { readPackets, type ByteSource, type PacketJson } from "./blob-source";
+import { DecoderStallError, guardStall } from "./stall";
+import { detachFrame, fewDecoderSurfaces } from "./detach";
 import { assemble, type AudioBlock } from "./resample";
 import { avcLengthSize, packetsToDecode, readBatches } from "./seek-plan";
 
@@ -139,14 +141,14 @@ export class WebCodecsHost {
           if (stale()) throw cancelled();
           // Back-pressure: never more than MAX_QUEUE packets waiting in the decoder.
           while (dec.decodeQueueSize > MAX_QUEUE) {
-            await new Promise<void>((res) => dec.addEventListener("dequeue", () => res(), { once: true }));
+            await this.unstalled(dec, track.codec, new Promise<void>((res) => dec.addEventListener("dequeue", () => res(), { once: true })));
             if (stale()) throw cancelled();
           }
           const p = batch[i]!;
           dec.decode(new EncodedVideoChunk({ type: p.key ? "key" : "delta", timestamp: p.ts, duration: p.dur, data: bytes[i]! }));
         }
       }
-      await dec.flush();
+      await this.unstalled(dec, track.codec, dec.flush());
       if (stale()) throw cancelled();
       const frame = sink.found;
       sink.found = undefined;
@@ -154,8 +156,11 @@ export class WebCodecsHost {
       const width = frame.visibleRect?.width ?? frame.codedWidth;
       const height = frame.visibleRect?.height ?? frame.codedHeight;
       if (gpu) {
+        // Android: a frame kept for drawing (and the paused-playhead cache) is a copy, so the decoder's few surfaces stay free (detach.ts).
+        const kept = fewDecoderSurfaces() ? await detachFrame(frame) : frame;
+        if (stale()) { this.close(kept); throw cancelled(); }
         const id = this.nextId++;
-        this.table.set(id, frame);
+        this.table.set(id, kept);
         return { width, height, id };
       }
       try {
@@ -227,6 +232,23 @@ export class WebCodecsHost {
   }
 
   // --- internals -------------------------------------------------------------------------------------------------------
+
+  /**
+   * Wait for `p` unless the decoder stops making progress (no frame out, no packet taken) for `STALL_MS`: then the decoder is closed (the next
+   * request builds a new one), the stall handler lets go of held frames, and the wait rejects. Without this a starved hardware decoder froze the preview.
+   */
+  private async unstalled<T>(dec: VideoDecoder, codec: string, p: Promise<T>): Promise<T> {
+    try {
+      return await guardStall(p, () => this.received * 4096 - dec.decodeQueueSize, codec);
+    } catch (e) {
+      if (e instanceof DecoderStallError) {
+        p.catch(() => undefined);
+        if (dec.state !== "closed") dec.close();
+        if (this.vdec === dec) this.vdec = undefined;
+      }
+      throw e;
+    }
+  }
 
   private close(f: VideoFrame): void {
     f.close();

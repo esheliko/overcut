@@ -1,6 +1,6 @@
 /** Mixing of evaluated audio segments into a stereo window. Pure; the player feeds it decoded source samples. */
 import { TICKS_PER_SECOND } from "./timing";
-import { segmentGain, type AudioSegment, type DuckSpan } from "@app/engine-client";
+import { segmentGain, toStereo, type AudioSegment, type DuckSpan } from "@app/engine-client";
 
 type GainFields = Pick<AudioSegment, "gain" | "fade_in" | "fade_out" | "clip_len" | "clip_offset"> & Partial<Pick<AudioSegment, "duck" | "duck_attack" | "duck_release">>;
 
@@ -22,11 +22,19 @@ export const sourceSamplesFor = (seg: Pick<AudioSegment, "len" | "speed">): numb
 
 /**
  * Add `src` (interleaved, `channels`) into stereo `left`/`right` at `seg.out_start`, scaled by the segment's gain and fades (`segmentGain`) and resampled by
- * `speed` (linear). Mono goes to both sides; more than two channels use the first two. `skip` drops that many output samples from the start of
+ * `speed` (linear). Mono goes to both sides; surround is folded down to stereo first (`toStereo`, voices in the centre channel stay). `skip` drops that many output samples from the start of
  * the segment (the clock moved on while the chunk was being prepared). `peaks` (optional, `trackPeakSlot`) collects the per-block peak of what
  * this segment added, for the mixer's track meters. `spans` (the description's `duck`) ducks a music track under the voice.
  */
+/** Reused by `mixSegment` for surround sources (the mixer runs per chunk: no allocation once it has grown). */
+let foldScratch = new Float32Array(0);
+
 export function mixSegment(left: Float32Array, right: Float32Array, seg: Pick<AudioSegment, "out_start" | "len" | "speed"> & GainFields, src: Float32Array, channels: number, skip = 0, peaks?: Float32Array, spans?: readonly DuckSpan[]): void {
+  if (channels > 2) {
+    if (foldScratch.length < src.length) foldScratch = new Float32Array(src.length);
+    src = toStereo(src, channels, foldScratch);
+    channels = 2;
+  }
   const speed = seg.speed.num / seg.speed.den;
   const srcFrames = Math.floor(src.length / channels);
   const r = channels > 1 ? 1 : 0;

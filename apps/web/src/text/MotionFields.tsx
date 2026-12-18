@@ -1,3 +1,4 @@
+import { NumberField } from "../inspector/NumberField";
 import type { ReactNode } from "react";
 import type { MotionPreset, MotionUnit, TextContent } from "@app/engine-client";
 import { useI18n } from "../i18n";
@@ -35,8 +36,8 @@ export function MotionFields({ content, readOnly, apply, onEnd }: { content: Tex
         {m && (
           <label className="insp-field text-num">
             <span>{t(s === "loop" ? "text.motion.period" : "text.motion.length")}</span>
-            <input type="number" inputMode="decimal" min={MOTION_SECONDS.min} max={MOTION_SECONDS.max} step={0.1} value={motionSeconds(m, s)} disabled={readOnly} data-testid={`text-motion-${s}-seconds`}
-              onFocus={onEnd} onBlur={onEnd} onChange={(e) => { const v = e.currentTarget.valueAsNumber; if (Number.isFinite(v) && v > 0) apply({ k: "motion", slot: s, seconds: v }); }} />
+            <NumberField min={MOTION_SECONDS.min} max={MOTION_SECONDS.max} step={0.1} value={motionSeconds(m, s)} disabled={readOnly} data-testid={`text-motion-${s}-seconds`}
+              onFocus={onEnd} onBlur={onEnd} onCommit={(v) => { if (v > 0) { apply({ k: "motion", slot: s, seconds: v }); onEnd(); } }} />
             <em>s</em>
           </label>
         )}

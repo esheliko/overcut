@@ -1,6 +1,7 @@
 import { devices, expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { originShift } from "./timeline-geometry";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * W5-3: on a phone, several clips are selected by touch alone ("Select several" in the timeline's More menu, then a tap per clip), grouped with the
@@ -44,7 +45,10 @@ test("iPhone 13: Select several, tap three clips, Group, move them together by t
   await page.getByTestId("tl-multi-row").click();
   await expect(page.getByTestId("tl-multi-row")).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape").catch(() => undefined);
-  await page.touchscreen.tap(box.x + box.width / 2, box.y - 30).catch(() => undefined);
+  // An empty stretch of the toolbar: between More and Fit (device run 1: the grab bar no longer lies over the toolbar; M5 lane AG, stale since: Mark
+  // now sits after Split, so a fixed two-thirds point landed on More and opened it again).
+  const more = (await page.getByTestId("tl-more").boundingBox())!, fit = (await page.getByTestId("tl-fit").boundingBox())!;
+  await page.touchscreen.tap((more.x + more.width + fit.x) / 2, box.y - 24).catch(() => undefined);
   await expect(page.getByTestId("tl-more-menu")).toHaveCount(0);
 
   // 2. Three taps, three clips (each with its sound); a second tap takes one out, a third puts it back; empty space keeps the selection.
@@ -60,7 +64,7 @@ test("iPhone 13: Select several, tap three clips, Group, move them together by t
   if (process.env.W5_SHOTS) await page.screenshot({ path: `${process.env.W5_SHOTS}/multi-select-phone.png` }); // review screenshot (W5_SHOTS=<dir>)
 
   // 3. Group from the strip, then move the group 1 s later with a long press and drag.
-  await page.getByTestId("strip-group").click();
+  await stripTool(page, "group");
   await expect.poll(async () => new Set((await clips(page)).map((c) => c.group ?? "")).size).toBe(1);
   const before = (await clips(page)).map((c) => c.start).sort((a, b) => a - b);
   const cdp = await page.context().newCDPSession(page);

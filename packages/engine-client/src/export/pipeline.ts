@@ -40,9 +40,10 @@ export interface ExportEnv<F extends { close(): void }> {
    * The master bus (`docs/features/loudness.md`): the limiter (default on) and loudness normalization (`loudness`: measured before the first
    * frame). From `ExportSettings.limiter` / `.loudness`; absent = limiter on, no normalization.
    */
-  master?: { limiter?: boolean; loudness?: LoudnessSettings };
+  master?: { limiter?: boolean; loudness?: LoudnessSettings; /** Limiter ceiling in dBTP (default -1; lossy sound uses `LOSSY_CEILING_DB`). */ ceilingDb?: number };
   /** Finalizes the file (index, flush to storage) and returns its size. Only after both ports flushed. */
-  finish(): Promise<{ fileBytes: number }>;
+  /** `beat` is called while the file is written; the host re-arms its stall watchdog on every progress report (lane AP: a 20 min export was killed in finish). */
+  finish(beat?: () => void): Promise<{ fileBytes: number }>;
   /** Closes everything without flushing and deletes the partial file. Safe to call at any point, more than once. */
   abort(): Promise<void>;
   now(): number;
@@ -162,10 +163,10 @@ export async function runExport<F extends { close(): void }>(env: ExportEnv<F>, 
         if (now - lastEmit < PROGRESS_EVERY_MS && f < 1) return;
         lastEmit = now;
         onProgress({ framesDone: from, totalFrames: plan.totalFrames, fraction: from / plan.totalFrames, elapsedMs: now - t0, etaMs: null, fps: 0, phase: "measuring", measured: f });
-      });
+      }, env.master?.ceilingDb);
       lap("loudness", t);
     }
-    const m = new MasterStage(plan.sampleRate, loudness?.gainDb ?? 0, env.master?.limiter !== false);
+    const m = new MasterStage(plan.sampleRate, loudness?.gainDb ?? 0, env.master?.limiter !== false, env.master?.ceilingDb);
     if (m.latency > 0) {
       const head = new Float32Array(m.latency * 2);
       await mixRange(0, m.latency, head);
@@ -248,12 +249,13 @@ export async function runExport<F extends { close(): void }>(env: ExportEnv<F>, 
         checkCancelled();
         await feedAudio(audioDone + AUDIO_BLOCK * 8);
         await env.audio.ready();
+        emit(plan.totalFrames, "finalizing", false);
       }
       lap("audio", t);
       await env.audio.flush();
     } else await Promise.all([env.video.flush(), env.audio.flush()]);
     checkCancelled();
-    const { fileBytes } = await env.finish();
+    const { fileBytes } = await env.finish(() => emit(plan.totalFrames, "finalizing", false));
     const split = Object.fromEntries(Object.entries({ ...timing, ...env.timing?.() }).map(([k, v]) => [k, Math.round(v)]));
     return { frames: plan.totalFrames, encodedFrames: plan.totalFrames - from, fileBytes, encodeMs: env.now() - t0, peakEncodeQueue: env.peakQueue(), timingMs: split, pictures, ...(loudness ? { loudness } : null) };
   } catch (e) {

@@ -1,3 +1,4 @@
+import { isTouchScreen } from "../touchWords";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "../i18n";
@@ -21,6 +22,7 @@ import { COMMAND_EVENT } from "../commands/palette";
 import { buildCrashReport, importFailure } from "../errorScreen/crash";
 import { SendReport } from "../errorScreen/ReportActions";
 import type { Command } from "../commands/registry";
+import { dragOut } from "../export/dragout";
 import "./media.css";
 
 const send = (c: Command) => window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: c }));
@@ -111,9 +113,11 @@ export function binNeighbour(from: HTMLElement, key: string): HTMLElement | null
   return row;
 }
 
-function Card({ item, tags, onTimeline, uses, selected, stop, onSelect, onAdd, onAddOverlay, onRemove, onRelink, onAllow, onEditTags, onMenu }: { item: BinItem; tags: readonly string[]; onTimeline: boolean; uses: number; selected: boolean; /** The one tab stop of the grid (roving tabindex): arrows move between cards, Enter adds, T edits tags. */ stop: boolean; onSelect: (id: string) => void; onEditTags?: (id: string) => void; /** The card's menu (T2-03): right-click, a long press, the menu key. */ onMenu?: (id: string, at: DOMRect) => void } & Pick<Props, "onAdd" | "onAddOverlay" | "onRemove" | "onRelink" | "onAllow">) {
+function Card({ compact, item, tags, onTimeline, uses, selected, stop, onSelect, onAdd, onAddOverlay, onRemove, onRelink, onAllow, onEditTags, onMenu, fileOf }: { compact?: boolean; fileOf?: (id: string) => Promise<File | null>; item: BinItem; tags: readonly string[]; onTimeline: boolean; uses: number; selected: boolean; /** The one tab stop of the grid (roving tabindex): arrows move between cards, Enter adds, T edits tags. */ stop: boolean; onSelect: (id: string) => void; onEditTags?: (id: string) => void; /** The card's menu (T2-03): right-click, a long press, the menu key. */ onMenu?: (id: string, at: DOMRect) => void } & Pick<Props, "onAdd" | "onAddOverlay" | "onRemove" | "onRelink" | "onAllow">) {
   const { t } = useI18n();
   const press = useRef<{ timer: number; x: number; y: number } | null>(null);
+  /** The file behind the card, fetched when the pointer arrives so the drag out of the window (MB-10) has it synchronously at dragstart. */
+  const dragFile = useRef<File | null>(null);
   const touched = useRef(false); // the last press was a finger: a quick second tap must not add the clip silently (M2.1-UX-20); "+" adds, with its feedback
 
   const endPress = () => { if (press.current) { clearTimeout(press.current.timer); press.current = null; } };
@@ -153,20 +157,21 @@ function Card({ item, tags, onTimeline, uses, selected, stop, onSelect, onAdd, o
       onPointerMove={(e) => { const p = press.current; if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) endPress(); }}
       onPointerUp={endPress}
       onPointerCancel={endPress}
-      onDragStart={(e) => { e.dataTransfer.setData(BIN_DRAG_TYPE, item.id); if (item.kind === "audio") e.dataTransfer.setData(BIN_DRAG_SOUND, "1"); e.dataTransfer.effectAllowed = "copy"; }}
+      onPointerEnter={ready && fileOf ? () => { void fileOf(item.id).then((f) => { dragFile.current = f; }).catch(() => undefined); } : undefined}
+      onDragStart={(e) => { e.dataTransfer.setData(BIN_DRAG_TYPE, item.id); if (item.kind === "audio") e.dataTransfer.setData(BIN_DRAG_SOUND, "1"); dragOut(e.dataTransfer, dragFile.current); e.dataTransfer.effectAllowed = "copy"; }}
     >
       <span className="bin-thumb" aria-hidden="true">
-        {item.poster ? <img src={item.poster} alt="" draggable={false} /> : <Icon name={offline ? "warn" : iconForKind(item.kind)} size={22} />}
+        {item.poster ? <img src={item.poster} alt="" draggable={false} /> : <Icon name={offline ? "warn" : iconForKind(item.kind)} size={24} />}
         {duration && <span className="bin-dur">{duration}</span>}
       </span>
       <span className="bin-text">
         <strong title={item.name}>{breakable(item.name)}</strong>
         {item.status === "probing" && <span role="status">{t("media.reading")}</span>}
         {!!item.keeping && <span className="bin-keeping" data-testid="bin-keeping">{t("media.keeping", { percent: Math.round(item.keeping * 100) })}</span>}
-        {ready && item.kind === "video" && <ProxyLine id={item.id} selected={selected} />}
+        {ready && item.kind === "video" && <ProxyLine id={item.id} selected={selected} compact={compact} />}
         {ready && (
           <span className="bin-line">
-            {onTimeline && <span className="bin-on-timeline" data-testid="bin-on-timeline" title={`${t("media.onTimeline")}${uses > 1 ? ` ×${uses}` : ""}`}><Icon name="check" size={12} strokeWidth={3} aria-hidden="true" /><span className="bin-on-label">{t("media.onTimeline")}{uses > 1 ? ` ×${uses}` : ""}</span></span>}
+            {onTimeline && <span className="bin-on-timeline" data-testid="bin-on-timeline" title={`${t("media.onTimeline")}${uses > 1 ? ` ×${uses}` : ""}`}><Icon name="check" size={12} aria-hidden="true" /><span className="bin-on-label">{t("media.onTimeline")}{uses > 1 ? ` ×${uses}` : ""}</span></span>}
             <span className="bin-meta" title={tooltip}>{meta}</span>
           </span>
         )}
@@ -191,11 +196,11 @@ function Card({ item, tags, onTimeline, uses, selected, stop, onSelect, onAdd, o
         {needsPermission && onAllow && <button className="bin-link" onClick={onAllow} data-testid="bin-allow">{t("media.permission.allow")}</button>}
         {offline && !needsPermission && offlineReason(item.uri) !== "reopen" && <button className="bin-link" onClick={() => onRelink(item.id)} aria-label={t("media.relinkNamed", { name: item.name })}>{t("media.relink")}</button>}
       </span>
-      {onEditTags && <button className="bin-act bin-tag-btn" aria-label={t("media.tags.edit", { name: item.name })} title={t("media.tags.editShort")} tabIndex={-1} onClick={() => onEditTags(item.id)} data-testid="bin-tag-edit"><Icon name="tag" size={18} /><span className="sr-only">{t("media.tags.editShort")}</span></button>}
+      {onEditTags && <button className="bin-act bin-tag-btn" aria-label={t("media.tags.edit", { name: item.name })} title={t("media.tags.editShort")} tabIndex={-1} onClick={() => onEditTags(item.id)} data-testid="bin-tag-edit"><Icon name="tag" size={20} /><span className="sr-only">{t("media.tags.editShort")}</span></button>}
       {ready && onAddOverlay && item.kind !== "audio" && !onTimeline && <button className="bin-act bin-tag-btn bin-overlay-btn" aria-label={t("media.addOverlay", { name: item.name })} title={t("media.addOverlayShort")} tabIndex={-1} onClick={() => onAddOverlay(item.id)} data-testid="bin-add-overlay"><Icon name="overlay" size={20} /></button>}
       {ready && onMenu && <button className="icon-btn bin-act bin-menu-btn" aria-label={t("media.menu", { name: item.name })} title={t("media.menuShort")} aria-haspopup="menu" tabIndex={-1} data-testid="bin-menu-btn" onClick={(e) => { e.stopPropagation(); onSelect(item.id); onMenu(item.id, e.currentTarget.getBoundingClientRect()); }}><Icon name="more" size={20} /></button>}
       {ready && <button className="icon-btn bin-act" aria-label={t("media.add", { name: item.name })} title={t("media.addShort")} tabIndex={-1} onClick={() => onAdd(item.id)}><Icon name="plus" size={20} /></button>}
-      {item.status === "unsupported" && <button className="icon-btn bin-act" aria-label={t("media.dismiss", { name: item.name })} onClick={() => onRemove(item.id)}><Icon name="close" size={18} /></button>}
+      {item.status === "unsupported" && <button className="icon-btn bin-act" aria-label={t("media.dismiss", { name: item.name })} onClick={() => onRemove(item.id)}><Icon name="close" size={20} /></button>}
     </li>
   );
 }
@@ -234,7 +239,7 @@ function Windowed({ items, render }: { items: BinItem[]; render: (i: BinItem) =>
   );
 }
 
-const SORTS: BinSort[] = ["added", "name", "duration"];
+const SORTS: BinSort[] = ["added", "newest", "name", "duration"];
 const KINDS: BinFilter["kind"][] = ["all", "video", "audio", "image"];
 
 /** Tags of one media item: chips with a remove button, and a field to add one (Enter). Each change is one undoable edit. */
@@ -252,7 +257,7 @@ function TagsDialog({ item, tags, onTags, onClose }: { item: BinItem; tags: read
       </ul>
       <form className="versions-save" onSubmit={(e) => { e.preventDefault(); add(); }}>
         <label>{t("media.tags.add")}
-          <input value={text} maxLength={40} onChange={(e) => setText(e.target.value)} data-testid="tag-input" />
+          <input dir="auto" value={text} maxLength={40} onChange={(e) => setText(e.target.value)} data-testid="tag-input" />
         </label>
         <button type="submit" className="export-go" disabled={!text.trim()} data-testid="tag-add">{t("media.tags.addButton")}</button>
       </form>
@@ -294,14 +299,15 @@ function FilterPop({ anchor, label, onClose, children }: { anchor: RefObject<HTM
  * The lighter editing copy of one video (docs/features/proxies.md): "Making a lighter copy for smooth editing… 34%" while it is made (quiet, no modal),
  * and the switch "Make a lighter copy for editing" (shown once the item has a proxy, work, or a choice, and on the selected card).
  */
-function ProxyLine({ id, selected }: { id: string; selected: boolean }) {
+function ProxyLine({ id, selected, compact }: { id: string; selected: boolean; compact?: boolean }) {
   const { t } = useI18n();
   const p = proxyItem(useProxyStatus(), id);
   if (!p) return null;
   const active = p.state === "queued" || p.state === "building" || p.state === "waiting";
   const on = p.mode === "on" || (p.mode === "auto" && (p.reason === "resolution" || p.reason === "decode-cost") && p.state !== "unsupported");
   const stopped = p.state === "failed" && on; // W3-1: a build that stopped says so and offers Retry (it also retries by itself a few times)
-  const showSwitch = selected || active || p.mode !== "auto" || p.state === "ready" || stopped;
+  // M5 FU-13b: a grid card (tablet, laptop) keeps only what is happening (progress, a stopped build); the switch lives in the clip's Details (ProxyRow).
+  const showSwitch = compact ? active : selected || active || p.mode !== "auto" || p.state === "ready" || stopped;
   const inUse = p.source === "proxy";
   const tip = `${t(inUse ? "media.proxy.inUse" : "media.proxy.toggle")}. ${t("media.proxy.toggleHint")}`; // starts with the label, which a narrow card may end in an ellipsis
   return (
@@ -426,7 +432,9 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
     for (const [id, n] of video) m.set(id, n);
     return m;
   }, [project]);
-  const [viewPref, setViewState] = useState<"list" | "grid">(() => { try { return localStorage.getItem("overcut.binView") === "list" ? "list" : "grid"; } catch { return "grid"; } });
+  // M5 B0-10: a phone opens the bin as a list (one file per row: the whole name, the + beside the picture, never on it); the 2-up grid cut names and put
+  // two 44 px buttons on each poster. A choice made with the toggle is kept, on any screen.
+  const [viewPref, setViewState] = useState<"list" | "grid">(() => { try { const v = localStorage.getItem("overcut.binView"); return v === "list" || v === "grid" ? v : narrowScreen() ? "list" : "grid"; } catch { return "grid"; } });
   const setView = (v: "list" | "grid") => { setViewState(v); try { localStorage.setItem("overcut.binView", v); } catch { /* private mode: the choice just is not remembered */ } };
   const [filter, setFilter] = useState<BinFilter>(DEFAULT_FILTER);
   const [editing, setEditing] = useState<string | null>(null);
@@ -483,7 +491,7 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
   ] : [];
   const previewItem = previewing ? items.find((i) => i.id === previewing && i.status === "ready") : undefined;
   const stopId = (shown.some((i) => i.id === rove && i.status === "ready") ? rove : shown.find((i) => i.status === "ready")?.id) ?? null;
-  const card = (i: BinItem) => <Card key={i.id} item={i} stop={stopId === i.id} tags={meta.get(i.id)?.tags ?? []} onTimeline={uses.has(i.id)} uses={uses.get(i.id) ?? 0} selected={selected === i.id} onSelect={(id) => { setSelected(id); setRove(id); }} onAdd={onAdd} onAddOverlay={onAddOverlay} onRemove={onRemove} onRelink={onRelink} onAllow={onAllow} onEditTags={meta.has(i.id) ? setEditing : undefined} onMenu={openMenu} />;
+  const card = (i: BinItem) => <Card key={i.id} compact={view === "grid"} item={i} stop={stopId === i.id} tags={meta.get(i.id)?.tags ?? []} onTimeline={uses.has(i.id)} uses={uses.get(i.id) ?? 0} selected={selected === i.id} onSelect={(id) => { setSelected(id); setRove(id); }} onAdd={onAdd} onAddOverlay={onAddOverlay} onRemove={onRemove} onRelink={onRelink} onAllow={onAllow} onEditTags={meta.has(i.id) ? setEditing : undefined} onMenu={openMenu} fileOf={onPreview} />;
   const pending = shown.filter((i) => !meta.has(i.id));
   const settled = shown.filter((i) => meta.has(i.id));
   const long = settled.length > WINDOW_FROM; // a long bin is the windowed list (only the rows in view exist in the DOM); posters in a grid would all be rendered
@@ -495,7 +503,7 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
         <button className="dropzone dropzone-big" onClick={open} data-testid="import-empty">
           <span className="drop-icon"><Icon name="upload" size={30} /></span>
           <strong>{t("media.import")}</strong>
-          <span>{t(typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? "media.importHint.touch" : "media.importHint")}</span>
+          <span>{t(isTouchScreen() ? "media.importHint.touch" : "media.importHint")}</span>
           <span className="drop-formats" aria-label={t("media.formats")}>{IMPORT_FORMATS.map((f) => <span key={f}>{f}</span>)}</span>
         </button>
       </>
@@ -506,12 +514,12 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
       {field}
       {/* Import and Filter and sort share one row, so the media starts higher in the panel */}
       <div className="bin-bar">
-      <button className="primary bin-import" onClick={open} title={t("media.import")} data-testid="import-more" data-guide="media-import"><Icon name="plus" size={18} /><span className="bin-import-long">{t("media.import")}</span><span className="bin-import-short" aria-hidden="true">{t("media.importShort")}</span></button>
+      <button className="primary bin-import" onClick={open} title={t("media.import")} data-testid="import-more" data-guide="media-import"><Icon name="plus" size={20} /><span className="bin-import-long">{t("media.import")}</span><span className="bin-import-short" aria-hidden="true">{t("media.importShort")}</span></button>
       {onAllow && items.some((i) => i.needsPermission) && (
-        <button className="bin-filter-toggle bin-relink-all" onClick={onAllow} data-testid="allow-all"><Icon name="check" size={18} /><span>{t("media.permission.allow")}</span></button>
+        <button className="bin-filter-toggle bin-relink-all" onClick={onAllow} data-testid="allow-all"><Icon name="check" size={20} /><span>{t("media.permission.allow")}</span></button>
       )}
       {onRelinkAll && items.filter((i) => i.status === "offline" && !i.needsPermission && offlineReason(i.uri) !== "reopen").length >= 2 && (
-        <button className="bin-filter-toggle bin-relink-all" onClick={onRelinkAll} data-testid="relink-all"><Icon name="upload" size={18} /><span>{t("media.relinkAll", { count: items.filter((i) => i.status === "offline" && !i.needsPermission && offlineReason(i.uri) !== "reopen").length })}</span></button>
+        <button className="bin-filter-toggle bin-relink-all" onClick={onRelinkAll} data-testid="relink-all"><Icon name="upload" size={20} /><span>{t("media.relinkAll", { count: items.filter((i) => i.status === "offline" && !i.needsPermission && offlineReason(i.uri) !== "reopen").length })}</span></button>
       )}
       <button className="bin-view-btn bin-search-btn" aria-label={t("media.search")} title={t("media.search")} aria-expanded={searchOpen || !!query} onClick={() => { if (searchOpen && !query) setSearchOpen(false); else { setSearchOpen(true); searchField()?.focus({ preventScroll: true }); } }} data-testid="bin-search-toggle"><Icon name="search" size={20} /></button>
       <button
@@ -523,7 +531,7 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
         onClick={() => setFilterOpen((o) => !o)}
         data-testid="bin-filter-toggle"
       >
-        <Icon name="filters" size={18} />
+        <Icon name="filters" size={20} />
         <span>{t("media.filterSort")}</span>
         {filtersOn && <span className="bin-on" data-testid="bin-filter-on">{t("media.filterOn")}</span>}
       </button>
@@ -573,4 +581,9 @@ export function MediaBin({ items, query, meta, onTags, onImport, onAdd, onAddOve
 function breakable(name: string) {
   const parts = name.split(/(?<=[_.-])/);
   return parts.map((p, i) => (i === 0 ? p : <span key={i}><wbr />{p}</span>));
+}
+
+/** A phone-width window (the phone profiles start under 720 px, `layout/profiles.ts`). */
+function narrowScreen(): boolean {
+  try { return typeof window !== "undefined" && window.innerWidth < 720; } catch { return false; }
 }

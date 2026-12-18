@@ -8,7 +8,11 @@ import { currentKeymap } from "../commands/keymap";
 import { requestDetails } from "../layout/toolStrip";
 import { TRIM_HINT_KEY } from "../layout/TrimHint";
 import type { Source } from "../media/sources";
-import { useProjectStore, useStore } from "../store/projectStore";
+import { useProjectStore, useStore, type ProjectStore } from "../store/projectStore";
+import { catalogNow } from "../effects/catalog";
+import { newId } from "../media/plan";
+import { loadSampleEdit } from "./sampleEdit";
+import { dropNotice } from "../layout/notices";
 import { GUIDE_KEY, SAMPLE_CLIP, SAMPLE_MUSIC, SAMPLE_PENDING_KEY, STEPS, facts, isEmptyProject, lengths, mayStart, musicClips, placeCard, stepDone, type Box, type StepId } from "./guideModel";
 
 const read = (s: Storage | undefined, k: string): string | null => { try { return s?.getItem(k) ?? null; } catch { return null; } };
@@ -18,6 +22,26 @@ const session = (): Storage | undefined => { try { return sessionStorage; } catc
 
 /** The projects home's "Try the sample": the next empty project that opens loads the sample (`Guide` picks it up). */
 export const requestSample = (): void => write(session(), SAMPLE_PENDING_KEY, "1");
+
+/** The built-in sample clip as a file, for "Try a sample" on the empty editor (BL-8). Rejects when it cannot be fetched (offline before first load). */
+export const sampleClipFile = (name: string): Promise<File> => sampleFile(SAMPLE_CLIP, name, "video/mp4");
+
+/** M5P-49: "Try the sample" (the empty editor and the projects home) opens a finished little edit made on the device (`sampleEdit.ts`). */
+export function runSampleEdit(store: ProjectStore, onImport: (s: Source[]) => void | Promise<void>, t: (k: string, v?: Record<string, string | number>) => string): Promise<void> {
+  return loadSampleEdit({
+    project: () => store.getState().project,
+    apply: (ops, label) => store.apply(ops, undefined, label),
+    onImport,
+    music: () => sampleFile(SAMPLE_MUSIC, t("guide.sample.musicName"), "audio/mp4"),
+    catalog: catalogNow,
+    words: {
+      title: t("sample.edit.title"), end: t("sample.edit.end"), project: t("sample.edit.project"), label: t("sample.edit.label"),
+      trackName: (n) => t("text.track", { n: String(n) }),
+      shots: { beach: t("sample.shot.beach"), hills: t("sample.shot.hills"), city: t("sample.shot.city"), sunset: t("sample.shot.sunset") },
+    },
+    newId,
+  }).then(() => dropNotice("fit-done")); // the music was fitted to the shots on import; the edit then set its length, so "Trimmed... Undo" would undo the wrong thing
+}
 
 async function sampleFile(path: string, name: string, type: string): Promise<File> {
   const r = await fetch(new URL(path, document.baseURI));
@@ -95,8 +119,8 @@ export function Guide({ ready, onImport }: { ready: boolean; onImport(s: Source[
     decided.current = project.id;
     const empty = isEmptyProject(project);
     if (mayStart({ flag: read(local(), GUIDE_KEY), trimHintSeen: read(local(), TRIM_HINT_KEY) === "1", automated: navigator.webdriver === true, empty })) go(0);
-    if (empty && read(session(), SAMPLE_PENDING_KEY)) { write(session(), SAMPLE_PENDING_KEY, null); void loadSample("clip"); }
-  }, [ready, project, go, loadSample]);
+    if (empty && read(session(), SAMPLE_PENDING_KEY)) { write(session(), SAMPLE_PENDING_KEY, null); setBusy(true); void runSampleEdit(store, onImport, t).catch(() => loadSample("clip")).finally(() => setBusy(false)); }
+  }, [ready, project, go, loadSample, store, onImport, t]);
 
   // A step whose action happened moves on by itself.
   useEffect(() => {
@@ -180,7 +204,7 @@ export function Guide({ ready, onImport }: { ready: boolean; onImport(s: Source[
       >
         <div className="guide-head">
           <span className="guide-count">{t("guide.count", { n: (step + 1).toLocaleString(locale), total: STEPS.length.toLocaleString(locale) })}</span>
-          <button type="button" className="icon-btn guide-close" aria-label={t("guide.skip")} title={t("guide.skip")} onClick={() => end("skipped")} data-testid="guide-close"><Icon name="close" size={18} /></button>
+          <button type="button" className="icon-btn guide-close" aria-label={t("guide.skip")} title={t("guide.skip")} onClick={() => end("skipped")} data-testid="guide-close"><Icon name="close" size={20} /></button>
         </div>
         <h2 id="guide-title">{t(id === "music" && music ? "guide.music.lowerTitle" : `guide.${id}.title`)}</h2>
         <p id="guide-text">{text}</p>

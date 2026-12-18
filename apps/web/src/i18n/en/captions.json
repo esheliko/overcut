@@ -1,6 +1,7 @@
 {
   "captions.title": "Auto captions",
   "captions.run": "Make captions from speech",
+  "captions.import": "Import subtitles (.srt, .vtt)",
   "captions.hint": "Listens to your project's sound on this device and writes timed subtitles you can edit. Nothing is uploaded.",
   "captions.track": "Captions {n}",
   "captions.undo": "Auto captions",

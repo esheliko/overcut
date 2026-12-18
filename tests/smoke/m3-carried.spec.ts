@@ -26,7 +26,7 @@ async function openBin(page: Page) {
   if ((await media.getAttribute("aria-pressed")) !== "true") await media.click();
 }
 
-test("C-04: a sound 0.05 s longer than the picture is offered with its real overrun, not '0 s'", async ({ page }) => {
+test("C-04 (M5 BL-4): a sound 0.05 s longer than the picture is trimmed to it on import, with the note and Undo", async ({ page }) => {
   test.setTimeout(90_000);
   await ready(page);
   await openBin(page);
@@ -34,9 +34,7 @@ test("C-04: a sound 0.05 s longer than the picture is offered with its real over
   await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 30_000 });
   await openBin(page);
   await page.getByTestId("media-input").setInputFiles(TONE);
-  const offer = page.getByTestId("tl-fit-toast");
-  await expect(offer).toContainText(/Sound runs 0\.\d s past the video/, { timeout: 20_000 });
-  await expect(offer).not.toContainText(/ 0 s /);
+  await expect(page.getByTestId("tl-fit-done")).toContainText(/Music trimmed to/, { timeout: 20_000 });
 });
 
 test("FF-2 and FF-6: a broken .mp4 is called damaged with a next step; refused cards sit after the clip that imported", async ({ page }) => {

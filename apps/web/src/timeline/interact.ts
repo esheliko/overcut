@@ -2,7 +2,7 @@
  *  The canvas owns pointers, panning and drawing; the owner of the engine applies `Effects.ops` (via `Engine.editing`) and the selection.
  *  Touch rules: a tap selects; a drag on an unselected clip pans; a drag on an already selected clip moves it; handles of a selected clip are 44 px targets. */
 import type { Op } from "@app/engine-client";
-import { clampN, describeClip, partnersOf, expandLinks, groupReps, indicesOf, laneChanger, laneOps, lanePlan, type LanePlan, type LaneMove, type Say, inRect, linkedTrimOps, moveOps, moveRoom, snapDelta, trimRange, trimTarget, type Edge } from "./edit";
+import { clampN, describeClip, partnersOf, expandLinks, groupReps, indicesOf, laneChanger, laneOps, lanePlan, type LanePlan, type LaneMove, type Say, inRect, footageLimit, linkedTrimOps, moveOps, moveRoom, snapDelta, trimRange, trimTarget, type Edge } from "./edit";
 import { hopOps, planHop, snapEdge, snapMove } from "./arrange";
 import { snapPx } from "./snapStore";
 import { addTrackAt, handleAt, hitTest, joinAt, trackAtY } from "./hit";
@@ -11,8 +11,9 @@ import { headerPart, type HeaderPart } from "./header";
 import { frameTick, markerAt, moveMarkerPlan } from "./markers";
 import { reorderTrack, rowAt, toggleTrack } from "./tracks";
 import { TICKS_PER_SECOND as TPS, type Scene } from "./scene";
-import { cutAt, leavesHole, liftCloseOps, magneticTrimOps, onMagnetic, rippleRange, rippleTrimOps, rollCuts, rollOps, rollRangeAll, slideOps, slideRange, slipOps, slipRange, snapTo, type Range, type Tool } from "./ripple";
+import { cutAt, leavesHole, mainTrack, liftCloseOps, magneticTrimOps, onMagnetic, rippleRange, rippleTrimOps, rollCuts, rollOps, rollRange, rollRangeAll, slideOps, slideRange, slipOps, slipRange, snapTo, type Range, type Tool } from "./ripple";
 import { gut, laneH, laneTop, RULER, rowAtY, xToTime, type View } from "./view";
+import { slotAt, slotLayout } from "./touch";
 
 export type PointerKind = "mouse" | "touch" | "pen";
 export interface PEvent { x: number; y: number; kind: PointerKind; shift: boolean; /** Ctrl or Cmd. */ additive: boolean; /** Alt (Option): the edit tools without a mode switch. */ alt?: boolean }
@@ -32,6 +33,8 @@ export interface Ctx {
   anchor?: string | null;
   /** "Select several" (W5-3, `multiSelectStore`): a tap on a clip toggles it in the selection; a tap on empty space keeps the selection. */
   multi?: boolean;
+  /** "Trim one side" (M5P-5, `soloTrimStore`): on touch (no Alt key) an edge drag at a cut of a linked clip rolls that side's cut only, for J and L cuts. */
+  solo?: boolean;
 }
 
 /** Clips a Shift+click selects: from the `anchor` clip to the clicked one `to` on the same track, or, across tracks, every clip within the time range the two span
@@ -64,6 +67,10 @@ export interface Effects {
   markerMenu?: string;
   /** Spoken/visible description of what happened. */
   say?: Say;
+  /** M5 lane AG: a drag to the right was held back by the next main-track clip: offer blank space before this clip (its id). */
+  gapHint?: string;
+  /** How much space the drag asked for (ticks): the blank that opens the gap is this long. */
+  gapTicks?: number;
   /** Audit 3 (O19): a tap on a cut's transition button: select this clip (the one after the cut) and open the Transition tab. */
   transition?: number;
 }
@@ -71,7 +78,9 @@ const NONE: Effects = {};
 export const SLOP = 6;
 /** A finger wobbles more than a mouse: a touch must travel this far before a press becomes a drag (a pick-up), so a tap never nudges a clip. */
 export const TOUCH_SLOP = 8;
-const slopOf = (e: PEvent): number => (e.kind === "touch" ? TOUCH_SLOP : SLOP);
+/** A pen is a precise pointer (M5 lane C): it needs less travel than a mouse to start a drag. */
+export const PEN_SLOP = 3;
+const slopOf = (e: PEvent): number => (e.kind === "touch" ? TOUCH_SLOP : e.kind === "pen" ? PEN_SLOP : SLOP);
 
 export type Gesture =
   | { k: "idle" }
@@ -82,9 +91,12 @@ export type Gesture =
   | { k: "move"; sx: number; sel: number[]; room: { left: number; right: number }; delta: number; track: number; from: number; mv: LaneMove | null; to: number[] | null; plan?: LanePlan | null;
       /** Clips jumped over (reorder): > 0 to the right, < 0 to the left. */ hop?: number;
       /** Tick the selection snapped to or landed against: the painter draws a guide line there. */ guide?: number | null }
-  | { k: "trim"; sx: number; clip: number; edge: Edge; orig: number; value: number; /** Tick the edge snapped to (EP-3): the painter draws a guide line there. */ guide?: number | null; /** Pressed on a cut's transition button (O19, mouse): a click opens it, a drag still trims. */ join?: number; /** Touch (sim9 P1): the press point's y while the trim is not yet armed; a drag that leaves the slop mostly vertically scrolls instead. */ sy?: number }
+  /** M5 lane C (B0-15, CapCut): a touch long press on a main-track clip then a drag collapses the main track to equal slots; `from` -> `to` are positions on that track, `x` the finger. */
+  | { k: "reorder"; sel: number[]; lead: number; from: number; to: number; count: number; x: number; y: number; /** Where the finger went down (FU-35): a drop in the same slot after a push to the right offers blank space. */ sx?: number; /** The finger has been at least REORDER_HOLD_PX from `sx`: the slot under it decides from then on. */ far?: boolean; /** Strip scroll (px), moved by edge auto-scroll while the finger is near a side. */ off?: number }
+  | { k: "trim"; sx: number; clip: number; edge: Edge; orig: number; value: number; /** Tick the edge snapped to (EP-3): the painter draws a guide line there. */ guide?: number | null; /** Pressed on a cut's transition button (O19, mouse): a click opens it, a drag still trims. */ join?: number; /** Touch (sim9 P1): the press point's y while the trim is not yet armed; a drag that leaves the slop mostly vertically scrolls instead. */ sy?: number; /** M5P-33: the drag reaches past the end of the clip's footage (the bubble says so; letting go without a change explains it). */ stop?: boolean }
   /** An edit-tool drag (TL-04): ripple trim of `edge`, roll of the cut `cuts`, slip or slide of `clip`. `delta` is in timeline ticks, snapped to frames inside [lo, hi]. */
   | { k: "tool"; tool: "ripple" | "roll" | "slip" | "slide"; sx: number; clip: number; edge: Edge | null; cuts: [number, number][]; lo: number; hi: number; delta: number;
+      /** M5P-5: a roll of one side of a linked pair only (J / L cut): the engine moves no linked partner. */ solo?: boolean;
       /** A roll started by dragging the seam between two touching clips in the Select tool (#105): both clips are ghosted. */ seam?: boolean }
   /** A drag of the volume line or a fade handle of the selected audio clip (`audioEdit.ts`): one `set_clip_audio` on release = one undo step. */
   | ({ k: "audio" } & AudioDrag)
@@ -120,7 +132,13 @@ export const edgeSpeedFrom = (pos: number, start: number, lo: number, hi: number
   return 0;
 };
 /** The gestures that auto-scroll when dragged near an edge: a clip move, a trim, an edit-tool drag, a marquee, a track-reorder drag. */
-export const scrollsAtEdge = (g: Gesture): boolean => g.k === "move" || g.k === "trim" || g.k === "tool" || g.k === "marquee" || g.k === "tdrag";
+export const scrollsAtEdge = (g: Gesture): boolean => g.k === "reorder" || g.k === "move" || g.k === "trim" || g.k === "tool" || g.k === "marquee" || g.k === "tdrag";
+/** The collapsed reorder strip scrolled by `dx` px under a still finger (FU-1): the slot under the finger changes with it. */
+export function scrollStrip(g: Gesture, dx: number, view: View): Gesture {
+  if (g.k !== "reorder") return g;
+  const off = Math.max(0, Math.min(slotLayout(view, g.count).max, (g.off ?? 0) + dx));
+  return { ...g, off };
+}
 /** The gesture after the view scrolled by (dx, dy) px under a still pointer: its press origin moves the other way, so the drag keeps growing by what was scrolled. */
 export function scrolled(g: Gesture, dx: number, dy: number): Gesture {
   if (g.k === "move" || g.k === "trim" || g.k === "tool") return { ...g, sx: g.sx - dx };
@@ -140,6 +158,8 @@ export function markPreview(f: Uint8Array, g: Gesture): void {
   else if (g.k === "tool" && (g.tool === "slip" || g.tool === "slide")) f[g.clip] = 2;
 }
 
+const pickOf = (scene: Scene, i: number): Effects => ({ select: { mode: "set", ids: [scene.id[i]!] } });
+
 /** Which tool a press uses: the toolbar's, or with Alt held (no mode switch) roll / ripple on an edge, slip on a body, slide on a body with Shift. */
 function toolDown(c: Ctx, e: PEvent): R | null {
   const { scene, view } = c;
@@ -148,11 +168,23 @@ function toolDown(c: Ctx, e: PEvent): R | null {
   const edge = handleAt(scene, view, c.selFlags, e.x, e.y, touch, true);
   const body = hitTest(scene, view, e.x, e.y, 0);
   if (tool === "select") {
+    // M5P-5 (J and L cuts, Premiere / Final Cut): Alt (or the touch toggle "Trim one side") on an edge of a LINKED clip's cut rolls that clip's own track only; the
+    // partner keeps its edge, so sound can start before the picture (J) or end after it (L). Without a linked partner Alt keeps its old meaning.
+    if (edge && (e.alt || c.solo) && partnersOf(scene, edge.clip).length > 0) {
+      const cut = cutAt(scene, edge.clip, edge.edge);
+      if (cut) {
+        if (scene.trackLocked[scene.clipTrack[edge.clip]!]) return { g: IDLE, fx: { say: { key: "timeline.locked" } } };
+        const r = rollRange(scene, cut);
+        const own = { ...pickOf(scene, edge.clip) };
+        if (r.lo === 0 && r.hi === 0) return { g: IDLE, fx: { ...own, say: { key: "timeline.say.noRoom.roll" }, visible: true } };
+        return { g: { k: "tool", tool: "roll", sx: e.x, clip: edge.clip, edge: edge.edge, cuts: [cut], lo: r.lo, hi: r.hi, delta: 0, seam: true, solo: true }, fx: own };
+      }
+    }
     if (!e.alt) return null;
     tool = edge ? (cutAt(scene, edge.clip, edge.edge) ? "roll" : "ripple") : e.shift ? "slide" : "slip";
   }
   const locked = (): R => ({ g: IDLE, fx: { say: { key: "timeline.locked" } } });
-  const pick = (i: number): Effects => ({ select: { mode: "set", ids: [scene.id[i]!] } });
+  const pick = (i: number): Effects => pickOf(scene, i);
   if (tool === "ripple" || tool === "roll") {
     if (!edge) return null;
     const i = edge.clip;
@@ -207,17 +239,15 @@ function downInner(c: Ctx, e: PEvent): R {
   // scroll or move a song set its volume.
   const ah = ah0 && (ah0.part === "vol" ? touch || handleAt(scene, view, c.selFlags, e.x, e.y, touch, !touch) : touch && handleAt(scene, view, c.selFlags, e.x, e.y, true)) ? null : ah0;
   if (ah) return { g: { k: "audio", ...startAudioDrag(scene, ah, e.x, e.y) }, fx: NONE };
-  const hd = c.multi ? null : handleAt(scene, view, c.selFlags, e.x, e.y, touch);
+  // Touch: only a selected clip's handles trim. Mouse: every clip's edge trims (an unselected clip is selected by it), and at a cut between two touching
+  // clips the pointer's side picks the clip: dragging trims THAT clip (CapCut, UX r15 DESK-1; Premiere, Resolve); rolling the cut is the Roll tool or Alt.
+  // M5P-33: the mouse used to try the selected clips' handles first, and a selected clip's grab zone reaches 8 px past a cut into its neighbour, so a press
+  // just inside the LEFT clip trimmed the selected RIGHT one. One search over every edge now: the edge on the pointer's side wins, selected or not.
+  const hd = c.multi ? null : handleAt(scene, view, c.selFlags, e.x, e.y, touch, !touch);
   if (hd && !scene.trackLocked[scene.clipTrack[hd.clip]!]) {
     const r = trimRange(scene, hd.clip, hd.edge);
-    return { g: { k: "trim", sx: e.x, clip: hd.clip, edge: hd.edge, orig: r.at, value: r.at, ...(touch ? { sy: e.y } : {}) }, fx: NONE };
-  }
-  // Mouse: an edge of an unselected clip trims it (and selects it). At a cut between two touching clips the pointer's side picks the clip: dragging trims THAT
-  // clip (CapCut, UX r15 DESK-1); rolling the cut is the Roll tool or Alt.
-  const eh = touch || c.multi ? null : handleAt(scene, view, c.selFlags, e.x, e.y, false, true);
-  if (eh && !scene.trackLocked[scene.clipTrack[eh.clip]!]) {
-    const r = trimRange(scene, eh.clip, eh.edge);
-    return { g: { k: "trim", sx: e.x, clip: eh.clip, edge: eh.edge, orig: r.at, value: r.at }, fx: { select: { mode: "set", ids: [scene.id[eh.clip]!] } } };
+    const pick: Effects = touch || c.selFlags[hd.clip] ? NONE : { select: { mode: "set", ids: [scene.id[hd.clip]!] } };
+    return { g: { k: "trim", sx: e.x, clip: hd.clip, edge: hd.edge, orig: r.at, value: r.at, ...(touch ? { sy: e.y } : {}) }, fx: pick };
   }
   const h = hitTest(scene, view, e.x, e.y, 0);
   if (h.kind === "clip") {
@@ -242,6 +272,14 @@ function downInner(c: Ctx, e: PEvent): R {
   return { g: { k: "press", sx: e.x, sy: e.y, then: touch ? "pan" : "marquee", tapClip: -1, collapse: false, clearOnTap: !(e.shift || e.additive || c.multi) }, fx: NONE };
 }
 
+/** M5P-33: true when a trim of `edge` dragged to `desired` is held at `value` by the end of the clip's footage (not by a neighbour, a snap or the playhead). */
+export function pastFootage(scene: Scene, i: number, edge: Edge, desired: number, value: number): boolean {
+  const lim = footageLimit(scene, i, edge);
+  if (lim === null) return false;
+  const half = scene.frameTicks / 2;
+  return edge === "end" ? desired > value + half && value >= lim - half : desired < value - half && value <= lim + half;
+}
+
 export function pointerMove(c: Ctx, g: Gesture, e: PEvent): R {
   const { scene, view } = c;
   switch (g.k) {
@@ -259,6 +297,11 @@ export function pointerMove(c: Ctx, g: Gesture, e: PEvent): R {
       const flags = new Uint8Array(scene.clipCount);
       for (const i of sel) flags[i] = 1;
       const from = scene.clipTrack[sel[0]!]!;
+      const main = mainTrack(scene), onMain = sel.filter((i) => scene.clipTrack[i] === main);
+      if (g.lifted && onMain.length === 1 && main >= 0 && scene.trackFirst[main + 1]! - scene.trackFirst[main]! > 1) { // a long-press carry on the main track: the collapsed reorder strip
+        const lead = onMain[0]!, pos = lead - scene.trackFirst[main]!;
+        return pointerMove(c, { k: "reorder", sel: [lead, ...sel.filter((i) => i !== lead)], lead, from: pos, to: pos, count: scene.trackFirst[main + 1]! - scene.trackFirst[main]!, x: e.x, y: e.y, sx: g.sx }, e);
+      }
       return pointerMove(c, { k: "move", sx: g.sx, sel, room: moveRoom(scene, sel, flags), delta: 0, track: from, from, mv: null, to: null }, e);
     }
     case "move": {
@@ -294,12 +337,19 @@ export function pointerMove(c: Ctx, g: Gesture, e: PEvent): R {
         if (rr) {
           // A ripple trim moves every later clip on the track, so only targets that stay put count: the playhead, markers and other tracks' edges.
           const s = snapEdge(scene, [...mates, ...rippleMovers(scene, mates)], g.orig + snapTo(scene, desired - g.orig, rr), g.orig + rr.lo, g.orig + rr.hi, c.playhead ?? null, reach);
-          return { g: { ...g, value: s.value, guide: s.guide }, fx: NONE };
+          return { g: { ...g, value: s.value, guide: s.guide, stop: pastFootage(scene, g.clip, g.edge, desired, s.value) }, fx: NONE };
         }
       }
       const r = trimRange(scene, g.clip, g.edge);
       const s = snapEdge(scene, mates, trimTarget(scene, g.clip, g.edge, desired), r.min, r.max, c.playhead ?? null, reach);
-      return { g: { ...g, value: s.value, guide: s.guide }, fx: NONE };
+      return { g: { ...g, value: s.value, guide: s.guide, stop: pastFootage(scene, g.clip, g.edge, desired, s.value) }, fx: NONE };
+    }
+    case "reorder": {
+      // Eshel 12-14 ("open a gap by dragging a clip", phones): the strip's slots are absolute under the finger, so the lifted clip used to hop a slot on the first
+      // few px. A push of less than REORDER_HOLD_PX from where the finger went down keeps the clip in its slot (a short push right = "leave space", GAP_HINT_PX..REORDER_HOLD_PX);
+      // a bigger drag reorders as before.
+      const far = g.far || (g.sx !== undefined && Math.abs(e.x - g.sx) >= REORDER_HOLD_PX);
+      return { g: { ...g, x: e.x, y: e.y, far, to: g.sx !== undefined && !far ? g.from : slotAt(slotLayout(view, g.count, g.off ?? 0), e.x) }, fx: NONE };
     }
     case "tool": {
       const dx = ((e.x - g.sx) / view.pps) * TPS;
@@ -345,6 +395,33 @@ export function longPress(c: Ctx, g: Gesture): R | null {
  *  reveal); the ripple trim kept the start and grew the clip at its end, the other way from the drag. */
 const earlierStart = (scene: Scene, i: number, edge: Edge, value: number, orig: number): boolean => edge === "start" && scene.timeless[i] === 1 && value < orig;
 
+/** M5 lane AG (lead: "a findable way to open a gap with Magnetic on"): how far past the room a drag to the right must go before it counts as "I wanted it later". */
+export const GAP_HINT_PX = 24;
+/** On touch, how far a lifted main-track clip must be dragged before the reorder strip lets it change slots; a shorter push to the right opens space instead. */
+export const REORDER_HOLD_PX = 56;
+/**
+ * M5 lane AG: a drag to the right that the next clip on the main track held back (no room, and not far enough to jump over it) meant "leave a space before this
+ * clip". The answer is the id of the selection's first main-track clip, where the canvas offers "Add space" (a blank clip, so Magnetic keeps working); null when
+ * the drag got where it asked to, went left, changed lane, jumped a clip, or holds nothing on the main track.
+ */
+/** Eshel 12-14 ("let the user open a gap by dragging a clip"): the length of blank the held-back drag asked for, a whole number of frames (at least one). */
+function gapAsked(c: Ctx, g: Extract<Gesture, { k: "move" }>, e: PEvent): number {
+  const f = c.scene.frameTicks, want = ((e.x - g.sx) / c.view.pps) * TPS - g.delta;
+  return Math.max(f, Math.round(want / f) * f);
+}
+
+export function blockedLater(c: Ctx, g: Extract<Gesture, { k: "move" }>, e: PEvent): string | null {
+  const { scene, view } = c;
+  const px = e.x - g.sx;
+  if (g.mv || g.hop || px <= GAP_HINT_PX || !Number.isFinite(g.room.right)) return null;
+  const want = (px / view.pps) * TPS;
+  if (want - g.delta < (GAP_HINT_PX / view.pps) * TPS || g.delta < g.room.right - scene.frameTicks / 2) return null;
+  const main = mainTrack(scene);
+  let lead = -1;
+  for (const i of g.sel) if (scene.clipTrack[i] === main && (lead < 0 || scene.tStart[i]! < scene.tStart[lead]!)) lead = i;
+  return lead < 0 ? null : scene.id[lead]!;
+}
+
 export function pointerUp(c: Ctx, g: Gesture, e: PEvent): R {
   const { scene, view } = c;
   switch (g.k) {
@@ -368,14 +445,19 @@ export function pointerUp(c: Ctx, g: Gesture, e: PEvent): R {
       return { g: IDLE, fx: { seek: xToTime(view, g.sx), ...(g.clearOnTap ? { select: { mode: "set" as const, ids: [] } } : {}) } };
     }
     case "move": {
-      if (g.delta === 0 && !g.mv) return { g: IDLE, fx: NONE };
+      const hint = blockedLater(c, g, e);
+      if (g.delta === 0 && !g.mv) return { g: IDLE, fx: hint ? { gapHint: hint, gapTicks: gapAsked(c, g, e) } : NONE };
       if (g.hop) return { g: IDLE, fx: { ops: hopOps(scene, g.sel, g.hop), say: { key: "timeline.say.moved", values: { count: groupReps(scene, g.sel).length, name: scene.name[g.sel[0]!]! } } } };
       const ops = g.mv ? [...laneOps(scene, g.sel, g.mv, g.delta, g.plan ?? undefined), ...(c.magnetic && g.plan ? liftCloseOps(scene, g.sel, g.plan.to) : [])] : moveOps(scene, g.sel, g.delta);
       const n = groupReps(scene, g.sel).length;
-      return { g: IDLE, fx: { ops, say: { key: "timeline.say.moved", values: { count: n, name: scene.name[g.sel[0]!]! } } } };
+      return { g: IDLE, fx: { ops, say: { key: "timeline.say.moved", values: { count: n, name: scene.name[g.sel[0]!]! } }, ...(hint ? { gapHint: hint, gapTicks: gapAsked(c, g, e) } : {}) } };
     }
     case "trim": {
-      if (g.value === g.orig) return { g: IDLE, fx: g.join !== undefined && Math.abs(e.x - g.sx) <= SLOP ? { transition: g.join } : NONE };
+      if (g.value === g.orig) {
+        if (g.join !== undefined && Math.abs(e.x - g.sx) <= SLOP) return { g: IDLE, fx: { transition: g.join } };
+        // M5P-33: a drag that tried to lengthen a clip whose footage has run out did nothing: say why instead of leaving it a mystery.
+        return { g: IDLE, fx: g.stop ? { say: { key: "timeline.say.noFootage", values: { edge: g.edge, name: scene.name[g.clip]! } }, visible: true } : NONE };
+      }
       const ops = c.magnetic && onMagnetic(scene, g.clip) && !earlierStart(scene, g.clip, g.edge, g.value, g.orig) ? magneticTrimOps(scene, g.clip, g.edge, g.value) : linkedTrimOps(scene, g.clip, g.edge, g.value);
       return { g: IDLE, fx: { ops, say: { key: "timeline.say.trimmed", values: { edge: g.edge, name: scene.name[g.clip]! } } } };
     }
@@ -383,11 +465,19 @@ export function pointerUp(c: Ctx, g: Gesture, e: PEvent): R {
       const ops = g.moved ? audioDragOps(scene, g) : null;
       return { g: IDLE, fx: ops ? { ops, say: audioSay(scene, g) } : NONE };
     }
+    case "reorder": {
+      const n = g.to - g.from;
+      // FU-35: on touch the main track's long-press carry is the reorder strip, so a push to the right that stays in its slot (no clip passed) is "leave a gap": offer the same blank space as the mouse hint.
+      if (n === 0) return { g: IDLE, fx: g.sx !== undefined && e.x - g.sx > GAP_HINT_PX ? { gapHint: scene.id[g.lead]!, gapTicks: Math.max(scene.frameTicks, Math.round(((e.x - g.sx) / view.pps) * TPS)) } : NONE };
+      const ops = hopOps(scene, g.sel, n);
+      if (ops.length === 0) return { g: IDLE, fx: { say: { key: "timeline.say.reorderRefused" }, visible: true } };
+      return { g: IDLE, fx: { ops, say: { key: "timeline.say.moved", values: { count: groupReps(scene, g.sel).length, name: scene.name[g.lead]! } } } };
+    }
     case "tool": {
       // A slip dragged the way the footage has run out (e.g. the right half of a split, dragged later) clamps to 0: say so instead of doing nothing.
       if (g.delta === 0) return { g: IDLE, fx: g.tool === "slip" && Math.abs(e.x - g.sx) > SLOP ? { say: { key: "timeline.say.slipOtherWay" }, visible: true } : NONE };
       const name = scene.name[g.clip]!;
-      const ops = g.tool === "ripple" ? rippleTrimOps(scene, g.clip, g.edge!, g.delta) : g.tool === "roll" ? rollOps(scene, g.cuts, g.delta) : g.tool === "slip" ? slipOps(scene, g.clip, g.delta) : slideOps(scene, g.clip, g.delta);
+      const ops = g.tool === "ripple" ? rippleTrimOps(scene, g.clip, g.edge!, g.delta) : g.tool === "roll" ? rollOps(scene, g.cuts, g.delta, !g.solo) : g.tool === "slip" ? slipOps(scene, g.clip, g.delta) : slideOps(scene, g.clip, g.delta);
       const key = g.tool === "ripple" ? "timeline.say.rippled" : g.tool === "roll" ? "timeline.say.rolled" : g.tool === "slip" ? "timeline.say.slipped" : "timeline.say.slid";
       return { g: IDLE, fx: { ops, say: { key, values: { name, frames: Math.round(Math.abs(g.delta) / scene.frameTicks) } } } };
     }

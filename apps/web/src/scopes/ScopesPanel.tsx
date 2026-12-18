@@ -9,7 +9,7 @@ import "./scopes.css";
 
 /** Scopes refresh at most this often while playing; paused, a change shows at once (the first request after a quiet moment is immediate). */
 export const SCOPE_MIN_MS = 66;
-const KINDS: readonly ScopeKind[] = ["waveform", "vector", "histogram"];
+const KINDS: readonly ScopeKind[] = ["waveform", "parade", "vector", "histogram"];
 const PRIMARIES: readonly { id: string; rgb: readonly [number, number, number] }[] = [
   { id: "red", rgb: [1, 0, 0] }, { id: "yellow", rgb: [1, 1, 0] }, { id: "green", rgb: [0, 1, 0] },
   { id: "cyan", rgb: [0, 1, 1] }, { id: "blue", rgb: [0, 0, 1] }, { id: "magenta", rgb: [1, 0, 1] },
@@ -96,6 +96,7 @@ function Open({ kind }: { kind: ScopeKind }): ReactNode {
       </header>
       <div className="scopes-view" data-testid="scopes-view" role="img" aria-label={t(`scopes.${kind}.label`)}>
         {frame && kind === "waveform" && <Trace img={frame.waveform} className="scopes-wave" grid={<WaveGrid />} />}
+        {frame && kind === "parade" && <Trace img={frame.parade} className="scopes-wave" grid={<WaveGrid />} />}
         {frame && kind === "vector" && <Trace img={frame.vector} className="scopes-vec" grid={<VecGrid />} />}
         {frame && kind === "histogram" && <Histogram hist={frame.hist} />}
         {!frame && <p className="scopes-empty" data-testid="scopes-empty">{asked ? t("scopes.empty") : ""}</p>}

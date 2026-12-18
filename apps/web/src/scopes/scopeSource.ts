@@ -20,7 +20,7 @@ export async function requestScope(ms = 1500): Promise<ScopeFrame | null> {
 }
 
 /** Open or closed, and which scope is shown (kept for the session; off by default so a closed panel costs nothing). */
-export type ScopeKind = "waveform" | "vector" | "histogram";
+export type ScopeKind = "waveform" | "parade" | "vector" | "histogram";
 export interface ScopeView { open: boolean; kind: ScopeKind }
 let view: ScopeView = { open: false, kind: "waveform" };
 const subs = new Set<() => void>();

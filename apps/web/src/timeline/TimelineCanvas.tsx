@@ -3,9 +3,9 @@ import { memo, useCallback, useDeferredValue, useEffect, useRef, type KeyboardEv
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
 import { onThemeChange } from "../theme/tokens";
-import { DARK, PICKUP_MS, drawBubble, drawPlayheadStrip, drawTimeline, HEAD_W, newOverlay, paletteFromCss, type Bubble, type DrawStats, type Overlay, type Palette } from "./draw";
+import { DARK, PICKUP_MS, drawBubble, setCanvasWords, drawPlayheadStrip, drawTimeline, HEAD_W, newOverlay, paletteFromCss, type Bubble, type DrawStats, type Overlay, type Palette } from "./draw";
 import { describeClip, flagsOf, indicesOf, nearestClip, neighbour, type Say } from "./edit";
-import { handleAt, hitTest, joinAt, trackAtY } from "./hit";
+import { addTrackRect, handleAt, hitTest, joinAt, trackAtY } from "./hit";
 import { audioHit } from "./audioEdit";
 import { headerPart, IND, SW, swTop, switchX, type Toggle } from "./header";
 import { TrackSwitches } from "./TrackSwitches";
@@ -14,18 +14,19 @@ import { BIN_DRAG_SOUND, BIN_DRAG_TYPE } from "../media/sources";
 import { mainInsert } from "../media/plan";
 import { snapDrop } from "./arrange";
 import { snapPx } from "./snapStore";
-import { applySelect, edgeSpeedFrom, IDLE, longPress, markPreview, sameLayout, pointerDown, pointerMove, pointerUp, scrolled, scrollsAtEdge, type Effects, type Gesture, type PEvent } from "./interact";
+import { applySelect, edgeSpeedFrom, IDLE, longPress, markPreview, sameLayout, pointerDown, pointerMove, pointerUp, scrolled, scrollStrip, scrollsAtEdge, type Effects, type Gesture, type PEvent } from "./interact";
 import type { MediaLayer } from "./media-layer";
 import { canvasCommand, isModifierKey, type Command } from "./shortcuts";
-import { jumpTarget, markerAt } from "./markers";
+import { jumpTarget, markerAt, stamp, stampSec } from "./markers";
 import { COMMAND_EVENT } from "../commands/palette";
 import { onHintBelow } from "./hintSlot";
 import { toolCursor } from "./cursors";
 import { CUE_MS, onCue } from "./commitCue";
+import { cueAt, cueScroll, flingRest, FLING_TAU_MS, isPalm, newPalm, notePen, trimCues } from "./touch";
 import { haptic } from "./haptics";
 import { TICKS_PER_SECOND, type Scene } from "./scene";
 import type { Tool } from "./ripple";
-import { centreScroll, centreTime, centreX, clamp, clampPps, clampScroll, contentHeight, decayVelocity, fitPps, GUTTER_COMPACT, GUTTER_WIDE, gut, LANE, laneH, laneTop, laneY, layoutLanes, RULER, timeToX, viewForRange, wantsCentre, wheelZoomFactor, xToTime, zoomAt, zoomCentre, zoomKeeping, type View } from "./view";
+import { centreScroll, centreTime, centreX, clamp, clampPps, clampScroll, compactFor, contentHeight, decayVelocity, fitPps, GUTTER_COMPACT, GUTTER_WIDE, gut, LANE, laneH, laneTop, laneY, layoutLanes, RULER, timeToX, viewForRange, wantsCentre, wheelZoomFactor, xToTime, zoomAt, zoomCentre, zoomKeeping, type View } from "./view";
 import { zoomStore } from "./zoomStore";
 import { trimEdgeFrame, trimPreview } from "./trimPreview";
 import { trimBubbleText } from "./trimText";
@@ -34,7 +35,8 @@ import { mainTrack } from "./ripple";
 import { fitSeconds } from "./fitMusic";
 import { magneticStore } from "./magneticStore";
 import { multiSelectStore } from "./multiSelectStore";
-import { timecode } from "../timecode";
+import { soloTrimStore } from "./soloTrimStore";
+import { smartMarksStore } from "./smartMarksStore";
 import { postNotice } from "../layout/notices";
 
 export type CanvasHandle = { view: View; invalidate: () => void; draw: () => void; stats: DrawStats; el: HTMLCanvasElement; /** Called after a frame whose zoom, scroll or width changed (the overview bar follows it). */ onView?: () => void;
@@ -64,6 +66,8 @@ type Props = {
   onAnnounce?: (say: Say) => void;
   /** A short visible message (status line), for refusals that must be seen. */
   onNotice?: (say: Say) => void;
+  /** M5 lane AG: a drag to the right was held back by the next main-track clip; offer blank space before this clip (its id). */
+  onGapHint?: (clipId: string, ticks: number) => void;
   /** Dev/benchmark hook: receives the live view and draw function. */
   onReady?: (h: CanvasHandle) => void;
   /** Real waveforms and filmstrips; without it the canvas draws placeholders. */
@@ -86,6 +90,11 @@ type Props = {
 };
 
 const TAP_SLOP = 8;
+/** Whether canvas point (x, y) is inside a drawn zone given as "x,y,w,h" (the drop zone's test hook); "" = none. */
+const inZone = (zone: string | undefined, x: number, y: number): boolean => {
+  const [zx, zy, zw, zh] = (zone ?? "").split(",").map(Number);
+  return zh !== undefined && Number.isFinite(zh) && x >= zx! && x <= zx! + zw! && y >= zy! && y <= zy! + zh;
+};
 const FLING_STALE_MS = 50;
 /** The release speed (px per ms) a pan must have to coast on: 0.3 = 300 px/s, a flick. It was 0.05, so a slow, precise drag coasted past its moment (O3). */
 const FLING_MIN = 0.3;
@@ -112,8 +121,9 @@ export const HOLD_HINT_KEY = "overcut.hint.hold";
 /** O19: the cuts' transition buttons are drawn at touch size under a finger-first pointer. */
 const withJoins = (o: Overlay): Overlay => { o.joins = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? 2 : 1; return o; };
 
-export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, endFrame, playing, onFrame, summary, selected = NO_SEL, onSelect, onEdit, onCommand, onAnnounce, onNotice, onReady, media, onDropMedia, onTrackMenu, onMarkerMenu, onClipMenu, onGapMenu, tool = "select", onLane }: Props) {
+export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, endFrame, playing, onFrame, summary, selected = NO_SEL, onSelect, onEdit, onCommand, onAnnounce, onNotice, onReady, media, onDropMedia, onTrackMenu, onMarkerMenu, onClipMenu, onGapMenu, onGapHint, tool = "select", onLane }: Props) {
   const { t } = useI18n();
+  setCanvasWords({ tapAdd: t("timeline.canvas.tapAdd"), addMedia: t("timeline.canvas.addMedia"), drop: t("timeline.canvas.drop"), dropShort: t("timeline.canvas.dropShort"), newTrack: t("timeline.canvas.newTrack"), addVideo: t("timeline.canvas.addVideo"), addAudio: t("timeline.canvas.addAudio") });
   const say = t; // the words, inside handlers where `t` names a track
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<View>({ pps: zoomStore.get(), scrollX: 0, scrollY: 0, width: 300, height: 150 });
@@ -122,8 +132,8 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   const stats = useRef<DrawStats>({ clipsDrawn: 0, tracksDrawn: 0 });
   const raf = useRef(0);
   const appliedSel = useRef<ReadonlySet<string> | null>(null);
-  const live = useRef({ scene, fps, endFrame, playing, onFrame, selected, onSelect, onEdit, onCommand, onAnnounce, onNotice, onTrackMenu, onMarkerMenu, onClipMenu, onGapMenu, tool, onLane });
-  live.current = { scene, fps, endFrame, playing, onFrame, selected, onSelect, onEdit, onCommand, onAnnounce, onNotice, onTrackMenu, onMarkerMenu, onClipMenu, onGapMenu, tool, onLane };
+  const live = useRef({ scene, fps, endFrame, playing, onFrame, selected, onSelect, onEdit, onCommand, onAnnounce, onNotice, onTrackMenu, onMarkerMenu, onClipMenu, onGapMenu, onGapHint, tool, onLane });
+  live.current = { scene, fps, endFrame, playing, onFrame, selected, onSelect, onEdit, onCommand, onAnnounce, onNotice, onTrackMenu, onMarkerMenu, onClipMenu, onGapMenu, onGapHint, tool, onLane };
   /** The playhead in whole frames, kept current by the subscription below (no React render per tick). */
   const fr = useRef(playhead ? playhead.get() : frameProp);
   const firstFrame = useRef(fr.current);
@@ -142,6 +152,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   const drawCount = useRef({ full: 0, layer: 0, blit: 0, fullMs: 0, blitMs: 0 });
   const ui = useRef<Overlay>(withJoins(newOverlay()));
   const flags = useRef<Uint8Array>(new Uint8Array(0));
+  const reorderAt = useRef(-1);
   const gest = useRef<Gesture>(IDLE);
   const resetPreview = () => {
     const o = ui.current;
@@ -229,7 +240,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     const l = live.current;
     drawTimeline(ctx, l.scene, v, sec, dpr.current, palette.current, stats.current, ui.current, media);
     paintGap(ctx, v);
-    if (v.centre) { // the lead before tick 0 is empty: no ruler ticks or lanes at negative times
+    if (v.centre && ui.current.reorder === null) { // (the collapsed reorder strip spans the whole lane, lead included) the lead before tick 0 is empty: no ruler ticks or lanes at negative times
       const x0 = Math.min(v.width, timeToX(v, 0));
       if (x0 > gut(v)) { ctx.setTransform(dpr.current, 0, 0, dpr.current, 0, 0); ctx.fillStyle = palette.current.surface; ctx.fillRect(gut(v), 0, x0 - gut(v), v.height); }
     }
@@ -282,6 +293,14 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     el.style.setProperty("--sw-top", `${c ? 6 : SW.y}px`);
     el.style.setProperty("--sw-mx", `${c ? IND.x0 : switchX(0, g)}px`);
     el.style.setProperty("--sw-sx", `${c ? IND.x0 + 26 : switchX(1, g)}px`);
+    el.style.setProperty("--sw-lx", `${c ? IND.x0 + 52 : switchX(2, g)}px`);
+    el.style.setProperty("--sw-hx", `${c ? IND.x0 + 78 : switchX(3, g)}px`);
+    for (const b of el.querySelectorAll<HTMLElement>("button[data-add]")) { // M5P-56: "+ Video" / "+ Audio" (wide headers only)
+      const r = addTrackRect(sc, v, b.dataset.add as "video" | "audio");
+      b.hidden = !r;
+      if (r) Object.assign(b.style, { left: `${r.x}px`, top: `${r.y - RULER}px`, inlineSize: `${r.w}px`, blockSize: `${r.h}px`, opacity: r.y >= RULER && r.y + r.h <= v.height ? "1" : "0" });
+    }
+    if (![...el.querySelectorAll<HTMLButtonElement>("button")].some((b) => !b.hidden && b.tabIndex === 0)) el.querySelector<HTMLElement>("button[data-row]")?.setAttribute("tabindex", "0"); // the column's Tab stop was a hidden add button (the phone's compact header)
     for (const b of el.querySelectorAll<HTMLElement>("button[data-row]")) {
       const r = Number(b.dataset.row), y = laneTop(v, r) - v.scrollY, h = laneH(v, r);
       b.style.top = `calc(${laneTop(v, r) - 1 + (c ? 6 : swTop(h))}px + var(--sw-y, 0px))`; // round 9: rows follow the thin side lanes; --sw-y scrolls them
@@ -302,6 +321,8 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     c.dataset.pps = view.current.pps.toFixed(view.current.pps < 10 ? 3 : 1); // test hook: the current zoom
     c.dataset.gutter = String(gut(view.current)); // test hook: width of the track-header column
     c.dataset.scrollx = String(Math.round(view.current.scrollX)); // test hook: horizontal scroll (edge auto-scroll)
+    c.dataset.cues = view.current.compact ? trimCues(live.current.scene, view.current, flags.current).map((q) => q.side).join(",") : ""; // test hook: the off-screen-edge buttons ("left,right")
+    c.dataset.reorder = gest.current.k === "reorder" ? `${gest.current.from}>${gest.current.to}` : ""; // test hook: the collapsed reorder strip
     c.dataset.scrolly = String(Math.round(view.current.scrollY)); // test hook: vertical scroll (the add-track row in reach, R19)
     // Test/diagnostic hook: how much real media has landed (smoke asserts imported clips leave the placeholder state).
     if (media) { c.dataset.waveTiles = String(media.waveforms.stats.tilesRendered); c.dataset.thumbs = String(media.thumbs.stats.generated + media.thumbs.stats.fromCache); }
@@ -312,6 +333,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     } else {
       layer.current.valid = false;
       paintContent(ctx, view.current, fr.current / l.fps);
+      media?.endFrame(performance.now()); // lane AH: the paint's cost decides whether new thumbnails wait while the view moves
       dc.fullMs += performance.now() - t0;
       c.dataset.fullDraws = String(++dc.full); // test hook (W5-7): whole-canvas repaints and their time
       c.dataset.fullMs = dc.fullMs.toFixed(1);
@@ -326,6 +348,16 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   drawAgain.current = draw;
   const invalidate = useCallback(() => { if (!raf.current) raf.current = requestAnimationFrame(draw); }, [draw]);
   useEffect(() => onHintBelow(invalidate), [invalidate]); // the first-run hint took or freed its row: the drop zone moves
+  useEffect(() => { // lane AQ round 2: scene changes / quiet parts marked on the clip while the sheet shows them
+    const on = () => {
+      const m = smartMarksStore.get();
+      ui.current.smart = m;
+      if (canvas.current) canvas.current.dataset.smartMarks = m ? `${m.cuts.length}/${m.quiet.length}` : ""; // test hook: cuts/quiet parts marked
+      invalidate();
+    };
+    on();
+    return smartMarksStore.subscribe(on);
+  }, [invalidate]);
   /** Only the playhead layer changed (playback, the time bubble): the clips, ruler and thumbnails are not repainted. */
   const invalidatePlayhead = useCallback(() => {
     if (raf.current || phRaf.current) return; // a full draw is queued: it paints the playhead too
@@ -365,7 +397,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
       const w = Math.max(1, Math.round(r.width)), h = Math.max(1, Math.round(r.height));
       // Phones and touch screens get compact, whole-header-is-a-button track headers, and a backing store capped at 2x: the 3x raster of a full-width canvas is
       // what made busy timelines drop frames on phones, and the difference is not visible on a canvas of flat fills.
-      const compact = w < 560 || (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches);
+      const compact = compactFor(w);
       dpr.current = Math.min(window.devicePixelRatio || 1, compact ? 2 : 4);
       view.current.compact = compact;
       const centre = wantsCentre(w, typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches);
@@ -442,7 +474,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     const v = view.current, l = live.current;
     if (v.centre && gesture.current.fling !== 0) { cancelAnimationFrame(gesture.current.fling); gesture.current.fling = 0; } // a seek or play from elsewhere wins over a fling still coasting
     setAria(f, !l.playing);
-    if (gesture.current.mode === "scrub") bubble.current = { sec: f / l.fps, text: timecode(f, l.fps) };
+    if (gesture.current.mode === "scrub") bubble.current = { sec: f / l.fps, text: stamp(l.scene, f * l.scene.frameTicks) };
     if (l.playing && v.centre) { invalidate(); return; } // the content scrolls under the fixed line: a full frame
     if (l.playing) {
       const px = timeToX(v, f / l.fps);
@@ -484,6 +516,10 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   // Pointers. Editing gestures (select, move, trim, marquee, tap) run through the pure state machine in interact.ts; the canvas keeps
   // panning (touch drag), momentum, pinch-zoom and ruler scrubbing. A mouse drag on empty track space is a marquee; a tap seeks and deselects.
   const ptr = useRef(new Map<number, { x: number; y: number }>());
+  /** MB-08: pen / palm state. `kinds` = pointer type per live pointer; `palms` = touch pointers ignored for good (a palm or a touch beside a pen) until they lift. */
+  const palm = useRef(newPalm());
+  const kinds = useRef(new Map<number, string>());
+  const palms = useRef(new Set<number>());
   const gesture = useRef({ mode: "none" as "none" | "scrub" | "pan" | "pinch" | "edit", onPicked: false, sx: 0, sy: 0, moved: false, vx: 0, vy: 0, lastT: 0, dist: 0, cx: 0, fling: 0, cx0: 0, t0: 0 });
   const local = (e: { clientX: number; clientY: number }) => { const r = canvas.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   const seekAt = (x: number) => {
@@ -491,7 +527,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     l.onFrame(clamp(Math.round(xToTime(view.current, x) * l.fps), 0, l.endFrame));
   };
   const stopFling = () => { cancelAnimationFrame(gesture.current.fling); gesture.current.fling = 0; };
-  const ctxNow = () => ({ anchor: anchor.current, scene: live.current.scene, view: view.current, selected: live.current.selected, selFlags: flags.current, tool: live.current.tool, magnetic: magneticStore.get(), multi: multiSelectStore.get(), playhead: Math.round((fr.current / live.current.fps) * TICKS_PER_SECOND) });
+  const ctxNow = () => ({ anchor: anchor.current, scene: live.current.scene, view: view.current, selected: live.current.selected, selFlags: flags.current, tool: live.current.tool, magnetic: magneticStore.get(), multi: multiSelectStore.get(), solo: soloTrimStore.get(), playhead: Math.round((fr.current / live.current.fps) * TICKS_PER_SECOND) });
   /** Drag from the media bin: a guide line shows where the card will land (snapped), the drop puts it there. */
   const dropAt = (e: React.DragEvent) => {
     const l = live.current;
@@ -566,6 +602,8 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     const l = live.current, r = toggleTrack(l.scene, t, part);
     if (r.ops.length === 0) l.onNotice?.(r.say); else l.onEdit?.(r.ops, r.say);
   }, []);
+  /** M5P-56: the "+ Video" / "+ Audio" button from the keyboard, the same command as a click on the painted one. */
+  const addTrack = useCallback((kind: "video" | "audio") => { live.current.onCommand?.({ c: "addTrack", kind }); }, []);
   /** A focused Mute / Solo button brings its lane into view (the lanes scroll inside the canvas, not the page). */
   const focusRow = useCallback((t: number) => {
     const v = view.current, y = laneTop(v, t) - v.scrollY, h = laneH(v, t), room = v.height - RULER;
@@ -605,6 +643,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     if (fx.addTrack) l.onCommand?.({ c: "addTrack", kind: fx.addTrack });
     if (fx.ops) l.onEdit?.(fx.ops, fx.say ?? { key: "timeline.say.edited" });
     else if (fx.say) { l.onAnnounce?.(fx.say); if (fx.visible) l.onNotice?.(fx.say); }
+    if (fx.gapHint) l.onGapHint?.(fx.gapHint, fx.gapTicks ?? 0);
   };
   const snapped = useRef<number | null>(null);
   /** Commit cue: an edit landed at `sec`; the overlay record is painted for CUE_MS (one rAF-driven redraw per frame, then it stops). */
@@ -624,7 +663,8 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     const o = ui.current;
     let trimTo: number | null = null;
     if (g.k !== "move") snapped.current = null;
-    o.ghosts = null; o.ghostTracks = null; o.ghostLabel = null; o.lane = -1; o.trimClip = -1; o.trimRight = -1; o.marquee = null; o.guideSec = null; o.trackDrag = null; o.markerDrag = g.k === "marker" && g.moved ? { id: g.id, sec: g.value / TICKS_PER_SECOND } : null;
+    if (g.k !== "reorder") reorderAt.current = -1;
+    o.ghosts = null; o.ghostTracks = null; o.ghostLabel = null; o.lane = -1; o.trimClip = -1; o.trimRight = -1; o.marquee = null; o.guideSec = null; o.trackDrag = null; o.reorder = null; o.markerDrag = g.k === "marker" && g.moved ? { id: g.id, sec: g.value / TICKS_PER_SECOND } : null;
     markPreview(flags.current, g);
     const au = o.audio; // a volume line / fade handle drag: the painter shows the dragged values
     if (g.k === "audio" && g.moved) { au.clip = g.clip; au.part = g.part === "vol" ? 1 : g.part === "in" ? 2 : 3; au.volume = g.to.volume; au.fadeIn = g.to.fadeIn; au.fadeOut = g.to.fadeOut; } else { au.clip = -1; au.part = 0; }
@@ -659,6 +699,11 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
         if (g.seam) { o.trimClip = l; o.trimEnd = true; o.trimSec = o.guideSec; o.trimRight = r; } // the two-sided ghost of a seam drag (#105)
       }
       else { o.ghosts = [i]; o.ghostDSec = g.tool === "slide" ? d : 0; o.ghostLabel = t(g.tool === "slide" ? "timeline.tool.slideLabel" : "timeline.tool.slipLabel", { amount: `${d < 0 ? "−" : "+"}${Math.abs(d).toFixed(2)}` }); }
+    } else if (g.k === "reorder") {
+      const sc = live.current.scene, main = sc.clipTrack[g.lead]!, first = sc.trackFirst[main]!;
+      o.reorder = { track: main, clips: Array.from({ length: g.count }, (_, k) => first + k), from: g.from, to: g.to, x: g.x, off: g.off ?? 0 };
+      if (g.to !== reorderAt.current) haptic(); // the slot under the finger changed: one tick
+      reorderAt.current = g.to;
     } else if (g.k === "marquee") o.marquee = { x0: g.x0, y0: g.y0, x1: g.x1, y1: g.y1 };
     else if (g.k === "tdrag") o.trackDrag = { from: g.from, to: g.to, y: g.y };
     // The time bubble (T-06): where a carried clip's start or a trimmed edge will land, or the playhead while scrubbing the ruler.
@@ -670,7 +715,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     // EP-4: a trim reads as what a person is doing to the clip: its new length and how much came off or went on ("6.0 s · −2.0 s"), not a frame timecode.
     const tsc = live.current.scene;
     const trimText = g.k === "trim" ? trimBubbleText(g.edge === "end" ? sec - tsc.start[g.clip]! : tsc.end[g.clip]! - sec, (g.value - g.orig) / TICKS_PER_SECOND * (g.edge === "end" ? 1 : -1), fps) : null;
-    bubble.current = sec >= 0 ? { sec, text: trimText ?? timecode(Math.round(sec * fps), fps) } : null;
+    bubble.current = sec >= 0 ? { sec, text: trimText !== null ? (g.k === "trim" && g.stop ? `${trimText} · ${t("timeline.trim.noFootage")}` : trimText) : stampSec(tsc, sec) } : null; // M5P-33: a trim held by the end of the footage says so
     // FD-2: while playing, the preview keeps playing (a trim drag no longer stops playback): showing the edge's frame would mean seeking, which pauses.
     // The edge's time is still in the bubble, and the trim lands without a stop (PV-06). Paused, the preview shows the frame under the edge as before.
     const shown = live.current.playing ? null : trimTo;
@@ -694,6 +739,12 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     const dt = Math.min(64, now - prev) / 1000;
     const g0 = gesture.current, sx = edgeSpeedFrom(ev.x, g0.sx, gut(v), v.width), sy = edgeSpeedFrom(ev.y, g0.sy, RULER, v.height);
     if (sx !== 0 || sy !== 0) {
+      if (gest.current.k === "reorder") { // FU-1: the collapsed strip scrolls under the finger, the timeline behind it stays
+        const g1 = scrollStrip(gest.current, sx * dt, v);
+        if (g1 !== gest.current && (g1 as { off?: number }).off !== (gest.current as { off?: number }).off) { gest.current = g1; run(pointerMove(ctxNow(), gest.current, ev)); invalidate(); }
+        edgeRaf.current = requestAnimationFrame(edgeStep(now));
+        return;
+      }
       const [x0, y0] = [v.scrollX, v.scrollY];
       v.scrollX += sx * dt; v.scrollY += sy * dt;
       clampScroll(v, lengthSec(), live.current.scene.trackCount);
@@ -715,12 +766,25 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
 
   const onDown = (e: React.PointerEvent) => {
     if (e.pointerType === "mouse" && e.button !== 0) return; // a right click opens the track menu (contextmenu), it does not press
+    // MB-08: a pen is a precise pointer and the hand holding it rests on the glass. A touch while the pen is down or was near (500 ms), or with a palm-sized contact, does nothing.
+    if (e.pointerType === "pen") {
+      notePen(palm.current, e.timeStamp, 1);
+      ui.current.hover.clip = -1;
+      for (const [id, k] of kinds.current) if (k === "touch" && ptr.current.delete(id)) { // a finger already down when the pen lands was the palm: drop it, cancel what it started
+        palms.current.add(id); stopHold(); gest.current = IDLE; syncPreview(IDLE); gesture.current.mode = "none";
+      }
+    } else if (isPalm(palm.current, e.nativeEvent, e.timeStamp)) { palms.current.add(e.pointerId); return; }
+    kinds.current.set(e.pointerId, e.pointerType);
     stopFling(); flushPan();
     const c = canvas.current!;
     try { c.setPointerCapture(e.pointerId); } catch { /* synthetic or already-ended pointer: keep working without capture */ }
     const p = local(e);
     ptr.current.set(e.pointerId, p);
     const g = gesture.current;
+    if (e.pointerType === "touch" && ptr.current.size === 1) { // B0-5: the off-screen-edge button of the selected clip: a tap brings that edge in reach, one thumb, no pinching
+      const cue = cueAt(trimCues(live.current.scene, view.current, flags.current), view.current, p.x, p.y);
+      if (cue) { view.current.scrollX = cueScroll(view.current, cue); scrollFree.current = true; g.mode = "none"; haptic(); invalidate(); return; }
+    }
     const lane = trackAtY(live.current.scene, view.current, p.y);
     if (lane >= 0) live.current.onLane?.(live.current.scene.trackId[lane]!);
     if (ptr.current.size === 2) {
@@ -767,7 +831,15 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     return true;
   };
   const onMove = (e: React.PointerEvent) => {
+    if (e.pointerType === "pen") notePen(palm.current, e.timeStamp); // hovering or drawing: the palm rests near
+    if (palms.current.has(e.pointerId)) return;
     if (!ptr.current.has(e.pointerId)) {
+      if (e.pointerType === "pen") { // MB-08: hover feedback where the pen reports hover: the clip edge it would grab lights up
+        const p = local(e), h = handleAt(live.current.scene, view.current, flags.current, p.x, p.y, false, true), o = ui.current.hover;
+        const clip = h && p.x >= gut(view.current) ? h.clip : -1, end = h?.edge === "end";
+        if (o.clip !== clip || (clip >= 0 && o.end !== end)) { o.clip = clip; o.end = end; invalidate(); }
+        return;
+      }
       if (e.pointerType === "mouse") { // hover: show the resize cursor over any clip edge (a trim handle)
         const p = local(e);
         const sc = live.current.scene, v = view.current;
@@ -841,6 +913,9 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     postNotice({ key: "hold-hint", text: t("timeline.holdHint"), ms: 4000, testid: "hold-hint" });
   };
   const onUp = (e: React.PointerEvent) => {
+    if (e.pointerType === "pen") notePen(palm.current, e.timeStamp, -1);
+    kinds.current.delete(e.pointerId);
+    if (palms.current.delete(e.pointerId)) return;
     stopHold();
     const g = gesture.current;
     flushPan();
@@ -853,12 +928,34 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
       const sc = live.current.scene, main = mainTrack(sc), p = local(e);
       const gap = was.k === "press" && was.tapClip < 0 && r.fx.seek !== undefined && main >= 0 && trackAtY(sc, view.current, p.y) === main ? gapAt(sc, xToTime(view.current, p.x)) : null;
       applyFx(view.current.centre && was.k === "press" && r.fx.seek !== undefined ? { ...r.fx, seek: undefined } : r.fx); // centre mode: a tap on empty space deselects, it does not jump the timeline
+      // M5A-26: on touch the dashed "Tap here to add media" zone is a button: a tap on it opens the file picker.
+      if (e.pointerType === "touch" && was.k === "press" && was.tapClip < 0 && inZone(stats.current.dropZone, p.x, p.y)) window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: { c: "import" } }));
       gapSelection.set(gap); // a tap on the hatched black of the main track picks that gap (T2-06); any other tap on empty space lets it go
     } else if (g.mode === "pan" && ptr.current.size === 0) {
       // A finger that stopped before it lifted (no move for 50 ms) does not fling: its velocity is stale, and with the centred playhead a fling would scrub past the frame it chose.
       // Audit 3 (O3: "it overshoots"): only a flick coasts (FLING_MIN px/ms); a slow drag to a moment stops where the finger lifts.
       if (g.moved && e.timeStamp - g.lastT < FLING_STALE_MS && Math.hypot(g.vx, g.vy) > FLING_MIN) {
         let last = performance.now();
+        const v0 = view.current;
+        if (v0.centre && Math.abs(g.vx) > Math.abs(g.vy)) {
+          // M5A-18: with the centred playhead a sideways fling eases onto its rest point (gentler than before, and onto a cut when it ends near one).
+          const sc = live.current.scene, cuts: number[] = [];
+          for (let i = 0; i < sc.clipCount; i++) cuts.push(sc.start[i]!, sc.end[i]!);
+          const rest = flingRest(v0.scrollX, g.vx, v0.pps, centreX(v0) - gut(v0), cuts);
+          g.vy = 0;
+          const ease = (now: number) => {
+            const dt = now - last; last = now;
+            const v = view.current, d = rest.x - v.scrollX, k = 1 - Math.exp(-dt / (FLING_TAU_MS / 1.6));
+            const done = Math.abs(d) < 0.5;
+            v.scrollX = done ? rest.x : v.scrollX + d * k;
+            scrollFree.current = true; // the frame after the last step still takes the playhead from the line
+            invalidate();
+            g.fling = done ? 0 : requestAnimationFrame(ease);
+            if (done && rest.cut) haptic();
+          };
+          g.fling = requestAnimationFrame(ease);
+          return finishUp();
+        }
         const step = (now: number) => {
           const dt = now - last; last = now;
           g.vx = decayVelocity(g.vx, dt); g.vy = decayVelocity(g.vy, dt);
@@ -869,10 +966,17 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
         g.fling = requestAnimationFrame(step);
       }
     }
+    finishUp();
+  };
+  const finishUp = () => {
+    const g = gesture.current;
     if (ptr.current.size < 2 && g.mode === "pinch") g.mode = "none";
     if (ptr.current.size === 0) g.mode = "none";
   };
   const onCancel = (e: React.PointerEvent) => {
+    if (e.pointerType === "pen") notePen(palm.current, e.timeStamp, -1);
+    kinds.current.delete(e.pointerId);
+    if (palms.current.delete(e.pointerId)) return;
     stopHold(); flushPan();
     ptr.current.delete(e.pointerId);
     if (gesture.current.mode === "scrub") { bubble.current = null; setCursor(""); invalidatePlayhead(); }
@@ -985,6 +1089,8 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
 
   return (
     <>
+      {/* M5P-56: the header buttons come before the timeline in Tab order, as they sit left of it */}
+      <TrackSwitches ref={sw} scene={scene} onToggle={toggleSwitch} onFocusRow={focusRow} onBlur={() => requestAnimationFrame(syncSwitches)} onAdd={addTrack} />
       <canvas
         ref={canvas}
         className="tl-canvas"
@@ -1002,6 +1108,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
         onPointerMove={onMove}
         onPointerUp={onUp}
         onPointerCancel={onCancel}
+        onPointerLeave={(e) => { if (e.pointerType === "pen" && ui.current.hover.clip >= 0) { ui.current.hover.clip = -1; invalidate(); } }}
         onContextMenu={(e) => {
           e.currentTarget.dataset.pointer = ""; // a mouse-opened menu must not leave the keyboard focus frame around the timeline (V-20)
           const p = local(e), v = view.current, t = trackAtY(live.current.scene, v, p.y);
@@ -1038,7 +1145,6 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
       <button ref={chip} type="button" className="tl-ph-chip" hidden data-side="" data-testid="tl-to-playhead" aria-label={t("timeline.toPlayhead")} title={t("timeline.toPlayhead")} onClick={toPlayhead} style={{ left: "var(--gutter-w, 60px)" }}>
         <Icon name="chevronLeft" size={16} className="ph-l" /><span>{t("timeline.toPlayheadShort")}</span><Icon name="chevronRight" size={16} className="ph-r" />
       </button>
-      <TrackSwitches ref={sw} scene={scene} onToggle={toggleSwitch} onFocusRow={focusRow} onBlur={() => requestAnimationFrame(syncSwitches)} />
       <div ref={hclip} className="tl-playhead-clip" aria-hidden="true"><canvas ref={hcv} className="tl-playhead-head" /></div>
       <canvas ref={pcv} className="tl-playhead-layer" aria-hidden="true" style={{ display: "none" }} />
       <div ref={dropHint} className="tl-drop-hint" role="status" data-testid="tl-drop-hint" hidden

@@ -15,9 +15,9 @@ test("first import: rail shows only working tools, the zoom fits the clip, undo 
   // No dead promises: only tools that work (Media, and Edit for the clip transform from M2) in the rail; the Details panel is docked on wide screens.
   const rail = page.getByRole("navigation", { name: "Tools" }).getByRole("button");
   if (phone) {
-    await expect(rail).toHaveCount(9); // nothing selected: the global tools (Media, Audio, Text, Effects (M4 UX-2), Captions, Overlay (Voice-over is inside Audio since the full UX pass), Split, Canvas, Edit)
+    await expect(rail).toHaveCount(7); // nothing selected: Media, Audio, Text, Effects, Captions, Canvas, More (M5 lane N, M5A-29: Edit and Add as overlay are under More, Split at the playhead is in the timeline's bar; Voice-over is inside Audio)
     await expect(rail.first()).toHaveText("Media");
-    await expect(rail.last()).toHaveText("Edit");
+    await expect(rail.last()).toHaveText("More");
   } else await expect(rail).toHaveText(["Media", "Audio", "Text", "Captions", "Effects"]); // full UX pass: Voice-over opens from Audio. // Details is docked on a wide screen: the rail switches Media, Audio (the mixer), Text and Captions (M3), Effects (M4 UX-2)
   await expect(page.getByTestId("panel-inspector")).toHaveCount(phone ? 0 : 1);
 
@@ -61,7 +61,8 @@ test("first import: rail shows only working tools, the zoom fits the clip, undo 
     const tracks = Number(/(\d+) tracks?/.exec((await page.locator("#tl-summary").textContent()) ?? "")?.[1] ?? 0);
     if (!tb || !cv || !pic) return false;
     const over = (a: typeof tb, b: { x: number; y: number; width: number; height: number }) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-    return !over(tb, { x: cv.x, y: cv.y + 30, width: cv.width, height: tracks * 60 }) && !over(tb, pic);
+    // M5 BL-2: on a phone the notice sits on the picture's foot and must stay off the whole timeline; elsewhere it stays off the picture.
+    return info.project.name === "phone" ? !over(tb, cv) : !over(tb, { x: cv.x, y: cv.y + 30, width: cv.width, height: tracks * 60 }) && !over(tb, pic);
   }, { timeout: 5_000 }).toBe(true);
   await expect(page.locator("#tl-summary")).toContainText("1 clip");
 

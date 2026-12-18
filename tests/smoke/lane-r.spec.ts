@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openFx } from "./fx-open";
 import { resolve } from "node:path";
+import { reveal, stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * M4 lane R (design round, docs/m4/design-round.md): the effect stack folds to one row per effect with one open at a time, the picker lists what
@@ -19,7 +20,7 @@ async function open(page: Page, phone: boolean): Promise<void> {
   await page.getByTestId("media-input").setInputFiles(CLIP);
   await expect(page.locator("#tl-summary")).toContainText("1 clip");
   await page.evaluate(() => { const s = (window as unknown as Win).__overcutStore; s.setSelection(new Set([s.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!.id])); });
-  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  if (phone) await stripTool(page, "edit");
 }
 
 test("effects: one row per effect, one open at a time; recently used first; presets explain themselves", async ({ page }, info) => {
@@ -61,6 +62,7 @@ test("effects: one row per effect, one open at a time; recently used first; pres
 test("colour: looks come before the colour tools", async ({ page }, info) => {
   await open(page, info.project.name === "phone");
   await openFx(page, "colour");
+  await reveal(page.getByTestId("col-looks")); // M5 B0-16: open its part of the phone sheet
   await expect(page.getByTestId("col-looks")).toBeVisible();
   const order = await page.evaluate(() => {
     const looks = document.querySelector("[data-testid=col-looks]")!, tools = document.querySelector("[data-testid=col-tools]")!;

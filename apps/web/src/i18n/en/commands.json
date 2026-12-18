@@ -14,7 +14,7 @@
   "tool.transitions.label": "Transitions",
   "tool.transitions.blurb": "Smooth cuts between clips.",
   "tool.filters.label": "Filters",
-  "tool.filters.blurb": "One-tap colour looks.",
+  "tool.filters.blurb": "One-step colour looks.",
   "tool.stickers.label": "Stickers",
   "tool.stickers.blurb": "Stickers and shapes.",
   "tool.edit.label": "Edit",
@@ -22,7 +22,10 @@
   "cmd.media.addAtPlayhead": "Add media at playhead",
   "cmd.media.addOverlay": "Add as overlay on a new track",
   "palette.title": "Command palette",
-  "palette.placeholder": "Type a command, e.g. split, ripple, zoom",
+  "palette.placeholder": "Type a command, or a clip, title or marker name",
+  "palette.kind.clip": "Clip",
+  "palette.kind.title": "Title",
+  "palette.kind.marker": "Marker",
   "palette.results": "Commands",
   "palette.empty": "No command matches that",
   "palette.why.undo": "Nothing to undo",
@@ -34,6 +37,7 @@
   "preset.default": "OverCut (default)",
   "preset.capcut": "Like CapCut",
   "preset.premiere": "Like Premiere Pro",
+  "preset.premiere.note": "{palette} stays the command palette here. Split stays on S and {split}, not on Premiere's own {palette}.",
   "preset.finalcut": "Like Final Cut Pro",
   "preset.resolve": "Like DaVinci Resolve",
   "shortcuts.title": "Keyboard shortcuts",
@@ -216,5 +220,8 @@
   "cmd.clip.replace": "Replace the clip's media…",
   "cmd.clip.copyEffects": "Copy effects",
   "cmd.clip.pasteEffects": "Paste effects (replace the selected clips' effects)",
-  "palette.why.pasteEffects": "Copy a clip's effects first"
+  "palette.why.pasteEffects": "Copy a clip's effects first",
+  "keys.did": "{name} · key {key}",
+  "cmd.view.nextRegion": "Focus the next area (top bar, media, preview, timeline, details)",
+  "cmd.view.prevRegion": "Focus the previous area"
 }

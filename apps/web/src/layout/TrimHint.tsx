@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { lanesSpan, RULER } from "../timeline/view";
+import { compactFor, lanesSpan, RULER } from "../timeline/view";
 import type { Project } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
 import { useProjectStore } from "../store/projectStore";
 import { setHintBelow, setHintFoot } from "../timeline/hintSlot";
-import { noticeSlot, rowSlot, touchRow } from "./NoticeHost";
+import { noticeSlot, phoneShell, rowSlot, touchRow } from "./NoticeHost";
 
 /** The hint's height: one row with its 44 px close button. */
 const HINT_H = 44;
@@ -13,9 +13,9 @@ const HINT_H = 44;
 /** Set once the hint has been shown: it never comes back, not after a reload, not in another project. */
 export const TRIM_HINT_KEY = "overcut.hint.trim";
 
-/** Every clip's id and length: a trim or a split changes it. */
+/** Every picture clip's id and length: a trim or a split changes it. Sound clips are left out (M5 BL-4: music that comes in with the video is cut to it by itself, which is not the person's trim). */
 export const clipShape = (p: Project | null | undefined): string =>
-  (p?.sequences ?? []).flatMap((s) => s.tracks.flatMap((t) => t.clips.map((c) => `${c.id}:${c.duration}`))).sort().join(",");
+  (p?.sequences ?? []).flatMap((s) => s.tracks.filter((t) => t.kind !== "audio").flatMap((t) => t.clips.map((c) => `${c.id}:${c.duration}`))).sort().join(",");
 /** A clip that was there before has a new length (a trim, or the left part of a split): not just more clips arriving (a second file of the same import). */
 const trimmed = (before: string, now: string): boolean => {
   if (before === now) return false;
@@ -27,6 +27,8 @@ const clipCount = (p: Project | null | undefined): number => (p?.sequences ?? []
 const seen = (): boolean => { try { return localStorage.getItem(TRIM_HINT_KEY) === "1"; } catch { return true; } }; // no storage: never nag on every visit
 /** How long the hint must stay on screen before it counts as seen. */
 const SEEN_AFTER_MS = 1000;
+/** How long the hint stays on screen. */
+const HINT_MS = 3000;
 const markSeen = (): void => { try { localStorage.setItem(TRIM_HINT_KEY, "1"); } catch { /* private mode */ } };
 
 /**
@@ -61,8 +63,17 @@ export function TrimHint({ toastUp }: { toastUp: boolean }) {
       const w = r.width - g - 16;
       const el = ref.current;
       const ready = !!el && el.offsetWidth > 0;
+      // M5 lane N (M5A-11, Rina: "Edge? Playhead?" over her picture): on a phone the hint is one short line in the timeline's own foot (the overview
+      // strip's row, which a notice may cover), never on the picture or a lane; no room there, it waits.
+      if (phoneShell()) {
+        const p = ready ? rowSlot(el!, tracks) : null;
+        const nx: typeof at = p ? { x: p.x + el!.offsetWidth / 2, y: p.y, w: Math.min(r.width - 8, 360), slot: "row" } : { x: r.left + r.width / 2, y: r.top, w: Math.min(r.width - 8, 360), slot: "none" };
+        setAt((o) => (o && o.x === nx.x && o.y === nx.y && o.w === nx.w && o.slot === nx.slot ? o : nx));
+        setHintBelow(0); setHintFoot(p ? Math.max(0, Math.ceil(r.bottom - p.y) + 4) : 0); // the drop zone ends above it (or gives way) while it shows
+        return;
+      }
       const row = ready ? rowSlot(el!, tracks) : null;
-      const top = r.top + RULER + lanesSpan(tracks, r.height) + 8;
+      const top = r.top + RULER + lanesSpan(tracks, r.height, compactFor(r.width)) + 8;
       let next: typeof at = null;
       if (r.height <= 0) next = null;
       else if (row) next = { x: row.x + el!.offsetWidth / 2, y: row.y, w: r.width - 16, slot: "row" };
@@ -91,10 +102,12 @@ export function TrimHint({ toastUp }: { toastUp: boolean }) {
   // Seen once it stayed on screen for a moment (full UX pass: with the one-row player a first frame could give it a slot that the next layout took
   // away, and it was marked seen without anyone seeing it). Close, a trim or a split mark it seen at once: the person saw it and acted.
   useEffect(() => { if (!onScreen) return; const h = setTimeout(markSeen, SEEN_AFTER_MS); return () => clearTimeout(h); }, [onScreen]);
+  // M5 BL-2 (B0-28): shown once per install for about 3 s, then it goes by itself.
+  useEffect(() => { if (!onScreen) return; const h = setTimeout(() => { markSeen(); setShown(false); }, HINT_MS); return () => clearTimeout(h); }, [onScreen]);
   if (!shown) return null;
   return (
-    <div className="toast-hint" role="note" data-testid="trim-hint" ref={ref} data-slot={at?.slot ?? "none"} hidden={!shown || toastUp || !at} style={at ? { left: at.x, top: at.y, maxInlineSize: at.w } : undefined}>
-      <span>{t("hint.trim")}</span>
+    <div className="toast-hint" role="note" data-testid="trim-hint" ref={ref} data-compact={phoneShell() || undefined} data-slot={at?.slot ?? "none"} hidden={!shown || toastUp || !at} style={at ? { left: at.x, top: at.y, maxInlineSize: at.w } : undefined}>
+      <span>{t(typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? "hint.trim.touch" : "hint.trim")}</span> {/* M5F-19: the same plain sentence on every screen: Tap on touch (phone, tablet), Click with a mouse */}
       <button type="button" className="icon-btn" aria-label={t("hint.close")} title={t("hint.close")} data-testid="trim-hint-close" onClick={() => { markSeen(); setShown(false); }}><Icon name="close" size={16} /></button>
     </div>
   );

@@ -36,7 +36,10 @@ async function importFiles(page: Page, files: Parameters<ReturnType<Page["getByT
   if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" }).click();
   await page.getByTestId("media-input").setInputFiles(files);
   await expect(page.locator("#tl-summary")).toContainText(`${clips} clip`, { timeout: 30_000 });
-  if (phone) await page.getByRole("button", { name: "Close panel" }).click({ timeout: 3000 }).catch(() => undefined);
+  // M5 lane G (stale): the Media sheet closes by itself once the clip lands, so this click used to wait its whole 3 s for nothing, and the trim
+  // hint (3 s since M5 BL-2) was nearly gone when the test looked for it (red on CI). Close it only when it is still open.
+  const close = page.getByRole("button", { name: "Close panel" });
+  if (phone && (await close.isVisible())) await close.click({ timeout: 3000 }).catch(() => undefined);
 }
 const tracks = async (page: Page) => (await page.evaluate(() => (window as unknown as { __overcutStore: Store }).__overcutStore.getState().project)).sequences[0]!.tracks;
 const ends = (ts: P["sequences"][number]["tracks"], kind?: string) => Math.max(0, ...ts.filter((t) => !kind || t.kind === kind).flatMap((t) => t.clips.map((c) => c.start + c.duration)));
@@ -91,7 +94,7 @@ test("(b) the trim hint is marked seen only once it is on screen, and never sits
 });
 
 for (const c of [{ name: "360x640, one clip", w: 360, h: 640, three: false }, { name: "390x844, three lanes", w: 390, h: 844, three: true }]) {
-  test(`(b) phone ${c.name}: the trim hint shows where there is room, inside the timeline, off the lanes and the drop zone, close >= 44 px`, async ({ page }) => {
+  test(`(b) phone ${c.name}: the trim hint shows once, one line in the timeline's foot, off the lanes, the picture and the drop zone`, async ({ page }) => {
     test.skip(!isPhone(), "phone sizes");
     await page.setViewportSize({ width: c.w, height: c.h });
     await ready(page, false);
@@ -100,27 +103,23 @@ for (const c of [{ name: "360x640, one clip", w: 360, h: 640, three: false }, { 
     await importFiles(page, c.three ? [CLIP, wav] : CLIP, c.three ? 2 : 1); // the picture with its sound, and the music: V1, A1, A2
     if (c.three) await expect(page.locator("#tl-summary")).toContainText("3 tracks");
     const hint = page.getByTestId("trim-hint");
-    // M2.1-UX-39 (changed): at 360x640 the clip's two lanes fill the timeline, so there is no place off the lanes: the hint waits, not marked seen
-    // (it used to sit on the lowest lane, audit BF-2).
-    if (c.w === 360) {
-      await expect(hint).toBeAttached({ timeout: 15_000 });
-      await page.waitForTimeout(3000);
-      if (!(await hint.isVisible())) { expect(await page.evaluate(() => localStorage.getItem("overcut.hint.trim"))).toBeNull(); return; }
-    }
+    // M5 lane N (M5A-11, stale since: BL-2 put it on the picture's foot, where it covered the picture a newcomer was looking at): on a phone the hint
+    // is one short line in the timeline's foot (once, it goes by itself, no close button), under the lanes, never on the picture, inside the window.
     await expect(hint).toBeVisible({ timeout: 15_000 });
-    const h = (await hint.boundingBox())!, b = (await cv(page).boundingBox())!;
-    // M2.1-UX-39 (changed): on touch the hint sits in the notice row at the timeline's foot, under the canvas (it was inside the canvas, on the
-    // lowest lane when nothing was free). Not on the ruler, the toolbar, the picture or a lane; inside the timeline.
+    const h = (await hint.boundingBox())!;
     const t = (await page.locator(".workspace .timeline").boundingBox())!;
-    const lanesEnd = Math.min(b.y + b.height, b.y + RULER + (c.three ? 3 : 1) * LANE);
-    expect(h.y).toBeGreaterThanOrEqual(lanesEnd - 0.5);
-    expect(h.y + h.height).toBeLessThanOrEqual(t.y + t.height + 0.5);
+    const cv = (await page.getByTestId("timeline-canvas").boundingBox())!;
+    const pic = (await page.locator(".stage .canvas").boundingBox())!;
+    const tracks = c.three ? 3 : 2;
+    expect(h.y).toBeGreaterThanOrEqual(t.y - 0.5); // inside the timeline
+    expect(h.y).toBeGreaterThanOrEqual(cv.y + 30 + Math.min(cv.height - 30, tracks * 60) - 0.5); // under the lanes (ruler 30 px, 60 px a track)
+    expect(overlap({ x: pic.x, y: pic.y, w: pic.width, h: pic.height }, h)).toBe(false);
     expect(h.x).toBeGreaterThanOrEqual(-0.5);
     expect(h.x + h.width).toBeLessThanOrEqual(c.w + 0.5);
+    expect(h.y + h.height).toBeLessThanOrEqual(c.h + 0.5);
     const z = await zone(page);
     if (z) expect(overlap(z, h)).toBe(false);
-    const close = (await page.getByTestId("trim-hint-close").boundingBox())!;
-    expect(Math.min(close.width, close.height)).toBeGreaterThanOrEqual(43.5);
+    await expect(page.getByTestId("trim-hint-close")).toBeHidden();
     await expect.poll(() => page.evaluate(() => localStorage.getItem("overcut.hint.trim"))).toBe("1");
   });
 }
@@ -130,8 +129,7 @@ test("(e, g) 'Trim to the video' fits the zoom when the project shrinks, and one
   await ready(page);
   await importFiles(page, CLIP, 1);
   await importFiles(page, SONG(), 2);
-  await expect(page.getByTestId("tl-fit-action")).toBeVisible();
-  await page.getByTestId("tl-fit-action").click();
+  // M5 BL-4: the song is trimmed on import; no offer to click.
   await expect.poll(async () => ends(await tracks(page))).toBe(3 * TICKS);
   // (e): the 3 s project now fills at least half of the lanes' width.
   const b = (await cv(page).boundingBox())!, g = Number(await cv(page).getAttribute("data-gutter"));

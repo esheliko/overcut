@@ -4,11 +4,21 @@
  * hear is what you export.
  */
 import type { AudioSegment } from "./types";
-import type { AudioFx, VoiceFx } from "./model.generated";
+import type { AudioFx, SpeedRamp, VoiceFx } from "./model.generated";
 import { TICKS_PER_SECOND } from "./export/plan";
 
-/** Stretches planar channels by `num/den` (> 1 = faster = shorter) at `rate`; the pitch stays. The wasm module's `stretch_audio`. */
-export type Stretcher = (planar: Float32Array[], rate: number, num: number, den: number) => Float32Array[];
+/** A clip's speed ramp for the stretcher: the ramp and the clip's timeline length and source window in ticks (the picture's time map). */
+export interface StretchRamp {
+  ramp: SpeedRamp;
+  duration: number;
+  source: number;
+}
+
+/**
+ * Stretches planar channels by `num/den` (> 1 = faster = shorter) at `rate`; the pitch stays. With `ramp` the pace follows the ramp over the
+ * clip (same output length). The wasm module's `stretch_audio` / `stretch_audio_ramped`.
+ */
+export type Stretcher = (planar: Float32Array[], rate: number, num: number, den: number, ramp?: StretchRamp) => Float32Array[];
 
 /**
  * Cleans planar channels at `rate` with `strength` (`0..=1`): spectral-gating noise reduction (`app_audio::denoise`, M3 T1-08,
@@ -34,11 +44,11 @@ const fxKey = (fx: FxStep[]): string => fx.map((f) => `${"preset" in f ? f.prese
 /** Longest source window stretched in one piece (memory: ~2 copies x channels x 4 bytes x samples). Longer clips fall back to resampling. */
 export const MAX_STRETCH_SECONDS = 300;
 
-type SegmentClip = Pick<AudioSegment, "clip" | "media" | "speed" | "clip_source_in" | "clip_source_len" | "denoise" | "fx" | "track_fx" | "voice">;
+type SegmentClip = Pick<AudioSegment, "clip" | "media" | "speed" | "clip_source_in" | "clip_source_len" | "denoise" | "fx" | "track_fx" | "voice" | "ramp" | "clip_duration">;
 
 /** True when a segment plays processed audio from the cache (a speed other than 1, noise reduction or a preset) rather than the source directly. */
-export const needsClipProcessing = (seg: Pick<AudioSegment, "speed" | "denoise" | "fx" | "track_fx" | "voice">): boolean =>
-  seg.speed.num !== seg.speed.den || (seg.denoise ?? 0) > 0 || segmentFx(seg).length > 0;
+export const needsClipProcessing = (seg: Pick<AudioSegment, "speed" | "denoise" | "fx" | "track_fx" | "voice" | "ramp">): boolean =>
+  seg.speed.num !== seg.speed.den || !!seg.ramp || (seg.denoise ?? 0) > 0 || segmentFx(seg).length > 0;
 
 const toSamples = (ticks: number, rate: number): number => Number((BigInt(Math.max(0, Math.trunc(ticks))) * BigInt(rate)) / TICKS_PER_SECOND);
 
@@ -66,7 +76,7 @@ export class ClipStretchCache {
    * or nothing here can do what it needs (the mixer then reads the source as is).
    */
   get(seg: SegmentClip): Promise<Float32Array[] | null> {
-    const key = `${seg.clip}|${seg.clip_source_in}|${seg.clip_source_len}|${seg.speed.num}/${seg.speed.den}|${seg.denoise ?? 0}|${fxKey(segmentFx(seg))}`;
+    const key = `${seg.clip}|${seg.clip_source_in}|${seg.clip_source_len}|${seg.speed.num}/${seg.speed.den}|${seg.ramp ? JSON.stringify(seg.ramp) + (seg.clip_duration ?? 0) : ""}|${seg.denoise ?? 0}|${fxKey(segmentFx(seg))}`;
     let hit = this.entries.get(key);
     if (hit) {
       this.entries.delete(key); // most recently used goes last
@@ -79,7 +89,7 @@ export class ClipStretchCache {
   }
 
   private async build(seg: SegmentClip): Promise<Float32Array[] | null> {
-    const sped = seg.speed.num !== seg.speed.den;
+    const sped = seg.speed.num !== seg.speed.den || !!seg.ramp;
     const strength = seg.denoise ?? 0;
     const denoise = strength > 0 ? this.denoiser : undefined;
     const chain = this.fx ? segmentFx(seg) : [];
@@ -92,7 +102,8 @@ export class ClipStretchCache {
     let planar = src.map((c) => c.subarray(0, len));
     if (denoise) planar = denoise(planar, this.rate, strength);
     if (chain.length) planar = this.fx!(planar, this.rate, chain);
-    const out = sped ? this.stretcher!(planar, this.rate, seg.speed.num, seg.speed.den) : planar;
+    const ramp = seg.ramp && seg.clip_duration ? { ramp: seg.ramp, duration: seg.clip_duration, source: seg.clip_source_len } : undefined;
+    const out = sped ? this.stretcher!(planar, this.rate, seg.speed.num, seg.speed.den, ramp) : planar;
     return out.length ? out : [new Float32Array(0), new Float32Array(0)];
   }
 }

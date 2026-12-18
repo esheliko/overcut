@@ -47,6 +47,9 @@ function parseTrack(v: unknown): TrackInfo | undefined {
     width: Number(o.width),
     height: Number(o.height),
     rotation: Number(o.rotation),
+    ...(Array.isArray(o.pixelAspect) && Number(o.pixelAspect[0]) > 0 && Number(o.pixelAspect[1]) > 0 && Number(o.pixelAspect[0]) !== Number(o.pixelAspect[1])
+      ? { pixelAspect: [Number(o.pixelAspect[0]), Number(o.pixelAspect[1])] as [number, number] }
+      : {}),
     colour: parseColour(o.colour),
     sampleRate: Number(o.sampleRate),
     channels: Number(o.channels),

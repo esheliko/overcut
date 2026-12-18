@@ -1,3 +1,4 @@
+import { NumberField } from "../inspector/NumberField";
 import { LengthRow } from "../inspector/LengthRow";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Op, TextContent } from "@app/engine-client";
@@ -16,7 +17,10 @@ import { ShapeSection } from "../shapes/ShapeSection";
 import { CaptionStyles } from "../subtitles/CaptionStyles";
 import { applyCaptionStyle, type CaptionStyle } from "../subtitles/captionStyles";
 import { takeWordsFocus, WORDS_FOCUS_EVENT } from "./focusWords";
+import { SheetPartTabs, useSheetParts } from "../layout/SheetParts";
 import "../inspector/inspector.css";
+
+const TEXT_PARTS = ["type", "style", "layout", "motion"] as const;
 import "./text.css";
 
 const FONTS = ["sans", "serif", "display"] as const;
@@ -53,6 +57,7 @@ export function TextSection(): ReactNode {
     window.addEventListener(WORDS_FOCUS_EVENT, take);
     return () => window.removeEventListener(WORDS_FOCUS_EVENT, take);
   }, [clipId]);
+  const parts = useSheetParts(TEXT_PARTS, "type");
   if (!clip?.text) return <p className="insp-empty">{t("inspector.none")}</p>;
   if (clip.text.shape) return <ShapeSection clip={clip} shape={clip.text.shape} readOnly={readOnly} />; // a graphic (M3 T3-02)
   const content: TextContent = clip.text;
@@ -75,12 +80,13 @@ export function TextSection(): ReactNode {
     void store.apply(op, undefined, t("subtitles.style.undo")).then(() => setFailed(false), () => setFailed(true));
   };
   // Audit 3 (O12: "the size is a typed number with no slider"): each number has a slider too, like Details; a drag is one undo step.
+  const sizeHint = (k: string) => (k === "size" ? t("text.size.hint") : undefined);
   const num = (id: string, label: string, value: number, range: { min: number; max: number }, k: "size" | "spacing" | "line" | "wrap", unit = "%") => (
     <div className="insp-field text-num" key={id} {...(readOnly ? {} : touchSlide(slide, { begin: end, set: (v) => apply({ k, v }), end }))}>
       <label className="insp-fl">
         <span>{label}</span>
-        <input type="number" inputMode="decimal" min={range.min} max={range.max} step={1} value={value} disabled={readOnly} data-testid={`text-${id}`}
-          onFocus={end} onBlur={end} onChange={(e) => { const v = e.currentTarget.valueAsNumber; if (Number.isFinite(v)) apply({ k, v }); }} />
+        <NumberField min={range.min} max={range.max} step={1} value={value} disabled={readOnly} data-testid={`text-${id}`} title={sizeHint(k)}
+          onFocus={end} onBlur={end} onCommit={(v) => { apply({ k, v }); end(); }} />
         <em>{unit}</em>
       </label>
       <input type="range" className="insp-slider" data-testid={`text-slider-${id}`} aria-label={label} disabled={readOnly} min={range.min} max={range.max} step={1}
@@ -93,6 +99,11 @@ export function TextSection(): ReactNode {
   const words = draft?.clip === clip.id ? draft.text : content.text;
   return (
     <div className="insp text-sec" data-testid="text-section">
+      {/* M5 B0-16: in a phone sheet a title is four parts (it was one 858 px scroll: the font buttons sat at the bottom edge, colour and size under it):
+          the words and length, the look, the spacing, the motion. Position is the Place tab. A docked panel shows them all, as before. */}
+      <SheetPartTabs parts={TEXT_PARTS} part={parts.part} onPart={parts.setPart} label={t("details.tab.text")} testId="text-part"
+        names={{ type: t("text.part.type"), style: t("text.part.style"), layout: t("text.part.layout"), motion: t("text.part.motion") }} />
+      <div className="part-wrap" {...parts.on("type")}>
       <label className="text-words">
         <span>{t("text.words")}</span>
         <textarea ref={wordsRef} value={words} rows={3} dir="auto" disabled={readOnly} data-testid="text-words" spellCheck
@@ -102,18 +113,24 @@ export function TextSection(): ReactNode {
       {!subTrack && <LengthRow ticks={clip.duration} disabled={readOnly} />}
       {subTrack && <CueTimes clip={clip} readOnly={readOnly} />}
       {subTrack && <CaptionStyles style={content} readOnly={readOnly} onStyle={pickStyle} onEnd={end} onHighlight={(v) => apply({ k: "highlight", v })} />}
+      </div>
+      <div className="part-wrap" {...parts.on("style")}>
       <div className="insp-row" role="group" aria-label={t("text.font")}>
         {FONTS.map((x) => <button key={x} aria-pressed={(content.font ?? "sans") === x} disabled={readOnly} data-testid={`text-font-${x}`} className={`text-font-${x}`} onClick={() => apply({ k: "font", v: x }, false)}>{t(`text.font.${x}`)}</button>)}
       </div>
       {num("size", t("text.size"), f.size, SIZE_RANGE, "size")}
       <TooWide content={content} res={project?.sequences[0]?.resolution} readOnly={readOnly} onFit={(v) => apply({ k: "size", v }, false)} />
       <ColourField label={t("text.colour")} value={hexOf(content.colour)} disabled={readOnly} testid="text-colour" onEnd={end} onPick={(v) => apply({ k: "colour", v })} />
+      </div>
+      <div className="part-wrap" {...parts.on("layout")}>
       <div className="insp-row" role="group" aria-label={t("text.align")}>
         {ALIGNS.map((x) => <button key={x} aria-pressed={(content.align ?? "center") === x} disabled={readOnly} data-testid={`text-align-${x}`} onClick={() => apply({ k: "align", v: x }, false)}>{t(`text.align.${x}`)}</button>)}
       </div>
       {num("spacing", t("text.spacing"), f.spacing, SPACING_RANGE, "spacing")}
       {num("line", t("text.line"), f.line, LINE_RANGE, "line")}
       {num("wrap", t("text.wrap"), f.wrap, WRAP_RANGE, "wrap")}
+      </div>
+      <div className="part-wrap" {...parts.on("style")}>
       <div className="insp-row">
         <button aria-pressed={!!content.stroke} disabled={readOnly} data-testid="text-stroke" onClick={() => apply({ k: "stroke", on: !content.stroke }, false)}>{t("text.stroke")}</button>
         <button aria-pressed={!!content.shadow} disabled={readOnly} data-testid="text-shadow" onClick={() => apply({ k: "shadow", on: !content.shadow }, false)}>{t("text.shadow")}</button>
@@ -123,8 +140,8 @@ export function TextSection(): ReactNode {
         <ColourField label={t("text.strokeColour")} value={hexOf(content.stroke.colour)} disabled={readOnly} testid="text-stroke-colour" onEnd={end} onPick={(v) => apply({ k: "stroke", on: true, colour: v })} />
         <label className="insp-field text-num">
           <span>{t("text.strokeWidth")}</span>
-          <input type="number" inputMode="decimal" min={STROKE_RANGE.min} max={STROKE_RANGE.max} step={1} value={f.stroke} disabled={readOnly} data-testid="text-stroke-width" onFocus={end} onBlur={end}
-            onChange={(e) => { const v = e.currentTarget.valueAsNumber; if (Number.isFinite(v)) apply({ k: "stroke", on: true, width: v }); }} />
+          <NumberField min={STROKE_RANGE.min} max={STROKE_RANGE.max} step={1} value={f.stroke} disabled={readOnly} data-testid="text-stroke-width" onFocus={end} onBlur={end}
+            onCommit={(v) => { apply({ k: "stroke", on: true, width: v }); end(); }} />
           <em>%</em>
         </label>
       </>}
@@ -132,13 +149,18 @@ export function TextSection(): ReactNode {
         <ColourField label={t("text.boxColour")} value={hexOf(content.background.colour)} disabled={readOnly} testid="text-box-colour" onEnd={end} onPick={(v) => apply({ k: "box", on: true, colour: v })} />
         <label className="insp-field text-num">
           <span>{t("text.boxOpacity")}</span>
-          <input type="number" inputMode="decimal" min={0} max={100} step={5} value={Math.round(content.background.opacity * 100)} disabled={readOnly} data-testid="text-box-opacity" onFocus={end} onBlur={end}
-            onChange={(e) => { const v = e.currentTarget.valueAsNumber; if (Number.isFinite(v)) apply({ k: "box", on: true, opacity: v }); }} />
+          <NumberField min={0} max={100} step={5} value={Math.round(content.background.opacity * 100)} disabled={readOnly} data-testid="text-box-opacity" onFocus={end} onBlur={end}
+            onCommit={(v) => { apply({ k: "box", on: true, opacity: v }); end(); }} />
           <em>%</em>
         </label>
       </>}
+      </div>
+      <div className="part-wrap" {...parts.on("motion")}>
       <MotionFields content={content} readOnly={readOnly} apply={apply} onEnd={end} />
+      </div>
+      <div className="part-wrap" {...parts.on("style")}>
       <SavedStyles />
+      </div>
       {failed && <p className="insp-empty" role="status">{t("text.failed")}</p>}
     </div>
   );

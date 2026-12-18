@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { AudioMixer } from "../../packages/engine-client/src/export/audio-mix";
+import type { Stretcher } from "../../packages/engine-client/src/audio-stretch";
 import { MasterStage } from "../../packages/engine-client/src/export/loudness";
 import { createTestPatternAudio } from "../../packages/engine-client/src/export/media";
 import type { MediaAudio } from "../../packages/engine-client/src/export/media";
@@ -89,7 +90,7 @@ test("presets: the compatibility ladder (Main + constant, Baseline + software, t
   const l1 = await resolvePreset(plan, { ...settings, safeLevel: 1 }, all);
   const l2 = await resolvePreset(plan, { ...settings, safeLevel: 2 }, all);
   const l3 = await resolvePreset(plan, { ...settings, safeLevel: 3 }, all);
-  assert.deepEqual([l0.video.codec.slice(0, 7), l0.video.bitrateMode, l0.video.latencyMode], ["avc1.64", "variable", "quality"]);
+  assert.deepEqual([l0.video.codec.slice(0, 7), l0.video.bitrateMode, l0.video.latencyMode], ["avc1.64", "constant", "quality"]);
   assert.deepEqual([l1.video.codec.slice(0, 7), l1.video.bitrateMode, l1.video.latencyMode, l1.video.hardwareAcceleration], ["avc1.4d", "constant", "realtime", "no-preference"]);
   assert.deepEqual([l2.video.codec.slice(0, 7), l2.video.hardwareAcceleration], ["avc1.42", "prefer-software"]);
   assert.deepEqual([l3.container, l3.videoCodec, l3.audioCodec], ["webm", "vp9", "opus"]);
@@ -105,6 +106,10 @@ test("presets: ADR 0004 order, never a combination the probe rejected", async ()
   const plan = planExport(project(), settings);
   const best = await resolvePreset(plan, settings, probe(["avc1", "vp09", "av01"], ["mp4a.40.2", "opus"]));
   assert.deepEqual([best.container, best.videoCodec, best.audioCodec, best.warnings.length], ["mp4", "avc", "aac", 0]);
+  // M5A-7: where the platform encodes AAC the MP4 gets AAC (raw frames, not ADTS), never Opus; Opus is only the fallback below.
+  assert.deepEqual([best.audio.codec, (best.audio as { aac?: unknown }).aac], ["mp4a.40.2", { format: "aac" }]);
+  const aacOnly = await resolvePreset(plan, settings, probe(["avc1"], ["mp4a.40.2"])); // a phone: H.264 + AAC, no Opus encoder
+  assert.deepEqual([aacOnly.container, aacOnly.audioCodec, aacOnly.warnings.length], ["mp4", "aac", 0]);
   const noAac = await resolvePreset(plan, settings, probe(["avc1", "vp09"], ["opus"]));
   assert.deepEqual([noAac.container, noAac.videoCodec, noAac.audioCodec], ["mp4", "avc", "opus"]); // H.264 is the default wherever it encodes
   const h264Opus = await resolvePreset(plan, settings, probe(["avc1"], ["opus"]));
@@ -608,6 +613,27 @@ test("mixer: a clip whose speed is not 1 plays its pre-stretched audio (pitch ke
   assert.deepEqual(Array.from(out.subarray(0, 5), (v) => Math.round(v * 10)), [0, 5, 6, 7, 0], "samples clip_offset.. of the stretched clip (1-based marks)");
   await mixer.mix({ time: 0, frame: 0, video_time: 0, sample: 0, audio_samples: 5, layers: [], audio: [seg] }, 5, new Float32Array(10));
   assert.equal(reads.length, 1, "the stretched clip is cached");
+});
+
+test("mixer: a ramped clip at speed 1 is stretched along its ramp (M5 CI-03) and is not silent", async () => {
+  const media: MediaAudio = {
+    read: async (_start, count, out) => {
+      for (const ch of out) for (let i = 0; i < count; i++) ch[i] = 0.5;
+    },
+    close: () => undefined,
+  };
+  const calls: Array<{ num: number; den: number; ramp?: { duration: number; source: number; points: number } }> = [];
+  const stretch: Stretcher = (planar, _rate, num, den, ramp) => {
+    calls.push({ num, den, ramp: ramp && { duration: ramp.duration, source: ramp.source, points: ramp.ramp.points.length } });
+    return planar; // same length: a ramp keeps the clip's length
+  };
+  const mixer = new AudioMixer(48000, async () => media, stretch);
+  const ramp = { points: [{ at: 0, speed: 500, smooth: true }, { at: 1000, speed: 2000 }] };
+  const seg = { track: "a", clip: "c", media: "m", out_start: 0, len: 4, source_start: 0, speed: { num: 1, den: 1 }, gain: 1, fade_in: 0, fade_out: 0, clip_len: 8, clip_source_in: 0, clip_source_len: 14700 * 8, clip_offset: 0, ramp, clip_duration: 14700 * 8 };
+  const out = new Float32Array(8);
+  await mixer.mix({ time: 0, frame: 0, video_time: 0, sample: 0, audio_samples: 4, layers: [], audio: [seg] }, 4, out);
+  assert.deepEqual(calls, [{ num: 1, den: 1, ramp: { duration: 14700 * 8, source: 14700 * 8, points: 2 } }]);
+  assert.ok(out.some((v) => v > 0.4), "the ramped clip is heard");
 });
 
 test("audio ends with the picture: the encoder's padding packet is dropped and a straddling one is cut back (#138)", async () => {

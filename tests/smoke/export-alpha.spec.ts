@@ -89,3 +89,21 @@ test("the Export sheet offers Transparent background in Advanced and says what i
   const size = page.viewportSize()!;
   await page.screenshot({ path: `test-results/export-alpha-${size.width}x${size.height}.png` });
 });
+
+test("FD5-3 / FP5-7: the Transparent choice shows a checkerboard in the dialog and survives closing and reopening it", async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page);
+  await page.getByTestId("export-adv").locator("summary").click();
+  const toggle = page.getByTestId("export-transparent");
+  test.skip(!(await toggle.isEnabled()), "this browser cannot encode alpha");
+  await toggle.check();
+  await expect(page.getByTestId("export-frame").first()).toHaveAttribute("data-alpha", "true");
+  await page.getByTestId("export-close").click();
+  await expect(page.getByTestId("export-dialog")).toBeHidden();
+  await page.getByTestId("export-open").click();
+  await page.getByTestId("export-adv").locator("summary").click();
+  await expect(page.getByTestId("export-transparent")).toBeChecked();
+  await expect(page.getByTestId("export-frame").first()).toHaveAttribute("data-alpha", "true");
+  await page.getByTestId("export-transparent").uncheck();
+  await expect(page.getByTestId("export-frame").first()).not.toHaveAttribute("data-alpha", "true");
+});

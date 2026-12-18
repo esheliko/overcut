@@ -7,7 +7,7 @@
  * Fails soft: no measurement, the CSS default place.
  */
 import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from "react";
-import { RULER, lanesSpan } from "../timeline/view";
+import { RULER, compactFor, lanesSpan } from "../timeline/view";
 import { useProjectStore } from "../store/projectStore";
 import { findSlot, meets, notices, type Rect } from "./notices";
 
@@ -32,11 +32,17 @@ const sheetTopOf = (ws: HTMLElement): number | null => {
 function blockers(ws: HTMLElement, el: HTMLElement, tracks: number): { lanes: Rect; controls: Rect[] } | null {
   const cv = shown(ws.querySelector('[data-testid="timeline-canvas"]'));
   if (!cv) return null;
-  const lanesTop = cv.y + RULER, lanesEnd = Math.min(cv.y + cv.h, lanesTop + lanesSpan(tracks, cv.h));
+  const lanesTop = cv.y + RULER, lanesEnd = Math.min(cv.y + cv.h, lanesTop + lanesSpan(tracks, cv.h, compactFor(cv.w)));
   const controls: Rect[] = [];
   for (const c of ws.querySelectorAll(CONTROLS)) { if (el.contains(c) || c.tagName === "CANVAS") continue; const r = shown(c); if (r) controls.push(r); }
   return { lanes: { x: cv.x, y: lanesTop, w: cv.w, h: Math.max(0, lanesEnd - lanesTop) }, controls };
 }
+
+/** A phone shell (portrait or landscape) on a touch screen: notices go on the picture's foot only, never on the timeline (M5 BL-2). */
+export const phoneShell = (): boolean => {
+  if (typeof matchMedia !== "function" || !matchMedia("(pointer: coarse)").matches) return false;
+  return /^phone/.test(document.querySelector(".editor")?.getAttribute("data-profile") ?? "");
+};
 
 /** Touch (phone, tablet) and no phone sheet over the timeline: notices go in the notice row (M2.1-UX-38). */
 export const touchRow = (): boolean => {
@@ -79,7 +85,9 @@ export function pictureSlot(el: HTMLElement): { x: number; y: number } | null {
   const w = el.offsetWidth, h = el.offsetHeight;
   if (!st || !w || !h || h + 16 > st.h) return null;
   const pad = 4, vw = window.innerWidth;
-  return { x: Math.round(Math.max(pad, Math.min(st.x + (st.w - w) / 2, vw - pad - w))), y: Math.round(st.y + st.h - h - 8) };
+  // M5F-6 (lane AA): inside the picture's own column, never over the landscape phone's tool rail at its left (the notice was centred on a column narrower than it).
+  const left = Math.max(pad, st.x + pad);
+  return { x: Math.round(Math.max(left, Math.min(st.x + (st.w - w) / 2, Math.min(vw, st.x + st.w) - pad - w))), y: Math.round(st.y + st.h - h - 8) };
 }
 
 /** Where the notice goes (its top-left), or null to leave it at the CSS default. Exported for the smoke tests' sake of reading the rule. */
@@ -93,7 +101,7 @@ export function noticeSlot(el: HTMLElement, tracks: number, picture = true): { x
   if (!tl || !cv) return null;
   const w = el.offsetWidth, h = el.offsetHeight;
   if (!w || !h) return null;
-  const lanesTop = cv.y + RULER, lanesEnd = Math.min(cv.y + cv.h, lanesTop + lanesSpan(tracks, cv.h));
+  const lanesTop = cv.y + RULER, lanesEnd = Math.min(cv.y + cv.h, lanesTop + lanesSpan(tracks, cv.h, compactFor(cv.w)));
   const lanes: Rect = { x: cv.x, y: lanesTop, w: cv.w, h: Math.max(0, lanesEnd - lanesTop) };
   const obstacles: Rect[] = [lanes];
   for (const sel of [".stage-view", ".player-bar", ".tl-overview:not([hidden])"]) { const r = shown(ws.querySelector(sel)); if (r) obstacles.push(r); }
@@ -130,6 +138,23 @@ export function NoticeHost({ place }: { place: boolean }) {
     if (!el) return;
     // Touch: the notice row, in its compact one-row form (set before measuring: it changes the notice's size); no room there, the free-slot search.
     let at: { x: number; y: number } | null = null;
+    // M5 BL-2: on a phone the notice goes on the picture's foot or nowhere: the lanes, the ruler and the toolbar are never covered, and a notice
+    // with no room (a short picture under a tall sheet) is dropped after the layout settled rather than drawn over the timeline.
+    if (place && n && phoneShell()) {
+      el.dataset.slot = "row";
+      const stageW = document.querySelector(".workspace .stage-view")?.getBoundingClientRect().width ?? window.innerWidth;
+      el.style.setProperty("max-inline-size", `${Math.max(150, Math.min(window.innerWidth - 24, 360, stageW - 8))}px`);
+      at = pictureSlot(el);
+      if (!at) {
+        if (performance.now() - shownAt.current < WAIT_MS) { el.dataset.wait = ""; return; }
+        delete el.dataset.placed; el.dataset.wait = ""; queueMicrotask(() => notices.drop(n.key)); return;
+      }
+      delete el.dataset.wait;
+      el.dataset.placed = "";
+      el.style.setProperty("--notice-x", `${at.x + el.offsetWidth / 2}px`);
+      el.style.setProperty("--notice-y", `${at.y}px`);
+      return;
+    }
     if (place && n && touchRow()) { el.dataset.slot = "row"; at = rowSlot(el, tracks); }
     if (!at) { delete el.dataset.slot; el.style.removeProperty("max-inline-size"); at = place && n ? noticeSlot(el, tracks) : null; }
     // Full UX pass (2026-12-11): no room for the full notice (a desktop timeline full of lanes put it over More and the selection count, a phone's over
