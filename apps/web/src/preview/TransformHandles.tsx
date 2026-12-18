@@ -4,7 +4,7 @@ import { placeLayer } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { currentKeymap } from "../commands/keymap";
 import { resolveKey } from "../commands/registry";
-import { newGestureKey, setFields, snapMove, snapRotation, valuesOf, type NumKey, type SnapGuides } from "../inspector/transformModel";
+import { newGestureKey, setFields, snapMove, snapRotation, snapSize, valuesOf, type NumKey, type SnapGuides } from "../inspector/transformModel";
 import "../inspector/inspector.css";
 
 type Mode = "move" | "scale" | "rotate";
@@ -113,7 +113,8 @@ export function TransformHandles({ clip, canvas, picture, block, boxRef, rel, on
       patch = { position_x: px, position_y: py };
     } else if (d.mode === "scale") {
       const d0 = Math.hypot(d.px - d.cx, d.py - d.cy) || 1;
-      const k = Math.hypot(e.clientX - d.cx, e.clientY - d.cy) / d0;
+      let k = Math.hypot(e.clientX - d.cx, e.clientY - d.cy) / d0;
+      if (!e.altKey) k = snapSize(k, { w: d.rc.hw * 2, h: d.rc.hh * 2 }, canvas, (6 * canvas.width) / d.box.width).k; // the picture's width or height lands on the frame's within 6 screen px
       patch = { scale_x: d.v.scale_x * k, scale_y: d.v.scale_y * k };
     } else {
       const a0 = Math.atan2(d.py - d.cy, d.px - d.cx);
@@ -137,20 +138,20 @@ export function TransformHandles({ clip, canvas, picture, block, boxRef, rel, on
   };
   // Two fingers anywhere on the preview scale and rotate the selected picture (r16 PHONE-1). Capture-phase listeners on the stage view, because the handles stop their own events;
   // the latest values and callback are read through a ref so the listeners are set up once per mounted gizmo.
-  const live = useRef({ v, tr, onEdit });
-  live.current = { v, tr, onEdit };
+  const live = useRef({ v, tr, onEdit, canvas, bw: 0, bh: 0 });
+  live.current = { v, tr, onEdit, canvas, bw: Math.abs(vw * c) + Math.abs(vh * s), bh: Math.abs(vw * s) + Math.abs(vh * c) };
   useEffect(() => {
     const host = boxRef.current?.parentElement;
     if (!host) return;
     const fingers = new Map<number, { x: number; y: number }>();
-    let pinch: { d0: number; a0: number; v: ReturnType<typeof valuesOf>; key: number } | null = null;
+    let pinch: { d0: number; a0: number; v: ReturnType<typeof valuesOf>; key: number; bw: number; bh: number } | null = null;
     const geom = () => { const [a, b] = [...fingers.values()]; return { d: Math.hypot(b!.x - a!.x, b!.y - a!.y) || 1, a: Math.atan2(b!.y - a!.y, b!.x - a!.x) }; };
     const down = (e: PointerEvent) => {
       if (e.pointerType !== "touch") return;
       fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (fingers.size === 2) {
         const g = geom();
-        pinch = { d0: g.d, a0: g.a, v: live.current.v, key: newGestureKey() };
+        pinch = { d0: g.d, a0: g.a, v: live.current.v, key: newGestureKey(), bw: live.current.bw, bh: live.current.bh };
         drag.current = null; // the one-finger drag that came first ends: the pinch takes over
         setGuides((x) => (x.x === undefined && x.y === undefined ? x : {}));
       }
@@ -161,7 +162,10 @@ export function TransformHandles({ clip, canvas, picture, block, boxRef, rel, on
       f.x = e.clientX; f.y = e.clientY;
       if (!pinch || fingers.size < 2) return;
       e.stopPropagation(); // the picture's own drag must not also move it
-      const g = geom(), k = g.d / pinch.d0;
+      const g = geom();
+      const cv = live.current.canvas, bw = boxRef.current?.getBoundingClientRect().width || cv.width;
+      // The pinch snaps the picture's width or height to the frame's (within 6 screen px), like the corner handle.
+      const k = snapSize(g.d / pinch.d0, { w: pinch.bw, h: pinch.bh }, cv, (6 * cv.width) / bw).k;
       const deg = snapRotation(pinch.v.rotation + ((g.a - pinch.a0) * 180) / Math.PI, false);
       live.current.onEdit(setFields(live.current.tr, { scale_x: pinch.v.scale_x * k, scale_y: pinch.v.scale_y * k, rotation: deg }), pinch.key, "scale");
     };
