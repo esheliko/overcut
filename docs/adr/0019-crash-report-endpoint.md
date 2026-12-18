@@ -1,0 +1,14 @@
+# 0019 Optional crash-report endpoint ("Send report")
+**Status**: **accepted** 2026-12-18 (owner, after an import error on the live app that nobody could see: "Make it possible for you to fix it. Either by sending error to server automatically or by letting her have a report button")
+
+**Context.** Until now reports were local only (T3-04): Copy or Save, then the person had to send the text themselves. A family member hit an import error on the live web app and the developer had nothing to look at. The product rules forbid telemetry that is on by default and any account requirement; the Vercel team is on the free plan with little function CPU left; the repository's GitHub issues are where Claude sessions already work.
+
+**Decision.**
+- **A button, not automatic sending.** Every place that shows an error offers **Send report**: a file card that did not import, the phone's refusal note, the crash screen, the export failure details, and App menu > Privacy (a report of this session). Nothing is sent without that tap (the product rule on default-off telemetry holds).
+- **What is sent** is the same redacted report as Copy crash report (`errorScreen/crash.ts`): the error with its stack, where it happened, the last actions and log lines, app version, browser and device (GPU and codec support, asked for only when sending), plus an optional "What were you doing?" line. Never media, project data or file names (names are removed unless the person ticks Include file names). For a failed import, the file's extension, type and size, never its name.
+- **Where it goes**: `POST /api/report`, one Vercel Node function (`apps/web/server/report.mjs`, no dependencies, copied by `scripts/vercel-output.mjs`). It checks the origin, the size (48 KB) and the format, rate-limits (5 per address per 10 minutes, 60 per hour per instance), writes the report to the function log, and when `OVERCUT_REPORT_TOKEN` is set in the Vercel project (a fine-grained GitHub token with Issues: read and write on this repository only) opens an issue labelled `error-report`. The token lives only on the server. Without it the report is still received and logged (Vercel keeps function logs briefly).
+- **Desktop app**: no endpoint (its pages are `tauri:`), so it keeps Copy and Save only.
+
+**Consequences.** (+) A report reaches the developer in one tap and lands where sessions read it (`gh api repos/esheliko/overcut/issues?labels=error-report`). (+) A few milliseconds of CPU per report. (-) The repository is public, so issues are public: reports carry no names or media, but they do carry the browser and device. (-) The rate limit is per instance, not global; a flood is bounded by Vercel's own limits.
+
+**Options considered.** Automatic sending (rejected: telemetry on by default); a third-party service (Sentry and similar: an account and a vendor, more than needed); a mailto link (needs a mail app and the person to write it).

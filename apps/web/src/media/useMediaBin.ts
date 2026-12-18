@@ -8,6 +8,7 @@ import { allowAll, handleState, loadHandle, pathOf, saveHandle, type Source } fr
 import { askPersistent, canKeep, keepCopy, keptSupported } from "./kept";
 import { loadPoster, savePoster } from "./posterCache";
 import { useProjectStore, useStore } from "../store/projectStore";
+import { noteImportFailure } from "../errorScreen/crash";
 
 export type BinStatus = "probing" | "ready" | "unsupported" | "offline";
 
@@ -283,6 +284,8 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
           // FF-2: an MP4/MOV/WebM... that does not open is damaged or cut short, not an unsupported format: say so and what to do.
           const message = refusal ?? (t.damaged && looksDamaged(ext) ? t.damaged(s.file.name) : unsupported ? t.unsupported(s.file.name, ext, sentence(e.message)) : t.failed(s.file.name, ext));
           patch(id, { status: "unsupported", message, details: e instanceof Error ? sentence(e instanceof FormatRefusal ? e.technical : e.message) : undefined });
+          // For "Send report" on the card: the real error and what helps (never the file's name).
+          noteImportFailure(id, e, { ext, type: s.file.type || "?", mb: Math.round(s.file.size / 1e5) / 10, guess: kind, error: e instanceof Error ? e.constructor.name : typeof e, ...(e instanceof FormatRefusal ? { technical: e.technical } : {}), ...(e instanceof MediaDecodeError ? { decode: e.kind } : {}) });
           refused++;
           t.announce(message);
           t.refused?.(message);

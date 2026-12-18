@@ -6,7 +6,8 @@ import { errorText, openFailureKind } from "./openError";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { announce } from "./a11y/announcer";
 import { useRovingTabindex } from "./a11y/roving";
-import { reportAppInfo } from "./errorScreen/crash";
+import { buildCrashReport, importFailure, reportAppInfo, reportCapsSource } from "./errorScreen/crash";
+import { SendReport } from "./errorScreen/ReportActions";
 import { reportFatal } from "./errorScreen/ErrorScreen";
 import { useI18n } from "./i18n";
 import { useIncoming } from "./incoming";
@@ -394,7 +395,7 @@ function Editor({ store }: { store: ProjectStore }) {
     function start() {
     createEngine()
       .then(async (e) => ({ info: await e.info(), backend: e.backend, engine: e }))
-      .then(({ engine: e, ...r }) => alive && (reportAppInfo({ version: r.info.version, backend: r.backend }), setDesktop(e.desktop), setNativeMedia(e.desktop ? e.media : undefined), setEngine({ status: "ready", engine: e, ...r }), setCore(e), provideEffectsEngine(e)))
+      .then(({ engine: e, ...r }) => alive && (reportAppInfo({ version: r.info.version, backend: r.backend }), reportCapsSource(() => e.capabilities()), setDesktop(e.desktop), setNativeMedia(e.desktop ? e.media : undefined), setEngine({ status: "ready", engine: e, ...r }), setCore(e), provideEffectsEngine(e)))
       .catch((e: unknown) => alive && (setEngine({ status: "error", message: e instanceof Error ? e.message : String(e) }), reportFatal("engine-start", e)));
     }
     return () => { alive = false; cancelAnimationFrame(raf); window.clearTimeout(timer); };
@@ -1238,7 +1239,10 @@ function Editor({ store }: { store: ProjectStore }) {
       </>}
       {refusals.length > 0 && !roomy && (
         <div className="refusal-note" data-testid="refusal-note">
-          <ul>{refusals.map((m) => <li key={m}>{m}</li>)}</ul>
+          <div className="refusal-body">
+            <ul>{refusals.map((m) => <li key={m}>{m}</li>)}</ul>
+            {importFailure() && <SendReport compact testId="refusals-report" build={(caps) => { const f = importFailure(); return f ? buildCrashReport(f, caps) : null; }} />}
+          </div>
           <button className="icon-btn" aria-label={t("media.refusalDismiss")} onClick={() => setRefusals([])}><Icon name="close" size={18} /></button>
         </div>
       )}
