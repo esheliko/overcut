@@ -250,7 +250,7 @@
   "capcut.where.macLabel": "‏Mac:",
   "capcut.where.macPath": "~/Movies/CapCut/User Data/Projects/com.lveditor.draft",
   "capcut.where.each": "בחרו שם את תיקיית הפרויקט, או קובץ ‎.zip שלה (בטלפון, שלחו לעצמכם את ה־‎.zip).",
-  "capcut.phone": "נערך ב־CapCut בטלפון? האפליקציה בטלפון שומרת פרויקטים במקום שאף אפליקציה אחרת לא יכולה לקרוא. פתחו קודם את הפרויקט ב־CapCut במחשב (מרחב הענן של CapCut מעביר אותו), ואז ייבאו אותו מהמחשב.",
+  "capcut.phone": "נערך ב־CapCut בטלפון? האפליקציה בטלפון שומרת פרויקטים במקום שאף אפליקציה אחרת לא יכולה לקרוא, ולכן הפרויקט עובר דרך מחשב: ב־CapCut בטלפון הקישו על ⋯ ליד הפרויקט, ואז Upload to space. ב־CapCut במחשב התחברו לאותו חשבון, פתחו את Space, ואז ⋯ > Download. אחר כך בחרו כאן את תיקיית הפרויקט.",
   "capcut.pickFolder": "בחירת תיקיית הפרויקט",
   "capcut.pickFile": "בחירת ‎.zip או קובץ טיוטה",
   "capcut.pickFile.hint": "תיקיית הפרויקט מכווצת, או הקובץ draft_content.json או draft_info.json שבתוכה",
