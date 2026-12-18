@@ -1,7 +1,7 @@
 /**
  * Crash state and the diagnostics report for the error screen (XT-06, `docs/features/open-with.md` has the sibling PM-02 notes; this one is in
- * `docs/features/error-screen.md`). Pure and framework-free so it is unit tested. Nothing here sends anything anywhere: the report is text the
- * person may copy.
+ * `docs/features/error-screen.md`). Pure and framework-free so it is unit tested. Nothing here sends anything: the report is text the person may
+ * copy, save, or send with "Send report" (`send.ts`, only when they tap it).
  */
 import type { Capabilities } from "@app/engine-client";
 import { buildReport } from "../diagnostics/report";
@@ -12,19 +12,49 @@ export type WorkState = "saved" | "maybe-lost" | "lost" | "nothing";
 
 let save: SaveStatus = "none";
 let app = { version: "unknown", backend: "unknown" };
-const recent: { at: string; source: string; message: string }[] = [];
+const recent: { at: string; source: string; message: string; stack?: string; context?: Record<string, unknown> }[] = [];
 
 /** `persistence.tsx` reports the journal's state here: `saved` only when every edit made so far is in durable storage. */
 export const reportSaveStatus = (s: SaveStatus): void => { save = s; };
 export const reportAppInfo = (a: { version: string; backend: string }): void => { app = a; };
 export const currentSaveStatus = (): SaveStatus => save;
 
-/** Non-fatal problems (an unhandled promise rejection) are kept for the report but do not stop the app. */
-export function noteProblem(source: string, error: unknown, now = new Date()): void {
-  recent.push({ at: now.toISOString(), source, message: messageOf(error) });
+/**
+ * Non-fatal problems (an unhandled promise rejection, a file that would not import) are kept for the report but do not stop the app. `context`
+ * is what helps without naming anything personal (a file's extension, type and size; never its name).
+ */
+export function noteProblem(source: string, error: unknown, now = new Date(), context?: Record<string, unknown>): void {
+  const stack = error instanceof Error && error.stack ? error.stack.slice(0, 1500) : undefined;
+  recent.push({ at: now.toISOString(), source, message: messageOf(error), ...(stack ? { stack } : {}), ...(context ? { context } : {}) });
   if (recent.length > 10) recent.shift();
 }
-export const resetCrashState = (): void => { save = "none"; app = { version: "unknown", backend: "unknown" }; recent.length = 0; actions.length = 0; logs.length = 0; };
+
+// ---- import failures (bin cards and the phone's refusals list offer "Send report" for them) ----
+const importFailures = new Map<string, { error: unknown; context: Record<string, unknown>; at: Date }>();
+/** A file that did not import: kept (newest 20) so its card can send a report with the real error, which the card only sums up. */
+export function noteImportFailure(id: string, error: unknown, context: Record<string, unknown>, now = new Date()): void {
+  importFailures.set(id, { error, context, at: now });
+  if (importFailures.size > 20) importFailures.delete(importFailures.keys().next().value as string);
+  noteProblem("import", error, now, context);
+}
+/** The crash info for one failed import, or for the newest one when `id` is left out. */
+export function importFailure(id?: string): CrashInfo | null {
+  const f = id ? importFailures.get(id) : [...importFailures.values()].pop();
+  return f ? { source: "import", error: f.error, at: f.at, detail: JSON.stringify(f.context) } : null;
+}
+
+/** Where a report being sent can ask for the device's GPU and codec support (set once the engine is up; asked only when sending). */
+let capsSource: (() => Promise<Capabilities>) | null = null;
+export const reportCapsSource = (f: (() => Promise<Capabilities>) | null): void => { capsSource = f; };
+/** The device's capabilities for a report, or null when the engine is not up or does not answer within `ms`. Never throws. */
+export async function reportCaps(ms = 3000): Promise<Capabilities | null> {
+  if (!capsSource) return null;
+  let id = 0;
+  try {
+    return await Promise.race([capsSource(), new Promise<null>((ok) => { id = setTimeout(() => ok(null), ms) as unknown as number; })]);
+  } catch { return null; } finally { clearTimeout(id); }
+}
+export const resetCrashState = (): void => { save = "none"; app = { version: "unknown", backend: "unknown" }; recent.length = 0; actions.length = 0; logs.length = 0; importFailures.clear(); capsSource = null; };
 
 export const messageOf = (e: unknown): string => (e instanceof Error ? e.message : typeof e === "string" ? e : (() => { try { return JSON.stringify(e) ?? String(e); } catch { return String(e); } })());
 
@@ -107,7 +137,7 @@ export function buildCrashReport(info: CrashInfo, caps: Capabilities | null = nu
     ...(info.detail ? { detail: clean(info.detail).slice(0, STACK_CAP) } : {}),
     saved: save,
     file_names: opts.includeFileNames ? "included" : "removed",
-    recent: recent.map((r) => ({ ...r, message: clean(r.message) })),
+    recent: recent.map((r) => ({ ...r, message: clean(r.message), ...(r.stack ? { stack: clean(r.stack) } : {}) })),
     actions: actions.map((a) => ({ ...a, what: clean(a.what) })),
     log: logs.map((l) => ({ ...l, text: clean(l.text) })),
     device: JSON.parse(buildReport(caps, [], app, now)) as unknown,

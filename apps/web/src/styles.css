@@ -855,6 +855,15 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 .crash-work { padding: 12px; border-radius: var(--radius-sm); background: var(--surface-2); border-inline-start: 4px solid var(--ok); }
 .crash-work.maybe-lost, .crash-work.lost { border-inline-start-color: var(--danger); }
 .crash-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0 4px; }
+/* "Send report" (ADR 0019): the button, an optional note above it and one status line; compact = a link-style button on a bin card or notice. */
+.report-send { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 4px; }
+.report-send .report-note { flex: 1 1 100%; min-height: 44px; box-sizing: border-box; max-width: 100%; }
+.report-send button { min-height: 44px; }
+.report-send.compact { margin: 2px 0 0; gap: 0 8px; }
+.report-send.compact button { min-height: 32px; }
+@media (pointer: coarse) { .report-send.compact button { min-height: 44px; } }
+.report-send [role="status"]:empty { display: none; }
+.refusal-body { display: grid; gap: 2px; min-width: 0; }
 .crash-actions button { min-height: 44px; padding: 0 18px; border-radius: var(--radius-sm); font-weight: 700; }
 .crash-muted { color: var(--muted); font-size: var(--text-sm); }
 .crash-report { width: 100%; min-height: 120px; box-sizing: border-box; font: 12px/1.4 ui-monospace, monospace; }

@@ -125,6 +125,17 @@ test("matrix rows this browser refuses name the format in plain words and say wh
   await expect(prores.locator("details")).toContainText("(apch)"); // the fourcc is for Details, never the headline
   await expect(prores.locator("details")).toContainText("ProRes 422 HQ video (apch)"); // FF-5: Details name it too; the bare code only in brackets
   await expect(prores.locator("details")).not.toContainText(/decode apch|supports apch/);
+  // ADR 0019: "Send report" on the card sends the real error (no file name) only when tapped; the endpoint is faked here.
+  const posted: string[] = [];
+  await page.route("**/api/report", async (r) => { posted.push(r.request().postData() ?? ""); await r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, stored: "issue", issue: 7 }) }); });
+  expect(posted).toEqual([]);
+  await prores.getByTestId("bin-report-send").click();
+  await expect(prores.getByTestId("bin-report-sent")).toContainText("Sent as report 7");
+  const sent = JSON.parse(posted[0]!) as { v: number; report: string };
+  const rep = JSON.parse(sent.report) as { source: string; error: { message: string }; detail: string };
+  expect(rep.source).toBe("import");
+  expect(rep.detail).toContain("MOV");
+  expect(sent.report).not.toContain("prores_hq");
   await expect(page.locator("[data-announcer=polite]")).toContainText(/can't (play|open)|can't open/);
   if (phone(page)) {
     // The phone's refusal note keeps the whole sentence: what the file is and what to do (R-06), never cut off.

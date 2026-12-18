@@ -768,8 +768,8 @@ function Failed({ error, onRetry, onBack }: { error: unknown; onRetry(): void; o
     <>
       <p className="export-error" role="alert" data-testid="export-error">{t(errorKey(error))}</p>
       <details className="export-adv"><summary>{t("export.details")}</summary><p className="export-note" data-testid="export-error-detail" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", userSelect: "text" }}>{detail}</p>
-        {/* R-08: the same local-only crash report as the crash screen (Copy / Save), never sent anywhere. */}
-        <ReportActions build={(names) => buildCrashReport({ source: "export", error, detail }, null, { includeFileNames: names })} testId="export-error" names={false} canSave={false} /></details>
+        {/* R-08: the same crash report as the crash screen (Send / Copy); sent only when the person taps Send report. */}
+        <ReportActions build={(names, caps) => buildCrashReport({ source: "export", error, detail }, caps, { includeFileNames: names })} testId="export-error" names={false} canSave={false} /></details>
       <div className="export-actions">
         <button className="primary export-go" onClick={onRetry} data-testid="export-retry"><span>{t("export.retry")}</span></button>
         <button className="export-secondary" onClick={onBack} data-testid="export-back">{t("export.back")}</button>
