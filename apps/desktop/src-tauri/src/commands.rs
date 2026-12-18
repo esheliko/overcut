@@ -213,6 +213,12 @@ fn project_open(bytes: Vec<u8>) -> Result<String, String> {
     app_model::open_json(&bytes).map_err(|e| e.to_json())
 }
 
+/// Same contract as `capcut_import` in `crates/wasm` (ADR 0024).
+#[tauri::command]
+fn capcut_import(input: Vec<u8>, seed: String) -> Result<String, String> {
+    app_interchange::capcut::import_json(&input, &seed)
+}
+
 #[tauri::command]
 fn project_save(project_json: String, previous: Vec<u8>) -> Result<Vec<u8>, String> {
     app_model::save_bytes(&project_json, &previous).map_err(|e| e.to_json())
@@ -398,6 +404,7 @@ macro_rules! handlers {
             store_remove,
             project_open,
             project_save,
+            capcut_import,
             editor_evaluate,
             editor_snap,
             peaks_job_begin,

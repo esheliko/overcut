@@ -11,7 +11,8 @@ import { attachFx, wrapRenderer, type GpuRenderer } from "./render";
 import { wasmProxyPlanner, type ProxyPlanner } from "./proxy";
 import { createSpeechApi, type SpeechWorkerLike } from "./speech-api";
 import type { SpeechSteps } from "./speech";
-import { parseCapabilities, parseEngineInfo, parseOpenedProject, toProjectFileError, toSubtitleError, type Cue, type EffectManifest, type Engine, type FrameDescription, type MediaApi } from "./types";
+import { newId } from "./project";
+import { parseCapabilities, parseEngineInfo, parseOpenedProject, toProjectFileError, toSubtitleError, type CapcutImport, type Cue, type EffectManifest, type Engine, type FrameDescription, type MediaApi } from "./types";
 
 /** Browser backend: loads the UI-thread WebAssembly build once (no GPU code: the compositing Workers load `@app/wasm-pkg-gpu` below). Run the engine inside a Web Worker when it starts doing real work (see docs). */
 export async function createWasmEngine(opts: { spawnExportWorker: () => WorkerLike; spawnSpeechWorker: () => SpeechWorkerLike }): Promise<Engine> {
@@ -67,6 +68,13 @@ export async function createWasmEngine(opts: { spawnExportWorker: () => WorkerLi
     fingerprintMedia: async (size, first, last) => {
       try {
         return wasm.media_fingerprint(size, first, last);
+      } catch (e) {
+        throw toProjectFileError(e);
+      }
+    },
+    importCapcut: async (input) => {
+      try {
+        return JSON.parse(wasm.capcut_import(input, newId())) as CapcutImport;
       } catch (e) {
         throw toProjectFileError(e);
       }

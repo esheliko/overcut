@@ -1,6 +1,6 @@
 import { EffectClipboard } from "./effects/EffectClipboard";
 import { setPictureSizes } from "./media/pictureSizes";
-import { LEGACY_PROJECT_ID, createEngine, newProject, summarize, summarizeExtra, type ProjectEntry, type SnapshotKind, type Engine, type EngineBackend, type EngineInfo, type Op, type Project } from "@app/engine-client";
+import { LEGACY_PROJECT_ID, ProjectFileError, createEngine, newProject, summarize, summarizeExtra, type CapcutReport, type ProjectEntry, type SnapshotKind, type Engine, type EngineBackend, type EngineInfo, type Op, type Project } from "@app/engine-client";
 import { installKeepFocus } from "./a11y/keepFocus";
 import { errorText, openFailureKind } from "./openError";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from "react";
@@ -28,6 +28,9 @@ import { openModels } from "./models/manager";
 import { ACTION_TOAST_MS, confirmBodyKey, toastDuration } from "./projectConfirm";
 import { canvasSummary, hasPicture } from "./canvas";
 import { nameOfFile, pickProjectFile, projectFileName, saveProjectBytes } from "./projectFile";
+import { CapcutPickDialog, CapcutReportDialog } from "./capcut/CapcutDialogs";
+import { pickCapcut } from "./capcut/pick";
+import { importErrorKey } from "./capcut/words";
 import { isPlaceholderName, nameFromClip } from "./projectName";
 import { takeSampleName } from "./onboarding/sampleEdit";
 import { PreviewPanel, sequenceView } from "./PreviewPanel";
@@ -361,6 +364,9 @@ function Editor({ store }: { store: ProjectStore }) {
   const [list, setList] = useState<ProjectEntry[] | null>(null); // null until the list is read
   const [lastId, setLastId] = useState<string | null>(null);
   const [homeBusy, setHomeBusy] = useState(false);
+  // CapCut import (ADR 0024): the picking dialog on Projects, then the report over the imported project.
+  const [capcut, setCapcut] = useState<{ busy: boolean; error: string | null } | null>(null);
+  const [capcutReport, setCapcutReport] = useState<CapcutReport | null>(null);
   const persistence = usePersistence(core, openId);
   // M5 lane AM: open in another tab: nothing can be changed here until it opens (the note says why), so no edit goes into a project that is not saved.
   useEffect(() => store.setReadOnly(persistence.locked), [store, persistence.locked]);
@@ -1016,6 +1022,30 @@ function Editor({ store }: { store: ProjectStore }) {
     openEntry(e);
     announce(t("project.open.done", { name: label }));
   });
+  const uniqueName = async (wanted: string) => {
+    const taken = new Set((await (await getRegistry()).list()).map((x) => x.name));
+    let label = wanted;
+    for (let n = 2; taken.has(label); n++) label = `${wanted} (${n})`; // a clashing name becomes "Name (2)"
+    return label;
+  };
+  const capcutPick = (folder: boolean) => void (async () => {
+    const picked = await pickCapcut(folder);
+    if (!picked || !core) return;
+    setCapcut({ busy: true, error: null });
+    try {
+      const got = await core.importCapcut(picked.bytes);
+      const label = await uniqueName(got.project.name || nameOfFile(picked.name) || t("app.untitled"));
+      const e = await createProject(core, label, await core.saveProject({ ...got.project, name: label }));
+      await refreshList();
+      setCapcut(null);
+      setCapcutReport(got.report);
+      openEntry(e);
+      announce(t("capcut.imported", { name: label }));
+    } catch (e) {
+      const code = e instanceof ProjectFileError ? e.code : "unknown";
+      setCapcut({ busy: false, error: t(importErrorKey(code), { why: errorText(e) }) });
+    }
+  })();
   const homeRename = (e: ProjectEntry, next: string) => void homeTask(async () => { await (await getRegistry()).update(e.id, { name: next }); await refreshList(); });
   const homeDuplicate = (e: ProjectEntry) => void homeTask(async () => {
     const copy = await duplicateProject(core!, e, t("app.untitled"));
@@ -1261,7 +1291,7 @@ function Editor({ store }: { store: ProjectStore }) {
       {/* M3 B-04 (BD-2): the first Tab stop skips the top bar and the panels straight to the timeline canvas; visible only while focused. */}
       {!showHome && <a className="skip-link" href="#timeline" data-testid="skip-timeline" onClick={(e) => { e.preventDefault(); document.querySelector<HTMLElement>("[data-testid=timeline-canvas]")?.focus(); }}>{t("a11y.skipTimeline")}</a>}
       <NoticeHost place={hasProject} />{/* first in the DOM (fixed on screen): its action is reached early in tab and reading order */}
-      {showHome ? <Home entries={list} current={lastId} busy={homeBusy} onOpen={(e) => openEntry(e)} onNew={homeNew} onOpenFile={homeOpenFile} onRename={homeRename} onDuplicate={homeDuplicate} onArchive={homeArchive} onExport={homeExport} onDelete={homeDelete} /> : <>
+      {showHome ? <Home entries={list} current={lastId} busy={homeBusy} onOpen={(e) => openEntry(e)} onNew={homeNew} onOpenFile={homeOpenFile} onImportCapcut={() => setCapcut({ busy: false, error: null })} onRename={homeRename} onDuplicate={homeDuplicate} onArchive={homeArchive} onExport={homeExport} onDelete={homeDelete} /> : <>
       <header className="topbar">
         <div className="brand"><span className="logo" aria-hidden="true"><Icon name="split" size={16} /></span><strong>{t("app.name")}</strong><span className="beta-badge beta-badge-bar" data-testid="beta-badge">{t("app.beta")}</span>
           <button type="button" className="topbar-projects" data-testid="topbar-projects" onClick={() => void goHome()} aria-label={t("menu.projects")} title={t("menu.projects")}><Icon name="chevronLeft" size={16} /><span>{t("menu.projects")}</span></button>
@@ -1362,6 +1392,7 @@ function Editor({ store }: { store: ProjectStore }) {
           <button className="icon-btn" aria-label={t("persist.dismiss")} onClick={() => setOfflineHidden(true)}><Icon name="close" size={20} /></button>
         </div>
       )}</>) : null} />
+      {capcutReport && !showHome && <CapcutReportDialog report={capcutReport} missing={offline} onChoose={() => { setCapcutReport(null); void locate(); }} onClose={() => setCapcutReport(null)} />}
       {dialog === "versions" && persistence.session && <VersionsDialog session={persistence.session} onRestore={restoreVersion} onClose={() => setDialog(null)} />}
       {dialog === "privacy" && <PrivacyDialog onClose={() => setDialog(null)} />}
       {dialog === "about" && <AboutDialog version={engine.status === "ready" ? engine.info.version : "…"} onHelp={() => setDialog("help")} onPrivacy={() => setDialog("privacy")} onClose={() => setDialog(null)} />}
@@ -1377,6 +1408,7 @@ function Editor({ store }: { store: ProjectStore }) {
       {dialog && typeof dialog === "object" && <ConfirmDialog title={dialog.title} body={dialog.body} confirm={dialog.confirm} danger={dialog.danger} onClose={() => setDialog(null)} onConfirm={() => { const run = dialog.run; setDialog(null); void run(); }} />}
       {dragging && <div className="drop-overlay" aria-hidden="true" data-testid="drop-overlay"><Icon name="upload" size={40} /><strong>{t("media.dropNow")}</strong></div>}
       </>}
+      {capcut && showHome && <CapcutPickDialog busy={capcut.busy} error={capcut.error} onPick={capcutPick} onClose={() => !capcut.busy && setCapcut(null)} />}
       {refusals.length > 0 && !roomy && (
         <div className="refusal-note" data-testid="refusal-note">
           <ul>{refusals.map((m) => <li key={m}>{m}</li>)}</ul>

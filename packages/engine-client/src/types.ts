@@ -45,6 +45,12 @@ export interface Engine {
    * smaller): cheap for multi-GB files. Used on import and to relink moved media (`fingerprintFile`, `relinkMedia`).
    */
   fingerprintMedia(size: number, first: Uint8Array, last: Uint8Array): Promise<string>;
+  /**
+   * Reads a CapCut desktop project (ADR 0024, `docs/features/capcut-import.md`): its folder zipped, the folder's JSON files as
+   * `{"capcut_files": {path: text}}`, or one draft file. Media is referenced by name and path (it shows as missing until relinked). Rejects with
+   * `ProjectFileError`: `encrypted` (JianYing 6+, CapCut templates), `not_capcut`, `empty`, `corrupt`, `limits`.
+   */
+  importCapcut(input: Uint8Array): Promise<CapcutImport>;
   /** Proxy job logic (ADR 0016): policy, shape, resume and the job state machine, the same Rust code on every backend. */
   readonly proxies?: ProxyPlanner;
   /** Opens video/audio files for decoding (M1-016). */
@@ -282,7 +288,39 @@ export interface OpenedProject {
   entries: string[];
 }
 
-export type ProjectFileErrorCode = "corrupt" | "missing_project" | "bad_project" | "newer_version" | "read_only" | "limits" | "invalid" | "unknown";
+export type ProjectFileErrorCode = "corrupt" | "missing_project" | "bad_project" | "newer_version" | "read_only" | "limits" | "invalid" | "encrypted" | "not_capcut" | "empty" | "unknown";
+
+/** What a CapCut import brought over, as a close match, or not at all (`app_interchange::capcut::Report`). */
+export interface CapcutReport {
+  /** "CapCut 9.5.0", empty when the draft does not say. */
+  app: string;
+  /** The draft file read, relative to the project folder. */
+  file: string;
+  clips: number;
+  titles: number;
+  sounds: number;
+  transitions: number;
+  effects: number;
+  media: { media: string; name: string; path: string; capcut_library: boolean }[];
+  close: CapcutNote[];
+  left_out: CapcutNote[];
+}
+
+/** Codes of `CapcutReport.close` / `left_out` (worded by the UI, listed in `docs/features/capcut-import.md`). */
+export type CapcutNoteCode =
+  | "transition" | "effect" | "filter" | "speed_curve" | "reverse" | "keyframe_easing" | "volume_above_200" | "text_ranges" | "text_animation"
+  | "overlap" | "hidden_clip" | "sticker" | "mask" | "clip_animation" | "keyframes_other" | "volume_keyframes" | "background_image" | "other_clip";
+
+export interface CapcutNote {
+  what: CapcutNoteCode;
+  count: number;
+}
+
+/** Result of `Engine.importCapcut`: a new project (not yet saved anywhere) and its report. */
+export interface CapcutImport {
+  project: Project;
+  report: CapcutReport;
+}
 
 /** A failure to read or write a `.overcut` file; `message` is fit to show the user. */
 export class ProjectFileError extends Error {
@@ -292,7 +330,7 @@ export class ProjectFileError extends Error {
   }
 }
 
-const FILE_ERROR_CODES: readonly string[] = ["corrupt", "missing_project", "bad_project", "newer_version", "read_only", "limits", "invalid"];
+const FILE_ERROR_CODES: readonly string[] = ["corrupt", "missing_project", "bad_project", "newer_version", "read_only", "limits", "invalid", "encrypted", "not_capcut", "empty"];
 
 /** Turns what a backend threw (a `{code, message}` JSON string, or anything else) into a `ProjectFileError`. */
 export function toProjectFileError(thrown: unknown): ProjectFileError {

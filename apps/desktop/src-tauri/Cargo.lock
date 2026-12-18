@@ -79,6 +79,7 @@ dependencies = [
  "app-audio",
  "app-core",
  "app-fx",
+ "app-interchange",
  "app-media",
  "app-model",
  "app-native-media",
@@ -101,6 +102,17 @@ version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "app-interchange"
+version = "0.3.0"
+dependencies = [
+ "app-fx",
+ "app-model",
+ "serde",
+ "serde_json",
+ "zip",
 ]
 
 [[package]]

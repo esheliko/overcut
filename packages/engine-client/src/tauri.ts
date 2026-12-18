@@ -11,7 +11,8 @@ import { createSpeechApi, type SpeechWorkerLike } from "./speech-api";
 import { createNativeSpeech, pickDesktopModel } from "./speech-native";
 import { modelStore } from "./models/store";
 import type { SpeechApi } from "./speech";
-import { parseCapabilities, parseEngineInfo, parseOpenedProject, toProjectFileError, toSubtitleError, type Cue, type EffectManifest, type Engine } from "./types";
+import { newId } from "./project";
+import { parseCapabilities, parseEngineInfo, parseOpenedProject, toProjectFileError, toSubtitleError, type CapcutImport, type Cue, type EffectManifest, type Engine } from "./types";
 
 /** Native backend: the Rust engine runs in the Tauri shell process; commands are defined in apps/desktop/src-tauri/src/lib.rs. */
 export function createTauriEngine(spawnSpeechWorker: () => SpeechWorkerLike): Engine {
@@ -55,6 +56,13 @@ export function createTauriEngine(spawnSpeechWorker: () => SpeechWorkerLike): En
     fingerprintMedia: async (size, first, last) => {
       try {
         return await invoke<string>("media_fingerprint", { size, first: Array.from(first), last: Array.from(last) });
+      } catch (e) {
+        throw toProjectFileError(e);
+      }
+    },
+    importCapcut: async (input) => {
+      try {
+        return JSON.parse(await invoke<string>("capcut_import", { input: Array.from(input), seed: newId() })) as CapcutImport;
       } catch (e) {
         throw toProjectFileError(e);
       }

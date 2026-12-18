@@ -48,6 +48,7 @@ The boundaries are enforced by `npm run lint` (`scripts/check-boundaries.mjs`) a
 | `app-text` | text clips to pixels: font fallback by script, shaping (rustybuzz), bidi, line breaking, raster with outline, shadow and box (`docs/features/text.md`); graphics: shapes, lines, arrows (same rasterizer) and sanitised SVG (resvg) (`docs/features/shapes.md`) | `Fonts`, `layout`, `render` -> `Bitmap` |
 | `app-render` | GPU compositor: builds a render graph from the evaluated frame, runs it on wgpu (WebGPU, WebGL2, Vulkan, Metal, DX12), colour management, readback for export | `Renderer`, `RenderGraph`, `Texture` |
 | `app-export` | encode orchestration, muxing (MP4/WebM/MOV/GIF...), presets, size-targeted bitrate, queue and resume | `Encoder` trait, `Muxer`, `Preset`, `ExportJob` |
+| `app-interchange` | importing other editors' projects into a new `Project` with a report of what mapped (CapCut desktop drafts; later EDL, FCPXML, OTIO: ADR 0024) | `capcut::import_json`, `Report` |
 | `app-ai` | model registry and downloader contract, runtime abstraction (WebGPU/ONNX/native), task pipelines (STT, matting, tracking, reframe, TTS...) | `Model`, `Task`, `Runtime` |
 | `app-wasm` | wasm-bindgen bindings only | |
 
@@ -100,7 +101,7 @@ React 19 + Vite, plain CSS with design tokens (no heavy component library), head
 
 ## Repository layout
 ```
-crates/            core model timeline media audio fx render export ai wasm   (Rust workspace)
+crates/            core model timeline media audio fx render export interchange ai wasm   (Rust workspace)
 apps/web           the UI (PWA)
 apps/desktop       Tauri shell (desktop + mobile targets)
 packages/          engine-client (and later: ui, i18n, schema)

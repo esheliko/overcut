@@ -7,6 +7,8 @@ declare module "@app/wasm-pkg" {
   export function project_open(bytes: Uint8Array): string;
   export function project_save(project_json: string, previous: Uint8Array): Uint8Array;
   export function media_fingerprint(size: number, first: Uint8Array, last: Uint8Array): string;
+  /** A CapCut project (zip, folder bundle or draft JSON) as `{project, report}` JSON (ADR 0024); throws `{code, message}`. */
+  export function capcut_import(input: Uint8Array, seed: string): string;
   export function subtitles_parse(src: string, name: string): string;
   export function subtitles_write(cuesJson: string, format: string): string;
   /** The built-in effect and transition manifests (EF-20) as JSON. */

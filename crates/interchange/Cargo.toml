@@ -1,0 +1,18 @@
+[package]
+name = "app-interchange"
+description = "OverCut engine: reading other editors' projects into an OverCut project (CapCut drafts first; ADR 0024)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+app-model = { path = "../model" }
+app-fx = { path = "../fx" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
