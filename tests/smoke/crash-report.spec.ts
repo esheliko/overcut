@@ -2,8 +2,9 @@ import { expect, test, type Page } from "@playwright/test";
 
 /**
  * T3-04 (M2-053, local part): on a crash the person can copy or save a crash report in one tap; file names are removed unless they tick the box;
- * "Keep crash reports on this device" (off by default, App menu > Privacy) keeps it for later. Nothing is ever sent: no request at all is made
- * from the crash to the end of the saving and copying (the network.spec.ts pattern, context-level, so Workers and the service worker count too).
+ * "Keep crash reports on this device" (off by default, App menu > Privacy) keeps it for later. Nothing is sent without a tap on Send report: no
+ * request at all is made from the crash to the end of the saving and copying (the network.spec.ts pattern, context-level, so Workers and the
+ * service worker count too).
  */
 const network = (u: string) => /^(https?|wss?):/.test(u);
 
@@ -23,7 +24,7 @@ test("a crash report copies and saves on the device, names removed, and nothing 
   await page.goto("/?e2e");
   await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
   await privacy(page);
-  await expect(page.getByTestId("privacy-crash-local")).toContainText("Local only");
+  await expect(page.getByTestId("privacy-crash-local")).toContainText("Nothing is sent on its own");
   const keep = page.getByTestId("privacy-keep-crash");
   await expect(keep).not.toBeChecked();
   await keep.check();
@@ -71,4 +72,14 @@ test("a crash report copies and saves on the device, names removed, and nothing 
   await expect(page.getByTestId("kept-crash-0-copied")).toContainText(/Copied|Select the text/);
   await page.getByTestId("privacy-keep-crash").uncheck();
   await expect(page.getByTestId("kept-crash-list")).toHaveCount(0);
+
+  // ADR 0019: "Send report" posts the session report with the person's note, only on a tap (the endpoint is faked here).
+  const posted: string[] = [];
+  await page.route("**/api/report", async (r) => { posted.push(r.request().postData() ?? ""); await r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, stored: "log" }) }); });
+  await page.getByTestId("privacy-report-note").fill("tried to import a video");
+  await page.getByTestId("privacy-report-send").click();
+  await expect(page.getByTestId("privacy-report-sent")).toContainText("Sent.");
+  const body = JSON.parse(posted[0]!) as { v: number; report: string; note: string };
+  expect(body.note).toBe("tried to import a video");
+  expect((JSON.parse(body.report) as { overcut_crash_report: number }).overcut_crash_report).toBe(1);
 });

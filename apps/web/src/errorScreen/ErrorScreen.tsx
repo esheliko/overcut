@@ -17,7 +17,7 @@ export function ErrorScreen({ crash }: { crash: CrashInfo }) {
       <div className="crash-actions">
         <button className="primary" data-testid="crash-reload" onClick={() => location.reload()}>{t("crash.reload")}</button>
       </div>
-      <ReportActions build={(names) => buildCrashReport(crash, null, { includeFileNames: names })} />
+      <ReportActions build={(names, caps) => buildCrashReport(crash, caps, { includeFileNames: names })} />
       <p className="crash-muted">{t("crash.privacy")}</p>
     </main>
   );
@@ -34,7 +34,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { fatal: F
   override state: { fatal: Fatal } = { fatal: null };
   static getDerivedStateFromError(error: unknown): { fatal: Fatal } { return { fatal: { source: "render", error, at: new Date() } }; }
   override componentDidMount(): void {
-    startCrashCapture(); // the last actions and log lines, for the report (never sent anywhere)
+    startCrashCapture(); // the last actions and log lines, for the report (sent only if the person taps Send report)
     addEventListener("error", this.onError);
     addEventListener("unhandledrejection", this.onRejection);
     fatalListener = (crash) => this.setState((s) => (s.fatal ? s : { fatal: crash }));
