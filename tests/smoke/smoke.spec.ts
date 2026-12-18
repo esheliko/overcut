@@ -46,7 +46,7 @@ test("the editor shell adapts: tool bar and sheet on a phone, tool panel always 
   }
   expect(info.project.name).toMatch(/desktop|phone/);
   // Only tools that work: Media and Edit (the clip transform, M2); no Audio, Text, Captions, Effects... promises.
-  await expect(tools.getByRole("button")).toHaveCount(phone ? 9 : 5); // nothing selected: Media, Audio, Text, Effects, Captions, Overlay (Voice-over is inside Audio since the full UX pass), Split, Canvas, Edit; wide screens dock Details, the rail holds Media, Audio, Text, Captions, Voice-over and Effects (M4 UX-2)
+  await expect(tools.getByRole("button")).toHaveCount(phone ? 7 : 5); // nothing selected: Media, Audio, Text, Effects, Captions, Canvas, More (M5 lane N, M5A-29: Edit and Add as overlay are under More, Split at the playhead is in the timeline's bar; Voice-over is inside Audio since the full UX pass); wide screens dock Details, the rail holds Media, Audio, Text, Captions, Voice-over and Effects (M4 UX-2)
 });
 
 test("transport and timeline: play advances the playhead, the canvas timeline paints", async ({ page }) => {
@@ -96,7 +96,13 @@ test("device check: reachable from the menu, shows capabilities, runs the test, 
 
   await page.goto("/");
   await page.getByRole("button", { name: "Menu" }).click();
+  // Device run 1 (owner): About shows what the app is (version, engine, Help/Privacy doors); the device check is its own door, in the menu on
+  // wide screens and inside About everywhere (the phone menu stays short).
+  if (test.info().project.name === "desktop") await expect(page.getByRole("menuitem", { name: "Device check" })).toBeVisible();
   await page.getByRole("menuitem", { name: "About OverCut" }).click();
+  await expect(page.getByTestId("about-dialog")).toBeVisible();
+  await expect(page.getByTestId("about-version")).toContainText(/Version \d+\.\d+/, { timeout: 30_000 });
+  await page.getByTestId("about-check").click();
   await expect(page.getByTestId("diagnostics")).toBeVisible();
   await expect(page.getByRole("heading", { name: "What this device supports" })).toBeVisible();
   await expect(page.getByRole("table", { name: "Video", exact: true })).toBeVisible({ timeout: 30_000 });
@@ -176,6 +182,30 @@ test("language and direction: the page declares lang and dir, and a right-to-lef
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
+test.describe("Hebrew UI", () => {
+  test.use({ locale: "he-IL" });
+test("Hebrew UI (M5 lane AN): a Hebrew phone still opens in English; the menu's language row switches to Hebrew and back, and the timeline stays left to right", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en"); // the phone's language is never followed (owner, 2026-12-14)
+  await page.getByRole("button", { name: "Menu" }).click();
+  await expect(page.getByTestId("menu-language")).toContainText("עברית");
+  await page.getByTestId("menu-language").click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "he");
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(page.getByRole("button", { name: "תפריט" })).toBeVisible();
+  expect(await page.getByTestId("timeline-canvas").evaluate((e) => getComputedStyle(e).direction)).toBe("ltr");
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang", "he");
+  await page.getByRole("button", { name: "תפריט" }).click();
+  await expect(page.getByTestId("menu-language")).toContainText("English");
+  await page.getByTestId("menu-language").click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  expect(await page.evaluate(() => localStorage.getItem("overcut.locale"))).toBeNull();
+});
+});
+
 test("timeline editing: select, split, delete, undo and redo go through the engine", async ({ page }, info) => {
   const phone = info.project.name === "phone";
   // r15: this test places clips freely by pixel (move 1 s, then grab the end handle at a fixed x); the magnetic main track (on by default) snaps a moved clip against its neighbour, so it runs with magnetic off. Magnetic behaviour is covered by ux-r15-a.spec.ts.
@@ -204,7 +234,7 @@ test("timeline editing: select, split, delete, undo and redo go through the engi
 
   await page.getByRole("button", { name: "Split at playhead" }).click();
   await expect(summary).toContainText("2 tracks, 15 clips");
-  await expect(live).toContainText("Split 1 clip");
+  await expect(live).toContainText("Split at");
   await expect(undo).toBeEnabled();
 
   await page.getByRole("button", { name: "Delete", exact: true }).click();

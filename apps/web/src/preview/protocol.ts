@@ -28,6 +28,7 @@ export type PreviewRpc =
   | { name: "strip" }
   /** Proxy jobs and where each media item's pictures come from (`proxy/`, docs/features/proxies.md). */
   | { name: "proxy" }
+  | { name: "memory"; /** Test hook: shed first, then report (no refill in between). */ shed?: "soft" | "hard" }
   | { name: "bench"; width: number; height: number; frames: number }
   | { name: "parity"; frame: number }
   /** The presented canvas as RGBA (test only): `{ width, height, data }`. Seek and wait for the exact frame first. */
@@ -38,10 +39,14 @@ export type PreviewRpc =
   | { name: "upload-path"; path: "frame" | "cpu" }
   /** Test and import: reads a LUT file's text with the compositor's parser and keeps it under `key`. Answers `{ ok, dims, size }` or `{ ok: false, error }`. */
   | { name: "lut-check"; key: string; text: string }
+  /** A LUT left the device library: the compositor frees it and the picture is drawn again without that grade (FU-20). */
+  | { name: "lut-remove"; key: string }
   /** Test hook (`?e2e` only, checked on the UI thread): the next present fails as a wgpu panic would (a trapped WebAssembly call), to check the preview recovers on WebGL2. */
   | { name: "fail-gpu" }
   /** The picture at the playhead as a small JPEG for the project card (`docs/features/projects.md`); `null` when it is black or cannot be had. */
   | { name: "poster" }
+  /** The first frame of the project (frame 0) as a small JPEG at the project's own shape, for the export sheet; the playhead is put back. `null` while playing, black, or when no frame arrives. */
+  | { name: "first-frame" }
   /** The scopes of the presented frame (T2-05, `scopes/scopeMath.ts`): `ScopeFrame`, or `null` when no frame is presented within a second. Only while the panel is open. */
   | { name: "scope" };
 
@@ -68,6 +73,8 @@ export type ToPreview =
   | { type: "proxy-config"; modes: Record<string, "auto" | "on" | "off">; capBytes: number }
   /** "Clear proxies": stop every build and delete every proxy on this device (they are rebuilt when the policy still asks for them). */
   | { type: "proxy-clear" }
+  /** Memory policy (apps/web/src/memory): the page's device tier (a Worker cannot see the `?mem=` flag) and its pressure signals (hidden page). */
+  | { type: "memory"; tier?: "low" | "mid" | "high"; shed?: "soft" | "hard" }
   /** The media card's "Retry": queue a failed or stopped lighter copy again now (W3-1). */
   | { type: "proxy-retry"; id: string }
   /** Preview quality (`quality.ts`, `ladder.ts`): `full` = paused frames and stills from the original; `ladder` = adapt playback pictures to the device. */

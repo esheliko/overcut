@@ -71,10 +71,10 @@ interface Unit { lead: Clip; partners: Clip[] }
  * puts them in place, so moving one never collides with another selected clip on the way. A collision with an unselected clip refuses the
  * whole batch (the engine's `Overlap`).
  */
-export function cutToBeatPlan(project: Project, seqIndex: number, selected: ReadonlySet<string>, every: BeatStep): CutPlan {
+export function cutToBeatPlan(project: Project, seqIndex: number, selected: ReadonlySet<string>, every: number, beatsIn?: readonly number[]): CutPlan {
   const seq = project.sequences[seqIndex];
   if (!seq) return { ops: [], placed: 0, why: "none" };
-  const beats = beatTimes(seq);
+  const beats = beatsIn ? [...beatsIn] : beatTimes(seq); // `beatsIn`: Cut to the beat (beatEdit.ts) passes the song's beats, maybe not marked yet
   if (beats.length < 2) return { ops: [], placed: 0, why: "noBeats" };
   const all = seq.tracks.flatMap((t) => t.clips.map((c) => ({ c, t })));
   const lockedClip = new Set(all.filter((x) => x.t.locked).map((x) => x.c.id));

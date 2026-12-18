@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { openFx } from "./fx-open";
 import { resolve } from "node:path";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * Scopes (M4 T2-05, docs/features/scopes.md): off by default; Alt+V (and the Colour tab's button) opens them at the top of the Effects tool; it measures the presented
@@ -33,7 +34,7 @@ test("scopes: open from the keyboard and the Colour section, measure, switch, cl
   await expect(panel.locator("canvas")).toHaveCount(1);
   const box = await panel.boundingBox();
   expect(box!.width).toBeGreaterThan(200);
-  for (const id of ["scopes-waveform", "scopes-vector", "scopes-histogram", "scopes-close"]) { const b = (await page.getByTestId(id).boundingBox())!; expect(b.height).toBeGreaterThanOrEqual(43.5); expect(b.width).toBeGreaterThanOrEqual(43.5); }
+  for (const id of ["scopes-waveform", "scopes-parade", "scopes-vector", "scopes-histogram", "scopes-close"]) { const b = (await page.getByTestId(id).boundingBox())!; expect(b.height).toBeGreaterThanOrEqual(43.5); expect(b.width).toBeGreaterThanOrEqual(43.5); }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   // M4 UX rethink: the scopes sit in the Effects tool (its panel or phone sheet), never floating over the timeline, so there is nothing to move.
   await expect(page.getByTestId("fx-tool").getByTestId("scopes")).toHaveCount(1);
@@ -58,7 +59,7 @@ test("scopes: open from the keyboard and the Colour section, measure, switch, cl
   // The Colour section's button opens it too (the palette command is the same one).
   // Phone (EP-12): the Effects sheet that Alt+V opened lies over the tool strip until it is closed.
   if (phone) await page.getByRole("button", { name: "Close panel" }).click();
-  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  if (phone) await stripTool(page, "edit");
   await openFx(page, "colour");
   await page.getByTestId("col-scopes").click();
   await expect(page.getByTestId("scopes")).toBeVisible();

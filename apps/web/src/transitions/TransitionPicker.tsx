@@ -1,8 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { createEngine, type EffectManifest, type EffectParam } from "@app/engine-client";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { createEngine, type EffectManifest, type EffectParam, type MediaRef } from "@app/engine-client";
 import { useI18n } from "../i18n";
+import { useTouchSlide } from "../inspector/touchSlide";
 import { NumberField } from "../inspector/NumberField";
 import { Icon } from "../icons";
+import { useTransitionTiles } from "../effects/tileThumbs";
 import {
   DURATION_DEFAULT, DURATION_MAX, DURATION_MIN, EASINGS, categoriesOf, clampDuration, popularOf, defaultValues, filterTransitions, hexToRgba, rgbToHex, sliceOf, transitionsOf, withParam,
   type Easing, type TransitionChoice,
@@ -14,7 +16,7 @@ import "./transitions.css";
  * chosen transition, generated from its manifest. It only produces a `TransitionChoice`; putting it between two clips is the timeline's job
  * (lane A's data model). Keyboard and touch both work: every control is a native button, range, select or checkbox of at least 44 px.
  */
-export function TransitionPicker({ onChange, initial, catalog: given, focusSearch }: { onChange(choice: TransitionChoice): void; initial?: TransitionChoice; catalog?: EffectManifest[]; /** A keyboard command opened it (M4 UX-2): the cursor goes to the search. */ focusSearch?: boolean }) {
+export function TransitionPicker({ onChange, initial, catalog: given, focusSearch, head, onBegin, mediaFrom = null, mediaTo = null }: { /** M5F-17: the media of the clip before the cut and of the clip after it: the cards show the middle of the transition between their pictures. */ mediaFrom?: Pick<MediaRef, "hash" | "uri"> | null; mediaTo?: Pick<MediaRef, "hash" | "uri"> | null; /** M5F-4: a new undo step starts (a card pick, or the start of a slider drag / field edit). */ onBegin?(): void; /** M5F-3: shown at the top of the sticky block, above Duration. */ head?: ReactNode; onChange(choice: TransitionChoice): void; initial?: TransitionChoice; catalog?: EffectManifest[]; /** A keyboard command opened it (M4 UX-2): the cursor goes to the search. */ focusSearch?: boolean }) {
   const { t } = useI18n();
   const [loaded, setLoaded] = useState<EffectManifest[] | null>(given ? transitionsOf(given) : null);
   const [failed, setFailed] = useState(false);
@@ -53,6 +55,9 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
 
   const list = loaded ?? [];
   const cats = useMemo(() => categoriesOf(list), [list]);
+  // Popular first (they show at once), then the rest.
+  const tileOrder = useMemo(() => { const pop = new Set(popularOf(list).map((m) => m.id)); return [...list.filter((m) => pop.has(m.id)), ...list.filter((m) => !pop.has(m.id))]; }, [list]);
+  const thumbs = useTransitionTiles(mediaFrom, mediaTo, tileOrder);
   const shown = useMemo(() => filterTransitions(list, cat, query), [list, cat, query]);
   const chosen = list.find((m) => m.id === id) ?? null;
   const catName = (c: string) => t(`transitions.cat.${c}`);
@@ -95,7 +100,7 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
   });
   const pick = (m: EffectManifest, el?: HTMLElement) => {
     if (el) anchor.current = { el, top: el.getBoundingClientRect().top, until: performance.now() + 800 };
-    const v = defaultValues(m); setId(m.id); setValues(v); emit(m, v, duration, easing);
+    onBegin?.(); const v = defaultValues(m); setId(m.id); setValues(v); emit(m, v, duration, easing);
   };
   // A card picked with the mouse or a finger gives focus back, so Space then plays the transition instead of pressing the card again (which
   // jumped the playhead back to the middle of the transition: Eshel's "played its start, nothing happened", 2026-12-12). Enter or Space on a
@@ -119,9 +124,9 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
       {/* M4 UX rethink (was FP5-2's fold): the chosen transition's Duration, Ease and settings come first, the cards to change it follow, so
           the settings are never under the list and there is no "Choose another" or "Close the list" step. */}
       {/* Audit 5 (D4): Duration stays in sight (stuck to the top of the panel) while the person scrolls the cards to try another. */}
-      {chosen && <div ref={stick} className="tp-stick" data-testid="transition-stick"><RangeRow id="tp-duration" label={t("transitions.duration")} min={DURATION_MIN} max={DURATION_MAX} step={0.1} value={duration} unit="s" digits={1} onChange={setDur} testId="transition-duration" /></div>}
+      {chosen && <div ref={stick} className="tp-stick" data-testid="transition-stick" onPointerDownCapture={onBegin} onFocusCapture={onBegin}>{head}<RangeRow id="tp-duration" label={t("transitions.duration")} min={DURATION_MIN} max={DURATION_MAX} step={0.1} value={duration} unit="s" digits={1} onChange={setDur} testId="transition-duration" /></div>}
       {chosen && (
-        <div className="tp-opts" data-testid="transition-options">
+        <div className="tp-opts" data-testid="transition-options" onPointerDownCapture={onBegin} onFocusCapture={onBegin}>
           {chosen.description && <p className="tp-empty">{chosen.description}</p>}
           <div className="tp-row tp-wide">
             <label htmlFor="tp-easing">{t("transitions.easing")}</label>
@@ -140,7 +145,8 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
           <ul className="tp-grid">
             {popularOf(list).map((m) => (
               <li key={m.id}>
-                <button type="button" className="tp-card" aria-pressed={m.id === id} title={m.description} onClick={(e) => pickByClick(m, e)} data-testid={`transition-pop-${m.id.replace(/^[^.]*\./, "")}`}>
+                <button type="button" className="tp-card" aria-pressed={m.id === id} title={m.description} onClick={(e) => pickByClick(m, e)} data-thumb={thumbs.has(m.id) || undefined} data-testid={`transition-pop-${m.id.replace(/^[^.]*\./, "")}`}>
+                  {thumbs.get(m.id) && <img className="tp-thumb" src={thumbs.get(m.id)} alt="" draggable={false} />}
                   <b>{m.name}</b>{m.id.endsWith(".dissolve") && <span>{t("transitions.fadeHint")}</span>}
                 </button>
               </li>
@@ -150,7 +156,7 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
       )}
       <label className="tp-search">
         <Icon name="search" />
-        <input ref={search} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("transitions.search")} aria-label={t("transitions.search")} data-testid="transition-search" />
+        <input dir="auto" ref={search} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("transitions.search")} aria-label={t("transitions.search")} data-testid="transition-search" />
       </label>
       <div className="tp-cats" role="group" aria-label={t("transitions.categories")}>
         <button type="button" className="tp-cat" aria-pressed={cat === null} onClick={() => setCat(null)} data-testid="transition-cat-all">{t("transitions.cat.all")}</button>
@@ -164,7 +170,8 @@ export function TransitionPicker({ onChange, initial, catalog: given, focusSearc
               <ul className="tp-grid">
                 {shown.filter((m) => m.category === c).map((m) => (
                   <li key={m.id}>
-                    <button type="button" className="tp-card" aria-pressed={m.id === id} title={m.description} onClick={(e) => pickByClick(m, e)} data-testid={`transition-${m.id.replace(/^[^.]*\./, "")}`}>
+                    <button type="button" className="tp-card" aria-pressed={m.id === id} title={m.description} onClick={(e) => pickByClick(m, e)} data-thumb={thumbs.has(m.id) || undefined} data-testid={`transition-${m.id.replace(/^[^.]*\./, "")}`}>
+                      {thumbs.get(m.id) && <img className="tp-thumb" src={thumbs.get(m.id)} alt="" draggable={false} />}
                       <b>{m.name}</b>
                     </button>
                   </li>
@@ -207,8 +214,8 @@ function ParamRow({ p, v, set }: { p: EffectParam; v: number[]; set(next: number
     case "point":
       control = (
         <span className="tp-pair">
-          <input id={id} type="range" min={0} max={1} step={0.01} value={v[0]} aria-label={`${p.name} X`} onChange={(e) => set([Number(e.target.value), v[1]!])} data-testid={`tparam-${p.id}-x`} />
-          <input type="range" min={0} max={1} step={0.01} value={v[1]} aria-label={`${p.name} Y`} onChange={(e) => set([v[0]!, Number(e.target.value)])} data-testid={`tparam-${p.id}-y`} />
+          <AxisSlider id={id} label={`${p.name} X`} value={v[0]!} onChange={(n) => set([n, v[1]!])} testId={`tparam-${p.id}-x`} />
+          <AxisSlider label={`${p.name} Y`} value={v[1]!} onChange={(n) => set([v[0]!, n])} testId={`tparam-${p.id}-y`} />
         </span>
       );
       out = `${Math.round(v[0]! * 100)}, ${Math.round(v[1]! * 100)}`;
@@ -218,6 +225,21 @@ function ParamRow({ p, v, set }: { p: EffectParam; v: number[]; set(next: number
   return <div className="tp-row"><label htmlFor={id}>{p.name}</label>{control}{out !== null ? <output htmlFor={id}>{out}</output> : <span />}</div>;
 }
 
+/** The filled part of a restyled slider's track (`--p`, effects.css `.fx-slider`). */
+function fillOf(value: number, min: number, max: number): CSSProperties {
+  return { "--p": `${max > min ? Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100)) : 0}%` } as CSSProperties;
+}
+
+/** One 0..1 axis of a point parameter (a position's X or Y): the restyled slider, and on touch a sideways drag only (M5P-4), like the effect sliders. */
+function AxisSlider({ id, label, value, onChange, testId }: { id?: string; label: string; value: number; onChange(next: number): void; testId: string }) {
+  const slide = useTouchSlide({ begin: () => {}, set: (x) => onChange(Math.min(1, Math.max(0, x))), end: () => {} });
+  return (
+    <div className="tp-axis" {...slide}>
+      <input id={id} type="range" className="fx-slider" style={fillOf(value, 0, 1)} min={0} max={1} step={0.01} value={value} aria-label={label} onChange={(e) => onChange(Number(e.target.value))} data-testid={testId} />
+    </div>
+  );
+}
+
 /**
  * FT5-1 (lane T): a labelled slider with its number field, the same shape as an effect parameter (lane J, UX-4): the name on its own line, the
  * slider across the rest of the row (at least 44 px high), a typed value beside it. `scale` only changes what is shown and typed.
@@ -225,10 +247,13 @@ function ParamRow({ p, v, set }: { p: EffectParam; v: number[]; set(next: number
 function RangeRow({ id, label, min, max, step, value, scale = 1, unit, digits, onChange, testId }: { id: string; label: string; min: number; max: number; step: number; value: number; scale?: number; unit: string; digits?: number; onChange(next: number): void; testId: string }) {
   const { t } = useI18n();
   const shown = (x: number) => Number((x * scale).toFixed(digits ?? 3));
+  // M5P-4: on a touch screen the track takes no finger (CSS): only a sideways drag moves it, from where it is; a vertical swipe scrolls the sheet.
+  // The picker's pointer-down capture starts the undo step, so one drag is one step.
+  const slide = useTouchSlide({ begin: () => {}, set: (x) => onChange(Math.min(max, Math.max(min, x / scale))), end: () => {} });
   return (
-    <div className="tp-row tp-range">
+    <div className="tp-row tp-range" {...slide}>
       <label htmlFor={id}>{label}</label>
-      <input id={id} type="range" aria-label={label} min={min * scale} max={max * scale} step={Math.max(step * scale, 1e-6)} value={shown(value)} onChange={(e) => onChange(Number(e.target.value) / scale)} data-testid={testId} />
+      <input id={id} type="range" className="fx-slider" style={fillOf(value, min, max)} aria-label={label} min={min * scale} max={max * scale} step={Math.max(step * scale, 1e-6)} value={shown(value)} onChange={(e) => onChange(Number(e.target.value) / scale)} data-testid={testId} />
       <NumberField className="tp-num" min={min * scale} max={max * scale} step={Math.max(step * scale, 1e-6)} value={shown(value)} aria-label={t("transitions.valueOf", { name: label })}
         onCommit={(n) => onChange(Math.min(max, Math.max(min, n / scale)))} data-testid={`${testId}-num`} />
       <span className="tp-unit" aria-hidden="true">{unit}</span>

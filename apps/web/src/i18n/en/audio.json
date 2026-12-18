@@ -14,8 +14,11 @@
   "mixer.fader": "{name} level",
   "mixer.mute": "Mute {name}",
   "mixer.solo": "Solo {name}",
-  "mixer.m": "M",
-  "mixer.s": "S",
+  "mixer.m": "Mute",
+  "mixer.s": "Solo",
+  "mixer.holds.video": "Video sound",
+  "mixer.holds.music": "Music",
+  "mixer.holds.voice": "Voice-over",
   "mixer.inf": "−∞",
   "mixer.clamped": "Levels go from {min} to {max}",
   "mixer.undoLabel": "{name} level",
@@ -54,7 +57,7 @@
   "audio.fx.preset.remove_hum": "Remove hum (50/60 Hz)",
   "audio.fx.preset.gate": "Gate (quiet the pauses)",
   "audio.fx.amount": "Amount",
-  "audio.fx.hint": "One tap for a better sound: EQ, compression or a gate, tuned for voice or music. Amount sets how strong.",
+  "audio.fx.hint": "One step for a better sound: EQ, compression or a gate, tuned for voice or music. Amount sets how strong.",
   "audio.fx.undo": "Sound preset",
   "audio.fx.amountUndo": "Preset amount",
   "audio.fx.saidOn": "{preset} on",
@@ -78,5 +81,7 @@
   "audio.voice.undo": "Voice effect",
   "audio.voice.amountUndo": "Voice effect amount",
   "audio.voice.saidOn": "{effect} on",
-  "audio.voice.saidOff": "Voice effect off"
+  "audio.voice.saidOff": "Voice effect off",
+  "audio.part.volume": "Volume",
+  "audio.part.sound": "Clean up and effects"
 }

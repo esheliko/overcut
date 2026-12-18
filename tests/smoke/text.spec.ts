@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { reveal } from "./phone-tools"; // M5 B0-17: a phone sheet shows one part of a long tool at a time
 
 /**
  * M3 T1-03/T1-04 (`docs/features/text.md`): the Text tool. Tap Text, add a title, type "Hello שלום", change its colour and size; the preview shows
@@ -72,9 +73,26 @@ test("text tool: add a title, type Hebrew, recolour and resize it; preview and e
   const words = page.getByTestId("text-words");
   await expect(words).toBeVisible();
   await words.fill("Hello שלום");
+  await reveal(page.getByTestId("text-colour")); // M5 B0-17: open its part of the phone sheet
   await page.getByTestId("text-colour").fill("#ff0000");
-  await page.getByTestId("text-size").fill("20");
-  await page.getByTestId("text-size").blur();
+  // CI-04: typing "1" then "20" key by key applies nothing until the field commits, so no 1% title flashes.
+  const sizeOf = () => page.evaluate(async () => {
+    const { session } = (window as unknown as { __overcut: { session: { editing: { project(): Promise<{ sequences: { tracks: { kind: string; clips: { text?: { size?: number } }[] }[] }[] }> } } } }).__overcut;
+    return (await session.editing.project()).sequences[0]!.tracks.find((t) => t.kind === "text")?.clips[0]?.text?.size;
+  });
+  const sizeField = page.getByTestId("text-size");
+  const was = await sizeOf();
+  await sizeField.click();
+  await sizeField.press("ControlOrMeta+a");
+  await sizeField.pressSequentially("1");
+  await page.waitForTimeout(300);
+  expect(await sizeOf()).toBe(was);
+  await sizeField.pressSequentially("2");
+  await sizeField.press("Enter");
+  await expect.poll(sizeOf).toBeCloseTo(0.12, 5);
+  await sizeField.press("ControlOrMeta+a");
+  await sizeField.pressSequentially("20");
+  await sizeField.blur();
 
   // The document holds the title on a text track with what was typed.
   await expect.poll(() => page.evaluate(async () => {
@@ -211,6 +229,7 @@ test("text: Add text puts focus in the words; colour by hex field and swatches (
 
   // A hex colour applies as typed; a bad one says so and changes nothing; a swatch is one tap.
   const hex = page.getByTestId("text-colour-hex");
+  await reveal(hex); // M5 B0-17: open its part of the phone sheet
   await hex.fill("#ff0000");
   await expect.poll(() => titleColour(page), { timeout: 10_000 }).toEqual([255, 0, 0]);
   await hex.fill("#ff00zz");

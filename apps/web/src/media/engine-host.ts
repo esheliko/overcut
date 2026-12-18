@@ -1,6 +1,6 @@
 /** A `MediaHost` backed by the engine's decoders (`Engine.media`, M1-016). The caller supplies how to open a project media file
  *  (a `File`/`Blob` resolved from `MediaRef.uri`: file handle, import registry); handles are opened once per media and reused. */
-import type { Engine, MediaHandle, MediaRef } from "@app/engine-client";
+import { widened, type Engine, type MediaHandle, type MediaRef } from "@app/engine-client";
 import type { AudioFormat, MediaHost } from "./host";
 
 const TICKS_PER_SECOND = 705_600_000;
@@ -51,7 +51,8 @@ export function engineMediaHost(open: (media: MediaRef) => Promise<MediaHandle>)
       const frame = await h.videoFrame(Math.max(0, Math.min(h.frameIndexAt(Math.round(seconds * TICKS_PER_SECOND)), Math.max(0, v.packets - 1))));
       try {
         // Scale to cover width x height (the cache keeps the small size), then turn it upright by the file's display rotation.
-        const plan = thumbPlan(frame.width, frame.height, v.rotation ?? 0, width, height);
+        // Non-square pixels (HDV 1440x1080) are widened here: the resize stretches the frame to its real shape.
+        const plan = thumbPlan(widened(frame.width, v.pixelAspect), frame.height, v.rotation ?? 0, width, height);
         const opts: ImageBitmapOptions = { resizeWidth: plan.coded.w, resizeHeight: plan.coded.h, resizeQuality: "medium" };
         const src: ImageBitmapSource = frame.kind === "gpu" ? frame.frame : new ImageData(Uint8ClampedArray.from(frame.rgba), frame.width, frame.height);
         const bmp = await createImageBitmap(src, opts);

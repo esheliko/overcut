@@ -21,8 +21,16 @@
   "guide.export.title": "Save your video",
   "guide.export.text": "Press Export, then Export in the window that opens. No watermark, and nothing leaves this device.",
   "guide.sample.try": "Try the sample",
-  "guide.sample.tryHint": "A new project with a short sample clip and a guided first edit",
+  "guide.sample.tryHint": "A short finished edit to play with: four shots, music, titles and transitions, made on this device",
   "guide.sample.clipName": "Sample clip.mp4",
   "guide.sample.musicName": "Sample music.m4a",
-  "guide.sample.failed": "The sample could not be loaded. Import a clip of your own instead."
+  "guide.sample.failed": "The sample could not be loaded. Import a clip of your own instead.",
+  "sample.edit.title": "Our little trip",
+  "sample.edit.end": "See you next time",
+  "sample.edit.project": "Our little trip (sample)",
+  "sample.edit.label": "Sample edit",
+  "sample.shot.beach": "Beach.jpg",
+  "sample.shot.hills": "Hills at dawn.jpg",
+  "sample.shot.city": "City lights.jpg",
+  "sample.shot.sunset": "Sunset.jpg"
 }

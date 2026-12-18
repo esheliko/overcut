@@ -1,13 +1,17 @@
 /* Export dialog, r14 lane C: a picture of the project, a prominent size and length, tiles that are real choices, polished progress and done views. */
 .ex-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); align-items: center; }
-@media (max-width: 420px) { .ex-hero { gap: var(--space-3); } .ex-hero .export-estimate strong { font-size: var(--text-lg); } .ex-hero .ex-frame { max-block-size: 120px; } }
+@media (max-width: 420px) { .ex-hero { gap: var(--space-3); } .ex-hero .export-estimate strong { font-size: var(--text-lg); } .ex-hero .ex-frame { --ex-h: 120px; } }
+/* Lane L (N5): on a short phone the picture and the size line are small and the "Your project" line is dropped (the first tile says the same), so the
+   first three tiles, WhatsApp among them, are on the first screen with no scroll. */
+@media (max-width: 420px) and (max-height: 700px) { .ex-hero .ex-frame { --ex-h: 88px; } .ex-hero .ex-source { display: none; } .ex-hero .export-estimate strong { font-size: var(--text-lg); } }
 .ex-hero-tx { display: flex; flex-direction: column; gap: var(--space-2); min-inline-size: 0; }
-.ex-frame { position: relative; display: grid; place-items: center; inline-size: 100%; max-block-size: 190px; margin-inline: auto; overflow: hidden; border-radius: var(--radius-md); background: var(--stage); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+/* BL-8 (B0-25): the frame has the exported picture's own shape (a 9:16 project is a tall frame, not a wide box with a small picture inside): its width is the smaller of the room and height x aspect. */
+.ex-frame { --ex-h: 190px; position: relative; display: grid; place-items: center; inline-size: min(100%, calc(var(--ex-h) * var(--ar, 1.7778))); max-block-size: var(--ex-h); margin-inline: auto; overflow: hidden; border-radius: var(--radius-md); background: var(--stage); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
 .ex-hero .ex-frame { justify-self: center; }
 .ex-frame img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; }
 .ex-frame-dim { position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) 45%, transparent); }
 .ex-stage { display: grid; place-items: center; }
-.ex-stage .ex-frame { inline-size: auto; max-inline-size: 100%; block-size: 170px; }
+.ex-stage .ex-frame { --ex-h: 170px; }
 .ex-frame .export-ok { position: absolute; inset-block-end: 8px; inset-inline-end: 8px; inline-size: 36px; block-size: 36px; margin: 0; background: var(--accent); color: var(--accent-ink); box-shadow: var(--elev-2); }
 
 /* Size and length lead; the project's own numbers drop to a quiet line. */
@@ -25,7 +29,7 @@
 .export-bar span { background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 70%, var(--fg))); }
 @media (prefers-reduced-motion: reduce) { .export-bar span { transition: none; } }
 .ex-hero .export-estimate { display: flex; flex-direction: column; gap: 2px; }
-.ex-hero .export-estimate strong { font-size: var(--text-xl, 1.5rem); font-weight: 700; line-height: 1.15; }
+.ex-hero .export-estimate strong { font-weight: 700; line-height: 1.15; white-space: nowrap; } /* size from the line itself (--text-xl) or the phone rules above: a font-size here overrode them, and "About 7–12 MB" ran 7 px past a 360 px dialog */
 .ex-est-fmt { color: var(--muted); font-size: var(--text-sm); font-weight: 500; }
 .ex-hero-tx, .ex-hero .export-estimate { text-align: start; align-items: flex-start; }
 
@@ -79,7 +83,7 @@
 .ex-kind button span { min-inline-size: 0; text-align: center; overflow-wrap: anywhere; } /* M2.1-UX-34 (f): a narrow tab wraps, never cuts its name */
 /* Audit 3 (O26): Video, GIF & stills and Sound only share one row at 360 px (the third wrapped onto a row of its own); a phone drops their icons. */
 @media (max-width: 420px) { .ex-kind button svg { display: none; } }
-.ex-kind .ex-kind-on { background: var(--bg); color: var(--fg); box-shadow: var(--elev-1, 0 1px 2px rgb(0 0 0 / 0.15)); }
+.ex-kind .ex-kind-on { background: var(--surface-3); color: var(--fg); } /* M5P-44: the same "selected" as the Details tabs (`.segmented`) */
 .ex-image { display: flex; flex-direction: column; gap: var(--space-2); }
 .ex-image-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: var(--space-2) var(--space-3); }
 .ex-image .export-estimate { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: var(--text-lg); }
@@ -96,7 +100,7 @@
 .ex-chip[aria-checked="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--fg); font-weight: 650; box-shadow: inset 0 0 0 1px var(--accent); }
 .ex-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 420px) { .ex-chip { padding-inline: 10px; } }
-.ex-image-hero .ex-frame { max-block-size: 160px; }
+.ex-image-hero .ex-frame { --ex-h: 160px; }
 
 /* T2-06: the frame being exported, over the still taken when the dialog opened; a lighter veil once it is live. */
 .ex-live { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; background: var(--stage); }
@@ -143,7 +147,7 @@
 .ex-chapter-actions > button { min-width: 0; justify-content: center; }
 
 /* Sound only (T2-07): a waveform stands in for the picture. */
-.ex-audio-frame { aspect-ratio: 2 / 1; padding: var(--space-3); }
+.ex-audio-frame { --ar: 2; aspect-ratio: 2 / 1; padding: var(--space-3); }
 .ex-wave { inline-size: 100%; block-size: 100%; fill: var(--accent); opacity: 0.85; }
 
 /* M3 FP-6: on a short phone the done card's head is one line of facts (size, length, format) over the file name, without the picture (it took 180 px on a
@@ -162,4 +166,66 @@
   .export-dialog[data-phase="done"] .export-sidecar :is(.export-actions, .ex-chapter-actions) > button { block-size: 44px; min-block-size: 44px; padding-inline: var(--space-2); white-space: nowrap; }
   .export-dialog[data-phase="done"] .export-note { font-size: var(--text-xs); line-height: 1.35; margin-block: 0; }
   .export-dialog[data-phase="done"] .export-body { gap: var(--space-2); }
+}
+
+/* Lane L (A21): the "where Save puts it" line gives way on the shortest phones (320x568), where the done card has no room to spare above the footer (chapters.spec). */
+@media (max-height: 600px) { .ex-save-where { display: none; } }
+/* M5A-8: "Tell me when it's done" is the first row of the sticky action row (full width), so the footer cannot hide it. */
+.export-dialog[data-phase="running"] .export-actions > :is(.export-notify-ask, .export-notify-state) { flex: 1 1 100%; }
+
+/* FD5-3 / FP5-7: a transparent export shows the checkerboard behind the dialog's picture, so the switch visibly does something */
+.ex-frame[data-alpha="true"] { background: repeating-conic-gradient(#808080 0 25%, #c0c0c0 0 50%) 0 0 / 14px 14px; }
+.ex-frame[data-alpha="true"] > img { opacity: 0.88; }
+
+/* M5F-21: a phone held sideways. The dialog is wide and short, so the picture and size stay on the left and "Where is it going?" sits beside them,
+   instead of below the fold; the Export button spans both (sticky footer). */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 1000px) {
+  .export-dialog[data-phase="idle"] .export-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); column-gap: var(--space-4); row-gap: 0; align-content: start; }
+  .export-dialog[data-phase="idle"] .export-body > * { grid-column: 1; margin-block-end: var(--space-2); }
+  .export-dialog[data-phase="idle"] .export-body > .export-presets { grid-column: 2; grid-row: 2 / span 12; align-self: start; margin-block-end: 0; }
+  .export-dialog[data-phase="idle"] .export-body > .export-footer { grid-column: 1 / -1; grid-row: auto; }
+  .export-dialog[data-phase="idle"] .export-body > .ex-kind { grid-column: 1 / -1; }
+  .export-dialog[data-phase="idle"] .export-body > .export-presets { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+}
+
+/* M5F-16: the progress view's long lines (what the picture is made from, "paused while in the background") are small print on a short phone, so they sit above the sticky buttons. */
+@media (max-height: 700px) {
+  .export-dialog[data-phase="running"] .export-body { gap: var(--space-2); }
+  .export-dialog[data-phase="running"] .export-note { font-size: var(--text-xs); line-height: 1.35; margin-block: 0; }
+  .export-dialog[data-phase="running"] .ex-stage .ex-frame { --ex-h: 84px; }
+}
+/* Narrow phone: Hide, Export another and Cancel share one row (the stacked three took 190 px of a 640 px screen); "Tell me when it's done" keeps its own row above. */
+@media (max-width: 420px) {
+  .export-dialog[data-phase="running"] .export-body > .export-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+  .export-dialog[data-phase="running"] .export-body > .export-actions > * { flex: none; min-inline-size: 0; padding-inline: var(--space-2); font-size: var(--text-sm); }
+  .export-dialog[data-phase="running"] .export-body > .export-actions > :is(.export-notify-ask, .export-notify-state) { grid-column: 1 / -1; }
+}
+
+/* M5P-19: the Export dialog's chip rows fill their row evenly (every chip grows to share the line, none is cut or ragged at the end); the rows with the longest
+   labels (frame rate with 8 steps, format, loudness) take the full width. */
+.ex-adv-chips .ex-chips { display: flex; flex-wrap: wrap; }
+.ex-adv-chips .ex-chip { flex: 1 1 auto; }
+.ex-adv-chips > .ex-chips-field:has(> .ex-chips[data-testid="export-fps"]),
+.ex-adv-chips > .ex-chips-field:has(> .ex-chips[data-testid="export-format"]),
+.ex-adv-chips > .ex-chips-field:has(> .ex-chips[data-testid="export-quality"]),
+.ex-adv-chips > .ex-chips-field:has(> .ex-chips[data-testid="export-loudness"]) { grid-column: 1 / -1; }
+
+/* M5 lane AM (rotation row): a phone held sideways while exporting (640x360, 667x375, 844x390). The sticky row of four buttons covered all but the top
+   of the percentage. Now the picture sits on the left, the percentage, bar and notes on the right, and the buttons share one row under both. The "Export
+   another" settings (also phase running) keep their own layout: only the progress view (it has the percentage) changes. The done card's two button
+   rows become one row, so the file facts and notes keep their room. */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 1000px) {
+  .export-dialog[data-phase="running"] .export-body:has(> .export-percent) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); column-gap: var(--space-5); row-gap: 0; align-content: start; }
+  .export-dialog[data-phase="running"] .export-body:has(> .export-percent) > * { grid-column: 2; margin-block: 0 var(--space-2); }
+  .export-dialog[data-phase="running"] .export-body:has(> .export-percent) > .ex-stage { grid-column: 1; grid-row: 1 / span 7; align-self: start; margin: 0; }
+  .export-dialog[data-phase="running"] .export-body:has(> .export-percent) .ex-stage .ex-frame { --ex-h: min(150px, 36dvh); }
+  .export-dialog[data-phase="running"] .export-body > .export-percent { font-size: 44px; padding-block: 0; text-align: start; }
+  .export-dialog[data-phase="running"] .export-body:has(> .export-percent) > .export-actions { grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-2); margin-block: auto calc(-1 * var(--space-2)); }
+  .export-dialog[data-phase="running"] .export-body:has(> .export-percent) > .export-actions > * { min-inline-size: 0; padding-inline: var(--space-2); font-size: var(--text-sm); line-height: 1.2; white-space: normal; }
+  .export-done-footer { flex-direction: row; gap: var(--space-2); }
+  .export-done-footer > .export-actions { flex: 1 1 0; gap: var(--space-2); }
+  .export-done-footer > .export-actions > * { padding-inline: var(--space-2); white-space: nowrap; }
+  .ex-done-head .ex-stage .ex-frame { max-block-size: 96px; }
+  .ex-done-head .ex-done-file div { display: flex; align-items: baseline; gap: var(--space-2); padding: var(--space-1) var(--space-3); }
+  .ex-done-head .ex-done-file dd { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }

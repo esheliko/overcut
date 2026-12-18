@@ -135,7 +135,9 @@ async function toastClear(page: Page, label: string) {
   const tracks = Number(/(\d+) tracks?/.exec((await page.locator("#tl-summary").textContent()) ?? "")?.[1] ?? 0);
   const lanes = { x: cv.x, y: cv.y + 30, width: cv.width, height: Math.min(cv.height - 30, tracks * 60) };
   const vw = page.viewportSize()!.width;
-  expect(meets(t, pic), `${label}: toast over the picture`).toBe(false);
+  // M5 BL-2 (stale since): on a phone the notice sits on the picture's foot, never on the timeline; elsewhere the picture stays clear.
+  if (label.startsWith("phone")) expect(meets(t, cv), `${label}: toast over the timeline`).toBe(false);
+  else expect(meets(t, pic), `${label}: toast over the picture`).toBe(false);
   expect(meets(t, transport), `${label}: toast over the transport`).toBe(false);
   expect(meets(t, lanes), `${label}: toast over a lane`).toBe(false);
   expect(t.x).toBeGreaterThanOrEqual(0);

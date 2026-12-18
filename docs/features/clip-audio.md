@@ -51,7 +51,7 @@ No new Tauri command or wasm binding is needed: ops and the evaluated descriptio
 - Smoke: `tests/smoke/clip-audio.spec.ts` (Details volume and fade, line drag, mute, export level).
 
 ## Trim to the video (UX r17, C-1)
-- When a new sound clip (a song added to a short video) ends after the last picture, the timeline shows ONE toast for 5 s: "The sound runs N s past the video · Trim to the video". Nothing changes on its own (lead decision). The clips a project opened with never raise it, and each clip is offered once.
+- M5 BL-4 (replaces the r17 offer): when a new sound clip (a song added to a short video) ends after the last picture it is cut at the picture's end on its own, with a 2 s fade-out, as ONE undo step; the note "Music trimmed to 0:05 · Undo" says so. Music alone, linked camera sound and clips a project opened with are left whole; each clip is fitted once. The tail stays on the clip: drag its end back to bring it in.
 - The same action is "Trim to the video" in the audio clip's context menu (selected sound clips) and in the palette (selected sound clips, else every sound clip running past the picture). Delete on the selected black after the last picture does the same.
 - Logic: `timeline/fitMusic.ts` (`fitToVideoPlan`): picture end = the latest clip end on a shown video track; every unlocked, unlinked audio-track clip that starts before it and ends after it gets a `trim_out` at the picture end, batched: one edit, one undo step. Reasons it cannot run: no picture, already fits, locked track.
 - Edge zones beat the volume line: within a selected sound's trim zone a drag at the line's height trims (the fade handles at the top corners still win).
@@ -208,3 +208,7 @@ Rust `voice.rs`: a 220 Hz sine pitched up/down (100%, 25%, 50%) within 1% of the
 
 ### Cost (measured 2026-12-05 in the container, release build, 4-core Xeon)
 DSP time per 0.2 s stereo chunk at 48 kHz: Higher voice 1.9 ms, Deeper voice 1.1 ms, Robot 0.21 ms, Radio 0.23 ms, Echo 0.02 ms, Small room / Big hall 0.40 ms (all under 1% of real time). The export of the 1 s test clip with Higher voice took about 1 s end to end in the smoke run (the same as without).
+
+## M5 lane K (seeing and setting sound)
+- A **thin lane** (26 px) draws the volume line and fade ramps of a changed clip squeezed into the lane, without handles. The Volume tool and Details set the values.
+- **One volume for several sounds**: More > Volume 50% / 100% / 150% sets every selected sound (a picture's linked sound counts) in ONE undo step (`volumeOps`); fades and effects are kept.

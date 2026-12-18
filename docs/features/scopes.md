@@ -1,4 +1,4 @@
-# Scopes: waveform, vectorscope, histogram (M4 T2-05, PV-04)
+# Scopes: waveform, RGB parade, vectorscope, histogram (M4 T2-05, PV-04; parade M5 CI-01)
 
 **Behaviour.** A card at the top of the Effects tool, under its tabs (M4 UX rethink: it floated over the timeline, Details or the whole phone sheet before), shows one scope of the picture the preview presents: Waveform (brightness of each picture column, bright at the top, graticule at 0/25/50/75/100 %), Vector (Cb/Cr, BT.709, with R/Yl/G/Cy/B/Mg targets at 75 %), Levels (histogram: luma plus red, green, blue). Under it a text summary: "Highlights clipped 2%, shadows crushed 0%, brightness 48%, colour 31%". Opened from the Colour tab ("Show scopes"), the palette ("Show or hide the video scopes") or **Alt+V** (rebindable; both also open the Effects tool on Colour); closed by its X, the same key or Escape (focus returns to where it was). **Off by default; closed, no request is made and nothing is computed.** Never part of an export (HTML over the page).
 
@@ -10,7 +10,7 @@
 
 **Cost.** Measured here (headless Chromium, software GPU, 160 x 120 canvas, so not a device number): Worker round trip p50 3.8 ms, p95 6.0 ms; the maths and both trace images on a 256 x 144 picture 1.9 ms in Node (about 37k pixels, so a 1080p frame costs the same maths, plus one canvas bitmap copy and a downscale). That is under 3 % of a 66 ms budget; the 1080p capture copy on a real GPU is **not measured yet** (add to the next device run: open the scopes over a 1080p clip while playing and read `ms` from `__overcutPreview.rpc({name:"scope"})`). Allocation per update: one `getImageData` (~147 KB) and the posted result (~230 KB, copied once); no per-pixel allocation. Zero cost when closed.
 
-**Edge cases.** No picture (empty timeline, a frame that never presents within 1 s): the panel says "No picture to measure yet". A decode that fails leaves the last scopes. Parade (RGB) is not built: the histogram shows R, G and B overlaid.
+**Edge cases.** No picture (empty timeline, a frame that never presents within 1 s): the panel says "No picture to measure yet". A decode that fails leaves the last scopes. Parade (M5 CI-01): the RGB parade shows the red, green and blue waveforms side by side (same pass and capture as the waveform; `parade` in `computeScopes`, `3 x width` columns), next to Waveform, Vector and Levels; the histogram still overlays R, G and B.
 
 **Accessibility.** The panel is a labelled region; each scope has a text label; the summary is real text (not a live region, so it does not chatter at 15 fps); opening and closing are announced; every control is >= 44 px; nothing is hover-only.
 

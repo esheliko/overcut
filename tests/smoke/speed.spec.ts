@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { originShift } from "./timeline-geometry";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /** M2-008: the Speed tab: a preset changes the selected clip (and its linked sound) in one undo step; the field takes a typed value; the note says pitch is kept. */
 const FLASH = resolve("crates/media/tests/fixtures/flash_click.mp4");
@@ -19,7 +20,7 @@ test("speed: presets and the field change the selected clip, undo reverts", asyn
   const dg = await originShift(page);
   if (phone) await page.touchscreen.tap(box.x + dg + 68, box.y + 56);
   else await page.mouse.click(box.x + dg + 68, box.y + 56);
-  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  if (phone) await stripTool(page, "edit");
   await page.getByRole("tab", { name: "Speed" }).click();
 
   const field = page.getByTestId("speed-field");
@@ -47,7 +48,7 @@ test("speed: presets and the field change the selected clip, undo reverts", asyn
 
   if (phone) await page.getByRole("button", { name: "Close panel" }).click();
   await page.getByRole("button", { name: UNDO }).click();
-  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  if (phone) await stripTool(page, "edit");
   if (phone) await page.getByRole("tab", { name: "Speed" }).click();
   await expect(page.getByTestId("speed-preset-2")).toHaveAttribute("aria-pressed", "true");
 });
@@ -76,7 +77,7 @@ async function openSpeed(page: Page, phone: boolean, clip = FLASH): Promise<void
   const dg = await originShift(page);
   if (phone) await page.touchscreen.tap(box.x + dg + 68, box.y + 56);
   else await page.mouse.click(box.x + dg + 68, box.y + 56);
-  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  if (phone) await stripTool(page, "edit");
   await page.getByRole("tab", { name: "Speed" }).click();
 }
 

@@ -162,6 +162,8 @@ export interface TrackInfo {
   height: number;
   /** Clockwise degrees to apply when displaying (frames are returned in coded orientation). */
   rotation: number;
+  /** Shape of one coded pixel, horizontal : vertical (MP4 `pasp`), absent = square. An HDV camcorder clip is 1440x1080 with [4, 3]: shown 1920x1080. */
+  pixelAspect?: [number, number];
   /** Colour primaries, transfer, matrix and range from the container (WebM `Colour`, MP4 `colr`/`vpcC`); absent when it declares none. Video only. */
   colour?: ColourInfo | null;
   sampleRate: number;
@@ -514,6 +516,8 @@ export interface Editing {
   apply(ops: Op | Op[], coalesce?: number): Promise<EditOutcome>;
   undo(): Promise<EditOutcome>;
   redo(): Promise<EditOutcome>;
+  /** Keeps at most `limit` undo steps (0 = unlimited), dropping the oldest now; resolves to how many were dropped. The document, journal and redo are untouched. Set after `open`/`recover` (memory policy). */
+  setUndoLimit(limit: number): Promise<number>;
   /** The current project document. */
   project(): Promise<Project>;
   /** Every applied op as JSON Lines (the raw op journal; autosave uses `takeLog`). */
@@ -635,6 +639,9 @@ export interface AudioSegment {
   track_fx?: AudioFx;
   /** The clip's voice effect (M3 T3-04): after the presets, before the stretch (`ClipStretchCache`). */
   voice?: VoiceFx;
+  /** The clip's speed ramp (M5 CI-03) and its timeline length in ticks: the clip's source window is stretched along the picture's time map. */
+  ramp?: SpeedRamp;
+  clip_duration?: number;
 }
 
 /** Where the voice plays in the window (window-relative samples `[start, end)`, sorted, never overlapping): what music tracks duck under. */

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Animated, Project } from "../../packages/engine-client/src/model.generated";
 import type { EffectManifest } from "../../packages/engine-client/src/types";
-import { addToClipsOps, clearClipsOps, groupByCategory, pickerGroups, POPULAR_EFFECTS, presetToClipsOps, MAX_EFFECTS, applyPresetOps, choiceOfTransition, cutHandleTicks, touchingAfter, filterEffects, defaultValues, easingOfPicker, pickerEasingOf, touchingBefore, transitionOfChoice, editedValue, keyAt, newEffect, newEffectFromCatalogue, presetOf, replaceWithPresetOps, slotsOf, toggledKey, valueAt, withKey, withoutKey } from "../../apps/web/src/effects/effectsModel";
+import { pictureClips, cutClips, effectToClipsOps, transitionToCutsOps, addToClipsOps, clearClipsOps, groupByCategory, pickerGroups, POPULAR_EFFECTS, presetToClipsOps, MAX_EFFECTS, applyPresetOps, choiceOfTransition, cutHandleTicks, touchingAfter, filterEffects, defaultValues, easingOfPicker, pickerEasingOf, touchingBefore, transitionOfChoice, editedValue, keyAt, newEffect, newEffectFromCatalogue, presetOf, replaceWithPresetOps, slotsOf, toggledKey, valueAt, withKey, withoutKey } from "../../apps/web/src/effects/effectsModel";
 import { clipToOffer } from "../../apps/web/src/effects/effectsTool";
 import { MAX_PRESETS, PRESETS_KEY, loadPresets, savePresets, withPreset, withoutPreset } from "../../apps/web/src/effects/presets";
 
@@ -212,15 +212,43 @@ test("M4 UX-2: an empty Effects tool offers the top clip under the playhead, els
   assert.equal(clipToOffer(null, 0), null);
 });
 
+test("apply to all (M5A-2, M5A-12): pictures only, the other clips get the effect and the cuts get the transition", () => {
+  const p = proj();
+  const seq = p.sequences[0]!;
+  seq.tracks[0]!.clips.push({ id: "t", start: 0, duration: S, text: { content: "hi" } } as never, { id: "adj", start: 0, duration: S, adjustment: true } as never);
+  assert.deepEqual(pictureClips(p).map((c) => c.id), ["a", "b", "c"], "titles and adjustment layers keep their own look");
+  assert.deepEqual(cutClips(p).map((c) => c.id), ["b"], "only b starts at a cut (a has nothing before it, c follows a gap)");
+  const e = { ...newEffect(manifest, "e1"), values: [{ value: 0.4 }] };
+  let n = 0;
+  const ops = effectToClipsOps(pictureClips(p), { id: "a", effect: e }, () => `n${++n}`);
+  assert.deepEqual(ops.map((o) => (o as { clip: string }).clip), ["b", "c"], "not back onto the clip it came from");
+  assert.deepEqual(ops.map((o) => (o as { effect: { id: string } }).effect.id), ["n1", "n2"], "each clip gets its own instance id");
+  assert.equal((ops[0] as { effect: { values: { value: number }[] } }).effect.values[0]!.value, 0.4);
+  const tr = transitionToCutsOps(p, { id: "overcut.dissolve", version: "1.0.0", values: [0.5], duration: 5, easing: "linear" });
+  assert.equal(tr.length, 1);
+  assert.deepEqual({ op: tr[0]!.op, clip: (tr[0] as { clip: string }).clip, duration: (tr[0] as { transition: { duration: number } }).transition.duration }, { op: "set_clip_transition", clip: "b", duration: S }, "kept within the clip it leads into");
+});
+
 test("a colour tool added from the catalogue starts at a visible setting; other effects keep their defaults (owner journeys 2026-12-13)", () => {
   const colour = { id: "overcut.colour-wheels", version: "1", name: "Colour wheels", kind: "effect", category: "colour", params: [
     { id: "shadows", type: "colour", default: "#ffffff" }, { id: "shadows_level", type: "float", default: 0, min: -1, max: 1 },
     { id: "mids", type: "colour", default: "#ffffff" }, { id: "mids_level", type: "float", default: 0, min: -1, max: 1 },
+    { id: "other", type: "float", default: 0.5, min: 0, max: 1 },
   ] } as unknown as EffectManifest;
   const e = newEffectFromCatalogue(colour, "e1");
   assert.equal(e.values!.length, defaultValues(colour).length, "same flat layout as the defaults");
-  assert.deepEqual(e.values!.slice(0, 5).map((v) => v.value), [0.55, 0.75, 1, 1, -0.05]);
-  assert.deepEqual(e.values!.slice(5).map((v) => v.value), [1, 1, 1, 1, 0], "params without a starter keep their defaults");
+  assert.deepEqual(e.values!.slice(0, 5).map((v) => v.value), [0.4, 0.65, 1, 1, -0.05]);
+  assert.deepEqual(e.values!.slice(5, 10).map((v) => v.value), [1, 0.78, 0.55, 1, 0.12], "M5F-14: the midtones move too");
+  assert.deepEqual(e.values!.slice(10).map((v) => v.value), [0.5], "params without a starter keep their defaults");
   const plain = { id: "overcut.vignette", version: "1", name: "Vignette", kind: "effect", category: "stylize", params: [{ id: "amount", type: "float", default: 0.85, min: 0, max: 1 }] } as unknown as EffectManifest;
   assert.deepEqual(newEffectFromCatalogue(plain, "e2"), newEffect(plain, "e2"));
+});
+
+test("renamedPreset: trims and keeps 60 characters, ignores an empty name or an unknown id", async () => {
+  const { renamedPreset } = await import("../../apps/web/src/effects/presets");
+  const list = [{ id: "a", name: "One", effects: [] }, { id: "b", name: "Two", effects: [] }] as never;
+  assert.deepEqual((renamedPreset(list, "a", "  Warm  ") as { name: string }[]).map((p) => p.name), ["Warm", "Two"]);
+  assert.equal((renamedPreset(list, "a", "x".repeat(80)) as { name: string }[])[0]!.name.length, 60);
+  assert.deepEqual(renamedPreset(list, "a", "   "), list);
+  assert.deepEqual(renamedPreset(list, "zzz", "Q"), list);
 });

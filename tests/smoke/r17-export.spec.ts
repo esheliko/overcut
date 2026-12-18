@@ -112,11 +112,11 @@ test("UX-16: Advanced is chip rows: sizes by plain name up to the project's (mar
   const res = page.getByTestId("export-resolution");
   await expect(res.getByRole("radio")).toHaveText(["1080p · project", "720p", "480p"]);
   await expect(res).toHaveAttribute("data-value", "1920x1080");
-  await expect(page.getByTestId("export-fps").getByRole("radio")).toHaveText(["24", "25", "30 · project", "50", "60"]);
+  await expect(page.getByTestId("export-fps").getByRole("radio")).toHaveText(["23.976", "24", "25", "29.97", "30 · project", "50", "59.94", "60"]) // M5P-19;
   for (const id of ["export-resolution", "export-fps", "export-format", "export-quality"]) await expect(page.getByTestId(id)).toHaveAttribute("role", "radiogroup");
   for (const chip of await dialog.locator(".ex-adv-chips .ex-chip").all()) expect((await chip.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.getByTestId("export-resolution-1280x720").click();
-  await expect(page.getByTestId("export-summary")).toContainText("1280×720");
+  await expect(page.getByTestId("export-summary")).toContainText("720p");
   // arrow keys move the choice (a radio group)
   await page.getByTestId("export-fps-same").focus();
   await page.keyboard.press("ArrowRight");
@@ -173,7 +173,11 @@ test("UX-17: no sound caveat before export; the time left waits for 5%", async (
   await expect(page.getByTestId("export-go")).toBeVisible();
   const dialog = page.getByTestId("export-dialog");
   await expect(dialog).not.toContainText("may not play");
-  await expect(dialog).not.toContainText("without sound");
+  // M5F-2 (lane Y): the one place that may say it before exporting is the WhatsApp choice (where iPhones need AAC); never the figure or the format line.
+  await expect(dialog.locator(".ex-hero")).not.toContainText("without sound");
+  await expect(dialog.getByTestId("export-format-note")).toHaveCount(0);
+  const others = await dialog.locator(".export-chip-choice:not(:has([data-testid=export-preset-whatsapp]))").allInnerTexts();
+  expect(others.filter((t) => /without sound/.test(t))).toEqual([]);
   await expect(page.getByTestId("export-format-warning")).toHaveCount(0);
   // Watch every frame of the progress view: a "… left" figure never shows below 5%.
   await page.evaluate(() => {

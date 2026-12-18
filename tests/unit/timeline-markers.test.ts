@@ -105,3 +105,19 @@ test("W5-5: new markers are numbered (Marker 1, Marker 2...); a renamed or delet
   const plan = addMarkerPlan(sc, 6 * TPS, "e".repeat(32), "Marker 4");
   assert.equal((plan.ops[0] as { marker: { name?: string } }).marker.name, "Marker 4");
 });
+
+test("M5P-1: the In/Out notice and the stored point use the sequence's own frame rate (23.976, 25, 30, 50, 60)", () => {
+  for (const [num, den, nominal] of [[24000, 1001, 24], [25, 1, 25], [30, 1, 30], [50, 1, 50], [60, 1, 60]] as const) {
+    const p = structuredClone(base);
+    p.sequences[0]!.frame_rate = { num, den };
+    const sc = buildScene(p);
+    const ft = sc.frameTicks;
+    // the playhead frames are the sequence's own, the way the player counts them: 2 s 0 frames, then 4 s 12 frames
+    const inn = rangePlan(sc, "start", nominal * 2 * ft);
+    const op = inn.ops[0] as Extract<typeof inn.ops[0], { op: "set_range" }>;
+    assert.equal(op.range!.start, nominal * 2 * ft, `${num}/${den}: In is stored at the frame's own ticks`);
+    assert.equal(inn.say.values!.time, "00:00:02:00", `${num}/${den}: the notice reads the player's 2 s`);
+    const out = rangePlan(sc, "end", (nominal * 4 + 12) * ft);
+    assert.equal(out.say.values!.time, "00:00:04:12", `${num}/${den}: Out reads 4 s 12 frames`);
+  }
+});

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openFx } from "./fx-open";
 import { resolve } from "node:path";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * Effects on a clip (M4 T1-01 / T1-02, `docs/features/effects.md`): Details > Effects adds an effect from the catalogue, its controls come from the
@@ -28,7 +29,7 @@ async function openClip(page: Page, phone: boolean): Promise<void> {
     const c = s.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!;
     s.setSelection(new Set([c.id]));
   });
-  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  if (phone) await stripTool(page, "edit");
 }
 
 test("effects: add from the catalogue, edit a value, key it, reorder, switch off, undo, save and apply a preset", async ({ page }, info) => {
@@ -119,7 +120,7 @@ test("a transition across a cut on one track is kept at the picker's length (M4 
   });
   expect(ids).toBeTruthy();
   // EP-12: the Edit sheet may still be open over the strip (Edit is under it); open it only when it is not.
-  if (phone && !(await page.locator('.library[data-open="true"][data-tool="edit"]').isVisible())) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  if (phone && !(await page.locator('.library[data-open="true"][data-tool="edit"]').isVisible())) await stripTool(page, "edit");
   // The phone sheet is still settling after the split: click through the DOM instead of waiting for it to hold still.
   await openFx(page, "transition");
   await page.getByTestId("transition-wipe").evaluate((el) => (el as HTMLElement).click());
@@ -203,7 +204,7 @@ test("several clips selected: one effect goes on all of them in one undo step; t
     return [c.id, "0000000000000000000000000000aa02"];
   });
   // EP-12: the Edit sheet from openClip is still open (at half it lies over the strip, so Edit is under it); open it only when it is not.
-  if (phone && !(await page.locator('.library[data-open="true"][data-tool="edit"]').isVisible())) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  if (phone && !(await page.locator('.library[data-open="true"][data-tool="edit"]').isVisible())) await stripTool(page, "edit");
   await page.getByTestId("insp-fx-link").evaluate((el) => (el as HTMLElement).click()); // M4 UX rethink: Details leads to the Effects tool
   await page.getByTestId("fxm-add").evaluate((el) => (el as HTMLElement).click());
   await expect(page.getByTestId("fx-group-colour")).toBeAttached();

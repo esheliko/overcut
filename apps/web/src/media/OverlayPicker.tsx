@@ -22,7 +22,7 @@ export function OverlayPicker({ items, onPick, onFiles, onClose }: { items: read
         <ul className="overlay-grid" aria-label={t("overlay.title")}>
           <li>
             <button className="overlay-tile overlay-device" onClick={() => input.current?.click()} data-testid="overlay-device">
-              <span className="overlay-thumb" aria-hidden="true"><Icon name="upload" size={22} /></span>
+              <span className="overlay-thumb" aria-hidden="true"><Icon name="upload" size={24} /></span>
               <span className="overlay-name">{t("overlay.device")}</span>
             </button>
           </li>
@@ -30,7 +30,7 @@ export function OverlayPicker({ items, onPick, onFiles, onClose }: { items: read
             <li key={i.id}>
               <button className="overlay-tile" onClick={() => onPick(i.id)} aria-label={t("overlay.use", { name: i.name })} data-testid="overlay-choice">
                 <span className="overlay-thumb" aria-hidden="true">
-                  {i.poster ? <img src={i.poster} alt="" draggable={false} /> : <Icon name={iconForKind(i.kind)} size={22} />}
+                  {i.poster ? <img src={i.poster} alt="" draggable={false} /> : <Icon name={iconForKind(i.kind)} size={24} />}
                   {i.kind !== "image" && <span className="bin-dur">{formatDuration(i.durationTicks)}</span>}
                 </span>
                 <span className="overlay-name">{i.name}</span>

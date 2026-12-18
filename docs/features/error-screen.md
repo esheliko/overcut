@@ -1,6 +1,6 @@
 # Feature: the error screen and "Copy diagnostics report" (XT-06)
 
-Code: `apps/web/src/errorScreen/` (`crash.ts` pure state and report, `ErrorScreen.tsx` screen and boundary), wired in `main.tsx`, `persistence.tsx` (save state), `App.tsx` (engine failure). Tests: `tests/unit/crash-report.test.ts`, `tests/unit/crash-redact.test.ts`, `tests/smoke/open-with.spec.ts` and `tests/smoke/crash-report.spec.ts` (forced error). Local-only crash reports (T3-04, M2-053): the *remote* part (an endpoint, ADR 0019) is deferred to M3+ by the owner; nothing here makes a request.
+Code: `apps/web/src/errorScreen/` (`crash.ts` pure state and report, `ErrorScreen.tsx` screen and boundary), wired in `main.tsx`, `persistence.tsx` (save state), `App.tsx` (engine failure). Tests: `tests/unit/crash-report.test.ts`, `tests/unit/crash-redact.test.ts`, `tests/smoke/open-with.spec.ts` and `tests/smoke/crash-report.spec.ts` (forced error). Crash reports (T3-04, M2-053) are local unless the person taps **Send report** (ADR 0019: `send.ts`, endpoint `apps/web/server/report.mjs`, tests `tests/unit/report-endpoint.test.ts`, smoke steps in `crash-report.spec.ts` and `formats.spec.ts`).
 
 ## Behaviour
 - A top-level React boundary shows one calm screen instead of a blank page for: a render error, an uncaught exception (`window` `error`), and `reportFatal(source, error)` (used when the engine cannot start; the hook for any Worker whose loss makes the editor unusable). An unhandled promise rejection is **not** fatal (a failed import is not a crash); it is kept in a short list that goes into the report.
@@ -11,11 +11,13 @@ Code: `apps/web/src/errorScreen/` (`crash.ts` pure state and report, `ErrorScree
 - **Size cap** 32 KB: over it, the oldest log lines, then actions, then problems go first, then the stack and message are shortened.
 - **Keep crash reports on this device** (App menu > Privacy, off by default, `keepReport` in `errorScreen/crash.ts`): when on, each crash's report (names removed) is stored in local storage, newest 5; the Privacy page lists them with Copy/Save and "Delete kept crash reports"; turning it off deletes them. The Privacy page also offers Copy/Save of a report of this session (no crash).
 - **Export failure** (R-08): the failure details have **Copy crash report** (same format, `source: "export"`, the details in `detail`, names removed).
-- Copying uses the clipboard; when blocked the text is shown selected for manual copy. **Nothing is sent anywhere**; no network call, no new allow-list host.
+- Copying uses the clipboard; when blocked the text is shown selected for manual copy.
+- **Send report** (ADR 0019): above Copy/Save wherever `ReportActions` is used, with an optional "What were you doing?" line; also a compact Send report on every file card that did not import and on the phone's refusal note (the real error is kept per card by `noteImportFailure`: extension, type, size, error class, never the name). Sending asks the engine for capabilities (3 s timeout) so the report has GPU and codecs. Status line: Sending… / Sent (as report N) / no connection / could not send. Web only (`canSendReports`). Nothing is sent without the tap; no new outside host (same-origin `/api/report`).
+- **Server** (`apps/web/server/report.mjs` -> `.vercel/output/functions/api/report.func`): POST only, same-site origin, 48 KB, rate limit, logs every report (`overcut-report` lines in the Vercel function log) and opens a GitHub issue labelled `error-report` when `OVERCUT_REPORT_TOKEN` is set on the Vercel project. Read reports with `gh api 'repos/esheliko/overcut/issues?labels=error-report&state=open'`.
 
 ## Test hook
 `/?e2e&force-error=<ms>` makes the app throw while rendering after <ms> (smoke tests and screenshots). Needs `?e2e`; without it the parameter does nothing.
 
 ## Known gaps
-- The device report on this screen has no GPU/codec capabilities (asking the engine that just failed is unreliable); `/diagnostics` has them.
+- Copy/Save have no GPU/codec capabilities (asking the engine that just failed is unreliable); Send asks with a timeout, `/diagnostics` has them all.
 - A Worker dying silently (preview, export) is not yet routed to `reportFatal`: the preview and export surfaces show their own errors; the persistence worker already turns into the "saving is not working" note.

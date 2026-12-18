@@ -1,7 +1,7 @@
 /** Menu pieces for the accent picker (UX-05) and the install affordance (PM-12). Kept out of App.tsx; both fail soft. */
 import { useEffect, useId, useRef, useState } from "react";
 import { announce } from "./a11y/announcer";
-import { useI18n } from "./i18n";
+import { LANGUAGES, useI18n } from "./i18n";
 import { Icon } from "./icons";
 import { useInstall } from "./install";
 import { loadScrubPrep, saveScrubPrep } from "./preview/strip/setting";
@@ -30,6 +30,18 @@ export function AccentPicker() {
         ))}
       </div>
     </div>
+  );
+}
+
+/** M5 lane AN: the Language setting. One row that switches to the other language, named in that language ("עברית" / "English"), so someone who
+ *  cannot read the current one still finds theirs. English is the default; the phone's language is not followed (Eshel, 2026-12-14). */
+export function LanguageItem({ onDone, className = "menu-row" }: { onDone(): void; className?: string }) {
+  const { t, locale, setLocale } = useI18n();
+  const other = LANGUAGES.find((l) => l.tag !== locale.split("-")[0]) ?? LANGUAGES[0]!;
+  return (
+    <button className={className} role="menuitem" lang={other.tag} data-testid="menu-language" aria-label={t("lang.switchTo", { lang: other.name })} onClick={() => { onDone(); setLocale(other.tag === "en" ? null : other.tag); }}>
+      <Icon name="globe" size={16} className="menu-ic" /><span>{other.name}</span>
+    </button>
   );
 }
 

@@ -5,6 +5,7 @@
 - Actions per row: open, plus a "…" menu with rename, duplicate, export, archive/restore, delete (see `project-library.md`). Delete always asks first ("cannot be undone"; media files on disk are untouched). Header: New project, Open file… (a `.overcut` becomes its own project; the open one is never replaced).
 - First screen: the list when there are several projects, the only project when there is one, a new project when there are none (first start). Reachable any time from the app menu → **Projects** (leaves the open project cleanly: journal folded into its file).
 - Menu **New project…** / **Open project…** keep their old meaning (replace the open project, with a version snapshot first, `canvas.md`); the list's buttons add projects instead.
+- **Names** (M5P-49): a project nobody named (no name, or the home's "Project 14 Dec" / "Project 14 Dec 2" from the last year, `isPlaceholderName`) is named when its first clip lands: "beach - 14 Dec" from the first main-track clip's file, or "14 Dec - 21:40" when the file name is a camera's or a phone's number (IMG_2041, VID-2026..., PXL_..., screenshots; `nameFromClip`). ASCII " - ", not "·": Chromium saved a project whose name had "·" as "download". A name the person typed is never replaced; the sample sets its own.
 - Empty state: "No projects yet — start a new project or open a .overcut file."
 
 ## Data

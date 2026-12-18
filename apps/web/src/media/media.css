@@ -1,5 +1,5 @@
 /* Media bin, r14 lane C: grid / list toggle, "On timeline" pill with a use count, press feedback, inviting empty state. */
-.bin-view-btn { flex: none; display: grid; place-items: center; inline-size: 44px; min-block-size: 44px; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--muted); transition: background var(--dur-fast), color var(--dur-fast), transform var(--dur-instant); }
+.bin-view-btn { flex: none; display: grid; place-items: center; inline-size: 44px; min-block-size: 44px; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--muted); transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-instant) var(--ease-out); }
 .bin-view-btn:hover { color: var(--fg); }
 .bin-view-btn:active { transform: scale(0.94); }
 .bin-view-btn[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
@@ -8,7 +8,7 @@
 /* The pill replaces the tiny check: it says it in words and counts the uses. */
 .bin .bin-on-timeline { inline-size: auto; block-size: auto; display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px 1px 5px; border-radius: var(--radius-full, 999px); background: var(--accent-soft); color: var(--accent-text); font-size: var(--text-2xs, 11px); font-weight: 600; line-height: 1.5; white-space: nowrap; flex: none; }
 .bin .bin-card:active:not([data-status="offline"]) { transform: scale(0.985); }
-.bin .bin-card { transition: background var(--dur-fast), transform var(--dur-instant), border-color var(--dur-fast); }
+.bin .bin-card { transition: background var(--dur-fast) var(--ease-out), transform var(--dur-instant) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
 /* r15: the accent outline now means "the card you tapped" (selected), not "on the timeline" (that has its own pill), so the real selection reads clearly. */
 .bin .bin-card[data-selected] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .bin .bin-on-label { color: var(--fg); }
@@ -53,7 +53,7 @@
 
 /* Overlay picker: the bin's pictures and videos as thumbnails. */
 .overlay-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; max-block-size: min(56dvh, 460px); overflow: auto; }
-.overlay-tile { display: grid; gap: 6px; inline-size: 100%; padding: 0 0 6px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-2); color: var(--fg); text-align: start; overflow: hidden; cursor: pointer; min-block-size: 44px; transition: border-color var(--dur-fast), transform var(--dur-instant); }
+.overlay-tile { display: grid; gap: 6px; inline-size: 100%; padding: 0 0 6px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-2); color: var(--fg); text-align: start; overflow: hidden; cursor: pointer; min-block-size: 44px; transition: border-color var(--dur-fast) var(--ease-out), transform var(--dur-instant) var(--ease-out); }
 .overlay-tile:hover { border-color: var(--accent); }
 .overlay-tile:active { transform: scale(0.97); }
 .overlay-tile:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 2px; }
@@ -70,8 +70,8 @@
 .bin-proxy-stopped { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--fg); }
 .bin-proxy-retry { min-height: 44px; min-width: 44px; font-size: var(--text-xs); }
 .bin-proxy-switch { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; font-size: var(--text-xs); text-align: start; }
-.bin-proxy-knob { position: relative; flex: none; width: 28px; height: 16px; border-radius: 8px; background: var(--line); transition: background 120ms; }
-.bin-proxy-knob::after { content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--bg); transition: transform 120ms; }
+.bin-proxy-knob { position: relative; flex: none; width: 28px; height: 16px; border-radius: 8px; background: var(--line); transition: background var(--dur-menu) var(--ease-out); }
+.bin-proxy-knob::after { content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--bg); transition: transform var(--dur-menu) var(--ease-out); }
 .bin-proxy-switch[aria-checked="true"] .bin-proxy-knob { background: var(--accent); }
 .bin-proxy-switch[aria-checked="true"] .bin-proxy-knob::after { transform: translateX(12px); }
 [dir="rtl"] .bin-proxy-switch[aria-checked="true"] .bin-proxy-knob::after { transform: translateX(-12px); }
@@ -137,4 +137,23 @@
     .bin-bar > .bin-import > .bin-import-short { display: none; }
     .bin-bar > .bin-import { flex: 1 1 var(--target); }
   }
+}
+/* M5 B0-10: a phone's Media sheet opens in the list (whole names, the + beside the picture, MediaBin.tsx). Its rows keep the 44 px menu button
+   (Preview, Remove, tags, Insert / Overwrite: M2.1-UX-20; a long press is not something anyone finds) in place of the tag button, whose action the
+   menu holds: four buttons left a video's name three letters wide at 360 px. */
+.library[data-detent] .bin .bin-list:not([data-view="grid"]) .bin-menu-btn { display: inline-grid; }
+.library[data-detent] .bin .bin-list:not([data-view="grid"]) .bin-tag-btn:not(.bin-overlay-btn) { display: none; }
+/* FU-13 (B0-11): on a narrow grid card the switch's name wraps to a second line instead of ending in "Smooth edi…"; the row grows with it. */
+.bin .bin-list[data-view="grid"] .bin-proxy-row { block-size: auto; }
+.bin .bin-list[data-view="grid"] .bin-proxy-switch > span:not(.bin-proxy-knob) { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2; }
+
+/* M5 FU-13b (B0-11): on touch, a grid card's actions (tag, overlay, menu, +) sit in a row under the name, not on the poster; the poster stays clear and the
+   badge and name are not covered. Mouse keeps the corner buttons that appear on hover. */
+@media (pointer: coarse) {
+  .bin .bin-list[data-view="grid"] > .bin-card { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--space-1); padding-inline-end: var(--space-1); }
+  .bin .bin-list[data-view="grid"] > .bin-card > .bin-thumb, .bin .bin-list[data-view="grid"] > .bin-card > .bin-text { flex: 0 0 100%; }
+  .bin .bin-list[data-view="grid"] > .bin-card > .bin-text { padding-inline: 8px; }
+  .bin .bin-list[data-view="grid"] > .bin-card > .bin-act { position: static; inset: auto; translate: none; flex: none; margin-inline-start: 0; background: none; backdrop-filter: none; }
+  .bin .bin-list[data-view="grid"] > .bin-card > .bin-act:last-child, .bin .bin-list[data-view="grid"] > .bin-card > .bin-menu-btn { margin-inline-start: 0; }
+  .bin .bin-list[data-view="grid"] > .bin-card > :is(.bin-act):nth-last-child(1) { margin-inline-start: auto; }
 }

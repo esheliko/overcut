@@ -209,3 +209,27 @@ test("ETA (R-03): a job that slows down late is not promised early; the figure f
   for (let ms = 0; ms <= 40_000; ms += 250) { const v = stepEta(t, ms, ms / 100_000); if (v !== null && ms > 15_000) seen.push(v); }
   for (let i = 1; i < seen.length; i++) assert.ok(seen[i]! <= seen[i - 1]! + 1, "counts down on a steady rate");
 });
+
+test("lane AP: a long finish keeps reporting, so the host's stall watchdog is not tripped while the file is written", async () => {
+  const plan = planExport(project(10), { sequence: "s" });
+  const { env } = segmentedEnv(plan, 0, [], { safe: 0, bytes: 0 });
+  let clock = 0;
+  let beats = 0;
+  const progress: ExportProgress[] = [];
+  const slow: typeof env = {
+    ...env,
+    now: () => (clock += 300),
+    finish: async (beat) => {
+      for (let i = 0; i < 5; i++) {
+        beat?.();
+        beats++;
+      }
+      return { fileBytes: 1 };
+    },
+  };
+  await runExport(slow, new AbortController().signal, (p) => progress.push(p));
+  const before = progress.length;
+  assert.equal(beats, 5);
+  // every beat (the clock moves 300 ms per call, over the 200 ms limit) produced a finalizing report after the last frame
+  assert.ok(progress.filter((p) => p.phase === "finalizing").length >= 5, `finalizing reports ${before}`);
+});

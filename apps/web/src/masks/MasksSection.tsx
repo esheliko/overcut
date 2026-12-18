@@ -1,3 +1,5 @@
+import { tapKey } from "../touchWords";
+import { touchSlide } from "../inspector/touchSlide";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { newId, type Clip, type Mask } from "@app/engine-client";
 import { useI18n } from "../i18n";
@@ -73,6 +75,7 @@ export function MasksSection({ clip }: { clip: Clip }): ReactNode {
     announce(t("masks.added", { name: t("masks.shape.freehand") }), "polite");
   };
   const edit = (m: Mask, next: Mask, key?: number) => send(setMaskOp(clip.id, next), label, key);
+  const slide = useRef<Parameters<typeof touchSlide>[0]["current"]>(null); // a touch drag along a slider track (M5P-4)
   const press = {
     onPointerDown: () => { gesture.current = newGestureKey(); },
     onPointerUp: () => { gesture.current = undefined; },
@@ -90,14 +93,14 @@ export function MasksSection({ clip }: { clip: Clip }): ReactNode {
     const animated = isAnimated(m, k);
     const on = !!keyAt(animatedOf(m, k), rel, tol);
     return (
-      <div className="fx-field" key={k} data-animated={animated || undefined}>
+      <div className="fx-field" key={k} data-animated={animated || undefined} {...(readOnly ? {} : touchSlide(slide, { begin: () => { gesture.current = newGestureKey(); }, set: (x) => typed(m, k, x / scale), end: () => { gesture.current = undefined; } }))}>
         <span className="fx-label">{name}</span>
         <input type="range" className="fx-slider" data-testid={`mask-slider-${m.id}-${k}`} aria-label={name} disabled={readOnly} min={min * scale} max={max * scale} step={Math.max(step * scale, 1e-6)} value={c * scale}
           style={{ "--p": `${max > min ? ((c - min) / (max - min)) * 100 : 0}%` } as CSSProperties} {...press} onChange={(ev) => typed(m, k, Number(ev.currentTarget.value) / scale)} />
         <NumberField className="fx-num" data-testid={`mask-num-${m.id}-${k}`} aria-label={t("masks.valueOf", { name })} disabled={readOnly} min={min * scale} max={max * scale} step={Math.max(step * scale, 1e-6)}
           value={Number((v * scale).toFixed(2))} {...press} onCommit={(n) => typed(m, k, n / scale)} />
         <span className="fx-unit" aria-hidden="true">{unit}</span>
-        <button type="button" className="fx-btn fx-diamond" data-testid={`mask-key-${m.id}-${k}`} aria-pressed={on} disabled={readOnly || !onClip} aria-label={t(on ? "effects.removeKey" : "effects.addKey", { name })} title={t(on ? "effects.removeKey" : "effects.addKey", { name })} onClick={() => edit(m, withToggledKey(m, k, rel, tol))}>
+        <button type="button" className="fx-btn fx-diamond" data-testid={`mask-key-${m.id}-${k}`} aria-pressed={on} disabled={readOnly || !onClip} aria-label={t(on ? "effects.removeKey" : "effects.addKey", { name })} title={t(on ? "effects.removeKey" : "effects.addKey", { name })} onClick={() => { edit(m, withToggledKey(m, k, rel, tol)); announce(t(on ? "keyframe.say.removed" : "keyframe.say.added", { name }), "polite"); }}>
           <Diamond filled={on} />
         </button>
       </div>
@@ -154,7 +157,7 @@ export function MasksSection({ clip }: { clip: Clip }): ReactNode {
       {masks.length === 0 && !mine?.drawing && <p className="fx-note" data-testid="mask-empty">{t("masks.empty")}</p>}
       {mine?.drawing ? (
         <div className="fx-sub" data-testid="mask-drawing">
-          <p className="fx-note" aria-live="polite">{t("masks.drawing", { n: String(mine.drawing.length), min: String(MIN_POINTS), max: String(MAX_POINTS) })}</p>
+          <p className="fx-note" aria-live="polite">{t(tapKey("masks.drawing", "masks.drawing.touch"), { n: String(mine.drawing.length), min: String(MIN_POINTS), max: String(MAX_POINTS) })}</p>
           <div className="fx-row">
             <button type="button" className="fx-main" data-testid="mask-draw-done" disabled={mine.drawing.length < MIN_POINTS} onClick={finishDrawing}>{t("masks.drawDone")}</button>
             <button type="button" className="fx-main" data-testid="mask-draw-undo" disabled={mine.drawing.length === 0} onClick={() => patchActiveMask({ drawing: mine.drawing!.slice(0, -1) })}>{t("masks.drawUndo")}</button>

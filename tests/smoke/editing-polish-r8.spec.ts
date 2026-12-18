@@ -97,5 +97,7 @@ test("M7: a picked transition card stays in view, whole and under the Duration b
   const bar = (await page.getByTestId("transition-duration").boundingBox())!;
   expect(after.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
   expect(after.y + after.height).toBeLessThanOrEqual(page.viewportSize()!.height);
-  expect(Math.abs(after.y - before)).toBeLessThan(after.height);
+  // M5F-3: the pinned name / "Apply to all cuts" row now sits above Duration in the sticky block, so the card may sit that much lower.
+  const pin = (await page.getByTestId("fx-transition-pin").boundingBox())!;
+  expect(Math.abs(after.y - before)).toBeLessThan(after.height + pin.height);
 });

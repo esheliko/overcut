@@ -15,6 +15,23 @@ export class FrameCache<T extends Held> {
 
   constructor(private budgetBytes: number, private maxFrames: number, private sizeOf: (f: T) => number) {}
 
+  /** New caps (memory policy: the device tier changed); evicts down to them at once (pinned frames wait). */
+  setBudget(budgetBytes: number, maxFrames: number): void { this.budgetBytes = budgetBytes; this.maxFrames = maxFrames; this.evict(); }
+
+  /** Let go of rebuildable frames, keeping at most `keep` (0..1) of what is held now. A frame being drawn is pinned and goes when unpinned. */
+  shed(keep: number): void {
+    const bytes = this.budgetBytes, frames = this.maxFrames;
+    this.budgetBytes = Math.floor(this.bytes * keep); this.maxFrames = Math.floor(this.order.length * keep);
+    let i = 0;
+    while ((this.order.length > this.maxFrames || this.bytes > this.budgetBytes) && i < this.order.length) {
+      const o = this.order[i]!;
+      const f = this.media.get(o.media)?.get(o.index);
+      if (f && this.refs.has(f)) { i++; continue; }
+      this.drop(o.media, o.index);
+    }
+    this.budgetBytes = bytes; this.maxFrames = frames;
+  }
+
   get size(): number { return this.order.length; }
   get usedBytes(): number { return this.bytes; }
   has(media: string, index: number): boolean { return this.media.get(media)?.has(index) ?? false; }
@@ -109,6 +126,14 @@ export class ThumbStore<B extends { close?(): void }> {
 
   constructor(private max = 300) {}
 
+  /** New cap (memory policy); drops the oldest down to it. */
+  setMax(max: number): void { this.max = max; this.trim(); }
+
+  /** Close bitmaps, oldest first, keeping at most `keep` (0..1) of what is held now. */
+  shed(keep: number): void { const to = Math.floor(this.order.length * keep); while (this.order.length > to) { const o = this.order.shift()!; this.remove(o.media, o.seconds); } }
+
+  private trim(): void { while (this.order.length > this.max) { const o = this.order.shift()!; this.remove(o.media, o.seconds); } }
+
   get size(): number { return this.order.length; }
 
   add(media: string, seconds: number, bitmap: B, width: number, height: number): void {
@@ -118,7 +143,7 @@ export class ThumbStore<B extends { close?(): void }> {
     if (list[at]?.seconds === seconds) { list[at]!.bitmap.close?.(); list[at] = { seconds, bitmap, width, height }; return; }
     list.splice(at, 0, { seconds, bitmap, width, height });
     this.order.push({ media, seconds });
-    while (this.order.length > this.max) { const o = this.order.shift()!; this.remove(o.media, o.seconds); }
+    this.trim();
   }
 
   /** The thumbnail closest in time to `seconds`. */

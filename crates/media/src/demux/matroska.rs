@@ -126,11 +126,37 @@ fn parse_tracks(d: &[u8]) -> Result<Vec<Entry>, MediaError> {
         let cid = String::from_utf8_lossy(get(&k, 0x86).unwrap_or(&[])).into_owned();
         let private = get(&k, 0x63A2).unwrap_or(&[]).to_vec();
         let (mut width, mut height, mut rate, mut channels) = (0u32, 0u32, 0u32, 0u16);
+        let mut pixel_aspect = (1u32, 1u32);
         let mut colour = ColourInfo::default();
         if let Some(v) = get(&k, 0xE0) {
             let vk = children(v)?;
             width = get(&vk, 0xB0).map_or(0, uint).try_into().unwrap_or(0);
             height = get(&vk, 0xBA).map_or(0, uint).try_into().unwrap_or(0);
+            // DisplayWidth 0x54B0 / DisplayHeight 0x54BA in DisplayUnit 0x54B2 pixels (0, the default): a clip stored 1440x1080 and shown
+            // 1920x1080 has non-square pixels, 4:3 wide (the same answer MP4's `pasp` gives). Other units (cm, inches, aspect ratio) are the
+            // same shape of fraction, so only the ratio is used.
+            let dim = |id| get(&vk, id).map_or(0, uint).try_into().unwrap_or(0u32);
+            let (dw, dh) = (dim(0x54B0), dim(0x54BA));
+            if dw > 0 && dh > 0 && width > 0 && height > 0 {
+                pixel_aspect = super::mp4::reduce_aspect(
+                    u32::try_from(
+                        u64::from(dw) * u64::from(height)
+                            / gcd_u64(
+                                u64::from(dw) * u64::from(height),
+                                u64::from(dh) * u64::from(width),
+                            ),
+                    )
+                    .unwrap_or(0),
+                    u32::try_from(
+                        u64::from(dh) * u64::from(width)
+                            / gcd_u64(
+                                u64::from(dw) * u64::from(height),
+                                u64::from(dh) * u64::from(width),
+                            ),
+                    )
+                    .unwrap_or(0),
+                );
+            }
             if let Some(c) = get(&vk, 0x55B0) {
                 // Colour: MatrixCoefficients 0x55B1, Range 0x55B9 (1 broadcast, 2 full), TransferCharacteristics 0x55BA, Primaries 0x55BB.
                 let ck = children(c)?;
@@ -170,6 +196,7 @@ fn parse_tracks(d: &[u8]) -> Result<Vec<Entry>, MediaError> {
                 width,
                 height,
                 rotation: 0,
+                pixel_aspect,
                 colour,
                 sample_rate: rate,
                 channels,
@@ -446,6 +473,7 @@ async fn block<S: Source>(
         offset: body + header_len,
         size: u32::try_from(payload).map_err(|_| invalid("block too large"))?,
         keyframe: key,
+        skip: Vec::new(),
     });
     Ok(())
 }
@@ -531,4 +559,11 @@ fn finish(st: State, format: ContainerFormat) -> Result<Probe, MediaError> {
         duration: from_info.unwrap_or(longest),
         tracks,
     })
+}
+
+fn gcd_u64(mut a: u64, mut b: u64) -> u64 {
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    a.max(1)
 }

@@ -1,3 +1,4 @@
+import { recordRenderer } from "./preview/rendererInfo";
 import { sequenceHasPicture, type Engine, type Project } from "@app/engine-client";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from "react";
 import { announce } from "./a11y/announcer";
@@ -5,8 +6,9 @@ import { useI18n } from "./i18n";
 import { Icon } from "./icons";
 import { clipCount, timelineEnd } from "./media/plan";
 import { useImportPicker } from "./media/MediaBin";
+import { runSampleEdit, sampleClipFile } from "./onboarding/Guide";
 import type { Source } from "./media/sources";
-import { setPosterSource } from "./posterSource";
+import { setPosterSource, setFirstFrameSource } from "./posterSource";
 import type { ScopeFrame } from "./scopes/scopeMath";
 import { setScopeSource } from "./scopes/scopeSource";
 import { useScopeCommands } from "./scopes/useScopeCommands";
@@ -39,7 +41,7 @@ import { trimPreview } from "./timeline/trimPreview";
 import { useProjectStore, useStore } from "./store/projectStore";
 import type { Clip } from "@app/engine-client";
 import { setProxyStatus } from "./media/proxy-state";
-import { ProxyHint } from "./preview/proxy/ProxyHint";
+import { ProxyCaption, ProxyHint } from "./preview/proxy/ProxyHint";
 import { QualityControls } from "./preview/QualityControls";
 import { AudioMeters } from "./audio/AudioMeters";
 import { WaveGlyph } from "./export/WaveGlyph";
@@ -47,7 +49,7 @@ import { useIdleHide } from "./preview/fullscreen";
 import { SafeAreaGuides } from "./preview/SafeAreaGuides";
 import { loadSafeAreas, saveSafeAreas } from "./preview/safeAreas";
 import { loopStore } from "./preview/loopStore";
-import { setLutChecker, type LutCheck } from "./luts/checker";
+import { setLutChecker, setLutForgetter, type LutCheck } from "./luts/checker";
 import { cancelPick, finishPick, setPixelSampler, usePicking } from "./effects/eyedropper";
 
 const IDLE = { rate: { num: 30, den: 1 } as Rate, size: { width: 1920, height: 1080 }, endTicks: 60 * TICKS_PER_SECOND };
@@ -171,7 +173,7 @@ function MissingFrame({ missing, reopen, rate, onRelink }: { missing: ReadonlyMa
 }
 
 /** The drag handles of the selected clip. Hidden while playing and for a moment after the playhead moved (scrubbing), so they never cover the picture being watched. */
-function HandlesLayer({ clip, rate, size, boxRef, picture, hidden, onEdit }: { clip: Clip; rate: Rate; size: { width: number; height: number }; boxRef: { current: HTMLElement | null }; picture?: { width: number; height: number }; hidden: boolean; onEdit(next: Parameters<ReturnType<typeof useTransformEdit>>[1], key: number, what: "position" | "scale" | "rotation"): void }) {
+function HandlesLayer({ clip, rate, size, boxRef, picture, hidden, onEdit }: { clip: Clip; rate: Rate; size: { width: number; height: number }; boxRef: { current: HTMLElement | null }; picture?: { width: number; height: number }; hidden: boolean; onEdit(next: Parameters<ReturnType<typeof useTransformEdit>>[1], key: number, what: "position" | "scale" | "rotation" | "crop"): void }) {
   const frame = useProjectStore((s) => s.playhead);
   const [moving, setMoving] = useState(false);
   const last = useRef(frame);
@@ -242,6 +244,15 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
   const loopRef = useRef(false);
   loopRef.current = loop;
   const { open, field } = useImportPicker(onImport, "preview-input");
+  // BL-8 (B0-21): a first-time user sees "Try a sample" on the empty editor, not only in Projects. Fails soft: the note says to import a clip instead.
+  const [sampleBusy, setSampleBusy] = useState(false);
+  const [sampleFailed, setSampleFailed] = useState(false);
+  const trySample = useCallback(async () => {
+    setSampleBusy(true); setSampleFailed(false);
+    try { await runSampleEdit(store, onImport, t); } catch { // M5P-49: the finished little edit; the plain clip when the shots cannot be painted
+      try { await onImport([{ file: await sampleClipFile(t("guide.sample.clipName")) }]); } catch { setSampleFailed(true); }
+    } finally { setSampleBusy(false); }
+  }, [onImport, t, store]);
   const noGpu = useRef(t("preview.noGpu"));
   noGpu.current = t("preview.noGpu");
   const cb = useRef({ onPlaying });
@@ -308,11 +319,13 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
     hostRef.current = host;
     playerRef.current = host.player;
     setPosterSource(() => host.rpc<Blob | null>({ name: "poster" }));
+    setFirstFrameSource(() => host.rpc<Blob | null>({ name: "first-frame" }));
     setScopeSource(() => host.rpc<ScopeFrame | null>({ name: "scope" }));
     setLutChecker((key, text) => host.rpc<LutCheck>({ name: "lut-check", key, text }));
+    setLutForgetter((key) => void host.rpc<null>({ name: "lut-remove", key }).catch(() => undefined));
     setPixelSampler(async (u, v) => { const px = await host.rpc<number[]>({ name: "pixel", u, v }); return px.length >= 3 ? [px[0]! / 255, px[1]! / 255, px[2]! / 255] : null; });
     setHostVersion((v) => v + 1);
-    void host.ready.catch(() => setProblem(noGpu.current));
+    void host.ready.then((info) => recordRenderer(info), () => setProblem(noGpu.current));
     const hook = window as unknown as { __overcutPreview?: unknown };
     hook.__overcutPreview = {
       player: host.player,
@@ -329,7 +342,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
       /** Tests: show a lighter-copy status (progress, a copy in use) without making a real one (r17-shell.spec.ts). */
       proxyStatus: (st: Parameters<typeof setProxyStatus>[0]) => setProxyStatus(st),
     };
-    return () => { setPosterSource(null); setScopeSource(null); setLutChecker(null); setPixelSampler(null); cancelPick(); release(); if (hostRef.current === host) { hostRef.current = null; playerRef.current = null; } };
+    return () => { setPosterSource(null); setFirstFrameSource(null); setScopeSource(null); setLutChecker(null); setLutForgetter(null); setPixelSampler(null); cancelPick(); release(); if (hostRef.current === host) { hostRef.current = null; playerRef.current = null; } };
   }, [emit, canvasGen]);
 
   // The decoders the player reads: the Worker opens its own, from the bin's files.
@@ -382,7 +395,9 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
         // it is an echo only while the player really shows that frame, or is playing (state then lags the player).
         if (!p || p.isPlaying || p.frame === frame) return;
       }
-      if (p) pendingSeek.current = { frame, until: performance.now() + 400 };
+      // Up to 2 s: a seek right after a frame-rate or canvas change waits for the player to re-configure (~0.5 s on a slow machine), and the
+      // frame it re-publishes on the way must not pull the playhead back (an In point set then landed at 0, time-keys smoke on CI).
+      if (p) pendingSeek.current = { frame, until: performance.now() + 2000 };
       p?.seek(frame);
     };
     follow();
@@ -416,7 +431,10 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
     if (!box) return;
     const fit = () => {
       const r = box.getBoundingClientRect();
-      const s = canvasBackingSize(r.width, r.height, window.devicePixelRatio || 1, size);
+      // The backing store always has the sequence's shape, even while the box is still animating from the old one (the first big photo of a
+      // project: 16:9 -> 3:4). Sized from the box's current shape it showed the picture squeezed until the debounced resize (lane AL).
+      const shape = size.width > 0 && size.height > 0 ? size.width / size.height : r.width / Math.max(1, r.height);
+      const s = canvasBackingSize(Math.min(r.width, r.height * shape), Math.min(r.height, r.width / shape), window.devicePixelRatio || 1, size);
       hostRef.current?.resize(s.width, s.height);
     };
     fit();
@@ -485,6 +503,18 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
     window.addEventListener(COMMAND_EVENT, on);
     return () => window.removeEventListener(COMMAND_EVENT, on);
   }, []);
+  // M5 lane AM: leaving OverCut (another app, a call, the lock screen, another tab) pauses playback, as CapCut does: a phone stops drawing a page in
+  // the background, so the sound would run on with no picture and the playhead would be somewhere else on return. Coming back leaves it paused.
+  useEffect(() => {
+    const onVis = () => {
+      const p = playerRef.current;
+      if (document.visibilityState !== "hidden" || !p?.isPlaying) return;
+      rangeRun.current = null;
+      p.pause();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
 
   const picking = usePicking();
   const p = () => playerRef.current;
@@ -546,6 +576,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
         if ((e.target as HTMLElement).closest(".th, .tc, .loop-btn, .fs-btn, button")) return;
         store.setSelection(new Set());
       }}>
+        <ProxyCaption />
         <div ref={boxRef} className={showHandles && !playing ? "canvas framed" : "canvas"} style={{ ["--ar" as string]: ar, aspectRatio: String(ar) }} data-loaded={view.has} onPointerDownCapture={pickTitle} onDoubleClick={onCanvasDouble}>
           <canvas key={canvasGen} ref={canvasRef} className="preview-canvas" data-testid="preview-canvas" aria-label={t("preview.canvas")} role="img" />
           {comparing && <span className="compare-badge" data-testid="compare-badge">{t("colour.compare.before")}</span>}
@@ -561,10 +592,16 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
               <Icon name="film" size={30} />
               <span>{t("preview.hint")}</span>
               {!hasMedia && (
-                <button className="chip-btn" disabled={!engine} onClick={open} data-testid="preview-import" data-guide="import">
-                  <Icon name="upload" size={18} /><span>{t("media.import")}</span>
-                </button>
+                <>
+                  <button className="chip-btn" disabled={!engine} onClick={open} data-testid="preview-import" data-guide="import">
+                    <Icon name="upload" size={20} /><span>{t("media.import")}</span>
+                  </button>
+                  <button className="chip-btn" disabled={!engine} aria-disabled={sampleBusy} onClick={() => { if (!sampleBusy) void trySample(); }} title={t("guide.sample.tryHint")} data-testid="preview-sample">
+                    <Icon name="film" size={20} /><span>{t("guide.sample.try")}</span>
+                  </button>
+                </>
               )}
+              {sampleFailed && <span role="alert" data-testid="preview-sample-failed">{t("guide.sample.failed")}</span>}
             </div>
           )}
           {soundOnly && (
@@ -584,11 +621,11 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
       </div>
       {problem && <p className="preview-problem" role="alert" data-testid="preview-problem">{problem}</p>}
       <div className="player-bar">
-        <Timecode rate={rate} endFrame={endFrame} label={t("player.goTo")} fieldLabel={t("player.time")} onSeek={(f) => playerRef.current?.seek(f)} />
+        <Timecode rate={rate} endFrame={view.has ? endFrame : 0} label={t("player.goTo")} fieldLabel={t("player.time")} onSeek={(f) => playerRef.current?.seek(f)} />
         <div className="transport" role="toolbar" aria-label={t("player.toolbar")}>
           <button className="icon-btn" aria-label={t("player.start")} title={tip(t("player.start"), "Home")} onClick={() => p()?.seek(0)}><Icon name="back" size={20} /></button>
           <button className="icon-btn step-hold" aria-label={t("player.stepBack")} title={tip(t("player.stepBack"), ",")} data-testid="step-back" {...stepBack}><Icon name="stepBack" size={20} /></button>
-          <button className="play" aria-label={playing ? t("player.pause") : t("player.play")} title={tip(playing ? t("player.pause") : t("player.play"), "Space · J K L")} onClick={() => p()?.toggle()}><Icon name={playing ? "pause" : "play"} size={22} /></button>
+          <button className="play" data-focus-home aria-label={playing ? t("player.pause") : t("player.play")} title={tip(playing ? t("player.pause") : t("player.play"), "Space · J K L")} onClick={() => p()?.toggle()}><Icon name={playing ? "pause" : "play"} size={24} /></button>
           <button className="icon-btn step-hold" aria-label={t("player.stepForward")} title={tip(t("player.stepForward"), ".")} data-testid="step-forward" {...stepForward}><Icon name="stepForward" size={20} /></button>
           <button className="icon-btn" aria-label={t("player.end")} title={tip(t("player.end"), "End")} onClick={() => p()?.seek(p()!.endFrame)}><Icon name="forward" size={20} /></button>
         </div>
@@ -606,7 +643,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
           <button className="icon-btn safe-btn" aria-pressed={safe} aria-label={t("preview.safe")} title={t("preview.safe.hint")} onClick={toggleSafe} data-testid="safe-toggle"><Icon name="safeArea" size={20} /></button>
           <button className="icon-btn fs-btn" aria-pressed={fs !== "off"} aria-label={t(fs === "off" ? "preview.fullscreen" : "preview.fullscreen.exit")} title={withKey(t("preview.fullscreen"), "view.fullscreen")} onClick={toggleFullscreen} data-testid="fullscreen-toggle"><Icon name={fs === "off" ? "fullscreen" : "fullscreenExit"} size={20} /></button>
           <button className="ratio chip-btn" onClick={onCanvas} aria-label={t("canvas.open", { summary: canvasText })} title={t("canvas.hint")} data-testid="canvas-open">
-            <Icon name="canvas" size={18} /><span>{ratioLabel(size)}</span>
+            <Icon name="canvas" size={20} /><span>{ratioLabel(size)}</span>
           </button>
         </div>
       </div>

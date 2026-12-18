@@ -119,6 +119,9 @@ A picture on the timeline is a **one-frame clip**: `Engine.media.open` sniffs th
 - **MP3**: MPEG-1/2/2.5 Layer III. ID3v2 skipped, every frame header walked (payloads never read; a 256 KiB window), a Xing / Info / VBRI first frame dropped, a broken header resynced within 64 KiB, trailing ID3v1 / APE ignored. Sample rate or channel changes mid-file end the stream there. Layers I and II say "This is MP1 or MP2 audio". **Not done: encoder delay / gapless trimming** (LAME's 1105-sample delay is audible only as a few ms of lead-in; a later change can read the LAME tag).
 - **Decode**: WAV needs no codec: `WebCodecsHost.decodeAudio` converts `pcm-*` bytes to f32 planes (`pcmPlanes`, unit-tested) and the existing `assemble` places them. MP3 uses `AudioDecoder` `mp3` (Chrome, Edge, Safari, Firefox all ship it; `isConfigSupported` is checked at open and an unsupported browser gets the usual "cannot decode MP3" message). Desktop: libav `mp3` and `pcm_*` decoders (`native-media/src/decode.rs` `codec_id`; **compiled only with libav, not built in this lane's sandbox**, the mapping is a table). Patents: MP3's expired in 2017 (ADR 0004 policy unchanged; the decoder is the platform's).
 
+## Non-square pixels (M5 lane AL)
+An MP4 `pasp` box (an HDV camcorder clip: 1440x1080 with 4:3 pixels, shown 1920x1080) is read into `Track::pixel_aspect` (reduced; (1, 1) when absent or beyond 4:1) and reaches the UI as `TrackInfo.pixelAspect`. Every place that sizes the picture widens the coded width with `widened()` / `uprightSize()` (`packages/engine-client/src/render.ts`): the probed media width (so the project canvas and `fit` use the shown shape), the bin poster, timeline thumbnails, and the `display` size every preview and export layer is placed at. Decoders keep the coded size. Matroska `DisplayWidth` / `DisplayHeight` (lane AO, FU-39) give the same answer: the pixel shape is `display_w * height : display_h * width`, reduced the same way, and a file with no Display elements (or the stored size) is square.
+
 ## Format support matrix and refusal messages (M2.1 T1-08, R-06)
 **Code:** `apps/web/src/media/formats.ts` (`FORMAT_MATRIX`, pure; strings in `apps/web/src/i18n/en/formats.json`). `probe.ts` passes every engine refusal through `explainFailure`, which reads the file's first 4 KiB (by content, never the name, except SVG text) and the codec the engine named, and returns a `FormatRefusal` for a matrix row this platform refuses. The bin card shows `refusalText` (headline + next step); the engine's own sentence (codec string, fourcc) stays behind Details. Per-platform policy: ADR 0004 "Format support matrix".
 
@@ -129,7 +132,8 @@ A picture on the timeline is a **one-frame clip**: `Engine.media.open` sniffs th
 | MP4, MOV, M4A (our demuxer) | yes | yes | yes | yes | unit + smoke |
 | WebM, **MKV** (Matroska demux, `crates/media/src/demux/matroska.rs`, DocType `webm` or `matroska`) | yes | yes | yes | yes | unit + smoke (VP9/Opus and H.264/AAC in MKV) |
 | MP3, WAV | yes | yes | yes | yes | unit + smoke |
-| AVI, MPEG-TS (.ts/.mts/.m2ts), MPEG-PS, WMV, FLV, Ogg, FLAC files, AIFF | no | no | no | no | unit; smoke for AVI, FLAC, Ogg |
+| Ogg Opus (voice notes: WhatsApp, Telegram, Android recorders) | yes | device | yes | yes | Rust `demux/ogg.rs` (exact length from TOC bytes and the end granule); a packet over any number of pages is joined again (`Packet::skip` is the list of page headers to drop, in the range's own coordinates; lane AO); smoke |
+| AVI, MPEG-TS (.ts/.mts/.m2ts), MPEG-PS, WMV, FLV, Ogg Vorbis / FLAC in Ogg, FLAC files, AIFF | no | no | no | no | unit; smoke for AVI, FLAC, Ogg Vorbis |
 | H.264 | yes | yes | yes | yes | unit + smoke |
 | H.265 (HEVC) | device (hardware on Windows, Mac, Android) | yes | device (Windows) | yes (libav) | unit + smoke (refused here) |
 | VP9, VP8 | yes | device | yes | yes | unit + smoke (VP9) |

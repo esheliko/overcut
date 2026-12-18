@@ -21,6 +21,7 @@ function fake(over: Partial<RawEditing> = {}) {
     apply: (...a) => (calls.push(["apply", a]), outcome),
     undo: () => (calls.push(["undo", []]), outcome),
     redo: () => (calls.push(["redo", []]), outcome),
+    setUndoLimit: (n) => (calls.push(["setUndoLimit", [n]]), 3),
     project: () => '{"schema_version":1}',
     journal: () => '{"op":"delete"}\n',
     evaluate: () => "{}",
@@ -142,4 +143,14 @@ test("marker and range helpers build exactly the contract's ops", () => {
   const range = byOp("set_range") as Extract<Op, { op: "set_range" }>;
   assert.deepEqual(setRangeOp(range.sequence, range.range, true), range);
   assert.equal(JSON.stringify(setRangeOp(range.sequence, null)), `{"op":"set_range","sequence":"${range.sequence}","range":null}`);
+});
+
+test("setUndoLimit crosses as an integer and resolves to the dropped count; bad limits never reach the engine", async () => {
+  const { editing, calls } = fake();
+  assert.equal(await editing.setUndoLimit(300), 3);
+  assert.equal(await editing.setUndoLimit(0), 3);
+  assert.deepEqual(calls, [["setUndoLimit", [300]], ["setUndoLimit", [0]]]);
+  await assert.rejects(editing.setUndoLimit(-1), /undo limit/);
+  await assert.rejects(editing.setUndoLimit(1.5), /undo limit/);
+  assert.equal(calls.length, 2);
 });

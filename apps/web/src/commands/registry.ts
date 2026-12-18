@@ -14,10 +14,15 @@ export type Command =
   | { c: "detachAudio" } | { c: "attachAudio" }
   /** Open "Start and length" for the one selected clip (EP-17: Details' Length row sends it). */
   | { c: "timing" }
+  /** M5 lane N (M5A-1): the phone strip's Length. `reveal`: bring the selected clip's both ends into view; `seconds`: set its length; `by`: lengthen
+   *  (or, negative, shorten) it by that many seconds. The end moves, like a dragged end (Magnetic on: the clips after it follow). */
+  | { c: "length"; reveal?: boolean; seconds?: number; by?: number }
   /** Group the selected clips so they select, move, trim and delete together, or dissolve their group (T2-01). */
   | { c: "group" } | { c: "ungroup" }
   /** Add an empty video or audio track (UX r15); switch snapping or the magnetic main track on or off; open the file picker; put keyboard focus on the timeline. */
   | { c: "addTrack"; kind: "video" | "audio" } | { c: "toggle"; what: "snap" | "magnetic" } | { c: "import" } | { c: "focus" }
+  /** M5 lane AN: F6 / Shift+F6, keyboard focus to the next or previous region (top bar, media, preview, timeline, details). */
+  | { c: "region"; back: boolean }
   /** Ripple delete (pull the rest of the track in) and close the empty gap before the selection. */
   | { c: "rippleDelete" } | { c: "closeGap" }
   /** Pick the edit tool (the toolbar's), or edit the selection by whole frames: slip the source window, slide between neighbours, roll its end cut. */
@@ -40,8 +45,12 @@ export type Command =
   | { c: "step"; frames?: number; seconds?: number; to?: "start" | "end" }
   /** Markers (M2-046): add one at the playhead, open the menu of the one at the playhead. */
   | { c: "marker" } | { c: "markerEdit" }
+  /** M5 lane AG: remove every marker (beats included), one undo step; put a black blank on the main track at the playhead (`timeline/blank.ts`). */
+  | { c: "clearMarkers" } | { c: "blank"; at?: "before" | "after" }
   /** Beats (M3 T3-03): detect them in the selected music (beat markers), cut the selected clips to every 1st/2nd/4th beat, clear them. */
   | { c: "beats"; act: "detect" | "clear" } | { c: "beats"; act: "cut"; every: 1 | 2 | 4 }
+  /** M5 lane AQ (`docs/features/scenes-silence.md`): split the selected video into scenes; remove the silent parts of the selected clip. Each opens a sheet that shows what was found first. */
+  | { c: "scenes" } | { c: "silence" } | { c: "beatEdit" }
   /** Open the marker list (UX r17); end sound that runs past the last picture at the picture's end (UX r17 "Trim to the video"). */
   | { c: "markerList" } | { c: "fitToVideo"; all?: boolean }
   /** Copy the selected clip's effects / paste them onto the selected clips (replacing theirs, UX-7). Handled by `EffectClipboard`. */
@@ -146,6 +155,9 @@ export const COMMANDS: readonly CommandDef[] = [
   D("view.magnetic", "global", ["Alt+G"], { c: "toggle", what: "magnetic" }),
   D("media.import", "global", ["Mod+I"], { c: "import" }),
   D("view.focusTimeline", "global", ["Alt+T"], { c: "focus" }),
+  /** M5 lane AN: F6 is free in every preset (no F-key is bound anywhere). */
+  D("view.nextRegion", "global", ["F6"], { c: "region", back: false }),
+  D("view.prevRegion", "global", ["Shift+F6"], { c: "region", back: true }),
   /** EP-9: S, Ctrl/Cmd+B (CapCut, Final Cut, Resolve) and C (the razor in Premiere) all split. */
   D("edit.split", "global", ["S", "Mod+B", "C"], { c: "split" }),
   D("edit.delete", "global", ["Delete", "Backspace"], { c: "delete" }),
@@ -221,6 +233,7 @@ export const COMMANDS: readonly CommandDef[] = [
 
   D("media.addAtPlayhead", "global", [], { c: "addMedia", overlay: false }),
   D("media.addOverlay", "global", [], { c: "addMedia", overlay: true }),
+  D("edit.addBlank", "global", [], { c: "blank" }),
   // Classic edits (T2-03): W insert and D overwrite like Final Cut, E extend edit like Premiere (EP-9: W is trim end in the default keys like CapCut and Premiere, so insert has no default key and takes W only in the Final Cut preset).
   D("edit.insert", "global", [], { c: "place", mode: "insert" }),
   D("edit.overwrite", "global", ["D"], { c: "place", mode: "overwrite" }),
@@ -229,6 +242,7 @@ export const COMMANDS: readonly CommandDef[] = [
 
   D("marker.add", "global", ["M"], { c: "marker" }),
   D("marker.edit", "global", [], { c: "markerEdit" }),
+  D("marker.clearAll", "global", [], { c: "clearMarkers" }),
   D("marker.list", "global", ["Alt+M"], { c: "markerList" }), // UX r17 (A-11): Alt+M is free in every preset (M adds, Shift+M mutes)
   // M3 T3-03: Alt+B is free in every preset (B is the ripple tool, Mod+B splits in some).
   D("marker.detectBeats", "global", ["Alt+B"], { c: "beats", act: "detect" }),
@@ -237,6 +251,9 @@ export const COMMANDS: readonly CommandDef[] = [
   D("marker.cutToBeat4", "global", [], { c: "beats", act: "cut", every: 4 }),
   D("marker.clearBeats", "global", [], { c: "beats", act: "clear" }),
   D("clip.fitToVideo", "global", [], { c: "fitToVideo" }),
+  K("clip.scenes", "cmdk.clip.scenes", { c: "scenes" }),
+  K("clip.beatEdit", "cmdk.clip.beatEdit", { c: "beatEdit" }),
+  K("clip.silence", "cmdk.clip.silence", { c: "silence" }),
   D("clip.copyEffects", "global", [], { c: "fxClipboard", act: "copy" }),
   D("clip.pasteEffects", "global", [], { c: "fxClipboard", act: "paste" }),
   D("range.in", "global", ["I"], { c: "range", what: "in" }),
@@ -345,11 +362,12 @@ const normal = (chord: string): string => {
 export type Keymap = ReadonlyMap<string, readonly string[]>;
 
 /** Presets re-bind a few commands the way another editor does. Named "like X"; no logos or assets of those products. Keys follow each editor's public shortcut list. */
-export interface Preset { id: string; label: string; keys: Readonly<Record<string, readonly string[]>> }
+/** `note` (an i18n key): a line shown under the preset picker while it is chosen (M5P-7: Ctrl+K stays the command palette in every preset). */
+export interface Preset { id: string; label: string; note?: string; keys: Readonly<Record<string, readonly string[]>> }
 export const PRESETS: readonly Preset[] = [
   { id: "default", label: "preset.default", keys: {} },
   { id: "capcut", label: "preset.capcut", keys: { "edit.split": ["Mod+B"], "clip.trimStartToPlayhead": ["Q"], "clip.trimEndToPlayhead": ["W"] } },
-  { id: "premiere", label: "preset.premiere", keys: { "edit.split": ["Mod+K"], "clip.trimStartToPlayhead": ["Q"], "clip.trimEndToPlayhead": ["W"] } },
+  { id: "premiere", label: "preset.premiere", note: "preset.premiere.note", keys: { "clip.trimStartToPlayhead": ["Q"], "clip.trimEndToPlayhead": ["W"] } },
   { id: "finalcut", label: "preset.finalcut", keys: { "edit.split": ["Mod+B"], "clip.trimStartToPlayhead": ["Alt+BracketLeft"], "clip.trimEndToPlayhead": ["Alt+BracketRight"], "edit.insert": ["W"] } },
   { id: "resolve", label: "preset.resolve", keys: { "edit.split": ["Mod+B"], "clip.trimStartToPlayhead": ["Shift+BracketLeft"], "clip.trimEndToPlayhead": ["Shift+BracketRight"] } },
 ];
@@ -438,9 +456,13 @@ export const reset = (settings: KeymapSettings, id: string): KeymapSettings =>
 // ---- display ----
 
 const NAMES: Record<string, string> = { Comma: ",", Period: ".", BracketLeft: "[", BracketRight: "]", ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓", Space: "Space", Escape: "Esc", Delete: "Del" };
+/** M5P-15: one platform test for every key label (tooltips, menus, the cheat sheet, the palette): ⌘ on Apple devices, Ctrl elsewhere. */
+export const isApple = (): boolean => typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
+/** M5P-37: a chord for `aria-keyshortcuts` (ARIA names the keys: Meta on Apple devices, Control elsewhere). */
+export const ariaChord = (chord: string | undefined, apple: boolean = isApple()): string | undefined => chord?.replace(/\bMod\b/g, apple ? "Meta" : "Control");
 /** `Mod+Shift+Z` as shown to the user: Ctrl on most platforms, ⌘ on Apple ones. */
-export function chordLabel(chord: string, apple = false): string {
+export function chordLabel(chord: string, apple: boolean = isApple()): string {
   const c = parse(chord);
-  const main = NAMES[c.main] ?? (c.main.length === 1 ? c.main.toUpperCase() : c.main);
+  const main = (apple && c.main === "Delete" ? "⌫" : NAMES[c.main]) ?? (c.main.length === 1 ? c.main.toUpperCase() : c.main); // M5P-37: ⌫ on a Mac
   return [c.mod ? (apple ? "⌘" : "Ctrl") : "", c.alt ? (apple ? "⌥" : "Alt") : "", c.shift ? (apple ? "⇧" : "Shift") : "", main].filter(Boolean).join(apple ? "" : "+");
 }

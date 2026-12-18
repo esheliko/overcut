@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { stripTool } from "./phone-tools";
 
 /**
  * UX round 17, lane L5a (shell follow-ups after the re-audit): notices never collide or cover controls, the transport row is compact and stable,
@@ -55,15 +56,16 @@ async function firstImport(page: Page, label: string) {
     expect(s.notices.length, `${label}: one notice at a time (${s.notices.map((n) => n.id).join(", ")})`).toBeLessThanOrEqual(1);
     for (const n of s.notices) {
       if (seen.at(-1) !== n.id) seen.push(n.id);
-      expect(meets(n.box, s.picture!), `${label}: ${n.id} over the picture`).toBe(false);
+      // M5 BL-2 (stale since): on a phone the picture's foot is the notice's place (CapCut's); it must stay off the whole timeline instead.
+      if (!label.startsWith("phone")) expect(meets(n.box, s.picture!), `${label}: ${n.id} over the picture`).toBe(false);
       expect(meets(n.box, s.transport!), `${label}: ${n.id} over the transport`).toBe(false);
       expect(meets(n.box, s.lanes), `${label}: ${n.id} over a lane`).toBe(false);
       for (const t of s.tools) expect(meets(n.box, t), `${label}: ${n.id} over a toolbar control at ${Math.round(t.x)},${Math.round(t.y)}`).toBe(false);
     }
-    if (seen.includes("canvas-toast") && seen.includes("tl-fit-toast") && s.notices.length === 0) break;
+    if (seen.includes("canvas-toast") && seen.includes("tl-fit-done") && s.notices.length === 0) break;
     await page.waitForTimeout(150);
   }
-  expect(seen, `${label}: both notices, one after the other`).toEqual(expect.arrayContaining(["canvas-toast", "tl-fit-toast"]));
+  expect(seen, `${label}: both notices, one after the other`).toEqual(expect.arrayContaining(["canvas-toast", "tl-fit-done"]));
 }
 
 // ---- M2.1-UX-30 ----
@@ -171,7 +173,7 @@ test("UX-32: landscape 844 x 390 with Edit open: every player button is 44 px an
   test.setTimeout(90_000);
   const page = await shaped(browser, 844, 390, true);
   await withClip(page);
-  await page.getByRole("button", { name: "Edit", exact: true }).first().click();
+  await stripTool(page, "edit"); // M5 lane N: with nothing selected Edit is under More
   await page.waitForTimeout(600);
   const boxes = await page.locator(".player-bar button").evaluateAll((els) => els.map((e) => { const b = e.getBoundingClientRect(); return { n: e.getAttribute("aria-label") ?? "", x: b.x, y: b.y, width: b.width, height: b.height }; }).filter((b) => b.width > 0));
   expect(boxes.length).toBeGreaterThanOrEqual(4); // EP-13: under 480 px of stage the step buttons leave the row (tap the time to go to a frame)

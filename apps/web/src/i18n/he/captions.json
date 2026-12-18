@@ -1,0 +1,20 @@
+{
+  "captions.title": "כתוביות אוטומטיות",
+  "captions.run": "יצירת כתוביות מהדיבור",
+  "captions.import": "ייבוא כתוביות (.srt, .vtt)",
+  "captions.hint": "מקשיב לצליל של הפרויקט במכשיר הזה וכותב כתוביות מתוזמנות שאפשר לערוך. שום דבר לא עולה לרשת.",
+  "captions.track": "כתוביות {n}",
+  "captions.undo": "כתוביות אוטומטיות",
+  "captions.cancel": "ביטול",
+  "captions.phase.audio": "קוראים את הצליל… {pct}%",
+  "captions.phase.model": "טוענים את מודל הדיבור…",
+  "captions.phase.speech": "מקשיבים… {pct}%",
+  "captions.done": "{count, plural, one {נוספה כתובית אחת} other {נוספו # כתוביות}} בערוץ כתוביות חדש.",
+  "captions.none": "לא נמצא דיבור בצליל של הפרויקט.",
+  "captions.firstTime": "רק בפעם הראשונה: מוריד את מודל הדיבור פעם אחת ({size}). אחר כך זה עובד גם בלי אינטרנט.",
+  "captions.missing": "מודל הדיבור, {name} ({size}), עוד לא מותקן. חלון מודלי הבינה פתוח: מורידים אותו שם, ואז יוצרים כתוביות שוב.",
+  "captions.noProject": "פותחים פרויקט עם צליל כדי ליצור כתוביות.",
+  "captions.offline": "הקובץ של קטע לא זמין כרגע. מחברים שוב את המדיה ומנסים שוב.",
+  "captions.cancelled": "יצירת הכתוביות בוטלה.",
+  "captions.failed": "לא ניתן ליצור כתוביות: {why}"
+}

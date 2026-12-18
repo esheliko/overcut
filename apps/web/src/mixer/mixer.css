@@ -1,12 +1,16 @@
 /* M3 AU-02 mixer (`docs/features/mixer.md`): one strip per audio track, then the master. Strips are rows (the panel is a column on desktop, a sheet on
    a phone): the name, Mute, Solo and the dB field on top, the fader with its meter under it. Every control is a 44 px target. */
-.mx { display: grid; gap: 8px; padding-block-end: 8px; }
-.mx-strip { display: grid; gap: 2px; padding: 4px 4px 6px 10px; border-radius: var(--radius-sm); background: var(--surface-2); }
+/* M5 lane AN: one column that may shrink (minmax 0): the sound-preset list is as wide as its longest choice ("הסרת זמזום (50/60 Hz)"), and an
+   auto column let it push the whole phone sheet sideways (8 px cut at normal text size, 120 px at 130 %). */
+.mx { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-block-end: 8px; }
+.mx-strip { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 4px 4px 6px 10px; border-radius: var(--radius-sm); background: var(--surface-2); }
 .mx-strip[data-live="true"] .mx-name, .mx-strip:not([data-live]) .mx-name { color: var(--fg); }
 .mx-strip:not([data-live]):not(.mx-master) { opacity: 0.72; } /* muted, or silenced by another track's solo */
-.mx-head { display: flex; align-items: center; gap: 4px; min-block-size: 44px; }
-.mx-name { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.mx-sw { inline-size: 44px; min-inline-size: 44px; block-size: 44px; padding: 0; border: 0; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--muted); font: inherit; font-weight: 700; }
+/* M5 lane AN: with big phone text the name keeps at least 5em and the switches wrap under it, instead of the name shrinking to nothing. */
+.mx-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-block-size: 44px; }
+.mx-name { flex: 1 1 5em; min-inline-size: min(5em, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.mx-holds { font-weight: 500; color: var(--muted); }
+.mx-sw { inline-size: auto; min-inline-size: 44px; padding-inline: 8px; block-size: 44px; padding-block: 0; border: 0; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--muted); font: inherit; font-size: var(--text-sm); font-weight: 600; }
 .mx-sw[aria-pressed="true"][data-part="mute"] { background: var(--danger, #e5484d); color: #fff; }
 .mx-sw[aria-pressed="true"][data-part="solo"] { background: #d9a400; color: #111; }
 .mx-sw:focus-visible, .mx-db:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

@@ -1,4 +1,5 @@
 import type { StreamTargetChunk } from "mediabunny";
+import { LOSSY_CEILING_DB } from "./loudness";
 import type { Project } from "../model.generated";
 import type { FrameDescription, MediaApi } from "../types";
 import type { Denoiser, FxProcessor, Stretcher } from "../audio-stretch";
@@ -32,6 +33,8 @@ export interface AudioWriter {
   finish(): Promise<number>;
   abort(): Promise<void>;
   codecs: string;
+  /** AAC or Opus: the limiter keeps `LOSSY_CEILING_DB` of headroom for the encoder's overshoot. */
+  lossy?: boolean;
 }
 
 const WRITE_BYTES = 1 << 20;
@@ -202,6 +205,7 @@ export async function createCodecWriter(format: "opus" | "aac", plan: ExportPlan
   }
   return {
     codecs: config.codec,
+    lossy: true,
     audio: {
       encode(planar, frames, startSample) {
         check();
@@ -252,7 +256,7 @@ export function audioOnlyEnv(plan: ExportPlan, writer: AudioWriter, evaluate: (t
     evaluate: (ticks, samples) => (samples === 0 ? EMPTY_FRAME : evaluate(ticks, samples)),
     render: async () => NO_FRAME,
     mix: (desc, frames, out) => mixer.mix(desc, frames, out),
-    master: { limiter: settings.limiter, loudness: settings.loudness },
+    master: { limiter: settings.limiter, loudness: settings.loudness, ...(writer.lossy ? { ceilingDb: LOSSY_CEILING_DB } : null) },
     video: NO_VIDEO,
     audio: writer.audio,
     finish: async () => ({ fileBytes: await writer.finish() }),

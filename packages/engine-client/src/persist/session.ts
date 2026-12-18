@@ -17,6 +17,37 @@ export interface RecoveryNote {
   dropped: number;
   /** Undo reaches back to the start of the crashed session. */
   fullHistory: boolean;
+  /** What the restored history can do right now (M5 BL-7: read from the replayed log, so Undo and Redo match it after a reload). */
+  canUndo: boolean;
+  canRedo: boolean;
+  /** How many undo / redo steps the replayed log left (lane L, FU-9: the saved step names are used only when they are this many). */
+  undoSteps: number;
+  redoSteps: number;
+}
+
+/** Undo and Redo availability after replaying a commit log (`{"r":"apply"|"undo"|"redo","key"?}` lines, `recovery.rs`). Edits with one coalesce key in a row are one step;
+ *  an edit clears Redo; Undo and Redo only appear in a log when they worked. Pure. */
+export function historyFlags(log: string): { canUndo: boolean; canRedo: boolean } {
+  const { undo, redo } = historyCounts(log);
+  return { canUndo: undo > 0, canRedo: redo > 0 };
+}
+
+/** How many undo and redo steps a commit log leaves (what `historyFlags` reduces to two booleans). Pure. */
+export function historyCounts(log: string): { undo: number; redo: number } {
+  let undo = 0, redo = 0, lastKey: number | null = null;
+  for (const line of log.split("\n")) {
+    if (line.trim() === "") continue;
+    let r: { r?: string; key?: number | null };
+    try { r = JSON.parse(line) as { r?: string; key?: number | null }; } catch { break; }
+    if (r.r === "apply") {
+      const key = typeof r.key === "number" ? r.key : null;
+      if (!(key !== null && key === lastKey && undo > 0)) undo++;
+      lastKey = key;
+      redo = 0;
+    } else if (r.r === "undo") { if (undo > 0) { undo--; redo++; } lastKey = null; }
+    else if (r.r === "redo") { if (redo > 0) { redo--; undo++; } lastKey = null; }
+  }
+  return { undo, redo };
 }
 
 export type SaveStatus = "saved" | "saving" | "error";
@@ -92,7 +123,7 @@ export async function openProjectSession(engine: Engine, storage: ProjectStorage
     // The last session left edits behind: rebuild from base + log (and the checkpoint when the log is damaged).
     rec = await engine.editing.recover(opened?.project ?? null, checkpoint, log);
     project = await engine.editing.project();
-    if (rec.replayed > 0) recovered = { replayed: rec.replayed, dropped: rec.dropped, fullHistory: rec.fullHistory };
+    if (rec.replayed > 0) recovered = { replayed: rec.replayed, dropped: rec.dropped, fullHistory: rec.fullHistory, ...historyFlags(rec.validLog), undoSteps: historyCounts(rec.validLog).undo, redoSteps: historyCounts(rec.validLog).redo };
   } else {
     if (!opened) throw openError;
     project = opened.project;
@@ -155,6 +186,9 @@ export class ProjectSession {
   }
 
   private setStatus(s: SaveStatus, err?: StorageError) {
+    // Unchanged ("saving" again for every edit of a burst): nobody is told. M5 lane AM: 1,000 edits in one go re-rendered the save pill for each and
+    // React stopped with "Maximum update depth exceeded".
+    if (s === this._status && err === this._error) return;
     this._status = s;
     this._error = err;
     this.opts.onStatus?.(s, err);

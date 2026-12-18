@@ -4,7 +4,9 @@ import type { BlendMode, Clip, ClipTransform, Fit, Op, Project } from "@app/engi
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
 import { useProjectStore, useStore } from "../store/projectStore";
-import { intentOf, touchSlide } from "./touchSlide";
+import { blankColourOf } from "../timeline/blank";
+import { BlankSwatches } from "../timeline/BlankSwatches";
+import { intentOf, slideValue, touchSlide } from "./touchSlide";
 import { cornerPlacement, isIdentity, newGestureKey, setField, setFields, setFit, toggleFlip, valuesOf, RESET, rangeOf, type Corner, type NumKey, fullyOff } from "./transformModel";
 import { pictureSize } from "../media/pictureSizes";
 import { announce } from "../a11y/announcer";
@@ -22,6 +24,7 @@ import { KeyframeGraph } from "../keyframes/KeyframeGraph";
 import { requestEffects } from "../effects/effectsTool";
 import { useEffectCatalog } from "../effects/catalog";
 import { LengthRow } from "./LengthRow";
+import { ProxyRow } from "./ProxyRow";
 import "./inspector.css";
 
 /** The one selected video clip, or null (nothing, several, or an audio clip). */
@@ -124,7 +127,7 @@ export function Inspector(): ReactNode {
 function EmptyCard({ icon, title, text, testId }: { icon: "duplicate" | "audio"; title: string; text: string; testId: string }): ReactNode {
   return (
     <div className="insp-state" data-testid={testId}>
-      <span className="insp-state-ic" aria-hidden="true"><Icon name={icon} size={22} /></span>
+      <span className="insp-state-ic" aria-hidden="true"><Icon name={icon} size={24} /></span>
       <strong>{title}</strong>
       <p>{text}</p>
     </div>
@@ -148,11 +151,11 @@ function ProjectInfo({ project }: { project: Project }) {
       <strong>{t(clipCount(project) === 0 ? "inspector.noneEmpty.title" : "inspector.none.title")}</strong>
       <p className="insp-empty">{t(clipCount(project) === 0 ? "inspector.noneEmpty" : "inspector.none")}</p>
       {/* M4 UX-2: where effects, transitions and looks are (the audit's first-timers never found them from here). */}
-      {clipCount(project) > 0 && <button type="button" className="insp-info-edit insp-fx-hint" data-testid="insp-fx-hint" onClick={() => requestEffects({ tab: "effects" })}><Icon name="effects" size={16} /><span>{t("inspector.fxHint")}</span><Icon name="chevronRight" size={14} /></button>}
+      {clipCount(project) > 0 && <button type="button" className="insp-info-edit insp-fx-hint" data-testid="insp-fx-hint" onClick={() => requestEffects({ tab: "effects" })}><Icon name="effects" size={16} /><span>{t("inspector.fxHint")}</span><Icon name="chevronRight" size={16} /></button>}
     </div>
     <dl className="insp-info" data-testid="insp-project-info">
-      <div><dt>{t("inspector.info.canvas")}</dt><dd><button type="button" className="insp-info-edit" onClick={openCanvas} data-testid="insp-canvas-edit">{canvasSummary(seq.resolution, seq.frame_rate)}<Icon name="chevronRight" size={14} /></button></dd></div>
-      <div><dt>{t("inspector.info.background")}</dt><dd data-testid="insp-background"><button type="button" className="insp-info-edit" onClick={openCanvas}>{t(`canvas.bg.${seq.background?.mode ?? "black"}`)}<Icon name="chevronRight" size={14} /></button></dd></div>
+      <div><dt>{t("inspector.info.canvas")}</dt><dd><button type="button" className="insp-info-edit" onClick={openCanvas} data-testid="insp-canvas-edit"><bdi dir="ltr">{canvasSummary(seq.resolution, seq.frame_rate)}</bdi><Icon name="chevronRight" size={16} /></button></dd></div>
+      <div><dt>{t("inspector.info.background")}</dt><dd data-testid="insp-background"><button type="button" className="insp-info-edit" onClick={openCanvas}>{t(`canvas.bg.${seq.background?.mode ?? "black"}`)}<Icon name="chevronRight" size={16} /></button></dd></div>
       <div><dt>{t("inspector.info.length")}</dt><dd>{timecodeHMS(frames, seq.frame_rate)}</dd></div>
       <div><dt>{t("inspector.info.clips")}</dt><dd>{clipCount(project)}</dd></div>
     </dl>
@@ -186,6 +189,7 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
   });
   const edit = useTransformEdit();
   const key = useRef<number | undefined>(undefined);
+  const fine = useRef<{ x: number; v: number } | null>(null); // a Shift-drag along a slider (M5P-35)
   const drag = useRef<{ x: number; y: number; v: number; moved: boolean; touch: boolean; off(): void } | null>(null); // a drag-scrub in progress (`off` removes its Escape listener)
   const slide = useRef<Parameters<typeof touchSlide>[0]["current"]>(null); // a touch drag along a slider track (touchSlide.ts)
   // R6 (editing polish audit 2): what is typed stays as typed until the field is left, so "-" (a value not yet a number) is not wiped and "-38" stays -38.
@@ -268,7 +272,9 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
         }
         d.moved = true;
         const mult = e.shiftKey ? 10 : e.altKey ? 0.1 : 1;
-        typed(Math.round((d.v + ((e.clientX - d.x) / 4) * f.step * mult) * 100) / 100);
+        // M5P-36: the value lands on a multiple of the step (35 or 35.5 for a half step), never 35.5 on a whole-number field; Alt (x0.1) is the fine grid.
+        const unit = f.step * Math.min(1, mult);
+        typed(Math.round((Math.round((d.v + ((e.clientX - d.x) / 4) * f.step * mult) / unit) * unit) * 1e6) / 1e6);
       },
       onPointerUp: (e: PointerEvent<HTMLElement>) => {
         const d = drag.current;
@@ -342,7 +348,7 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
           aria-label={t(state === "on" ? "inspector.removeKey" : "inspector.addKey", { name })}
           title={diamondTitle(f.key, t(state === "on" ? "inspector.removeKey" : "inspector.addKey", { name }))}
           disabled={readOnly || !onClip}
-          onClick={() => void store.apply(toggleKeyOps(clip.id, tr, props, relativeTicks(clip, store.getState().playhead, rate), tol, DEFAULT_OF[f.key]), undefined, label)}
+          onClick={() => { void store.apply(toggleKeyOps(clip.id, tr, props, relativeTicks(clip, store.getState().playhead, rate), tol, DEFAULT_OF[f.key]), undefined, label); announce(t(state === "on" ? "keyframe.say.removed" : "keyframe.say.added", { name }), "polite"); }}
         >
           <Diamond filled={state === "on"} />
         </button>
@@ -358,10 +364,29 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
           value={Math.min(f.smax, Math.max(f.smin, shown))}
           style={{ "--p": `${((Math.min(f.smax, Math.max(f.smin, shown)) - f.smin) / (f.smax - f.smin)) * 100}%`, "--z": `${((0 - f.smin) / (f.smax - f.smin)) * 100}%` } as CSSProperties}
           // One drag (or one key press) is one undo step: edits share a gesture key from press to release.
-          onPointerDown={() => { key.current = newGestureKey(); }}
-          onPointerUp={() => { key.current = undefined; }}
-          onPointerCancel={() => { key.current = undefined; }}
-          onKeyDown={() => { key.current = newGestureKey(); }}
+          onPointerDown={(e) => {
+            key.current = newGestureKey();
+            // M5P-35: the slider is short in a one-row value, so Shift-drag is the fine way: a tenth of the distance, from where the value is (no jump to the pointer).
+            if (e.shiftKey && e.pointerType !== "touch" && e.button === 0) { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); fine.current = { x: e.clientX, v: Number(e.currentTarget.value) }; }
+          }}
+          onPointerMove={(e) => {
+            const d = fine.current;
+            if (!d) return;
+            const el = e.currentTarget, w = el.getBoundingClientRect().width;
+            typed(slideValue(d.v, ((e.clientX - d.x) * (e.shiftKey ? 0.1 : 1)), w, Number(el.min), Number(el.max), Number(el.step) || 1));
+          }}
+          onPointerUp={() => { key.current = undefined; fine.current = null; }}
+          onPointerCancel={() => { key.current = undefined; fine.current = null; }}
+          onKeyDown={(e) => {
+            key.current = newGestureKey();
+            // M5P-36: Shift + arrow is x10 on the slider, as it is in the number field.
+            if (e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown")) {
+              e.preventDefault();
+              const el = e.currentTarget, dir = e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 1, st = Number(el.step) || 1;
+              typed(Math.min(Number(el.max), Math.max(Number(el.min), Math.round((Number(el.value) + dir * st * 10) * 1e6) / 1e6)));
+            }
+          }}
+          title={t("inspector.sliderFine")}
           onKeyUp={() => { key.current = undefined; }}
           onBlur={() => { key.current = undefined; setClamped(null); }}
           onChange={(e) => typed(Number(e.currentTarget.value))}
@@ -369,7 +394,7 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
         <span className="insp-note" role="status" aria-live="polite" data-testid={`insp-note-${f.key}`}>{clamped?.key === f.key ? clamped.text : f.key === "position_y" && off ? t("inspector.offCanvas") : ""}</span>
         {state !== "none" && (
           <div className="insp-sub">
-            <button type="button" className="insp-kbtn" data-testid={`insp-prevkey-${f.key}`} aria-label={t("inspector.prevKey", { name })} title={t("inspector.prevKey", { name })} disabled={neighbourKey(anim, rel, tol, -1) === undefined} onClick={() => step(f, -1)}><Icon name="chevronLeft" size={18} /></button>
+            <button type="button" className="insp-kbtn" data-testid={`insp-prevkey-${f.key}`} aria-label={t("inspector.prevKey", { name })} title={t("inspector.prevKey", { name })} disabled={neighbourKey(anim, rel, tol, -1) === undefined} onClick={() => step(f, -1)}><Icon name="chevronLeft" size={20} /></button>
             {near ? (
               <EasingMenu
                 testId={`insp-ease-${f.key}`}
@@ -380,7 +405,7 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
             ) : (
               <span className="insp-between">{t("inspector.betweenKeys")}</span>
             )}
-            <button type="button" className="insp-kbtn" data-testid={`insp-nextkey-${f.key}`} aria-label={t("inspector.nextKey", { name })} title={t("inspector.nextKey", { name })} disabled={neighbourKey(anim, rel, tol, 1) === undefined} onClick={() => step(f, 1)}><Icon name="chevronRight" size={18} /></button>
+            <button type="button" className="insp-kbtn" data-testid={`insp-nextkey-${f.key}`} aria-label={t("inspector.nextKey", { name })} title={t("inspector.nextKey", { name })} disabled={neighbourKey(anim, rel, tol, 1) === undefined} onClick={() => step(f, 1)}><Icon name="chevronRight" size={20} /></button>
           </div>
         )}
       </div>
@@ -402,11 +427,13 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
   const TRANSFORM_KEYS: NumKey[] = adjust ? ["opacity"] : ["position_x", "position_y", "scale_x", "rotation", "opacity"];
   const groupOn = TRANSFORM_GROUP.every((p) => keyNear(tr?.[p], rel, tol));
   const speed = speedTarget(project, selection);
+  const blankColour = blankColourOf(project?.media.find((m) => m.id === clip.media)?.name); // M5 lane AG: a blank clip offers its colours
   return (
     <div className="insp insp-sections" data-testid="inspector-fields" data-anim={animatedAny || undefined}>
       {clip.nested && <div className="insp-row"><button type="button" data-testid="insp-open-nest" onClick={() => nestCommand("open")}>{t("nested.open")}</button></div>}
       {/* EP-17 / EP-18: Fit / Fill / Stretch at the top (they were in the closed "Crop & flip" section: after a change of shape, Fill is one tap, not
           Scale 317 worked out by hand), and the clip's length at the end of the same row, one tap from typing an exact length. */}
+      {blankColour && <BlankSwatches clip={clip.id} current={blankColour} disabled={readOnly} />}
       <div className="insp-toprow">
         {!adjust && (
           <div className="insp-row insp-fitrow" role="group" aria-label={t("inspector.fit")}>
@@ -431,7 +458,7 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
             aria-label={t(groupOn ? "inspector.removeGroupKey" : "inspector.addGroupKey")}
             title={t(groupOn ? "inspector.removeGroupKey" : "inspector.addGroupKey")}
             disabled={readOnly || !onClip}
-            onClick={() => void store.apply(groupKeyOps(clip.id, tr, TRANSFORM_GROUP, relativeTicks(clip, store.getState().playhead, rate), tol), undefined, label)}
+            onClick={() => { void store.apply(groupKeyOps(clip.id, tr, TRANSFORM_GROUP, relativeTicks(clip, store.getState().playhead, rate), tol), undefined, label); announce(t(groupOn ? "keyframe.say.removed" : "keyframe.say.added", { name: t("keyframe.say.transform") }), "polite"); }}
           >
             <Diamond filled={groupOn} />
           </button>
@@ -474,6 +501,7 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
           <SpeedSection />
         </Section>
       )}
+      {!clip.adjustment && !clip.nested && clip.media && <ProxyRow media={clip.media} />}
       <div className="insp-row">
         <button disabled={readOnly || isIdentity(tr)} onClick={() => edit(clip.id, RESET)} data-testid="insp-reset">{t("inspector.reset")}</button>
       </div>
@@ -503,7 +531,7 @@ function FxLink({ clip }: { clip?: Clip }): ReactNode {
   if (m > 0) parts.push(m === 1 ? t("fxtool.summary.mask") : t("fxtool.summary.masks", { n: String(m) }));
   return (
     <button type="button" className="insp-fx-link" data-testid="insp-fx-link" onClick={() => requestEffects({ tab: "effects" })}>
-      <Icon name="effects" size={18} />
+      <Icon name="effects" size={20} />
       <span className="insp-fx-text">
         <span>{t("fxtool.summary")}</span>
         {clip && <small data-testid="insp-fx-summary">{parts.length ? parts.join(" · ") : t("fxtool.summary.none")}</small>}

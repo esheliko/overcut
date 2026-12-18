@@ -10,7 +10,7 @@ import { TRACK_SAY_KEYS } from "./tracks";
 /** The timeline's spoken result of a command -> the name of its history step. */
 export const SAY_LABELS: Readonly<Record<string, string>> = {
   "timeline.say.beats.found": "timeline.label.beats", "timeline.say.beats.cut": "timeline.label.beatCut", "timeline.say.beats.cutShort": "timeline.label.beatCut",
-  "timeline.say.beats.cleared": "timeline.label.beatsCleared",
+  "timeline.say.beats.cleared": "timeline.label.beatsCleared", "timeline.say.markers.cleared": "timeline.label.markersCleared",
   "timeline.say.split": "timeline.label.split", "timeline.say.deleted": "timeline.label.deleted", "timeline.say.moved": "timeline.label.moved",
   "timeline.say.nudged": "timeline.label.nudged", "timeline.say.trimmed": "timeline.label.trimmed", "timeline.say.duplicated": "timeline.label.duplicated",
   "timeline.say.cut": "timeline.label.cut", "timeline.say.unlinked": "timeline.label.unlinked", "timeline.say.detached": "timeline.label.detached",
@@ -22,6 +22,7 @@ export const SAY_LABELS: Readonly<Record<string, string>> = {
   "timeline.say.replaced": "timeline.label.replaced", "timeline.say.inserted": "timeline.label.inserted", "timeline.say.overwritten": "timeline.label.overwritten",
   "timeline.say.extended": "timeline.label.extended", "timeline.say.track.added": "timeline.label.track.added", "timeline.say.track.removed": "timeline.label.track.removed",
   "timeline.say.track.moved": "timeline.label.track.edited", "timeline.say.track.renamed": "timeline.label.track.edited",
+  "smart.say.scenes": "smart.label.scenes", "smart.say.silenceRemoved": "smart.label.silence", "smart.say.silenceSplit": "smart.label.silence", "smart.say.beat": "smart.label.beat",
   "timeline.say.grouped": "history.op.group", "timeline.say.ungrouped": "history.op.ungroup", "timeline.say.edited": "history.op.set_clip",
   ...Object.fromEntries(TRACK_SAY_KEYS.map((k) => [k, "timeline.label.track.edited"])),
 };
@@ -53,3 +54,18 @@ export function opsLabelKey(ops: Op | readonly Op[]): string {
   if (!main || main.op === "batch") return "history.op.other";
   return OP_LABELS[main.op];
 }
+
+/** FU-9 (lane L): the history step names in this device's local storage, one small record per project (names are short; a failed write is ignored). */
+const LABELS_KEY = "overcut.history.";
+export const localLabelStorage = (store: Pick<Storage, "getItem" | "setItem"> | undefined = typeof localStorage === "undefined" ? undefined : localStorage) => ({
+  load(id: string): { undo: (string | null)[]; redo: (string | null)[] } | null {
+    try {
+      const v = JSON.parse(store?.getItem(LABELS_KEY + id) ?? "null") as { undo?: unknown; redo?: unknown } | null;
+      const ok = (a: unknown): a is (string | null)[] => Array.isArray(a) && a.every((x) => x === null || typeof x === "string");
+      return v && ok(v.undo) && ok(v.redo) ? { undo: v.undo, redo: v.redo } : null;
+    } catch { return null; }
+  },
+  save(id: string, v: { undo: (string | null)[]; redo: (string | null)[] }): void {
+    try { store?.setItem(LABELS_KEY + id, JSON.stringify({ undo: v.undo.slice(-500), redo: v.redo.slice(-500) })); } catch { /* quota: unnamed steps */ }
+  },
+});

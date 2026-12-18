@@ -21,7 +21,7 @@ export function TrackMenu({ scene, target, anchor, onAct, onClose }: Props) {
   const { t } = useI18n();
   const box = useRef<HTMLDivElement>(null);
   const [renaming, setRenaming] = useState(false);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; maxH?: number } | null>(null);
   const track = target.kind === "track" ? target.track : -1;
   const [draft, setDraft] = useState(track >= 0 ? scene.trackName[track]! : "");
   const [back] = useState(rememberFocus); // the element that opened the menu, remembered once
@@ -30,13 +30,25 @@ export function TrackMenu({ scene, target, anchor, onAct, onClose }: Props) {
   closeRef.current = close;
   const act = (a: TrackAction) => { onAct(a); onClose(); back(); };
 
-  // Place beside the anchor, kept inside the viewport.
+  // Place beside the anchor, kept inside the viewport and clear of the phone's status and navigation bars. Device run 1 (owner, S24, a project
+  // with many tracks): the menu opened at the very bottom, mostly off screen. `.menu-pop` (later in styles.css) made it `position: absolute`
+  // inside the timeline, so the viewport numbers below landed a timeline's height too low. Measure where (0, 0) lands, as MarkerMenu does, and
+  // place it in viewport coordinates; a menu taller than the room scrolls inside.
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const w = el.offsetWidth, h = el.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
-    const left = Math.max(8, Math.min(anchor.right + 4, vw - w - 8));
-    setPos({ left: left + w > vw - 8 ? Math.max(8, anchor.left) : left, top: Math.max(8, Math.min(anchor.top, vh - h - 8)) });
+    const w = el.offsetWidth, h = el.scrollHeight + el.offsetHeight - el.clientHeight, vw = window.innerWidth, vh = window.innerHeight; // whole content + borders
+    const { top: safeTop, bottom: safeBottom } = safeInsets();
+    const minTop = 8 + safeTop, maxBottom = vh - 8 - safeBottom;
+    const room = Math.max(160, maxBottom - minTop);
+    const hh = Math.min(h, room);
+    const at = el.getBoundingClientRect();
+    const tf = getComputedStyle(el).transform, m = tf && tf !== "none" ? new DOMMatrixReadOnly(tf) : null; // the pop-in nudge, still running
+    const ox = at.left - (m?.m41 ?? 0) - (parseFloat(el.style.left) || 0), oy = at.top - (m?.m42 ?? 0) - (parseFloat(el.style.top) || 0);
+    let left = Math.max(8, Math.min(anchor.right + 4, vw - w - 8));
+    if (left + w > vw - 8) left = Math.max(8, anchor.left);
+    const top = Math.max(minTop, Math.min(anchor.top, maxBottom - hh));
+    setPos({ left: left - ox, top: top - oy, maxH: h > room ? room : undefined });
   }, [anchor, renaming]);
   useEffect(() => { (box.current?.querySelector<HTMLElement>("input, button:not(:disabled)"))?.focus({ preventScroll: true }); }, [renaming]);
   useEffect(() => {
@@ -75,7 +87,7 @@ export function TrackMenu({ scene, target, anchor, onAct, onClose }: Props) {
     const ok = cleanName(draft) !== null;
     body = (
       <form className="tl-rename" onSubmit={(e) => { e.preventDefault(); if (ok) act({ a: "rename", track, name: draft }); }}>
-        <label>{t("timeline.track.name")}<input value={draft} maxLength={64} onChange={(e) => setDraft(e.target.value)} onFocus={(e) => e.currentTarget.select()} data-testid="track-name-input" /></label>
+        <label>{t("timeline.track.name")}<input dir="auto" value={draft} maxLength={64} onChange={(e) => setDraft(e.target.value)} onFocus={(e) => e.currentTarget.select()} data-testid="track-name-input" /></label>
         <button type="submit" className="menu-row" disabled={!ok}>{t("timeline.track.rename.apply")}</button>
       </form>
     );
@@ -101,8 +113,18 @@ export function TrackMenu({ scene, target, anchor, onAct, onClose }: Props) {
   }
   return (
     <div ref={box} className="menu-pop tl-menu" role="menu" aria-label={menuLabel}
-      style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? "visible" : "hidden" }} onKeyDown={onKey} data-testid="track-menu">
+      style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxBlockSize: pos?.maxH, visibility: pos ? "visible" : "hidden" }} onKeyDown={onKey} data-testid="track-menu">
       {body}
     </div>
   );
+}
+
+/** The status and navigation bar insets (env(safe-area-inset-*)) in px: 0 in a browser tab, the bars' height in an edge-to-edge phone app. */
+function safeInsets(): { top: number; bottom: number } {
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:fixed;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)";
+  document.body.appendChild(probe);
+  const cs = getComputedStyle(probe), out = { top: parseFloat(cs.paddingTop) || 0, bottom: parseFloat(cs.paddingBottom) || 0 };
+  probe.remove();
+  return out;
 }

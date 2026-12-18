@@ -1,9 +1,10 @@
 /** Canvas painter for the timeline. `drawTimeline` allocates nothing per frame: typed arrays and constants only,
  *  one fillStyle per track pass (no paths: software rasterizers are slow on thousands of sub-rects), ruler labels cached by second. Only clips intersecting the viewport are touched (binary search per visible track). */
+import { trimCues, slotLayout, CUE } from "./touch";
 import { readColors, readToken } from "../theme/tokens";
 import { CK_MUSIC, CK_OVERLAY, CK_PHOTO, CK_SOUND, CK_VIDEO, firstEndingAfter, TICKS_PER_SECOND, type Scene } from "./scene";
-import { centreX, clipDetail, contentHeight, formatDur, formatTick, gut, LANE, laneAt, laneH, laneY, MARKER_NAME_PPS, minorDivisions, NAME_MIN, RULER, tickStep, timeToX, type View } from "./view";
-import { addTrackRect, eachJoin, JOIN_DRAW } from "./hit";
+import { centreX, clipDetail, contentHeight, formatBadge, formatTick, gut, LANE, laneAt, laneH, laneY, MARKER_NAME_PPS, minorDivisions, NAME_MIN, RULER, tickStep, timeToX, type View } from "./view";
+import { addTrackRect, eachJoin, joinSize } from "./hit";
 import { BEAT_COLOUR, rulerLabelUnderMarker } from "./markers";
 import { IND, SW, swTop, switchX, TOGGLES, togglesFor, type Toggle } from "./header";
 import { formatSpeed } from "../inspector/speedModel";
@@ -12,7 +13,9 @@ import { mainTrack } from "./ripple";
 import { pictureGaps } from "./gaps";
 import { hintBelow, hintFoot } from "./hintSlot";
 import { drawAudioHandles, drawAudioLines, newAudioPreview, type AudioPreview } from "./audioDraw";
-import { drawFilmstrip, drawWaveform, type MediaLayer } from "./media-layer";
+import { drawFilmstrip, drawPoster, drawWaveform, type MediaLayer } from "./media-layer";
+
+import type { SmartMarks } from "./smartMarksStore";
 
 export interface Palette {
   bg: string; surface: string; line: string; lineStrong: string; fg: string; muted: string; accent: string;
@@ -72,10 +75,10 @@ const tileOf = (p: Palette, k: number): string => (k === CK_MUSIC ? p.musicStrip
 
 const labels = new Map<number, string>();
 /** Ruler text for `sec`, cached (a few hundred distinct values at most): nothing is allocated per frame once seen. */
-function label(sec: number, step: number): string {
-  const key = Math.round(sec * 10) * 100000 + Math.round(step * 10) % 100000;
+function label(sec: number, step: number, fps: number): string {
+  const key = (Math.round(sec * 10) * 100000 + Math.round(step * 10) % 100000) * 128 + fps; // frames matter below one second a step (M5P-20)
   let s = labels.get(key);
-  if (s === undefined) { if (labels.size > 2000) labels.clear(); s = formatTick(sec, step); labels.set(key, s); }
+  if (s === undefined) { if (labels.size > 2000) labels.clear(); s = formatTick(sec, step, fps); labels.set(key, s); }
   return s;
 }
 
@@ -85,6 +88,20 @@ const HEAD_KEYLINE = "rgba(0,0,0,0.5)";
 const R = 6;
 const speedLabels = new Map<number, string>();
 /** "2×" for a clip whose speed is not 1 (cached by ratio: nothing allocated per frame once seen). */
+/** The badge under a clip's name: its constant speed ("2x"), "ramp" for a speed ramp (M5A-24), or both ("2x ramp"). */
+const NEST_LABELS = new Map<string, string>();
+/** FD5-5: a nested clip carries a speaker mark (its inner sound is mixed in), before any fx label. Cached: no allocation once seen. */
+function nestLabel(n: number, mk: number, nest: number): string {
+  if (!nest) return fxLabel(n, mk);
+  const key = `${n}:${mk}`;
+  let s = NEST_LABELS.get(key);
+  if (s === undefined) { s = n === 0 && mk === 0 ? "\u266A sound" : `\u266A ${fxLabel(n, mk)}`; NEST_LABELS.set(key, s); }
+  return s;
+}
+function badgeLabel(scene: Scene, i: number): string {
+  const sn = scene.speedNum[i]!, sd = scene.speedDen[i]!;
+  return scene.ramped[i] ? (sn === sd ? "ramp" : `${speedLabel(sn, sd)} ramp`) : speedLabel(sn, sd);
+}
 function speedLabel(num: number, den: number): string {
   const key = num * 65536 + den;
   let s = speedLabels.get(key);
@@ -104,6 +121,21 @@ function nameWidth(ctx: CanvasRenderingContext2D, name: string): number {
   let w = nameWidths.get(name);
   if (w === undefined) { w = ctx.measureText(name).width; if (nameWidths.size > 500) nameWidths.clear(); nameWidths.set(name, w); }
   return w;
+}
+const rtlNames = new Map<string, boolean>();
+/** Words drawn on the canvas (M5 lane AN: the Hebrew UI). TimelineCanvas sets them from the catalogue on every render; English until then. */
+const WORDS = { tapAdd: "Tap here to add media", addMedia: "Add media", drop: "Drop media here", dropShort: "Drop here", newTrack: "New track", addVideo: "+ Video", addAudio: "+ Audio" };
+export function setCanvasWords(w: typeof WORDS): void { Object.assign(WORDS, w); }
+
+/** M5 lane AN: a name the person typed (clip, marker, track) is drawn in its own direction, so a Hebrew or Arabic name keeps its punctuation
+ *  at its end ("סבתא!" ends on the left), as dir="auto" does in HTML. The direction is that of the first strong letter; cached per name. */
+function nameText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, max?: number): void {
+  let rtl = rtlNames.get(text);
+  if (rtl === undefined) { const m = /[A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF]|[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.exec(text); rtl = !!m && /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(m[0]); if (rtlNames.size > 500) rtlNames.clear(); rtlNames.set(text, rtl); }
+  const was = ctx.direction;
+  if (rtl) ctx.direction = "rtl";
+  if (max === undefined) ctx.fillText(text, x, y); else ctx.fillText(text, x, y, max);
+  if (rtl) ctx.direction = was;
 }
 const fitted = new Map<string, string>();
 /** `name` cut with an ellipsis to fit `room` px (cached by name and width: nothing is allocated per frame for a name that fits). */
@@ -134,13 +166,13 @@ function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: n
 }
 const HANDLE = "#fff", GRIP = "rgba(0,0,0,0.5)";
 /** Trim handle drawn width, and the clip width from which the duration chip shows (and the room it takes). */
-const HANDLE_W = 10, HANDLE_W_TOUCH = 16, DUR_MIN_W = 150, DUR_W = 52;
+const HANDLE_W = 10, HANDLE_W_TOUCH = 16, DUR_MIN_W = 150;
 const durLabels = new Map<number, string>();
 /** "4s", "1:05" for a clip's length, cached by tenth of a second. */
 function durLabel(sec: number): string {
   const key = Math.round(sec * 10);
   let s = durLabels.get(key);
-  if (s === undefined) { if (durLabels.size > 500) durLabels.clear(); s = formatDur(sec); durLabels.set(key, s); }
+  if (s === undefined) { if (durLabels.size > 500) durLabels.clear(); s = formatBadge(sec); durLabels.set(key, s); }
   return s;
 }
 const FONT_CLIP = '600 11px Inter, system-ui, sans-serif';
@@ -177,10 +209,16 @@ export interface Overlay {
   press: { clip: number };
   /** Audit 3 (O19): the transition buttons on the main track's cuts: 0 = not drawn (tests, read-only), 1 = mouse size, 2 = touch size. */
   joins: 0 | 1 | 2;
+  /** M5 lane C (B0-15): the main track collapsed to equal slots while a clip is carried to a new place: `from` is the carried slot, `to` where it would land, `x` the finger. Null = none. */
+  reorder: { track: number; clips: number[]; from: number; to: number; x: number; off?: number } | null;
+  /** M5 lane C (MB-08): a clip edge the pen hovers over (the trim handle it would grab): clip index (-1 none) and which edge. One record, mutated. */
+  hover: { clip: number; end: boolean };
+  /** Lane AQ round 2: what "Split into scenes" / "Remove silent parts" found, marked on the clip before Apply (`smartMarksStore.ts`). Null = none. */
+  smart: SmartMarks | null;
 }
 /** How long a touch must rest on a clip to pick it up (the canvas's long-press timer). */
 export const PICKUP_MS = 250;
-export const newOverlay = (): Overlay => ({ selected: null, ghosts: null, ghostDSec: 0, ghostTracks: null, trimClip: -1, trimEnd: false, trimSec: 0, trimRight: -1, ghostLabel: null, lane: -1, newTrack: 0, marquee: null, guideSec: null, trackDrag: null, markerDrag: null, press: { clip: -1 }, joins: 0, cue: { sec: 0, t0: -1, kind: "" }, audio: newAudioPreview() });
+export const newOverlay = (): Overlay => ({ selected: null, ghosts: null, ghostDSec: 0, ghostTracks: null, trimClip: -1, trimEnd: false, trimSec: 0, trimRight: -1, ghostLabel: null, lane: -1, newTrack: 0, marquee: null, guideSec: null, trackDrag: null, markerDrag: null, press: { clip: -1 }, joins: 0, reorder: null, hover: { clip: -1, end: false }, cue: { sec: 0, t0: -1, kind: "" }, audio: newAudioPreview(), smart: null });
 
 const NO_UI: Overlay = newOverlay();
 
@@ -230,6 +268,21 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
   for (let t = Math.max(1, firstTrack); t <= lastTrack; t++) {
     if (scene.trackKind[t] !== 1 || scene.trackKind[t - 1] === 1) continue;
     ctx.fillStyle = p.lineStrong; ctx.fillRect(0, laneY(v, t) - 2, W, 2);
+  }
+  // A8: with the centred playhead the view may scroll before 0:00; that lead is a plain, hatched "before the start" band with a firm line at 0:00, so it reads as
+  // intentional and not as a broken timeline.
+  if (v.centre && v.scrollX < 0) {
+    const x0 = gut(v), x1 = Math.min(W, gut(v) - v.scrollX), top = RULER, bot = Math.min(H, laneY(v, lastTrack) + laneH(v, lastTrack));
+    if (x1 > x0 && bot > top) {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(x0, top, x1 - x0, bot - top); ctx.clip();
+      ctx.fillStyle = p.surface; ctx.globalAlpha = 0.72; ctx.fillRect(x0, top, x1 - x0, bot - top);
+      ctx.globalAlpha = 0.35; ctx.strokeStyle = p.line; ctx.lineWidth = 1; ctx.beginPath();
+      for (let x = x0 - (bot - top); x < x1; x += 10) { ctx.moveTo(x, bot); ctx.lineTo(x + (bot - top), top); }
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = p.lineStrong; ctx.fillRect(x1 - 1, top, 1, bot - top);
+    }
   }
   // Lane separators; a lane without clips gets a faint dashed outline (it takes drops and pastes).
   ctx.fillStyle = p.line;
@@ -285,12 +338,13 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
       if (media) { // real waveform / filmstrip from cached tiles (media-layer.ts), clipped to the rounded body
         ctx.save();
         ctx.beginPath(); rr(ctx, a, y + 3, b - a, h - 7, R); ctx.clip();
-        if (audio) drawWaveform(ctx, media, scene, i, x, a, b, y, v, p, h);
+        if (audio) { if (scene.reversed[i]) ctx.globalAlpha = (scene.trackLive[t] ? 1 : 0.38) * 0.3; drawWaveform(ctx, media, scene, i, x, a, b, y, v, p, h); }
         else if (!thin) drawFilmstrip(ctx, media, scene, i, x, a, b, y, v, p);
         ctx.restore();
         continue;
       }
       ctx.fillStyle = tileOf(p, scene.clipKind[i]!);
+      ctx.globalAlpha = (scene.trackLive[t] ? 1 : 0.38) * (audio && scene.reversed[i] ? 0.3 : 1);
       if (audio) {
         const mid = y + 3 + (h - 7) / 2;
         // Deterministic pseudo waveform (placeholder) anchored to the clip so it does not shimmer while scrolling.
@@ -305,6 +359,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
         for (let bx = x + k * TILE_W; bx + 2 < b; bx += TILE_W) ctx.fillRect(bx, ty, Math.min(TILE_W, b - bx) - 1, th);
       }
     }
+    ctx.globalAlpha = scene.trackLive[t] ? 1 : 0.38;
     // Pass 3 (r14): a name chip at the top-left (a dark rounded pill, so the picture under it stays readable in every theme), plus a duration chip at the top-right
     // of wide clips. Chips are one path per lane and the labels are cached strings: nothing is allocated per frame once seen.
     ctx.font = FONT_CLIP;
@@ -316,10 +371,9 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
       const x = timeToX(v, scene.start[i]!) + 1, w = (scene.end[i]! - scene.start[i]!) * v.pps - 2;
       if (w < nameMin || (sel !== null && sel[i] === 2)) continue;
       const tx = (x < gut(v) ? gut(v) : x) + labIn; // clear of the trim handle
-      const room = x + w - tx - (w >= DUR_MIN_W ? DUR_W : 0) - 4;
-      if (room <= 24) continue;
-      rr(ctx, tx - 5, y + nameY, nameWidth(ctx, fitName(ctx, scene.name[i]!, room)) + 10, 17, 5);
-      if (w >= DUR_MIN_W) { const dw = nameWidth(ctx, durLabel(scene.end[i]! - scene.start[i]!)) + 10, rx = Math.min(W, x + w) - 14; if (rx - dw > tx + 40) rr(ctx, rx - dw + 5, y + nameY, dw, 17, 5); }
+      const xr = Math.min(W, x + w), dw0 = w >= DUR_MIN_W ? nameWidth(ctx, durLabel(scene.end[i]! - scene.start[i]!)) + 10 : 0, room = xr - tx - (dw0 > 0 && xr - 14 - dw0 > tx ? dw0 + 14 : 0) - 4; // M5F-18: the visible edge, and the length badge keeps its place: the name gives way first
+      if (room > 24) rr(ctx, tx - 5, y + nameY, nameWidth(ctx, fitName(ctx, scene.name[i]!, room)) + 10, 17, 5);
+      if (w >= DUR_MIN_W) { const dw = nameWidth(ctx, durLabel(scene.end[i]! - scene.start[i]!)) + 10, rx = Math.min(W, x + w) - 14; if (rx - dw > tx) rr(ctx, rx - dw + 5, y + nameY, dw, 17, 5); }
     }
     ctx.fillStyle = p.chipBg; ctx.fill();
     ctx.fillStyle = p.clipInk;
@@ -327,21 +381,20 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
       const x = timeToX(v, scene.start[i]!) + 1, w = (scene.end[i]! - scene.start[i]!) * v.pps - 2;
       if (w < nameMin || (sel !== null && sel[i] === 2)) continue;
       const tx = (x < gut(v) ? gut(v) : x) + labIn; // clear of the trim handle
-      const room = x + w - tx - (w >= DUR_MIN_W ? DUR_W : 0) - 4;
-      if (room <= 24) continue;
-      ctx.fillText(fitName(ctx, scene.name[i]!, room), tx, y + nameY + 3);
-      if (w >= DUR_MIN_W) { const dl = durLabel(scene.end[i]! - scene.start[i]!), dw = nameWidth(ctx, dl) + 10, rx = Math.min(W, x + w) - 14; if (rx - dw > tx + 40) ctx.fillText(dl, rx - dw + 10, y + nameY + 3); }
+      const xr = Math.min(W, x + w), dw0 = w >= DUR_MIN_W ? nameWidth(ctx, durLabel(scene.end[i]! - scene.start[i]!)) + 10 : 0, room = xr - tx - (dw0 > 0 && xr - 14 - dw0 > tx ? dw0 + 14 : 0) - 4; // M5F-18: the visible edge, and the length badge keeps its place: the name gives way first
+      if (room > 24) nameText(ctx, fitName(ctx, scene.name[i]!, room), tx, y + nameY + 3);
+      if (w >= DUR_MIN_W) { const dl = durLabel(scene.end[i]! - scene.start[i]!), dw = nameWidth(ctx, dl) + 10, rx = Math.min(W, x + w) - 14; if (rx - dw > tx) ctx.fillText(dl, rx - dw + 10, y + nameY + 3); }
     }
     // Speed badge (bottom left, under the name): only clips that do not play at 1x.
     for (i = thin ? last : first; i < last; i++) { // a thin lane has no row for badges under the name
       const sn = scene.speedNum[i]!, sd = scene.speedDen[i]!;
-      if (sn === sd) continue;
+      if (sn === sd && !scene.ramped[i]) continue;
       const x = timeToX(v, scene.start[i]!) + 1;
       const w = (scene.end[i]! - scene.start[i]!) * v.pps - 2;
       const tx = (x < gut(v) ? gut(v) : x) + labIn; // clear of the trim handle
       const room = x + w - tx - 6;
       if (room < 30 || (sel !== null && sel[i] === 2)) continue;
-      const text = speedLabel(sn, sd);
+      const text = badgeLabel(scene, i);
       const tw = Math.min(room, nameWidth(ctx, text));
       ctx.fillStyle = p.chipBg;
       ctx.beginPath(); rr(ctx, tx - 5, y + h - 25, tw + 10, 17, 5); ctx.fill();
@@ -352,19 +405,29 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
     // without opening it. Dimmed while every effect is switched off. Labels are cached strings: nothing allocated per frame once seen.
     if (!audio && !thin) {
       for (i = first; i < last; i++) {
-        const n = scene.fx[i]!, mk = scene.masks[i]!;
-        if (n === 0 && mk === 0) continue;
+        const n = scene.fx[i]!, mk = scene.masks[i]!, nest = scene.nested[i] === 1 ? 1 : 0;
+        if (n === 0 && mk === 0 && nest === 0) continue;
         if (sel !== null && sel[i] === 2) continue;
         const x = timeToX(v, scene.start[i]!) + 1;
         const w = (scene.end[i]! - scene.start[i]!) * v.pps - 2;
         let tx = (x < gut(v) ? gut(v) : x) + labIn; // clear of the trim handle
         const sn = scene.speedNum[i]!, sd = scene.speedDen[i]!;
-        if (sn !== sd) tx += nameWidth(ctx, speedLabel(sn, sd)) + 16; // after the speed badge
+        if (sn !== sd || scene.ramped[i]) tx += nameWidth(ctx, badgeLabel(scene, i)) + 16; // after the speed badge
         const room = x + w - tx - 6;
-        const text = fxLabel(n, mk);
+        const text = nestLabel(n, mk, nest);
         const tw = nameWidth(ctx, text);
-        if (room < tw) continue;
-        ctx.globalAlpha = n > 0 && scene.fxOn[i] === 0 && mk === 0 ? 0.5 : 1;
+        if (room < tw) {
+          // M5F-12: a clip too narrow for the "fx" chip still shows a dot (dimmed while every effect is off), centred on its bottom edge.
+          if (w >= 8) {
+            const cx = Math.max(x < gut(v) ? gut(v) + 3 : x + 3, x + w / 2);
+            ctx.globalAlpha = n > 0 && scene.fxOn[i] === 0 && mk === 0 && !nest ? 0.5 : 1;
+            ctx.fillStyle = p.bg; ctx.beginPath(); ctx.arc(cx, y + h - 13, 4.5, 0, 6.2832); ctx.fill();
+            ctx.fillStyle = p.accent; ctx.beginPath(); ctx.arc(cx, y + h - 13, 3, 0, 6.2832); ctx.fill();
+            ctx.globalAlpha = 1;
+          }
+          continue;
+        }
+        ctx.globalAlpha = n > 0 && scene.fxOn[i] === 0 && mk === 0 && !nest ? 0.5 : 1;
         ctx.fillStyle = p.chipBg;
         ctx.beginPath(); rr(ctx, tx - 5, y + h - 25, tw + 10, 17, 5); ctx.fill();
         ctx.fillStyle = p.clipInk;
@@ -390,17 +453,18 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
     }
     // Audit 3 (O19): a small button on each bare cut of the main track (CapCut's square between two clips): a tap opens the Transition tab there.
     if (!audio && t === mainT && ui.joins) {
-      const s2 = ui.joins === 2 ? JOIN_DRAW + 4 : JOIN_DRAW, cy = y + h / 2;
-      eachJoin(scene, v, sel, ui.joins === 2, W, (right, x) => {
-        if (scene.transition[right]! > 0) return; // its bow-tie is drawn (above) and is the same target
+      const cy = y + h / 2;
+      eachJoin(scene, v, sel, ui.joins === 2, W, (right, x, room) => {
+        if (scene.transition[right]! > 0) return;
+        const s2 = joinSize(room, ui.joins === 2).draw; // its bow-tie is drawn (above) and is the same target
         ctx.fillStyle = p.chipBg;
         ctx.beginPath(); rr(ctx, x - s2 / 2, cy - s2 / 2, s2, s2, 4); ctx.fill();
         ctx.strokeStyle = p.clipInk; ctx.lineWidth = 1.5; ctx.stroke();
-        const a = s2 / 2 - 5;
+        const a = Math.max(3, s2 / 2 - 5);
         ctx.beginPath(); ctx.moveTo(x - a, cy - a); ctx.lineTo(x + a, cy + a); ctx.lineTo(x + a, cy - a); ctx.lineTo(x - a, cy + a); ctx.closePath(); ctx.stroke();
       });
     }
-    if (audio && !thin) drawAudioLines(ctx, scene, v, W, y, h, first, last, sel, ui.audio); // the volume line and the fade ramps (r16); a thin lane has no room for them (the Volume tool has)
+    if (audio) drawAudioLines(ctx, scene, v, W, y, h, first, last, sel, ui.audio, thin); // the volume line and the fade ramps (r16); a thin lane squeezes them in without handles (the Volume tool sets them)
     ctx.globalAlpha = 1;
     // Pass 4: a locked lane is veiled (dimmed like a muted one); selection (r14): a 3 px accent border all round and white trim handles at both ends (the grab zone is wider than the
     // drawn handle: 16 px mouse, 44 px touch, see hit.ts). One path per layer for every selected clip of the lane, so "select all" on a busy timeline costs a handful of draw calls.
@@ -507,14 +571,22 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
       ctx.setLineDash([]); ctx.globalAlpha = 1;
       ctx.fillStyle = p.muted; ctx.font = FONT; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       const cx = zx + zw / 2, cy = zy + zh / 2;
-      const label = ctx.measureText("Drop media here").width + 40 <= zw ? "Drop media here" : "Drop here";
+      // M5 B0-22: nothing can be dropped on a touch-only device (no mouse that hovers): the zone says what to do there. M5 lane N (M5A-26, Michal:
+      // "Tap + ... where is the +?"): the zone itself is the button there (a tap opens the picker, TimelineCanvas), with the drawn "+" like the mouse's.
+      const touchOnly = typeof matchMedia === "function" && matchMedia("(hover: none) and (pointer: coarse)").matches && matchMedia("(any-hover: none)").matches;
+      const [long, short] = touchOnly ? [WORDS.tapAdd, WORDS.addMedia] : [WORDS.drop, WORDS.dropShort];
+      const label = ctx.measureText(long).width + 40 <= zw ? long : short;
       ctx.fillText(label, cx + 8, cy);
-      ctx.strokeStyle = p.muted; ctx.lineWidth = 1.5;
-      const tw = ctx.measureText(label).width, px = cx - tw / 2 - 4;
-      ctx.beginPath(); ctx.moveTo(px - 5, cy); ctx.lineTo(px + 5, cy); ctx.moveTo(px, cy - 5); ctx.lineTo(px, cy + 5); ctx.stroke();
+      {
+        ctx.strokeStyle = p.muted; ctx.lineWidth = 1.5;
+        const tw = ctx.measureText(label).width, px = cx - tw / 2 - 4;
+        ctx.beginPath(); ctx.moveTo(px - 5, cy); ctx.lineTo(px + 5, cy); ctx.moveTo(px, cy - 5); ctx.lineTo(px, cy + 5); ctx.stroke();
+      }
       ctx.restore();
     }
   }
+
+  if (ui.smart !== null) drawSmartMarks(ctx, v, p, scene, ui.smart);
 
   // Drag and trim previews (drawn under the sticky gutter and ruler).
   if (ui.lane >= 0 && ui.lane < scene.trackCount) {
@@ -523,31 +595,34 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
   if (ui.newTrack !== 0) { // an insertion line where the new track will appear, with its name
     const ny = Math.round(ui.newTrack === 1 ? RULER - v.scrollY + 1 : laneY(v, scene.trackCount) + 1);
     ctx.save(); ctx.fillStyle = p.accent; ctx.fillRect(gut(v), ny - 1, W - gut(v), 3);
-    ctx.font = FONT_HEAD; const label = "New track", lw = ctx.measureText(label).width + 16, lx = gut(v) + 12, ly = ui.newTrack === 1 ? ny + 3 : ny - 24;
+    ctx.font = FONT_HEAD; const label = WORDS.newTrack, lw = ctx.measureText(label).width + 16, lx = gut(v) + 12, ly = ui.newTrack === 1 ? ny + 3 : ny - 24;
     rr(ctx, lx, ly, lw, 21, 10.5); ctx.fill();
     ctx.fillStyle = p.accentInk; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(label, lx + 8, ly + 11); ctx.restore();
   }
   if (ui.ghosts !== null) {
+    const many = ui.ghosts.length > 16; // dragging a big selection: plain boxes (no names, no rounding, no pictures), the cost stays flat
+    // M5P-52: a faint slot stays where each carried clip was, so the person sees what moves and where it came from.
+    for (let n = 0; n < ui.ghosts.length; n++) { const i = ui.ghosts[n]!; slot(ctx, v, p, scene.clipTrack[i]!, scene.start[i]!, scene.end[i]!, many); }
     for (let n = 0; n < ui.ghosts.length; n++) {
       const i = ui.ghosts[n]!;
       // A lane change gives each ghost its own row (clips of the other kind, like a linked sound, stay on their track).
       const tr = ui.ghostTracks !== null ? ui.ghostTracks[n]! : scene.clipTrack[i]!;
       const dur = scene.end[i]! - scene.start[i]!;
-      const many = ui.ghosts.length > 16; // dragging a big selection: plain boxes (no names, no rounding), the cost stays flat
-      ghost(ctx, v, p, tr, scene.start[i]! + ui.ghostDSec, scene.end[i]! + ui.ghostDSec, tr >= scene.trackCount || scene.trackKind[tr] === 1, many ? "" : ui.ghostLabel ?? `${scene.name[i]} · ${formatDur(dur)}`, many, scene.clipKind[i]!);
+      const lifted = !many && ui.ghostLabel === null; // a move carries the real clip (its pictures or waveform, a shadow, 90 %); slip / slide keep their plain box
+      ghost(ctx, v, p, tr, scene.start[i]! + ui.ghostDSec, scene.end[i]! + ui.ghostDSec, tr >= scene.trackCount || scene.trackKind[tr] === 1, many ? "" : ui.ghostLabel ?? `${scene.name[i]} · ${formatBadge(dur)}`, many, scene.clipKind[i]!, lifted ? media : undefined, scene, i, false, lifted);
     }
   }
   if (ui.trimClip >= 0) {
     const i = ui.trimClip;
     const a = ui.trimEnd ? scene.start[i]! : ui.trimSec, b = ui.trimEnd ? ui.trimSec : scene.end[i]!;
-    ghost(ctx, v, p, scene.clipTrack[i]!, a, b, scene.trackKind[scene.clipTrack[i]!] === 1, `${scene.name[i]} · ${formatDur(b - a)}`, false, scene.clipKind[i]!, media, scene, i);
+    ghost(ctx, v, p, scene.clipTrack[i]!, a, b, scene.trackKind[scene.clipTrack[i]!] === 1, `${scene.name[i]} · ${formatBadge(b - a)}`, false, scene.clipKind[i]!, media, scene, i);
     const L = scene.link[i]; // linked partners follow the edge by the same amount (their bodies are hidden by the selection flag 2)
     if (L) {
       const d = ui.trimSec - (ui.trimEnd ? scene.end[i]! : scene.start[i]!);
       for (let k = 0; k < scene.link.length; k++) {
         if (k === i || scene.link[k] !== L) continue;
         const ka = ui.trimEnd ? scene.start[k]! : scene.start[k]! + d, kb = ui.trimEnd ? scene.end[k]! + d : scene.end[k]!;
-        if (kb > ka) ghost(ctx, v, p, scene.clipTrack[k]!, ka, kb, scene.trackKind[scene.clipTrack[k]!] === 1, `${scene.name[k]} · ${formatDur(kb - ka)}`, false, scene.clipKind[k]!, media, scene, k);
+        if (kb > ka) ghost(ctx, v, p, scene.clipTrack[k]!, ka, kb, scene.trackKind[scene.clipTrack[k]!] === 1, `${scene.name[k]} · ${formatBadge(kb - ka)}`, false, scene.clipKind[k]!, media, scene, k);
       }
     }
     if (ui.trimRight >= 0) ghost(ctx, v, p, scene.clipTrack[ui.trimRight]!, ui.trimSec, scene.end[ui.trimRight]!, scene.trackKind[scene.clipTrack[ui.trimRight]!] === 1, "", false, scene.clipKind[ui.trimRight]!, media, scene, ui.trimRight); // a seam: the right clip follows the boundary
@@ -561,6 +636,25 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
       ctx.save(); ctx.beginPath(); rr(ctx, a, y + 3, b - a, lh - 7, R);
       ctx.globalAlpha = 0.22; ctx.fillStyle = "#fff"; ctx.fill();
       ctx.globalAlpha = 0.9; ctx.strokeStyle = p.accent; ctx.lineWidth = 2; ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  if (ui.hover.clip >= 0 && ui.hover.clip < scene.clipCount) { // MB-08: a pen hovering over a clip edge: the handle it would grab lights up
+    const i = ui.hover.clip, tr = scene.clipTrack[i]!, y = laneY(v, tr), lh = laneH(v, tr);
+    const hx = Math.round(timeToX(v, ui.hover.end ? scene.end[i]! : scene.start[i]!));
+    if (hx >= gut(v) && hx <= W) { ctx.save(); ctx.globalAlpha = 0.95; ctx.fillStyle = p.accent; ctx.fillRect(ui.hover.end ? hx - 4 : hx, y + 3, 4, lh - 7); ctx.restore(); }
+  }
+  if (ui.reorder !== null) drawReorder(ctx, scene, v, p, ui.reorder, media, W);
+  else if (v.compact && ui.ghosts === null && ui.trimClip < 0 && ui.marquee === null && ui.selected !== null) { // B0-5: a selected clip's edge is off screen: a 44 px button at that side brings it in reach
+    for (const c of trimCues(scene, v, ui.selected)) {
+      const x = c.side === "right" ? W - CUE : gut(v);
+      ctx.save(); ctx.globalAlpha = 0.92; ctx.fillStyle = p.surface; ctx.strokeStyle = p.accent; ctx.lineWidth = 2;
+      ctx.beginPath(); rr(ctx, x + 2, c.y + 2, CUE - 4, CUE - 4, 10); ctx.fill(); ctx.stroke();
+      const cx = x + CUE / 2 + (c.side === "right" ? 2 : -2), cy = c.y + CUE / 2, d = c.side === "right" ? 1 : -1;
+      ctx.globalAlpha = 1; ctx.strokeStyle = p.accent; ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.lineJoin = "round";
+      ctx.beginPath(); ctx.moveTo(cx - 5 * d, cy - 8); ctx.lineTo(cx + 3 * d, cy); ctx.lineTo(cx - 5 * d, cy + 8); ctx.stroke();
+      ctx.fillStyle = p.accent; ctx.fillRect(cx + (c.side === "right" ? 7 : -9), cy - 8, 2, 16);
       ctx.restore();
     }
   }
@@ -611,7 +705,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
     ctx.strokeStyle = p.lineStrong; ctx.lineWidth = 1; ctx.setLineDash([]);
     rr(ctx, r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, 8); ctx.stroke();
     ctx.fillStyle = p.muted; ctx.font = FONT_HEAD; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(kind === "video" ? "+ Video" : "+ Audio", r.x + r.w / 2, r.y + r.h / 2);
+    ctx.fillText(kind === "video" ? WORDS.addVideo : WORDS.addAudio, r.x + r.w / 2, r.y + r.h / 2);
   }
   const td = ui.trackDrag;
   if (td !== null) { // reordering: a line where the track will land, the carried header under the pointer
@@ -686,7 +780,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
     ctx.lineTo(Math.round(x) + 0.5, RULER);
     if (x + 6 < phx + 10 && x + 36 > phx - 10) continue; // the playhead's head sits on this label: leave it out rather than print under the head
     if (scene.markers.length > 0 && rulerLabelUnderMarker(scene, v, x + 4, x + 36, markerWidthOf)) { hidden++; continue; } // r17 A-12: a marker's flag or name sits here
-    ctx.fillText(label(s, step), x + 6, 9);
+    ctx.fillText(label(s, step, Math.max(1, Math.round(TICKS_PER_SECOND / scene.frameTicks))), x + 6, 9);
   }
   ctx.stroke();
   ctx.fillStyle = p.surface;
@@ -750,7 +844,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: Scene, v: Vie
         ctx.fillStyle = p.fg; ctx.textBaseline = "top"; ctx.textAlign = "left"; ctx.font = FONT;
         let name = m.name;
         if (ctx.measureText(name).width > room) { while (name.length > 1 && ctx.measureText(`${name}…`).width > room) name = name.slice(0, -1); name = `${name}…`; }
-        ctx.fillText(name, x + (m.chapter ? 11 : 18), 6);
+        nameText(ctx, name, x + (m.chapter ? 11 : 18), 6);
       }
     }
   }
@@ -800,8 +894,96 @@ export function drawBubble(ctx: CanvasRenderingContext2D, v: View, dpr: number, 
   ctx.restore();
 }
 
-/** A translucent copy of a clip at its previewed position. */
-function ghost(ctx: CanvasRenderingContext2D, v: View, p: Palette, track: number, startSec: number, endSec: number, audio: boolean, name = "", plain = false, kind = -1, media?: MediaLayer, scene?: Scene, ci = -1) {
+const slotView: View = { pps: 1, scrollX: 0, scrollY: 0, width: 0, height: 0 };
+/** The collapsed main track while a clip is carried to a new place (B0-15): equal slots across the lane, the carried one lifted under the finger, a dashed slot where it will land. */
+function drawReorder(ctx: CanvasRenderingContext2D, scene: Scene, v: View, p: Palette, r: NonNullable<Overlay["reorder"]>, media: MediaLayer | undefined, W: number) {
+  const y = laneY(v, r.track), h = laneH(v, r.track), s = slotLayout(v, r.clips.length, r.off ?? 0);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(gut(v), y, W - gut(v), h); ctx.clip();
+  ctx.fillStyle = p.bg; ctx.fillRect(gut(v), y, W - gut(v), h - 1);
+  const order = r.clips.filter((_, k) => k !== r.from); order.splice(r.to, 0, r.clips[r.from]!);
+  Object.assign(slotView, { gutter: v.gutter, width: W, height: v.height, scrollY: v.scrollY, lanes: v.lanes, compact: v.compact });
+  for (let k = 0; k < order.length; k++) {
+    const i = order[k]!, x = s.x0 + k * s.w, dur = Math.max(0.001, scene.end[i]! - scene.start[i]!);
+    if (k === r.to) { // where the carried clip will land
+      ctx.strokeStyle = p.accent; ctx.lineWidth = 2; ctx.setLineDash([5, 4]); ctx.beginPath(); rr(ctx, x + 1.5, y + 4, s.w - 3, h - 9, R); ctx.stroke(); ctx.setLineDash([]);
+      continue;
+    }
+    slotView.pps = (s.w - 2) / dur; slotView.scrollX = gut(v) + scene.start[i]! * slotView.pps - x;
+    ghost(ctx, slotView, p, r.track, scene.start[i]!, scene.end[i]!, false, "", s.w < 40, scene.clipKind[i]!, media, scene, i, true);
+    ctx.globalAlpha = 1;
+    if (media && s.w >= 40 && scene.clipKind[i] !== CK_SOUND && scene.clipKind[i] !== CK_MUSIC) { // M5A-9: a picture per tile (its first frame), and the name where it fits
+      ctx.save(); ctx.beginPath(); rr(ctx, x + 2, y + 4, s.w - 4, h - 9, R - 1); ctx.clip();
+      const shown = drawPoster(ctx, media, scene, i, x + 2, x + s.w - 2, y);
+      ctx.restore();
+      if (shown && s.w >= 72) { ctx.font = FONT_CLIP; ctx.textAlign = "left"; ctx.textBaseline = "top"; const text = fitName(ctx, scene.name[i]!, s.w - 22); ctx.fillStyle = p.chipBg; ctx.beginPath(); rr(ctx, x + 6, y + 8, nameWidth(ctx, text) + 10, 17, 5); ctx.fill(); ctx.fillStyle = p.clipInk; nameText(ctx, text, x + 11, y + 10.5); }
+    }
+  }
+  const lead = r.clips[r.from]!, lw = Math.max(s.w, 56), lx = Math.max(gut(v), Math.min(W - lw, r.x - lw / 2));
+  slotView.pps = (lw - 2) / Math.max(0.001, scene.end[lead]! - scene.start[lead]!); slotView.scrollX = gut(v) + scene.start[lead]! * slotView.pps - lx;
+  ghost(ctx, slotView, p, r.track, scene.start[lead]!, scene.end[lead]!, false, "", false, scene.clipKind[lead]!, media, scene, lead);
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+/**
+ * Lane AQ round 2: the scene changes and quiet parts found on a clip, before Apply. Quiet parts: a dark wash with light diagonal hatching over
+ * the clip's body (what would go); scene changes: a light line with a dark edge across the clip (reads on any picture), with a small notch on top.
+ */
+function drawSmartMarks(ctx: CanvasRenderingContext2D, v: View, p: Palette, scene: Scene, m: SmartMarks) {
+  const g = gut(v);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(g, RULER, v.width - g, v.height - RULER); ctx.clip();
+  for (const id of m.clips) {
+    const i = scene.id.indexOf(id);
+    if (i < 0) continue;
+    const tr = scene.clipTrack[i]!, y = laneY(v, tr) + 3, h = laneH(v, tr) - 7;
+    if (y + h < RULER || y > v.height) continue;
+    const s = scene.start[i]!, e = scene.end[i]!;
+    for (const q of m.quiet) {
+      const a = Math.max(s, q.start), b = Math.min(e, q.end);
+      if (b <= a) continue;
+      const x0 = timeToX(v, a), x1 = timeToX(v, b);
+      if (x1 < g || x0 > v.width) continue;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(x0, y, x1 - x0, h); ctx.clip();
+      ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.fillRect(x0, y, x1 - x0, h);
+      ctx.strokeStyle = "rgba(255,255,255,0.32)"; ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (let x = x0 - h; x < x1; x += 7) { ctx.moveTo(x, y + h); ctx.lineTo(x + h, y); }
+      ctx.stroke();
+      ctx.fillStyle = "rgba(255,255,255,0.85)"; ctx.fillRect(x0, y, 1.5, h); ctx.fillRect(x1 - 1.5, y, 1.5, h);
+      ctx.restore();
+    }
+    for (const c of m.cuts) {
+      if (c <= s || c >= e) continue;
+      const x = Math.round(timeToX(v, c));
+      if (x < g - 4 || x > v.width + 4) continue;
+      ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(x - 2, y, 4, h);
+      ctx.fillStyle = p.accent; ctx.fillRect(x - 1, y, 2, h);
+      ctx.beginPath(); ctx.moveTo(x - 5, y); ctx.lineTo(x + 5, y); ctx.lineTo(x, y + 6); ctx.closePath(); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+/** M5P-52: the faint place a carried clip left (a dashed outline on a light wash), drawn under the ghosts. */
+function slot(ctx: CanvasRenderingContext2D, v: View, p: Palette, track: number, startSec: number, endSec: number, plain: boolean) {
+  const x = timeToX(v, startSec) + 1, w = Math.max(2, (endSec - startSec) * v.pps - 2);
+  if (x + w < gut(v) || x > v.width) return;
+  const y = laneY(v, track), h = laneH(v, track);
+  ctx.save();
+  ctx.globalAlpha = 0.35; ctx.fillStyle = p.line;
+  if (plain) { ctx.fillRect(x, y + 3, w, h - 7); ctx.restore(); return; }
+  ctx.beginPath(); rr(ctx, x, y + 3, w, h - 7, R); ctx.fill();
+  ctx.globalAlpha = 0.8; ctx.strokeStyle = p.lineStrong; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+  ctx.beginPath(); rr(ctx, x + 0.5, y + 3.5, w - 1, h - 8, R); ctx.stroke();
+  ctx.restore();
+}
+
+/** A translucent copy of a clip at its previewed position. `lift` (M5P-52, a move): the real clip is carried, its pictures or waveform moving with it,
+ *  at 90 % with a soft shadow, instead of an empty outlined box. */
+function ghost(ctx: CanvasRenderingContext2D, v: View, p: Palette, track: number, startSec: number, endSec: number, audio: boolean, name = "", plain = false, kind = -1, media?: MediaLayer, scene?: Scene, ci = -1, quiet = false, lift = false) {
   const x = timeToX(v, startSec) + 1, w = Math.max(2, (endSec - startSec) * v.pps - 2);
   if (x + w < gut(v) || x > v.width) return;
   const y = laneY(v, track), h = laneH(v, track), thin = h < LANE;
@@ -810,19 +992,23 @@ function ghost(ctx: CanvasRenderingContext2D, v: View, p: Palette, track: number
     ctx.globalAlpha = 1; ctx.strokeStyle = p.accent; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 4, w - 2, h - 9);
     return;
   }
-  ctx.globalAlpha = 0.85;
+  ctx.globalAlpha = lift ? 0.9 : 0.85;
   ctx.fillStyle = kind >= 0 ? bodyOf(p, kind) : audio ? p.audioBody : p.videoBody;
+  if (lift) { ctx.save(); ctx.shadowColor = "rgba(0,0,0,0.45)"; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3; }
   ctx.beginPath(); rr(ctx, x, y + 3, w, h - 7, R); ctx.fill();
+  if (lift) ctx.restore();
   ctx.globalAlpha = 1;
-  if (media && scene && ci >= 0 && w > 28) { // a trim keeps the clip's thumbnails or waveform under the moving edge (they stay where they are; the body grows or shrinks around them)
-    const a = Math.max(x, gut(v)), b = Math.min(x + w, v.width), ox = timeToX(v, scene.start[ci]!) + 1;
+  if (media && scene && ci >= 0 && w > 28) { // a trim keeps the clip's thumbnails or waveform under the moving edge (they stay where they are; the body grows or shrinks around them); a lifted clip carries them along
+    const a = Math.max(x, gut(v)), b = Math.min(x + w, v.width), ox = lift ? x : timeToX(v, scene.start[ci]!) + 1;
     if (b > a) {
       ctx.save(); ctx.beginPath(); rr(ctx, a, y + 3, b - a, h - 7, R); ctx.clip();
-      if (audio) drawWaveform(ctx, media, scene, ci, ox, a, b, y, v, p, h); else if (!thin) drawFilmstrip(ctx, media, scene, ci, ox, a, b, y, v, p);
+      if (lift) ctx.globalAlpha = 0.9;
+      const sound = scene.trackKind[scene.clipTrack[ci]!] === 1; // the clip's own kind: a picture carried to the new-track row still shows its pictures
+      if (sound) drawWaveform(ctx, media, scene, ci, ox, a, b, y, v, p, h); else if (!thin) drawFilmstrip(ctx, media, scene, ci, ox, a, b, y, v, p);
       ctx.restore();
     }
   }
-  ctx.strokeStyle = p.accent;
+  ctx.strokeStyle = quiet ? p.lineStrong : p.accent; // quiet: a clip that only sits in a strip (the reorder slots) keeps a neutral keyline
   ctx.lineWidth = 2;
   ctx.beginPath(); rr(ctx, x + 1, y + 4, w - 2, h - 9, R - 1); ctx.stroke();
   // The name (and length) ride along, so what is being carried stays readable.
@@ -832,11 +1018,12 @@ function ghost(ctx: CanvasRenderingContext2D, v: View, p: Palette, track: number
     const text = fitName(ctx, name, room);
     const ny = y + (thin ? Math.round((h - 17) / 2) : 7);
     ctx.fillStyle = p.chipBg; ctx.beginPath(); rr(ctx, tx - 5, ny, nameWidth(ctx, text) + 10, 17, 5); ctx.fill();
-    ctx.fillStyle = p.clipInk; ctx.fillText(text, tx, ny + 2.5);
+    ctx.fillStyle = p.clipInk; nameText(ctx, text, tx, ny + 2.5);
   }
 }
 
 const BADGE = ["V", "A"];
+const badgeOf = (scene: Scene, t: number) => (scene.trackText[t] === 1 ? "T" : BADGE[scene.trackKind[t]!]!); // M5P-24: a title track says T
 /** One track header in the lane whose top is `y`. Wide (mouse): ONE row, centred in the lane: kind chip, name, then the switches right aligned (borderless, filled when on).
  *  Compact (touch): chip and name, then small indicators of the switches that are on; the whole header is one target. */
 function header(ctx: CanvasRenderingContext2D, scene: Scene, v: View, p: Palette, t: number, y: number, lifted: boolean) {
@@ -860,7 +1047,7 @@ function header(ctx: CanvasRenderingContext2D, scene: Scene, v: View, p: Palette
   } else {
     ctx.font = '700 10px Inter, system-ui, sans-serif';
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(BADGE[scene.trackKind[t]!]!, 16, rowY + 0.5);
+    ctx.fillText(badgeOf(scene, t), 16, rowY + 0.5);
   }
   ctx.globalAlpha = 1;
   // Name.
@@ -868,7 +1055,7 @@ function header(ctx: CanvasRenderingContext2D, scene: Scene, v: View, p: Palette
   ctx.font = FONT_HEAD;
   ctx.textAlign = "left";
   if (v.compact) {
-    ctx.fillText(scene.trackName[t]!, 30, rowY, gut(v) - 48);
+    nameText(ctx, scene.trackName[t]!, 30, rowY, gut(v) - 48);
     // A small chevron: the whole header opens the track menu.
     const cx = gut(v) - 12;
     ctx.strokeStyle = p.muted; ctx.lineWidth = 1.5; ctx.lineCap = "round"; ctx.lineJoin = "round";
@@ -884,7 +1071,7 @@ function header(ctx: CanvasRenderingContext2D, scene: Scene, v: View, p: Palette
     return;
   }
   const first = switchX(TOGGLES.length - togglesFor(scene.trackKind[t]!).length, gut(v));
-  ctx.fillText(scene.trackName[t]!, 30, rowY, Math.max(20, first - 30 - 4));
+  nameText(ctx, scene.trackName[t]!, 30, rowY, Math.max(20, first - 30 - 4));
   for (const part of togglesFor(scene.trackKind[t]!)) {
     const on = state(scene, t, part), x = switchX(TOGGLES.indexOf(part), gut(v)), by = y + swTop(h);
     if (on) { ctx.fillStyle = part === "mute" ? p.danger : part === "solo" ? p.accent : p.fg; ctx.beginPath(); rr(ctx, x, by, SW.w, SW.h, 6); ctx.fill(); }
@@ -909,7 +1096,7 @@ function compactHeader(ctx: CanvasRenderingContext2D, scene: Scene, v: View, p: 
   } else {
     ctx.font = '700 10px Inter, system-ui, sans-serif';
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(scene.trackName[t]!, mid, rowY + 0.5, w - 4);
+    nameText(ctx, scene.trackName[t]!, mid, rowY + 0.5, w - 4);
   }
   ctx.globalAlpha = 1;
   if (thin) return; // no room for the chevron or the switch dots; a muted or hidden lane still shows faded

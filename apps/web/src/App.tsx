@@ -6,7 +6,8 @@ import { errorText, openFailureKind } from "./openError";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { announce } from "./a11y/announcer";
 import { useRovingTabindex } from "./a11y/roving";
-import { reportAppInfo } from "./errorScreen/crash";
+import { buildCrashReport, importFailure, reportAppInfo, reportCapsSource } from "./errorScreen/crash";
+import { SendReport } from "./errorScreen/ReportActions";
 import { reportFatal } from "./errorScreen/ErrorScreen";
 import { useI18n } from "./i18n";
 import { useIncoming } from "./incoming";
@@ -15,18 +16,21 @@ import { PersistenceNotes, usePersistence, useUnfinishedCopies } from "./persist
 import { useBackClose } from "./layout/backStack";
 import { useKeyboardInset } from "./layout/useKeyboardInset";
 import { NoticeHost } from "./layout/NoticeHost";
+import { tileGate } from "./effects/tileThumbs";
 import { dropNotice, notices, postNotice } from "./layout/notices";
 import { Home } from "./Home";
 import { capturePoster } from "./posterSource";
 import { createProject, deleteProject, duplicateProject, getRegistry, loadProjects, projectBytes, setArchived } from "./projects";
 import { isArchived, startScreen, autoProjectName } from "./projectsView";
-import { CanvasDialog, ConfirmDialog, PrivacyDialog } from "./ProjectDialogs";
+import { CanvasDialog, ConfirmDialog, PrivacyDialog, AboutDialog } from "./ProjectDialogs";
 import { CollectDialog } from "./media/CollectDialog";
 import { ModelsHost } from "./models/ModelsHost";
 import { openModels } from "./models/manager";
 import { ACTION_TOAST_MS, confirmBodyKey, toastDuration } from "./projectConfirm";
 import { canvasSummary, hasPicture } from "./canvas";
 import { nameOfFile, pickProjectFile, projectFileName, saveProjectBytes } from "./projectFile";
+import { isPlaceholderName, nameFromClip } from "./projectName";
+import { takeSampleName } from "./onboarding/sampleEdit";
 import { PreviewPanel, sequenceView } from "./PreviewPanel";
 import { ProjectStore, ProjectStoreProvider, useProjectStore } from "./store/projectStore";
 import { Inspector, selectedVideoClip } from "./inspector/Inspector";
@@ -39,7 +43,7 @@ import { AudioSection } from "./inspector/AudioSection";
 import { soundTarget } from "./inspector/audioModel";
 import { Timeline } from "./Timeline";
 import { AudioTool } from "./audio/AudioTool";
-import { AccentPicker, FullQualityItem, InstallItem, ScrubPrepItem } from "./AppearanceInstall";
+import { AccentPicker, FullQualityItem, InstallItem, LanguageItem, ScrubPrepItem } from "./AppearanceInstall";
 import { CANVAS_EVENT } from "./inspector/Inspector";
 import { THEME_PREFS, applyTheme, loadPref, savePref, watchSystem, type ThemePref } from "./theme/theme";
 import { ThemeMenu, themeIcon } from "./ThemeMenu";
@@ -50,7 +54,8 @@ import { Palette } from "./commands/Palette";
 import { COMMAND_EVENT, PALETTE_EVENT } from "./commands/palette";
 import { currentKeymap } from "./commands/keymap";
 import { isTyping } from "./commands/typing";
-import { chordLabel, PANELS, resolveKey, type Command, type PanelId } from "./commands/registry";
+import { useKeyNotice } from "./commands/keyNotice";
+import { ariaChord, chordLabel, PANELS, resolveKey, type Command, type PanelId } from "./commands/registry";
 /** The palette's first key as the user sees it (Ctrl+K, or whatever it was remapped to). */
 const paletteKey = (): string => chordLabel(currentKeymap().get("app.palette")?.[0] ?? "Mod+K");
 import { VersionsDialog, useAutoSnapshots } from "./Versions";
@@ -61,8 +66,10 @@ import { OverlayPicker } from "./media/OverlayPicker";
 import { provideEffectsEngine } from "./effects/catalog";
 import { newId, offlineReason, TICKS } from "./media/plan";
 import { TICKS_PER_SECOND } from "./preview/timing";
-import { mediaToAdd } from "./timeline/addMedia";
+import { localLabelStorage } from "./timeline/historyLabels";
+import { mediaToAdd, overlaySource } from "./timeline/addMedia";
 import { buildScene } from "./timeline/scene";
+import { BLANK_COLOUR_EVENT, BLANK_FILE, BLANK_SECONDS, blankFileName, blankFillPlan, blankInsertPlan, blankPicture, type BlankColourRequest, type BlankWhy } from "./timeline/blank";
 import { addTrack } from "./timeline/tracks";
 import { BIN_DRAG_TYPE, dragHasFiles, fromDataTransfer, fromFileList, getDesktop, pickMany, pickOne, setDesktop, setNativeMedia, type Source } from "./media/sources";
 import { useShellProfile } from "./layout/useShellProfile";
@@ -84,8 +91,12 @@ import { AutoCaptions } from "./captions/AutoCaptions";
 import { MIXER_EVENT } from "./mixer/Mixer";
 import { VoiceOverHost, VoiceOverPanel } from "./record/VoiceOver";
 import { RECORD_EVENT } from "./record/events";
-import { pressRecord, setRecordHost } from "./record/controller";
+import { pressRecord, recorder, setRecordHost } from "./record/controller";
+import { recoverTakes } from "./record/pending";
+import { formatElapsed, takeName } from "./record/wav";
 import { TextSection } from "./text/TextSection";
+import { CropPanel } from "./inspector/CropPanel";
+import { useCropMode } from "./preview/cropMode";
 import { EffectsTool } from "./effects/EffectsTool";
 import { EFFECTS_EVENT } from "./effects/effectsTool";
 import { useEffectCommands } from "./effects/useEffectCommands";
@@ -116,7 +127,7 @@ const TOOLS: Tool[] = [
 function EmptyState({ icon, title, text }: { icon: IconName; title: string; text: string }) {
   return (
     <div className="empty">
-      <span className="empty-icon"><Icon name={icon} size={26} /></span>
+      <span className="empty-icon"><Icon name={icon} size={28} /></span>
       <strong>{title}</strong>
       <p>{text}</p>
     </div>
@@ -141,7 +152,7 @@ type BinProps = {
 /** The header button that folds a docked side panel into a slim strip (tablet and up; phones use a sheet with its own close button). */
 function CollapseButton({ panel, onClick }: { panel: string; onClick(): void }) {
   const { t, dir } = useI18n();
-  return <button className="icon-btn panel-collapse" aria-label={t("panel.collapse", { panel })} title={t("panel.collapse", { panel })} onClick={onClick} data-testid="panel-collapse"><Icon name={dir === "rtl" ? "chevronRight" : "chevronLeft"} size={18} /></button>;
+  return <button className="icon-btn panel-collapse" aria-label={t("panel.collapse", { panel })} title={t("panel.collapse", { panel })} onClick={onClick} data-testid="panel-collapse"><Icon name={dir === "rtl" ? "chevronRight" : "chevronLeft"} size={20} /></button>;
 }
 
 function Library({ tool, bin, onCollapse, onTool }: { tool: Tool; bin: BinProps; onCollapse(): void; onTool(id: string): void }) {
@@ -156,8 +167,8 @@ function Library({ tool, bin, onCollapse, onTool }: { tool: Tool; bin: BinProps;
         {tool.soon && <span className="pill">{t("panel.coming", { milestone: tool.soon })}</span>}
       </header>
       {tool.id !== "text" && tool.id !== "audio" && tool.id !== "captions" && tool.id !== "record" && tool.id !== "effects" && <label className="search">
-        <Icon name="search" size={18} />
-        <input type="search" placeholder={search} aria-label={search} disabled={!!tool.soon || (tool.id === "media" && bin.items.length === 0)} value={tool.id === "media" ? query : ""} onChange={(e) => setQuery(e.target.value)} />
+        <Icon name="search" size={20} />
+        <input dir="auto" type="search" placeholder={search} aria-label={search} disabled={!!tool.soon || (tool.id === "media" && bin.items.length === 0)} value={tool.id === "media" ? query : ""} onChange={(e) => setQuery(e.target.value)} />
       </label>}
       <div className="panel-body">
         {tool.id === "media" ? (
@@ -165,7 +176,7 @@ function Library({ tool, bin, onCollapse, onTool }: { tool: Tool; bin: BinProps;
         ) : tool.id === "text" ? (
           <TextTool />
         ) : tool.id === "captions" ? (
-          <AutoCaptions fileOf={bin.onPreview} />
+          <AutoCaptions fileOf={bin.onPreview} onImport={bin.onImport} />
         ) : tool.id === "audio" ? (
           <AudioTool onImport={bin.onImport} onVoiceOver={() => onTool("record")} />
         ) : tool.id === "record" ? (
@@ -185,6 +196,8 @@ function Library({ tool, bin, onCollapse, onTool }: { tool: Tool; bin: BinProps;
 /** Details tabs follow what is selected (UX r16, `inspector/detailsModel.ts`): a picture gets Video | Speed, a photo Photo | Duration, a sound Audio | Speed. */
 /** The first crop field, once the panel has drawn (best effort: a collapsed group simply keeps focus where it was). */
 const focusCrop = () => { setTimeout(() => document.querySelector<HTMLElement>('[data-testid="insp-crop_left"]')?.focus(), 120); };
+/** M5 B0-18: the Transform keyframe control (its diamond, then the rows' previous / next key) at the top of the panel, focused. */
+const focusKeyframe = () => { setTimeout(() => { const d = document.querySelector<HTMLElement>('[data-testid="insp-key-transform"]'); d?.closest(".insp-sec")?.scrollIntoView({ block: "start" }); d?.focus({ preventScroll: true }); }, 120); };
 function Details({ onCollapse }: { onCollapse?: () => void }) {
   const { t, dir } = useI18n();
   const project = useProjectStore((s) => s.project);
@@ -207,11 +220,14 @@ function Details({ onCollapse }: { onCollapse?: () => void }) {
       setTab(d.tab);
       takeDetailsRequest();
       if (d.focus === "crop") focusCrop();
+      if (d.focus === "keyframe") focusKeyframe();
     };
     window.addEventListener(DETAILS_EVENT, on);
     return () => window.removeEventListener(DETAILS_EVENT, on);
   });
-  useEffect(() => { if (first.current?.focus === "crop") focusCrop(); first.current = null; }, []);
+  useEffect(() => { if (first.current?.focus === "crop") focusCrop(); if (first.current?.focus === "keyframe") focusKeyframe(); first.current = null; }, []);
+  const cropping = useCropMode(); // M5 B0-26: the phone's Crop shows the short Crop panel while the crop tool is on
+  const cropClip = cropping ? selectedVideoClip(project, selection) : null;
   const wanted = picks.kind === kind ? picks.tab : null;
   const tab: DetailTab = wanted && tabs.includes(wanted) ? wanted : withSound ? "video" : tabFor(kind, wanted);
   const roving = useRovingTabindex(tabs.length, { rtl: dir === "rtl", onMove: (i) => setTab(tabs[i]!) });
@@ -228,7 +244,7 @@ function Details({ onCollapse }: { onCollapse?: () => void }) {
         </div>
       )}
       <div className="panel-body insp-body" ref={body}>
-        {picked.length === 0 && gap ? <GapSection gap={gap} /> : tab === "text" ? <TextSection /> : tab === "speed" ? <SpeedSection /> : tab === "duration" ? <DurationSection /> : tab === "audio" && withSound ? <AudioSection /> : <Inspector />}
+        {picked.length === 0 && gap ? <GapSection gap={gap} /> : tab === "text" ? <TextSection /> : tab === "speed" ? <SpeedSection /> : tab === "duration" ? <DurationSection /> : tab === "audio" && withSound ? <AudioSection /> : cropClip && cropClip.id === cropping && tab === "video" ? <CropPanel clip={cropClip} /> : <Inspector />}
       </div>
       <div className="insp-fade" aria-hidden="true" />
     </>
@@ -237,7 +253,7 @@ function Details({ onCollapse }: { onCollapse?: () => void }) {
 
 /** The "..." menu: small, out of the way. Holds About / Diagnostics, and on small phones (`compact`) the theme toggle and engine status that
  *  no longer fit the top bar next to the project name and Export. */
-function AppMenu({ compact, theme, save, project }: { compact: boolean; theme: { name: string; pref: ThemePref; onPick(p: ThemePref): void }; save: { state: string; text: string }; project: { onSaveNow(): void; onProjects(): void; onNew(): void; onOpen(): void; onSave(): void; onPrivacy(): void; onCollect(): void; onVersions(): void; onShortcuts(): void; onPalette(): void; onHelp(): void } }) {
+function AppMenu({ compact, theme, save, project }: { compact: boolean; theme: { name: string; pref: ThemePref; onPick(p: ThemePref): void }; save: { state: string; text: string }; project: { onSaveNow(): void; onProjects(): void; onNew(): void; onOpen(): void; onSave(): void; onPrivacy(): void; onAbout(): void; onCollect(): void; onVersions(): void; onShortcuts(): void; onPalette(): void; onHelp(): void } }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false); // phone: the theme choices (and the accent swatches) show only while the one "Theme: Dark" row is open
@@ -284,7 +300,8 @@ function AppMenu({ compact, theme, save, project }: { compact: boolean; theme: {
             <>
               {/* Phone (UX r15 D8): a short menu. "Saved on this device" is the only status (no engine words); the theme is ONE row that opens its choices; the rest is a two-column grid of 44 px rows. */}
               <div className="menu-row menu-status menu-full save-row" role="presentation" data-testid="save-state-menu" data-state={save.state}><span className="dot" aria-hidden="true" data-state={save.state} /><span>{save.text}</span></div>
-              <button className="menu-row menu-full" role="menuitem" aria-expanded={themeOpen} data-testid="menu-theme" onClick={() => setThemeOpen((o) => !o)}><Icon name={themeIcon(theme.pref)} size={16} className="menu-ic" /><span className="menu-grow">{t("theme.row", { theme: t(`theme.${theme.pref}`) })}</span><Icon name="chevronRight" size={16} className="menu-chev" /></button>
+              <button className="menu-row" role="menuitem" aria-expanded={themeOpen} data-testid="menu-theme" onClick={() => setThemeOpen((o) => !o)}><Icon name={themeIcon(theme.pref)} size={16} className="menu-ic" /><span className="menu-grow">{t("theme.row", { theme: t(`theme.${theme.pref}`) })}</span><Icon name="chevronRight" size={16} className="menu-chev" /></button>
+              <LanguageItem onDone={() => setOpen(false)} />
               {themeOpen && (
                 <>
                   {THEME_PREFS.map((p) => (
@@ -302,7 +319,7 @@ function AppMenu({ compact, theme, save, project }: { compact: boolean; theme: {
           <button className="menu-row" role="menuitem" data-testid="menu-projects" onClick={opening(project.onProjects)}><Icon name="archive" size={16} className="menu-ic" /><span>{t("menu.projects")}</span></button>
           <button className="menu-row" role="menuitem" data-testid="menu-new" onClick={opening(project.onNew)}><Icon name="plus" size={16} className="menu-ic" /><span>{t("menu.new")}</span></button>
           <button className="menu-row" role="menuitem" data-testid="menu-open" onClick={opening(project.onOpen)}><Icon name="upload" size={16} className="menu-ic" /><span>{t("menu.openProject")}</span></button>
-          <button className="menu-row" role="menuitem" data-testid="menu-save-now" onClick={opening(project.onSaveNow)}><Icon name="check" size={16} className="menu-ic" /><span>{t("menu.save")}</span>{!compact && <kbd className="menu-hint">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘S" : "Ctrl+S"}</kbd>}</button>
+          <button className="menu-row" role="menuitem" data-testid="menu-save-now" onClick={opening(project.onSaveNow)}><Icon name="check" size={16} className="menu-ic" /><span>{t("menu.save")}</span>{!compact && <kbd className="menu-hint">{chordLabel("Mod+S")}</kbd>}</button>
           <button className="menu-row" role="menuitem" data-testid="menu-save" onClick={opening(project.onSave)}><Icon name="download" size={16} className="menu-ic" /><span>{t("menu.saveProject")}</span></button>
           {/* M2-052: not on touch phones (no folder a page may write into), which also keeps the phone menu short. */}
           {!(compact && matchMedia("(pointer: coarse)").matches) && <button className="menu-row" role="menuitem" data-testid="menu-collect" onClick={opening(project.onCollect)}><Icon name="archive" size={16} className="menu-ic" /><span>{t("collect.menu")}</span></button>}
@@ -310,7 +327,7 @@ function AppMenu({ compact, theme, save, project }: { compact: boolean; theme: {
           <button className="menu-row" role="menuitem" data-testid="menu-versions" onClick={opening(project.onVersions)}><Icon name="history" size={16} className="menu-ic" /><span>{t("menu.versions")}</span></button>
           {/* r15 (customer: "the menu is too long and cluttered, especially View"): the accent swatches live beside the theme (the theme popover, or the
               phone theme rows above), so View keeps one switch with a one-line hint. */}
-          {!compact && <><div className="menu-group" role="presentation">{t("menu.group.view")}</div><ScrubPrepItem /><FullQualityItem /></>}
+          {!compact && <><div className="menu-group" role="presentation">{t("menu.group.view")}</div><ScrubPrepItem /><FullQualityItem /><LanguageItem onDone={() => setOpen(false)} /></>}
           {!compact && <div className="menu-group" role="presentation">{t("menu.group.help")}</div>}
           <button className="menu-row" role="menuitem" data-testid="menu-help" onClick={opening(project.onHelp)}><Icon name="info" size={16} className="menu-ic" /><span>{t("menu.help")}</span>{!compact && <kbd className="menu-hint">?</kbd>}</button>
           {!(compact && matchMedia("(pointer: coarse)").matches) && <button className="menu-row" role="menuitem" data-testid="menu-shortcuts" onClick={opening(project.onShortcuts)}><Icon name="keyboard" size={16} className="menu-ic" /><span>{t("menu.shortcuts")}</span></button>} {/* a touch phone: Help > Keyboard > Change keys… (T3-07; the menu fits 60% of a 640 px screen) */}
@@ -318,7 +335,9 @@ function AppMenu({ compact, theme, save, project }: { compact: boolean; theme: {
           {/* The phone menu must fit 60% of a 640 px screen (ux-r15-d): there, AI models is reached from Privacy (and from the feature that needs one). */}
           {!compact && <button className="menu-row" role="menuitem" data-testid="menu-models" onClick={opening(() => openModels())}><Icon name="sparkle" size={16} className="menu-ic" /><span>{t("menu.models")}</span></button>}
           <InstallItem desktopApp={!!getDesktop()} onDone={() => setOpen(false)} />
-          <a role="menuitem" href="/diagnostics"><Icon name="activity" size={16} className="menu-ic" /><span>{t("menu.diagnostics")}</span></a>
+          <button className="menu-row" role="menuitem" data-testid="menu-about" onClick={opening(project.onAbout)}><Icon name="film" size={16} className="menu-ic" /><span>{t("menu.about")}</span></button>
+          {/* The phone menu fits 60% of a 640 px screen (ux-r15-d): there, the device check is a button in About. */}
+          {!compact && <a role="menuitem" href="/diagnostics"><Icon name="activity" size={16} className="menu-ic" /><span>{t("menu.diagnostics")}</span></a>}
         </div>
       )}
     </div>
@@ -344,6 +363,8 @@ function Editor({ store }: { store: ProjectStore }) {
   const [lastId, setLastId] = useState<string | null>(null);
   const [homeBusy, setHomeBusy] = useState(false);
   const persistence = usePersistence(core, openId);
+  // M5 lane AM: open in another tab: nothing can be changed here until it opens (the note says why), so no edit goes into a project that is not saved.
+  useEffect(() => store.setReadOnly(persistence.locked), [store, persistence.locked]);
   /** A touch tablet reserves the timeline's notice row (M2.1-UX-38, styles.css). Read per render: a pointer change re-renders through the profile. */
   const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
   const copiesRunning = useUnfinishedCopies().length > 0; // a media copy being saved: the save pill says "Saving…" (M2.1-UX-38)
@@ -357,10 +378,11 @@ function Editor({ store }: { store: ProjectStore }) {
   const [fxDetails, setFxDetails] = useState(false);
   const workspaceRef = useRef<HTMLElement>(null);
   const [name, setName] = useState<string | null>(null); // null = the localized default name
-  const [dialog, setDialog] = useState<null | "canvas" | "privacy" | "collect" | "versions" | "shortcuts" | "help" | "helpKeys" | { title: string; body: string; confirm: string; danger: boolean; run(): Promise<void> }>(null);
+  const [dialog, setDialog] = useState<null | "canvas" | "privacy" | "collect" | "versions" | "shortcuts" | "help" | "helpKeys" | "about" | { title: string; body: string; confirm: string; danger: boolean; run(): Promise<void> }>(null);
   useEffect(() => { const open = (): void => setDialog("canvas"); window.addEventListener(CANVAS_EVENT, open); return () => window.removeEventListener(CANVAS_EVENT, open); }, []); // the Details panel's Canvas / Background rows (r15)
   const [offlineHidden, setOfflineHidden] = useState(false); // the "files are missing" note was dismissed for this project (it is shown whenever media is not on this device)
   const [playing, setPlaying] = useState(false);
+  useEffect(() => { tileGate.paused = playing; }, [playing]); // M5A-20: effect and look tiles wait while the picture plays
   const [palette, setPalette] = useState(false); // the command palette (Ctrl/Cmd+K, the top-bar button, the app menu)
   useEffect(() => { const open = () => setPalette(true); window.addEventListener(PALETTE_EVENT, open); return () => window.removeEventListener(PALETTE_EVENT, open); }, []);
   // M2.1-UX-30: the app's toasts go through the one notice queue (layout/notices.ts), with the canvas offer, "Trim to the video" and the export note.
@@ -394,7 +416,7 @@ function Editor({ store }: { store: ProjectStore }) {
     function start() {
     createEngine()
       .then(async (e) => ({ info: await e.info(), backend: e.backend, engine: e }))
-      .then(({ engine: e, ...r }) => alive && (reportAppInfo({ version: r.info.version, backend: r.backend }), setDesktop(e.desktop), setNativeMedia(e.desktop ? e.media : undefined), setEngine({ status: "ready", engine: e, ...r }), setCore(e), provideEffectsEngine(e)))
+      .then(({ engine: e, ...r }) => alive && (reportAppInfo({ version: r.info.version, backend: r.backend }), reportCapsSource(() => e.capabilities()), setDesktop(e.desktop), setNativeMedia(e.desktop ? e.media : undefined), setEngine({ status: "ready", engine: e, ...r }), setCore(e), provideEffectsEngine(e)))
       .catch((e: unknown) => alive && (setEngine({ status: "error", message: e instanceof Error ? e.message : String(e) }), reportFatal("engine-start", e)));
     }
     return () => { alive = false; cancelAnimationFrame(raf); window.clearTimeout(timer); };
@@ -449,6 +471,8 @@ function Editor({ store }: { store: ProjectStore }) {
   // A recovered session already has undo history (the replayed edits); "undo recovery" (epoch > 0) starts a fresh one.
   const replayed = useRef(0);
   replayed.current = persistence.recovered?.replayed ?? 0;
+  const restored = useRef<{ canUndo: boolean; canRedo: boolean; undoSteps?: number; redoSteps?: number }>({ canUndo: false, canRedo: false }); // what the replayed log left in the history (BL-7)
+  restored.current = { canUndo: persistence.recovered?.canUndo ?? false, canRedo: persistence.recovered?.canRedo ?? false, undoSteps: persistence.recovered?.undoSteps, redoSteps: persistence.recovered?.redoSteps };
   // Help (M3 T3-07): its key (`app.help`, "?" by default, remappable) anywhere in the editor except while typing in a field, and the palette's row.
   // The timeline's global key handler also resolves the key (and marks it handled), so `defaultPrevented` is not checked here.
   useEffect(() => {
@@ -464,20 +488,22 @@ function Editor({ store }: { store: ProjectStore }) {
     window.addEventListener(COMMAND_EVENT, onCommand);
     return () => { window.removeEventListener("keydown", onKey); window.removeEventListener(COMMAND_EVENT, onCommand); };
   }, []);
-  useEffect(() => { void store.attach(editing, { canUndo: persistence.epoch === 0 && replayed.current > 0 }); }, [store, editing, persistence.epoch]); // epoch: undo recovery replaced the project
+  useEffect(() => { store.setLabelStorage(localLabelStorage()); void store.attach(editing, persistence.epoch === 0 && replayed.current > 0 ? restored.current : {}); }, [store, editing, persistence.epoch]); // epoch: undo recovery replaced the project
   const project = useProjectStore((s) => s.project);
 
   // ---- media import (M1-032) ----
   /** EP-18: set while a file picked from the overlay picker is importing; the import's result puts it on as the overlay. */
   const overlayLand = useRef<((ids: string[]) => void) | null>(null);
   const addMediaRef = useRef<(id: string, overlay: boolean, tick: number) => void>(() => undefined);
+  const blankSelect = useRef<string | null>(null);
   const media = useMediaBin(core, editing, !!persistence.session, t("app.untitled"), {
     notMedia: (n) => t("media.err.notMedia", { name: n }),
     unsupported: (n, ext, detail) => t("media.err.unsupported", { name: n, ext: ext || "?", detail }),
     failed: (n, ext) => t("media.err.failed", { name: n, ext: ext || "?" }),
     damaged: (n) => t("media.err.damaged", { name: n }),
     refusal: (e) => refusalText(e.refusal, t), // M2.1 R-06: the codec in plain words and the next step (media/formats.ts)
-    note: (n) => { const m = t(n.key, n.values); announce(m); setToast(m); },
+    // A copy with no room (M5 lane AM) has its own notice: the "imported" toast that follows must not replace it before it is read.
+    note: (n) => { const m = t(n.key, n.values); announce(m); if (n.key === "keep.noRoom") postNotice({ key: "keep-no-room", text: m, ms: 8_000, testid: "keep-no-room" }); else setToast(m); },
     imported: (count) => t("media.imported", { count }),
     importLabel: (name) => t("media.importLabel", { name }),
     announce,
@@ -488,7 +514,8 @@ function Editor({ store }: { store: ProjectStore }) {
       const land = overlayLand.current;
       if (land) { overlayLand.current = null; land(ids); return; }
       // On a phone the Media sheet makes way for the timeline once the clip is on it; a sheet opened meanwhile (Captions tapped during the import) stays (C3-3).
-      if (binOnly.length === 0) { if (placed && !roomyRef.current && toolRef.current === "media") setSheet(false); return; }
+      // M5 lane N (M5A-14): the Audio sheet too, after Add music, so the new music track shows under the picture (it hid behind the sheet).
+      if (binOnly.length === 0) { if (placed && !roomyRef.current && (toolRef.current === "media" || toolRef.current === "audio")) setSheet(false); return; }
       // Sound-only files went on the timeline (UX r16); the videos that did not are only in the bin: say so, one tap adds them (in order, each after the last picture).
       showToast(t("media.addedToBin", { count: binOnly.length }), { label: t("media.addShort"), run: () => { void (async () => { for (const id of binOnly) await mediaRef.current?.addToTimeline(id); })(); setToast(null); } });
     },
@@ -528,9 +555,39 @@ function Editor({ store }: { store: ProjectStore }) {
       togglePlay: () => window.dispatchEvent(new CustomEvent<Command>(COMMAND_EVENT, { detail: { c: "play" } })),
       mediaNames: () => store.getState().project?.media.map((m) => m.name) ?? [],
       land: (file, at) => importSources([{ file }], { at }),
+      projectId: () => openIdRef.current,
     });
     return () => setRecordHost(null);
   }, [store, importSources]);
+  const openIdRef = useRef(openId);
+  openIdRef.current = openId;
+  // M5 lane AM: a voice-over cut short (a crash, a killed tab, a flat battery) was written to the device as it recorded; it lands now, as the take
+  // would have, and the person is told (`record/pending.ts`).
+  const projectOpen = project !== null && persistence.ready;
+  useEffect(() => {
+    if (!projectOpen || !openId || recorder.get().phase !== "idle") return;
+    let alive = true;
+    const names = () => store.getState().project?.media.map((m) => m.name) ?? [];
+    // Closing the tab mid-take ends the take on the way out (hidden page), and that landing may have been saved before the page went: then a voice-over
+    // clip already starts at the same place with about the same length, and the leftover is only forgotten, not added twice.
+    const already = (take: { at: number; seconds: number }) => {
+      const p = store.getState().project;
+      const voice = new Set(p?.media.filter((m) => /^Voice-over \d+\.wav$/.test(m.name)).map((m) => m.id));
+      return !!p?.sequences[0]?.tracks.some((tr) => tr.clips.some((c) => voice.has(c.media) && c.start === take.at && Math.abs(c.duration / TICKS - take.seconds) < 1));
+    };
+    void recoverTakes(openId, () => takeName(names()), async (take) => {
+      if (!alive) throw new Error("left");
+      if (already(take)) return false;
+      await importSources([{ file: take.file }], { at: take.at });
+      return true;
+    }).then((list) => {
+      if (!alive || list.length === 0) return;
+      const text = list.length === 1 ? t("record.recovered.one", { time: formatElapsed(list[0]!.seconds * 1000) }) : t("record.recovered.many", { count: list.length });
+      announce(text);
+      postNotice({ key: "voice-recovered", text, ms: 12_000, testid: "record-recovered" });
+    }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [projectOpen, openId, store, importSources, t]);
   // Phone: the Media sheet covers the timeline, so it closes when an import landed on the timeline (the person sees the result); an import that only reached the bin keeps the sheet and says so (toast).
   useEffect(() => setPictureSizes(media.items), [media.items]); // the corner buttons place a picture by its own shape (audit 3, G1)
   const readyCount = media.items.filter((i) => i.status === "ready").length;
@@ -556,12 +613,50 @@ function Editor({ store }: { store: ProjectStore }) {
   }, [store, media, soon, t, selectOverlay]);
   addMediaRef.current = addMediaItem;
   const addMediaAt = useCallback((overlay: boolean, tick: number) => {
-    if (overlay) { setOverlayAt(tick); return; } // "Add as overlay" always asks which media (a picker of the bin), it never picks one itself
     const st = store.getState();
+    if (overlay) { // M5F-20: a picture clip selected on the main track is the media to overlay; anything else asks which media (a picker of the bin)
+      const own = overlaySource(st.project, st.selection, media.items);
+      if (own) addMediaItem(own, true, tick); else setOverlayAt(tick);
+      return;
+    }
     const id = mediaToAdd(st.project, st.selection, media.items);
     if (!id) { soon(t("timeline.addMedia.none")); return; }
     addMediaItem(id, overlay, tick);
   }, [store, media, soon, t, addMediaItem]);
+  /** M5 lane AG: a black blank at the playhead (a ripple insert on the main track), or filling a gap exactly. One undo step with its picture. */
+  const addBlankAt = useCallback((tick: number, gap?: { start: number; end: number }, ticks?: number) => {
+    let why: BlankWhy | undefined, len = 0;
+    const plan = (cur: Project, mediaId: string) => {
+      const scene = buildScene(cur);
+      const p = gap ? blankFillPlan(scene, gap, mediaId, newId) : blankInsertPlan(scene, tick, ticks ?? BLANK_SECONDS * TICKS_PER_SECOND, mediaId, newId);
+      why = p.why;
+      const ins = p.ops.find((o) => o.op === "insert_clip");
+      len = ins && ins.op === "insert_clip" ? ins.clip.duration : 0;
+      if (!p.why && ins && ins.op === "insert_clip") blankSelect.current = ins.clip.id;
+      return p.why ? null : p.ops;
+    };
+    void media.addBlank(plan, t("timeline.label.blank"), blankPicture, BLANK_FILE).then((ok) => {
+      if (ok) {
+        const m = t(gap ? "timeline.say.blank.filled" : "timeline.say.blank.added", { seconds: Math.round((len / TICKS_PER_SECOND) * 10) / 10 });
+        soon(m); announce(m);
+        const id = blankSelect.current;
+        if (id && !gap) store.setSelection(new Set([id])); // a new blank at the playhead is selected (its ends drag); a filled gap is left as it was
+      } else soon(t(why === "locked" ? "timeline.say.blank.locked" : "timeline.say.blank.failed"));
+    }).catch(() => soon(t("timeline.say.blank.failed")));
+  }, [media, store, soon, t]);
+  // M5 lane AG: a blank clip's colour (the Details swatches): the clip shows the blank picture of that colour (made once, then reused), one undo step.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<BlankColourRequest>).detail;
+      if (!d) return;
+      const plan = (_cur: Project, mediaId: string): Op[] => [{ op: "replace_media", clip: d.clip, media: mediaId, source_in: 0 }];
+      void media.addBlank(plan, t("timeline.label.blankColour"), (w, h) => blankPicture(w, h, d.colour), blankFileName(d.colour))
+        .then((ok) => { if (ok) announce(t("blank.colour.done", { colour: t(`blank.colour.${d.colour}`) })); else soon(t("timeline.say.blank.failed")); })
+        .catch(() => soon(t("timeline.say.blank.failed")));
+    };
+    window.addEventListener(BLANK_COLOUR_EVENT, on);
+    return () => window.removeEventListener(BLANK_COLOUR_EVENT, on);
+  }, [media, t, soon]);
   /** Media card: as an overlay at the playhead. */
   const addOverlayOf = useCallback((id: string) => {
     const r = store.getState().project?.sequences[0]?.frame_rate;
@@ -760,6 +855,27 @@ function Editor({ store }: { store: ProjectStore }) {
     window.clearTimeout(nameTimer.current);
     nameTimer.current = window.setTimeout(() => commitName(raw), 400);
   };
+  // M5P-49: a project nobody named is named when its first clip lands ("beach - 14 Dec", or the sample's own name), not left "Untitled project".
+  const nameNow = useRef(name);
+  nameNow.current = name;
+  const commitNow = useRef(commitName);
+  commitNow.current = commitName;
+  useEffect(() => {
+    const count = (p: Project | null) => p?.sequences[0]?.tracks.reduce((n, tr) => n + tr.clips.length, 0) ?? 0;
+    let prev = { id: store.getState().project?.id, n: count(store.getState().project) };
+    return store.subscribe(() => {
+      const p = store.getState().project, n = count(p), was = prev;
+      prev = { id: p?.id, n };
+      if (!p || !openId || was.id !== p.id || was.n !== 0 || n === 0 || !isPlaceholderName(nameNow.current, t("projects.auto"), new Date(), locale)) return;
+      const hint = takeSampleName();
+      const main = p.sequences[0]?.tracks.find((tr) => tr.kind === "video" && tr.clips.length > 0) ?? p.sequences[0]?.tracks.find((tr) => tr.clips.length > 0);
+      const firstClip = main?.clips.reduce((a, c) => (c.start < a.start ? c : a));
+      const file = p.media.find((m) => m.id === firstClip?.media)?.name ?? "";
+      const auto = hint ?? nameFromClip(file, new Date(), locale);
+      setName(auto);
+      commitNow.current(auto);
+    });
+  }, [store, openId, locale, t]);
   // Save now (UX r16, DESK-14): autosave keeps every edit, this makes it explicit: flush to storage, then the chip says so for a moment. Ctrl/Cmd+S, the menu row and a click on the chip.
   const [savedAt, setSavedAt] = useState(0);
   const saveNow = async (): Promise<void> => {
@@ -779,6 +895,12 @@ function Editor({ store }: { store: ProjectStore }) {
   }, [savedAt]);
   const saveNowRef = useRef(saveNow);
   saveNowRef.current = saveNow;
+  // "A new version is ready" (apps/web/src/update): before it reloads the page it asks every saver to flush; the project is on disk first.
+  useEffect(() => {
+    const on = (e: Event) => (e as CustomEvent<{ wait: Promise<unknown>[] }>).detail.wait.push(saveNowRef.current());
+    addEventListener("overcut:flush-save", on);
+    return () => removeEventListener("overcut:flush-save", on);
+  }, []);
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s") { e.preventDefault(); void saveNowRef.current(); }
@@ -915,6 +1037,10 @@ function Editor({ store }: { store: ProjectStore }) {
     setToast(t("projects.deleted", { name: e.name || t("app.untitled") }));
   });
   const showHome = openId === null && list !== null;
+  // M5 BL-2: a notice belongs to the screen that posted it. Leaving the editor for Projects takes the editor's notices away ("Canvas set to 9:16",
+  // hints, "Ripple edits off"); the "deleted, Undo" notice posted on Projects itself is a new one and stays.
+  const wasEditing = useRef(false);
+  useEffect(() => { if (wasEditing.current && showHome) notices.clear(); wasEditing.current = !showHome; }, [showHome]);
   const lanesCut = useLanesCut(workspaceRef, project?.sequences[0]?.tracks.length ?? 0);
 
   const restoreVersion = async (id: string, label: string) => {
@@ -955,6 +1081,7 @@ function Editor({ store }: { store: ProjectStore }) {
     const opening = id !== tool || !sheet;
     setSheet(id === tool ? !sheet : true);
     setTool(id);
+    pinnedTool.current = id !== "media" && id !== "edit";
     if (id === "edit") { setEditTab("video"); if (opening) seekIntoSelection(); }
     // Edit starts small so the picture and one lane stay in view; Media at a peek that ends under the ruler (transport and playhead visible, M2.1-UX-20).
     // Effects too (M4 UX rethink; it opened at half, where the timeline toolbar and its Undo step aside, so a look could not be undone while trying
@@ -1032,6 +1159,7 @@ function Editor({ store }: { store: ProjectStore }) {
   // M4 UX-2: the palette, a strip button or Details' hint ask for the Effects tool (`requestEffects`): its panel (docked) or sheet (phone).
   useEffectCommands();
   useNestedCommands();
+  useKeyNotice(); // M5A-25: a letter key that edits says so, with Undo
   useEffect(() => {
     const open = () => {
       setTool("effects");
@@ -1085,6 +1213,9 @@ function Editor({ store }: { store: ProjectStore }) {
   useKeyboardInset(true); // the sheet and the dialogs ride above the on-screen keyboard (--kb)
   const activeId = wide && tool === "edit" ? "media" : tool;
   const active = TOOLS.find((x) => x.id === activeId && shown(x)) ?? TOOLS[0]!;
+  // M5 BL-2: the canvas offer is for the moment after the import; opening another tool is the "next action" that ends it.
+  const toolSeen = useRef(activeId);
+  useEffect(() => { if (toolSeen.current !== activeId) { toolSeen.current = activeId; dropNotice("canvas"); } }, [activeId]);
   const fxWide = wide && active.id === "effects" && !libCollapsed;
   const inspFolded = inspCollapsed || (fxWide && !fxDetails && profile !== "ultrawide");
   useEffect(() => { if (active.id !== "effects") setFxDetails(false); }, [active.id]);
@@ -1096,6 +1227,16 @@ function Editor({ store }: { store: ProjectStore }) {
     hadSelection.current = hasSelection;
     if (had && !hasSelection && !roomy && sheet && active.id === "edit") setSheet(false);
   }, [hasSelection, roomy, sheet, active.id]);
+  // M5 BL-5 (B0-8): on a tablet the docked panel follows the selection: tapping a clip shows its settings with no rail tap in between. A tool the person
+  // picked on purpose (Text, Audio, Effects, Captions, Voice-over) stays; Media is the resting panel and gives way. Desktop has its own Details column.
+  const pinnedTool = useRef(false);
+  const hadSel = useRef(hasSelection);
+  useEffect(() => {
+    const had = hadSel.current;
+    hadSel.current = hasSelection;
+    if (!hasSelection) { pinnedTool.current = false; return; }
+    if (!had && roomy && !wide && tool !== "edit" && !pinnedTool.current && tool === "media") { setTool("edit"); setEditTab("video"); setLibCollapsed(false); }
+  }, [hasSelection, roomy, wide, tool, setLibCollapsed]);
   const activeLabel = t(`tool.${active.id}.label`);
   const rail = TOOLS.filter((x) => shown(x) && !x.inside && !(wide && x.id === "edit"));
   const railStop = rail.some((x) => x.id === railFocus) ? railFocus! : (active.inside ?? activeId);
@@ -1126,7 +1267,7 @@ function Editor({ store }: { store: ProjectStore }) {
         <div className="brand"><span className="logo" aria-hidden="true"><Icon name="split" size={16} /></span><strong>{t("app.name")}</strong><span className="beta-badge beta-badge-bar" data-testid="beta-badge">{t("app.beta")}</span>
           <button type="button" className="topbar-projects" data-testid="topbar-projects" onClick={() => void goHome()} aria-label={t("menu.projects")} title={t("menu.projects")}><Icon name="chevronLeft" size={16} /><span>{t("menu.projects")}</span></button>
         </div>
-        <input className="project-name" value={name ?? t("app.untitled")} maxLength={60} readOnly={openId === null} enterKeyHint="done" onChange={(e) => typeName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { commitName(e.currentTarget.value); e.currentTarget.blur(); } }} onBlur={(e) => { const n = e.currentTarget.value.trim() || null; setName(n); commitName(n ?? ""); }} aria-label={t("project.name")} spellCheck={false} />
+        <input dir="auto" className="project-name" value={name ?? t("app.untitled")} maxLength={60} readOnly={openId === null} enterKeyHint="done" onChange={(e) => typeName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { commitName(e.currentTarget.value); e.currentTarget.blur(); } }} onBlur={(e) => { const n = e.currentTarget.value.trim() || null; setName(n); commitName(n ?? ""); }} aria-label={t("project.name")} spellCheck={false} />
         <div className="top-actions">
           {engine.status === "error"
             ? <span className="chip" data-testid="engine" data-state="error">
@@ -1138,13 +1279,13 @@ function Editor({ store }: { store: ProjectStore }) {
           {/* A click saves now too (mouse convenience; the keyboard has Ctrl/Cmd+S and the menu's Save row, so this stays a status, not a second "Save" button). */}
           <span className="chip save-state" role="status" aria-label={saveLabel} data-testid="save-state" data-state={saveState} data-just={savedAt > 0 && saveState === "saved" ? "" : undefined} title={t("save.now")} onClick={() => void saveNow()}>
             <span className="dot" aria-hidden="true" />
-            {saveState === "saved" && <Icon name="check" size={16} strokeWidth={3} className="save-ic" aria-hidden="true" />}
+            {saveState === "saved" && <Icon name="check" size={16} className="save-ic" aria-hidden="true" />}
             <span className="chip-text">{saveLabel}</span>
           </span>
           <button className="icon-btn palette-btn" aria-label={t("palette.open")} title={`${t("palette.open")} (${paletteKey()})`} data-testid="palette-open" onClick={() => setPalette(true)}><Icon name="search" size={20} /></button>
           <ExportControl engine={core} fileOf={media.fileOf} projectName={name} offline={{ ids: missingMedia, reconnect: waiting > 0 ? allow : () => void locate() }} />
           {!compact && <ThemeMenu pref={themePref} onPick={pickTheme} />}
-          <AppMenu compact={compact} save={{ state: saveState, text: t(`save.state.${saveState}`) }} project={{ onSaveNow: () => void saveNow(), onProjects: () => void goHome(), onNew, onOpen: () => void onOpen(), onSave: () => void onSave(), onPrivacy: () => setDialog("privacy"), onCollect: () => setDialog("collect"), onVersions: () => setDialog("versions"), onShortcuts: () => setDialog("shortcuts"), onPalette: () => setPalette(true), onHelp: () => setDialog("help") }} theme={{ name: themeName, pref: themePref, onPick: pickTheme }} />
+          <AppMenu compact={compact} save={{ state: saveState, text: t(`save.state.${saveState}`) }} project={{ onSaveNow: () => void saveNow(), onProjects: () => void goHome(), onNew, onOpen: () => void onOpen(), onSave: () => void onSave(), onPrivacy: () => setDialog("privacy"), onAbout: () => setDialog("about"), onCollect: () => setDialog("collect"), onVersions: () => setDialog("versions"), onShortcuts: () => setDialog("shortcuts"), onPalette: () => setPalette(true), onHelp: () => setDialog("help") }} theme={{ name: themeName, pref: themePref, onPick: pickTheme }} />
         </div>
       </header>
 
@@ -1158,7 +1299,7 @@ function Editor({ store }: { store: ProjectStore }) {
         {/* FD-7: one Tab stop (the open tool, or the last one focused); arrows, Home and End move between the tools; Alt+1..6 open them from anywhere. */}
         {roomy && !railHidden && <nav className="tools" aria-label={t("tools.nav")} onKeyDown={railKeys}>
           {rail.map((x) => (
-            <button key={x.id} className="tool" aria-pressed={(activeId === x.id || active.inside === x.id) && (roomy || sheet)} tabIndex={x.id === railStop ? 0 : -1} onFocus={() => setRailFocus(x.id)} aria-keyshortcuts={currentKeymap().get(`view.panel.${x.id === "edit" ? "details" : x.id}`)?.[0]} onClick={() => pick(x.id)}>
+            <button key={x.id} className="tool" aria-pressed={(activeId === x.id || active.inside === x.id) && (roomy || sheet)} tabIndex={x.id === railStop ? 0 : -1} onFocus={() => setRailFocus(x.id)} aria-keyshortcuts={ariaChord(currentKeymap().get(`view.panel.${x.id === "edit" ? "details" : x.id}`)?.[0])} onClick={() => pick(x.id)}>
               <Icon name={x.icon} size={24} />
               <span>{t(`tool.${x.id}.label`)}</span>
             </button>
@@ -1167,9 +1308,9 @@ function Editor({ store }: { store: ProjectStore }) {
 
         {!roomy && sheet && active.id === "media" && <div className="sheet-scrim" data-testid="sheet-scrim" aria-hidden="true" onClick={closeSheet} />}
         <section className="library" data-open={sheet} data-tool={active.id} data-detent={!roomy && sheet ? detent : undefined} data-collapsed={roomy && libCollapsed ? "true" : undefined} aria-label={activeLabel} data-testid="panel-tool">
-          {!roomy && sheet && <SheetHandle detent={detent} onDetent={setDetent} onClose={closeSheet} media={active.id === "media"} />}
-          <button className="sheet-close icon-btn" aria-label={t("panel.close")} onClick={() => setSheet(false)}><Icon name="close" size={18} /></button>
-          {roomy && libCollapsed && <button className="icon-btn panel-expand" aria-label={t("panel.expand", { panel: activeLabel })} title={t("panel.expand", { panel: activeLabel })} onClick={() => setLibCollapsed(false)} data-testid="panel-expand"><Icon name="chevronRight" size={18} /><span className="panel-expand-label" aria-hidden="true">{activeLabel}</span></button>}
+          {!roomy && sheet && <SheetHandle detent={detent} onDetent={setDetent} onClose={closeSheet} media={active.id === "media"} tool={active.id} />}
+          <button className="sheet-close icon-btn" aria-label={t("panel.close")} onClick={() => setSheet(false)}><Icon name="close" size={20} /></button>
+          {roomy && libCollapsed && <button className="icon-btn panel-expand" aria-label={t("panel.expand", { panel: activeLabel })} title={t("panel.expand", { panel: activeLabel })} onClick={() => setLibCollapsed(false)} data-testid="panel-expand"><Icon name="chevronRight" size={20} /><span className="panel-expand-label" aria-hidden="true">{activeLabel}</span></button>}
           {active.id === "edit" ? <Details /> : <Library tool={active} bin={binProps} onCollapse={() => setLibCollapsed(true)} onTool={setTool} />}
         </section>
 
@@ -1177,7 +1318,7 @@ function Editor({ store }: { store: ProjectStore }) {
 
         {wide && DETAILS_READY && (
           <section className="inspector" data-collapsed={inspFolded ? "true" : undefined} aria-label={t("details.title")} data-testid="panel-inspector">
-            {inspFolded && <button className="icon-btn panel-expand" aria-label={t("panel.expand", { panel: t("details.title") })} title={t("panel.expand", { panel: t("details.title") })} onClick={() => { if (inspCollapsed) setInspCollapsed(false); else setFxDetails(true); }} data-testid="panel-expand"><Icon name="chevronLeft" size={18} /><span className="panel-expand-label" aria-hidden="true">{t("details.title")}</span></button>}
+            {inspFolded && <button className="icon-btn panel-expand" aria-label={t("panel.expand", { panel: t("details.title") })} title={t("panel.expand", { panel: t("details.title") })} onClick={() => { if (inspCollapsed) setInspCollapsed(false); else setFxDetails(true); }} data-testid="panel-expand"><Icon name="chevronLeft" size={20} /><span className="panel-expand-label" aria-hidden="true">{t("details.title")}</span></button>}
             <Details onCollapse={() => { setFxDetails(false); setInspCollapsed(true); }} />
           </section>
         )}
@@ -1191,7 +1332,7 @@ function Editor({ store }: { store: ProjectStore }) {
           e.preventDefault();
           void media.addToTimeline(id, Math.round((store.getState().playhead * TICKS * seq.rate.den) / seq.rate.num)).then((ok) => ok && announce(t("media.added")));
         }}>
-          <Timeline playing={playing} fps={seq.rate.num / seq.rate.den} endFrame={seq.endFrame} onNotice={soon} onAddMedia={addMediaAt} onImport={(s) => void importFiles(s)} engine={core} fileOf={media.fileOf} readyIds={media.readyIds} onDropMedia={(id, tick, track) => void media.addToTimeline(id, tick, track, true).then((ok) => ok && announce(t("media.added")))} />
+          <Timeline playing={playing} fps={seq.rate.num / seq.rate.den} endFrame={seq.endFrame} onNotice={soon} onAddMedia={addMediaAt} onAddBlank={addBlankAt} onImport={(s) => void importFiles(s)} engine={core} fileOf={media.fileOf} readyIds={media.readyIds} onDropMedia={(id, tick, track) => void media.addToTimeline(id, tick, track, true).then((ok) => ok && announce(t("media.added")))} />
         </div>
       </main>
 
@@ -1212,18 +1353,19 @@ function Editor({ store }: { store: ProjectStore }) {
                 <button onClick={() => void navigator.clipboard?.writeText(failureDetails).then(() => setToast(t("project.open.details.copied"))).catch(() => undefined)} data-testid="failure-copy">{t("project.open.details.copy")}</button>
               </details>
             )}
-            <button className="icon-btn" aria-label={t("persist.dismiss")} onClick={() => { setFailure(null); setFailureDetails(null); }}><Icon name="close" size={18} /></button>
+            <button className="icon-btn" aria-label={t("persist.dismiss")} onClick={() => { setFailure(null); setFailureDetails(null); }}><Icon name="close" size={20} /></button>
           </div>
         )}
         {offline > 0 && !offlineHidden && (
         <div className="persist-note" role="status" data-testid="offline-note">
           <span>{reopen === offline ? t("media.reopen.note", { count: offline }) : reopen === 0 ? t("project.offline", { count: offline }) : t("media.reopen.mixed", { count: offline })}</span>
           <button onClick={() => void locate()} data-testid="locate-files">{t(reopen === offline ? "media.reopen.action" : "project.locate")}</button>
-          <button className="icon-btn" aria-label={t("persist.dismiss")} onClick={() => setOfflineHidden(true)}><Icon name="close" size={18} /></button>
+          <button className="icon-btn" aria-label={t("persist.dismiss")} onClick={() => setOfflineHidden(true)}><Icon name="close" size={20} /></button>
         </div>
       )}</>) : null} />
       {dialog === "versions" && persistence.session && <VersionsDialog session={persistence.session} onRestore={restoreVersion} onClose={() => setDialog(null)} />}
       {dialog === "privacy" && <PrivacyDialog onClose={() => setDialog(null)} />}
+      {dialog === "about" && <AboutDialog version={engine.status === "ready" ? engine.info.version : "…"} onHelp={() => setDialog("help")} onPrivacy={() => setDialog("privacy")} onClose={() => setDialog(null)} />}
       <ModelsHost />
       {dialog === "collect" && project && <CollectDialog project={project} fileOf={media.fileOf} onApply={async (ops, label) => { if (ops.length) await store.apply(ops, undefined, label); }} onClose={() => setDialog(null)} />}
       {dialog === "canvas" && project?.sequences[0] && <CanvasDialog sequence={project.sequences[0]} media={project.media} hasPicture={hasPicture(project)} onApply={applyCanvas} onClose={() => setDialog(null)} />}
@@ -1238,8 +1380,11 @@ function Editor({ store }: { store: ProjectStore }) {
       </>}
       {refusals.length > 0 && !roomy && (
         <div className="refusal-note" data-testid="refusal-note">
-          <ul>{refusals.map((m) => <li key={m}>{m}</li>)}</ul>
-          <button className="icon-btn" aria-label={t("media.refusalDismiss")} onClick={() => setRefusals([])}><Icon name="close" size={18} /></button>
+          <div className="refusal-body">
+            <ul>{refusals.map((m) => <li key={m}>{m}</li>)}</ul>
+            {importFailure() && <SendReport compact testId="refusals-report" build={(caps) => { const f = importFailure(); return f ? buildCrashReport(f, caps) : null; }} />}
+          </div>
+          <button className="icon-btn" aria-label={t("media.refusalDismiss")} onClick={() => setRefusals([])}><Icon name="close" size={20} /></button>
         </div>
       )}
     </div>

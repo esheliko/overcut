@@ -5,7 +5,7 @@ import { Chips, type ChipOption } from "./Chips";
 import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "../i18n";
 import { Icon } from "../icons";
-import { formatBytes, formatClock, buildImageSettings, imageDefaults, imageEstimate, imageFpsSteps, imageSpans, imageWidthSteps, loadImageChoice, saveImageChoice, type ImageChoice, type Source } from "./model";
+import { formatBytes, formatClock, buildImageSettings, imageDefaults, imageEstimate, imageFpsSteps, imageSizeLabel, imageSpans, imageWidthSteps, loadImageChoice, saveImageChoice, type ImageChoice, type Source } from "./model";
 import type { ExportSettings } from "@app/engine-client";
 
 let probe: Promise<ImageFormatOption[]> | null = null;
@@ -20,7 +20,7 @@ export function KindTabs({ kind, onKind }: { kind: DialogKind; onKind(k: DialogK
     <div className="ex-kind" role="radiogroup" aria-label={t("export.kind.label")} data-testid="export-kind">
       {(["video", "image", "audio"] as const).map((k) => (
         <button key={k} role="radio" aria-checked={kind === k} className={kind === k ? "ex-kind-on" : ""} onClick={() => onKind(k)} data-testid={`export-kind-${k}`}>
-          <Icon name={k === "video" ? "video" : k === "audio" ? "audio" : "media"} size={18} />
+          <Icon name={k === "video" ? "video" : k === "audio" ? "audio" : "media"} size={20} />
           <span>{t(`export.kind.${k}`)}</span>
         </button>
       ))}
@@ -88,7 +88,7 @@ export function ImageSetup({ src, playhead, locale, blocked, shot, onStart }: { 
           {shot ? <img src={shot} alt="" draggable={false} /> : <Icon name="media" size={28} />}
         </div>
         <div className="ex-hero-tx">
-          <p className="export-estimate" data-testid="export-image-estimate"><strong>{t("export.image.estimate", { size: formatBytes(est.bytes, locale) })}</strong><span className="ex-est-fmt">{t(`export.image.format.${opt.id}`)}</span></p>
+          <p className="export-estimate" data-testid="export-image-estimate"><strong>{t("export.image.estimate", { size: imageSizeLabel(est.bytes, group !== "still", locale) })}</strong><span className="ex-est-fmt">{t(`export.image.format.${opt.id}`)}</span></p>
           <p className="export-summary" data-testid="export-image-what">
             {group === "still"
               ? t("export.image.stillAt", { at: formatClock(est.startSeconds) })

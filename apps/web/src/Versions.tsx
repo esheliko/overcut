@@ -60,7 +60,7 @@ export function VersionsDialog({ session, onRestore, onClose }: { session: Proje
       <p className="export-note">{t("versions.intro", { max: 20 })}</p>
       <form className="versions-save" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <label>{t("versions.name")}
-          <input value={name} maxLength={80} placeholder={t("versions.defaultName")} onChange={(e) => setName(e.target.value)} data-testid="versions-name" />
+          <input dir="auto" value={name} maxLength={80} placeholder={t("versions.defaultName")} onChange={(e) => setName(e.target.value)} data-testid="versions-name" />
         </label>
         <button type="submit" className="export-go" disabled={busy} data-testid="versions-save">{t("versions.save")}</button>
       </form>
@@ -76,7 +76,7 @@ export function VersionsDialog({ session, onRestore, onClose }: { session: Proje
                   <span>{s.label ? `${t(KIND_KEY[s.kind])} · ` : ""}{when(s.at)} · {formatBytes(s.bytes)}</span>
                 </span>
                 <button className="export-secondary versions-act" disabled={busy} onClick={() => void run(async () => { await onRestore(s.id, s.label || t(KIND_KEY[s.kind])); onClose(); })} data-testid="version-restore">{t("versions.restore")}</button>
-                <button className="icon-btn versions-act" disabled={busy} aria-label={t("versions.delete", { name: s.label || when(s.at) })} onClick={() => void run(() => session.snapshots.remove(s.id))} data-testid="version-delete"><Icon name="close" size={18} /></button>
+                <button className="icon-btn versions-act" disabled={busy} aria-label={t("versions.delete", { name: s.label || when(s.at) })} onClick={() => void run(() => session.snapshots.remove(s.id))} data-testid="version-delete"><Icon name="close" size={20} /></button>
               </li>
             ))}
           </ul>

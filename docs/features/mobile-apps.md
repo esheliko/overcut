@@ -1,0 +1,154 @@
+# Android and iOS apps (M5 MB-01, MB-02, MB-03; ADR 0023)
+
+The phone apps are the Tauri 2 shell (`apps/desktop/src-tauri`, the same crate as desktop) around the same web build. Inside them the UI
+talks to the **wasm engine**, exactly as in the browser and the PWA; the shell adds no engine commands (ADR 0023 points 1 and 3).
+
+## Behaviour
+- **One page, three shells.** `packages/engine-client/src/platform.ts` says which shell the page runs in: `browser` (web app, PWA),
+  `desktop` (Tauri on Windows, macOS, Linux) or `mobile` (Tauri on Android, iOS). The shell tells it before the page loads: every build
+  injects `window.__OVERCUT_SHELL__ = {kind, os}` (`shell_script` in `src/lib.rs`, a plugin with no commands and no permissions).
+  A Tauri webview without that value (an older desktop build) counts as `mobile` when its user agent is Android or iPhone/iPad/iPod,
+  otherwise `desktop`.
+- **Backend by capability.** `createEngine` and `openSpeech` use the native backend only when `hasNativeEngine()` (desktop shell);
+  `openProjectStorage` uses project folders only when `hasNativeStorage()` (desktop shell). Browser and phone apps get the wasm engine,
+  the export Worker writing to OPFS, and the persistence Worker (OPFS, IndexedDB fallback). `isTauri()` still means "inside any Tauri
+  shell" and no longer picks a backend.
+- **Desktop unchanged.** The engine commands moved from `lib.rs` to `src/commands.rs` behind `#[cfg(desktop)]`, together with the
+  desktop modules (dialogs, drag-and-drop, projects folder, reveal, OpenH264, model downloads, native captions, `native-media`). Their
+  dependencies are in a `cfg(not(any(target_os = "android", target_os = "ios")))` table in `Cargo.toml`, so the phone library links only
+  Tauri. `desktop-check` still compile-checks desktop; `cargo check --target aarch64-linux-android --lib` passes in a plain container
+  (iOS needs Apple's toolchain, so only macOS CI checks it).
+- **Diagnostics.** In a phone app the wasm engine's capabilities are stamped `host: "tauri"` and `platform.os: "android" | "ios"`
+  (`stampShell`), so `/diagnostics` shows "Running as: OverCut app" and the OS, plus the existing rows: WebCodecs decode and encode per codec,
+  WebGPU, WebGL2, OPFS, `deviceMemory`, cross-origin isolation. The engine's issue list is kept as written (a webview that is not
+  cross-origin isolated still says multi-threading is off).
+- **Mobile-only config** (`tauri.android.conf.json`, `tauri.ios.conf.json`, merged over `tauri.conf.json` by the Tauri CLI):
+  COOP `same-origin` + COEP `require-corp` on the app's own pages, the same headers the web app is served with (`vercel.json`), so
+  threads work where the webview allows cross-origin isolation; no file associations (open-with is an OS door of MB-04); iOS 16.4 minimum
+  (WebCodecs and OPFS sync handles in WKWebView). Desktop reads neither file.
+- **Origin.** Android serves the app at `http://tauri.localhost`, iOS at `tauri://localhost`. `*.localhost` is a secure context in
+  Chromium, so WebCodecs, OPFS and WebGPU are not blocked by the scheme. Do not switch `useHttpsScheme` after a release: it moves
+  OPFS and IndexedDB to another origin and the person's projects would seem gone.
+- **No service worker in the apps** (`apps/web/src/main.tsx` skips it in any Tauri shell): the files are inside the app already.
+
+## Building (CI only)
+Cloud containers have no Android SDK or Xcode, so `.github/workflows/mobile.yml` builds the apps. It is **never part of `verify` and never
+runs on every PR** (free Actions minutes). Triggers: a PR labelled `mobile-build` that touches `apps/desktop/src-tauri/**` or the workflow,
+a `v*` tag, and manual runs. `concurrency` cancels superseded runs. Caches: Rust (`rust-cache`, keys `mobile-android`, `mobile-ios`),
+Gradle, npm, wasm-bindgen.
+- `web`: `npm run build` once; the phone jobs reuse `apps/web/dist` (`beforeBuildCommand` is switched off for them).
+- `android` (ubuntu): JDK 17, SDK 35, NDK 27, `tauri android build --apk --split-per-abi` (arm64 for phones, x86_64 for the emulator),
+  `zipalign` + `apksigner`. Signed with the repo keystore secrets when set (updates in place), else a per-run key (job summary says so).
+  Fails over 80 MB. On a `v*` tag the arm64 APK is attached to the draft release made by `release.yml`.
+- `ios` (macos-latest): `tauri ios build --target aarch64-sim --no-sign` (compile check, simulator app). Fails over 80 MB.
+- `gen/android` and `gen/apple` are NOT committed: CI regenerates them each run (about a minute) and uploads them as `android-project` / `ios-project`
+  artifacts. **`gen/android` is now committed** (MB-01b: the OS doors edit its manifest and Kotlin): `src-tauri/.gitignore` and the root
+  `.gitignore` ignore only `gen/apple`, `gen/schemas` and build outputs, and `gen/android/.committed` makes the workflow skip `init` (and the
+  `tauri icon` step: the launcher icons are committed too). `gen/apple` is still regenerated by CI. It was generated without an SDK:
+  `ANDROID_HOME`/`NDK_HOME` pointing at a folder with a `source.properties`, then `tauri icon` and `tauri android init --ci`. Only the files below
+  differ from what Tauri generates; after a Tauri upgrade, regenerate into a scratch folder and diff.
+
+CI minutes per run (billed minutes; macOS counts 10x on private repos, free on public): measured on PR 454 (2026-12-12).
+
+| Job | Cold | Warm |
+|---|---|---|
+| web | 2.8 min | 2.9 min |
+| android | 9.5 min | 4.9 min |
+| ios | 7.4 min | 3.8 min |
+| android-smoke (emulator) | 3.7 min (AVD created, then 65 s of steps) | 3.1 min (AVD cache restored: 38 s, emulator boot + 65 s of steps) |
+
+A full run is about 12 minutes cold and 10 warm (web + android + iOS), about 17 billed minutes counting macOS at its public-repo rate.
+**Smoke inside the apps (lane S).** The `android-smoke` job (same label / tag / dispatch gate, after `android`) boots an API 34, 4 GB, 720x1600
+x86_64 emulator with KVM and runs `scripts/android-app-smoke.mjs` against the x86_64 APK the build job made. It needs no npm install and no Rust;
+the AVD and its booted snapshot are cached (saved right after creation, so a red smoke cannot lose it). The script drives the page over the Chrome
+DevTools Protocol (`adb forward` to the WebView's devtools socket, a 60-line client) instead of Playwright's `_android`, which adds a helper APK and
+more layers for the same CDP underneath. The WebView is closed in release builds: `MainActivity` opens it only when the global setting
+`overcut_devtools` is 1, which only `adb shell` or root can write (no app and no page can). Steps: launch (shell and bridge present), open-with an
+mp4 (import), cut (S), vignette visible (corner luma of the preview frame drops), export, keep-awake during export, save to gallery (MediaStore row
+in `Movies/OverCut`), share sheet (chooser on screen), Share-to-OverCut (second bin item), open-with a `.overcut` (project changes). Test files go to
+the app's own `/sdcard/Android/data/<pkg>/files` (no storage permission, `file://` intents). Results: job summary table and the `android-smoke`
+artifact (`result.json`, `log.txt`, screenshots).
+The iOS job also boots a simulator, installs the app, launches it, waits 25 s, screenshots it and checks it is still running. More is not cheap:
+WKWebView content is inspectable only for apps built with `isInspectable` through Safari's inspector (no CDP; `ios-webkit-debug-proxy` does not
+support the simulator reliably), so page-level smoke on iOS stays a ledger row.
+
+**Keep awake (FU-12).** The export dialog keeps the screen on while it runs: the web Screen Wake Lock as before, plus, in the Android app,
+`OverCutAndroid.keepAwake(true/false)` (the window's `FLAG_KEEP_SCREEN_ON`, cleared when the export ends or the dialog closes). The smoke
+run records whether the WebView offers `navigator.wakeLock` at all (`facts.wakeLockApi` in `result.json`) and asserts the flag was set during export.
+
+What the emulator run caught (PR 473, API 34 image, WebView 113): (1) the bridge, the three OS doors, keep-awake and export all work in the real APK;
+`window.__OVERCUT_SHELL__` is set a moment after the page starts, so a check made at once sees null. (2) A file handed over as `file://` is EACCES to the
+app (it has no storage permission): doors must receive `content://` URIs with a read grant, which is what galleries send, so the smoke does that.
+(3) The WebView has `navigator.wakeLock` (113), so FU-12 keeps both: the flag was set during the export and cleared after (`awakeWhileExporting`,
+`awakeAfter` in `result.json`). (4) Opening a `.overcut` from outside asks "Open project" first when the current project has edits (as designed).
+(5) On the emulator the preview worker's offscreen read-back fails (`GL_TEXTURE_EXTERNAL_OES` framebuffer errors in logcat: the emulator's
+software GL), so the effect check reads a compositor screenshot of the canvas instead (corner luma 22.8 -> 5.3 with the vignette).
+A 4 ms poll of the bridge from the page once killed the app process; the smoke does not poll.
+
+Sizes: arm64 APK 18.0 MB, x86_64 APK 18.5 MB, iOS simulator app 15.6 MB (budget 80 MB).
+
+## Installing on a family phone
+- **Android.** Open the GitHub release (or Actions run, "Mobile apps", artifact `overcut-android`) on the phone and download
+  `OverCut-<tag>-android-arm64.apk`. Tap it; when Android asks, allow "Install unknown apps" for the browser or Files app, then install.
+  The next version installs over it and keeps your projects, as long as the owner set the signing secrets (DEPLOYING.md > Android signing);
+  an APK from a run without them uses a throwaway key and needs the old app uninstalled first (projects are deleted with it: export first).
+- **iPhone.** The iOS app is only compile-checked in CI (simulator build; a device build needs Apple signing). iPhones use the PWA:
+  Safari, Share, Add to Home Screen.
+
+## Android OS doors (MB-04, wave 3)
+What the Android WebView already does, checked in the source of the pinned crates (wry 0.57.3 `RustWebChromeClient.kt`, tauri 2.12.7) and
+Chromium's WebView feature set; `/diagnostics` shows the live values on the S24.
+
+| Door | In the WebView | Verdict |
+|---|---|---|
+| `<input type=file multiple accept="video/*,image/*,audio/*">` | wry answers `onShowFileChooser`, honours `MODE_OPEN_MULTIPLE` and several `accept` types, via the system picker (Photo Picker / Files) | works, nothing built |
+| `navigator.share({files})` / `canShare` | Android WebView does not implement Web Share (Chrome does) | **missing**: built (share sheet) |
+| Download (`<a download>` of a blob) | wry sets no `DownloadListener`; a blob link does nothing | **missing**: built (save to gallery) |
+| `showSaveFilePicker` | not in WebView | missing: covered by save to gallery |
+| OPFS (`navigator.storage.getDirectory`) | in Chromium WebView; origin `http://tauri.localhost` is a secure context | works (diagnostics row) |
+| Receive a shared video / `.overcut` | Chrome gets it through the PWA `share_target` and service worker; the app has no service worker | **missing**: built (intent filters) |
+
+**Built (thin, native, behind feature detection).** `gen/android/app/src/main/java/io/github/esheliko/overcut/OverCutDoors.kt` is a
+`@JavascriptInterface` object registered as `window.OverCutAndroid` from `MainActivity.onWebViewCreate`. No Tauri plugin fits: the maintained
+share plugins are community packages that need their own Kotlin library module and a build change, for what is 150 lines here; Android-only
+code in the app module keeps `crates` and the desktop crate untouched. The page uses it only through
+`packages/engine-client/src/mobile-doors.ts` (`mobileDoors()`), which is null unless the shell is `mobile` + `android` and the bridge has every
+method, so browsers, iPhones, desktop and an older APK keep the web paths. Files cross in 2 MiB base64 chunks and rest in `cache/out`
+(outgoing, one folder per write) and `cache/in` (incoming); both are emptied at the next start.
+- **Share** (`deliver.ts` `canShareFile` / `shareFile`): chunks to `cache/out`, then `ACTION_SEND` + `EXTRA_STREAM` with a `FileProvider`
+  `content://` URI (the generated `file_paths.xml` already covers `cache`) and `FLAG_GRANT_READ_URI_PERMISSION`, inside a chooser. The done card
+  then offers Share first (existing MB-06 layout), as in Chrome. Android does not report a dismissed sheet, so it counts as shared.
+- **Save to gallery** (`saveFile`): Android 10+: `MediaStore` insert with `IS_PENDING`, in `Movies/OverCut`, `Pictures/OverCut`, `Music/OverCut`;
+  other files (subtitles, ZIP, report) in `Download/OverCut`. No storage permission needed. Android 9 and older: "unsupported", the old web path runs
+  (minSdk is 24; the family phones are newer). New note `export.savedGallery`.
+- **Receive** (`incoming.ts` `useIncoming`): `AndroidManifest.xml` filters: `SEND` / `SEND_MULTIPLE` for `video/*`, `image/*`, `audio/*`,
+  `application/octet-stream`; `VIEW` for `video/*` and for `*/*` with `pathPattern .*\\.overcut` (content and file schemes; only OverCut project
+  names match, so OverCut is not offered for every file). `MainActivity` copies each stream to `cache/in` on a background thread and fires
+  `overcut-incoming` on `window`; the page drains on start and on that event into the same `routeIncoming` doors as the PWA (a `.overcut`
+  wins; media go to the bin). `launchMode=singleTask`, so a second share while open arrives through `onNewIntent`.
+- R8 (release builds) would rename the bridge: `proguard-rules.pro` keeps `@JavascriptInterface` members. The bridge is exposed to the
+  app's own page only (the app loads nothing from the network).
+
+## Manual test plan for the S24 (owner)
+1. Install the APK (Installing, above), open it, open `/diagnostics`: "Running as: OverCut app", `android`.
+2. **Pick 3 videos**: new project, Import, select 3 videos in the picker (Photo Picker allows multi-select); all 3 reach the bin, the first on the timeline.
+3. Export (1080p). On the done card tap **Share**, pick WhatsApp: the video is attached in the chat compose screen.
+4. Tap **Save**: note "Saved ... to your gallery"; open Gallery or Google Photos, album **OverCut** under Movies: the video plays with sound.
+5. **Open a shared video**: in Gallery, open a video, Share, **OverCut**: the app opens with the video on the timeline (also from a closed app and while OverCut is already open).
+6. **Open a project**: Save a `.overcut` file (Project menu), then in My Files tap it, "Open with" OverCut: the project opens. Also share it from WhatsApp.
+7. Report what failed with the step number; `/diagnostics` text helps.
+Since lane S an emulator run checks the doors in CI (see Building); this plan is still the real-phone check.
+
+## What is not built
+- Store releases and iOS device builds: no stores for now (family only).
+- iOS OS doors (iPhones use the PWA, no stores): nothing beyond the compile check.
+- Updates in the phone apps: MB-05.
+- The apps have never run on a device or emulator in this PR; the first CI run and the Dec 14 device run are the test.
+
+## Test plan
+- Unit: `tests/unit/mobile-doors.test.ts` (detection, chunked share and save, incoming, deliver wiring against a fake bridge),
+  `tests/unit/platform.test.ts` (browser, desktop and mobile shells; the user-agent fallback; diagnostics stamping; the call
+  sites pick by platform), `src/lib.rs` tests (`shell_script`, desktop build is `desktop`).
+- Compile: `desktop-check` (desktop), `cargo check --target aarch64-linux-android --lib` (Android, any container), the `mobile` workflow.
+- Device: install the APK on the S24, open `/diagnostics`, check "Running as: OverCut app", `android`, H.264 encode and OPFS; import, edit,
+  export one clip (lead's device run).

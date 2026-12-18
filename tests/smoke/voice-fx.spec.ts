@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { originShift } from "./timeline-geometry";
+import { reveal, stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * M3 T3-04 **voice effects** (`docs/features/clip-audio.md` "Voice effects"), desktop and phone: the clip's Audio tab has a Voice effect picker
@@ -99,10 +100,11 @@ test("voice effect: Higher voice in the Audio tab; the export plays the tone an 
   const dg = await originShift(page);
   if (phone) await page.touchscreen.tap(box.x + dg + 68, box.y + 56);
   else await page.mouse.click(box.x + dg + 68, box.y + 56);
-  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  if (phone) await stripTool(page, "edit");
   await page.getByRole("tab", { name: "Audio" }).click();
 
   const pick = page.getByTestId("audio-voice-effect");
+  await reveal(pick); // M5 B0-16: the Clean up and effects part of the phone sheet
   await pick.scrollIntoViewIfNeeded();
   await expect(pick).toHaveValue("");
   await expect(page.getByTestId("audio-voiceAmount")).toHaveCount(0);

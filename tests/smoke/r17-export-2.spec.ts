@@ -38,6 +38,9 @@ test("(c) music past the pictures: the export banner's 'Trim to the video' remov
   await ready(page);
   await importFiles(page, CLIP, 1);
   await importFiles(page, { name: "song.wav", mimeType: "audio/wav", buffer: song() }, 2);
+  // M5 BL-4: the import cut the song to the picture; Undo puts the whole song back so the black tail is there to work with.
+  await expect(page.getByTestId("tl-fit-done")).toBeVisible({ timeout: 20_000 });
+  await page.keyboard.press("ControlOrMeta+Z");
   await openExport(page);
   const warn = page.getByTestId("export-warning");
   await expect(warn).toBeVisible();

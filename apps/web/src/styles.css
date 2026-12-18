@@ -17,7 +17,7 @@ h2, p { margin: 0; }
 .skip-link:focus, .skip-link:focus-visible { transform: none; }
 .sr-only, .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.icon-btn { display: inline-grid; place-items: center; width: var(--target); height: var(--target); min-width: var(--target); padding: 0; background: none; border: 0; border-radius: var(--radius-sm); color: var(--fg); transition: background var(--dur-fast); }
+.icon-btn { display: inline-grid; place-items: center; width: var(--target); height: var(--target); min-width: var(--target); padding: 0; background: none; border: 0; border-radius: var(--radius-sm); color: var(--fg); transition: background var(--dur-fast) var(--ease-out); }
 .icon-btn:hover { background: var(--surface-3); }
 .icon-btn:active { transform: scale(0.94); }
 .icon-btn:disabled { opacity: var(--disabled-opacity); cursor: default; }
@@ -29,8 +29,8 @@ h2, p { margin: 0; }
 
 /* Top bar */
 .topbar { display: grid; grid-template-columns: 1fr minmax(0, auto) 1fr; align-items: center; gap: 8px; padding: 0 10px; min-width: 0; }
-.beta-badge { font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; padding: 1px 6px; border: 1px solid currentColor; border-radius: 999px; opacity: 0.75; }
-@container editor (max-width: 599px) { .beta-badge-bar { display: none; } } /* the editor bar has no room for it on a phone; Home still shows it */
+.beta-badge { font-size: var(--text-2xs); /* M5P-40: the 12 px floor */ font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; padding: 1px 6px; border: 1px solid currentColor; border-radius: 999px; opacity: 0.75; }
+@container editor ((max-width: 599px) or ((orientation: landscape) and (max-height: 500px) and (max-width: 1000px))) { .beta-badge-bar { display: none; } } /* the editor bar has no room for it on a phone; Home still shows it */
 .brand { display: flex; align-items: center; gap: 8px; letter-spacing: 0.01em; min-width: 0; }
 .logo { display: grid; place-items: center; width: 26px; height: 26px; border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-ink); }
 .project-name { width: min(46vw, 260px); height: var(--target); padding: 0 12px; text-align: center; font-weight: 600; background: linear-gradient(var(--line-strong), var(--line-strong)) 12px calc(100% - 6px) / calc(100% - 24px) 1px no-repeat; border: 0; border-radius: 0; text-overflow: ellipsis; } /* r13 #242: a quiet underline at rest (--line-strong is >= 3:1, WCAG 1.4.11) says this is a field you can edit. r15: a gradient line, not border-bottom + radius (that drew a curved smile) */
@@ -47,11 +47,11 @@ h2, p { margin: 0; }
 .save-state[data-state="saved"] .dot { background: var(--ok); }
 .save-row .dot[data-state="saved"] { background: var(--ok); }
 .save-row .dot[data-state="error"] { background: var(--danger); }
-.primary { display: inline-flex; align-items: center; gap: 6px; height: max(var(--target), 38px); padding: 0 16px; border: 0; border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-ink); font-weight: 700; transition: filter var(--dur-fast), transform var(--dur-instant); }
+.primary { display: inline-flex; align-items: center; gap: 6px; height: max(var(--target), 38px); padding: 0 16px; border: 0; border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-ink); font-weight: 700; transition: filter var(--dur-fast) var(--ease-out), transform var(--dur-instant) var(--ease-out); }
 .primary:hover { filter: brightness(1.08); }
 .primary:active { transform: scale(0.97); }
 /* The same filled accent look for every main action that only has `.export-go` (Projects "New project", dialog OK / Apply / Save, Add tag): without it they fell back to the browser's grey button with a raised border. */
-.export-go { border: 0; background: var(--accent); color: var(--accent-ink); transition: filter var(--dur-fast), transform var(--dur-instant); }
+.export-go { border: 0; background: var(--accent); color: var(--accent-ink); transition: filter var(--dur-fast) var(--ease-out), transform var(--dur-instant) var(--ease-out); }
 .export-go:hover:not(:disabled) { filter: brightness(1.08); }
 .export-go:active:not(:disabled) { transform: scale(0.97); }
 
@@ -62,7 +62,7 @@ h2, p { margin: 0; }
 .tools { display: flex; gap: 2px; padding: 6px 8px; overflow-x: auto; scrollbar-width: none; background: var(--surface); border-top: 1px solid var(--line); }
 .tools::-webkit-scrollbar { display: none; }
 @container editor (max-width: 719px) and (min-height: 501px) { .tools { gap: 8px; padding: 6px 12px 8px; } .tool { flex: 1 1 0; max-inline-size: 172px; margin-inline: auto; } }
-.tool { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 66px; min-height: 56px; padding: 6px 8px; background: none; border: 0; border-radius: var(--radius-md); color: var(--muted); font-size: var(--text-xs); font-weight: 500; transition: color var(--dur-fast), background var(--dur-fast), transform var(--dur-instant); }
+.tool { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 66px; min-height: 56px; padding: 6px 8px; background: none; border: 0; border-radius: var(--radius-md); color: var(--muted); font-size: var(--text-xs); font-weight: 500; transition: color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), transform var(--dur-instant) var(--ease-out); }
 .tool:hover { color: var(--fg); }
 .tool:active { transform: scale(0.94); }
 .tool[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
@@ -77,7 +77,7 @@ h2, p { margin: 0; }
 .library[data-dragging="true"] { transition: none; }
 /* The grab handle of the phone sheet (layout/SheetHandle.tsx): a 44 px tall touch target, the visible bar is the span. */
 .sheet-handle { position: absolute; z-index: 2; inset-block-start: 0; inset-inline: 0; block-size: 44px; display: grid; place-items: start center; padding-block-start: 8px; touch-action: none; cursor: grab; border-radius: 18px 18px 0 0; }
-.sheet-handle > span { inline-size: 40px; block-size: 5px; border-radius: 3px; background: var(--line-strong); transition: background var(--dur-fast); }
+.sheet-handle > span { inline-size: 40px; block-size: 5px; border-radius: 3px; background: var(--line-strong); transition: background var(--dur-fast) var(--ease-out); }
 .sheet-handle:active > span, .library[data-dragging="true"] .sheet-handle > span { background: var(--muted); }
 .sheet-handle:focus-visible { outline-offset: -3px; }
 /* Edit sheet at its small size: playhead time, play and the previous / next keyframe stay in reach (layout/MiniTransport.tsx) */
@@ -100,7 +100,7 @@ h2, p { margin: 0; }
 .search:focus-within { box-shadow: 0 0 0 var(--focus-ring-width) var(--focus-ring); }
 .search input:disabled { opacity: var(--disabled-opacity); }
 .panel-body { flex: 1; min-height: 0; overflow: auto; padding: 8px var(--panel-pad) 16px; display: grid; }
-.dropzone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 160px; padding: 20px; text-align: center; background: var(--surface-2); border: 1.5px dashed var(--line-strong); border-radius: var(--radius); color: var(--muted); transition: border-color var(--dur-fast), background var(--dur-fast); }
+.dropzone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 160px; padding: 20px; text-align: center; background: var(--surface-2); border: 1.5px dashed var(--line-strong); border-radius: var(--radius); color: var(--muted); transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out); }
 .dropzone:hover { border-color: var(--accent); background: var(--accent-soft); }
 .dropzone strong { color: var(--fg); font-size: var(--text-base); }
 .drop-icon, .empty-icon { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 4px; border-radius: 50%; background: var(--surface-3); color: var(--accent); }
@@ -108,16 +108,16 @@ h2, p { margin: 0; }
 .empty strong { color: var(--fg); }
 
 .segmented { display: flex; flex-wrap: wrap; gap: 2px; margin: 4px var(--panel-pad) 8px; padding: 3px; border-radius: var(--radius-sm); background: var(--surface-2); } /* wraps: a narrow Details panel shows every tab in full ("Animation" was cut to "Animati") */
-.segmented button { flex: 1 1 auto; min-height: 34px; padding: 0 10px; border: 0; border-radius: calc(var(--radius-sm) - 2px); background: none; color: var(--muted); font-weight: 500; transition: background var(--dur-fast), color var(--dur-fast); }
+.segmented button { flex: 1 1 auto; min-height: 34px; padding: 0 10px; border: 0; border-radius: calc(var(--radius-sm) - 2px); background: none; color: var(--muted); font-weight: 500; transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
 .segmented button:hover:not([aria-selected="true"]) { color: var(--fg); }
 @media (pointer: coarse) { .segmented button { min-height: 44px; } } /* I-05: the Details tabs are a touch target on a phone */
 .segmented button[aria-selected="true"] { background: var(--surface-3); color: var(--fg); }
 
 /* Preview */
 .stage { container: stage / inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); }
-.stage-view { flex: 1; min-height: 0; display: grid; place-items: center; padding: 8px 12px; container-type: size; background: var(--stage); } /* r14: the picture sits on the darkest surface, darker than the chrome */
-.canvas { position: relative; width: min(100cqw, calc(100cqh * var(--ar, 1.78))); max-height: 100cqh; display: grid; place-items: center; background: var(--stage); border-radius: 0; box-shadow: 0 0 0 1px var(--line); transition: width var(--dur-slow) ease, aspect-ratio var(--dur-slow) ease; }
-.preview-canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; background: var(--stage); }
+.stage-view { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; padding: 8px 12px; container-type: size; background: var(--stage); } /* r14: the picture sits on the darkest surface, darker than the chrome */
+.canvas { position: relative; width: min(100cqw, calc(100cqh * var(--ar, 1.78))); max-height: 100cqh; display: grid; place-items: center; background: var(--stage); border-radius: 0; box-shadow: 0 0 0 1px var(--line); transition: width var(--dur-slow) var(--ease-out), aspect-ratio var(--dur-slow) var(--ease-out); }
+.preview-canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; background: var(--stage); object-fit: contain; /* never stretched while the box animates to a new shape */ }
 .rate-badge { position: absolute; top: 8px; inset-inline-end: 8px; padding: 2px 8px; border-radius: 999px; background: var(--surface-3); color: var(--fg); font: 700 12px/1.6 var(--font-mono); direction: ltr; }
 .chip-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); color: var(--fg); font-weight: 600; font-size: var(--text-sm); }
 .chip-btn:hover:not(:disabled) { background: var(--surface-3); border-color: var(--line-strong); }
@@ -134,7 +134,7 @@ h2, p { margin: 0; }
 .tc-total { color: var(--muted); font-weight: 400; display: none; }
 .transport { grid-area: transport; direction: ltr; display: flex; align-items: center; gap: 2px; }
 @media (pointer: coarse) { .transport { gap: 8px; } .transport .play { width: 56px; height: 56px; } } /* I-02: room between thumbs, Play is the big one */
-.play { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--fg); color: var(--bg); transition: transform var(--dur-instant); }
+.play { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--fg); color: var(--bg); transition: transform var(--dur-instant) var(--ease-out); }
 .play:active { transform: scale(0.92); }
 .player-extras { grid-area: ratio; justify-self: end; display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-inline-size: 0; max-inline-size: 100%; }
 /* M2.1-UX-1 / C-8: the status items (lighter-copy ring, quality chip and switch, scrub prep) give way first; loop, full screen and the shape chip keep their size and place. */
@@ -163,6 +163,9 @@ h2, p { margin: 0; }
 .tl-empty { position: absolute; inset-inline: calc(var(--gutter-w, 48px) + 12px) 12px; inset-block-start: 30px; margin: 0; z-index: 1; display: grid; place-items: center; min-block-size: 51px; padding: 8px 12px; border: 0; color: var(--muted); font-size: var(--text-sm); text-align: center; pointer-events: none; }
 /* M2.1-UX-25 (B-13): the text sits on its own small plate, so the phone's centred playhead passes behind it instead of through the words. */
 .tl-empty { inline-size: fit-content; margin-inline: auto; min-block-size: 0; margin-block-start: 10px; border-radius: var(--radius-sm); background: var(--surface); }
+/* M5P-47 (family MVP): on a phone time 0 sits at the centred playhead and the empty slot is drawn from there, so the hint goes inside that slot
+   (right of the playhead), not across the line and spilling out of its box. */
+@container editor (max-width: 719px) { .tl-empty { inset-inline: calc(var(--gutter-w, 48px) + (100% - var(--gutter-w, 48px)) / 2 + 10px) 10px; margin-inline: 0; margin-block-start: 14px; padding: 4px 8px; text-align: start; font-size: var(--text-xs); } }
 .tl-canvas:focus-visible { outline: none; }
 .tl-playhead-layer { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; } /* the time bubble: a transparent layer over the timeline canvas (display none unless a bubble is shown) */
 .tl-playhead-clip { position: absolute; top: 0; bottom: 0; right: 0; overflow: hidden; pointer-events: none; contain: strict; } /* the playhead's window: right of the track headers */
@@ -191,7 +194,7 @@ h2, p { margin: 0; }
 .toast[data-slot="row"] { padding-block: 0; min-block-size: var(--target); border: 0; outline: 1px solid var(--line); outline-offset: -1px; font-size: var(--text-sm); line-height: var(--lh-ui); }
 .toast[data-slot="row"] > .toast-text { min-inline-size: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .toast[data-slot="row"] > .toast-act { margin-block: 0; }
-.toast-act { pointer-events: auto; flex: none; min-height: 44px; margin-block: -10px; margin-inline: 4px -10px; padding: 0 12px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--accent); font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.toast-act { pointer-events: auto; flex: none; min-height: 44px; margin-block: -10px; margin-inline: 4px -10px; padding: 0 12px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--accent); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; } /* M5P-40: 700 is for primary buttons only */
 .toast-act:hover { background: var(--accent-soft); }
 /* W2A-2: Inter draws "-->" and "->" as arrows (contextual alternates); in a message that quotes what was expected and what was found they must read as typed. */
 .toast, .refusal-note { font-variant-ligatures: none; }
@@ -224,7 +227,7 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
   .persist-notes { inline-size: calc(100vw - 32px); justify-items: stretch; }
   .persist-note { flex-wrap: nowrap; justify-content: flex-start; gap: 8px; padding: 2px 2px 2px 12px; min-block-size: 48px; }
   .persist-note > span { flex: 1 1 0; min-inline-size: 0; text-align: start; font-size: var(--text-sm); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-  .persist-note > button:not(.icon-btn) { flex: none; max-inline-size: 6.5rem; padding: 0 8px; border: 0; background: none; color: var(--accent); font-size: var(--text-sm); font-weight: 700; line-height: 1.2; white-space: normal; text-align: center; }
+  .persist-note > button:not(.icon-btn) { flex: none; max-inline-size: 6.5rem; padding: 0 8px; border: 0; background: none; color: var(--accent); font-size: var(--text-sm); font-weight: 600; line-height: 1.2; white-space: normal; text-align: center; }
   .persist-note > button:not(.icon-btn):hover { background: var(--accent-soft); }
   .persist-note.danger { padding-inline-end: 8px; }
   /* A failure with details needs the room: the text and the close X stay on the first row, the details expander takes the next one. */
@@ -269,12 +272,18 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
   .chip:not([data-state="error"]) { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); } /* still in the DOM for screen readers; the menu shows it */
   .menu-pop { min-width: min(260px, calc(100vw - 16px)); }
 }
+/* M5 lane N (M5A-19, Rina: "did it keep my work?"): the save state stays as a small tick (or the saving dot) right after the name; its words stay for screen readers.
+   Not under 340 px, where the name needs the room (it stays in the menu there). */
+@media (min-width: 340px) and (max-width: 479px) {
+  .chip.save-state:not([data-state="error"]) { position: static; width: auto; height: 44px; padding: 0 2px; overflow: visible; clip-path: none; background: none; border: 0; }
+}
 .player-bar { grid-template-areas: "tc transport ratio"; }
+.player-bar .prep-ring { grid-area: tc; justify-self: end; } /* M5P-18: the ring shares the timecode cell, so it never adds a column and pushes Canvas off a 768 px bar */
 .ratio { grid-area: ratio; justify-self: end; }
 .transport .play { width: max(var(--target), 44px); height: max(var(--target), 44px); }
 /* A narrow stage (a laptop with both side panels open): still ONE row (full UX pass, 2026-12-11; it was two rows, 52 px taken from the picture), like
    CapCut's player: the time | step, Play, step | the switches. Jump to start / end leave the bar (Home / End, the palette); the shape chip keeps its icon. */
-@container stage (max-width: 640px) { .player-bar .transport > :is(:first-child, :last-child) { display: none; } .player-bar .ratio { padding: 0; min-inline-size: 36px; justify-content: center; } .player-bar .ratio span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); } }
+@container stage (max-width: 640px) { .player-bar .transport > :is(:first-child, :last-child) { display: none; } .player-bar .ratio { padding: 0; min-inline-size: 44px; justify-content: center; } .player-bar .ratio span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); } }
 /* EP-13: a stage under 480 px (the portrait tablet's side by side) is the phone's row: the time | Play | the switches. The total and the step buttons
    leave (tap the time to go to a frame, EP-8); they overlapped the time at 394 px. */
 @container stage (max-width: 480px) { .player-bar .tc-total { display: none; } .player-bar .transport > .step-hold { display: none; } }
@@ -292,7 +301,7 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
 
 /* Tablet and up: rail | tool panel | preview over a full-width timeline */
 @container editor (min-width: 720px) {
-  .workspace { --lib-w: minmax(240px, 300px); --insp-w: 300px; grid-template-columns: 84px var(--lib-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) var(--tl-row, var(--tl-auto, clamp(200px, 38%, 380px))); grid-template-areas: "tools library stage" "timeline timeline timeline"; gap: 1px; padding: 0; background: var(--line); } /* r14: flush panels, the 1 px gaps show the divider colour */
+  .workspace { --lib-w: minmax(340px, 360px); --insp-w: 300px; grid-template-columns: 84px var(--lib-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) var(--tl-row, var(--tl-auto, clamp(200px, 38%, 380px))); grid-template-areas: "tools library stage" "timeline timeline timeline"; gap: 1px; padding: 0; background: var(--line); } /* r14: flush panels, the 1 px gaps show the divider colour */
   .workspace[data-lib="collapsed"] { --lib-w: 52px; }
   .workspace[data-insp="collapsed"] { --insp-w: 52px; }
   .tools, .library, .stage, .timeline { border: 0; border-radius: 0; overflow: hidden; }
@@ -304,7 +313,7 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
   /* One tool (Media) and its panel always open: no rail, its column goes to the panels */
   .workspace[data-rail="none"] { grid-template-columns: var(--lib-w) minmax(0, 1fr); grid-template-areas: "library stage" "timeline timeline"; }
   .splitter { display: block; grid-area: timeline; align-self: start; justify-self: stretch; position: relative; z-index: 6; block-size: 24px; margin-block-start: -15px; cursor: row-resize; touch-action: none; border-radius: 6px; }
-  .splitter > span { position: absolute; inset-block-start: 10px; inset-inline-start: 50%; inline-size: 48px; block-size: 4px; margin-inline-start: -24px; border-radius: 2px; background: var(--line-strong); opacity: 0.7; transition: opacity var(--dur-fast), background var(--dur-fast), inline-size var(--dur-fast), margin var(--dur-fast); }
+  .splitter > span { position: absolute; inset-block-start: 10px; inset-inline-start: 50%; inline-size: 48px; block-size: 4px; margin-inline-start: -24px; border-radius: 2px; background: var(--line-strong); opacity: 0.7; transition: opacity var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), inline-size var(--dur-fast) var(--ease-out), margin var(--dur-fast) var(--ease-out); }
   .splitter:hover > span, .splitter:focus-visible > span, .splitter:active > span { opacity: 1; inline-size: 64px; margin-inline-start: -32px; } /* r16 DESK-4: a pill that is always there; wider on hover, accent while dragging */
   .splitter:hover > span { background: var(--fg); }
   .splitter:active > span, .splitter:focus-visible > span { background: var(--accent); }
@@ -331,7 +340,7 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
    stack above the preview, which shrank to 280 x 160 with Edit open and changed size with every tool (V29, V30); a 9:16 picture was about 115 px wide.
    Now the preview has one size whatever the panel, a vertical picture fills its height, and the timeline gets the rows the stack took (auto row, split.ts). */
 @container editor (min-width: 720px) and (max-width: 1099px) and (orientation: portrait) {
-  .workspace { --lib-w: clamp(288px, 37%, 360px); }
+  .workspace { --lib-w: clamp(340px, 44%, 380px); } /* M5 BL-5: 340 px at least, so the sliders get two columns */
   .library[data-tool="edit"] > .panel-head { display: none; } /* the rail's pressed Edit and the tabs say where you are (M4 UX-3) */
 }
 /* The panel is about 290 px there, too narrow for label | slider | number | diamond on one touch row (the slider was 52 px and the reset wrapped under
@@ -373,27 +382,41 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
   .tl-bar .tl-sel, .tl-bar .tl-wide, .tl-bar .zoom input { display: none; } /* the column is narrow: pinch zooms, the fit button stays */
   .tl-bar .icon-btn { width: 44px; height: 44px; min-width: 44px; } /* touch size on a phone, whatever the pointer media query says */
   .tl-stage { min-height: 160px; }
-  .tools { padding: 4px; }
-  .tool { width: 100%; min-width: 0; min-height: 52px; }
+  /* M5 BL-6: the rail is a column that scrolls up and down (it was the phone's sideways strip squeezed into 72 px: one tool showed, the rest sat at x = -512).
+     A half-shown tool at the foot is the cue that there are more; the fade says it too. */
+  .tools { padding: 4px; flex-direction: column; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: none; scroll-padding: 0; mask-image: linear-gradient(to bottom, currentColor calc(100% - 18px), transparent); }
+  .tools::after { display: none; }
+  .tool, .tool-strip .tool, .tool-strip .tool.tool-back { width: 100%; min-width: 0; flex: 0 0 auto; min-height: 44px; margin-inline: 0; max-inline-size: none; }
+  /* M5F-6: five tools, More and Back to tools fit a 360 px tall screen (7 x 44 px + 4 px): nothing sits below the edge, so no fade either. A shorter screen keeps the scroll and the fade. */
+  .tools { gap: 0; padding-block: 0; }
+  .tools .tool, .tools.tool-strip .tool.tool-back { flex: 0 0 44px; block-size: 44px; min-block-size: 44px; padding-block: 0; gap: 0; }
   .library:not([data-open="true"]) { display: none; }
   .library[data-open="true"] { display: flex; position: fixed; z-index: 20; inset-inline: auto; inset-inline-start: calc(80px + env(safe-area-inset-left)); bottom: calc(env(safe-area-inset-bottom) + 4px); top: calc(var(--top) + env(safe-area-inset-top)); width: min(340px, 52%); height: auto; padding-top: 4px; border-radius: var(--radius); border: 1px solid var(--line); box-shadow: var(--shadow); animation: slide-in var(--dur-base) ease-out; transition: none; }
   .sheet-handle, .mini-transport { display: none; }
   .sheet-close { display: inline-grid; top: 6px; }
   .sheet-scrim { inset-block-end: 0; inset-inline-start: calc(72px + env(safe-area-inset-left)); } /* no bottom tool bar on its side: the backdrop reaches the bottom and leaves the rail usable */
-  .persist-notes { top: auto; bottom: 12px; } /* side-by-side columns: the notes keep the bottom corner */
+  .persist-notes { top: auto; bottom: 12px; inset-inline: calc(80px + env(safe-area-inset-left)) 8px; margin-inline: 0; inline-size: auto; max-inline-size: none; } /* side-by-side columns: the notes keep the bottom corner, right of the tool rail (M5F-6: they covered Back to tools and More) */
   .stage { border: 0; border-radius: 0; overflow: hidden; padding-block-end: 0; }
   .panel-collapse { display: none; }
   .timeline { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 }
+@container editor (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) and (min-height: 356px) { .tools { mask-image: none; } }
 /* r16 PHONE-3: phone landscape, the sheet docks in a column of its own on the right, so the picture and the timeline are never covered. */
 @container editor (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) {
   .workspace[data-sheet] { --sheet-w: min(300px, 36cqw); grid-template-columns: 72px minmax(0, 44fr) minmax(0, 56fr) var(--sheet-w); grid-template-areas: "tools stage timeline ."; }
   .workspace[data-sheet] .library[data-open="true"] { inset-inline-start: auto; inset-inline-end: env(safe-area-inset-right); width: var(--sheet-w); }
 }
+/* M5F-6 (lane AA): with the tool panel docked the timeline column is ~190 px, less than undo, redo, the tool picker, More and Fit (More sat under the panel,
+   half cut). While a panel is open the column keeps undo, redo and More (the picker and Fit come back when it closes; pinch still zooms). */
+@container editor (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) {
+  .workspace[data-sheet] .tl-bar .tl-undo.sep, .workspace[data-sheet] .tl-bar .tb:has(> [data-testid="tl-tool"]), .workspace[data-sheet] .tl-bar .tb:has(> .tl-fit) { display: none; }
+}
 /* r16 PHONE-11: landscape phone, the rail already has Split, Delete, Speed and Crop, so the narrow timeline bar keeps undo, redo, the tool picker, More and Fit (the clip ops are rows of More). */
 @container editor (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) {
   .tl-bar .tl-op, .tl-bar .tb:has(> .tl-op), .tl-bar .sep.tl-op, .tl-bar .tl-toggle, .tl-bar .tb:has(> .tl-toggle) { display: none; }
   .library .panel-head, .topbar-projects { min-block-size: 44px; }
+  /* M5 lane AJ: the rail has Split only for a selected clip, so with nothing selected the bar keeps its own (as on a portrait phone, M5A-29) */
+  .tl-bar .tb:has(> .tl-split-free), .tl-bar .tb .tb-btn.tl-split-free { display: inline-flex; } /* the icon alone (44 px): the bar has no room for its word */
 }
 /* r16 FIRST-12: tablet widths, the toolbar collapses instead of overflowing: no selection chip, no zoom slider (the - and + buttons stay). */
 @container editor (min-width: 720px) and (max-width: 819px) { .tl-sel { display: none; } }
@@ -430,8 +453,12 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
   .workspace[data-tracks="many"] { --pv-h: 32dvh; } /* r16 PHONE-13: the picture is as large as the layout allows (was 26dvh), the timeline still shows 3 lanes */
   .canvas { width: min(100cqw, calc(var(--pv-h) * var(--ar, 1.78))); max-height: var(--pv-h); }
   .splitter, .panel-collapse { display: none; }
-  .pv-split { display: block; grid-area: timeline; align-self: start; justify-self: stretch; position: relative; z-index: 6; block-size: 44px; margin-block-start: -22px; touch-action: none; cursor: row-resize; border-radius: 6px; }
-  .pv-split > span { position: absolute; inset-block-start: 20px; inset-inline-start: 50%; inline-size: 48px; block-size: 4px; margin-inline-start: -24px; border-radius: 2px; background: var(--line-strong); opacity: 0.8; transition: background var(--dur-fast); }
+  .pv-split { display: block; grid-area: timeline; align-self: start; justify-self: stretch; position: relative; z-index: 1; block-size: 44px; margin-block-start: -24px; touch-action: none; cursor: row-resize; border-radius: 6px; }
+  /* Device run 1 (S24): the grab bar's 44 px band lay over the bottom of Play and the timeline toolbar's buttons, so a tap on Play's lower half
+     grabbed the bar. The bar now sits under every button around it (player bar buttons z 2, the toolbar z 2): it is grabbed in the gap and
+     beside the buttons, never instead of one. */
+  .player-bar :is(button, [role="button"]) { position: relative; z-index: 2; }
+  .pv-split > span { position: absolute; inset-block-start: 20px; inset-inline-start: 50%; inline-size: 48px; block-size: 4px; margin-inline-start: -24px; border-radius: 2px; background: var(--line-strong); opacity: 0.8; transition: background var(--dur-fast) var(--ease-out); }
   .pv-split:active > span, .pv-split:focus-visible > span { background: var(--accent); }
   .pv-split:focus-visible { outline: none; }
 }
@@ -499,8 +526,10 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
   .workspace[data-sheet] { --above: calc(var(--vvh, 100dvh) - var(--top, 52px) - env(safe-area-inset-top) - var(--sheet-h, 0px)); }
   .workspace[data-sheet] .library[data-open="true"] { bottom: max(0px, var(--kb, 0px)); z-index: 30; padding-block-end: env(safe-area-inset-bottom); }
   .workspace[data-sheet] .timeline { margin-block-end: max(0px, calc(var(--sheet-h, 0px) - var(--strip-h, 0px))); }
-  .workspace[data-sheet="half"] { --pv-sheet: var(--pv-h); }
-  .workspace[data-sheet="full"] { --pv-sheet: var(--pv-floor); }
+  /* M5 B0-2: half and full share one rule: the picture is what the sheet leaves above it besides --sheet-keep (player row, ruler, one lane; measured by
+     SheetHandle), between its floor and its sheet-closed size. A sheet at the old half keeps the whole picture; a taller one (content that needs it,
+     or a drag to full) takes from the picture, never below 40 % of the height above the sheet (sheet.ts fitHeights). */
+  .workspace:is([data-sheet="half"], [data-sheet="full"]) { --pv-sheet: clamp(var(--pv-floor), calc(var(--above) - var(--sheet-keep, 0px)), var(--pv-h)); }
   .workspace:is([data-sheet="half"], [data-sheet="full"]) .tl-bar { display: none; } /* Select, More and Fit wait for the sheet to close; the ruler (playhead, scrub) and one lane stay above the sheet */
 }
 @container editor (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) { .splitter { display: none; } .ratio span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); } .ratio { padding: 0; justify-content: center; } }
@@ -564,7 +593,7 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
 .bin-import { align-self: stretch; justify-content: center; min-height: 44px; }
 .bin-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .bin-none { color: var(--muted); text-align: center; padding: 16px 0; }
-.bin-card { position: relative; display: flex; align-items: center; gap: 10px; padding: 6px 8px; min-height: 56px; border-radius: var(--radius-md); background: var(--surface-2); border: 1px solid var(--line); box-shadow: var(--elev-1); cursor: grab; transition: background var(--dur-fast); }
+.bin-card { position: relative; display: flex; align-items: center; gap: 10px; padding: 6px 8px; min-height: 56px; border-radius: var(--radius-md); background: var(--surface-2); border: 1px solid var(--line); box-shadow: var(--elev-1); cursor: grab; transition: background var(--dur-fast) var(--ease-out); }
 .bin-card:hover { background: var(--surface-3); }
 /* V-29: a missing or unreadable file is a recoverable state, not an alarm: a neutral card with a thin danger bar and a warning poster */
 .bin-card[data-status="unsupported"], .bin-card[data-status="offline"] { cursor: default; border-inline-start: 3px solid var(--danger); }
@@ -584,7 +613,7 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
 /* V-30: Tags is an icon-only 32 px button, shown on hover or focus with a mouse and always on touch; the word stays for screen readers and as the tooltip */
 .bin-tag-btn { display: grid; place-items: center; min-width: 32px; min-height: 32px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); }
 .bin-tag-btn:hover { background: var(--surface-3); color: var(--fg); }
-@media (hover: hover) and (pointer: fine) { .bin-tag-btn { position: absolute; inset-block-start: 50%; inset-inline-end: 52px; translate: 0 -50%; background: var(--surface-3); box-shadow: var(--elev-1); opacity: 0; transition: opacity var(--dur-fast); } .bin-card:hover .bin-tag-btn, .bin-card:focus-within .bin-tag-btn, .bin-tag-btn:focus-visible { opacity: 1; } }
+@media (hover: hover) and (pointer: fine) { .bin-tag-btn { position: absolute; inset-block-start: 50%; inset-inline-end: 52px; translate: 0 -50%; background: var(--surface-3); box-shadow: var(--elev-1); opacity: 0; transition: opacity var(--dur-fast) var(--ease-out); } .bin-card:hover .bin-tag-btn, .bin-card:focus-within .bin-tag-btn, .bin-tag-btn:focus-visible { opacity: 1; } }
 @media (hover: hover) and (pointer: fine) { .bin-overlay-btn { inset-inline-end: 88px; } } /* #246: "Add as overlay" sits next to Tags, same reveal; media already on the timeline keeps just its "+" (the overlay stays in More and the palette) */
 @media (pointer: coarse), (max-width: 1100px) { .bin-tag-btn { min-width: 44px; min-height: 44px; } }
 /* Compact bin: Import and Filter and sort on one row; the "N of M shown" line only while a search or filter is on; "On the timeline" is a check mark in the meta line */
@@ -604,7 +633,7 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
 
 /* Export (M1-035): modal on desktop, full-screen sheet on a phone */
 .export-chip { position: relative; overflow: hidden; min-block-size: var(--target); background: var(--surface-3); color: var(--fg); }
-.export-chip-bar { position: absolute; inset-block: 0; inset-inline-start: 0; background: var(--accent-soft); transition: inline-size var(--dur-base); }
+.export-chip-bar { position: absolute; inset-block: 0; inset-inline-start: 0; background: var(--accent-soft); transition: inline-size var(--dur-base) var(--ease-out); }
 .export-chip-text { position: relative; font-variant-numeric: tabular-nums; }
 .export-dialog { inline-size: min(560px, 100vw); max-block-size: min(92dvh, 760px); margin: auto; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--fg); box-shadow: var(--elev-3); overflow: auto; }
 .export-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-4) var(--space-4) var(--space-2) var(--space-5); position: sticky; inset-block-start: 0; background: var(--surface); z-index: var(--z-sticky); } /* M2.1-UX-40: above the format cards (positioned) it scrolls over */
@@ -619,7 +648,7 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
 .export-presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin: 0; padding: 0; border: 0; min-inline-size: 0; }
 .export-presets legend { grid-column: 1 / -1; padding: 0 0 var(--space-2); font-weight: 600; font-size: var(--text-sm); color: var(--muted); }
 @media (max-width: 420px) { .export-presets { grid-template-columns: minmax(0, 1fr); } }
-.export-chip-choice { position: relative; display: flex; align-items: center; gap: var(--space-3); min-block-size: 72px; padding: var(--space-2) var(--space-4); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface-2); cursor: pointer; min-inline-size: 0; transition: border-color var(--dur-fast), background var(--dur-fast); }
+.export-chip-choice { position: relative; display: flex; align-items: center; gap: var(--space-3); min-block-size: 72px; padding: var(--space-2) var(--space-4); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface-2); cursor: pointer; min-inline-size: 0; transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out); }
 .export-chip-choice:hover { background: var(--surface-3); }
 .ex-ic { flex: none; display: grid; place-items: center; inline-size: 36px; block-size: 36px; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--muted); }
 .ex-tx { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; flex: 1; }
@@ -632,7 +661,7 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
 .export-chip-choice input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 .export-chip-choice:has(input:focus-visible) { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
 .export-adv > summary { display: flex; align-items: center; min-block-size: var(--target); cursor: pointer; font-weight: 600; }
-.export-adv > summary::after { content: ""; margin-inline-start: auto; inline-size: 8px; block-size: 8px; border-inline-end: 2px solid var(--muted); border-block-end: 2px solid var(--muted); transform: rotate(45deg); transition: transform var(--dur-fast); }
+.export-adv > summary::after { content: ""; margin-inline-start: auto; inline-size: 8px; block-size: 8px; border-inline-end: 2px solid var(--muted); border-block-end: 2px solid var(--muted); transform: rotate(45deg); transition: transform var(--dur-fast) var(--ease-out); }
 .export-adv[open] > summary::after { transform: rotate(-135deg); }
 .export-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); padding-block-end: var(--space-2); }
 .export-fields label { display: flex; flex-direction: column; gap: var(--space-1); color: var(--muted); font-size: var(--text-sm); min-inline-size: 0; }
@@ -646,6 +675,8 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
 .export-footer.export-actions { flex-wrap: nowrap; } /* Cancel and Apply share one row, even at 320 px (a stacked pair would eat a fifth of the screen) */
 .export-footer.export-actions > * { flex: 1 1 0; min-inline-size: 0; padding-inline: var(--space-3); }
 .export-secondary { border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--fg); }
+.about-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin-block-start: var(--space-4); }
+.about-links > * { min-block-size: 48px; padding: 0 var(--space-3); text-decoration: none; text-align: center; font-weight: 600; } /* About: four doors, two per row, links look like the buttons */
 .export-secondary:hover { background: var(--surface-3); }
 .export-go.confirm-danger { background: var(--danger); color: var(--bg); }
 .export-danger { color: var(--danger); }
@@ -686,7 +717,7 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
 /* (second toolbar row removed: its buttons live in the More menu) Was: TL-02/06: duplicate, copy, cut, paste, timing, history. Six 44 px buttons fit at 320 px. */
 
 /* One toolbar row: undo redo | split delete ripple | tool picker + More | zoom. The picker is tinted while a tool other than Select is active, so nobody is stuck in Ripple unaware (Esc returns to Select). */
-.tl-pick { display: inline-flex; align-items: center; gap: 4px; min-height: var(--target, 44px); padding: 0 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--fg); font: inherit; font-size: var(--text-sm); white-space: nowrap; transition: background var(--dur-fast), transform var(--dur-instant); }
+.tl-pick { display: inline-flex; align-items: center; gap: 4px; min-height: var(--target, 44px); padding: 0 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--fg); font: inherit; font-size: var(--text-sm); white-space: nowrap; transition: background var(--dur-fast) var(--ease-out), transform var(--dur-instant) var(--ease-out); }
 .tl-pick:hover:not(.on) { background: var(--surface-3); }
 .tl-pick.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .tl-caret { flex: none; inline-size: 10px; block-size: 10px; opacity: 0.7; }
@@ -702,6 +733,11 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 .menu-label { min-width: 0; display: grid; }
 .menu-why { color: var(--muted); font-size: var(--text-2xs); line-height: 1.2; }
 .tl-menu { max-height: calc(100dvh - 16px); overflow-y: auto; }
+/* M5P-53: a menu with rows out of sight fades its content into the card at that edge (ToolbarMenu sets data-more on scroll); the card's border stays crisp. */
+.tl-menu[data-more]::before, .tl-menu[data-more]::after { content: ""; position: sticky; z-index: 1; display: block; block-size: 40px; pointer-events: none; }
+.tl-menu[data-more]::before { inset-block-start: -6px; margin-block: -6px -34px; background: linear-gradient(var(--surface-2) 15%, transparent); }
+.tl-menu[data-more]::after { inset-block-end: -6px; margin-block: -34px -6px; background: linear-gradient(transparent, var(--surface-2) 85%); }
+.tl-menu[data-more="below"]::before, .tl-menu[data-more="above"]::after { visibility: hidden; }
 .tl-menu .menu-row[aria-disabled="true"] { opacity: var(--disabled-opacity); }
 /* Phones: the menu is a bottom sheet and the zoom +/- buttons leave the bar (pinch, the Fit button and the More menu cover them). */
 .tl-sheet { position: fixed; inset: auto 0 0 0 !important; width: auto; min-width: 0; max-height: 70dvh; overflow: auto; border-radius: var(--radius-lg) var(--radius-lg) 0 0; animation: rise var(--dur-dialog) var(--ease-out); padding-bottom: max(8px, env(safe-area-inset-bottom)); }
@@ -748,7 +784,7 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 .versions-text strong { color: var(--fg); overflow-wrap: anywhere; }
 .versions-act { min-block-size: 44px; min-inline-size: 44px; padding-inline: var(--space-3); font-size: var(--text-sm); }
 
-.bin-filter-toggle { display: flex; align-items: center; gap: var(--space-2); inline-size: 100%; min-block-size: 44px; padding-inline: var(--space-3); border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: none; color: var(--fg); font-weight: 500; text-align: start; transition: background var(--dur-fast); }
+.bin-filter-toggle { display: flex; align-items: center; gap: var(--space-2); inline-size: 100%; min-block-size: 44px; padding-inline: var(--space-3); border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: none; color: var(--fg); font-weight: 500; text-align: start; transition: background var(--dur-fast) var(--ease-out); }
 .bin-filter-toggle:hover { background: var(--surface-2); }
 .bin-filter-toggle.bin-relink-all { font-weight: 500; } /* V-07: a secondary action is an outline, not a second accent button */
 .bin-filter-toggle[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
@@ -819,6 +855,15 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 .crash-work { padding: 12px; border-radius: var(--radius-sm); background: var(--surface-2); border-inline-start: 4px solid var(--ok); }
 .crash-work.maybe-lost, .crash-work.lost { border-inline-start-color: var(--danger); }
 .crash-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0 4px; }
+/* "Send report" (ADR 0019): the button, an optional note above it and one status line; compact = a link-style button on a bin card or notice. */
+.report-send { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 4px; }
+.report-send .report-note { flex: 1 1 100%; min-height: 44px; box-sizing: border-box; max-width: 100%; }
+.report-send button { min-height: 44px; }
+.report-send.compact { margin: 2px 0 0; gap: 0 8px; }
+.report-send.compact button { min-height: 32px; }
+@media (pointer: coarse) { .report-send.compact button { min-height: 44px; } }
+.report-send [role="status"]:empty { display: none; }
+.refusal-body { display: grid; gap: 2px; min-width: 0; }
 .crash-actions button { min-height: 44px; padding: 0 18px; border-radius: var(--radius-sm); font-weight: 700; }
 .crash-muted { color: var(--muted); font-size: var(--text-sm); }
 .crash-report { width: 100%; min-height: 120px; box-sizing: border-box; font: 12px/1.4 ui-monospace, monospace; }
@@ -848,7 +893,7 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 /* Command palette (M2-041): a centred card on wide screens, full width under the top on phones. */
 .palette { inline-size: min(560px, calc(100vw - 16px)); max-block-size: min(70dvh, 520px); margin: 12vh auto auto; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--fg); box-shadow: var(--elev-3); overflow: hidden; }
 .palette[open] { display: flex; flex-direction: column; gap: 0; }
-.palette-input { min-height: 48px; padding: 0 16px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: var(--fg); font: inherit; font-size: var(--text-md); outline: none; caret-color: var(--accent); transition: border-color var(--dur-fast); }
+.palette-input { min-height: 48px; padding: 0 16px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: var(--fg); font: inherit; font-size: var(--text-md); outline: none; caret-color: var(--accent); transition: border-color var(--dur-fast) var(--ease-out); }
 .palette-input:focus { border-bottom-color: var(--accent); } /* the focus ring is the accent divider and caret, not a second box (V-27) */
 .palette-input::placeholder { color: var(--muted); }
 .palette-list { list-style: none; margin: 0; padding: 6px; overflow-y: auto; min-height: 0; }
@@ -858,7 +903,8 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 .palette-row mark { background: none; color: var(--accent); font-weight: 600; }
 .palette-why { color: var(--muted); font-size: var(--text-xs); text-align: end; }
 .palette-empty { margin: 0; padding: 16px; color: var(--muted); text-align: center; }
-@media (max-width: 480px) { .palette { margin-block-start: 8px; } .palette-btn { display: none; } }
+@media (max-width: 480px) { .palette { margin-block-start: calc(8px + env(safe-area-inset-top)); max-block-size: min(70dvh, calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom))); } .palette-btn { display: none; } } /* device run 1: under the phone's status bar, not behind it */
+@container editor (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) { .palette-btn { display: none; } } /* M5A-22: Commands lives in the ... menu on a phone on its side too */
 .marker-swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 0 6px 6px; }
 .marker-swatches .swatch { min-height: 44px; min-width: 44px; display: grid; place-items: center; background: transparent; border: 0; border-radius: var(--radius-sm); cursor: pointer; }
 .marker-swatches .swatch[aria-checked="true"] { background: var(--surface-3); outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -877,10 +923,10 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 @keyframes scrim-in { from { opacity: 0; } }
 :is(.export-dialog, .pj-dialog, .install-dialog, .edit-sheet, .palette)[open] { animation: dialog-in var(--dur-dialog) var(--ease-out); }
 :is(.export-dialog, .pj-dialog, .install-dialog, .palette)[open]::backdrop { animation: scrim-in var(--dur-dialog) var(--ease-out); }
-.inspector { padding-top: 4px; } /* the Media panel has 4 px above its header: Details gets the same, so both titles share a baseline (V-08) */
+/* M5P-39: Media and Details headers start at the panel top (no extra 4 px above Details any more: Media lost its own 4 px), so both titles share a baseline (V-08) */
 /* press feedback on every pressable control (V-09) */
 .chip-btn:active:not(:disabled), .bin-filter-toggle:active, .persist-note button:active { transform: scale(0.97); }
-.chip-btn, .bin-filter-toggle { transition: background var(--dur-fast), border-color var(--dur-fast), transform var(--dur-instant); }
+.chip-btn, .bin-filter-toggle { transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), transform var(--dur-instant) var(--ease-out); }
 
 /* Touch screens (kept last so it wins over per-component field sizes): fields are at least 16 px so iOS Safari does not zoom the page on focus (it never zooms back); the zoom slider gets a 44 px tall hit area. */
 @media (pointer: coarse) { :is(input:not([type="range"], [type="checkbox"], [type="radio"], [type="file"]), select, textarea) { font-size: max(16px, 1em); } .zoom input { block-size: 44px; } }
@@ -941,7 +987,7 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 .insp-info > div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); }
 .insp-info dt { color: var(--muted); }
 .insp-info dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: end; }
-.insp-nothing { display: grid; gap: 4px; } .insp-nothing strong { font-size: var(--text-md); } .insp-nothing { padding-block-end: 12px; } .insp-nothing .insp-empty { margin: 0; padding: 0; }
+.insp-nothing { display: grid; gap: 4px; } .insp-nothing strong { font-size: var(--text-md); font-weight: 600; } .insp-nothing { padding-block-end: 12px; } .insp-nothing .insp-empty { margin: 0; padding: 0; }
 .insp-info-edit { display: inline-flex; align-items: center; gap: 4px; min-block-size: 32px; padding: 0 6px; margin: -6px -6px -6px 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--accent-text, var(--accent)); font: inherit; font-weight: 600; cursor: pointer; }
 .insp-info-edit:hover { background: var(--surface-3); } .insp-info-edit:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
 @media (pointer: coarse) { .insp-info-edit { min-block-size: 44px; } }
@@ -974,6 +1020,7 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 /* TL-19: the canvas dialog's background row: the mode and blur amount are ordinary fields; the colour swatches reuse .swatch (44 px targets). */
 .bg-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
 .bg-fields .bg-range { padding: 0; accent-color: var(--accent); }
+.bg-fields .bg-range.fx-slider { border: 0; background: none; box-shadow: none; } /* lane AI: the restyled slider, not a bordered field */
 .bg-colours { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); padding-block-end: var(--space-2); }
 .bg-colours .swatch { cursor: pointer; }
 .bg-colours .swatch[aria-checked="true"] { background: var(--surface-3); outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--radius-sm); }
@@ -1003,7 +1050,7 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 .tb-tip[data-placed] { visibility: visible; }
 .tb-tip small { display: block; margin-inline-start: 0; color: var(--muted); font-size: inherit; white-space: normal; }
 .tb-tip:has(small) { flex-direction: column; align-items: flex-start; gap: 1px; }
-.tb-tip kbd { padding: 1px 5px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 4px; background: var(--surface); color: var(--muted); font: inherit; font-size: 11px; font-variant-numeric: tabular-nums; }
+.tb-tip kbd { padding: 1px 5px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 4px; background: var(--surface); color: var(--muted); font: inherit; font-size: var(--text-2xs); font-variant-numeric: tabular-nums; }
 @media (hover: hover) and (pointer: fine) {
   .tb:hover > .tb-tip, .tb:has(> .tb-btn:focus-visible) > .tb-tip { display: inline-flex; animation: tb-tip var(--dur-fast) var(--ease-out); }
   .tb:has(> .tb-btn[aria-expanded="true"]) > .tb-tip { display: none; }
@@ -1018,6 +1065,13 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 /* Narrow timelines (a split-view tablet, a phone column): the clip tools give way to the More menu and the phone strip */
 @container editor (max-width: 719px) { .tl-bar .tl-op { display: none; } .tl-bar .tb:has(> .tl-op) { display: none; } }
 @media (max-width: 720px) { .tl-bar .tl-op, .tl-bar .tb:has(> .tl-op), .tl-bar .sep.tl-op { display: none; } .tl-bar .tl-toggle { display: none; } }
+/* M5 lane N (M5A-29): a portrait phone with nothing selected keeps "Split" (at the playhead) in the timeline's bar, so the bottom strip holds seven whole
+   labels; a selected clip's strip has Split itself, so this one gives way. */
+@container editor (max-width: 719px) and (min-height: 501px) {
+  .tl-bar .tb:has(> .tl-split-free) { display: inline-flex; }
+  .tl-bar .tb .tb-btn.tl-split-free { display: inline-grid; grid-auto-flow: column; width: auto; padding-inline: 10px; }
+  .tl-bar .tl-split-free .tb-text { display: inline; }
+}
 
 /* The phone's bottom tool strip (icon above label, scrolls sideways; its mode switches with the selection) */
 .tool-strip { scroll-snap-type: x proximity; scroll-padding-inline: 8px; }
@@ -1026,7 +1080,7 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 @container editor (max-width: 719px) and (min-height: 501px) {
   .tool-strip[data-more~="start"] { mask-image: linear-gradient(to right, transparent 0, currentColor 28px); }
   .tool-strip[data-more~="start"]:dir(rtl) { mask-image: linear-gradient(to left, transparent 0, currentColor 28px); }
-  .tool-strip::after { content: "\203A" / ""; position: sticky; inset-inline-end: 0; flex: 0 0 32px; margin-inline-start: -32px; display: grid; place-items: center end; padding-inline-end: 2px; pointer-events: none; opacity: 0; color: var(--fg); font-size: 28px; line-height: 1; background: linear-gradient(to right, transparent, var(--surface) 55%); transition: opacity var(--dur-fast); }
+  .tool-strip::after { content: "\203A" / ""; position: sticky; inset-inline-end: 0; flex: 0 0 32px; margin-inline-start: -32px; display: grid; place-items: center end; padding-inline-end: 2px; pointer-events: none; opacity: 0; color: var(--fg); font-size: 28px; line-height: 1; background: linear-gradient(to right, transparent, var(--surface) 55%); transition: opacity var(--dur-fast) var(--ease-out); }
   .tool-strip:dir(rtl)::after { content: "\2039" / ""; background: linear-gradient(to left, transparent, var(--surface) 55%); }
   .tool-strip[data-more~="end"]::after { opacity: 1; }
 }
@@ -1034,7 +1088,7 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 @container editor (max-width: 719px) and (min-height: 501px) { .tool-strip { gap: 2px; padding-inline: 8px; } .tool-strip .tool { flex: 0 0 auto; max-inline-size: none; margin-inline: 0; min-width: 68px; } }
 .tool-strip .tool:disabled { opacity: var(--disabled-opacity); }
 .tool-strip .tool.tool-back { min-width: 52px; flex: 0 0 52px; padding-inline: 0; } /* W1A-4: "‹ Tools", still a narrow slot */
-.tool-strip[data-mode="clip"] .tool:first-child { color: var(--fg); border-inline-end: 1px solid var(--line); border-radius: 0; margin-inline-end: 4px; }
+.tool-strip[data-mode="clip"] .tool.tool-back { color: var(--fg); border-inline-start: 1px solid var(--line); border-radius: 0; margin-inline-start: 4px; } /* M5 B0-13: "‹ Tools" is last, after More */
 .tool-strip .tool:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: -2px; }
 
 /* UX r15 lane A: toolbar and menus */
@@ -1054,7 +1108,7 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 .theme-pop .menu-sep { block-size: 1px; margin: 4px 8px; background: var(--line); }
 /* r15 PHONE-10: the canvas shape in one tap. */
 .ratio-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); gap: 6px; margin-block-end: 12px; }
-.ratio-tile { display: grid; justify-items: center; align-content: center; gap: 4px; min-block-size: 64px; padding: 6px 4px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface-2); color: var(--fg); font-size: var(--text-sm); font-weight: 600; cursor: pointer; transition: border-color var(--dur-fast), background var(--dur-fast), transform var(--dur-instant); }
+.ratio-tile { display: grid; justify-items: center; align-content: center; gap: 4px; min-block-size: 64px; padding: 6px 4px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface-2); color: var(--fg); font-size: var(--text-sm); font-weight: 600; cursor: pointer; transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), transform var(--dur-instant) var(--ease-out); }
 .ratio-tile:hover { background: var(--surface-3); }
 .ratio-tile:active { transform: scale(0.96); }
 .ratio-tile[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
@@ -1089,7 +1143,7 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 .menu-pop[data-compact] .menu-switch .menu-hint { display: none; }
 .menu-pop[data-compact] .menu-sub { padding-inline-start: 18px; }
 .menu-grow { flex: 1; min-inline-size: 0; }
-.menu-chev { flex: none; color: var(--muted); transition: transform var(--dur-fast); }
+.menu-chev { flex: none; color: var(--muted); transition: transform var(--dur-fast) var(--ease-out); }
 .menu-row[aria-expanded="true"] .menu-chev { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .menu-chev { transition: none; } }
 /* UX r16 (DESK-11): the marker menu is short with a mouse, so it fits under the ruler and never reaches up over the transport: colours in one row, the name and Rename side by side. Touch keeps 44 px targets. */
@@ -1106,12 +1160,12 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 }
 
 /* r16 lane E: back to the playhead, frame-step buttons that repeat */
-.tl-ph-chip { position: absolute; top: 36px; z-index: 2; display: inline-flex; align-items: center; gap: 2px; min-height: 28px; padding: 0 8px; border-radius: 14px; border: 1px solid var(--line-strong); background: var(--surface-3); color: var(--fg); font: inherit; font-size: var(--text-2xs, 12px); box-shadow: var(--elev-2); cursor: pointer; }
+.tl-ph-chip { position: absolute; top: 3px; z-index: 2; display: inline-flex; align-items: center; gap: 2px; min-height: 24px; padding: 0 8px; border-radius: 12px; /* M5P-54: in the 30 px ruler, so it never covers a clip's sticky name */ border: 1px solid var(--line-strong); background: var(--surface-3); color: var(--fg); font: inherit; font-size: var(--text-2xs, 12px); box-shadow: var(--elev-2); cursor: pointer; }
 .tl-ph-chip[hidden] { display: none; }
 .tl-ph-chip[data-side="left"] { margin-left: 6px; }
 .tl-ph-chip[data-side="right"] { left: auto !important; right: 8px; }
 .tl-ph-chip[data-side="left"] .ph-r, .tl-ph-chip[data-side="right"] .ph-l { display: none; }
-.tl-ph-chip::after { content: ""; position: absolute; inset: -8px -4px; } /* a 44 px hit area around the 28 px chip */
+.tl-ph-chip::after { content: ""; position: absolute; inset: -10px -4px; } /* a 44 px hit area around the 24 px chip */
 .step-hold { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .bin-card[data-status="offline"] .bin-text > [role="alert"] { justify-self: start; align-self: flex-start; padding: 1px 8px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); font-size: var(--text-xs); font-weight: 600; } /* r16 FIRST-9: "Missing" badge */
 /* T2-06: the marker list (More > Markers > Marker list): one row per marker, Jump (name and time) then Rename and Delete; 44 px targets, narrower rows with a mouse. */
@@ -1199,3 +1253,12 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 .tc-btn:active { background: var(--surface-3); scale: 0.96; }
 .tc-field { box-sizing: border-box; padding: 0 6px; background: var(--surface, var(--bg)); border: 1px solid var(--accent); border-radius: var(--radius-sm, 6px); text-align: start; }
 .tc-field[aria-invalid="true"] { border-color: var(--danger); }
+/* M5 lane N (M5A-11): the phone's first-clip hint is one short line in the timeline's foot (the overview strip's row): no close button, it goes by itself. */
+.toast-hint[data-compact] { min-block-size: 30px; padding: 4px var(--space-3); font-size: var(--text-xs); white-space: nowrap; }
+.toast-hint[data-compact] > button { display: none; }
+
+/* M5F-4 (lane Z): on touch a slider starts only on a horizontal drag; a vertical swipe that begins on it scrolls the sheet. */
+input[type="range"] { touch-action: pan-y; }
+
+/* M5 lane AN: an empty field with dir="auto" has no typed text to take its direction from, so in the Hebrew UI its placeholder reads (and sits) right to left. */
+[dir="rtl"] :is(input, textarea)[dir="auto"]:placeholder-shown { direction: rtl; }

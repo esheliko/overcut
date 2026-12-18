@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openFx } from "./fx-open";
 import { resolve } from "node:path";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * LUTs and blend modes (M4 T1-07 / T1-08, `docs/features/effects.md`): a `.cube` file is imported in Details > Effects, read by the compositor's Rust
@@ -40,7 +41,7 @@ test("LUT: import a .cube, the clip keeps a reference, the preview changes; a ba
     const s = (window as unknown as Win).__overcutStore;
     s.setSelection(new Set([s.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!.id]));
   });
-  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  if (phone) await stripTool(page, "edit");
   const before = await centre(page);
   expect(Math.max(...before)).toBeGreaterThan(40);
 
@@ -74,5 +75,63 @@ test("LUT: import a .cube, the clip keeps a reference, the preview changes; a ba
   await page.getByTestId(`fx-lut-select-${fx.id}`).selectOption("");
   await expect.poll(async () => (await clip(page)).effects![0]!.lut).toBeUndefined();
   await expect.poll(async () => Math.max(...(await centre(page))), { timeout: 10_000 }).toBeGreaterThan(40);
+  expect(errors).toEqual([]);
+});
+
+/**
+ * FU-8 (M5 lane L): removing a LUT from this device's library (CI-02). It asks first (No keeps it); Yes takes it out of the library, the clip keeps its
+ * reference and says the LUT is missing, and importing the same file again brings it back.
+ */
+test("LUT: Remove asks first; Yes takes it off this device, the clip keeps its reference and says it is missing; importing again brings it back", async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const phone = info.project.name === "phone";
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/?e2e=bare");
+  await page.waitForFunction(() => !!(window as unknown as { __overcut?: unknown }).__overcut, undefined, { timeout: 30_000 });
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" }).click();
+  await page.getByTestId("media-input").setInputFiles(CLIP);
+  await expect(page.locator("#tl-summary")).toContainText("1 clip");
+  await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
+  await page.evaluate(() => {
+    const s = (window as unknown as Win).__overcutStore;
+    s.setSelection(new Set([s.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!.id]));
+  });
+  if (phone) await stripTool(page, "edit");
+  await openFx(page, "effects");
+  await page.getByTestId("fx-add").click();
+  await page.getByTestId("fx-pick-overcut.lut").click();
+  const fx = (await clip(page)).effects![0]!;
+  const file = { name: "black.cube", mimeType: "text/plain", buffer: Buffer.from(BLACK_CUBE) };
+  await page.getByTestId(`fx-lut-file-${fx.id}`).setInputFiles(file);
+  await expect.poll(async () => (await clip(page)).effects![0]!.lut?.name).toBe("black.cube");
+  const key = (await clip(page)).effects![0]!.lut!.key;
+  await expect.poll(async () => Math.max(...(await centre(page))), { timeout: 10_000 }).toBeLessThan(6);
+  const options = () => page.getByTestId(`fx-lut-select-${fx.id}`).locator("option").evaluateAll((o) => o.map((x) => (x as HTMLOptionElement).value));
+  expect(await options()).toContain(key);
+
+  // No: nothing is removed.
+  await page.getByTestId(`fx-lut-remove-${fx.id}`).click();
+  await expect(page.getByTestId(`fx-lut-confirm-${fx.id}`)).toContainText("black.cube");
+  await page.getByTestId(`fx-lut-remove-no-${fx.id}`).click();
+  await expect(page.getByTestId(`fx-lut-confirm-${fx.id}`)).toHaveCount(0);
+  expect(await options()).toContain(key);
+
+  // Yes: gone from the library; the clip still names it, says it is missing, and the picture comes back (drawn without the LUT).
+  await page.getByTestId(`fx-lut-remove-${fx.id}`).click();
+  await page.getByTestId(`fx-lut-remove-yes-${fx.id}`).click();
+  await expect(page.getByTestId(`fx-lut-missing-${fx.id}`)).toContainText("black.cube");
+  expect((await clip(page)).effects![0]!.lut?.key).toBe(key);
+  await expect.poll(async () => (await options()).filter((v) => v === key).length).toBe(1); // only the "(not on this device)" row for the clip's own reference
+  await expect(page.getByTestId(`fx-lut-select-${fx.id}`).locator(`option[value="${key}"]`)).toContainText("not on this device");
+  // FU-20: the compositor frees the LUT too, so the picture is drawn without the grade at once (no reload needed).
+  await expect.poll(async () => Math.max(...(await centre(page))), { timeout: 10_000 }).toBeGreaterThan(30);
+
+  // Importing the same file again brings it back (the key is the hash of its bytes): no longer missing, drawn again.
+  await page.getByTestId(`fx-lut-file-${fx.id}`).setInputFiles(file);
+  await expect(page.getByTestId(`fx-lut-missing-${fx.id}`)).toHaveCount(0);
+  await expect(page.getByTestId(`fx-lut-select-${fx.id}`).locator(`option[value="${key}"]`)).toHaveText("black.cube");
+  await expect.poll(async () => Math.max(...(await centre(page))), { timeout: 10_000 }).toBeLessThan(6);
   expect(errors).toEqual([]);
 });

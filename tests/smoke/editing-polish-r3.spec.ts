@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
+import { reveal, stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * Editing polish round 3 (docs/m4/editing-polish.md): EP-17, the selected clip's length at the top of Details, one tap from typing an exact length.
@@ -26,7 +27,7 @@ test("EP-17: Details shows the clip's length; a tap on it types an exact length 
     const s = (window as unknown as { __overcutStore: { getState(): { project: { sequences: { tracks: { kind: string; clips: { id: string }[] }[] }[] } }; setSelection(s: Set<string>): void } }).__overcutStore;
     s.setSelection(new Set([s.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!.id]));
   });
-  if (phone) await page.getByTestId("strip-edit").click();
+  if (phone) await stripTool(page, "edit");
   const len = page.getByTestId("insp-length");
   await expect(len).toBeVisible();
   await expect(len).toHaveText("3 s");
@@ -51,7 +52,7 @@ test("EP-18: Fit, Fill and Stretch sit at the top of Details (they were in the c
     const s = (window as unknown as { __overcutStore: { getState(): { project: { sequences: { tracks: { kind: string; clips: { id: string }[] }[] }[] } }; setSelection(s: Set<string>): void } }).__overcutStore;
     s.setSelection(new Set([s.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!.id]));
   });
-  if (phone) await page.getByTestId("strip-edit").click();
+  if (phone) await stripTool(page, "edit");
   const fill = page.getByTestId("insp-fit-cover");
   await expect(fill).toBeVisible(); // no section to open first
   await expect(page.getByTestId("insp-fit-contain")).toHaveAttribute("aria-pressed", "true");
@@ -64,7 +65,7 @@ test("EP-18: Fit, Fill and Stretch sit at the top of Details (they were in the c
   expect(fit).toBe("cover");
 });
 
-test("EP-19: the export sheet shows size and frame rate on its first screen, above the destinations", async ({ page }, info) => {
+test("EP-19: the export sheet shows size and frame rate outside Advanced, right under the destinations (lane L: tiles lead so WhatsApp is on the first screen)", async ({ page }, info) => {
   test.setTimeout(90_000);
   await boot(page, phoneOf(info));
   await page.getByTestId("export-open").click();
@@ -73,9 +74,11 @@ test("EP-19: the export sheet shows size and frame rate on its first screen, abo
     const row = page.getByTestId(id);
     await expect(row).toBeVisible(); // not inside the closed Advanced section
     expect(await row.evaluate((el) => !el.closest("details"))).toBe(true);
-    const box = (await row.boundingBox())!;
-    expect(box.y + box.height, `${id} above the fold`).toBeLessThanOrEqual(page.viewportSize()!.height);
   }
+  // Lane L (N5): the destinations lead; size and frame rate follow them directly (no longer on the first screen of a short phone, but one short scroll away).
+  const tiles = (await page.locator(".export-presets").boundingBox())!;
+  const size = (await page.getByTestId("export-resolution").boundingBox())!;
+  expect(size.y).toBeGreaterThan(tiles.y);
 });
 
 type W15 = { __overcutStore: { getState(): { project: { sequences: { tracks: { kind: string; clips: { id: string; transition?: { effect: string } }[] }[] }[] }; selection: Set<string> }; setSelection(s: Set<string>): void } };
@@ -153,6 +156,7 @@ test("EP-16: Colour opens on Adjust (Warmth one move away), looks filter by Warm
   if (phone) expect((await page.getByTestId("col-quick-more-overcut.colour-temperature").boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
   // Black & white keeps the three mono looks; Noir drains the colour from the preview.
+  await reveal(page.getByTestId("col-group-mono")); // M5 B0-16: open its part of the phone sheet
   await page.getByTestId("col-group-mono").click();
   await expect(page.locator(".col-grid .col-look")).toHaveCount(3);
   const before = await previewSpread(page);
@@ -161,7 +165,7 @@ test("EP-16: Colour opens on Adjust (Warmth one move away), looks filter by Warm
   await expect.poll(() => previewSpread(page), { timeout: 10_000 }).toBeLessThan(before / 4);
 
   // Hold Compare: "Before" on the picture, the colour comes back; let go: Noir again. The project never changed.
-  const compare = page.getByTestId("col-compare");
+  const compare = page.getByTestId(phone ? "col-compare-looks" : "col-compare"); // M5 B0-16: a phone sheet's Looks part has its own Compare
   await compare.scrollIntoViewIfNeeded();
   const box = (await compare.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

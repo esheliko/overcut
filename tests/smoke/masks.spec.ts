@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openFx } from "./fx-open";
 import { resolve } from "node:path";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * Masks on a clip (M4 T2-02, `docs/features/masks.md`): Details > Masks adds shapes, the numbers and the on-canvas handles edit them (one undo step per
@@ -26,7 +27,7 @@ async function openClip(page: Page, phone: boolean): Promise<void> {
     const s = (window as unknown as Win).__overcutStore;
     s.setSelection(new Set([s.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!.clips[0]!.id]));
   });
-  if (phone) await page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Edit" }).click();
+  if (phone) await stripTool(page, "edit");
 }
 
 test("masks: add shapes, edit numbers, drag and key the handles, reorder, invert, switch off, remove, undo", async ({ page }, info) => {

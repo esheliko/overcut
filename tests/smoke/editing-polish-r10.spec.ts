@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
+import { reveal } from "./phone-tools"; // M5 B0-17: a phone sheet shows one part of a long tool at a time
 
 /**
  * Editing polish round 10 (docs/m4/editing-polish.md), from the fifth persona audit (Dana, phone; Sam, tablet): a title too big for the picture says
@@ -45,6 +46,7 @@ test("D2: a title sized past the picture's width says so, and Fit to the picture
   await addTitle(page, phone);
   await expect(page.getByTestId("text-too-wide")).toHaveCount(0);
   const size = page.getByTestId("text-size");
+  await reveal(size); // M5 B0-17: open its part of the phone sheet
   await size.fill("50"); // the 320x180 fixture: "Wonderful" at 50% of 180 px is about 450 px wide
   await size.press("Tab");
   const warn = page.getByTestId("text-too-wide");

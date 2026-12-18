@@ -124,7 +124,7 @@ impl Lut {
 }
 
 /// Parses a `.cube` file (Adobe Cube LUT Specification 1.0, as Resolve, Premiere and most LUT packs write it): `#` comment lines, `TITLE "..."`,
-/// `LUT_3D_SIZE n` or `LUT_1D_SIZE n`, optional `DOMAIN_MIN` / `DOMAIN_MAX` (only the default 0 0 0 / 1 1 1 for now), then one `r g b` line per
+/// `LUT_3D_SIZE n` or `LUT_1D_SIZE n`, optional `DOMAIN_MIN` / `DOMAIN_MAX` (another domain than 0..1 is baked in: the table is resampled so a 0..1 input lands where the file means it, [`rebase_domain`]), then one `r g b` line per
 /// entry, red changing fastest. Other keyword lines before the data are skipped (vendor extensions). Errors name the line.
 pub fn parse_cube(text: &str) -> Result<Lut, FxError> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
@@ -132,6 +132,7 @@ pub fn parse_cube(text: &str) -> Result<Lut, FxError> {
     let mut title = String::new();
     let mut data: Vec<f32> = Vec::new();
     let mut expected = 0usize;
+    let (mut dmin, mut dmax) = ([0.0f32; 3], [1.0f32; 3]);
     for (n, raw) in text.lines().enumerate() {
         let at = || format!("line {}", n + 1);
         let line = raw.trim();
@@ -164,20 +165,8 @@ pub fn parse_cube(text: &str) -> Result<Lut, FxError> {
                 }
                 "LUT_3D_SIZE" => size3 = Some(size()?),
                 "LUT_1D_SIZE" => size1 = Some(size()?),
-                "DOMAIN_MIN" | "DOMAIN_MAX" => {
-                    let (want, shown) = if first == "DOMAIN_MIN" {
-                        (0.0, "0 0 0")
-                    } else {
-                        (1.0, "1 1 1")
-                    };
-                    let ok = triple()? == [want; 3];
-                    if !ok {
-                        return Err(bad(
-                            at(),
-                            format!("a {first} other than {shown} is not supported yet"),
-                        ));
-                    }
-                }
+                "DOMAIN_MIN" => dmin = triple()?,
+                "DOMAIN_MAX" => dmax = triple()?,
                 _ => {} // vendor keywords (LUT_3D_INPUT_RANGE 0 1, ...): advisory
             }
             continue;
@@ -247,9 +236,64 @@ pub fn parse_cube(text: &str) -> Result<Lut, FxError> {
             e[3] = i as f32 * k;
         }
     }
+    if (0..3).any(|c| dmax[c] <= dmin[c]) {
+        return Err(bad(
+            "",
+            "DOMAIN_MAX must be above DOMAIN_MIN in every channel",
+        ));
+    }
     let mut lut = Lut::new(dims, size, data)?;
     lut.title = title;
+    if dmin != [0.0; 3] || dmax != [1.0; 3] {
+        rebase_domain(&mut lut, dmin, dmax);
+    }
     Ok(lut)
+}
+
+/// Makes a LUT written for the input domain `dmin..dmax` (per channel) work for the renderer's 0..1 input: entry `j` of the new table stands for
+/// the input `j / (n - 1)`, so it takes the original table's value at `(j / (n - 1) - min) / (max - min)` (clamped into the table; trilinear for a
+/// cube, linear for a curve). The output values and a 1D master curve are left as they are.
+pub fn rebase_domain(lut: &mut Lut, dmin: [f32; 3], dmax: [f32; 3]) {
+    let n = lut.size as usize;
+    let at = |j: usize, c: usize| {
+        (((j as f32 / (n - 1) as f32) - dmin[c]) / (dmax[c] - dmin[c])).clamp(0.0, 1.0)
+            * (n - 1) as f32
+    };
+    let src = lut.data.clone();
+    let split = |p: f32| -> (usize, usize, f32) {
+        let i0 = (p.floor() as usize).min(n - 1);
+        (i0, (i0 + 1).min(n - 1), p - i0 as f32)
+    };
+    if lut.dims == 1 {
+        for j in 0..n {
+            for c in 0..3 {
+                let (a, b, f) = split(at(j, c));
+                lut.data[j * 4 + c] = src[a * 4 + c] * (1.0 - f) + src[b * 4 + c] * f;
+            }
+        }
+        return;
+    }
+    for bi in 0..n {
+        let (b0, b1, fb) = split(at(bi, 2));
+        for gi in 0..n {
+            let (g0, g1, fg) = split(at(gi, 1));
+            for ri in 0..n {
+                let (r0, r1, fr) = split(at(ri, 0));
+                let e = |r: usize, g: usize, b: usize, c: usize| src[((b * n + g) * n + r) * 4 + c];
+                for c in 0..3 {
+                    let lerp = |x: f32, y: f32, f: f32| x * (1.0 - f) + y * f;
+                    let l = |b: usize| {
+                        lerp(
+                            lerp(e(r0, g0, b, c), e(r1, g0, b, c), fr),
+                            lerp(e(r0, g1, b, c), e(r1, g1, b, c), fr),
+                            fg,
+                        )
+                    };
+                    lut.data[((bi * n + gi) * n + ri) * 4 + c] = lerp(l(b0), l(b1), fb);
+                }
+            }
+        }
+    }
 }
 
 /// Parses a Lustre / Flame `.3dl` file: an optional first line of the input mesh (`size` whole numbers rising to the input maximum, e.g.
@@ -403,10 +447,46 @@ mod tests {
         assert!(err("LUT_3D_SIZE 2\n0 0 0\n0 0 x\n").starts_with("line 3"));
         assert!(err("LUT_3D_SIZE 2\n0 0 0\n").contains("1 entries, the size says 8"));
         assert!(err("LUT_3D_SIZE 99\n0 0 0\n").contains("outside 2..=65"));
-        assert!(err("DOMAIN_MAX 2 2 2\n").contains("not supported"));
+        assert!(
+            err("DOMAIN_MIN 1 1 1\nDOMAIN_MAX 0 0 0\nLUT_1D_SIZE 2\n0 0 0\n1 1 1\n")
+                .contains("above DOMAIN_MIN")
+        );
         assert!(err("LUT_1D_SIZE 2\n0 0 0\n1 1 1\n1 1 1\n").contains("more than"));
         assert!(err("LUT_1D_SIZE 2\n0 0 0\nTITLE \"late\"\n").contains("after the data"));
         assert!(err("TITLE \"x\"\n").contains("no LUT_3D_SIZE"));
+    }
+
+    #[test]
+    fn a_domain_other_than_0_to_1_is_baked_into_the_table() {
+        // A 1D identity curve over -1..1: the renderer's input 0 is the middle of that domain (value 0), 0.5 is 3/4 of the way (value 0.5), 1 is the end.
+        let text = "DOMAIN_MIN -1 -1 -1\nDOMAIN_MAX 1 1 1\nLUT_1D_SIZE 5\n-1 -1 -1\n-0.5 -0.5 -0.5\n0 0 0\n0.5 0.5 0.5\n1 1 1\n";
+        let lut = parse_cube(text).unwrap();
+        // input 0 is the middle of -1..1: the original table's middle (value 0); input 0.5 is position 0.75 (value 0.5); input 1 is the end (value 1).
+        let v: Vec<f32> = (0..5).map(|j| lut.data[j * 4]).collect();
+        assert!((v[0] - 0.0).abs() < 1e-6, "{v:?}");
+        assert!((v[2] - 0.5).abs() < 1e-6, "{v:?}");
+        assert!((v[4] - 1.0).abs() < 1e-6, "{v:?}");
+        // a plain 0..1 file is untouched
+        let plain = parse_cube("LUT_1D_SIZE 2\n0 0 0\n1 1 1\n").unwrap();
+        assert_eq!(plain.data[0], 0.0);
+        // a 3D cube over 0..2 with identity colours: input 1 (the last entry) reads the middle of the original, entry 2 of 3
+        let mut cube = String::from("DOMAIN_MIN 0 0 0\nDOMAIN_MAX 2 2 2\nLUT_3D_SIZE 2\n");
+        for b in 0..2 {
+            for g in 0..2 {
+                for r in 0..2 {
+                    cube.push_str(&format!("{r} {g} {b}\n"));
+                }
+            }
+        }
+        let c = parse_cube(&cube).unwrap();
+        let last = (7) * 4;
+        assert!(
+            (c.data[last] - 0.5).abs() < 1e-6
+                && (c.data[last + 1] - 0.5).abs() < 1e-6
+                && (c.data[last + 2] - 0.5).abs() < 1e-6,
+            "{:?}",
+            &c.data[last..last + 3]
+        );
     }
 
     #[test]

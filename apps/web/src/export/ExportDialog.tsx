@@ -15,7 +15,6 @@ import { gapSelection, pictureGaps } from "../timeline/gaps";
 import { buildScene } from "../timeline/scene";
 import { jobLabel, warnGaps, type Source } from "./model";
 import { adoptedNotice } from "../canvas";
-import { ACTION_TOAST_MS } from "../projectConfirm";
 import { postNotice } from "../layout/notices";
 import { CANVAS_EVENT } from "../inspector/Inspector";
 import { setNotifyTexts } from "./notify";
@@ -165,7 +164,7 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
     const m = t("export.canvasSet", said);
     announce(m);
     // One notice at a time (M2.1-UX-30): the app's queue shows it, its 5 s counted from when it shows.
-    postNotice({ key: "canvas", text: m, ms: ACTION_TOAST_MS, testid: "canvas-toast", action: { label: t("export.canvasSet.change"), testid: "canvas-toast-change", run: () => window.dispatchEvent(new Event(CANVAS_EVENT)) } });
+    postNotice({ key: "canvas", text: m, ms: 4000, testid: "canvas-toast", action: { label: t("export.canvasSet.change"), testid: "canvas-toast-change", run: () => window.dispatchEvent(new Event(CANVAS_EVENT)) } });
   }, [project, t]);
   const queued = (place: number) => {
     if (place <= 1) return;
@@ -221,11 +220,11 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
         </button>
       ) : resumeFirst && ex.state.phase === "idle" ? (
         <button className="primary export-chip" data-testid="export-resume-chip" onClick={() => setOpen(true)} aria-label={t("export.resume.chip.label", { percent: resumePercent })}>
-          <Icon name="export" size={18} /><span className="export-chip-text">{t(resumeFirst.done ? "export.resume.chip.done" : "export.resume.chip", { percent: resumePercent })}</span>
+          <Icon name="export" size={20} /><span className="export-chip-text">{t(resumeFirst.done ? "export.resume.chip.done" : "export.resume.chip", { percent: resumePercent })}</span>
         </button>
       ) : (
         <button className="primary" data-testid="export-open" data-guide="export" onPointerEnter={warm} onFocus={warm} onTouchStart={warm} disabled={!engine || !src} title={!src ? t("export.needClip") : withKey(t("export.go"), "app.export")} onClick={() => setOpen(true)}>
-          <Icon name="export" size={18} /><span>{t("export.label")}</span>
+          <Icon name="export" size={20} /><span>{t("export.label")}</span>
         </button>
       )}
       {open && src && project && loadedView && (
@@ -238,7 +237,7 @@ export function ExportControl({ engine, fileOf, projectName, offline }: { engine
           onFitMusic={fitMusic}
           state={ex.state}
           locale={locale}
-          onStart={(s) => queued(ex.start(project.sequences[0]!.id, s, jobLabel(s, projectName || t("export.queue.unnamed"))))}
+          onStart={(s) => queued(ex.start(project.sequences[0]!.id, s, jobLabel(s, projectName || t("export.queue.unnamed")), s.range ? (s.range.endFrame - s.range.startFrame) / (s.frameRate ? s.frameRate.num / s.frameRate.den : src.fps) : src.seconds))}
           playhead={playhead}
           resume={resumeFirst && ex.state.phase === "idle" ? { done: resumeFirst.done, percent: resumePercent, seconds: keptSeconds(resumeFirst.safeFrames), label: resumeFirst.label, onResume: () => queued(ex.resume(resumeFirst)), onDiscard: () => ex.drop(resumeFirst) } : null}
           queue={queuePanel}

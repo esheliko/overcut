@@ -6,7 +6,9 @@ const c = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 1 0 $
 const PATHS = {
   media: "M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM10 9l5 3-5 3z",
   audio: `M9 18V6l10-2v12${c(6, 18, 3)}${c(16, 16, 3)}`,
+  volume: "M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11",
   text: "M5 7V5h14v2M12 5v14M9 19h6",
+  globe: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9M12 3c-2.5 2.6-3.8 5.6-3.8 9s1.3 6.4 3.8 9",
   captions: "M3 6h18v12H3zM7 11h4M13 11h4M7 14.5h10",
   effects: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z",
   transitions: "M3 6l7 6-7 6zM21 6l-7 6 7 6z",
@@ -83,6 +85,9 @@ const PATHS = {
   magnetTrack: "M2 7h6v10H2zM16 7h6v10h-6zM9.5 9.5 12 12l-2.5 2.5M14.5 9.5 12 12l2.5 2.5", // two clips drawn together: the main track closes its gaps (distinct from the snap magnet)
   link: "M9.5 14.5l-2 2a3.5 3.5 0 0 1-5-5l2-2M14.5 9.5l2-2a3.5 3.5 0 0 1 5 5l-2 2M9 15l6-6",
   keyframe: "M12 3l9 9-9 9-9-9z",
+  // M5 lane AG: Mark (a flag on a pole, as a marker sits on the ruler) and Blank (an empty frame between two clips).
+  marker: "M6 21V4M6 4h11l-2.5 4 2.5 4H6",
+  blank: "M2 6h4v12H2M18 6h4v12h-4M9 6h6M9 18h6M9 6v12M15 6v12",
   toolSelect: "M5 3l14 8-6.2 1.6L9.6 19z",
   toolRipple: "M3 6h8v12H3zM15 8l6 4-6 4",
   toolRoll: "M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4",
@@ -99,10 +104,12 @@ export type IconName = keyof typeof PATHS;
 /** One rule (docs/features/design-system.md): the transport (play, pause, skip, frame step) is filled; every other icon is a 1.7 px outline. */
 const TRANSPORT: ReadonlySet<IconName> = new Set<IconName>(["play", "pause", "back", "forward", "stepBack", "stepForward"]);
 
-export function Icon({ name, size = 22, ...rest }: { name: IconName; size?: number } & Omit<SVGProps<SVGSVGElement>, "name">) {
+/** M5P-41: every icon draws a 1.5 px line on screen whatever its size (the 24-unit paths are scaled, so a fixed 1.7 made 16 px menu icons 1.1 px thin and 24 px toolbar icons 1.7 px). */
+export const ICON_STROKE_PX = 1.5;
+export function Icon({ name, size = 24, ...rest }: { name: IconName; size?: number } & Omit<SVGProps<SVGSVGElement>, "name">) {
   const filled = TRANSPORT.has(name);
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" {...rest}>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth={Math.round((ICON_STROKE_PX * 24 / size) * 100) / 100} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" {...rest}>
       <path d={PATHS[name]} />
     </svg>
   );

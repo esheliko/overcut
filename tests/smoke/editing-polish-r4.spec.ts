@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { originShift } from "./timeline-geometry";
+import { stripTool } from "./phone-tools"; // M5 B0-13: Edit, Crop, Replace, Extend, Detach, Group and Keyframe open from the strip's More
 
 /**
  * Editing polish round 4 (docs/m4/editing-polish.md), from the second persona audit (audit2/ruth.md, lior.md):
@@ -42,7 +43,7 @@ test("R6: typing -38 into Position Y gives -38 (the minus sign was dropped while
   test.setTimeout(90_000);
   await boot(page, phone, [A_FILE]);
   await selectFirst(page);
-  if (phone) await page.getByTestId("strip-edit").click();
+  if (phone) await stripTool(page, "edit");
   const y = page.getByTestId("insp-position_y");
   await expect(y).toBeVisible();
   await expect(y).not.toHaveAttribute("inputmode", "decimal"); // iOS's decimal pad has no minus key
@@ -60,7 +61,7 @@ test("R4 + R5: a plain 2 in Length means 2 seconds, and the next clip follows (n
   test.setTimeout(90_000);
   await boot(page, phone, [A_FILE, B_FILE]);
   await selectFirst(page);
-  if (phone) await page.getByTestId("strip-edit").click();
+  if (phone) await stripTool(page, "edit");
   await page.getByTestId("insp-length").click();
   await expect(page.getByTestId("timing-dialog")).toBeVisible();
   await expect(page.getByTestId("timing-dialog")).toContainText("Type seconds");
@@ -157,14 +158,16 @@ test("L2-L4: a 720x1280 project: TikTok / Reels / Shorts is the second tile and 
   await expect(tiles.first()).toHaveAttribute("data-testid", "export-preset-original", { timeout: 20_000 });
   await expect(tiles.nth(1)).toHaveAttribute("data-testid", "export-preset-vertical");
   const tiktok = page.locator(".export-chip-choice", { has: page.getByTestId("export-preset-vertical") });
-  await expect(tiktok).toContainText("1080×1920, made larger from your 720×1280 project");
-  await expect(tiktok).toContainText("Same file as YouTube 1080p");
+  await expect(tiktok).toContainText(/Tall 9:16, Full HD · about .*\s(MB|KB)/);
+  // M5P-22: a tall project's TikTok line leaves YouTube out (nobody posts a 9:16 video as "YouTube 1080p").
+  await expect(tiktok).toContainText("Same file as Facebook");
+  await expect(tiktok).not.toContainText("YouTube");
   await page.getByTestId("export-resolution").getByText(/^1080p/).click();
   await expect(tiktok).toHaveAttribute("data-checked", "true"); // was: no tile lit, every tile still saying 720x1280
-  await expect(page.getByTestId("export-summary")).toContainText("1080×1920");
+  await expect(page.getByTestId("export-summary")).toContainText("1080p"); // M5A-21: plain name; the pixels are in its tooltip
   await page.getByTestId("export-fps").getByText("60", { exact: true }).click();
   await expect(tiktok).toHaveAttribute("data-checked", "true");
-  await expect(tiktok).toContainText("Your choice: 1080×1920 · 60 fps");
+  await expect(tiktok).toContainText("Your choice: 1080p · 60 fps");
 });
 
 test("L6: with the effect list open, the button says it hides the list (it said Add effect and closed the list, so the tap seemed to do nothing)", async ({ page }, info) => {
@@ -196,7 +199,7 @@ function wav(seconds: number): Buffer {
   return b;
 }
 
-test("L5 + R13: music 1 s longer than the video is said as that, the button is plain Export; the timeline's offer leaves once a clip makes the video longer", async ({ page }, info) => {
+test("L5 + M5 BL-4: music 1 s longer than the video is trimmed to it on import (Undo brings the tail back); then the export says the sound runs past, the button is plain Export", async ({ page }, info) => {
   const phone = phoneOf(info);
   test.setTimeout(120_000);
   await boot(page, phone, [A_FILE]); // 3 s
@@ -204,17 +207,9 @@ test("L5 + R13: music 1 s longer than the video is said as that, the button is p
   await page.getByTestId("media-input").setInputFiles({ name: "song.wav", mimeType: "audio/wav", buffer: wav(4) });
   await expect.poll(async () => (await lane(page, "audio")).length, { timeout: 30_000 }).toBe(2);
   if (phone && (await page.getByRole("button", { name: "Close panel" }).isVisible())) await page.getByRole("button", { name: "Close panel" }).click();
-  await expect(page.getByTestId("tl-fit-toast")).toBeVisible({ timeout: 10_000 });
-  // A second clip makes the pictures longer than the song: the "Sound runs 1 s past the video" offer must not stay up, wrong (it lived out its 5 s).
-  await page.evaluate(async () => {
-    const s = (window as unknown as { __overcutStore: { getState(): { project: { sequences: { tracks: { id: string; kind: string; clips: { id: string; media: string; start: number; duration: number }[] }[] }[] } }; apply(o: unknown): Promise<unknown> } }).__overcutStore;
-    const v1 = s.getState().project.sequences[0]!.tracks.find((t) => t.kind === "video")!;
-    const a = v1.clips[0]!;
-    await s.apply({ op: "insert_clip", track: v1.id, clip: { id: "ab".repeat(16), media: a.media, start: a.start + a.duration, source_in: 0, duration: a.duration } });
-  });
-  await expect(page.getByTestId("tl-fit-toast")).toHaveCount(0, { timeout: 1_500 });
-  await page.getByRole("button", { name: /^Undo/ }).first().click(); // the song runs past again
-  await expect.poll(async () => (await lane(page, "video")).length).toBe(1);
+  // M5 BL-4 (changed from the "Sound runs 1 s past the video" offer): the song is cut to the video by itself, with a note and Undo.
+  await expect(page.getByTestId("tl-fit-done")).toBeVisible({ timeout: 10_000 });
+  await page.getByTestId("tl-fit-undo").click(); // the song runs past again
   await page.getByTestId("export-open").click();
   await expect(page.getByTestId("export-warning")).toContainText("The sound runs 1 s past your last clip, so the end is black");
   await expect(page.getByTestId("export-fit-music")).toBeVisible();

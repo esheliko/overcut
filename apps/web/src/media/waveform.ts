@@ -1,6 +1,7 @@
 /** Waveform data for the timeline: one entry per media fingerprint (extraction job + the engine's parsed peaks), and pre-rendered
  *  tiles drawn from it. A tile is 512 columns of the envelope rendered once into an offscreen canvas; the timeline then paints
  *  visible tiles with `drawImage` (no per-frame path building, no per-frame allocation). */
+import { memoryCaps, registerMemoryClient } from "../memory";
 import type { Engine, MediaRef, PeaksView } from "@app/engine-client";
 import { fingerprint, type MediaCache } from "./cache";
 import type { MediaHost } from "./host";
@@ -8,7 +9,6 @@ import { pace } from "./pace";
 import { extractPeaks } from "./peaks-job";
 
 export const TILE_COLS = 512;
-const MAX_TILE_BYTES = 64 * 1024 * 1024;
 const MAX_PARALLEL_JOBS = 2;
 
 export interface TileStyle { color: string; height: number; dpr: number }
@@ -46,7 +46,20 @@ export class WaveformService {
   onChange: () => void = () => undefined;
   readonly stats = { jobsStarted: 0, jobsCached: 0, tilesRendered: 0, decodedFrames: 0, decodeMs: 0 };
 
-  constructor(private engine: Pick<Engine, "peaks">, private host: MediaHost, private cache: MediaCache) {}
+  private maxTileBytes = memoryCaps().waveTileBytes;
+
+  constructor(private engine: Pick<Engine, "peaks">, private host: MediaHost, private cache: MediaCache) {
+    registerMemoryClient({
+      name: "waveform-tiles",
+      apply: (caps) => { this.maxTileBytes = caps.waveTileBytes; this.shrink(this.maxTileBytes); },
+      shed: (_level, keep) => { this.shrink(Math.floor(this.tileBytes * keep)); this.onChange(); },
+    });
+  }
+
+  /** Drop rendered tiles (re-rendered from the peaks when the timeline draws them again) until at most `to` bytes remain. */
+  private shrink(to: number): void {
+    for (const e of this.entries.values()) for (const [k, t] of e.tiles) { if (this.tileBytes <= to) return; e.tiles.delete(k); this.tileBytes -= t.bytes; }
+  }
 
   /** The entry for a media file; the first call for a fingerprint queues its extraction job. */
   request(media: MediaRef): WaveEntry {
@@ -138,10 +151,8 @@ export class WaveformService {
   }
 
   private trim() {
-    if (this.tileBytes <= MAX_TILE_BYTES) return;
-    for (const e of this.entries.values()) {
-      for (const [k, t] of e.tiles) { e.tiles.delete(k); this.tileBytes -= t.bytes; if (this.tileBytes <= MAX_TILE_BYTES * 0.75) return; }
-    }
+    if (this.tileBytes <= this.maxTileBytes) return;
+    this.shrink(Math.floor(this.maxTileBytes * 0.75));
   }
 
   private async pump() {

@@ -46,3 +46,26 @@ export function loadRecent(): string[] {
 export function saveRecent(recent: readonly string[]): void {
   try { localStorage.setItem(KEY, JSON.stringify(recent)); } catch { /* storage unavailable: recents just do not persist */ }
 }
+
+/** M5P-34: a clip, title or marker the palette can jump to by its name. `ticks` is where the playhead goes; `clip` is set for a clip or title (it gets selected). */
+export interface Place { kind: "clip" | "title" | "marker"; key: string; name: string; ticks: number; clip?: string }
+export const PLACES_MAX = 8;
+
+/** Clips, titles and markers whose name holds every typed word (the first matches start-of-name first, then timeline order). Nothing for an empty query. */
+export function searchPlaces(query: string, scene: { id: readonly string[]; name: readonly string[]; tStart: ArrayLike<number>; trackFirst: ArrayLike<number>; trackText: ArrayLike<number>; markers: readonly { id: string; name: string; ticks: number; beat?: boolean }[] }): Place[] {
+  const q = query.trim();
+  if (!q) return [];
+  const out: Place[] = [];
+  const nTracks = scene.trackText.length;
+  for (let t = 0; t < nTracks; t++) {
+    for (let i = scene.trackFirst[t]!; i < scene.trackFirst[t + 1]!; i++) {
+      const name = scene.name[i] ?? "";
+      // A linked video + sound pair is one hit (same name, same start): the picture first.
+      if (name && matches(name, q) && !out.some((o) => o.clip && o.name === name && o.ticks === scene.tStart[i])) out.push({ kind: scene.trackText[t] ? "title" : "clip", key: scene.id[i]!, name, ticks: scene.tStart[i]!, clip: scene.id[i]! });
+    }
+  }
+  for (const m of scene.markers) if (!m.beat && m.name && matches(m.name, q)) out.push({ kind: "marker", key: m.id, name: m.name, ticks: m.ticks });
+  const lead = q.toLowerCase();
+  const starts = (p: Place) => (p.name.toLowerCase().startsWith(lead) ? 0 : 1);
+  return out.map((p, order) => ({ p, order })).sort((a, b) => starts(a.p) - starts(b.p) || a.order - b.order).slice(0, PLACES_MAX).map((x) => x.p);
+}

@@ -32,6 +32,7 @@ test("no button falls back to the browser's grey style; main actions are accent-
   const phone = (page.viewportSize()?.width ?? 0) < 720;
   const mediaTab = page.getByRole("navigation", { name: "Tools" }).getByRole("button", { name: "Media" });
   if (phone && !(await page.getByTestId("bin-tag-edit").first().isVisible())) await mediaTab.click(); // the sheet closes after an import on a phone
+  if (phone) if ((await page.getByTestId("bin-view-toggle").getAttribute("aria-pressed")) === "true") await page.getByTestId("bin-view-toggle").click(); // M5 B0-10: a phone opens Media on the list, whose rows put Tags in the ⋯ menu; the grid keeps the button
   await expect(page.getByTestId("bin-tag-edit").first()).toBeVisible();
   expect(await browserChrome(page)).toEqual([]); // editor, media bin (Tags) included
   await page.getByTestId("bin-tag-edit").first().click();
@@ -80,15 +81,25 @@ const statesMissing = async (page: Page): Promise<string[]> => {
   const missing: string[] = [];
   for (let i = 0; i < n; i++) {
     const el = page.locator(`[data-hp="${i}"]`);
-    const box = await el.boundingBox();
-    if (!box) continue;
-    const look = () => el.evaluate((e, props) => { const s = getComputedStyle(e) as unknown as Record<string, string>; return props.map((p) => s[p]).join("|"); }, PROPS);
-    await page.mouse.move(0, 0);
-    const rest = await look();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    const hover = await look();
-    await page.mouse.down();
-    const press = await look();
+    // A control that leaves by itself mid-sweep (a timed notice's action, a panel that swaps when the pointer moves) is skipped, not waited on:
+    // on a slow runner the 4 s "Canvas set to" notice ran out while the sweep was still on it and the next call waited for the whole test timeout.
+    let box, rest, hover, press;
+    try {
+      box = await el.boundingBox({ timeout: 2000 });
+      if (!box) continue;
+      const look = () => el.evaluate((e, props) => { const s = getComputedStyle(e) as unknown as Record<string, string>; return props.map((p) => s[p]).join("|"); }, PROPS, { timeout: 2000 });
+      await page.mouse.move(0, 0);
+      rest = await look();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      hover = await look();
+      await page.mouse.down();
+      press = await look();
+    } catch (e) {
+      await page.mouse.move(0, 0);
+      await page.mouse.up();
+      if ((await el.count()) === 0) continue; // it left the page: nothing to judge
+      throw e;
+    }
     await page.mouse.move(0, 0); // release away from it: no click
     await page.mouse.up();
     if (rest === hover || hover === press) {
@@ -147,6 +158,9 @@ test("the bin card buttons, the lighter-copy switch and its Clear, and the Keyfr
   const card = page.getByTestId("bin-item").filter({ hasText: "uhd4k" });
   await card.click(); // the selected card shows its switch
   await expect(page.getByTestId("bin-clear-proxies")).toBeVisible({ timeout: 60_000 });
+  // M5 FU-13b: the lighter-copy switch is in the 4K clip's Details: click along the timeline until that clip is the selected one.
+  for (let x = 20; x < tl.width - 40 && !(await page.getByTestId("insp-proxy-switch").count()); x += 40) await page.mouse.click(tl.x + Number(await cv.getAttribute("data-gutter")) + x, tl.y + 60);
+  await expect(page.getByTestId("insp-proxy-switch")).toBeVisible();
   const looks = async (target: ReturnType<Page["locator"]>, hoverFirst?: ReturnType<Page["locator"]>) => {
     await target.scrollIntoViewIfNeeded();
     if (hoverFirst) await hoverFirst.hover();
@@ -167,7 +181,7 @@ test("the bin card buttons, the lighter-copy switch and its Clear, and the Keyfr
     ["bin tag", card.getByTestId("bin-tag-edit"), card],
     ["bin menu", card.getByTestId("bin-menu-btn"), card],
     ["bin add", card.getByRole("button", { name: /^Add uhd4k/ }), card],
-    ["lighter-copy switch", card.getByTestId("bin-proxy-switch"), card],
+    ["lighter-copy switch (Details)", page.getByTestId("insp-proxy-switch")],
     ["Clear smooth editing copies", page.getByTestId("bin-clear-proxies")],
     ["Keyframe graph header", page.getByTestId("insp-graph")],
     ["Speed header", page.getByTestId("insp-sec-speed").locator(".insp-sec-t")],

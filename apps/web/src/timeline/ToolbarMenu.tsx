@@ -45,13 +45,26 @@ export function ToolbarMenu({ name, items, anchor, onClose, testid, portal }: Pr
     const el = box.current;
     if (!el || sheet) return;
     const w = el.offsetWidth, h = el.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
-    // Downward when it fits; else the side with more room, with an internal scroll when neither side holds it (r16 FIRST-11, PHONE-14).
-    const roomBelow = vh - anchor.bottom - 12, roomAbove = anchor.top - 12;
-    const down = h <= roomBelow || (h > roomAbove && roomBelow >= roomAbove);
-    const room = Math.max(160, down ? roomBelow : roomAbove), hh = Math.min(h, room);
-    const top = down ? anchor.bottom + 4 : anchor.top - hh - 4;
-    setPos({ left: Math.max(8, Math.min(anchor.left, vw - w - 8)), top: Math.max(8, top), maxHeight: h > room ? room : undefined });
+    // Downward when it fits, else upward when that fits (r16 FIRST-11, PHONE-14). When neither side of the anchor holds it but the window does,
+    // it slides up from the anchor until its foot meets the window's edge, the way a desktop context menu does (M5P-53: it used to stay above
+    // the pointer with a scroll while 280 px were free below). Only a menu taller than the window scrolls, and then it uses the whole height.
+    const roomBelow = vh - anchor.bottom - 12, roomAbove = anchor.top - 12, full = vh - 16;
+    let top: number, maxHeight: number | undefined;
+    if (h <= roomBelow) top = anchor.bottom + 4;
+    else if (h <= roomAbove) top = anchor.top - h - 4;
+    else if (h <= full) top = Math.min(anchor.bottom + 4, vh - h - 8);
+    else { top = 8; maxHeight = full; }
+    setPos({ left: Math.max(8, Math.min(anchor.left, vw - w - 8)), top: Math.max(8, top), maxHeight });
   }, [anchor, sheet]);
+  // M5P-53: a menu with more rows than it shows fades at the edge that has more, so the cut-off row reads as "scroll" rather than "the end".
+  const [more, setMore] = useState<"" | "above" | "below" | "both">("");
+  const edges = () => {
+    const el = box.current;
+    if (!el) return;
+    const up = el.scrollTop > 1, down = el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+    setMore(up && down ? "both" : up ? "above" : down ? "below" : "");
+  };
+  useLayoutEffect(edges, [pos, sheet, items]);
   const placed = sheet || pos !== null; // a hidden (not yet placed) menu cannot take focus
   useEffect(() => {
     if (!placed) return;
@@ -76,9 +89,9 @@ export function ToolbarMenu({ name, items, anchor, onClose, testid, portal }: Pr
   const radio = items.some((i) => i.checked !== undefined && !i.toggle);
   let section: string | undefined;
   const menu = (
-    <div ref={box} className={sheet ? "menu-pop tl-menu tl-sheet" : "menu-pop tl-menu"} role="menu" aria-label={name} data-testid={testid ?? "toolbar-menu"} onKeyDown={onKey}
+    <div ref={box} className={sheet ? "menu-pop tl-menu tl-sheet" : "menu-pop tl-menu"} role="menu" aria-label={name} data-testid={testid ?? "toolbar-menu"} data-more={more || undefined} onKeyDown={onKey} onScroll={edges}
       style={sheet ? undefined : { left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, visibility: pos ? "visible" : "hidden" }}>
-      {sheet && <div className="tl-sheet-title">{name}<button className="icon-btn" role="menuitem" aria-label={t("timeline.close")} onClick={close}><Icon name="close" size={18} /></button></div>}
+      {sheet && <div className="tl-sheet-title">{name}<button className="icon-btn" role="menuitem" aria-label={t("timeline.close")} onClick={close}><Icon name="close" size={20} /></button></div>}
       {shown.map((it) => {
         const head = it.section && it.section !== section ? <div key={`s-${it.id}`} className="menu-group" role="presentation">{it.section}</div> : null;
         section = it.section ?? section;

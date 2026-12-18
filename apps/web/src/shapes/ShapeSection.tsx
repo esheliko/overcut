@@ -1,3 +1,4 @@
+import { NumberField } from "../inspector/NumberField";
 import { useRef, useState, type ReactNode } from "react";
 import type { Clip, Shape } from "@app/engine-client";
 import { useI18n } from "../i18n";
@@ -29,8 +30,8 @@ export function ShapeSection({ clip, shape, readOnly }: { clip: Clip; shape: Sha
   const num = (id: string, label: string, value: number, range: { min: number; max: number }, k: "width" | "height" | "corner" | "fillOpacity", step = 1) => (
     <label className="insp-field text-num" key={id}>
       <span>{label}</span>
-      <input type="number" inputMode="decimal" min={range.min} max={range.max} step={step} value={value} disabled={readOnly} data-testid={`shape-${id}`}
-        onFocus={end} onBlur={end} onChange={(e) => { const v = e.currentTarget.valueAsNumber; if (Number.isFinite(v)) apply({ k, v }); }} />
+      <NumberField min={range.min} max={range.max} step={step} value={value} disabled={readOnly} data-testid={`shape-${id}`}
+        onFocus={end} onBlur={end} onCommit={(v) => { apply({ k, v }); end(); }} />
       <em>%</em>
     </label>
   );
@@ -54,8 +55,8 @@ export function ShapeSection({ clip, shape, readOnly }: { clip: Clip; shape: Sha
         <ColourField label={t(line ? "shapes.lineColour" : "shapes.strokeColour")} value={hexOf(shape.stroke?.colour)} disabled={readOnly} testid="shape-stroke-colour" onEnd={end} onPick={(v) => apply({ k: "stroke", on: true, colour: v })} />
         <label className="insp-field text-num">
           <span>{t(line ? "shapes.thickness" : "shapes.strokeWidth")}</span>
-          <input type="number" inputMode="decimal" min={line ? 0.1 : STROKE_RANGE.min} max={STROKE_RANGE.max} step={0.1} value={f.stroke} disabled={readOnly} data-testid="shape-stroke-width" onFocus={end} onBlur={end}
-            onChange={(e) => { const v = e.currentTarget.valueAsNumber; if (Number.isFinite(v)) apply({ k: "stroke", on: true, width: v }); }} />
+          <NumberField min={line ? 0.1 : STROKE_RANGE.min} max={STROKE_RANGE.max} step={0.1} value={f.stroke} disabled={readOnly} data-testid="shape-stroke-width" onFocus={end} onBlur={end}
+            onCommit={(v) => { apply({ k: "stroke", on: true, width: v }); end(); }} />
           <em>%</em>
         </label>
       </>}

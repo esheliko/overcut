@@ -1,4 +1,4 @@
-//! Container demuxers (MP4/MOV, WebM/Matroska, and audio-only WAV and MP3) over the async [`Source`] trait. Pure `std`: no threads, no fs, WASM-safe.
+//! Container demuxers (MP4/MOV, WebM/Matroska, and audio-only WAV, MP3 and Ogg Opus) over the async [`Source`] trait. Pure `std`: no threads, no fs, WASM-safe.
 //!
 //! Hand-rolled, read-only, no dependencies: the available crates read through blocking `Read + Seek`, which cannot sit on the host's
 //! async `Source` (browser Blobs, network ranges), and a small parser is easier to bound and fuzz. See `docs/features/media-io.md`.
@@ -10,6 +10,7 @@ mod codec;
 mod matroska;
 mod mp3;
 mod mp4;
+mod ogg;
 mod reader;
 mod wav;
 
@@ -32,6 +33,8 @@ pub enum ContainerFormat {
     Wav,
     /// MPEG Layer III (audio only).
     Mp3,
+    /// Ogg with Opus (audio only: voice notes).
+    Ogg,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,7 +44,7 @@ pub enum TrackKind {
 }
 
 /// One compressed access unit. `dts <= pts` order differs only with B-frames. `offset`/`size` address the bytes in the source.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Packet {
     pub pts: Time,
     pub dts: Time,
@@ -49,6 +52,9 @@ pub struct Packet {
     pub offset: u64,
     pub size: u32,
     pub keyframe: bool,
+    /// Byte ranges `(at, len)` of the range `offset..offset + size` that are not part of the packet, in order, `at` counted in the range: the
+    /// Ogg page headers between the pieces of a packet split across pages. Empty everywhere else (the range is the packet).
+    pub skip: Vec<(u32, u32)>,
 }
 
 /// The colour description a container carries for a video track (WebM `Colour`, MP4 `colr`/`nclx`, VP9 `vpcC`), in the ISO 23001-8 code points
@@ -75,6 +81,9 @@ pub struct Track {
     pub height: u32,
     /// Clockwise degrees to apply when displaying: 0, 90, 180 or 270 (from the MP4 `tkhd` matrix; WebM carries none here).
     pub rotation: u16,
+    /// Shape of one coded pixel as horizontal : vertical spacing (MP4 `pasp`), reduced; (1, 1) for square pixels and for audio. An HDV camcorder
+    /// clip is 1440x1080 with (4, 3): shown 1920x1080.
+    pub pixel_aspect: (u32, u32),
     /// Colour primaries, transfer, matrix and range the container declares (default: nothing declared; audio: always default).
     pub colour: ColourInfo,
     pub sample_rate: u32,
@@ -189,6 +198,9 @@ pub async fn probe<S: Source>(source: &S) -> Result<Probe, MediaError> {
     }
     if wav::is_wav(&head) {
         return wav::probe(&mut r).await;
+    }
+    if ogg::is_ogg(&head) {
+        return ogg::probe(&mut r).await;
     }
     if mp3::is_mp3(&head) {
         return mp3::probe(&mut r).await;
