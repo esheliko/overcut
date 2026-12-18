@@ -21,6 +21,8 @@ export type HomeProps = {
   onOpen(entry: ProjectEntry): void;
   onNew(): void;
   onOpenFile(): void;
+  /** Import a CapCut project (ADR 0024): opens the CapCut dialog. */
+  onImportCapcut(): void;
   onRename(entry: ProjectEntry, name: string): void;
   onDuplicate(entry: ProjectEntry): void;
   /** Archive (`true`) or restore (`false`): only the row changes. */
@@ -57,7 +59,7 @@ function RenameDialog({ shown, onApply, onClose }: { shown: string; onApply(name
  * Responsive grid of 16:9 poster cards, newest edit first. "New project" is ONE accent button (M2.1-UX-33): in the header, and on a phone at the bottom within thumb reach (home-library.css); no second copy in the grid or the empty state. Per-project actions live in the card's "…" menu (a real button: touch, keyboard and mouse alike).
  * Archive hides a project from the main list without deleting it ("Archived" filter, Restore); Delete asks first.
  */
-export function Home({ entries, current, busy, onOpen, onNew, onOpenFile, onRename, onDuplicate, onArchive, onExport, onDelete }: HomeProps) {
+export function Home({ entries, current, busy, onOpen, onNew, onOpenFile, onImportCapcut, onRename, onDuplicate, onArchive, onExport, onDelete }: HomeProps) {
   // r16 PHONE-15: the copy made by "Duplicate" is highlighted for a moment and scrolled into view (it sorts first, but a long list may be scrolled).
   const dupBefore = useRef<Set<string> | null>(null);
   const [fresh, setFresh] = useState<string | null>(null);
@@ -76,6 +78,12 @@ export function Home({ entries, current, busy, onOpen, onNew, onOpenFile, onRena
   const [renaming, setRenaming] = useState<ProjectEntry | null>(null);
   const [deleting, setDeleting] = useState<ProjectEntry | null>(null);
   const [menu, setMenu] = useState<{ entry: ProjectEntry; anchor: DOMRect } | null>(null);
+  // "Import file…" asks what kind: an OverCut project file or a CapCut project (named, so a CapCut user finds it).
+  const [importMenu, setImportMenu] = useState<DOMRect | null>(null);
+  const importItems: MenuItem[] = [
+    { id: "import-overcut", label: t("projects.import.overcut"), icon: "upload", onPick: onOpenFile },
+    { id: "import-capcut", label: t("projects.import.capcut"), icon: "film", onPick: onImportCapcut },
+  ];
   const [filter, setFilter] = useState<LibraryFilter>("active");
   const [note, setNote] = useState<{ text: string; undo?: () => void } | null>(null);
   const now = Date.now();
@@ -113,7 +121,7 @@ export function Home({ entries, current, busy, onOpen, onNew, onOpenFile, onRena
       <header className="home-head">
         <div className="brand"><span className="logo" aria-hidden="true"><Icon name="split" size={16} /></span><strong>{t("app.name")}</strong><span className="beta-badge" data-testid="beta-badge">{t("app.beta")}</span></div>
         <div className="home-actions">
-          <button className="export-secondary" onClick={onOpenFile} disabled={busy} title={t("projects.openFile.hint")} data-testid="projects-open-file"><Icon name="upload" size={20} /><span className="home-btn-label">{t("projects.openFile")}</span></button>
+          <button className="export-secondary" onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); setImportMenu((m) => (m ? null : r)); }} aria-haspopup="menu" aria-expanded={importMenu !== null} disabled={busy} title={t("projects.openFile.hint")} data-testid="projects-open-file"><Icon name="upload" size={20} /><span className="home-btn-label">{t("projects.openFile")}</span></button>
           <button className="export-go home-new" onClick={onNew} disabled={busy} data-reach={entries ? "" : undefined} data-testid="projects-new"><Icon name="plus" size={20} />{t("projects.new")}</button>
         </div>
       </header>
@@ -191,6 +199,7 @@ export function Home({ entries, current, busy, onOpen, onNew, onOpenFile, onRena
         )}
       </main>
       {menu && <ProjectMenu label={t("projects.menu", { name: nameOf(menu.entry) })} items={itemsFor(menu.entry)} anchor={menu.anchor} onClose={closeMenu} />}
+      {importMenu && <ProjectMenu label={t("projects.import.label")} items={importItems} anchor={importMenu} onClose={() => setImportMenu(null)} />}
       {note && (
         <div className="lib-note" role="status" data-testid="library-note" onPointerEnter={() => setNoteHeld(true)} onPointerLeave={() => setNoteHeld(false)} onFocus={() => setNoteHeld(true)} onBlur={() => setNoteHeld(false)}>
           <span>{note.text}</span>

@@ -4,8 +4,9 @@ import { placeLayer } from "@app/engine-client";
 import { useI18n } from "../i18n";
 import { currentKeymap } from "../commands/keymap";
 import { resolveKey } from "../commands/registry";
-import { newGestureKey, setFields, snapMove, snapRotation, valuesOf, type NumKey, type SnapGuides } from "../inspector/transformModel";
+import { newGestureKey, setFields, snapMove, snapRotation, snapSize, valuesOf, type NumKey, type SnapGuides } from "../inspector/transformModel";
 import { cropDrag, useCropMode } from "./cropMode";
+import { haptic } from "../timeline/haptics";
 import "../inspector/inspector.css";
 
 type Mode = "move" | "scale" | "rotate" | "crop";
@@ -48,6 +49,9 @@ interface Props {
  * Drag handles for the selected clip over the preview: drag the picture to move it, a corner to scale (uniform, about the pivot), the round
  * handle to rotate. Targets are 44 px. One drag is one undo step (one coalescing key). Math is in `inspector/transformModel`.
  */
+/** Two fingers twist less precisely than a mouse on the handle: a pinch lands on a right angle within this many degrees (the handle: 3). */
+const PINCH_ROTATE_SNAP = 5;
+
 export function TransformHandles({ clip, canvas, picture, block, boxRef, rel, onEdit }: Props) {
   const { t: tr18 } = useI18n();
   const drag = useRef<Drag | null>(null);
@@ -55,6 +59,9 @@ export function TransformHandles({ clip, canvas, picture, block, boxRef, rel, on
   const burst = useRef<{ key: number; v: ReturnType<typeof valuesOf>; x: number; y: number; timer: number } | null>(null);
   useEffect(() => () => { if (burst.current) window.clearTimeout(burst.current.timer); }, []);
   const [guides, setGuides] = useState<SnapGuides>({});
+  /** The snap the picture holds now ("" = none): a tick (iPhone and Android, touch only) each time a drag or pinch catches a new one, like CapCut. */
+  const snapNow = useRef("");
+  const tick = useRef((k: string) => { if (k && k !== snapNow.current) haptic(); snapNow.current = k; }).current;
   // M5 B0-26: the phone strip's Crop turns this clip's handles into crop handles (a title has nothing to crop).
   const cropping = useCropMode() === clip.id && !block;
   const tr = clip.transform;
@@ -118,6 +125,7 @@ export function TransformHandles({ clip, canvas, picture, block, boxRef, rel, on
         px += sn.dx / canvas.width; py += sn.dy / canvas.height; hit = sn.guides;
       }
       setGuides((g) => (g.x === hit.x && g.y === hit.y ? g : hit));
+      tick(hit.x === undefined && hit.y === undefined ? "" : `m${hit.x ?? ""}/${hit.y ?? ""}`);
       patch = { position_x: px, position_y: py };
     } else if (d.mode === "crop") {
       // The pointer's move along the picture's own (rotated) axes, as a share of the picture's shown size; a flipped picture's source edges are swapped.
@@ -130,13 +138,18 @@ export function TransformHandles({ clip, canvas, picture, block, boxRef, rel, on
       patch = { crop_left: fh ? n.r : n.l, crop_right: fh ? n.l : n.r, crop_top: fv ? n.b : n.t, crop_bottom: fv ? n.t : n.b };
     } else if (d.mode === "scale") {
       const d0 = Math.hypot(d.px - d.cx, d.py - d.cy) || 1;
-      const k = Math.hypot(e.clientX - d.cx, e.clientY - d.cy) / d0;
+      let k = Math.hypot(e.clientX - d.cx, e.clientY - d.cy) / d0;
+      const sz = e.altKey ? null : snapSize(k, { w: d.rc.hw * 2, h: d.rc.hh * 2 }, canvas, (6 * canvas.width) / d.box.width); // the picture's width or height lands on the frame's within 6 screen px
+      if (sz) k = sz.k;
+      tick(sz?.hit ? "size" : "");
       patch = { scale_x: d.v.scale_x * k, scale_y: d.v.scale_y * k };
     } else {
       const a0 = Math.atan2(d.py - d.cy, d.px - d.cx);
       const a1 = Math.atan2(e.clientY - d.cy, e.clientX - d.cx);
       let deg = d.v.rotation + ((a1 - a0) * 180) / Math.PI;
+      const raw = deg;
       deg = snapRotation(deg, e.shiftKey); // right angles within 3 degrees, 15-degree steps with Shift
+      tick(!e.shiftKey && deg !== raw ? `r${deg}` : "");
       patch = { rotation: deg };
     }
     onEdit(setFields(tr, patch), d.key, d.mode === "move" ? "position" : d.mode === "scale" ? "scale" : d.mode === "crop" ? "crop" : "rotation");
@@ -154,20 +167,20 @@ export function TransformHandles({ clip, canvas, picture, block, boxRef, rel, on
   };
   // Two fingers anywhere on the preview scale and rotate the selected picture (r16 PHONE-1). Capture-phase listeners on the stage view, because the handles stop their own events;
   // the latest values and callback are read through a ref so the listeners are set up once per mounted gizmo.
-  const live = useRef({ v, tr, onEdit });
-  live.current = { v, tr, onEdit };
+  const live = useRef({ v, tr, onEdit, canvas, bw: 0, bh: 0 });
+  live.current = { v, tr, onEdit, canvas, bw: Math.abs(vw * c) + Math.abs(vh * s), bh: Math.abs(vw * s) + Math.abs(vh * c) };
   useEffect(() => {
     const host = boxRef.current?.parentElement;
     if (!host) return;
     const fingers = new Map<number, { x: number; y: number }>();
-    let pinch: { d0: number; a0: number; v: ReturnType<typeof valuesOf>; key: number } | null = null;
+    let pinch: { d0: number; a0: number; v: ReturnType<typeof valuesOf>; key: number; bw: number; bh: number } | null = null;
     const geom = () => { const [a, b] = [...fingers.values()]; return { d: Math.hypot(b!.x - a!.x, b!.y - a!.y) || 1, a: Math.atan2(b!.y - a!.y, b!.x - a!.x) }; };
     const down = (e: PointerEvent) => {
       if (e.pointerType !== "touch") return;
       fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (fingers.size === 2) {
         const g = geom();
-        pinch = { d0: g.d, a0: g.a, v: live.current.v, key: newGestureKey() };
+        pinch = { d0: g.d, a0: g.a, v: live.current.v, key: newGestureKey(), bw: live.current.bw, bh: live.current.bh };
         drag.current = null; // the one-finger drag that came first ends: the pinch takes over
         setGuides((x) => (x.x === undefined && x.y === undefined ? x : {}));
       }
@@ -178,11 +191,15 @@ export function TransformHandles({ clip, canvas, picture, block, boxRef, rel, on
       f.x = e.clientX; f.y = e.clientY;
       if (!pinch || fingers.size < 2) return;
       e.stopPropagation(); // the picture's own drag must not also move it
-      const g = geom(), k = g.d / pinch.d0;
-      const deg = snapRotation(pinch.v.rotation + ((g.a - pinch.a0) * 180) / Math.PI, false);
+      const g = geom();
+      const cv = live.current.canvas, bw = boxRef.current?.getBoundingClientRect().width || cv.width;
+      // The pinch snaps the picture's width or height to the frame's (within 6 screen px), like the corner handle.
+      const sz = snapSize(g.d / pinch.d0, { w: pinch.bw, h: pinch.bh }, cv, (6 * cv.width) / bw), k = sz.k;
+      const raw = pinch.v.rotation + ((g.a - pinch.a0) * 180) / Math.PI, deg = snapRotation(raw, false, PINCH_ROTATE_SNAP);
+      tick(`${sz.hit ? "size" : ""}${deg !== raw ? `r${deg}` : ""}`);
       live.current.onEdit(setFields(live.current.tr, { scale_x: pinch.v.scale_x * k, scale_y: pinch.v.scale_y * k, rotation: deg }), pinch.key, "scale");
     };
-    const up = (e: PointerEvent) => { fingers.delete(e.pointerId); if (fingers.size < 2) pinch = null; };
+    const up = (e: PointerEvent) => { fingers.delete(e.pointerId); if (fingers.size < 2 && pinch) { pinch = null; snapNow.current = ""; } };
     const prevTouch = host.style.touchAction;
     host.style.touchAction = "none"; // the browser must not take the two-finger gesture for page zoom
     host.addEventListener("pointerdown", down, true);
@@ -195,7 +212,7 @@ export function TransformHandles({ clip, canvas, picture, block, boxRef, rel, on
       host.removeEventListener("pointerup", up, true); host.removeEventListener("pointercancel", up, true);
     };
   }, [boxRef]);
-  const end = () => { drag.current = null; setGuides((g) => (g.x === undefined && g.y === undefined ? g : {})); };
+  const end = () => { drag.current = null; snapNow.current = ""; setGuides((g) => (g.x === undefined && g.y === undefined ? g : {})); };
   const evt = { onPointerMove: move, onPointerUp: end, onPointerCancel: end };
   const pc = (x: number, total: number) => `${(x / total) * 100}%`;
 

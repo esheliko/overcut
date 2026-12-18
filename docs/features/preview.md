@@ -151,3 +151,8 @@ Cached v2 value `{"path":"frame","ms":{"frame":48.5,"cpu":26.4},"source":"measur
 - Cost: no change to playback, render or export (the overlay is static DOM, drawn only when on; the idle timer runs only in full screen).
 
 ![Full screen with safe areas, desktop](img/preview-safe-areas-desktop.png) ![Full screen with safe areas and social zones, phone](img/preview-safe-areas-phone.png)
+
+## Snap to frame size, tap to select
+- Pinch or corner-drag resize pulls the picture's width or height onto the frame's within 6 screen px (fit for one, fill for the other); Alt on a mouse drag turns it off (`snapSize` in `inspector/transformModel`). Web and native share the one UI.
+- A tap or click on a picture selects its clip: the topmost video clip under the point at the playhead (`preview/clipHit.ts`), titles first. Hidden tracks and letterbox bars do not count.
+- **Snap ticks** (CapCut): each time a drag or pinch catches a new snap (a centre or edge guide, the frame size, a right angle) the phone gives one haptic tick (`timeline/haptics.ts`: Android vibrates; iOS 18+ Safari ticks through a hidden switch-style checkbox, older iOS stays silent). A two-finger twist lands on a right angle within 5 degrees (the rotate handle keeps 3).

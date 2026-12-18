@@ -124,6 +124,13 @@ pub fn subtitles_write(cues_json: &str, format: &str) -> Result<String, String> 
     app_timeline::subtitles::write_json(cues_json, format)
 }
 
+/// Reads a CapCut project (ADR 0024): a zipped project folder, a picked folder's JSON files as `{"capcut_files": {path: text}}`, or one
+/// draft file. `seed` is a random 32-hex id the new ids grow from. Returns `{"project", "report"}` JSON or throws `{code, message}`.
+#[wasm_bindgen]
+pub fn capcut_import(input: &[u8], seed: &str) -> Result<String, String> {
+    app_interchange::capcut::import_json(input, seed)
+}
+
 /// The built-in effects and transitions (EF-20, ADR 0022): every manifest as JSON, for the effect browser and its generated controls.
 #[wasm_bindgen]
 pub fn effects_catalog() -> String {

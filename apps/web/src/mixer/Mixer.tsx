@@ -104,6 +104,7 @@ function TrackStrip({ strip, readOnly }: { strip: Strip; readOnly: boolean }): R
           type="range"
           className="insp-slider"
           data-testid={`mixer-fader-${name}`}
+          data-detent={0} // a finger drag sticks at 0 dB (touchSlide.ts)
           aria-label={t("mixer.fader", { name })}
           aria-valuetext={readout}
           disabled={off}

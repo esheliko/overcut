@@ -1,4 +1,5 @@
 import { useRef, type PointerEvent } from "react";
+import { haptic } from "../timeline/haptics";
 
 /**
  * Touch must scroll the Details panel, not edit it (owner report: swiping the edit panel on a phone kept changing rotation / opacity).
@@ -26,7 +27,18 @@ export function slideValue(start: number, dx: number, width: number, min: number
   return Math.min(max, Math.max(min, Math.round(snapped * 1e6) / 1e6));
 }
 
-type Slide = { id: number; x: number; y: number; v: number; input: HTMLInputElement; intent: Intent };
+/** How close (share of the slider's range) a finger drag must come to the default for it to hold there. */
+export const DETENT = 0.02;
+/**
+ * CapCut's sliders stick at their default (volume 100, scale 100 %, rotation 0): a drag that passes within DETENT of `def` lands exactly on it until the
+ * finger moves on. Only a default strictly inside min..max holds (at an end the clamp already does it); NaN = the slider has no detent.
+ */
+export function detentValue(v: number, def: number, min: number, max: number): number {
+  if (!Number.isFinite(def) || !(def > min && def < max)) return v;
+  return Math.abs(v - def) <= DETENT * (max - min) ? def : v;
+}
+
+type Slide = { id: number; x: number; y: number; v: number; input: HTMLInputElement; intent: Intent; held: boolean };
 
 /**
  * Touch handlers for a value row (`.insp-field`). On touch screens the row's range input takes no pointer events (CSS), so the browser can scroll
@@ -47,7 +59,7 @@ export function touchSlide(state: { current: Slide | null }, on: { begin(): void
       // line near the bottom, so a thumb that lands on the name above it still edits. The row itself must be the target (not the number, a button or a label box).
       const r = input.getBoundingClientRect();
       if (e.clientX < r.left || e.clientX > r.right) return;
-      state.current = { id: e.pointerId, x: e.clientX, y: e.clientY, v: Number(input.value), input, intent: "pending" };
+      state.current = { id: e.pointerId, x: e.clientX, y: e.clientY, v: Number(input.value), input, intent: "pending", held: false };
     },
     onPointerMove: (e: PointerEvent<HTMLElement>) => {
       const s = state.current;
@@ -60,8 +72,12 @@ export function touchSlide(state: { current: Slide | null }, on: { begin(): void
         e.currentTarget.setPointerCapture(e.pointerId);
         on.begin();
       }
-      const { input } = s;
-      on.set(slideValue(s.v, dx, input.getBoundingClientRect().width, Number(input.min), Number(input.max), Number(input.step) || 1));
+      const { input } = s, min = Number(input.min), max = Number(input.max), def = input.dataset.detent === undefined ? Number.NaN : Number(input.dataset.detent);
+      const raw = slideValue(s.v, dx, input.getBoundingClientRect().width, min, max, Number(input.step) || 1), v = detentValue(raw, def, min, max);
+      const held = v === def && raw !== def; // pulled onto the default (a drag that lands on it exactly needs no tick)
+      if (held && !s.held) haptic();
+      s.held = v === def;
+      on.set(v);
     },
     onPointerUp: finish,
     onPointerCancel: finish,

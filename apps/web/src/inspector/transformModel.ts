@@ -95,11 +95,11 @@ export function newGestureKey(): number {
  * Rotation while dragging the rotate handle: Shift snaps to 15-degree steps, otherwise to a right angle (0, 90, 180, 270, ...) when within
  * 3 degrees of one. Pure; the handle (preview/TransformHandles) calls it with the raw angle in degrees.
  */
-export function snapRotation(deg: number, shift: boolean): number {
+export function snapRotation(deg: number, shift: boolean, tol = 3): number {
   if (!Number.isFinite(deg)) return deg;
   if (shift) return Math.round(deg / 15) * 15 || 0;
   const near = Math.round(deg / 90) * 90 || 0; // `|| 0` keeps -0 out
-  return Math.abs(deg - near) <= 3 ? near : deg;
+  return Math.abs(deg - near) <= tol ? near : deg;
 }
 
 /** Guide lines to draw while a move snaps, as fractions of the canvas (0 = left / top edge, 0.5 = centre, 1 = right / bottom edge). */
@@ -123,6 +123,21 @@ export function snapMove(box: { cx: number; cy: number; hw: number; hh: number }
   const x = axis(box.cx, box.hw, canvas.width);
   const y = axis(box.cy, box.hh, canvas.height);
   return { dx: x.d, dy: y.d, guides: { ...(x.at !== undefined ? { x: x.at } : {}), ...(y.at !== undefined ? { y: y.at } : {}) } };
+}
+
+/**
+ * Snap a resize to the frame (pinch or corner drag): `k` multiplies the picture's size, `box` is its axis-aligned size (canvas pixels) when the gesture
+ * began. Within `tol` canvas pixels of its width or height matching the frame's, the factor is pulled to the one that makes it exactly so: the width
+ * matching the frame is "fit" for a wide picture and "fill" for a tall one, the height the other way round. Pure; the nearest of the two wins.
+ */
+export function snapSize(k: number, box: { w: number; h: number }, canvas: { width: number; height: number }, tol: number): { k: number; hit: boolean } {
+  let best = k, bestAbs = tol + 1e-9, hit = false;
+  for (const [size, frame] of [[box.w, canvas.width], [box.h, canvas.height]] as const) {
+    if (size <= 0) continue;
+    const want = frame / size, d = Math.abs(k - want) * size;
+    if (d < bestAbs) { best = want; bestAbs = d; hit = true; }
+  }
+  return { k: best, hit };
 }
 
 /**

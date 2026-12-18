@@ -24,6 +24,7 @@ import { acquirePreviewHost, type PlayerProxy, type PreviewHost } from "./previe
 import { markWebgpuFailed, previewBackend } from "./preview/gpuChoice";
 import { nominalFps, rateLabel, TICKS_PER_SECOND, timecodeHMS, type Rate } from "./preview/timing";
 import { parseTypedTime } from "./timecode";
+import { clipAt } from "./preview/clipHit";
 import { TransformHandles } from "./preview/TransformHandles";
 import { useTextBlock } from "./text/useTextBlock";
 import { canvasMeasure, canvasVert, textBlock } from "./text/textFit";
@@ -541,10 +542,18 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
       return m && c.text ? textBlock(c.text, size.width, size.height, m, canvasVert(font) ?? 1.2) : null;
     });
   };
+  /** The topmost picture clip under the pointer (a tap on a frame selects its clip in the timeline); a title takes the tap first. */
+  const clipUnder = (e: { clientX: number; clientY: number }): Clip | null => {
+    const r = boxRef.current?.getBoundingClientRect();
+    if (!r || !r.width || !r.height || !view.has || playing || picking || fs !== "off") return null;
+    const now = (store.getState().playhead * TICKS_PER_SECOND * rate.den) / rate.num;
+    return clipAt(project, now, size, ((e.clientX - r.left) / r.width) * size.width, ((e.clientY - r.top) / r.height) * size.height, (m) => pictureOf?.(m));
+  };
   const pickTitle = (e: RPointerEvent<HTMLDivElement>) => {
     if (e.button > 0 || !e.isPrimary) return;
-    const hit = titleUnder(e);
-    if (!hit || (selection.size === 1 && selection.has(hit.id))) return;
+    const title = titleUnder(e), hit = title ?? clipUnder(e);
+    // A title already alone in the selection keeps it; a picture that is anywhere in the selection (a clip selected with its linked sound) keeps it too, so its drag and pinch still work.
+    if (!hit || (title ? selection.size === 1 && selection.has(hit.id) : selection.has(hit.id))) return;
     e.stopPropagation(); // the selected video's frame under it must not start a drag
     store.setSelection(new Set([hit.id]));
   };

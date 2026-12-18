@@ -114,6 +114,7 @@ test("library: archive and restore (with Undo and the Archived filter), export t
   // Import that file back: it becomes its own project (the editor opens it); the library then lists both.
   const chooser = page.waitForEvent("filechooser");
   await page.getByTestId("projects-open-file").click();
+  await page.getByTestId("project-import-overcut").click();
   await (await chooser).setFiles(saved2);
   // The name is taken (the original is in the library), so the import gets "Alpha (2)": the two cards can be told apart.
   await expect(page.getByLabel("Project name")).toHaveValue("Alpha (2)", { timeout: 20_000 });
