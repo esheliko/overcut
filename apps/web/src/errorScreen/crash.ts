@@ -170,6 +170,7 @@ export function startCrashCapture(): void {
   capturing = true;
   try {
     document.addEventListener("click", (ev) => {
+      if (ev.target instanceof Element && ev.target.closest("[data-haptic]")) return; // the iPhone haptic tick's hidden switch (timeline/haptics.ts) is not a step
       const el = ev.target instanceof Element ? ev.target.closest("[data-testid]") : null;
       noteAction(`click ${el?.getAttribute("data-testid") ?? (ev.target instanceof Element ? ev.target.tagName.toLowerCase() : "?")}`);
     }, { capture: true, passive: true });

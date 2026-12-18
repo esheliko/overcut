@@ -22,7 +22,7 @@ import { COMMAND_EVENT } from "../commands/palette";
 import { onHintBelow } from "./hintSlot";
 import { toolCursor } from "./cursors";
 import { CUE_MS, onCue } from "./commitCue";
-import { cueAt, cueScroll, flingRest, FLING_TAU_MS, isPalm, newPalm, notePen, trimCues } from "./touch";
+import { cueAt, cueScroll, flingRest, FLING_TAU_MS, isPalm, newPalm, notePen, panDetent, trimCues } from "./touch";
 import { haptic } from "./haptics";
 import { TICKS_PER_SECOND, type Scene } from "./scene";
 import type { Tool } from "./ripple";
@@ -200,7 +200,23 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   }, []);
   /** Touch pan: the finger's movement since the last frame, applied once at the start of the next draw (P-16: one pan per frame, however many events arrived). */
   const panPend = useRef({ dx: 0, dy: 0 });
-  const flushPan = useCallback(() => { const q = panPend.current; if (q.dx !== 0 || q.dy !== 0) { view.current.scrollX += q.dx; view.current.scrollY += q.dy; q.dx = 0; q.dy = 0; } }, []);
+  /** The playhead detent of a finger drag (centre mode): the scroll the finger asks for (`raw`), the scroll last shown (`set`) and the cut held (seconds). */
+  const detent = useRef({ raw: 0, set: Number.NaN, cut: null as number | null });
+  const flushPan = useCallback(() => {
+    const q = panPend.current;
+    if (q.dx === 0 && q.dy === 0) return;
+    const v = view.current, px = v.centre && gesture.current.mode === "pan" && q.dx !== 0 ? snapPx() : 0;
+    if (px > 0) { // CapCut: a slow drag holds a cut on the centred line (with a tick) until the finger has moved past the snap distance
+      const d = detent.current, sc = live.current.scene;
+      if (v.scrollX !== d.set) d.raw = v.scrollX; // something else moved the view since (an end clamp, a pinch, a cue): start from where it is
+      d.raw += q.dx;
+      const r = panDetent(d.raw, v.pps, centreX(v) - gut(v), sc.start, sc.end, sc.clipCount, lengthSec(), px);
+      v.scrollX = r.x; d.set = r.x;
+      if (r.cut !== null && r.cut !== d.cut) haptic();
+      d.cut = r.cut;
+    } else view.current.scrollX += q.dx;
+    v.scrollY += q.dy; q.dx = 0; q.dy = 0;
+  }, [lengthSec]); // refs (gesture, live) are read at call time
   /** The selected gap (T2-06): a band on the main track over the black stretch, outlined in the accent, drawn over the hatching. */
   const paintGap = (ctx: CanvasRenderingContext2D, v: View = view.current) => {
     const l = live.current, c = canvas.current!;
@@ -776,6 +792,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     } else if (isPalm(palm.current, e.nativeEvent, e.timeStamp)) { palms.current.add(e.pointerId); return; }
     kinds.current.set(e.pointerId, e.pointerType);
     stopFling(); flushPan();
+    detent.current.set = Number.NaN; // a new drag starts from the scroll on screen, not from where the last finger left off
     const c = canvas.current!;
     try { c.setPointerCapture(e.pointerId); } catch { /* synthetic or already-ended pointer: keep working without capture */ }
     const p = local(e);

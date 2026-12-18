@@ -219,6 +219,7 @@ export function AudioSection(): ReactNode {
           type="range"
           className="insp-slider"
           data-testid={`audio-slider-${r.f}`}
+          data-detent={r.reset} // a finger drag sticks at the default (touchSlide.ts)
           aria-label={r.label}
           disabled={disabled}
           min={r.min}

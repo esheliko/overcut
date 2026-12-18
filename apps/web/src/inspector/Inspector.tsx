@@ -356,6 +356,7 @@ function InspectorFields({ clip, rate }: { clip: NonNullable<ReturnType<typeof s
           type="range"
           className="insp-slider"
           data-testid={`insp-slider-${f.key}`}
+          data-detent={DEFAULT_OF[f.key] * f.mul} // a finger drag sticks at the default (touchSlide.ts)
           aria-label={name}
           disabled={readOnly}
           min={f.smin}

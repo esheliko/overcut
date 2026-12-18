@@ -92,3 +92,23 @@ export function flingRest(scrollX: number, vx: number, pps: number, offset: numb
   for (let k = 0; k < cuts.length; k++) { const d = Math.abs(cuts[k]! - t); if (d <= bestD) { bestD = d; best = cuts[k]!; } }
   return best >= 0 ? { x: best * pps - offset, cut: true } : { x: land, cut: false };
 }
+
+/**
+ * Playhead detent (CapCut): with the centred playhead, a slow finger drag that brings a cut (any clip's start or end, 0:00 or the project's end) within `px`
+ * screen px of the line holds the cut exactly on the line, so "split right here" and "start the music at this clip" land on the edit without frame-hunting.
+ * The finger keeps its own position (`raw`, the scroll it asks for); once it travels past `px` the content follows it again. `starts`/`ends` are clip times in
+ * seconds (the scene's arrays), `offset` = the centre line's x in content px (centreX - gutter). Returns the scroll to show and the cut it holds (seconds, or
+ * null). Pure, no allocation (runs once per frame of a drag).
+ */
+export function panDetent(raw: number, pps: number, offset: number, starts: ArrayLike<number>, ends: ArrayLike<number>, n: number, endSec: number, px: number): { x: number; cut: number | null } {
+  if (!(px > 0) || !(pps > 0)) return { x: raw, cut: null };
+  const t = (raw + offset) / pps, tol = px / pps + 1e-9; // inclusive at the snap distance despite rounding
+  let best = Number.NaN, bestD = tol;
+  for (let i = -1; i < n; i++) { // i = -1: 0:00 and the project's end
+    const a = i < 0 ? 0 : starts[i]!, b = i < 0 ? endSec : ends[i]!;
+    const da = Math.abs(a - t), db = Math.abs(b - t);
+    if (da <= bestD) { bestD = da; best = a; }
+    if (db <= bestD && (i >= 0 || endSec > 0)) { bestD = db; best = b; }
+  }
+  return Number.isNaN(best) ? { x: raw, cut: null } : { x: best * pps - offset, cut: best };
+}

@@ -177,7 +177,7 @@ export function ColourSection({ clip }: { clip: Clip }): ReactNode {
               <div className="fx-field col-quick-field" {...(readOnly || keyed ? {} : touchSlide(slide, { begin: () => { gesture.current = newGestureKey(); }, set: (x) => moveQuick(q, x), end: endGesture }))}>
                 <span className="fx-label">{name}</span>
                 <input
-                  type="range" className="fx-slider col-quick-slider" data-testid={`col-quick-${q.id}`} aria-label={name} disabled={readOnly || keyed}
+                  type="range" className="fx-slider col-quick-slider" data-testid={`col-quick-${q.id}`} data-detent={0} aria-label={name} disabled={readOnly || keyed}
                   title={keyed ? t("colour.quick.keyed") : undefined}
                   min={-100} max={100} step={1} value={pos}
                   style={{ "--lo": `${Math.min(50, (pos + 100) / 2)}%`, "--hi": `${Math.max(50, (pos + 100) / 2)}%` } as CSSProperties}

@@ -95,11 +95,11 @@ export function newGestureKey(): number {
  * Rotation while dragging the rotate handle: Shift snaps to 15-degree steps, otherwise to a right angle (0, 90, 180, 270, ...) when within
  * 3 degrees of one. Pure; the handle (preview/TransformHandles) calls it with the raw angle in degrees.
  */
-export function snapRotation(deg: number, shift: boolean): number {
+export function snapRotation(deg: number, shift: boolean, tol = 3): number {
   if (!Number.isFinite(deg)) return deg;
   if (shift) return Math.round(deg / 15) * 15 || 0;
   const near = Math.round(deg / 90) * 90 || 0; // `|| 0` keeps -0 out
-  return Math.abs(deg - near) <= 3 ? near : deg;
+  return Math.abs(deg - near) <= tol ? near : deg;
 }
 
 /** Guide lines to draw while a move snaps, as fractions of the canvas (0 = left / top edge, 0.5 = centre, 1 = right / bottom edge). */
