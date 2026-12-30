@@ -310,7 +310,7 @@ fn slope_bpm(beats: &[f64]) -> Option<f64> {
         sxx += dx * dx;
     }
     let slope = sxy / sxx;
-    (slope > 0.0).then(|| 60.0 / slope)
+    (slope > 0.0).then_some(60.0 / slope)
 }
 
 #[cfg(test)]
