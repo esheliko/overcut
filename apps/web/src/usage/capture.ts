@@ -1,0 +1,131 @@
+/**
+ * Feeds the usage log (usageLog.ts) from the running app. Installed once before the first render; while the log is off every hook returns at
+ * once and the freeze timer does not run. Fails soft: the log is a courtesy and never takes the app down.
+ */
+import { createUsageLog, deviceOf, editName, safeError, safeKey, safeName, type UsageKind } from "./usageLog";
+
+let app = "unknown";
+let shell = "browser";
+
+export const usageLog = createUsageLog({
+  info: () => {
+    const d = deviceOf(typeof navigator === "undefined" ? undefined : navigator, typeof screen === "undefined" ? undefined : screen);
+    const lang = typeof document === "undefined" ? "" : document.documentElement.lang || "";
+    return { app, shell, lang: /^[a-z]{2}(-[A-Za-z]{2})?$/.test(lang) ? lang : "", ...d };
+  },
+});
+
+const safe = (f: () => void) => { try { f(); } catch { /* never break the app for the log */ } };
+const record = (kind: UsageKind, name?: string, n?: number) => safe(() => usageLog.record(kind, name, n));
+
+/**
+ * The app version and shell are known once the engine is up (App.tsx passes them, so this file needs no engine-client import and the store's
+ * unit tests stay light); `ms` = time since the page started.
+ */
+export function usageReady(version: string, backend: string, ms: number, shellKind: string): void {
+  if (/^[\w.+-]{1,40}$/.test(version)) app = version;
+  if (/^[a-z]{1,16}$/.test(shellKind)) shell = shellKind;
+  safe(() => {
+    usageLog.setInfo({ app, shell }); // the visit may have begun before the engine said its version
+    usageLog.record("ready", safeName(backend) ?? "", ms);
+  });
+}
+
+/** The app view (home, editor). Dialogs are noticed on their own (`open` on a `<dialog>` with a test id). */
+export const usageScreen = (name: string): void => record("screen", safeName(name) ?? "screen");
+
+/** One undo step: called by the project store for each new step (a drag that merges into the step before is not a new line). */
+export function usageEdit(ops: readonly { op?: unknown }[]): void {
+  const n = editName(ops);
+  if (n) record("edit", n);
+}
+export const usageUndo = (): void => record("undo");
+export const usageRedo = (): void => record("redo");
+export const usageError = (source: string, error: unknown): void => record("error", safeError(source, error));
+
+/** The crash screen: noted and written at once, since the page may be reloaded next. */
+export function usageCrash(source: string, error: unknown): void {
+  usageError(`crash-${source}`, error);
+  safe(() => usageLog.flush());
+}
+
+const CONTROL = "button, a[href], input, select, textarea, summary, label, canvas, [role=button], [role=menuitem], [role=menuitemradio], [role=tab], [role=option], [role=switch], [role=slider], [role=checkbox], [tabindex]";
+/**
+ * What a tap hit: the control's own test id, or "in-<the area's test id>" for a control without one (or a tap beside every control, which
+ * says the person looked for something there).
+ */
+export function tapName(target: Element): string | null {
+  const control = target.closest(CONTROL);
+  const own = control?.getAttribute("data-testid");
+  if (own) return safeName(own);
+  const area = safeName((control ?? target).closest("[data-testid]")?.getAttribute("data-testid"));
+  return area ? `in-${area}` : null;
+}
+
+const FREEZE_TICK = 500;
+/** A gap this long between timer ticks while the page is in front means it could not respond (a long task, a stalled main thread). */
+export const FREEZE_MS = 1500;
+
+let started = false;
+let timer = 0;
+let flushTimer = 0;
+
+function scheduleFlush(): void {
+  if (flushTimer) return;
+  flushTimer = window.setTimeout(() => { flushTimer = 0; safe(() => usageLog.flush()); }, 5000);
+}
+
+/** The freeze timer runs only while the log is on and the page is visible. */
+function syncTimer(): void {
+  const want = usageLog.enabled() && document.visibilityState === "visible";
+  if (want && !timer) {
+    let last = performance.now();
+    timer = window.setInterval(() => {
+      const t = performance.now();
+      const gap = t - last;
+      last = t;
+      if (gap >= FREEZE_MS && document.visibilityState === "visible") record("freeze", "", gap - FREEZE_TICK);
+    }, FREEZE_TICK);
+  } else if (!want && timer) { window.clearInterval(timer); timer = 0; }
+}
+
+export function startUsageCapture(): void {
+  if (started || typeof document === "undefined") return;
+  started = true;
+  safe(() => {
+    usageLog.subscribe(() => { if (usageLog.enabled()) scheduleFlush(); syncTimer(); });
+    document.addEventListener("click", (ev) => {
+      if (!usageLog.enabled() || !(ev.target instanceof Element) || ev.target.closest("[data-haptic]")) return;
+      record("tap", tapName(ev.target) ?? "page");
+    }, { capture: true, passive: true });
+    document.addEventListener("keydown", (ev) => {
+      if (!usageLog.enabled()) return;
+      const t = ev.target instanceof HTMLElement ? ev.target : null;
+      // A text field (not a checkbox, button or slider): letters typed there are never logged.
+      const typing = !!t && (t.isContentEditable || /^(TEXTAREA|SELECT)$/.test(t.tagName) || (t instanceof HTMLInputElement && !/^(checkbox|radio|button|submit|reset|range|color|file)$/.test(t.type)));
+      const key = safeKey(ev, typing);
+      if (key) record("key", key);
+    }, { capture: true, passive: true });
+    // A dialog that opens (a `<dialog>` with a test id gets `open`): the screen the person is on.
+    new MutationObserver((list) => {
+      if (!usageLog.enabled()) return;
+      for (const m of list) {
+        const el = m.target;
+        if (el instanceof HTMLDialogElement && el.open && m.oldValue === null) {
+          const name = safeName(el.getAttribute("data-testid"));
+          if (name) record("screen", name);
+        }
+      }
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ["open"], attributeOldValue: true, subtree: true });
+    // Errors arrive through crash.ts (`noteProblem`: unhandled rejections, failed imports) and the crash screen (`usageCrash`).
+    let away = false; // visibilitychange and pagehide both fire on the way out: one line
+    const hide = () => { if (!usageLog.enabled() || away) return; away = true; record("hidden"); safe(() => usageLog.flush()); };
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") hide();
+      else if (away) { away = false; record("shown"); }
+      syncTimer();
+    });
+    addEventListener("pagehide", hide);
+    syncTimer();
+  });
+}

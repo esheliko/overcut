@@ -1,6 +1,7 @@
 import { Component, useEffect, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n";
 import { buildCrashReport, currentSaveStatus, keepReport, messageOf, noteProblem, startCrashCapture, workState, type CrashInfo } from "./crash";
+import { usageCrash } from "../usage/capture";
 import { ReportActions } from "./ReportActions";
 
 /** The calm screen shown when the app cannot continue. No stack trace here: it goes into the saved or copied report (T3-04). */
@@ -8,7 +9,7 @@ export function ErrorScreen({ crash }: { crash: CrashInfo }) {
   const { t } = useI18n();
   const work = workState(currentSaveStatus());
   // "Keep crash reports on this device" (off by default): the report without file names is kept locally, once per crash.
-  useEffect(() => { keepReport(buildCrashReport(crash), messageOf(crash.error), crash.at); }, [crash]);
+  useEffect(() => { keepReport(buildCrashReport(crash), messageOf(crash.error), crash.at); usageCrash(crash.source, crash.error); }, [crash]);
   return (
     <main className="crash" data-testid="error-screen" role="alert">
       <h1>{t("crash.title")}</h1>

@@ -5,6 +5,7 @@
  */
 import type { Capabilities } from "@app/engine-client";
 import { buildReport } from "../diagnostics/report";
+import { usageError } from "../usage/capture";
 
 export type SaveStatus = "none" | "saved" | "saving" | "error";
 /** What the error screen may promise about the person's work. */
@@ -26,6 +27,7 @@ export const currentSaveStatus = (): SaveStatus => save;
 export function noteProblem(source: string, error: unknown, now = new Date(), context?: Record<string, unknown>): void {
   const stack = error instanceof Error && error.stack ? error.stack.slice(0, 1500) : undefined;
   recent.push({ at: now.toISOString(), source, message: messageOf(error), ...(stack ? { stack } : {}), ...(context ? { context } : {}) });
+  usageError(source, error); // the usage log, when on: kind and where only
   if (recent.length > 10) recent.shift();
 }
 

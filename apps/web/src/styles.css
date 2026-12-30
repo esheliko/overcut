@@ -771,6 +771,20 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 .net-details { margin-block: 12px; }
 .net-details > summary { display: inline-flex; align-items: center; min-block-size: 44px; font-weight: 600; color: var(--accent); cursor: pointer; }
 .net-scroll { max-block-size: 40dvh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+/* App menu > Privacy > Usage log (docs/features/usage-log.md) */
+.usage-log { margin-block-start: 20px; }
+/* The app's own buttons (Show is the main one, Delete reads as danger): two per row on a phone, one row on a computer. */
+.usage-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--space-2); margin-block: var(--space-2) var(--space-1); }
+.usage-actions > button { min-block-size: 48px; padding: 0 var(--space-3); font-size: var(--text-sm); font-weight: 600; }
+.usage-actions > button:disabled { opacity: var(--disabled-opacity); cursor: default; }
+.usage-switch { display: flex; align-items: center; gap: 8px; min-block-size: 44px; }
+.usage-scroll { max-block-size: 50dvh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 10px; }
+.usage-visit { border-block-end: 1px solid var(--line); }
+.usage-visit:last-child { border-block-end: 0; }
+.usage-visit > summary { min-block-size: 44px; padding-block: 10px; cursor: pointer; overflow-wrap: anywhere; }
+.usage-lines { margin: 0 0 10px; padding-inline-start: 0; list-style: none; font-size: var(--text-sm); }
+.usage-lines li { padding-block: 2px; overflow-wrap: anywhere; }
+.usage-lines time { color: var(--muted); font-variant-numeric: tabular-nums; margin-inline-end: 8px; }
 .net-table { inline-size: 100%; border-collapse: collapse; font-size: var(--text-sm); }
 .net-table th, .net-table td { padding: 6px 10px; text-align: start; border-block-end: 1px solid var(--line); white-space: nowrap; }
 .net-table .net-url { white-space: normal; overflow-wrap: anywhere; min-inline-size: 140px; }

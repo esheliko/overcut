@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { applyLocale, initialLocale, I18nProvider, loadLocale } from "./i18n";
 import { startNetworkCapture } from "./privacy/networkLog";
+import { startUsageCapture } from "./usage/capture";
 import { watchInstallPrompt } from "./install";
 import { installSelectOnFocus } from "./a11y/selectOnFocus";
 import { ErrorBoundary, ForcedError } from "./errorScreen/ErrorScreen";
@@ -22,6 +23,7 @@ watchInstallPrompt(); // the browser fires `beforeinstallprompt` early: keep it 
 applyLocale(initialLocale());
 installSelectOnFocus(); // EP-10: a number field selects its text on focus
 startNetworkCapture(); // the visible network log (Privacy menu, /diagnostics)
+startUsageCapture(); // the usage log, only when turned on in Privacy (docs/features/usage-log.md)
 
 // `/#timeline-bench` opens the S8 benchmark page (lazy chunk, not linked from the UI).
 const Diagnostics = lazy(() => import("./diagnostics/Diagnostics"));
