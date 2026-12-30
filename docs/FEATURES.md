@@ -170,6 +170,7 @@ All models are open-weight, downloaded on request, cached, removable, run locall
 | XT-05 | Version history with named snapshots and diff of timeline changes | P2 | M8 | + | Falls out of the operation log |
 | XT-06 | Privacy: no telemetry by default; visible network log; no third-party scripts (opt-in crash reports: M2, split to XT-06b) | P0 | M1 | + | Enforced by CSP and a test; log: Privacy menu and /diagnostics. Error screen with local "Copy diagnostics report": `docs/features/error-screen.md` |
 | XT-06b | Opt-in crash reports | P1 | M2 | + | Needs an optional, documented endpoint with a local fallback ("Copy crash report" to clipboard / file); off by default; listed in the allow-list and shown in the network log. Moved from M1: a backend conflicts with "no backend" unless designed with care |
+| XT-06c | Opt-in usage log: a per-device list of named actions (screens, taps, edits, undos, errors, freezes) for working out what to improve; off by default, kept on the device, readable in plain words, Save/Copy/Delete | P1 | M5 | + | Owner request 2026-12-30. `docs/features/usage-log.md`. Uploading is a separate, later decision |
 | XT-07 | Update mechanism (web: service worker; desktop: signed updater; mobile: stores) | P0 | M5 | = | |
 | XT-08 | Security: sandboxed plugin runtime, strict CSP, memory-safe engine, fuzzed demuxers | P0 | M1-M9 | + | |
 

@@ -1,12 +1,13 @@
 import { EffectClipboard } from "./effects/EffectClipboard";
 import { setPictureSizes } from "./media/pictureSizes";
-import { LEGACY_PROJECT_ID, ProjectFileError, createEngine, newProject, summarize, summarizeExtra, type CapcutReport, type ProjectEntry, type SnapshotKind, type Engine, type EngineBackend, type EngineInfo, type Op, type Project } from "@app/engine-client";
+import { LEGACY_PROJECT_ID, currentShell, ProjectFileError, createEngine, newProject, summarize, summarizeExtra, type CapcutReport, type ProjectEntry, type SnapshotKind, type Engine, type EngineBackend, type EngineInfo, type Op, type Project } from "@app/engine-client";
 import { installKeepFocus } from "./a11y/keepFocus";
 import { errorText, openFailureKind } from "./openError";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { announce } from "./a11y/announcer";
 import { useRovingTabindex } from "./a11y/roving";
 import { buildCrashReport, importFailure, reportAppInfo, reportCapsSource } from "./errorScreen/crash";
+import { usageReady, usageScreen } from "./usage/capture";
 import { SendReport } from "./errorScreen/ReportActions";
 import { reportFatal } from "./errorScreen/ErrorScreen";
 import { useI18n } from "./i18n";
@@ -296,7 +297,7 @@ function AppMenu({ compact, theme, save, project }: { compact: boolean; theme: {
   }, [open]);
   return (
     <div className="menu" ref={ref}>
-      <button ref={trigger} className="icon-btn" aria-label={t("menu.open")} title={t("menu.open")} aria-haspopup="true" aria-expanded={open} onClick={() => setOpen((o) => !o)}><Icon name="more" size={20} /></button>
+      <button ref={trigger} className="icon-btn" data-testid="menu-open" aria-label={t("menu.open")} title={t("menu.open")} aria-haspopup="true" aria-expanded={open} onClick={() => setOpen((o) => !o)}><Icon name="more" size={20} /></button>
       {open && (
         <div className="menu-pop" role="menu" data-compact={compact || undefined}>
           {compact && (
@@ -422,7 +423,7 @@ function Editor({ store }: { store: ProjectStore }) {
     function start() {
     createEngine()
       .then(async (e) => ({ info: await e.info(), backend: e.backend, engine: e }))
-      .then(({ engine: e, ...r }) => alive && (reportAppInfo({ version: r.info.version, backend: r.backend }), reportCapsSource(() => e.capabilities()), setDesktop(e.desktop), setNativeMedia(e.desktop ? e.media : undefined), setEngine({ status: "ready", engine: e, ...r }), setCore(e), provideEffectsEngine(e)))
+      .then(({ engine: e, ...r }) => alive && (reportAppInfo({ version: r.info.version, backend: r.backend }), usageReady(r.info.version, r.backend, performance.now(), currentShell().kind), reportCapsSource(() => e.capabilities()), setDesktop(e.desktop), setNativeMedia(e.desktop ? e.media : undefined), setEngine({ status: "ready", engine: e, ...r }), setCore(e), provideEffectsEngine(e)))
       .catch((e: unknown) => alive && (setEngine({ status: "error", message: e instanceof Error ? e.message : String(e) }), reportFatal("engine-start", e)));
     }
     return () => { alive = false; cancelAnimationFrame(raf); window.clearTimeout(timer); };
@@ -1067,6 +1068,8 @@ function Editor({ store }: { store: ProjectStore }) {
     setToast(t("projects.deleted", { name: e.name || t("app.untitled") }));
   });
   const showHome = openId === null && list !== null;
+  const usageView = list === null ? null : showHome ? "home" : "editor";
+  useEffect(() => { if (usageView) usageScreen(usageView); }, [usageView]); // the usage log, when on
   // M5 BL-2: a notice belongs to the screen that posted it. Leaving the editor for Projects takes the editor's notices away ("Canvas set to 9:16",
   // hints, "Ripple edits off"); the "deleted, Undo" notice posted on Projects itself is a new one and stays.
   const wasEditing = useRef(false);

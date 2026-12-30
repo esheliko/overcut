@@ -1,3 +1,4 @@
+import { usageEdit, usageRedo, usageUndo } from "../usage/capture";
 import { memoryCaps } from "../memory";
 import { applyEditPatch, type Editing, type EditOutcome, type Op, type Project } from "@app/engine-client";
 import { createContext, createElement, useContext, useSyncExternalStore, type ReactNode } from "react";
@@ -226,7 +227,7 @@ export class ProjectStore {
   readonly apply = (ops: Op | Op[], coalesce?: number, label?: string) => this.run((e) => e.apply(ops, coalesce), (changed) => {
     if (!changed) return;
     const merged = coalesce !== undefined && coalesce === this.lastCoalesce && this.undoStack.length > 0; // same undo step as the one before
-    if (!merged) this.undoStack.push(label ?? this.unnamed?.(ops) ?? null);
+    if (!merged) { this.undoStack.push(label ?? this.unnamed?.(ops) ?? null); usageEdit(Array.isArray(ops) ? ops : [ops]); } // the usage log: op names only, never the label (it can hold a file name)
     if (this.undoLimit > 0 && this.undoStack.length > this.undoLimit) { this.undoStack.shift(); this.recovered = true; } // the engine dropped its oldest step: the panel shows one "earlier edits" row
     this.lastCoalesce = coalesce;
     this.redoStack = [];
@@ -234,8 +235,8 @@ export class ProjectStore {
   });
   /** The fallback name of a step applied without a label (see `unnamed`). */
   readonly setUnnamedLabel = (fn: ((ops: Op | Op[]) => string) | null): void => { this.unnamed = fn; };
-  readonly undo = () => this.run((e) => e.undo(), (changed) => { if (changed) { this.redoStack.push(this.undoStack.pop() ?? null); this.lastCoalesce = undefined; this.saveLabels(); } });
-  readonly redo = () => this.run((e) => e.redo(), (changed) => { if (changed) { this.undoStack.push(this.redoStack.pop() ?? null); this.lastCoalesce = undefined; this.saveLabels(); } });
+  readonly undo = () => this.run((e) => e.undo(), (changed) => { if (changed) { usageUndo(); this.redoStack.push(this.undoStack.pop() ?? null); this.lastCoalesce = undefined; this.saveLabels(); } });
+  readonly redo = () => this.run((e) => e.redo(), (changed) => { if (changed) { usageRedo(); this.undoStack.push(this.redoStack.pop() ?? null); this.lastCoalesce = undefined; this.saveLabels(); } });
 
   readonly setSelection = (selection: ReadonlySet<string>): void => {
     if (selection !== this.state.selection) this.set({ selection: selection.size === 0 ? NO_SELECTION : selection });
