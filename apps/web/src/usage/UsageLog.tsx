@@ -72,11 +72,11 @@ export function UsageLog() {
           <p role="status" data-testid="usage-summary">
             {visits.length === 0 ? t("usage.empty") : t("usage.summary", { visits: all.visits, minutes: mins(all.minutes), edits: all.edits, undos: all.undos, errors: all.errors, freezes: all.freezes })}
           </p>
-          <div className="crash-actions">
-            <button type="button" data-testid="usage-show" aria-expanded={show} onClick={() => setShow((s) => !s)} disabled={visits.length === 0}>{show ? t("usage.hide") : t("usage.show")}</button>
-            <button type="button" data-testid="usage-save" onClick={() => void save()} disabled={visits.length === 0}>{t("usage.save")}</button>
-            <button type="button" data-testid="usage-copy" onClick={() => void copy()} disabled={visits.length === 0}>{t("usage.copy")}</button>
-            <button type="button" data-testid="usage-clear" onClick={() => { usageLog.clear(); setShow(false); setStatus(""); }} disabled={visits.length === 0}>{t("usage.clear")}</button>
+          <div className="usage-actions">
+            <button type="button" className="export-go" data-testid="usage-show" aria-expanded={show} onClick={() => setShow((s) => !s)} disabled={visits.length === 0}>{show ? t("usage.hide") : t("usage.show")}</button>
+            <button type="button" className="export-secondary" data-testid="usage-save" onClick={() => void save()} disabled={visits.length === 0}>{t("usage.save")}</button>
+            <button type="button" className="export-secondary" data-testid="usage-copy" onClick={() => void copy()} disabled={visits.length === 0}>{t("usage.copy")}</button>
+            <button type="button" className="export-secondary export-danger" data-testid="usage-clear" onClick={() => { usageLog.clear(); setShow(false); setStatus(""); }} disabled={visits.length === 0}>{t("usage.clear")}</button>
           </div>
           <p className="crash-muted" role="status" data-testid="usage-status">{message}</p>
           {status === "manual" && <textarea ref={area} className="crash-report" readOnly value={text()} aria-label={t("usage.title")} />}
