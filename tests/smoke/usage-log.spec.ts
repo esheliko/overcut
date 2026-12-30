@@ -2,7 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 
 /**
  * XT-06c (docs/features/usage-log.md): the usage log is off until turned on in App menu > Privacy; then screens, taps and keys show up in plain
- * words, survive a reload as a second visit, save as a JSON file, and never hold typed text. Turning it off deletes it. No request is made.
+ * words, survive a reload as a second visit, save as a JSON file, and never hold typed text. Turning it off deletes it. The switch says it is sent
+ * once a day; that upload is covered by tests/unit/usage-upload.test.ts.
  */
 const network = (u: string) => /^(https?|wss?):/.test(u);
 
@@ -21,6 +22,7 @@ test("the usage log records named actions only, on the device", async ({ page, c
   await privacy(page);
   const keep = page.getByTestId("usage-keep");
   await expect(keep).not.toBeChecked();
+  await expect(page.getByTestId("privacy-usage")).toContainText("send it to the developer once a day"); // turning it on agrees to the upload: the words say so
   await expect(page.getByTestId("usage-summary")).toHaveCount(0);
   await keep.check();
   await expect(page.getByTestId("usage-summary")).toBeVisible();
@@ -34,8 +36,8 @@ test("the usage log records named actions only, on the device", async ({ page, c
   await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
 
   const sent: string[] = [];
-  // Only the app's own files may load (a lazy chunk when a panel opens): nothing to /api and no other host.
-  context.on("request", (r) => { if (network(r.url()) && (new URL(r.url()).host !== new URL(page.url()).host || new URL(r.url()).pathname.startsWith("/api"))) sent.push(r.url()); });
+  // Nothing goes to another host (the daily upload, 30 s after start, goes to the site's own /api/report).
+  context.on("request", (r) => { if (network(r.url()) && new URL(r.url()).host !== new URL(page.url()).host) sent.push(r.url()); });
   await privacy(page);
   await expect(page.getByTestId("usage-summary")).toContainText("2 visits");
   await page.getByTestId("usage-show").click();
@@ -62,5 +64,5 @@ test("the usage log records named actions only, on the device", async ({ page, c
   // Off deletes everything.
   await keep.uncheck();
   expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("overcut.usage")))).toEqual([]);
-  expect(sent, "the usage log must never make a request").toEqual([]);
+  expect(sent, "the usage log never contacts another host").toEqual([]);
 });

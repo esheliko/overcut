@@ -2,9 +2,12 @@
  * Feeds the usage log (usageLog.ts) from the running app. Installed once before the first render; while the log is off every hook returns at
  * once and the freeze timer does not run. Fails soft: the log is a courtesy and never takes the app down.
  */
+import { uploadDue } from "./upload";
 import { createUsageLog, deviceOf, editName, safeError, safeKey, safeName, type UsageKind } from "./usageLog";
 
 let app = "unknown";
+let uploadTimer = 0;
+export const UPLOAD_DELAY_MS = 30_000;
 let shell = "browser";
 
 export const usageLog = createUsageLog({
@@ -29,6 +32,8 @@ export function usageReady(version: string, backend: string, ms: number, shellKi
     usageLog.setInfo({ app, shell }); // the visit may have begun before the engine said its version
     usageLog.record("ready", safeName(backend) ?? "", ms);
   });
+  // The daily upload, a while after the app is up (never while it is starting): only where the person agreed, at most once a day.
+  if (!uploadTimer && typeof window !== "undefined") uploadTimer = window.setTimeout(() => void uploadDue(usageLog), UPLOAD_DELAY_MS);
 }
 
 /** The app view (home, editor). Dialogs are noticed on their own (`open` on a `<dialog>` with a test id). */

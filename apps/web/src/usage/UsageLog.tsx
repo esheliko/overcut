@@ -37,7 +37,8 @@ function VisitRow({ v, testId }: { v: Visit; testId: string }) {
 
 /**
  * App menu > Privacy > Usage log (docs/features/usage-log.md): the switch (off by default, per device), a one-line summary, the whole log in
- * plain words, and Save / Copy / Delete. Nothing here sends anything.
+ * plain words, and Save / Copy / Delete. Turning it on agrees to the daily upload (upload.ts); a log turned on under the older, device-only
+ * wording keeps to the device until the person taps "Send it too".
  */
 export function UsageLog() {
   const { t } = useI18n();
@@ -48,6 +49,8 @@ export function UsageLog() {
   const area = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (status === "manual") { area.current?.focus(); area.current?.select(); } }, [status]);
   const visits = on ? usageLog.visits() : [];
+  const sent = usageLog.sent();
+  const sentLine = sent.ok ? t("usage.sentOn", { day: new Date(`${sent.ok}T12:00:00Z`).toLocaleDateString([], { day: "numeric", month: "short" }) }) : t("usage.notSent");
   const all = summarizeAll(visits);
   const text = () => JSON.stringify(usageLog.file());
   const copy = async () => { try { await navigator.clipboard.writeText(text()); setStatus("copied"); } catch { setStatus("manual"); } };
@@ -67,6 +70,13 @@ export function UsageLog() {
         <input type="checkbox" checked={on} onChange={(e) => { usageLog.setEnabled(e.target.checked); setShow(false); setStatus(""); }} data-testid="usage-keep" />
         {t("usage.keep")}
       </label>
+      {on && !usageLog.uploads() && (
+        <div className="usage-agree" data-testid="usage-local-only">
+          <p>{t("usage.localOnly")}</p>
+          <button type="button" className="export-secondary" data-testid="usage-agree" onClick={() => usageLog.agreeToUpload()}>{t("usage.agree")}</button>
+        </div>
+      )}
+      {on && usageLog.uploads() && <p className="diag-muted" data-testid="usage-sent">{sentLine}</p>}
       {on && (
         <>
           <p role="status" data-testid="usage-summary">

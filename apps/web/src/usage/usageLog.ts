@@ -2,7 +2,8 @@
  * The usage log (docs/features/usage-log.md): off until the person turns it on in App menu > Privacy, on each device separately. Each visit
  * (one page load) is a list of timed lines: screens opened, buttons tapped (by their fixed test id), shortcut keys, edits (by operation name),
  * undo and redo, errors (by kind), freezes, with the app version. Never typed text, file names, media, project names or track names.
- * Kept in this browser's local storage only; the oldest visits are dropped to stay under the caps. Pure and framework-free (unit tested).
+ * Kept in this browser's local storage; the oldest visits are dropped to stay under the caps. Finished visits are uploaded at most once a day
+ * to a private repository (upload.ts), only where the person turned the log on under the text that says so. Pure and framework-free (unit tested).
  */
 
 export type UsageKind =
@@ -58,6 +59,13 @@ export const MAX_CHARS = 400_000;
 export const KEY_ON = "overcut.usage.on";
 export const KEY_VISITS = "overcut.usage.visits";
 export const KEY_DEVICE = "overcut.usage.device";
+/** `{ day, ok, ids }`: the last day an upload was tried, the last day one worked, and the visits already uploaded. */
+export const KEY_SENT = "overcut.usage.sent";
+/** KEY_ON is "1" when the log was turned on while it stayed on the device (PR 558's wording), "2" when turned on under the text that says it uploads. */
+const ON_LOCAL = "1";
+const ON_UPLOAD = "2";
+
+export interface SentState { day: string; ok: string; ids: string[] }
 
 export type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 const localStore = (): Store | null => { try { return typeof localStorage === "undefined" ? null : localStorage; } catch { return null; } };
@@ -137,8 +145,17 @@ export function deviceOf(nav: { userAgent?: string; language?: string; maxTouchP
 
 export interface UsageLog {
   enabled(): boolean;
-  /** Turning it on starts a visit now; turning it off deletes everything kept. */
+  /** On, and agreed to the daily upload (turned on under the text that says so, or agreed later). */
+  uploads(): boolean;
+  /** Turning it on (which now includes the daily upload) starts a visit; turning it off deletes everything kept. */
   setEnabled(on: boolean): void;
+  /** A log turned on while it stayed on the device: the person agrees to the daily upload too. */
+  agreeToUpload(): void;
+  sent(): SentState;
+  /** Finished visits not uploaded yet, oldest first (the visit in progress waits for a later day). */
+  unsent(): Visit[];
+  /** After an upload attempt on `day`: `ids` are the visits the server stored (none when it failed). */
+  markSent(day: string, ids: readonly string[]): void;
   record(kind: UsageKind, name?: string, n?: number): void;
   /** The app version and shell, once known: set on the current visit (visits begun from now on get them through `info`). */
   setInfo(info: Partial<VisitInfo>): void;
@@ -172,7 +189,14 @@ export function createUsageLog(opts: { store?: Store | null; now?: () => number;
     setTimeout(() => { pending = false; changed(); }, 0);
   };
 
-  const on = () => { try { return store?.getItem(KEY_ON) === "1"; } catch { return false; } };
+  const flag = () => { try { return store?.getItem(KEY_ON) ?? null; } catch { return null; } };
+  const on = () => { const f = flag(); return f === ON_LOCAL || f === ON_UPLOAD; };
+  const readSent = (): SentState => {
+    try {
+      const v = JSON.parse(store?.getItem(KEY_SENT) ?? "null") as Partial<SentState> | null;
+      return { day: typeof v?.day === "string" ? v.day : "", ok: typeof v?.ok === "string" ? v.ok : "", ids: Array.isArray(v?.ids) ? v.ids.filter((x): x is string => typeof x === "string") : [] };
+    } catch { return { day: "", ok: "", ids: [] }; }
+  };
   const stored = (): Visit[] => {
     try {
       const v = JSON.parse(store?.getItem(KEY_VISITS) ?? "[]") as unknown;
@@ -187,14 +211,31 @@ export function createUsageLog(opts: { store?: Store | null; now?: () => number;
 
   return {
     enabled: on,
+    uploads: () => flag() === ON_UPLOAD,
+    agreeToUpload() {
+      try { if (on()) store?.setItem(KEY_ON, ON_UPLOAD); } catch { /* storage blocked */ }
+      changed();
+    },
+    sent: readSent,
+    unsent() {
+      if (!on()) return [];
+      const done = new Set(readSent().ids);
+      return stored().filter((v) => v.id !== current?.id && !done.has(v.id) && v.lines.length > 0).reverse();
+    },
+    markSent(day, ids) {
+      const s = readSent();
+      const next: SentState = { day, ok: ids.length > 0 ? day : s.ok, ids: [...s.ids, ...ids].slice(-(MAX_VISITS * 3)) };
+      try { store?.setItem(KEY_SENT, JSON.stringify(next)); } catch { /* tried again another day */ }
+      changed();
+    },
     setEnabled(v) {
       try {
         if (v) {
-          store?.setItem(KEY_ON, "1");
+          store?.setItem(KEY_ON, ON_UPLOAD);
           if (!store?.getItem(KEY_DEVICE)) store?.setItem(KEY_DEVICE, randomId());
           begin();
         } else {
-          store?.removeItem(KEY_ON); store?.removeItem(KEY_VISITS); store?.removeItem(KEY_DEVICE);
+          store?.removeItem(KEY_ON); store?.removeItem(KEY_VISITS); store?.removeItem(KEY_DEVICE); store?.removeItem(KEY_SENT);
           current = null;
         }
       } catch { /* storage blocked: the switch simply does not stick */ }

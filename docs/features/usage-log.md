@@ -33,8 +33,14 @@ Hooks: `main.tsx` (`startUsageCapture`), `App.tsx` (engine ready, home/editor vi
   newest first, opens to its lines in plain words: "18:42:03 Tapped export go", "Edit: split", "The app froze for 2.1 s"), **Save log**
   (`overcut-usage-<date>.json`), **Copy log** (same JSON) and **Delete the log**. Also on `/diagnostics` (it shows the Privacy log).
 - **Where it runs**: the web app and the Android/desktop app shells alike (same code, local storage in the webview).
-- **Nothing is sent.** Uploading (for example once a day to a private store) is a separate decision for the owner; it would need its own
-  endpoint, a deploy-script change (process session) and a token, and must stay within the free Vercel and GitHub limits.
+- **Daily upload** (ADR 0025, `upload.ts`): the switch reads "Keep a usage log and send it to the developer once a day" and turning it on
+  agrees (`overcut.usage.on` = "2"). A log turned on under the older device-only wording ("1") stays here until the person taps **Send it
+  too**. Once a day (UTC), 30 s after the engine is up, the finished visits not sent yet go to `/api/report` (`kind: "usage"`; the phone and
+  desktop apps use the live site's URL), which writes one file per upload to the private repo `esheliko/overcut-usage` under
+  `logs/<day>/<device>-<time>.json`. Sent visit ids are remembered (`overcut.usage.sent`) so nothing is sent twice; a failed try waits a day.
+  The section shows "Last sent ... " or "Not sent yet". Needs `OVERCUT_USAGE_TOKEN` on Vercel (fine-grained, Contents read and write on that
+  repo only); without it the server answers 503 and stores nothing. Read the logs: `gh api repos/esheliko/overcut-usage/contents/logs/<day>`
+  (the session needs that repo added).
 
 ## Saved file
 `{ overcut_usage_log: 1, device: "<random>", saved: "<ISO time>", visits: Visit[] }`, `Visit` as in `usageLog.ts`. The device id tells family
@@ -48,3 +54,5 @@ visible. Nothing runs on the timeline's per-frame path.
 - Unit: off records nothing; lines and timing; off deletes all; caps by count and size; `safeName` / `safeKey` / `safeError` / `editName`;
   device classes; summary; the test id template scan.
 - Smoke: turn the log on in Privacy, do a few things, see the lines in plain words, check that a typed project name is not in the saved JSON.
+- Upload (`tests/unit/usage-upload.test.ts`): once a day, never twice, failed tries wait a day, device-only consent does not upload until agreed,
+  endpoint per platform, batching; the server's file path, token, origin, shape checks and app-shell origins.
