@@ -42,5 +42,15 @@
   "update.ready": "גרסה חדשה של OverCut מוכנה.",
   "update.busy": "ייצוא פועל. טוענים מחדש כשהוא מסתיים.",
   "update.failed": "העדכון לא התחיל. מנסים שוב.",
-  "update.reload": "טעינה מחדש"
+  "update.reload": "טעינה מחדש",
+  "update.later": "אחר כך",
+  "update.installReady": "עדכון מוכן להתקנה.",
+  "update.install": "התקנה",
+  "update.downloading": "העדכון יורד… {percent}%",
+  "update.allow": "מאשרים ל-OverCut להתקין עדכונים, ואז מקישים שוב על התקנה.",
+  "update.installFailed": "העדכון לא ירד. מנסים שוב.",
+  "update.installBusy": "ייצוא פועל. מתקינים כשהוא מסתיים.",
+  "update.setting.title": "עדכונים",
+  "update.setting.intro": "כשהאפליקציה נפתחת, לכל היותר פעם ב-6 שעות, היא מחפשת גרסה חדשה באתר של OverCut ומורידה אותה. היא בודקת שהקבצים באמת מ-OverCut. שום דבר עליכם לא נשלח.",
+  "update.setting.auto": "עדכון אוטומטי"
 }

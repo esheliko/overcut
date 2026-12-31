@@ -19,6 +19,8 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+# Reads the update pointer and files.json (src/ota.rs). Also used by the desktop commands.
+serde_json = "1"
 
 # Desktop only: the engine commands, dialogs, model downloads and native captions (`src/commands.rs`). The Android and iOS apps run
 # the wasm engine in the webview (ADR 0023), so their library links none of this.
@@ -44,7 +46,6 @@ ureq = { version = "2", default-features = false, features = ["tls"] }
 app-ai = { path = "../../../crates/ai" }
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic"] }
 serde = { version = "1", features = ["derive"], optional = true }
-serde_json = "1"
 # Reads the loaded ONNX Runtime's version (already in the tree through ort).
 libloading = "0.9"
 

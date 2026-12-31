@@ -86,3 +86,26 @@ test("a waiting update shows one calm line, and an export in progress holds the 
   await page.getByTestId("update-reload").click();
   await expect(line).toContainText("An export is running");
 });
+
+test("the Android app's Install line fits, holds during an export, and Later hides it (docs/features/updates.md)", async ({ page }, info) => {
+  if (info.project.name === "phone") await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto("/?e2e");
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  type Hook = { __overcutUpdateInstall(phase?: string): void };
+  const line = page.getByTestId("update-line");
+  for (const [phase, text] of [["allow", "Allow OverCut to install updates"], ["downloading", "Downloading the update"], ["ready", "An update is ready to install"]] as const) {
+    await page.evaluate((p) => (window as unknown as Hook).__overcutUpdateInstall(p), phase);
+    await expect(line).toContainText(text);
+    const box = await line.boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    for (const b of await line.getByRole("button").all()) { const r = (await b.boundingBox())!; expect(r.height).toBeGreaterThanOrEqual(info.project.name === "phone" ? 44 : 32); /* --target: 44 px on touch */ expect(r.x + r.width).toBeLessThanOrEqual(box!.x + box!.width); }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  }
+  await expect(page.getByTestId("update-install")).toBeVisible();
+  await page.evaluate(() => { const b = document.createElement("button"); b.setAttribute("data-testid", "export-chip"); b.hidden = true; document.body.append(b); });
+  await page.getByTestId("update-install").click();
+  await expect(line).toContainText("An export is running. Install when it finishes.");
+  await page.getByTestId("update-later").click();
+  await expect(line).toHaveCount(0);
+});

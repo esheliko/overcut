@@ -13,6 +13,8 @@ mod model_store;
 mod models;
 #[cfg(all(desktop, feature = "native-media"))]
 mod native;
+/// Self-update of the screens in the Android app (docs/features/updates.md); pure logic everywhere, the `Assets` wrapper on Android only.
+pub mod ota;
 #[cfg(all(desktop, any(test, feature = "native-media")))]
 mod proxy_store;
 #[cfg(desktop)]
@@ -41,8 +43,12 @@ pub fn run() {
     let builder = tauri::Builder::default().plugin(shell_plugin());
     #[cfg(desktop)]
     let builder = commands::install(builder);
+    #[allow(unused_mut)]
+    let mut context = tauri::generate_context!();
+    #[cfg(target_os = "android")]
+    ota::serve::install(&mut context);
     builder
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building the application")
         .run(|app, event| {
             // macOS delivers "Open with" as an event, not as arguments. (iOS open-with is an M5 OS door of its own, ADR 0023 point 2.)

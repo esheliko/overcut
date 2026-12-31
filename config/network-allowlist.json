@@ -5,6 +5,13 @@
   "desktopOnlyHosts": [
     "ciscobinary.openh264.org"
   ],
+  "appOnlyHosts": [
+    "overcut-brown.vercel.app",
+    "github.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com"
+  ],
+  "_appOnlyHosts": "Contacted only by the Android app's native updater (OverCutUpdates.kt), never by the page: the update list and changed files from the live web deploy, and a new APK from the GitHub release (docs/features/updates.md). On by default (owner, 2026-12-31), off in Privacy > Updates.",
   "onClickHosts": [
     "huggingface.co",
     "*.huggingface.co",

@@ -90,6 +90,7 @@ Sizes: arm64 APK 18.0 MB, x86_64 APK 18.5 MB, iOS simulator app 15.6 MB (budget 
 ## Installing on a family phone
 - **Android.** Open the GitHub release (or Actions run, "Mobile apps", artifact `overcut-android`) on the phone and download
   `OverCut-<tag>-android-arm64.apk`. Tap it; when Android asks, allow "Install unknown apps" for the browser or Files app, then install.
+  The newest APK is always at the GitHub release `android` (`OverCut-android-arm64.apk`); after one install the app updates itself (`updates.md`).
   The next version installs over it and keeps your projects, as long as the owner set the signing secrets (DEPLOYING.md > Android signing);
   an APK from a run without them uses a throwaway key and needs the old app uninstalled first (projects are deleted with it: export first).
 - **iPhone.** The iOS app is only compile-checked in CI (simulator build; a device build needs Apple signing). iPhones use the PWA:
@@ -142,7 +143,7 @@ Since lane S an emulator run checks the doors in CI (see Building); this plan is
 ## What is not built
 - Store releases and iOS device builds: no stores for now (family only).
 - iOS OS doors (iPhones use the PWA, no stores): nothing beyond the compile check.
-- Updates in the phone apps: MB-05.
+- iOS app updates (no device builds). Android updates itself: `docs/features/updates.md`.
 - The apps have never run on a device or emulator in this PR; the first CI run and the Dec 14 device run are the test.
 
 ## Test plan

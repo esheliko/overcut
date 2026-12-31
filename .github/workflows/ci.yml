@@ -290,6 +290,15 @@ jobs:
       - if: steps.changed.outputs.yes == 'true' && env.VERCEL_TOKEN != ''
         uses: actions/download-artifact@v4
         with: { name: web-dist, path: apps/web/dist }
+      # The Android app's self-update (docs/features/updates.md): sign app-update/files.json with the family key, ~5 s. Without the
+      # ANDROID_KEYSTORE_* secrets it only warns and the phones keep their version.
+      - name: Sign the app update
+        if: steps.changed.outputs.yes == 'true' && env.VERCEL_TOKEN != ''
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: bash scripts/app-update-sign.sh apps/web/dist
       - name: Deploy to Vercel
         if: steps.changed.outputs.yes == 'true' && env.VERCEL_TOKEN != ''
         run: |

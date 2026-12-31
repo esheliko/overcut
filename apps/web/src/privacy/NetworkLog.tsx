@@ -3,6 +3,7 @@ import { useI18n } from "../i18n";
 import { networkLog, summarize } from "./networkLog";
 import { CrashReports } from "./CrashReports";
 import { UsageLog } from "../usage/UsageLog";
+import { UpdateSetting } from "../update/UpdateSetting";
 
 const kb = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 
@@ -40,6 +41,7 @@ export function NetworkLog() {
       </details>
       <CrashReports />
       <UsageLog />
+      <UpdateSetting />
     </div>
   );
 }

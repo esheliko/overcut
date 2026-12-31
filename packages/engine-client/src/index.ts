@@ -47,6 +47,7 @@ export { applyEditPatch, type ClipSplice, type EditPatch, type SequencePatch, ty
 
 /** True inside a Tauri shell (desktop or mobile app), false in a plain browser. Which backend answers is `platform.ts`'s call, not this. */
 export const isTauri = (): boolean => currentShell().kind !== "browser";
+export { appUpdater, parseState as parseUpdateState, UPDATE_EVENT, type AppUpdater, type UpdateBridge, type UpdateState, type UpdatePhase, type UpdateGlobals } from "./app-update";
 export { mobileDoors, hasAndroidDoors, INCOMING_EVENT, NOTIFY_PERMISSION_EVENT, type MobileDoors, type AndroidBridge, type DoorsGlobals } from "./mobile-doors";
 export { currentShell, detectShell, hasNativeEngine, hasNativeStorage, type ShellGlobals, type ShellInfo, type ShellKind } from "./platform";
 

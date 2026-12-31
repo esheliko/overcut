@@ -42,5 +42,15 @@
   "update.ready": "A new version of OverCut is ready.",
   "update.busy": "An export is running. Reload when it finishes.",
   "update.failed": "The update did not start. Try again.",
-  "update.reload": "Reload"
+  "update.reload": "Reload",
+  "update.later": "Later",
+  "update.installReady": "An update is ready to install.",
+  "update.install": "Install",
+  "update.downloading": "Downloading the update… {percent}%",
+  "update.allow": "Allow OverCut to install updates, then tap Install again.",
+  "update.installFailed": "The update did not download. Try again.",
+  "update.installBusy": "An export is running. Install when it finishes.",
+  "update.setting.title": "Updates",
+  "update.setting.intro": "When the app opens, at most every 6 hours, it looks for a new version on OverCut's own website and downloads it. It checks the files are really from OverCut. Nothing about you is sent.",
+  "update.setting.auto": "Update automatically"
 }

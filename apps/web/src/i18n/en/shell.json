@@ -176,6 +176,7 @@
   "net.from.worker": "Background worker",
   "net.from.service-worker": "Service worker",
   "net.from.user-download": "Your download",
+  "net.from.app-update": "App update check",
   "crash.title": "Something went wrong",
   "crash.body": "OverCut ran into a problem it could not recover from. Reloading usually fixes it.",
   "crash.work.saved": "Your work is saved on this device. Reload and it will be there.",

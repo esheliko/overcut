@@ -176,6 +176,7 @@
   "net.from.worker": "עבודה ברקע",
   "net.from.service-worker": "Service worker",
   "net.from.user-download": "הורדה שלכם",
+  "net.from.app-update": "בדיקת עדכון",
   "crash.title": "משהו השתבש",
   "crash.body": "‏OverCut נתקלה בבעיה שהיא לא יכלה להתאושש ממנה. בדרך כלל טעינה מחדש פותרת את זה.",
   "crash.work.saved": "העבודה שלכם שמורה במכשיר. אחרי טעינה מחדש היא תהיה שם.",
