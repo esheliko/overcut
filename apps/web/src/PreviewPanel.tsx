@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExtern
 import { announce } from "./a11y/announcer";
 import { useI18n } from "./i18n";
 import { Icon } from "./icons";
-import { clipCount, timelineEnd } from "./media/plan";
+import { clipCount, formatDuration, timelineEnd } from "./media/plan";
 import { useImportPicker } from "./media/MediaBin";
 import { runSampleEdit, sampleClipFile } from "./onboarding/Guide";
 import type { Source } from "./media/sources";
@@ -89,10 +89,10 @@ interface Props {
   handlesOn?: boolean;
   /** Media whose file is not on this device (id -> file name). The frame says so, with the way out, instead of staying plain black. */
   missing?: ReadonlyMap<string, string>;
-  /** Of the missing media, the ones that only need choosing again after a reload (a plain file input keeps no handle): worded as that, never as "missing". */
-  reopen?: ReadonlySet<string>;
   /** Choose the file again for one missing media item. */
   onRelink?(id: string): void;
+  /** The kept poster of a media item (shown on the missing-file frame so the person sees which video to pick). */
+  posterOf?(id: string): string | undefined;
 }
 
 /** The playhead time. Not a React subscription: a tick writes the text node directly (P-3: playback was ~29 React commits/s for this one string). It re-renders only when the rate or the length change.
@@ -151,24 +151,35 @@ function Timecode({ rate, endFrame, label, fieldLabel, onSeek }: { rate: Rate; e
   );
 }
 
-/** Words on the picture when the clip under the playhead has no file on this device: its name and the one action that fixes it. Renders nothing otherwise. */
-function MissingFrame({ missing, reopen, rate, onRelink }: { missing: ReadonlyMap<string, string>; reopen?: ReadonlySet<string>; rate: Rate; onRelink(id: string): void }) {
-  const { t } = useI18n();
-  // A string selector: the panel re-renders when the answer changes, not on every playhead tick.
-  const id = useProjectStore((s) => {
-    if (missing.size === 0 || !s.project) return "";
+/** The media under the playhead whose file is not on this device, or "". A string selector: the panel re-renders when the answer changes, not on every playhead tick. */
+function useMissingAt(missing: ReadonlyMap<string, string> | undefined, rate: Rate): string {
+  return useProjectStore((s) => {
+    if (!missing || missing.size === 0 || !s.project) return "";
     const now = (s.playhead * TICKS_PER_SECOND * rate.den) / rate.num;
     for (const tr of s.project.sequences[0]?.tracks ?? []) for (const c of tr.clips) if (missing.has(c.media) && now >= c.start && now < c.start + c.duration) return c.media;
     return "";
   });
-  if (!id) return null;
-  const name = missing.get(id) ?? "";
+}
+
+/**
+ * Words on the picture when the clip under the playhead has no file on this device: which file it is (poster, name, length), why it is not here, and
+ * the one action that brings it back. Android audit 2026-12-31: "Media missing" + "Choose file" read as "import a video", so a different video was
+ * picked; it now says this is the project's own file and that the same one has to be picked, and the selected clip's frame no longer covers it.
+ */
+function MissingFrame({ id, missing, poster, onRelink }: { id: string; missing: ReadonlyMap<string, string>; poster?: string; onRelink(id: string): void }) {
+  const { t } = useI18n();
+  const ref = useProjectStore((s) => s.project?.media.find((m) => m.id === id));
+  const name = missing.get(id) ?? ref?.name ?? "";
+  const kind = ref?.kind ?? "video";
+  const why = ref?.uri.startsWith("file:") ? "reopen" : ref?.uri.startsWith("kept:") ? "kept" : "moved";
+  const length = ref?.duration ? formatDuration(ref.duration) : "";
   return (
-    <div className="media-missing" data-testid="media-missing">
-      <Icon name="film" size={28} />
-      <strong>{t(reopen?.has(id) ? "preview.reopen" : "preview.missing")}</strong>
-      <span className="media-missing-name">{name}</span>
-      <button className="chip-btn" onClick={() => onRelink(id)} data-testid="media-missing-choose">{t("media.relink")}</button>
+    <div className="media-missing" data-testid="media-missing" data-why={why}>
+      {poster ? <img className="media-missing-poster" src={poster} alt="" /> : <Icon name={kind === "audio" ? "audio" : kind === "image" ? "media" : "film"} size={28} />}
+      <strong>{t("preview.missing", { kind })}</strong>
+      <span className="media-missing-name" dir="auto">{length ? t("preview.missing.name", { name, length }) : name}</span>
+      <span className="media-missing-why">{why === "reopen" ? t("preview.reopen") : why === "kept" ? t("preview.missing.why.kept") : t("preview.missing.why.moved")}</span>
+      <button className="chip-btn" onClick={() => onRelink(id)} data-testid="media-missing-choose">{t("preview.missing.pick", { kind })}</button>
     </div>
   );
 }
@@ -206,7 +217,7 @@ const onClipAt = (clip: Clip | null, frame: number, rate: Rate): boolean => {
  * The player, the GPU compositor and the decoders live in the preview Worker (`preview/worker.ts`); this component sends it the project, the files and
  * the transport commands, and shows the playhead it reports.
  */
-export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, playing, onCanvas, onPlaying, pictureOf, handlesOn = true, missing, reopen, onRelink }: Props) {
+export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, playing, onCanvas, onPlaying, pictureOf, handlesOn = true, missing, onRelink, posterOf }: Props) {
   const { t } = useI18n();
   useScopeCommands();
   const store = useStore();
@@ -529,7 +540,10 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
   const sel = view.has ? selectedVideoClip(project, selection) : null;
   const onSel = useProjectStore((s) => onClipAt(sel, s.playhead, rate));
   const handled = sel && onSel ? sel : null;
-  const showHandles = !!handled && !readOnly && handlesOn && fs === "off"; // a full-screen preview is for looking: no editing frame on the picture (DESK-8)
+  // Android audit 2026-12-31: the missing-file frame is the picture now, so no move/scale frame over it (its grab area covered "Choose file" and taps moved the unseen clip).
+  const missingId = useMissingAt(missing, rate);
+  const missingUp = !!missingId && !!onRelink && !playing;
+  const showHandles = !!handled && !readOnly && handlesOn && fs === "off" && !missingUp; // a full-screen preview is for looking: no editing frame on the picture (DESK-8)
   const canvasText = canvasSummary(size, rate);
   // T2-07: a project with only sound shows a waveform and a note instead of an empty black frame (the meters beside it show the level).
   const soundOnly = useMemo(() => { const seq = project?.sequences[0]; return view.has && !!project && !!seq && !sequenceHasPicture(project, seq); }, [project, view.has]);
@@ -554,7 +568,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
     return clipAt(project, now, size, ((e.clientX - r.left) / r.width) * size.width, ((e.clientY - r.top) / r.height) * size.height, (m) => pictureOf?.(m));
   };
   const pickTitle = (e: RPointerEvent<HTMLDivElement>) => {
-    if (e.button > 0 || !e.isPrimary) return;
+    if (e.button > 0 || !e.isPrimary || missingUp) return; // a tap on the missing-file frame is for its button, not a pick of the clip behind it
     const title = titleUnder(e), hit = title ?? clipUnder(e);
     // A title already alone in the selection keeps it; a picture that is anywhere in the selection (a clip selected with its linked sound) keeps it too, so its drag and pinch still work.
     if (!hit || (title ? selection.size === 1 && selection.has(hit.id) : selection.has(hit.id))) return;
@@ -615,7 +629,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
               <span>{t("preview.soundOnly.hint")}</span>
             </div>
           )}
-          {missing && missing.size > 0 && onRelink && !playing && <MissingFrame missing={missing} reopen={reopen} rate={rate} onRelink={onRelink} />}
+          {missingUp && missing && onRelink && <MissingFrame id={missingId} missing={missing} poster={posterOf?.(missingId)} onRelink={onRelink} />}
           {showHandles && !playing && handled && <HandlesLayer clip={handled} rate={rate} size={size} boxRef={boxRef} picture={pictureOf?.(handled.media)} hidden={playing} onEdit={(next, key, what) => editTransform(handled.id, next, key, t(`preview.undo.${what}`))} />}
           {safe && view.has && !soundOnly && <SafeAreaGuides size={size} />}
           {badge && <span className="rate-badge" aria-live="polite">{badge}</span>}

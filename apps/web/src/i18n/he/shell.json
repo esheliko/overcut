@@ -8,9 +8,9 @@
   "engine.ready": "מנוע {name} גרסה {version} ({backend})",
   "engine.failed": "המנוע לא הצליח לעלות: {message}",
   "project.name": "שם הפרויקט",
+  "preview.missing": "צריך לבחור שוב את {kind, select, image {התמונה} audio {הסאונד} other {הסרטון}} של הפרויקט",
+  "preview.reopen": "הדפדפן לא שומר קבצים שנבחרו אחרי טעינה מחדש.",
   "preview.label": "תצוגה",
-  "preview.missing": "הקובץ חסר",
-  "preview.reopen": "לבחור את הקובץ שוב",
   "preview.hint": "אפשר להוסיף סרטון, תמונה או צליל כדי לראות אותם כאן",
   "player.time": "הזמן בסרטון",
   "player.goTo": "מעבר לזמן",
@@ -341,5 +341,9 @@
   "usage.media.locate-failed": "איתור קבצים: נכשל",
   "usage.media.allow-found": "אישור גישה: {count, plural, one {קובץ אחד חזר} other {# קבצים חזרו}}",
   "usage.media.allow-failed": "אישור גישה: נכשל",
-  "usage.times": "({n, plural, one {פעם אחת} other {# פעמים}})"
+  "usage.times": "({n, plural, one {פעם אחת} other {# פעמים}})",
+  "preview.missing.name": "{name} · {length}",
+  "preview.missing.why.kept": "העותק שלו במכשיר הזה נמחק.",
+  "preview.missing.why.moved": "הקובץ הועבר, קיבל שם אחר או נמחק.",
+  "preview.missing.pick": "לבחור את אותו {kind, select, image {קובץ} audio {קובץ} other {סרטון}}"
 }
