@@ -105,3 +105,30 @@ export function UsageLog() {
     </section>
   );
 }
+
+/**
+ * Due once per device while the log is on. Automated test browsers (`navigator.webdriver`) skip it, so it never covers what they tap, unless
+ * the URL asks for it (`usagenotice`).
+ */
+export function usageNoticeDue(): boolean {
+  const q = typeof location === "undefined" ? "" : location.search;
+  if (typeof navigator !== "undefined" && navigator.webdriver && !/[?&]usagenotice\b/.test(q)) return false;
+  return usageLog.shouldTell();
+}
+
+/**
+ * The one-time note that the log is on (it is on by default): what it keeps, that nothing is sent, and the way to Privacy to see it or turn
+ * it off. Gone for good after OK or Settings.
+ */
+export function UsageNotice({ onSettings }: { onSettings: () => void }) {
+  const { t } = useI18n();
+  useSyncExternalStore(usageLog.subscribe, usageLog.version);
+  if (!usageNoticeDue()) return null;
+  return (
+    <div className="persist-note usage-notice" role="status" data-testid="usage-notice">
+      <span>{t("usage.notice")}</span>
+      <button onClick={() => { usageLog.told(); onSettings(); }} data-testid="usage-notice-settings">{t("usage.notice.settings")}</button>
+      <button onClick={() => usageLog.told()} data-testid="usage-notice-ok">{t("usage.notice.ok")}</button>
+    </div>
+  );
+}

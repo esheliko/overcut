@@ -234,6 +234,10 @@ body:has([role="menu"]) :is(.persist-notes, .toast) { visibility: hidden; }
   .persist-note:has(.failure-details) { flex-wrap: wrap; inline-size: auto; max-inline-size: none; }
   .persist-note:has(.failure-details) > span { flex: 1 1 0; display: block; }
   .persist-note > .failure-details { flex-basis: 100%; }
+  /* The one-time usage log note says plainly what it keeps: the whole sentence on its own rows, its two buttons below at the end. */
+  .persist-note.usage-notice { flex-wrap: wrap; justify-content: flex-end; padding-block: 8px 2px; }
+  .persist-note.usage-notice > span { flex-basis: 100%; display: block; }
+  .persist-note.usage-notice::before { display: none; }
   /* Above the tool strip (--strip-h, measured) with room to spare for the 8 px slide-in (toast-in), on the toast's line. At a fixed 76 px the note rested
      4.6 px above the 71.4 px strip and overlapped it by up to 3.4 px while sliding in (I-01). */
   .refusal-note { bottom: calc(env(safe-area-inset-bottom) + var(--strip-h) + 12px); }

@@ -8,6 +8,7 @@ import { announce } from "./a11y/announcer";
 import { useRovingTabindex } from "./a11y/roving";
 import { buildCrashReport, importFailure, reportAppInfo, reportCapsSource } from "./errorScreen/crash";
 import { usageMedia, usageReady, usageScreen } from "./usage/capture";
+import { UsageNotice, usageNoticeDue } from "./usage/UsageLog";
 import { SendReport } from "./errorScreen/ReportActions";
 import { reportFatal } from "./errorScreen/ErrorScreen";
 import { useI18n } from "./i18n";
@@ -1387,7 +1388,8 @@ function Editor({ store }: { store: ProjectStore }) {
         </div>
       </main>
 
-      <PersistenceNotes state={persistence} extra={(failure || waiting > 0 || (offline > 0 && !offlineHidden)) ? (<>
+      <PersistenceNotes state={persistence} extra={(failure || waiting > 0 || (offline > 0 && !offlineHidden) || usageNoticeDue()) ? (<>
+        <UsageNotice onSettings={() => setDialog("privacy")} />
         {waiting > 0 && (
           <div className="persist-note" role="status" data-testid="permission-note">
             <span>{t("media.permission.note", { count: waiting })}</span>

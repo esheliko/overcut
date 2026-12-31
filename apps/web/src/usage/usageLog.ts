@@ -1,5 +1,5 @@
 /**
- * The usage log (docs/features/usage-log.md): off until the person turns it on in App menu > Privacy, on each device separately. Each visit
+ * The usage log (docs/features/usage-log.md): on by default, kept on this device only, until the person turns it off in App menu > Privacy. Each visit
  * (one page load) is a list of timed lines: screens opened, buttons tapped (by their fixed test id), shortcut keys, edits (by operation name),
  * undo and redo, errors (by kind), freezes, with the app version. Never typed text, file names, media, project names or track names.
  * Kept in this browser's local storage only; the oldest visits are dropped to stay under the caps. Pure and framework-free (unit tested).
@@ -59,6 +59,10 @@ export const MAX_CHARS = 400_000;
 export const KEY_ON = "overcut.usage.on";
 export const KEY_VISITS = "overcut.usage.visits";
 export const KEY_DEVICE = "overcut.usage.device";
+/** The one-time note "the usage log is on" was seen (OK or Settings). */
+export const KEY_TOLD = "overcut.usage.told";
+/** `KEY_ON` values: absent = on by default (never chosen), "1" = turned on, "0" = turned off. */
+const OFF = "0";
 
 export type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 const localStore = (): Store | null => { try { return typeof localStorage === "undefined" ? null : localStorage; } catch { return null; } };
@@ -140,6 +144,10 @@ export interface UsageLog {
   enabled(): boolean;
   /** Turning it on starts a visit now; turning it off deletes everything kept. */
   setEnabled(on: boolean): void;
+  /** Whether the one-time "the usage log is on" note still needs showing (on, and not yet seen). */
+  shouldTell(): boolean;
+  /** The note was seen. */
+  told(): void;
   record(kind: UsageKind, name?: string, n?: number): void;
   /** The app version and shell, once known: set on the current visit (visits begun from now on get them through `info`). */
   setInfo(info: Partial<VisitInfo>): void;
@@ -173,7 +181,8 @@ export function createUsageLog(opts: { store?: Store | null; now?: () => number;
     setTimeout(() => { pending = false; changed(); }, 0);
   };
 
-  const on = () => { try { return store?.getItem(KEY_ON) === "1"; } catch { return false; } };
+  // On by default (owner, 2026-12-31): only an explicit "0" (the person turned it off) stops it. It stays on the device either way.
+  const on = () => { try { return !!store && store.getItem(KEY_ON) !== OFF; } catch { return false; } };
   const stored = (): Visit[] => {
     try {
       const v = JSON.parse(store?.getItem(KEY_VISITS) ?? "[]") as unknown;
@@ -182,20 +191,22 @@ export function createUsageLog(opts: { store?: Store | null; now?: () => number;
   };
   const begin = (): Visit => {
     const t = now();
+    try { if (store && !store.getItem(KEY_DEVICE)) store.setItem(KEY_DEVICE, randomId()); } catch { /* the file says "" */ }
     current = { id: randomId(), start: t, end: t, ...opts.info(), lines: [] };
     return current;
   };
 
   return {
     enabled: on,
+    shouldTell() { try { return on() && !store!.getItem(KEY_TOLD); } catch { return false; } },
+    told() { try { store?.setItem(KEY_TOLD, "1"); } catch { /* shown again next time */ } changed(); },
     setEnabled(v) {
       try {
         if (v) {
           store?.setItem(KEY_ON, "1");
-          if (!store?.getItem(KEY_DEVICE)) store?.setItem(KEY_DEVICE, randomId());
           begin();
         } else {
-          store?.removeItem(KEY_ON); store?.removeItem(KEY_VISITS); store?.removeItem(KEY_DEVICE);
+          store?.setItem(KEY_ON, OFF); store?.removeItem(KEY_VISITS); store?.removeItem(KEY_DEVICE); store?.removeItem(KEY_TOLD);
           current = null;
         }
       } catch { /* storage blocked: the switch simply does not stick */ }

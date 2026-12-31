@@ -1,8 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * XT-06c (docs/features/usage-log.md): the usage log is off until turned on in App menu > Privacy; then screens, taps and keys show up in plain
- * words, survive a reload as a second visit, save as a JSON file, and never hold typed text. Turning it off deletes it. No request is made.
+ * XT-06c (docs/features/usage-log.md): the usage log is on by default (a one-time note says so) and kept on the device; screens, taps and keys
+ * show up in plain words, survive a reload as a second visit, save as a JSON file, and never hold typed text. Turning it off asks, deletes it
+ * and stays off. No request is made.
  */
 const network = (u: string) => /^(https?|wss?):/.test(u);
 
@@ -15,14 +16,16 @@ async function privacy(page: Page) {
 test("the usage log records named actions only, on the device", async ({ page, context }) => {
   test.setTimeout(120_000);
   await page.addInitScript(() => Object.defineProperty(window, "showSaveFilePicker", { value: undefined, configurable: true }));
-  await page.goto("/?e2e");
+  await page.goto("/?e2e&usagenotice");
   await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
 
+  // On by default, and the app says so once.
+  await expect(page.getByTestId("usage-notice")).toBeVisible();
+  await page.getByTestId("usage-notice-ok").click();
+  await expect(page.getByTestId("usage-notice")).toHaveCount(0);
   await privacy(page);
   const keep = page.getByTestId("usage-keep");
-  await expect(keep).not.toBeChecked();
-  await expect(page.getByTestId("usage-summary")).toHaveCount(0);
-  await keep.check();
+  await expect(keep).toBeChecked();
   await expect(page.getByTestId("usage-summary")).toBeVisible();
   await page.keyboard.press("Escape");
 
@@ -32,6 +35,7 @@ test("the usage log records named actions only, on the device", async ({ page, c
   await page.keyboard.press("Escape");
   await page.reload();
   await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  await expect(page.getByTestId("usage-notice"), "the note shows once").toHaveCount(0);
 
   const sent: string[] = [];
   // Only the app's own files may load (a lazy chunk when a panel opens): nothing to /api and no other host.
@@ -69,6 +73,12 @@ test("the usage log records named actions only, on the device", async ({ page, c
   await keep.click();
   await page.getByTestId("usage-off-confirm").click();
   await expect(keep).not.toBeChecked();
-  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("overcut.usage")))).toEqual([]);
+  // Only the "off" choice is left, and it holds after a reload.
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("overcut.usage")))).toEqual(["overcut.usage.on"]);
+  await page.reload();
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  await privacy(page);
+  await expect(page.getByTestId("usage-keep")).not.toBeChecked();
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("overcut.usage")))).toEqual(["overcut.usage.on"]);
   expect(sent, "the usage log must never make a request").toEqual([]);
 });

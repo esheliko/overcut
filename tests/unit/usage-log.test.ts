@@ -12,14 +12,31 @@ const memStore = (): Store & { data: Map<string, string> } => {
 };
 const info = (): VisitInfo => ({ app: "0.5.0", shell: "browser", form: "phone", os: "android", browser: "chrome", lang: "he" });
 
-test("the log is off until it is turned on, and records nothing while off", () => {
+test("the log is on by default; turned off, it records nothing and stays off", () => {
   const store = memStore();
   const log = createUsageLog({ store, info });
-  assert.equal(log.enabled(), false);
+  assert.equal(log.enabled(), true);
+  assert.equal(log.shouldTell(), true);
   log.record("tap", "export-go");
   log.flush();
-  assert.equal(store.data.size, 0);
-  assert.deepEqual(log.visits(), []);
+  assert.equal(log.visits()[0]!.lines.length, 1);
+  assert.ok(store.data.get(KEY_DEVICE));
+  log.told();
+  assert.equal(log.shouldTell(), false);
+  log.setEnabled(false);
+  assert.deepEqual([...store.data.entries()], [[KEY_ON, "0"]]);
+  const again = createUsageLog({ store, info }); // the next visit
+  assert.equal(again.enabled(), false);
+  assert.equal(again.shouldTell(), false);
+  again.record("tap", "export-go");
+  again.flush();
+  assert.deepEqual(again.visits(), []);
+  assert.deepEqual([...store.data.keys()], [KEY_ON]);
+});
+
+test("no storage, no log", () => {
+  const log = createUsageLog({ store: null, info });
+  assert.equal(log.enabled(), false);
 });
 
 test("a visit is a list of timed lines with the app version; turning it off deletes everything", () => {
@@ -38,7 +55,8 @@ test("a visit is a list of timed lines with the app version; turning it off dele
   assert.deepEqual(v!.lines, [[0, "screen", "home"], [1500, "tap", "toolbar-split"], [1510, "edit", "split"], [3510, "freeze", "", 1834]]);
   assert.equal(JSON.parse(store.data.get(KEY_VISITS)!).length, 1);
   log.setEnabled(false);
-  assert.equal(store.data.has(KEY_ON) || store.data.has(KEY_VISITS) || store.data.has(KEY_DEVICE), false);
+  assert.equal(store.data.get(KEY_ON), "0");
+  assert.equal(store.data.has(KEY_VISITS) || store.data.has(KEY_DEVICE), false);
 });
 
 test("the same tap or key in a row becomes one line with a count", () => {

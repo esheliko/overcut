@@ -6,9 +6,16 @@ Hooks: `main.tsx` (`startUsageCapture`), `App.tsx` (engine ready, home/editor vi
 `errorScreen/crash.ts` (`noteProblem`) and `ErrorScreen.tsx` (crash). Tests: `tests/unit/usage-log.test.ts`, smoke step in `tests/smoke/usage-log.spec.ts`.
 
 ## Behaviour
-- **Off by default, per device.** App menu > Privacy > Usage log > "Keep a usage log on this device". Nothing is recorded, and the freeze timer
-  does not run, while it is off. Turning it off deletes everything kept, including the device id, so when there is anything to lose it first
-  asks in place ("Turn off and delete", "Save log", "Keep it on"). Product rule: no telemetry on by default.
+- **On by default, per device** (owner, 2026-12-31: "Make the usage log on by default"; before that it was off until turned on). It stays on
+  the device: nothing is sent, so the product rule against telemetry on by default holds (docs/PRODUCT.md). A one-time note at the bottom says
+  it is on, what it never notes, that nothing is sent, and offers "See or turn off" (opens Privacy) and OK; `overcut.usage.told` remembers it
+  (automated test browsers, `navigator.webdriver`, skip the note unless the URL has `usagenotice`). App menu > Privacy > Usage log > "Keep a usage log on this
+  device" turns it off. `overcut.usage.on`: absent = on by default, "1" = turned on, "0" = turned off (only "0" stops it, and it holds across
+  visits). Turning it off deletes everything kept, including the device id, so when there is anything to lose it first asks in place ("Turn
+  off and delete", "Save log", "Keep it on"). Someone who turned the log on and then off before this change left no trace of it, so they
+  start on again (only test devices did that; the note tells them).
+- **Uploading stays a separate yes** (#560): on by default never means sent. An upload must ask for its own clear agreement, also from a
+  device where the log came on by default.
 - **A visit** is one page load (a reload starts a new one). It holds: a random id, start/end time, app version, shell (browser / desktop /
   mobile), form (phone / tablet / computer, from the screen's short side), OS and browser family, UI language, and the lines.
 - **Lines** are `[ms since the visit began, kind, name, number?]`:
