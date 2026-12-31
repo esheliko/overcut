@@ -51,6 +51,7 @@ import { loadSafeAreas, saveSafeAreas } from "./preview/safeAreas";
 import { loopStore } from "./preview/loopStore";
 import { setLutChecker, setLutForgetter, type LutCheck } from "./luts/checker";
 import { cancelPick, finishPick, setPixelSampler, usePicking } from "./effects/eyedropper";
+import { usageProblem } from "./usage/capture";
 
 const IDLE = { rate: { num: 30, den: 1 } as Rate, size: { width: 1920, height: 1080 }, endTicks: 60 * TICKS_PER_SECOND };
 
@@ -254,6 +255,8 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
     } finally { setSampleBusy(false); }
   }, [onImport, t, store]);
   const noGpu = useRef(t("preview.noGpu"));
+  // The red note under the picture is an error for the usage log too: which kind, never the words.
+  useEffect(() => { if (problem) usageProblem(problem === noGpu.current ? "preview-no-gpu" : "preview-error"); }, [problem]);
   noGpu.current = t("preview.noGpu");
   const cb = useRef({ onPlaying });
   cb.current = { onPlaying };
@@ -309,6 +312,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
     }, onError: (m) => setProblem(m), onStrip: (p) => setPrep(p === null ? null : Math.min(99, Math.floor(p * 100))),
     onGpuLost: (m, backend) => {
       console.warn(`preview: the ${backend ?? "GPU"} renderer failed (${m}); restarting on WebGL2`);
+      usageProblem(backend === "webgl2" ? "preview-webgl-lost" : "preview-gpu-lost");
       if (backend !== "webgl2") markWebgpuFailed(m);
       // WebGL2 failing again and again is not a GPU switch away from working: after three restarts the error shows instead of a restart loop.
       if (++restarts.current > 3) { setProblem(noGpu.current); return; }
@@ -569,7 +573,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
 
   return (
     <section className="stage" ref={stageRef} data-fs={fs === "off" ? undefined : fs} data-idle={idle || undefined} data-handles={showHandles && !playing ? "on" : undefined} aria-label={t("preview.label")} data-testid="panel-preview">
-      <div className="stage-view" onPointerDown={(e) => { tap.current = e.isPrimary ? { x: e.clientX, y: e.clientY } : null; }} onPointerUp={(e) => {
+      <div className="stage-view" data-testid="preview-stage" onPointerDown={(e) => { tap.current = e.isPrimary ? { x: e.clientX, y: e.clientY } : null; }} onPointerUp={(e) => {
         // r16 PHONE-1: a tap outside the picture frame deselects the clip (touch and pen; a mouse click on the empty stage keeps its old meaning).
         const t0 = tap.current; tap.current = null; // a second finger (pinch) or a drag is not a tap
         if (!showHandles || e.pointerType === "mouse" || !e.isPrimary || !t0 || Math.hypot(e.clientX - t0.x, e.clientY - t0.y) > 10) return;
@@ -623,11 +627,11 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
       <div className="player-bar">
         <Timecode rate={rate} endFrame={view.has ? endFrame : 0} label={t("player.goTo")} fieldLabel={t("player.time")} onSeek={(f) => playerRef.current?.seek(f)} />
         <div className="transport" role="toolbar" aria-label={t("player.toolbar")}>
-          <button className="icon-btn" aria-label={t("player.start")} title={tip(t("player.start"), "Home")} onClick={() => p()?.seek(0)}><Icon name="back" size={20} /></button>
+          <button className="icon-btn" aria-label={t("player.start")} title={tip(t("player.start"), "Home")} onClick={() => p()?.seek(0)} data-testid="player-start"><Icon name="back" size={20} /></button>
           <button className="icon-btn step-hold" aria-label={t("player.stepBack")} title={tip(t("player.stepBack"), ",")} data-testid="step-back" {...stepBack}><Icon name="stepBack" size={20} /></button>
-          <button className="play" data-focus-home aria-label={playing ? t("player.pause") : t("player.play")} title={tip(playing ? t("player.pause") : t("player.play"), "Space · J K L")} onClick={() => p()?.toggle()}><Icon name={playing ? "pause" : "play"} size={24} /></button>
+          <button className="play" data-focus-home data-testid={playing ? "player-pause" : "player-play"} aria-label={playing ? t("player.pause") : t("player.play")} title={tip(playing ? t("player.pause") : t("player.play"), "Space · J K L")} onClick={() => p()?.toggle()}><Icon name={playing ? "pause" : "play"} size={24} /></button>
           <button className="icon-btn step-hold" aria-label={t("player.stepForward")} title={tip(t("player.stepForward"), ".")} data-testid="step-forward" {...stepForward}><Icon name="stepForward" size={20} /></button>
-          <button className="icon-btn" aria-label={t("player.end")} title={tip(t("player.end"), "End")} onClick={() => p()?.seek(p()!.endFrame)}><Icon name="forward" size={20} /></button>
+          <button className="icon-btn" aria-label={t("player.end")} title={tip(t("player.end"), "End")} onClick={() => p()?.seek(p()!.endFrame)} data-testid="player-end"><Icon name="forward" size={20} /></button>
         </div>
         <div className="player-extras">
           <div className="pb-undo" data-testid="pb-undo" />

@@ -389,14 +389,15 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
   /**
    * Reconnects a file whose bytes are not available (reopened project, revoked permission): the stored handle (asks for permission), or the
    * `source` the user picked. It must be the same file (fingerprint, else size). A moved file's new location is recorded with `set_media`.
+   * Says why it did not (the usage log notes the reason, never the name).
    */
-  const relink = useCallback(async (id: string, source?: Source): Promise<boolean> => {
+  const relinkWhy = useCallback(async (id: string, source?: Source): Promise<"found" | "wrong-file" | "no-file"> => {
     const ref = store.getState().project?.media.find((m) => m.id === id);
-    if (!ref || !engine || !ed) return false;
+    if (!ref || !engine || !ed) return "no-file";
     const file = source?.file ?? (await loadHandle(ref.uri, true));
-    if (!file) return false;
+    if (!file) return "no-file";
     const same = ref.hash ? (fingerprintSize(ref.hash) === file.size && (await fingerprintFile(engine, file)) === ref.hash) : file.name === ref.name;
-    if (!same) return false;
+    if (!same) return "wrong-file";
     const probed = (await probeFile(engine, file, ref.kind)).probed;
     live.current.set(id, { file, probed });
     if (source?.handle) {
@@ -406,8 +407,10 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
     }
     permission.current.delete(id);
     patch(id, { status: "ready", opening: undefined, size: file.size, needsPermission: false });
-    return true;
+    return "found";
   }, [engine, ed, store, enqueue, patch]);
+  /** The same, as yes or no. */
+  const relink = useCallback(async (id: string, source?: Source): Promise<boolean> => (await relinkWhy(id, source)) === "found", [relinkWhy]);
 
   /**
    * "Allow access": the browser kept every file's handle but asks again after a reload. One click asks for all of them at once (every prompt starts
@@ -453,5 +456,5 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
 
   /** Ids of the media whose file is readable now (ready cards), as a stable string: consumers re-request derived data when it changes. */
   const readyIds = items.filter((i) => i.status === "ready").map((i) => i.id).sort().join(",");
-  return { items, readyIds, importSources, addToTimeline, addBlank, remove, relink, relinkMany, allowAccess, fileOf };
+  return { items, readyIds, importSources, addToTimeline, addBlank, remove, relink, relinkWhy, relinkMany, allowAccess, fileOf };
 }
