@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { KEY_UPLOAD, createUsageLog, type Store, type Visit, type VisitInfo } from "../../apps/web/src/usage/usageLog";
-import { LIVE_ENDPOINT, MAX_EXIT_CHARS, batches, sendNew, usageEndpoint } from "../../apps/web/src/usage/upload";
+import { EXIT_GAP_MS, LIVE_ENDPOINT, MAX_EXIT_CHARS, batches, sendNew, usageEndpoint } from "../../apps/web/src/usage/upload";
 // @ts-expect-error plain .mjs function, no types
 import { USAGE_REPO, handle, parseUsage, resetLimits, usagePath } from "../../apps/web/server/report.mjs";
 
@@ -11,14 +11,17 @@ const memStore = (): Store & { data: Map<string, string> } => {
 };
 const info = (): VisitInfo => ({ app: "0.5.0", shell: "browser", form: "phone", os: "android", browser: "chrome", lang: "he" });
 const DAY = Date.parse("2026-12-30T10:00:00Z");
-const EP = { endpoint: "/api/report", online: true } as const;
+const EP = { endpoint: "/api/report", online: true, automated: false } as const;
+/** A clock for sends, past the gap between sends on leaving each time it is read. */
+let clock = DAY;
+const later = () => (clock += EXIT_GAP_MS + 1000);
 
-/** Two earlier visits (page loads) and the log of this one, agreed to sending unless `agree` is false. */
-function withVisits(store = memStore(), agree = true) {
+/** Two earlier visits (page loads) and the log of this one; sending is on by default, stopped when `send` is false. */
+function withVisits(store = memStore(), send = true) {
   let t = DAY - 3 * 3600_000;
   for (let i = 0; i < 2; i++) {
     const log = createUsageLog({ store, info, now: () => t });
-    if (i === 0 && agree) log.agreeToUpload();
+    if (i === 0 && !send) log.stopUpload();
     log.record("tap", "export-go"); t += 1000; log.record("edit", "split");
     log.flush();
     t += 3600_000;
@@ -39,53 +42,72 @@ test("on leaving, only the lines since the last send go, once; nothing new, noth
   const { store, log } = withVisits();
   log.record("tap", "menu-open"); // this visit, in progress
   const seen: Sent[] = [];
-  assert.equal(await sendNew(log, { ...EP, exit: true, fetchImpl: okFetch(seen) }), "sent");
+  assert.equal(await sendNew(log, { ...EP, exit: true, now: later(), fetchImpl: okFetch(seen) }), "sent");
   assert.equal(seen.length, 1);
   assert.ok(seen[0]!.body.startsWith('{"v":1,"kind":"usage","device":'));
   assert.equal(seen[0]!.keepalive, true);
   assert.match(seen[0]!.type, /^text\/plain/); // a simple request: no preflight from the app shells
   assert.equal(pieces(seen[0]!.body).length, 3);
-  assert.equal(await sendNew(log, { ...EP, exit: true, fetchImpl: okFetch(seen) }), "nothing");
+  assert.equal(await sendNew(log, { ...EP, exit: true, now: later(), fetchImpl: okFetch(seen) }), "nothing");
   // More happens in the same visit: only the new line goes, with its offset.
   log.record("edit", "trim_out");
-  assert.equal(await sendNew(log, { ...EP, exit: true, fetchImpl: okFetch(seen) }), "sent");
+  assert.equal(await sendNew(log, { ...EP, exit: true, now: later(), fetchImpl: okFetch(seen) }), "sent");
   const [p] = pieces(seen[1]!.body);
   assert.equal(p!.from, 1);
   assert.deepEqual(p!.lines.map((l) => l[2]), ["trim_out"]);
-  assert.equal(store.data.get(KEY_UPLOAD), "1");
+  assert.equal(store.data.get(KEY_UPLOAD), undefined); // never asked: sent by default
   assert.ok(log.sent().ok);
 });
 
 test("a send that fails or is lost goes again next time", async () => {
   const { log } = withVisits();
   const down = (async () => ({ ok: false, status: 503, json: async () => ({ ok: false, error: "not set up" }) })) as unknown as typeof fetch;
-  assert.equal(await sendNew(log, { ...EP, exit: true, fetchImpl: down }), "failed");
+  assert.equal(await sendNew(log, { ...EP, exit: true, now: later(), fetchImpl: down }), "failed");
   assert.equal(log.unsent().length, 2);
   const seen: Sent[] = [];
-  assert.equal(await sendNew(log, { ...EP, fetchImpl: okFetch(seen) }), "sent"); // the next open
+  assert.equal(await sendNew(log, { ...EP, now: later(), fetchImpl: okFetch(seen) }), "sent"); // the next open
   assert.equal(seen[0]!.keepalive, false);
   assert.equal(log.unsent().length, 0);
 });
 
-test("the log is always on, but nothing is sent until the person says yes, and Stop ends it", async () => {
-  const { log } = withVisits(memStore(), false);
+test("sent by default; Stop sending is kept across visits, and Send it again resumes", async () => {
+  const store = memStore();
+  const { log } = withVisits(store, false);
   const seen: Sent[] = [];
   assert.equal(log.enabled(), true);
   assert.equal(log.uploads(), false);
-  assert.equal(await sendNew(log, { ...EP, exit: true, fetchImpl: okFetch(seen) }), "off");
-  log.agreeToUpload();
-  assert.equal(await sendNew(log, { ...EP, exit: true, fetchImpl: okFetch(seen) }), "sent");
+  assert.equal(await sendNew(log, { ...EP, exit: true, now: later(), fetchImpl: okFetch(seen) }), "off");
+  assert.equal(createUsageLog({ store, info }).uploads(), false); // a new visit stays stopped
+  log.startUpload();
+  assert.equal(await sendNew(log, { ...EP, exit: true, now: later(), fetchImpl: okFetch(seen) }), "sent");
   log.stopUpload();
   log.record("tap", "export-go");
-  assert.equal(await sendNew(log, { ...EP, exit: true, fetchImpl: okFetch(seen) }), "off");
+  assert.equal(await sendNew(log, { ...EP, exit: true, now: later(), fetchImpl: okFetch(seen) }), "off");
   assert.equal(seen.length, 1);
+});
+
+test("leaving and coming back alone sends nothing; an automated browser never sends", async () => {
+  const { log } = withVisits();
+  const seen: Sent[] = [];
+  assert.equal(await sendNew(log, { ...EP, automated: true, now: later(), fetchImpl: okFetch(seen) }), "off");
+  assert.equal(await sendNew(log, { ...EP, now: later(), fetchImpl: okFetch(seen) }), "sent");
+  log.record("hidden"); log.record("shown"); log.record("hidden");
+  assert.equal(await sendNew(log, { ...EP, exit: true, now: later(), fetchImpl: okFetch(seen) }), "nothing");
+  log.record("edit", "split");
+  assert.equal(await sendNew(log, { ...EP, exit: true, now: later(), fetchImpl: okFetch(seen) }), "sent");
+  assert.deepEqual(pieces(seen[1]!.body)[0]!.lines.map((l) => l[1]), ["hidden", "shown", "hidden", "edit"]);
+  assert.equal(seen.length, 2);
+  // Leaving again within 3 minutes of a send waits (quick app switches); the next open or a later leave sends it.
+  log.record("edit", "trim_out");
+  assert.equal(await sendNew(log, { ...EP, exit: true, now: clock + 60_000, fetchImpl: okFetch(seen) }), "nothing");
+  assert.equal(await sendNew(log, { ...EP, now: clock + 60_000, fetchImpl: okFetch(seen) }), "sent");
 });
 
 test("offline and no endpoint send nothing", async () => {
   const seen: Sent[] = [];
   const { log } = withVisits();
-  assert.equal(await sendNew(log, { endpoint: "/api/report", online: false, fetchImpl: okFetch(seen) }), "offline");
-  assert.equal(await sendNew(log, { endpoint: null, online: true, fetchImpl: okFetch(seen) }), "off");
+  assert.equal(await sendNew(log, { ...EP, online: false, fetchImpl: okFetch(seen) }), "offline");
+  assert.equal(await sendNew(log, { ...EP, endpoint: null, fetchImpl: okFetch(seen) }), "off");
   assert.equal(seen.length, 0);
 });
 
@@ -113,10 +135,10 @@ test("batches stay under the cap and cut a long visit into pieces with offsets",
   assert.equal(next, big.lines.length);
   // A send on leaving is one request under 60 KB (even a full log of short names fits); anything left goes at the next open.
   const seen: Sent[] = [];
-  assert.equal(await sendNew(log, { ...EP, exit: true, fetchImpl: okFetch(seen) }), "sent");
+  assert.equal(await sendNew(log, { ...EP, exit: true, now: later(), fetchImpl: okFetch(seen) }), "sent");
   assert.equal(seen.length, 1);
   assert.ok(seen[0]!.body.length <= MAX_EXIT_CHARS);
-  await sendNew(log, { ...EP, fetchImpl: okFetch(seen) });
+  await sendNew(log, { ...EP, now: later(), fetchImpl: okFetch(seen) });
   assert.equal(log.unsent().length, 0);
 });
 

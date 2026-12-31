@@ -4,7 +4,7 @@
 // GitHub issue on the app's repository when OVERCUT_REPORT_TOKEN is set (a fine-grained token with Issues: write on that repository only), and
 // always writes it to the function log. No dependencies; a report costs a few milliseconds of CPU.
 
-// It also takes the opt-in usage log's uploads, sent each time a person who said yes leaves OverCut (docs/features/usage-log.md): `{ v: 1, kind: 'usage', ... }` is written as one JSON file
+// It also takes the usage log's uploads, sent each time a person leaves OverCut unless they tapped Stop sending (docs/features/usage-log.md): `{ v: 1, kind: 'usage', ... }` is written as one JSON file
 // to the private repository USAGE_REPO with OVERCUT_USAGE_TOKEN (a fine-grained token with Contents: write on that repository only). Kept in
 // this one function so the deploy needs no second one.
 
