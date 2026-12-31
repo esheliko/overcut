@@ -478,7 +478,12 @@ await step('self-update: the next start uses the update and the project is still
   await restart();
   facts.updateRunning = await runningBuild();
   facts.updateMarker = await marker();
-  if (facts.updateMarker !== 'good') throw new Error(`the app still runs the built-in copy (build ${facts.updateRunning}, marker ${facts.updateMarker})`);
+  if (facts.updateMarker !== 'good') {
+    let why = '';
+    try { why = adb('logcat', '-d', '-s', 'RustStdoutStderr:*').split('\n').filter((l) => /OverCut web copy/.test(l)).slice(-6).join(' | '); } catch { /* none */ }
+    try { why += ' || pointer: ' + sh(`cat /data/data/${PKG}/${PKG}/web-updates/current.json; ls /data/data/${PKG}/${PKG}/web-updates`).replace(/\s+/g, ' '); } catch { /* not root */ }
+    throw new Error(`the app still runs the built-in copy (build ${facts.updateRunning}, marker ${facts.updateMarker}): ${why}`);
+  }
   const after = await page.until(`${store}.project.id === ${JSON.stringify(projectBefore.id)} ? { id: ${store}.project.id, clips: ${videoClips}.length } : null`, 60_000, 'the same project to reopen');
   if (after.clips !== projectBefore.clips) throw new Error(`project changed: ${JSON.stringify(projectBefore)} -> ${JSON.stringify(after)}`);
   await sleep(4000); // the page marks the copy good once the editor has loaded (update/app.ts polls every second)
@@ -504,6 +509,8 @@ await step('self-update: a broken update falls back to the last good copy after 
 });
 
 try { sh('settings put global overcut_update_base file:///sdcard/overcut-no-update'); } catch { /* emulator gone */ }
+// Back to a plain adbd: files the next script pushes to /sdcard as root would not be readable by the app.
+try { if (sh('id -u').trim() === '0') { adb('unroot'); adb('wait-for-device'); } } catch { /* emulator gone */ }
 writeFileSync(`${OUT}/result.json`, JSON.stringify({ at: new Date().toISOString(), seconds: Math.round((Date.now() - T0) / 1000), results, facts }, null, 2));
 const failed = results.filter((r) => !r.ok);
 const md = ['| step | result | s |', '|---|---|---|', ...results.map((r) => `| ${r.name} | ${r.skipped ? 'skipped: ' + String(r.skipped).slice(0, 140).replace(/\|/g, '/') : r.ok ? 'pass' : '**FAIL** ' + String(r.error).slice(0, 160).replace(/\|/g, '/')} | ${r.seconds} |`)].join('\n');

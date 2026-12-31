@@ -183,11 +183,36 @@ pub mod serve {
 
     pub fn install<R: Runtime>(ctx: &mut tauri::Context<R>) {
         let builtin = ctx.set_assets(Box::new(Nothing));
+        let root = OnceLock::new();
+        // Known now, not only at `setup`: the WebView can ask for the first page before Tauri calls `Assets::setup` (seen on the
+        // emulator: the staged copy was never served), and that first load decides the copy for the whole process.
+        if let Some(r) = process_root() {
+            let _ = root.set(r);
+        }
         ctx.set_assets(Box::new(UpdatedAssets {
             builtin,
-            root: OnceLock::new(),
+            root,
             active: Mutex::new(None),
         }));
+    }
+
+    /// `<dataDir>/<package>/web-updates`, the folder OverCutUpdates.kt writes (Tauri's `app_data_dir()` on Android is
+    /// `dataDir/<identifier>`, and the identifier is the package name). dataDir is `/data/user/<user>/<package>`, the user being
+    /// uid / 100000; the package is this process's name.
+    fn process_root() -> Option<PathBuf> {
+        let cmd = std::fs::read("/proc/self/cmdline").ok()?;
+        let name = String::from_utf8_lossy(cmd.split(|b| *b == 0).next()?).into_owned();
+        let pkg = name.split(':').next()?.to_string();
+        let status = std::fs::read_to_string("/proc/self/status").ok()?;
+        let uid: u32 = status
+            .lines()
+            .find(|l| l.starts_with("Uid:"))?
+            .split_whitespace()
+            .nth(1)?
+            .parse()
+            .ok()?;
+        let data = PathBuf::from(format!("/data/user/{}/{pkg}", uid / 100_000));
+        (!pkg.is_empty() && data.is_dir()).then(|| data.join(&pkg).join("web-updates"))
     }
 
     impl<R: Runtime> UpdatedAssets<R> {
@@ -200,7 +225,12 @@ pub mod serve {
         fn current(&self, key: &str) -> Option<PathBuf> {
             let mut a = self.active.lock().unwrap_or_else(|e| e.into_inner());
             let Some(root) = self.root.get() else {
-                // A page load before `setup`: this process keeps the built-in copy, so one page never mixes two versions.
+                // A page load before the folder is known: this process keeps the built-in copy, so one page never mixes two versions.
+                if a.is_none() {
+                    eprintln!(
+                        "OverCut web copy: built-in (update folder not known yet, asked for {key})"
+                    );
+                }
                 a.get_or_insert(None);
                 return None;
             };
@@ -211,6 +241,11 @@ pub mod serve {
                     let _ = std::fs::remove_file(&marker);
                 }
                 *a = Some(choose(root, self.embedded_build()));
+                // Shows in logcat as RustStdoutStderr; the CI smoke prints it when the switch fails.
+                eprintln!(
+                    "OverCut web copy for this page: {:?} (asked for {key})",
+                    a.as_ref().and_then(|d| d.as_ref())
+                );
             }
             a.clone().flatten()
         }
