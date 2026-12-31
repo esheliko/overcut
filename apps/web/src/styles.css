@@ -777,10 +777,6 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 .usage-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--space-2); margin-block: var(--space-2) var(--space-1); }
 .usage-actions > button { min-block-size: 48px; padding: 0 var(--space-3); font-size: var(--text-sm); font-weight: 600; }
 .usage-actions > button:disabled { opacity: var(--disabled-opacity); cursor: default; }
-/* Turning the log off deletes it: asked in place, with Save as a way out. */
-.usage-ask { margin-block: var(--space-2); padding: 10px 12px; border: 1px solid var(--danger); border-radius: var(--radius); }
-.usage-ask > p { margin: 0; }
-.usage-switch { display: flex; align-items: center; gap: 8px; min-block-size: 44px; }
 .usage-scroll { max-block-size: 50dvh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 10px; }
 .usage-visit { border-block-end: 1px solid var(--line); }
 .usage-visit:last-child { border-block-end: 0; }
