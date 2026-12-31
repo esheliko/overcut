@@ -1187,17 +1187,27 @@ function Editor({ store }: { store: ProjectStore }) {
   // Panel keys (M3 FD-7): Alt+1..Alt+7 (`view.panel.*`, remappable) and the palette open Media, Audio, Text, Captions, Voice-over, Details or Effects and put
   // focus on the panel's first control (its header's collapse button aside), so a keyboard user does not Tab through the top bar and the rail.
   useEffect(() => {
-    const focusIn = (sel: string) => setTimeout(() => {
-      const root = document.querySelector<HTMLElement>(sel);
-      const all = root ? [...root.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], [tabindex="0"]')] : [];
-      all.find((el) => !(el as HTMLButtonElement).disabled && el.getClientRects().length > 0 && !el.matches(".panel-collapse, .sheet-close, .panel-expand"))?.focus({ preventScroll: false });
-    }, 60);
+    // Waits (up to 1.5 s) for the panel to show the asked-for tool before it moves focus: on a busy machine React can take longer than one
+    // short timeout, and focus then landed on the previous tool's controls (keyboard-captions smoke, CI, 2026-12-31).
+    const focusIn = (sel: string, tool?: string) => {
+      const until = Date.now() + 1500;
+      const tryFocus = () => {
+        const late = Date.now() >= until; // then take what is there (a tool shown inside another, e.g. Voice-over inside Audio)
+        const root = document.querySelector<HTMLElement>(sel);
+        const shown = !!root && (!tool || root.dataset.tool === tool || late);
+        const all = root && shown ? [...root.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], [tabindex="0"]')] : [];
+        const first = all.find((el) => !(el as HTMLButtonElement).disabled && el.getClientRects().length > 0 && !el.matches(".panel-collapse, .sheet-close, .panel-expand"));
+        if (first) first.focus({ preventScroll: false });
+        else if (!late) setTimeout(tryFocus, 30);
+      };
+      setTimeout(tryFocus, 60);
+    };
     const open = (panel: PanelId) => {
       if (panel === "details" && wide) { setInspCollapsed(false); setFxDetails(true); focusIn('[data-testid="panel-inspector"]'); return; }
       setTool(panel === "details" ? "edit" : panel);
       if (panel === "details") setEditTab("video");
       if (roomy) setLibCollapsed(false); else { setSheet(true); setDetent("half"); }
-      focusIn('[data-testid="panel-tool"]');
+      focusIn('[data-testid="panel-tool"]', panel === "details" ? "edit" : panel);
     };
     const onKey = (e: KeyboardEvent) => {
       const cmd = resolveKey(e, "global", currentKeymap())?.command;
