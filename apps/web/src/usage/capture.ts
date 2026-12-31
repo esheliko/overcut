@@ -1,5 +1,5 @@
 /**
- * Feeds the usage log (usageLog.ts) from the running app. Installed once before the first render; while the log is off every hook returns at
+ * Feeds the usage log (usageLog.ts) from the running app. Installed once before the first render; without local storage every hook returns at
  * once and the freeze timer does not run. Fails soft: the log is a courtesy and never takes the app down.
  */
 import { uploadDue } from "./upload";

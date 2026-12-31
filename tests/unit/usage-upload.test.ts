@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { KEY_ON, createUsageLog, type Store, type VisitInfo } from "../../apps/web/src/usage/usageLog";
+import { KEY_UPLOAD, createUsageLog, type Store, type VisitInfo } from "../../apps/web/src/usage/usageLog";
 import { LIVE_ENDPOINT, batches, dayOf, uploadDue, usageEndpoint } from "../../apps/web/src/usage/upload";
 // @ts-expect-error plain .mjs function, no types
 import { USAGE_REPO, handle, parseUsage, resetLimits, usagePath } from "../../apps/web/server/report.mjs";
@@ -12,12 +12,12 @@ const memStore = (): Store & { data: Map<string, string> } => {
 const info = (): VisitInfo => ({ app: "0.5.0", shell: "browser", form: "phone", os: "android", browser: "chrome", lang: "he" });
 const DAY = Date.parse("2026-12-30T10:00:00Z");
 
-/** A log with two finished visits (two page loads) and one in progress. */
-function withVisits(store = memStore()) {
+/** A log with three finished visits (page loads), agreed to the upload unless `agree` is false. */
+function withVisits(store = memStore(), agree = true) {
   let t = DAY - 3 * 3600_000;
   for (let i = 0; i < 3; i++) {
     const log = createUsageLog({ store, info, now: () => t });
-    if (i === 0) log.setEnabled(true);
+    if (i === 0 && agree) log.agreeToUpload();
     log.record("tap", `export-go`); t += 1000; log.record("edit", "split");
     log.flush();
     t += 3600_000;
@@ -43,7 +43,7 @@ test("uploads finished visits once a day, never the same visit twice", async () 
   assert.equal(await uploadDue(log, { now: DAY + 86_400_000, fetchImpl: okFetch(seen), endpoint: "/api/report", online: true }), "nothing");
   assert.equal(seen.length, 1);
   assert.equal(log.sent().ok, "2026-12-30");
-  assert.ok(store.data.get(KEY_ON) === "2");
+  assert.equal(store.data.get(KEY_UPLOAD), "1");
 });
 
 test("a failed try waits for the next day and keeps the visits", async () => {
@@ -57,20 +57,24 @@ test("a failed try waits for the next day and keeps the visits", async () => {
   assert.equal(log.unsent().length, 0);
 });
 
-test("a log turned on under the device-only wording does not upload until the person agrees", async () => {
-  const { store, log } = withVisits();
-  store.setItem(KEY_ON, "1"); // PR 558's wording
+test("the log is always on, but nothing is sent until the person says yes, and Stop ends it", async () => {
+  const { log } = withVisits(memStore(), false);
   const seen: string[] = [];
   assert.equal(log.enabled(), true);
+  assert.equal(log.uploads(), false);
   assert.equal(await uploadDue(log, { now: DAY, fetchImpl: okFetch(seen), endpoint: "/api/report", online: true }), "off");
   log.agreeToUpload();
   assert.equal(await uploadDue(log, { now: DAY, fetchImpl: okFetch(seen), endpoint: "/api/report", online: true }), "sent");
+  assert.equal(seen.length, 1);
+  log.stopUpload();
+  assert.equal(log.uploads(), false);
+  assert.equal(await uploadDue(log, { now: DAY + 86_400_000, fetchImpl: okFetch(seen), endpoint: "/api/report", online: true }), "off");
   assert.equal(seen.length, 1);
 });
 
 test("off, offline and no endpoint send nothing", async () => {
   const seen: string[] = [];
-  const off = createUsageLog({ store: memStore(), info });
+  const off = createUsageLog({ store: memStore(), info }); // on (it always is), never agreed
   assert.equal(await uploadDue(off, { now: DAY, fetchImpl: okFetch(seen), endpoint: "/api/report", online: true }), "off");
   const { log } = withVisits();
   assert.equal(await uploadDue(log, { now: DAY, fetchImpl: okFetch(seen), endpoint: "/api/report", online: false }), "offline");

@@ -12,23 +12,29 @@ const memStore = (): Store & { data: Map<string, string> } => {
 };
 const info = (): VisitInfo => ({ app: "0.5.0", shell: "browser", form: "phone", os: "android", browser: "chrome", lang: "he" });
 
-test("the log is off until it is turned on, and records nothing while off", () => {
+test("the log is always on: it records from the start, and the old on/off value is tidied away", () => {
   const store = memStore();
+  store.data.set(KEY_ON, "0"); // a device that had turned the old switch off
   const log = createUsageLog({ store, info });
-  assert.equal(log.enabled(), false);
+  assert.equal(log.enabled(), true);
+  assert.equal(store.data.has(KEY_ON), false);
   log.record("tap", "export-go");
   log.flush();
-  assert.equal(store.data.size, 0);
-  assert.deepEqual(log.visits(), []);
+  assert.equal(log.visits()[0]!.lines.length, 1);
+  assert.ok(store.data.get(KEY_DEVICE));
 });
 
-test("a visit is a list of timed lines with the app version; turning it off deletes everything", () => {
+test("no storage, no log", () => {
+  const log = createUsageLog({ store: null, info });
+  assert.equal(log.enabled(), false);
+});
+
+test("a visit is a list of timed lines with the app version; Delete empties it and it goes on", () => {
   const store = memStore();
   let t = 1_000_000;
   const log = createUsageLog({ store, info, now: () => t });
-  log.setEnabled(true);
-  assert.ok(store.data.get(KEY_DEVICE));
   log.record("screen", "home");
+  assert.ok(store.data.get(KEY_DEVICE));
   t += 1500; log.record("tap", "toolbar-split");
   t += 10; log.record("edit", "split");
   t += 2000; log.record("freeze", "", 1834.4);
@@ -37,14 +43,16 @@ test("a visit is a list of timed lines with the app version; turning it off dele
   assert.equal(v!.app, "0.5.0");
   assert.deepEqual(v!.lines, [[0, "screen", "home"], [1500, "tap", "toolbar-split"], [1510, "edit", "split"], [3510, "freeze", "", 1834]]);
   assert.equal(JSON.parse(store.data.get(KEY_VISITS)!).length, 1);
-  log.setEnabled(false);
-  assert.equal(store.data.has(KEY_ON) || store.data.has(KEY_VISITS) || store.data.has(KEY_DEVICE), false);
+  log.clear();
+  assert.equal(store.data.has(KEY_VISITS), false);
+  assert.deepEqual(log.visits(), []);
+  log.record("tap", "export-go");
+  assert.equal(log.visits()[0]!.lines.length, 1);
 });
 
 test("the same tap or key in a row becomes one line with a count", () => {
   let t = 0;
   const log = createUsageLog({ store: memStore(), info, now: () => t });
-  log.setEnabled(true);
   for (let i = 0; i < 8; i++) { log.record("key", "ArrowRight"); t += 100; }
   t += 3000; log.record("key", "ArrowRight");
   assert.deepEqual(log.visits()[0]!.lines, [[0, "key", "ArrowRight", 8], [3800, "key", "ArrowRight"]]);
@@ -55,7 +63,6 @@ test("old visits are removed to make room: by count and by size", () => {
   let t = 0;
   for (let i = 0; i < MAX_VISITS + 5; i++) {
     const log = createUsageLog({ store, info, now: () => t });
-    if (i === 0) log.setEnabled(true);
     t += 1000; log.record("tap", `visit-${i}`);
     log.flush();
   }
@@ -67,7 +74,6 @@ test("old visits are removed to make room: by count and by size", () => {
   const big = memStore();
   for (let i = 0; i < 6; i++) {
     const log = createUsageLog({ store: big, info, now: () => t });
-    if (i === 0) log.setEnabled(true);
     for (let j = 0; j < MAX_LINES + 10; j++) log.record("tap", j % 2 ? "timeline-clip-handle-left" : "timeline-clip-handle-right");
     log.flush();
     const [v] = log.visits();
@@ -135,7 +141,6 @@ test("summary adds up visits", () => {
   const store = memStore();
   let t = 0;
   const log = createUsageLog({ store, info, now: () => t });
-  log.setEnabled(true);
   log.record("edit", "split"); log.record("undo"); t += 120_000; log.record("error", "import TypeError");
   const s = summarizeAll(log.visits());
   assert.deepEqual({ visits: s.visits, edits: s.edits, undos: s.undos, errors: s.errors, minutes: s.minutes }, { visits: 1, edits: 1, undos: 1, errors: 1, minutes: 2 });
@@ -172,7 +177,6 @@ test("media lines are fixed words with a count, and every one has words in both 
     for (const n of MEDIA_NAMES) assert.ok(strings[`usage.media.${n}`], `${lang} usage.media.${n}`);
   }
   const log = createUsageLog({ store: memStore(), info });
-  log.setEnabled(true);
   log.record("media", "missing", 3);
   const last = log.visits()[0]!.lines.at(-1)!;
   assert.deepEqual(last.slice(1), ["media", "missing", 3]);

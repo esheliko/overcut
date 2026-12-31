@@ -37,16 +37,14 @@ function VisitRow({ v, testId }: { v: Visit; testId: string }) {
 }
 
 /**
- * App menu > Privacy > Usage log (docs/features/usage-log.md): the switch (off by default, per device), a one-line summary, the whole log in
- * plain words, and Save / Copy / Delete. Turning it on agrees to the daily upload (upload.ts); a log turned on under the older, device-only
- * wording keeps to the device until the person taps "Send it too".
+ * App menu > Privacy > Usage log (docs/features/usage-log.md): what it notes (it is always on and stays on this device), a one-line summary,
+ * the whole log in plain words, and Save / Copy / Delete. Nothing here sends anything.
  */
 export function UsageLog() {
   const { t } = useI18n();
   useSyncExternalStore(usageLog.subscribe, usageLog.version);
   const on = usageLog.enabled();
   const [show, setShow] = useState(false);
-  const [askOff, setAskOff] = useState(false); // turning it off deletes the log: asked first when there is something to lose
   const [status, setStatus] = useState<"" | "copied" | "manual" | "saved" | "save-failed">("");
   const area = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (status === "manual") { area.current?.focus(); area.current?.select(); } }, [status]);
@@ -68,28 +66,17 @@ export function UsageLog() {
     <section className="usage-log" data-testid="privacy-usage" aria-labelledby="privacy-usage-title">
       <h3 id="privacy-usage-title">{t("usage.title")}</h3>
       <p className="diag-muted">{t("usage.intro")}</p>
-      <label className="usage-switch">
-        <input type="checkbox" checked={on} onChange={(e) => {
-          if (!e.target.checked && visits.length > 0 && usageLog.visits().some((v) => v.lines.length > 0)) { setAskOff(true); return; }
-          usageLog.setEnabled(e.target.checked); setShow(false); setStatus(""); setAskOff(false);
-        }} data-testid="usage-keep" />
-        {t("usage.keep")}
-      </label>
+      {/* Sending is its own yes, per person (ADR 0025): the log being always on never implies it. */}
       {on && !usageLog.uploads() && (
         <div className="usage-agree" data-testid="usage-local-only">
           <p>{t("usage.localOnly")}</p>
           <button type="button" className="export-secondary" data-testid="usage-agree" onClick={() => usageLog.agreeToUpload()}>{t("usage.agree")}</button>
         </div>
       )}
-      {on && usageLog.uploads() && <p className="diag-muted" data-testid="usage-sent">{sentLine}</p>}
-      {on && askOff && (
-        <div className="usage-ask" role="alert" data-testid="usage-off-ask">
-          <p>{t("usage.off.ask")}</p>
-          <div className="usage-actions">
-            <button type="button" className="export-secondary export-danger" data-testid="usage-off-confirm" onClick={() => { usageLog.setEnabled(false); setAskOff(false); setShow(false); setStatus(""); }}>{t("usage.off.confirm")}</button>
-            <button type="button" className="export-secondary" data-testid="usage-off-save" onClick={() => void save()}>{t("usage.save")}</button>
-            <button type="button" className="export-secondary" data-testid="usage-off-cancel" onClick={() => setAskOff(false)}>{t("usage.off.cancel")}</button>
-          </div>
+      {on && usageLog.uploads() && (
+        <div className="usage-agree" data-testid="usage-sending">
+          <p data-testid="usage-sent">{sentLine}</p>
+          <button type="button" className="export-secondary" data-testid="usage-stop" onClick={() => usageLog.stopUpload()}>{t("usage.stop")}</button>
         </div>
       )}
       {on && (
