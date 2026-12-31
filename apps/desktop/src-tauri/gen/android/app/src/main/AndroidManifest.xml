@@ -9,6 +9,9 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- M5 lane AI: "Tell me when it's done" posts a system notification; Android 13+ asks the person at the moment they turn that option on (never at launch). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Self-update (docs/features/updates.md): Install hands a newer, same-key OverCut APK to Android's installer. Android asks the person
+         once to allow installs from OverCut, then shows its own "Update this app?" question every time. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <!-- AndroidTV support -->

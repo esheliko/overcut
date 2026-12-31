@@ -11,7 +11,7 @@ import type { NetReport } from "@app/engine-client";
 /** Same name as `NETWORK_CHANNEL` in packages/engine-client/src/net-report.ts (a value import would pull the whole client into the unit test). */
 const NETWORK_CHANNEL = "overcut-network";
 
-export type Initiator = "app-asset" | "worker" | "service-worker" | "user-download";
+export type Initiator = "app-asset" | "worker" | "service-worker" | "user-download" | "app-update";
 export type NetworkEvent = { id: number; at: number; url: string; bytes: number | null; initiator: Initiator };
 export type NetworkEventInput = { url: string; bytes?: number | null; at?: number; initiator: Initiator };
 

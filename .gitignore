@@ -21,3 +21,6 @@ playwright-report
 visual-shots
 .DS_Store
 tests/perf/perf-results.json
+
+# The Android family key backup made by scripts/make-family-key.sh: download it, never commit it.
+overcut-family-key.*

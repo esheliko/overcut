@@ -20,7 +20,9 @@ Vercel cannot build Rust, so CI builds the engine and web app, then uploads only
 - Later, for signed native builds: Apple (`APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`), Windows code signing, Android keystore. Until then builds are unsigned and the OS asks the user to confirm the first launch. Never put these anywhere but repo secrets.
 
 ## Android signing (one owner action, once)
-Without a stable key every CI APK is signed with a new throwaway key and Android refuses to update over the old one (uninstall wipes the app's projects). To make APKs update in place:
+Without a stable key every CI APK is signed with a new throwaway key and Android refuses to update over the old one (uninstall wipes the app's projects). The same key signs the app's self-updates (`docs/features/updates.md`), so without it the app cannot update itself either.
+**Quick way (about 5 minutes):** open [a Codespace of the repo](https://codespaces.new/esheliko/overcut), run `bash scripts/make-family-key.sh` in its terminal (it signs you in to GitHub once, makes the key with a random password, sets the three secrets, refuses to replace a key that is set), download the backup zip it leaves (right-click, Download) and keep it private, then delete the Codespace.
+**By hand:**
 1. On any computer with Java: `keytool -genkeypair -keystore overcut-family.jks -alias overcut -keyalg RSA -keysize 2048 -validity 10000` (choose a password; keep the file and password safe, losing them means a forced uninstall).
 2. `base64 -w0 overcut-family.jks` (macOS: `base64 -i overcut-family.jks`).
 3. GitHub repo, Settings, Secrets and variables, Actions, new repository secrets: `ANDROID_KEYSTORE_B64` (the base64 text), `ANDROID_KEYSTORE_PASSWORD` (the password), `ANDROID_KEY_ALIAS` (`overcut`). Use the same password for key and store (the keytool default when you press Enter at the key prompt).
@@ -28,6 +30,7 @@ The job summary says which key signed each run. Mobile CI minutes: `docs/feature
 
 ## Releasing the native apps
 1. `main` is green and the web app is live. 2. Bump `version` in `Cargo.toml` (workspace), `apps/desktop/src-tauri/Cargo.toml`, `apps/desktop/src-tauri/tauri.conf.json`. 3. `git tag vX.Y.Z && git push origin vX.Y.Z`. 4. Check the draft release created by the workflow, then publish it.
+The tag's `mobile.yml` run also replaces `OverCut-android-arm64.apk` on the published release `android`, where the app's Install button finds it (only with the family key). Bump the version on every tag: Android installs an update only when its version code is higher.
 
 ## Local desktop builds need system libraries
 - Linux: `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf build-essential`

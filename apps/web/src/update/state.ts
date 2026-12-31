@@ -6,15 +6,34 @@
 const subs = new Set<() => void>();
 let ready: ServiceWorker | null = null;
 
+/**
+ * What the bottom line offers. `reload`: a new version is staged (a waiting service worker on the web, a downloaded copy in the Android
+ * app); `activate` hands over to it before the page reloads. `install` (Android app only, `app.ts`): the new version needs a newer
+ * Android part; `phase` says whether it is waiting for a tap, downloading, or waiting for the person to allow installs.
+ */
+export type Pending =
+  | { kind: "reload"; activate: () => Promise<void> }
+  | { kind: "install"; phase: "ready" | "downloading" | "allow" | "failed"; progress: number; install: () => void }
+  | null;
+
+let pending: Pending = null;
+
 export const updateStore = {
   subscribe(l: () => void) { subs.add(l); return () => void subs.delete(l); },
   waiting: (): ServiceWorker | null => ready,
+  pending: (): Pending => pending,
 };
+
+export function setPending(p: Pending): void {
+  if (pending === p) return;
+  pending = p;
+  subs.forEach((l) => l());
+}
 
 function setWaiting(w: ServiceWorker | null): void {
   if (ready === w) return;
   ready = w;
-  subs.forEach((l) => l());
+  setPending(w ? { kind: "reload", activate: () => activateWaiting() } : null);
 }
 
 /** Test hook and unit seam: mark an update as waiting. */

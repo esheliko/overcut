@@ -9,7 +9,7 @@ on:
     tags: ['v*']
   pull_request:
     types: [labeled, synchronize, reopened]
-    paths: ['apps/desktop/src-tauri/**', '.github/workflows/mobile.yml', 'scripts/android-*.mjs']
+    paths: ['apps/desktop/src-tauri/**', '.github/workflows/mobile.yml', 'scripts/android-*.mjs', 'scripts/android-*.sh', 'scripts/app-update-*']
 permissions:
   contents: read
 concurrency:
@@ -123,9 +123,13 @@ jobs:
             [ "$bytes" -le $((MAX_MB*1048576)) ] || { echo "::error::overcut-$abi.apk is $mb MB, over the $MAX_MB MB budget"; fail=1; }
           done
           ls out/*.apk >/dev/null
+          # Two test updates signed with this run's key, for the emulator smoke's self-update steps (docs/features/updates.md).
+          KS_FILE="$RUNNER_TEMP/ci.jks" KS_PASS="$KS_PASS" KS_ALIAS="$KS_ALIAS" bash scripts/android-update-fixtures.sh apps/web/dist update-test
           exit $fail
       - uses: actions/upload-artifact@v4
         with: { name: overcut-android, path: out/*.apk, retention-days: 14 }
+      - uses: actions/upload-artifact@v4
+        with: { name: update-test, path: update-test, retention-days: 3 }
 
       - name: Attach the arm64 APK to the release (tags only; release.yml makes the draft release)
         if: startsWith(github.ref, 'refs/tags/v')
@@ -141,6 +145,23 @@ jobs:
           else
             echo "::warning::no release for $GITHUB_REF_NAME after 15 min; the APK is in the run's overcut-android artifact"
           fi
+      # Self-update (docs/features/updates.md): the app's Install button downloads this one fixed address, so every version tag replaces the
+      # APK on the published, rolling release `android` (made once, here; not marked latest, so the desktop releases stay the latest).
+      # Only an APK signed with the family key goes there: a per-run-key APK could not install over the family one anyway.
+      - name: Publish the arm64 APK for in-app updates (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: '${{ github.token }}'
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KS_B64" ]; then echo "::warning::no family key: the APK is not published for in-app updates"; exit 0; fi
+          cp out/overcut-arm64.apk out/OverCut-android-arm64.apk
+          if ! gh release view android --json tagName >/dev/null 2>&1; then
+            gh release create android --target "$GITHUB_SHA" --title "OverCut for Android (latest)" --latest=false \
+              --notes "The newest OverCut Android app. The app finds updates here by itself; to install by hand, open this page on the phone and tap the APK."
+          fi
+          gh release upload android out/OverCut-android-arm64.apk --clobber
+          echo "Published for in-app updates: OverCut-android-arm64.apk ($GITHUB_REF_NAME)" >> "$GITHUB_STEP_SUMMARY"
 
   # M5 lane S: the phone smoke subset INSIDE the app, on an emulator (API 34, 4 GB, 720x1600). Same gate as the build (label, tag, dispatch).
   # Lean: no npm install, no Rust (it only needs adb, Node and the x86_64 APK the job above built); the AVD snapshot is cached after the first run.
@@ -156,6 +177,8 @@ jobs:
         with: { node-version: 22 }
       - uses: actions/download-artifact@v4
         with: { name: overcut-android, path: out }
+      - uses: actions/download-artifact@v4
+        with: { name: update-test, path: update-test }
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -206,7 +229,7 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
           # One line (the action runs each line on its own): the short smoke, then lane W's MEM run on the same emulator; the job fails if either fails.
-          script: r=0; node scripts/android-app-smoke.mjs --apk out/overcut-x86_64.apk --out android-smoke || r=1; node scripts/android-mem-export.mjs --apk out/overcut-x86_64.apk --clip /tmp/ocmem/clip-5min.mp4 --out android-mem --export-cap-min 18 || r=1; exit $r
+          script: r=0; node scripts/android-app-smoke.mjs --apk out/overcut-x86_64.apk --out android-smoke --updates update-test || r=1; node scripts/android-mem-export.mjs --apk out/overcut-x86_64.apk --clip /tmp/ocmem/clip-5min.mp4 --out android-mem --export-cap-min 18 || r=1; exit $r
       - name: Summary
         if: always()
         run: |

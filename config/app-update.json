@@ -1,0 +1,6 @@
+{
+  "_comment": "Self-update of the Android app (docs/features/updates.md). base: where the phone reads /app-update/files.json and the changed files (the live web deploy, static, no Vercel CPU). shell: the Android part this web build needs; bump it together with SHELL_LEVEL in gen/android/.../OverCutUpdates.kt when the page needs a bridge method an older APK lacks. apk: the rolling GitHub release asset the Install button downloads (mobile.yml keeps it current).",
+  "base": "https://overcut-brown.vercel.app",
+  "shell": 1,
+  "apk": "https://github.com/esheliko/overcut/releases/download/android/OverCut-android-arm64.apk"
+}

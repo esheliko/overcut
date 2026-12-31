@@ -13,7 +13,9 @@ import "./theme/tokens.css";
 import "./styles.css";
 import "./interaction-states.css";
 import { UpdateNotice } from "./update/UpdateNotice";
-import { markUpdateWaiting, watchRegistration } from "./update/state";
+import { markUpdateWaiting, setPending, watchRegistration } from "./update/state";
+import { startAppUpdates } from "./update/app";
+import { appUpdater } from "@app/engine-client";
 
 // Set theme, language and direction before the first paint so there is no flash of the wrong theme.
 applyTheme(loadPref());
@@ -53,6 +55,10 @@ void loadLocale(initialLocale()).then(() => {
   );
 });
 
+// The Android app has no service worker (its files are inside the APK): it updates itself through the shell (update/app.ts).
+const updater = appUpdater();
+if (updater) addEventListener("load", () => void startAppUpdates(updater).catch(() => undefined));
+
 if ("serviceWorker" in navigator && import.meta.env.PROD && !("__TAURI_INTERNALS__" in window)) {
   addEventListener("load", () => void navigator.serviceWorker.register("/sw.js").then((reg) => { watchRegistration(reg, navigator.serviceWorker); return cacheLoadedAssets(); }).catch(() => undefined));
 }
@@ -77,4 +83,9 @@ async function cacheLoadedAssets(): Promise<void> {
 }
 
 // Smoke tests (`?e2e`): show the "new version is ready" line without building a second version of the app.
-if (params.has("e2e")) (window as unknown as { __overcutUpdateWaiting: () => void }).__overcutUpdateWaiting = () => markUpdateWaiting({ postMessage: () => undefined } as unknown as ServiceWorker);
+if (params.has("e2e")) {
+  (window as unknown as { __overcutUpdateWaiting: () => void }).__overcutUpdateWaiting = () => markUpdateWaiting({ postMessage: () => undefined } as unknown as ServiceWorker);
+  // The Android app's Install line (a new version that needs a newer Android part), shown without an APK.
+  (window as unknown as { __overcutUpdateInstall: (phase?: "ready" | "downloading" | "allow" | "failed") => void }).__overcutUpdateInstall = (phase = "ready") =>
+    setPending({ kind: "install", phase, progress: 0.4, install: () => undefined });
+}

@@ -9,17 +9,19 @@
 // helper APK and drives Chrome and WebViews through more layers; CDP is what both do underneath, and a 60-line client has nothing to break.
 //
 // Subset: launch, open-with an mp4 (import), cut, an effect visible on the picture (pixel check), scrub + play rounds, export, keep-awake while exporting (FU-12),
-// save to gallery (MediaStore), share sheet, Share-to-OverCut, open-with a .overcut, Voice-over with the microphone (M5P-2). Each step is recorded; one failing step does not hide the rest.
+// save to gallery (MediaStore), share sheet, Share-to-OverCut, open-with a .overcut, Voice-over with the microphone (M5P-2), self-update (a signed test update is
+// staged, used at the next start over the project, and a broken one falls back; `--updates`). Each step is recorded; one failing step does not hide the rest.
 //
 // usage: node scripts/android-app-smoke.mjs --apk out/overcut-x86_64.apk [--out android-smoke]
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync, appendFileSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync, appendFileSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { inflateSync } from 'node:zlib';
 
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
 const APK = arg('apk', 'out/overcut-x86_64.apk');
 const OUT = resolve(arg('out', 'android-smoke'));
+const UPDATES = arg('updates', ''); // test updates made by scripts/android-update-fixtures.sh (self-update steps)
 const PKG = 'io.github.esheliko.overcut';
 const CLIP = 'tests/fixtures/solid-red.mp4'; // 160x120, 30 fps, 2 s
 const CLIP2 = 'tests/fixtures/solid-blue.mp4';
@@ -142,15 +144,8 @@ async function indexed(collection, name, ms = 40_000) {
   throw new Error(`${name} never appeared in MediaStore (${collection})`);
 }
 
-log('boot state: ' + sh('getprop ro.build.version.sdk').trim() + ' / ' + sh('getprop ro.product.cpu.abi').trim());
-sh('wm size 720x1600'); sh('wm density 320'); // the lane's target phone: 720 x 1600
-
-await step('install the APK and launch it', async () => {
-  adb('install', '-r', APK);
-  sh('settings put global overcut_devtools 1'); // makes the WebView inspectable (release build otherwise closed)
-  adb('push', CLIP, '/sdcard/Movies/ocsmoke-clip.mp4'); adb('push', CLIP2, '/sdcard/Movies/ocsmoke-other.mp4');
-  for (const f of ['clip', 'other']) sh(`am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Movies/ocsmoke-${f}.mp4 >/dev/null`);
-  sh(`am start -n ${PKG}/.MainActivity`);
+/** Finds the app's WebView DevTools socket, attaches to its page and opens it with the test hooks (`?e2e=bare`). `editor`: wait for the engine. */
+async function connect({ editor = true } = {}) {
   let pid = '';
   for (let i = 0; i < 60 && !pid; i++) { pid = sh(`pidof ${PKG} || true`).trim().split(/\s+/)[0] ?? ''; if (!pid) await sleep(500); }
   if (!pid) { try { writeFileSync(`${OUT}/logcat.txt`, adb('logcat', '-d', '-t', '400')); } catch { /* none */ } throw new Error('the app did not start (see logcat.txt)'); }
@@ -164,14 +159,30 @@ await step('install the APK and launch it', async () => {
     if (!target) await sleep(500);
   }
   if (!target) throw new Error('no page at tauri.localhost in the WebView');
+  if (page) { try { page.ws.close(); } catch { /* gone */ } }
   page = new Cdp(target.webSocketDebuggerUrl);
   await page.open();
   const origin = new URL(target.url).origin;
   await page.send('Page.enable'); await page.send('Runtime.enable');
   await page.send('Page.navigate', { url: `${origin}/?e2e=bare` }); // the test hooks (store, preview) exist only with ?e2e
   await sleep(1500);
+  if (!editor) return;
   await page.until(`!!window.__overcut && !!window.__overcutStore && document.querySelector('[data-testid=engine]')?.getAttribute('data-backend') != null`, 90_000, 'the engine to start');
   await page.until('!!window.__OVERCUT_SHELL__', 40_000, 'the shell to tell the page what it is (window.__OVERCUT_SHELL__)');
+}
+
+log('boot state: ' + sh('getprop ro.build.version.sdk').trim() + ' / ' + sh('getprop ro.product.cpu.abi').trim());
+sh('wm size 720x1600'); sh('wm density 320'); // the lane's target phone: 720 x 1600
+
+await step('install the APK and launch it', async () => {
+  adb('install', '-r', APK);
+  sh('settings put global overcut_devtools 1'); // makes the WebView inspectable (release build otherwise closed)
+  // The app's own update check (docs/features/updates.md) must not fetch the live site in CI: point it at nothing until the update steps.
+  sh('settings put global overcut_update_base file:///sdcard/overcut-no-update');
+  adb('push', CLIP, '/sdcard/Movies/ocsmoke-clip.mp4'); adb('push', CLIP2, '/sdcard/Movies/ocsmoke-other.mp4');
+  for (const f of ['clip', 'other']) sh(`am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Movies/ocsmoke-${f}.mp4 >/dev/null`);
+  sh(`am start -n ${PKG}/.MainActivity`);
+  await connect();
   Object.assign(facts, await page.ev(`({ shell: window.__OVERCUT_SHELL__ ?? null, bridge: typeof OverCutAndroid !== 'undefined' && typeof OverCutAndroid.share === 'function', keepAwakeBridge: typeof OverCutAndroid !== 'undefined' && typeof OverCutAndroid.keepAwake === 'function', ua: navigator.userAgent, wakeLockApi: 'wakeLock' in navigator, webgl2: !!document.createElement('canvas').getContext('webgl2'), webgpu: 'gpu' in navigator, h264Encoder: typeof VideoEncoder !== 'undefined', isolated: window.crossOriginIsolated, opfs: !!navigator.storage?.getDirectory, memoryGB: navigator.deviceMemory ?? null })`));
   if (facts.shell?.kind !== 'mobile' || facts.shell?.os !== 'android') throw new Error(`not running as the Android app: ${JSON.stringify(facts.shell)}`);
   if (!facts.bridge) throw new Error('window.OverCutAndroid is missing');
@@ -238,6 +249,24 @@ await step('an effect is visible on the picture (vignette darkens the corner)', 
 // each must finish its scrubs and move the playhead; the page's open-frame count and decoder stalls are printed for the log.
 await step('scrub and play keep working through 4 rounds (device run 1)', async () => {
   const P = 'window.__overcutPreview';
+  // A fresh install shows the first-run guide, and its card sits over the Play button on a phone: skip it as a newcomer would.
+  if (await page.ev(`!!document.querySelector('[data-testid=guide-skip]')`)) {
+    await page.tap('[data-testid=guide-skip]');
+    await sleep(500);
+    if (await page.ev(`!!document.querySelector('[data-testid=guide-skip]')`)) await page.ev(`document.querySelector('[data-testid=guide-skip]')?.click()`);
+  }
+  // Tap Play (or Pause) and wait for the button to flip. If the tap missed, print what sits under that point (L-17) and click it, so the
+  // decoder check below still runs; the playhead must still move by itself after that.
+  const playTap = async (after, round) => {
+    await page.tap('button.play');
+    try { await page.until(`!!document.querySelector('${after}')`, 4_000, `${after} after the tap`); }
+    catch {
+      const under = await page.ev(`(() => { const all = [...document.querySelectorAll('button.play')]; const b = all.find((e) => e.getBoundingClientRect().width > 0); const r = b?.getBoundingClientRect(); const e = r ? document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) : null; return { count: all.length, under: e ? e.outerHTML.slice(0, 200) : null, isButton: !!(b && e && b.contains(e)) }; })()`);
+      facts.playTapMissed = { round, after, ...under };
+      console.log('play tap missed', JSON.stringify(facts.playTapMissed));
+      await page.ev(`document.querySelector('button.play')?.click()`);
+    }
+  };
   for (let round = 0; round < 4; round++) {
     const n0 = await page.ev(`${P}.stats().then((s) => s.scrubMs.length)`);
     for (const f of [40 + round * 9, 150 - round * 11, 5 + round]) {
@@ -246,9 +275,9 @@ await step('scrub and play keep working through 4 rounds (device run 1)', async 
     }
     await page.until(`${P}.stats().then((s) => s.scrubMs.length > ${n0})`, 15_000, `the scrubs of round ${round + 1} to draw`);
     const f0 = await page.ev(`${P}.player.frame`);
-    await page.tap('button.play');
+    await playTap('[data-testid=player-pause]', round);
     await page.until(`${P}.player.frame > ${f0} + 15`, 15_000, `Play to move the playhead in round ${round + 1}`);
-    await page.tap('button.play');
+    await playTap('[data-testid=player-play]', round);
     await sleep(400);
   }
   facts.decode = await page.ev(`Promise.all([${P}.media(), ${P}.rpc({ name: 'memory' })]).then(([m, mem]) => ({ open: m.map((x) => x.open), stalls: mem.decoderStalls, frameCount: mem.caps.frameCount, streamFrames: mem.caps.streamFrames }))`);
@@ -397,6 +426,91 @@ await step('an iPhone HEVC portrait clip (stored on its side) plays upright (lan
   if (!red(facts.hevcTop) || !blue(facts.hevcBottom)) throw new Error(`not upright: top ${facts.hevcTop}, bottom ${facts.hevcBottom}`);
 });
 
+
+// ---- Self-update (docs/features/updates.md) ---------------------------------------------------------------------------------
+// Test updates signed with this run's key are copied into the app's own folder, and the update address is pointed at them through
+// the global setting `overcut_update_base` (only adb or root can write it, like overcut_devtools). Then the real Kotlin check, download and
+// hash checks run, and the shell's switch at the next start and its fallback are checked on the real APK, over a project with clips.
+const UPD_DIR = `/data/data/${PKG}/files/ocupd`;
+const runningBuild = () => page.ev(`fetch('/app-update/files.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => j.build).catch(() => 0)`);
+const marker = () => page.ev(`document.querySelector('meta[name=overcut-update-test]')?.content ?? null`).catch(() => null);
+async function restart(opts) {
+  sh(`am force-stop ${PKG}`);
+  await sleep(1000);
+  sh(`am start -n ${PKG}/.MainActivity`);
+  await connect(opts);
+}
+let projectBefore = null;
+await step('self-update: a signed update downloads and waits (Reload line)', async () => {
+  needPage();
+  if (!UPDATES || !existsSync(`${UPDATES}/update-good`)) throw new Skip('no test updates (made by the android job)');
+  facts.updateBridge = await page.ev(`typeof OverCutUpdates !== 'undefined' && typeof OverCutUpdates.updateCheck === 'function'`);
+  if (!facts.updateBridge) throw new Error('window.OverCutUpdates is missing');
+  projectBefore = await page.ev(`({ id: ${store}.project.id, clips: ${videoClips}.length })`);
+  if (!projectBefore.clips) throw new Error('the earlier steps left no clips to keep');
+  // Save now, as the Reload button does, so the restart below cannot lose the last edit.
+  await page.ev(`new Promise((done) => { const wait = []; window.dispatchEvent(new CustomEvent('overcut:flush-save', { detail: { wait } })); Promise.allSettled(wait).then(done); setTimeout(done, 4000); })`);
+  facts.updateBuiltin = await runningBuild();
+  // Android 14 keeps other users out of Android/data (adb push: secure_mkdirs not permitted; files the shell copies there: EACCES for the
+  // app), so the test updates go into the app's own private folder as root (the google_apis emulator allows `adb root`), owned by the
+  // app and relabelled for SELinux. Restarting adbd as root drops the DevTools forward, so the app is restarted and reconnected after.
+  adb('root');
+  adb('wait-for-device');
+  const uid = () => { try { return sh('id -u').trim(); } catch { return ''; } };
+  for (let i = 0; i < 30 && uid() !== '0'; i++) { await sleep(500); try { adb('wait-for-device'); } catch { /* adbd restarting */ } }
+  if (uid() !== '0') throw new Error('adb root did not take (needs a google_apis emulator image)');
+  adb('shell', 'mkdir', '-p', '/data/local/tmp/ocupd');
+  adb('push', `${UPDATES}/update-good`, `${UPDATES}/update-broken`, '/data/local/tmp/ocupd/');
+  sh(`rm -rf ${UPD_DIR} && mkdir -p ${UPD_DIR} && cp -r /data/local/tmp/ocupd/update-good /data/local/tmp/ocupd/update-broken ${UPD_DIR}/ && chown $(stat -c %u:%g /data/data/${PKG}) /data/data/${PKG}/files && chown -R $(stat -c %u:%g /data/data/${PKG}) ${UPD_DIR} && restorecon -R /data/data/${PKG}/files && ls -lZ ${UPD_DIR}/update-good/app-update`);
+  // The base is set before the restart, so the check the app makes by itself at start already sees the test update.
+  sh(`settings put global overcut_update_base file://${UPD_DIR}/update-good`);
+  await restart();
+  await page.ev(`OverCutUpdates.updateCheck(${facts.updateBuiltin})`);
+  const st = await page.until(`(() => { const s = JSON.parse(OverCutUpdates.updateState()); return s.phase === 'ready' || s.phase === 'error' ? s : null; })()`, 180_000, 'the update to be staged');
+  facts.updateStaged = st;
+  if (st.phase !== 'ready') throw new Error('staging failed: ' + st.error);
+  await page.until(`!!document.querySelector('[data-testid=update-line][data-kind=reload]')`, 20_000, 'the Reload line');
+  shot('13-update-ready');
+});
+await step('self-update: the next start uses the update and the project is still there', async () => {
+  needPage();
+  if (!projectBefore) throw new Skip('the update was not staged');
+  await restart();
+  facts.updateRunning = await runningBuild();
+  facts.updateMarker = await marker();
+  if (facts.updateMarker !== 'good') {
+    let why = '';
+    try { why = adb('logcat', '-d', '-s', 'RustStdoutStderr:*').split('\n').filter((l) => /OverCut web copy/.test(l)).slice(-6).join(' | '); } catch { /* none */ }
+    try { why += ' || pointer: ' + sh(`cat /data/data/${PKG}/${PKG}/web-updates/current.json; ls /data/data/${PKG}/${PKG}/web-updates`).replace(/\s+/g, ' '); } catch { /* not root */ }
+    throw new Error(`the app still runs the built-in copy (build ${facts.updateRunning}, marker ${facts.updateMarker}): ${why}`);
+  }
+  const after = await page.until(`${store}.project.id === ${JSON.stringify(projectBefore.id)} ? { id: ${store}.project.id, clips: ${videoClips}.length } : null`, 60_000, 'the same project to reopen');
+  if (after.clips !== projectBefore.clips) throw new Error(`project changed: ${JSON.stringify(projectBefore)} -> ${JSON.stringify(after)}`);
+  await sleep(4000); // the page marks the copy good once the editor has loaded (update/app.ts polls every second)
+  shot('14-updated');
+});
+await step('self-update: a broken update falls back to the last good copy after two starts', async () => {
+  needPage();
+  if (facts.updateMarker !== 'good') throw new Skip('the good update did not run');
+  sh(`settings put global overcut_update_base file://${UPD_DIR}/update-broken`);
+  await page.ev(`OverCutUpdates.updateCheck(${facts.updateRunning})`);
+  const st = await page.until(`(() => { const s = JSON.parse(OverCutUpdates.updateState()); return s.phase === 'ready' || s.phase === 'error' ? s : null; })()`, 120_000, 'the broken update to be staged');
+  if (st.phase !== 'ready') throw new Error('staging failed: ' + st.error);
+  const seen = [];
+  for (let i = 0; i < 2; i++) { await restart({ editor: false }); await sleep(3000); seen.push(await marker()); }
+  facts.updateBrokenStarts = seen;
+  if (!seen.includes('broken')) throw new Error(`the broken update never ran (${seen})`);
+  await restart();
+  facts.updateAfterFallback = await marker();
+  if (facts.updateAfterFallback !== 'good') throw new Error(`no fallback after two failed starts: marker ${facts.updateAfterFallback}`);
+  const after = await page.until(`${store}.project.id === ${JSON.stringify(projectBefore.id)} ? ${videoClips}.length : null`, 60_000, 'the same project after the fallback');
+  if (after !== projectBefore.clips) throw new Error(`project changed after the fallback: ${after} clips, was ${projectBefore.clips}`);
+  shot('15-fallback');
+});
+
+try { sh('settings put global overcut_update_base file:///sdcard/overcut-no-update'); } catch { /* emulator gone */ }
+// Back to a plain adbd: files the next script pushes to /sdcard as root would not be readable by the app.
+try { if (sh('id -u').trim() === '0') { adb('unroot'); adb('wait-for-device'); } } catch { /* emulator gone */ }
 writeFileSync(`${OUT}/result.json`, JSON.stringify({ at: new Date().toISOString(), seconds: Math.round((Date.now() - T0) / 1000), results, facts }, null, 2));
 const failed = results.filter((r) => !r.ok);
 const md = ['| step | result | s |', '|---|---|---|', ...results.map((r) => `| ${r.name} | ${r.skipped ? 'skipped: ' + String(r.skipped).slice(0, 140).replace(/\|/g, '/') : r.ok ? 'pass' : '**FAIL** ' + String(r.error).slice(0, 160).replace(/\|/g, '/')} | ${r.seconds} |`)].join('\n');

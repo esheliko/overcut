@@ -31,6 +31,8 @@ class MainActivity : TauriActivity() {
     doors = d
     d.askNotifications = { if (android.os.Build.VERSION.SDK_INT >= 33) notifyPrompt.launch(android.Manifest.permission.POST_NOTIFICATIONS) else d.notifyAnswered() }
     webView.addJavascriptInterface(d, "OverCutAndroid")
+    // Self-update (docs/features/updates.md): check, download and stage newer screens; install a newer APK when the page needs one.
+    webView.addJavascriptInterface(OverCutUpdates(this, webView), "OverCutUpdates")
     d.handle(intent)
   }
 
