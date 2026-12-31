@@ -1,8 +1,8 @@
 /**
- * Feeds the usage log (usageLog.ts) from the running app. Installed once before the first render; while the log is off every hook returns at
+ * Feeds the usage log (usageLog.ts) from the running app. Installed once before the first render; without local storage every hook returns at
  * once and the freeze timer does not run. Fails soft: the log is a courtesy and never takes the app down.
  */
-import { createUsageLog, deviceOf, editName, safeError, safeKey, safeName, type UsageKind } from "./usageLog";
+import { createUsageLog, deviceOf, editName, isMediaName, safeError, safeKey, safeName, type MediaName, type UsageKind } from "./usageLog";
 
 let app = "unknown";
 let shell = "browser";
@@ -42,6 +42,14 @@ export function usageEdit(ops: readonly { op?: unknown }[]): void {
 export const usageUndo = (): void => record("undo");
 export const usageRedo = (): void => record("redo");
 export const usageError = (source: string, error: unknown): void => record("error", safeError(source, error));
+
+/** A problem the app shows in its own words (the red preview note): a fixed `where` word, never the message. */
+export const usageProblem = (where: string): void => record("error", safeName(where) ?? "app");
+
+/** A media file's state or a reconnect result (MEDIA_NAMES); `n` = how many files. */
+export function usageMedia(name: MediaName, n?: number): void {
+  if (isMediaName(name)) record("media", name, n !== undefined && Number.isFinite(n) && n >= 0 ? Math.round(n) : undefined);
+}
 
 /** The crash screen: noted and written at once, since the page may be reloaded next. */
 export function usageCrash(source: string, error: unknown): void {

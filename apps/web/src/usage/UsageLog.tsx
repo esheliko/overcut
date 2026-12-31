@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useI18n } from "../i18n";
 import { saveFile } from "../export/deliver";
 import { usageLog } from "./capture";
-import { readable, summarizeAll, summarizeVisit, usageFileName, type UsageLine, type Visit } from "./usageLog";
+import { isMediaName, readable, summarizeAll, summarizeVisit, usageFileName, type UsageLine, type Visit } from "./usageLog";
 
 const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const mins = (m: number) => (m < 1 ? "<1" : String(Math.round(m)));
@@ -12,6 +12,7 @@ function Line({ v, line }: { v: Visit; line: UsageLine }) {
   const { t } = useI18n();
   const [at, kind, name, n] = line;
   const words = kind === "freeze" ? t("usage.line.freeze", { seconds: ((n ?? 0) / 1000).toFixed(1) })
+    : kind === "media" ? (isMediaName(name) ? t(`usage.media.${name}`, { count: n ?? 0 }) : t("usage.line.media", { name: readable(name) }))
     : kind === "ready" ? t("usage.line.ready", { seconds: ((n ?? 0) / 1000).toFixed(1), name: name || "?" })
     : t(`usage.line.${kind}`, { name: kind === "key" ? name : readable(name) }) + (n && n > 1 && (kind === "tap" || kind === "key") ? ` ${t("usage.times", { n })}` : "");
   return <li className={kind === "error" || kind === "freeze" ? "diag-bad" : undefined}><time>{clock(v.start + at)}</time> {words}</li>;
@@ -36,8 +37,8 @@ function VisitRow({ v, testId }: { v: Visit; testId: string }) {
 }
 
 /**
- * App menu > Privacy > Usage log (docs/features/usage-log.md): the switch (off by default, per device), a one-line summary, the whole log in
- * plain words, and Save / Copy / Delete. Nothing here sends anything.
+ * App menu > Privacy > Usage log (docs/features/usage-log.md): what it notes (it is always on and stays on this device), a one-line summary,
+ * the whole log in plain words, and Save / Copy / Delete. Nothing here sends anything.
  */
 export function UsageLog() {
   const { t } = useI18n();
@@ -63,10 +64,6 @@ export function UsageLog() {
     <section className="usage-log" data-testid="privacy-usage" aria-labelledby="privacy-usage-title">
       <h3 id="privacy-usage-title">{t("usage.title")}</h3>
       <p className="diag-muted">{t("usage.intro")}</p>
-      <label className="usage-switch">
-        <input type="checkbox" checked={on} onChange={(e) => { usageLog.setEnabled(e.target.checked); setShow(false); setStatus(""); }} data-testid="usage-keep" />
-        {t("usage.keep")}
-      </label>
       {on && (
         <>
           <p role="status" data-testid="usage-summary">

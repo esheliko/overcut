@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * XT-06c (docs/features/usage-log.md): the usage log is off until turned on in App menu > Privacy; then screens, taps and keys show up in plain
- * words, survive a reload as a second visit, save as a JSON file, and never hold typed text. Turning it off deletes it. No request is made.
+ * XT-06c (docs/features/usage-log.md): the usage log is always on and kept on the device; screens, taps and keys show up in plain words,
+ * survive a reload as a second visit, save as a JSON file, and never hold typed text. Delete empties it and it goes on. No request is made.
  */
 const network = (u: string) => /^(https?|wss?):/.test(u);
 
@@ -18,12 +18,10 @@ test("the usage log records named actions only, on the device", async ({ page, c
   await page.goto("/?e2e");
   await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
 
+  // Always on: no switch, the summary is there from the start.
   await privacy(page);
-  const keep = page.getByTestId("usage-keep");
-  await expect(keep).not.toBeChecked();
-  await expect(page.getByTestId("usage-summary")).toHaveCount(0);
-  await keep.check();
   await expect(page.getByTestId("usage-summary")).toBeVisible();
+  await expect(page.getByTestId("privacy-usage").locator("input[type=checkbox]")).toHaveCount(0);
   await page.keyboard.press("Escape");
 
   // Typed text never reaches the log: type a word into the command palette's search.
@@ -59,8 +57,13 @@ test("the usage log records named actions only, on the device", async ({ page, c
   expect(file.visits[1]!.app).not.toBe("unknown");
   expect(text).not.toContain("zebrafish");
 
-  // Off deletes everything.
-  await keep.uncheck();
-  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("overcut.usage")))).toEqual([]);
+  // Delete empties it, and it goes on: the next visit is logged again.
+  await page.getByTestId("usage-clear").click();
+  await expect(page.getByTestId("usage-summary")).not.toContainText("2 visits");
+  expect(await page.evaluate(() => localStorage.getItem("overcut.usage.visits"))).toBeNull();
+  await page.reload();
+  await expect(page.getByTestId("engine")).toHaveAttribute("data-backend", "wasm", { timeout: 30_000 });
+  await privacy(page);
+  await expect(page.getByTestId("usage-summary")).toContainText(/\d+ visits?/);
   expect(sent, "the usage log must never make a request").toEqual([]);
 });
