@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useI18n } from "../i18n";
 import { saveFile } from "../export/deliver";
 import { usageLog } from "./capture";
-import { readable, summarizeAll, summarizeVisit, usageFileName, type UsageLine, type Visit } from "./usageLog";
+import { isMediaName, readable, summarizeAll, summarizeVisit, usageFileName, type UsageLine, type Visit } from "./usageLog";
 
 const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const mins = (m: number) => (m < 1 ? "<1" : String(Math.round(m)));
@@ -12,6 +12,7 @@ function Line({ v, line }: { v: Visit; line: UsageLine }) {
   const { t } = useI18n();
   const [at, kind, name, n] = line;
   const words = kind === "freeze" ? t("usage.line.freeze", { seconds: ((n ?? 0) / 1000).toFixed(1) })
+    : kind === "media" ? (isMediaName(name) ? t(`usage.media.${name}`, { count: n ?? 0 }) : t("usage.line.media", { name: readable(name) }))
     : kind === "ready" ? t("usage.line.ready", { seconds: ((n ?? 0) / 1000).toFixed(1), name: name || "?" })
     : t(`usage.line.${kind}`, { name: kind === "key" ? name : readable(name) }) + (n && n > 1 && (kind === "tap" || kind === "key") ? ` ${t("usage.times", { n })}` : "");
   return <li className={kind === "error" || kind === "freeze" ? "diag-bad" : undefined}><time>{clock(v.start + at)}</time> {words}</li>;
@@ -45,6 +46,7 @@ export function UsageLog() {
   useSyncExternalStore(usageLog.subscribe, usageLog.version);
   const on = usageLog.enabled();
   const [show, setShow] = useState(false);
+  const [askOff, setAskOff] = useState(false); // turning it off deletes the log: asked first when there is something to lose
   const [status, setStatus] = useState<"" | "copied" | "manual" | "saved" | "save-failed">("");
   const area = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (status === "manual") { area.current?.focus(); area.current?.select(); } }, [status]);
@@ -67,7 +69,10 @@ export function UsageLog() {
       <h3 id="privacy-usage-title">{t("usage.title")}</h3>
       <p className="diag-muted">{t("usage.intro")}</p>
       <label className="usage-switch">
-        <input type="checkbox" checked={on} onChange={(e) => { usageLog.setEnabled(e.target.checked); setShow(false); setStatus(""); }} data-testid="usage-keep" />
+        <input type="checkbox" checked={on} onChange={(e) => {
+          if (!e.target.checked && visits.length > 0 && usageLog.visits().some((v) => v.lines.length > 0)) { setAskOff(true); return; }
+          usageLog.setEnabled(e.target.checked); setShow(false); setStatus(""); setAskOff(false);
+        }} data-testid="usage-keep" />
         {t("usage.keep")}
       </label>
       {on && !usageLog.uploads() && (
@@ -77,6 +82,16 @@ export function UsageLog() {
         </div>
       )}
       {on && usageLog.uploads() && <p className="diag-muted" data-testid="usage-sent">{sentLine}</p>}
+      {on && askOff && (
+        <div className="usage-ask" role="alert" data-testid="usage-off-ask">
+          <p>{t("usage.off.ask")}</p>
+          <div className="usage-actions">
+            <button type="button" className="export-secondary export-danger" data-testid="usage-off-confirm" onClick={() => { usageLog.setEnabled(false); setAskOff(false); setShow(false); setStatus(""); }}>{t("usage.off.confirm")}</button>
+            <button type="button" className="export-secondary" data-testid="usage-off-save" onClick={() => void save()}>{t("usage.save")}</button>
+            <button type="button" className="export-secondary" data-testid="usage-off-cancel" onClick={() => setAskOff(false)}>{t("usage.off.cancel")}</button>
+          </div>
+        </div>
+      )}
       {on && (
         <>
           <p role="status" data-testid="usage-summary">

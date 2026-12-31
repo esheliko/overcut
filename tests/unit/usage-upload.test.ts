@@ -127,6 +127,8 @@ test("the server refuses without a token, from other sites, and anything that is
   assert.equal(((await handle(req(upload([])), { OVERCUT_USAGE_TOKEN: "t" }, { log })) as Out).status, 400);
   assert.equal(parseUsage({ device: "x", visits: [visit()] }).error, "no device");
   assert.equal(parseUsage({ device: "dev-1a2b3c", visits: [visit({ app: "Noa's phone" })] }).visits[0].app, "?");
+  // Media lines (missing files, relink results) are fixed words with a count.
+  assert.deepEqual(parseUsage({ device: "dev-1a2b3c", visits: [visit({ lines: [[0, "media", "missing", 2]] })] }).visits[0].lines, [[0, "media", "missing", 2]]);
   // A desktop or phone app may post too.
   resetLimits();
   const fetch = async () => ({ ok: true, status: 201, json: async () => ({}) });

@@ -55,7 +55,7 @@ function usageLimited(ip, now) {
   return false;
 }
 
-const USAGE_KINDS = new Set(['screen', 'tap', 'key', 'edit', 'undo', 'redo', 'error', 'freeze', 'ready', 'hidden', 'shown']);
+const USAGE_KINDS = new Set(['screen', 'tap', 'key', 'edit', 'undo', 'redo', 'error', 'freeze', 'ready', 'media', 'hidden', 'shown']);
 const WORD = /^[A-Za-z0-9#+_. -]{0,80}$/;
 const FIELD = /^[A-Za-z0-9._+-]{0,40}$/;
 

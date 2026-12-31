@@ -30,7 +30,7 @@ export function Modal({ title, titleId, testId, onClose, children, role }: { tit
     <dialog ref={ref} className="pj-dialog" role={role} aria-labelledby={titleId} data-testid={testId} onCancel={(e) => { e.preventDefault(); onClose(); }}>
       <header className="export-head">
         <h2 id={titleId} ref={head} tabIndex={-1}>{title}</h2>
-        <button className="icon-btn" onClick={onClose} aria-label={t("export.close")}><Icon name="close" size={20} /></button>
+        <button className="icon-btn" onClick={onClose} aria-label={t("export.close")} data-testid="dialog-close"><Icon name="close" size={20} /></button>
       </header>
       <div className="export-body">{children}</div>
     </dialog>

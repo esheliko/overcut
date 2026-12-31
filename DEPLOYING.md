@@ -4,7 +4,7 @@ There is no server to run. Three things ship:
 
 | What | How | When |
 |---|---|---|
-| **Web app / PWA** (every device with a browser) | CI job `deploy-web` uploads the finished static build to Vercel (`vercel deploy --prebuilt`) | automatically after `verify` is green on `main`, only if the commit changed app code (not docs/process) |
+| **Web app / PWA** (every device with a browser) | CI job `deploy-web` uploads the finished static build to Vercel (`vercel deploy --prebuilt`) | automatically after `verify` is green on `main`, only if the commit changed app code (not docs/process); a manual CI run on `main` (Actions > CI > Run workflow) deploys `main` as it is |
 | **Desktop apps** (Windows, macOS, Linux) | `.github/workflows/release.yml` builds with Tauri and attaches installers to a draft GitHub Release | when a version tag `vX.Y.Z` is pushed (owner or release session) |
 | **Android APK** (family, sideloaded; no store) | `.github/workflows/mobile.yml` builds and signs it; a `v*` tag attaches `OverCut-<tag>-android-arm64.apk` to the draft release, any run keeps it as the `overcut-android` artifact | tag push, manual run, or a PR labelled `mobile-build` (never every PR: free minutes) |
 | **iOS app** | same workflow compile-checks the simulator app only; iPhones use the PWA (Safari, Share, Add to Home Screen) | tag push, manual run, labelled PR |

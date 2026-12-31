@@ -16,11 +16,12 @@ export type UsageKind =
   | "error" // kind and where, never the message
   | "freeze" // the page did not respond for `n` ms
   | "ready" // the engine is up: `name` is the backend, `n` ms since the page started
+  | "media" // a media file's state or a reconnect result: a fixed word from MEDIA_NAMES (`n` = how many files), never a file name
   | "hidden" // the app went to the background
   | "shown"; // and came back
 
-/** One line: [ms since the visit began, kind, name, number?]. Arrays keep the stored log small. The number is ms for freeze and ready, and
- * how many times in a row for tap and key (absent = once). */
+/** One line: [ms since the visit began, kind, name, number?]. Arrays keep the stored log small. The number is ms for freeze and ready,
+ * how many times in a row for tap and key (absent = once), and how many files for media. */
 export type UsageLine = [number, UsageKind, string, number?];
 
 export interface Visit {
@@ -292,6 +293,19 @@ export function createUsageLog(opts: { store?: Store | null; now?: () => number;
     subscribe(l) { listeners.add(l); return () => void listeners.delete(l); },
   };
 }
+
+/**
+ * The media lines (fixed words only). missing / needs-permission: a project opened with files that are not on this device, or that wait for
+ * "Allow access". relink-*: the result of choosing one missing file again (wrong-added: a different file, kept as a new clip). locate-*: "Locate files" (many at once). allow-found: "Allow access".
+ */
+export const MEDIA_NAMES = [
+  "missing", "needs-permission",
+  "relink-found", "relink-wrong-file", "relink-wrong-added", "relink-cancelled", "relink-failed",
+  "locate-found", "locate-none", "locate-cancelled", "locate-failed",
+  "allow-found", "allow-failed",
+] as const;
+export type MediaName = (typeof MEDIA_NAMES)[number];
+export const isMediaName = (s: string): s is MediaName => (MEDIA_NAMES as readonly string[]).includes(s);
 
 // ---- reading it back in plain words ----
 

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
-  KEY_DEVICE, KEY_ON, KEY_VISITS, MAX_CHARS, MAX_LINES, MAX_VISITS, createUsageLog, deviceOf, editName, readable, safeError, safeKey, safeName, summarizeAll, type Store, type VisitInfo,
+  KEY_DEVICE, KEY_ON, KEY_VISITS, MAX_CHARS, MAX_LINES, MAX_VISITS, MEDIA_NAMES, createUsageLog, isMediaName, deviceOf, editName, readable, safeError, safeKey, safeName, summarizeAll, type Store, type VisitInfo,
 } from "../../apps/web/src/usage/usageLog";
 
 const memStore = (): Store & { data: Map<string, string> } => {
@@ -162,4 +162,18 @@ test("no test id template can carry a track, clip or project name into the log",
       assert.ok(!(safeName(id) ?? "").split("-").includes("holiday"), `${f}: ${tpl} logs "${safeName(id)}"`);
     }
   }
+});
+
+test("media lines are fixed words with a count, and every one has words in both languages", () => {
+  assert.ok(isMediaName("relink-wrong-file"));
+  assert.ok(!isMediaName("Noa birthday.mp4"));
+  for (const lang of ["en", "he"]) {
+    const strings = JSON.parse(readFileSync(join("apps/web/src/i18n", lang, "shell.json"), "utf8")) as Record<string, string>;
+    for (const n of MEDIA_NAMES) assert.ok(strings[`usage.media.${n}`], `${lang} usage.media.${n}`);
+  }
+  const log = createUsageLog({ store: memStore(), info });
+  log.setEnabled(true);
+  log.record("media", "missing", 3);
+  const last = log.visits()[0]!.lines.at(-1)!;
+  assert.deepEqual(last.slice(1), ["media", "missing", 3]);
 });

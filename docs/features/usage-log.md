@@ -7,7 +7,8 @@ Hooks: `main.tsx` (`startUsageCapture`), `App.tsx` (engine ready, home/editor vi
 
 ## Behaviour
 - **Off by default, per device.** App menu > Privacy > Usage log > "Keep a usage log on this device". Nothing is recorded, and the freeze timer
-  does not run, while it is off. Turning it off deletes everything kept, including the device id. Product rule: no telemetry on by default.
+  does not run, while it is off. Turning it off deletes everything kept, including the device id, so when there is anything to lose it first
+  asks in place ("Turn off and delete", "Save log", "Keep it on"). Product rule: no telemetry on by default.
 - **A visit** is one page load (a reload starts a new one). It holds: a random id, start/end time, app version, shell (browser / desktop /
   mobile), form (phone / tablet / computer, from the screen's short side), OS and browser family, UI language, and the lines.
 - **Lines** are `[ms since the visit began, kind, name, number?]`:
@@ -19,7 +20,12 @@ Hooks: `main.tsx` (`startUsageCapture`), `App.tsx` (engine ready, home/editor vi
     new line. The undo label is NOT logged (it can hold a file name).
   - `undo`, `redo`.
   - `error`: where and the error's kind (`import TypeError`, `open ProjectFileError corrupt`), never the message. Sources: unhandled promise
-    rejections and failed imports (`noteProblem`), and the crash screen (`crash-<source>`, written to storage at once).
+    rejections and failed imports (`noteProblem`), the crash screen (`crash-<source>`, written to storage at once), and the red note under the
+    preview (`preview-no-gpu`, `preview-error`), plus a renderer that was lost and restarted (`preview-gpu-lost`, `preview-webgl-lost`).
+  - `media`: a fixed word from `MEDIA_NAMES`, with a count where it has one, never a file name. `missing` / `needs-permission`: a project
+    opened with files not on this device, or waiting for Allow access (once per opened project, 1.5 s after the media list settles).
+    `relink-found` / `relink-wrong-file` / `relink-wrong-added` / `relink-cancelled` / `relink-failed`: choosing one missing file again.
+    `locate-found` (count) / `locate-none` / `locate-cancelled` / `locate-failed`: "Locate files". `allow-found` (count) / `allow-failed`.
   - `freeze`: the page did not respond for at least 1.5 s while visible (a 500 ms timer that notices late ticks; works in every browser,
     unlike long-task timing).
   - `ready`: the engine came up (backend, ms since page start). `hidden` / `shown`: the app went to the background and came back.
@@ -56,3 +62,9 @@ visible. Nothing runs on the timeline's per-frame path.
 - Smoke: turn the log on in Privacy, do a few things, see the lines in plain words, check that a typed project name is not in the saved JSON.
 - Upload (`tests/unit/usage-upload.test.ts`): once a day, never twice, failed tries wait a day, device-only consent does not upload until agreed,
   endpoint per platform, batching; the server's file path, token, origin, shape checks and app-shell origins.
+- Smoke: turn the log on in Privacy, do a few things, see the lines in plain words, check that a typed project name is not in the saved JSON;
+  turning it off asks first, and "Keep it on" keeps the log.
+- Owner test 2026-12-31 (live, Android Chrome) found three gaps, now closed: the missing-file outcome, the project opening with missing
+  files, and play/pause/panel close logged only as `in-panel-preview` / `in-panel-tool`. Controls that had no test id of their own were found
+  by a scan of every panel at phone size and given one (player-play / -pause / -start / -end, preview-stage, sheet-close, details-tab-*,
+  dialog-close, bin-relink, offline-dismiss, refusal-dismiss, tl-menu-close, tl-playhead-head, project-title).
