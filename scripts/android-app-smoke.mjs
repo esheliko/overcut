@@ -249,6 +249,12 @@ await step('an effect is visible on the picture (vignette darkens the corner)', 
 // each must finish its scrubs and move the playhead; the page's open-frame count and decoder stalls are printed for the log.
 await step('scrub and play keep working through 4 rounds (device run 1)', async () => {
   const P = 'window.__overcutPreview';
+  // A fresh install shows the first-run guide, and its card sits over the Play button on a phone: skip it as a newcomer would.
+  if (await page.ev(`!!document.querySelector('[data-testid=guide-skip]')`)) {
+    await page.tap('[data-testid=guide-skip]');
+    await sleep(500);
+    if (await page.ev(`!!document.querySelector('[data-testid=guide-skip]')`)) await page.ev(`document.querySelector('[data-testid=guide-skip]')?.click()`);
+  }
   // Tap Play (or Pause) and wait for the button to flip. If the tap missed, print what sits under that point (L-17) and click it, so the
   // decoder check below still runs; the playhead must still move by itself after that.
   const playTap = async (after, round) => {
@@ -422,10 +428,10 @@ await step('an iPhone HEVC portrait clip (stored on its side) plays upright (lan
 
 
 // ---- Self-update (docs/features/updates.md) ---------------------------------------------------------------------------------
-// Test updates signed with this run's key are pushed to the app's own external folder, and the update address is pointed at them through
+// Test updates signed with this run's key are copied into the app's own folder, and the update address is pointed at them through
 // the global setting `overcut_update_base` (only adb or root can write it, like overcut_devtools). Then the real Kotlin check, download and
 // hash checks run, and the shell's switch at the next start and its fallback are checked on the real APK, over a project with clips.
-const UPD_DIR = `/sdcard/Android/data/${PKG}/files`;
+const UPD_DIR = `/data/data/${PKG}/files/ocupd`;
 const runningBuild = () => page.ev(`fetch('/app-update/files.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => j.build).catch(() => 0)`);
 const marker = () => page.ev(`document.querySelector('meta[name=overcut-update-test]')?.content ?? null`).catch(() => null);
 async function restart(opts) {
@@ -445,12 +451,20 @@ await step('self-update: a signed update downloads and waits (Reload line)', asy
   // Save now, as the Reload button does, so the restart below cannot lose the last edit.
   await page.ev(`new Promise((done) => { const wait = []; window.dispatchEvent(new CustomEvent('overcut:flush-save', { detail: { wait } })); Promise.allSettled(wait).then(done); setTimeout(done, 4000); })`);
   facts.updateBuiltin = await runningBuild();
-  // adb push cannot make folders under Android/data on Android 11+ (adbd's secure_mkdirs: Operation not permitted), but the shell can:
-  // push to the shell's own /data/local/tmp, then copy across with the shell.
-  adb('shell', 'mkdir', '-p', UPD_DIR, '/data/local/tmp/ocupd');
+  // Android 14 keeps other users out of Android/data (adb push: secure_mkdirs not permitted; files the shell copies there: EACCES for the
+  // app), so the test updates go into the app's own private folder as root (the google_apis emulator allows `adb root`), owned by the
+  // app and relabelled for SELinux. Restarting adbd as root drops the DevTools forward, so the app is restarted and reconnected after.
+  adb('root');
+  adb('wait-for-device');
+  const uid = () => { try { return sh('id -u').trim(); } catch { return ''; } };
+  for (let i = 0; i < 30 && uid() !== '0'; i++) { await sleep(500); try { adb('wait-for-device'); } catch { /* adbd restarting */ } }
+  if (uid() !== '0') throw new Error('adb root did not take (needs a google_apis emulator image)');
+  adb('shell', 'mkdir', '-p', '/data/local/tmp/ocupd');
   adb('push', `${UPDATES}/update-good`, `${UPDATES}/update-broken`, '/data/local/tmp/ocupd/');
-  sh(`cp -r /data/local/tmp/ocupd/update-good /data/local/tmp/ocupd/update-broken ${UPD_DIR}/ && ls ${UPD_DIR}/update-good/app-update`);
+  sh(`rm -rf ${UPD_DIR} && mkdir -p ${UPD_DIR} && cp -r /data/local/tmp/ocupd/update-good /data/local/tmp/ocupd/update-broken ${UPD_DIR}/ && chown $(stat -c %u:%g /data/data/${PKG}) /data/data/${PKG}/files && chown -R $(stat -c %u:%g /data/data/${PKG}) ${UPD_DIR} && restorecon -R /data/data/${PKG}/files && ls -lZ ${UPD_DIR}/update-good/app-update`);
+  // The base is set before the restart, so the check the app makes by itself at start already sees the test update.
   sh(`settings put global overcut_update_base file://${UPD_DIR}/update-good`);
+  await restart();
   await page.ev(`OverCutUpdates.updateCheck(${facts.updateBuiltin})`);
   const st = await page.until(`(() => { const s = JSON.parse(OverCutUpdates.updateState()); return s.phase === 'ready' || s.phase === 'error' ? s : null; })()`, 180_000, 'the update to be staged');
   facts.updateStaged = st;
