@@ -780,6 +780,9 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 .usage-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--space-2); margin-block: var(--space-2) var(--space-1); }
 .usage-actions > button { min-block-size: 48px; padding: 0 var(--space-3); font-size: var(--text-sm); font-weight: 600; }
 .usage-actions > button:disabled { opacity: var(--disabled-opacity); cursor: default; }
+.usage-agree { display: grid; gap: var(--space-2); justify-items: start; margin-block: var(--space-2); padding: var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius); }
+.usage-agree > p { margin: 0; }
+.usage-agree > button { min-block-size: 44px; padding: 0 var(--space-4); font-size: var(--text-sm); font-weight: 600; }
 .usage-scroll { max-block-size: 50dvh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 10px; }
 .usage-visit { border-block-end: 1px solid var(--line); }
 .usage-visit:last-child { border-block-end: 0; }

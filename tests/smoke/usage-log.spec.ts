@@ -22,6 +22,8 @@ test("the usage log records named actions only, on the device", async ({ page, c
   await privacy(page);
   await expect(page.getByTestId("usage-summary")).toBeVisible();
   await expect(page.getByTestId("privacy-usage").locator("input[type=checkbox]")).toHaveCount(0);
+  // Sending is a separate yes (ADR 0025): asked here, and nothing goes out without it (checked by the request list below).
+  await expect(page.getByTestId("usage-agree")).toBeVisible();
   await page.keyboard.press("Escape");
 
   // Typed text never reaches the log: type a word into the command palette's search.
