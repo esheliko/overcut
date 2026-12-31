@@ -32,7 +32,7 @@ export function usageReady(version: string, backend: string, ms: number, shellKi
     usageLog.setInfo({ app, shell }); // the visit may have begun before the engine said its version
     usageLog.record("ready", safeName(backend) ?? "", ms);
   });
-  // Where the person said yes: what a closing page could not send goes a while after the app is up (never while it is starting).
+  // Unless the person stopped sending: what a closing page could not send goes a while after the app is up (never while it is starting).
   if (!uploadTimer && typeof window !== "undefined") uploadTimer = window.setTimeout(() => void sendNew(usageLog), UPLOAD_DELAY_MS);
 }
 
@@ -132,7 +132,7 @@ export function startUsageCapture(): void {
     }).observe(document.documentElement, { attributes: true, attributeFilter: ["open"], attributeOldValue: true, subtree: true });
     // Errors arrive through crash.ts (`noteProblem`: unhandled rejections, failed imports) and the crash screen (`usageCrash`).
     let away = false; // visibilitychange and pagehide both fire on the way out: one line
-    // Leaving OverCut (another app, a closed tab): kept, and where the person said yes, the new lines are sent (nothing new, nothing sent).
+    // Leaving OverCut (another app, a closed tab): kept, and unless the person stopped sending, the new lines are sent (nothing new, nothing sent).
     const hide = () => { if (!usageLog.enabled() || away) return; away = true; record("hidden"); safe(() => usageLog.flush()); void sendNew(usageLog, { exit: true }); };
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden") hide();

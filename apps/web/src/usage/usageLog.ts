@@ -62,7 +62,7 @@ export const MAX_CHARS = 400_000;
 export const KEY_ON = "overcut.usage.on";
 export const KEY_VISITS = "overcut.usage.visits";
 export const KEY_DEVICE = "overcut.usage.device";
-/** "1" once this person agreed to send the log each time they leave OverCut (the log itself is always on and stays on the device until then). */
+/** "0" once this person tapped Stop sending. Anything else: the log is sent each time they leave OverCut (on by default since 2026-12-31). */
 export const KEY_UPLOAD = "overcut.usage.upload";
 /** `{ ok, marks }`: when an upload last worked (ISO time), and for each kept visit how many of its lines are already sent. */
 export const KEY_SENT = "overcut.usage.sent";
@@ -148,10 +148,11 @@ export function deviceOf(nav: { userAgent?: string; language?: string; maxTouchP
 export interface UsageLog {
   /** Always on wherever there is local storage to keep it in. */
   enabled(): boolean;
-  /** This person agreed to send the log (a separate, clear yes: never implied by the log being on). */
+  /** The log is sent each time this person leaves OverCut: on by default (owner, 2026-12-31), off once they tap Stop sending. */
   uploads(): boolean;
-  agreeToUpload(): void;
-  /** Stops sending; the log stays on the device. */
+  /** Start sending again after Stop sending. */
+  startUpload(): void;
+  /** Stops sending (kept across visits); the log stays on the device. */
   stopUpload(): void;
   sent(): SentState;
   /** The lines not sent yet, oldest visit first, the one in progress included: each a copy of its visit with `from` and only the new lines. */
@@ -202,7 +203,7 @@ export function createUsageLog(opts: { store?: Store | null; now?: () => number;
       return { ok: typeof v?.ok === "string" ? v.ok : "", marks };
     } catch { return { ok: "", marks: {} }; }
   };
-  const agreed = () => { try { return on() && store!.getItem(KEY_UPLOAD) === "1"; } catch { return false; } };
+  const sending = () => { try { return on() && store!.getItem(KEY_UPLOAD) !== "0"; } catch { return false; } };
   const stored = (): Visit[] => {
     try {
       const v = JSON.parse(store?.getItem(KEY_VISITS) ?? "[]") as unknown;
@@ -218,9 +219,9 @@ export function createUsageLog(opts: { store?: Store | null; now?: () => number;
 
   return {
     enabled: on,
-    uploads: agreed,
-    agreeToUpload() { try { store?.setItem(KEY_UPLOAD, "1"); } catch { /* storage blocked */ } changed(); },
-    stopUpload() { try { store?.removeItem(KEY_UPLOAD); } catch { /* storage blocked */ } changed(); },
+    uploads: sending,
+    startUpload() { try { store?.removeItem(KEY_UPLOAD); } catch { /* storage blocked */ } changed(); },
+    stopUpload() { try { store?.setItem(KEY_UPLOAD, "0"); } catch { /* storage blocked */ } changed(); },
     sent: readSent,
     unsent() {
       if (!on()) return [];
