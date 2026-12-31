@@ -1162,7 +1162,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
       <button ref={chip} type="button" className="tl-ph-chip" hidden data-side="" data-testid="tl-to-playhead" aria-label={t("timeline.toPlayhead")} title={t("timeline.toPlayhead")} onClick={toPlayhead} style={{ left: "var(--gutter-w, 60px)" }}>
         <Icon name="chevronLeft" size={16} className="ph-l" /><span>{t("timeline.toPlayheadShort")}</span><Icon name="chevronRight" size={16} className="ph-r" />
       </button>
-      <div ref={hclip} className="tl-playhead-clip" aria-hidden="true"><canvas ref={hcv} className="tl-playhead-head" /></div>
+      <div ref={hclip} className="tl-playhead-clip" aria-hidden="true"><canvas ref={hcv} className="tl-playhead-head" data-testid="tl-playhead-head" /></div>
       <canvas ref={pcv} className="tl-playhead-layer" aria-hidden="true" style={{ display: "none" }} />
       <div ref={dropHint} className="tl-drop-hint" role="status" data-testid="tl-drop-hint" hidden
         style={{ position: "absolute", zIndex: 3, pointerEvents: "none", padding: "4px 10px", borderRadius: 8, background: "var(--surface-3)", border: "1px solid var(--accent, var(--line-strong))", color: "var(--fg)", fontSize: "var(--text-2xs, 12px)", boxShadow: "var(--elev-2)", whiteSpace: "nowrap", maxWidth: "calc(100% - 8px)", overflow: "hidden", textOverflow: "ellipsis" }} />

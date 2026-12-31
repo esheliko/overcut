@@ -59,8 +59,16 @@ test("the usage log records named actions only, on the device", async ({ page, c
   expect(file.visits[1]!.app).not.toBe("unknown");
   expect(text).not.toContain("zebrafish");
 
-  // Off deletes everything.
-  await keep.uncheck();
+  // Off deletes everything, after asking: "Keep it on" leaves the log as it was.
+  await keep.click();
+  await expect(page.getByTestId("usage-off-ask")).toBeVisible();
+  await expect(keep).toBeChecked();
+  await page.getByTestId("usage-off-cancel").click();
+  await expect(page.getByTestId("usage-off-ask")).toHaveCount(0);
+  await expect(page.getByTestId("usage-summary")).toContainText("2 visits");
+  await keep.click();
+  await page.getByTestId("usage-off-confirm").click();
+  await expect(keep).not.toBeChecked();
   expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("overcut.usage")))).toEqual([]);
   expect(sent, "the usage log must never make a request").toEqual([]);
 });
