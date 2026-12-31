@@ -7,7 +7,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useS
 import { announce } from "./a11y/announcer";
 import { useRovingTabindex } from "./a11y/roving";
 import { buildCrashReport, importFailure, reportAppInfo, reportCapsSource } from "./errorScreen/crash";
-import { usageReady, usageScreen } from "./usage/capture";
+import { usageMedia, usageReady, usageScreen } from "./usage/capture";
 import { SendReport } from "./errorScreen/ReportActions";
 import { reportFatal } from "./errorScreen/ErrorScreen";
 import { useI18n } from "./i18n";
@@ -243,7 +243,7 @@ function Details({ onCollapse }: { onCollapse?: () => void }) {
       {tabs.length > 1 && (
         <div className="segmented" role="tablist" aria-label={t("details.tabs")}>
           {tabs.map((id, i) => (
-            <button key={id} role="tab" aria-selected={tab === id} {...roving.itemProps(i)} onClick={() => setTab(id)}>{t(tabLabelKey(kind, id))}</button>
+            <button key={id} role="tab" aria-selected={tab === id} {...roving.itemProps(i)} onClick={() => setTab(id)} data-testid={`details-tab-${id}`}>{t(tabLabelKey(kind, id))}</button>
           ))}
         </div>
       )}
@@ -763,15 +763,16 @@ function Editor({ store }: { store: ProjectStore }) {
     onRelinkAll: () => void locate(),
     onAllow: () => void allow(),
     onRelink: (id) => void media.relinkWhy(id).then(async (first) => {
-      if (first === "found") return;
+      if (first === "found") { usageMedia("relink-found"); return; }
       const picked = await pickOne(); // no stored permission: choose the file again
-      if (!picked) return; // cancelled: nothing went wrong, nothing to say
+      if (!picked) { usageMedia("relink-cancelled"); return; } // cancelled: nothing went wrong, nothing to say
       const why = await media.relinkWhy(id, picked).catch(() => "no-file" as const);
+      usageMedia(why === "found" ? "relink-found" : why === "wrong-file" ? "relink-wrong-file" : "relink-failed");
       const name = store.getState().project?.media.find((m) => m.id === id)?.name ?? "";
       if (why === "found") setToast(t("media.relinked", { name }));
       else if (why === "wrong-file") setWrongPick({ id, source: picked });
       else setToast(t("media.relinkFailed"));
-    }),
+    }).catch(() => { usageMedia("relink-failed"); setToast(t("media.relinkFailed")); }),
   };
   const seq = sequenceView(project);
 
@@ -1107,15 +1108,30 @@ function Editor({ store }: { store: ProjectStore }) {
   // One click, every file: the permission prompts all start inside this click handler (before any await).
   const allow = () => {
     const total = waiting;
-    void media.allowAccess().then(({ done }) => { setToast(t("project.located", { done, total })); setOfflineHidden(false); }).catch(() => setToast(t("media.relinkFailed")));
+    void media.allowAccess().then(({ done }) => { usageMedia("allow-found", done); setToast(t("project.located", { done, total })); setOfflineHidden(false); }).catch(() => { usageMedia("allow-failed"); setToast(t("media.relinkFailed")); });
   };
   const locate = async () => {
     const total = offline;
     try {
-      const done = await media.relinkMany(await pickMany());
+      const picked = await pickMany();
+      if (picked.length === 0) { usageMedia("locate-cancelled"); return; }
+      const done = await media.relinkMany(picked);
+      usageMedia(done > 0 ? "locate-found" : "locate-none", done);
       setToast(t("project.located", { done, total }));
-    } catch (e) { fail("project.open.failed", e); }
+    } catch (e) { usageMedia("locate-failed"); fail("project.open.failed", e); }
   };
+  // The usage log notes once per opened project that files are missing (how many, never which), after the media list settles.
+  const missingNoted = useRef<string | null>(null);
+  const missingKey = project ? openId : null;
+  useEffect(() => {
+    if (!missingKey || missingNoted.current === missingKey || (offline === 0 && waiting === 0)) return;
+    const timer = window.setTimeout(() => {
+      missingNoted.current = missingKey;
+      if (offline > 0) usageMedia("missing", offline);
+      if (waiting > 0) usageMedia("needs-permission", waiting);
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [missingKey, offline, waiting]);
   const pick = (id: string) => {
     const opening = id !== tool || !sheet;
     setSheet(id === tool ? !sheet : true);
@@ -1306,7 +1322,7 @@ function Editor({ store }: { store: ProjectStore }) {
         <div className="brand"><span className="logo" aria-hidden="true"><Icon name="split" size={16} /></span><strong>{t("app.name")}</strong><span className="beta-badge beta-badge-bar" data-testid="beta-badge">{t("app.beta")}</span>
           <button type="button" className="topbar-projects" data-testid="topbar-projects" onClick={() => void goHome()} aria-label={t("menu.projects")} title={t("menu.projects")}><Icon name="chevronLeft" size={16} /><span>{t("menu.projects")}</span></button>
         </div>
-        <input dir="auto" className="project-name" value={name ?? t("app.untitled")} maxLength={60} readOnly={openId === null} enterKeyHint="done" onChange={(e) => typeName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { commitName(e.currentTarget.value); e.currentTarget.blur(); } }} onBlur={(e) => { const n = e.currentTarget.value.trim() || null; setName(n); commitName(n ?? ""); }} aria-label={t("project.name")} spellCheck={false} />
+        <input dir="auto" className="project-name" value={name ?? t("app.untitled")} maxLength={60} readOnly={openId === null} enterKeyHint="done" onChange={(e) => typeName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { commitName(e.currentTarget.value); e.currentTarget.blur(); } }} onBlur={(e) => { const n = e.currentTarget.value.trim() || null; setName(n); commitName(n ?? ""); }} aria-label={t("project.name")} spellCheck={false} data-testid="project-title" />
         <div className="top-actions">
           {engine.status === "error"
             ? <span className="chip" data-testid="engine" data-state="error">
@@ -1348,7 +1364,7 @@ function Editor({ store }: { store: ProjectStore }) {
         {!roomy && sheet && active.id === "media" && <div className="sheet-scrim" data-testid="sheet-scrim" aria-hidden="true" onClick={closeSheet} />}
         <section className="library" data-open={sheet} data-tool={active.id} data-detent={!roomy && sheet ? detent : undefined} data-collapsed={roomy && libCollapsed ? "true" : undefined} aria-label={activeLabel} data-testid="panel-tool">
           {!roomy && sheet && <SheetHandle detent={detent} onDetent={setDetent} onClose={closeSheet} media={active.id === "media"} tool={active.id} />}
-          <button className="sheet-close icon-btn" aria-label={t("panel.close")} onClick={() => setSheet(false)}><Icon name="close" size={20} /></button>
+          <button className="sheet-close icon-btn" aria-label={t("panel.close")} onClick={() => setSheet(false)} data-testid="sheet-close"><Icon name="close" size={20} /></button>
           {roomy && libCollapsed && <button className="icon-btn panel-expand" aria-label={t("panel.expand", { panel: activeLabel })} title={t("panel.expand", { panel: activeLabel })} onClick={() => setLibCollapsed(false)} data-testid="panel-expand"><Icon name="chevronRight" size={20} /><span className="panel-expand-label" aria-hidden="true">{activeLabel}</span></button>}
           {active.id === "edit" ? <Details /> : <Library tool={active} bin={binProps} onCollapse={() => setLibCollapsed(true)} onTool={setTool} />}
         </section>
@@ -1399,7 +1415,7 @@ function Editor({ store }: { store: ProjectStore }) {
         <div className="persist-note" role="status" data-testid="offline-note">
           <span>{reopen === offline ? t("media.reopen.note", { count: offline }) : reopen === 0 ? t("project.offline", { count: offline }) : t("media.reopen.mixed", { count: offline })}</span>
           <button onClick={() => void locate()} data-testid="locate-files">{t(reopen === offline ? "media.reopen.action" : "project.locate")}</button>
-          <button className="icon-btn" aria-label={t("persist.dismiss")} onClick={() => setOfflineHidden(true)}><Icon name="close" size={20} /></button>
+          <button className="icon-btn" aria-label={t("persist.dismiss")} onClick={() => setOfflineHidden(true)} data-testid="offline-dismiss"><Icon name="close" size={20} /></button>
         </div>
       )}</>) : null} />
       {capcutReport && !showHome && <CapcutReportDialog report={capcutReport} missing={offline} onChoose={() => { setCapcutReport(null); void locate(); }} onClose={() => setCapcutReport(null)} />}
@@ -1428,6 +1444,7 @@ function Editor({ store }: { store: ProjectStore }) {
           onAdd={() => {
             const source = wrongPick.source; setWrongPick(null);
             // A new clip at the playhead, like the bin's + (what the person meant to do: Android audit 2026-12-31).
+            usageMedia("relink-wrong-added");
             overlayLand.current = (ids) => { if (ids[0]) binProps.onAdd(ids[0]); };
             void importFiles([source]).finally(() => { overlayLand.current = null; });
           }} />;
@@ -1442,7 +1459,7 @@ function Editor({ store }: { store: ProjectStore }) {
             <ul>{refusals.map((m) => <li key={m}>{m}</li>)}</ul>
             {importFailure() && <SendReport compact testId="refusals-report" build={(caps) => { const f = importFailure(); return f ? buildCrashReport(f, caps) : null; }} />}
           </div>
-          <button className="icon-btn" aria-label={t("media.refusalDismiss")} onClick={() => setRefusals([])}><Icon name="close" size={20} /></button>
+          <button className="icon-btn" aria-label={t("media.refusalDismiss")} onClick={() => setRefusals([])} data-testid="refusal-dismiss"><Icon name="close" size={20} /></button>
         </div>
       )}
     </div>
