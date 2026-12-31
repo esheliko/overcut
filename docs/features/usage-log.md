@@ -7,16 +7,16 @@ Hooks: `main.tsx` (`startUsageCapture`), `App.tsx` (engine ready, home/editor vi
 
 ## Behaviour
 - **Always on** (owner, 2026-12-31: first "Make the usage log on by default", then "Remove usage log note and just keep it on always").
-  There is no switch and no note; App menu > Privacy > Usage log says plainly what it notes, that it is always on, that it stays on this
-  device and that nothing is sent. It runs wherever local storage works (private modes that block it: no log). The old switch's value
-  (`overcut.usage.on`) is removed when found. **Delete the log** empties it and it goes on. Nothing is sent, so the product rule against
-  telemetry on by default holds (docs/PRODUCT.md).
-- **Sending: its own yes, per person** (ADR 0025, `upload.ts`; owner 2026-12-31: "Publish, send on exit"). The log being always on never
-  means it is sent. Privacy > Usage log asks: "Send it to OverCut's developer too? Each time you leave OverCut, what it logged since the last
-  time ... Nothing is sent until you say yes." with **Yes, send it** (`overcut.usage.upload` = "1"); once agreed it shows when it was last
-  sent and **Stop sending**. Each time the person leaves (page hidden or closed) the lines since the last confirmed send go to `/api/report`
-  in one keepalive request (60 KB at most, `text/plain`, so the phone and desktop apps, which use the live site's URL, need no preflight);
-  nothing new, nothing sent. What a closing page could not confirm goes again 30 s after the next open. `overcut.usage.sent` keeps, per kept
+  There is no switch and no note; App menu > Privacy > Usage log says plainly what it notes and never notes, that it is always on and sent
+  to the developer each time you leave, and how to stop sending. It runs wherever local storage works (private modes that block it: no
+  log). The old switch's value (`overcut.usage.on`) is removed when found. **Delete the log** empties it and it goes on.
+- **Sent by default** (ADR 0025, `upload.ts`; owner 2026-12-31: "Publish, send on exit", then "No need for a button for sending. Just make
+  it record log and send it by default"). No question is asked. Privacy > Usage log says it is sent each time you leave, when it was last
+  sent, and offers **Stop sending** (`overcut.usage.upload` = "0", kept across visits; **Send it again** removes it). Each time the person
+  leaves (page hidden or closed; at most once in 3 minutes, `EXIT_GAP_MS`) the lines since the last confirmed send go to `/api/report` in one keepalive request (60 KB at most,
+  `text/plain`, so the phone and desktop apps, which use the live site's URL, need no preflight). Nothing new, or only "left the app" /
+  "came back" lines, nothing sent (they go with the next real send). An automated browser (`navigator.webdriver`: smoke tests, journey
+  checks on the live site) never sends. Uploads appear in Privacy's network log like any request. What a closing page could not confirm goes again 30 s after the next open. `overcut.usage.sent` keeps, per kept
   visit, how many lines are sent. The function writes one file per request to the private repo `esheliko/overcut-usage` under
   `logs/<day>/<device>-<time>.json`; each visit in it is a piece with `from` (its first line's offset), and a piece can arrive twice, so join
   pieces by visit id and offset. Needs `OVERCUT_USAGE_TOKEN` on Vercel (fine-grained, Contents read and write on that repo only); without it
@@ -66,7 +66,8 @@ visible. Nothing runs on the timeline's per-frame path.
   device classes; summary; the test id template scan.
 - Smoke: the log is on from the start with no switch; do a few things, see the lines in plain words, check that a typed word is not in the
   saved JSON; Delete empties it and the next visit is logged again; the upload question shows and nothing is requested without a yes.
-- Upload (`tests/unit/usage-upload.test.ts`): nothing sent without the yes, Stop ends it, only new lines, nothing new nothing sent, a lost
+- Upload (`tests/unit/usage-upload.test.ts`): sent by default, Stop is kept and Send it again resumes, leaving and coming back alone and an
+  automated browser send nothing, only new lines, nothing new nothing sent, a lost
   send goes next time, the exit send stays under 60 KB, endpoint per platform, batching and cutting long visits; the server's file path, token, origin, shape checks, media lines and app-shell origins.
 - Owner test 2026-12-31 (live, Android Chrome) found three gaps, now closed: the missing-file outcome, the project opening with missing
   files, and play/pause/panel close logged only as `in-panel-preview` / `in-panel-tool`. Controls that had no test id of their own were found

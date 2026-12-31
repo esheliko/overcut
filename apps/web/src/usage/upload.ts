@@ -1,6 +1,7 @@
 /**
- * Sending the usage log (docs/features/usage-log.md, ADR 0025): only where this person said yes, each time they leave OverCut the lines logged
- * since the last send go to `/api/report` (apps/web/server/report.mjs), which writes them to a private repository. Nothing new, nothing sent.
+ * Sending the usage log (docs/features/usage-log.md, ADR 0025): by default (unless this person tapped Stop sending), each time they leave
+ * OverCut the lines logged since the last send go to `/api/report` (apps/web/server/report.mjs), which writes them to a private repository.
+ * Nothing new (or only leaving and coming back), nothing sent; an automated browser (tests, journey checks on the live site) never sends.
  * A send while the page closes is small (a keepalive request) and may be lost; whatever was not confirmed goes again at the next open, so a
  * piece can arrive twice: each piece carries its visit id and line offset (`from`), and readers join them by that. Unit tested with a fake fetch.
  */
@@ -52,19 +53,27 @@ export function batches(device: string, pieces: readonly Visit[], cap = MAX_UPLO
   return out;
 }
 
+/** A send on leaving waits this long after the last one (quick app switches); what it skips goes at the next leave or open. Keeps Vercel CPU small. */
+export const EXIT_GAP_MS = 3 * 60_000;
+/** Lines that alone are not worth a request (switching apps back and forth); they go with the next real send. */
+const QUIET = new Set(["hidden", "shown"]);
+
 export type UploadResult = "off" | "nothing" | "offline" | "sent" | "failed";
 
 /**
  * Sends what is new. `exit`: the page is closing (one small keepalive request). Never throws. What the server confirms is marked sent; the
  * rest goes next time.
  */
-export async function sendNew(log: UsageLog, opts: { exit?: boolean; now?: number; fetchImpl?: typeof fetch; endpoint?: string | null; online?: boolean } = {}): Promise<UploadResult> {
+export async function sendNew(log: UsageLog, opts: { exit?: boolean; now?: number; fetchImpl?: typeof fetch; endpoint?: string | null; online?: boolean; automated?: boolean } = {}): Promise<UploadResult> {
   try {
     const endpoint = opts.endpoint === undefined ? usageEndpoint() : opts.endpoint;
-    if (!log.uploads() || !endpoint) return "off";
+    const automated = opts.automated ?? (typeof navigator !== "undefined" && navigator.webdriver === true);
+    if (!log.uploads() || !endpoint || automated) return "off";
     log.flush();
     const due = log.unsent();
-    if (due.length === 0) return "nothing";
+    if (due.every((v) => v.lines.every((l) => QUIET.has(l[1])))) return "nothing";
+    const last = Date.parse(log.sent().ok);
+    if (opts.exit && Number.isFinite(last) && (opts.now ?? Date.now()) - last < EXIT_GAP_MS) return "nothing";
     if (opts.online === false || (opts.online === undefined && typeof navigator !== "undefined" && navigator.onLine === false)) return "offline";
     const device = log.file().device;
     if (!device) return "off";

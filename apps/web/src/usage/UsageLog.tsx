@@ -66,11 +66,11 @@ export function UsageLog() {
     <section className="usage-log" data-testid="privacy-usage" aria-labelledby="privacy-usage-title">
       <h3 id="privacy-usage-title">{t("usage.title")}</h3>
       <p className="diag-muted">{t("usage.intro")}</p>
-      {/* Sending is its own yes, per person (ADR 0025): the log being always on never implies it. */}
+      {/* Sent by default each time the person leaves (owner, 2026-12-31; ADR 0025); Stop sending is kept per device. */}
       {on && !usageLog.uploads() && (
-        <div className="usage-agree" data-testid="usage-local-only">
-          <p>{t("usage.localOnly")}</p>
-          <button type="button" className="export-secondary" data-testid="usage-agree" onClick={() => usageLog.agreeToUpload()}>{t("usage.agree")}</button>
+        <div className="usage-agree" data-testid="usage-stopped">
+          <p>{t("usage.stopped")}</p>
+          <button type="button" className="export-secondary" data-testid="usage-start" onClick={() => usageLog.startUpload()}>{t("usage.start")}</button>
         </div>
       )}
       {on && usageLog.uploads() && (

@@ -2,7 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 
 /**
  * XT-06c (docs/features/usage-log.md): the usage log is always on and kept on the device; screens, taps and keys show up in plain words,
- * survive a reload as a second visit, save as a JSON file, and never hold typed text. Delete empties it and it goes on. No request is made.
+ * survive a reload as a second visit, save as a JSON file, and never hold typed text. Delete empties it and it goes on. An automated browser
+ * sends nothing.
  */
 const network = (u: string) => /^(https?|wss?):/.test(u);
 
@@ -22,8 +23,8 @@ test("the usage log records named actions only, on the device", async ({ page, c
   await privacy(page);
   await expect(page.getByTestId("usage-summary")).toBeVisible();
   await expect(page.getByTestId("privacy-usage").locator("input[type=checkbox]")).toHaveCount(0);
-  // Sending is a separate yes (ADR 0025): asked here, and nothing goes out without it (checked by the request list below).
-  await expect(page.getByTestId("usage-agree")).toBeVisible();
+  // Sent by default with Stop sending at hand (ADR 0025); an automated browser never sends (checked by the request list below).
+  await expect(page.getByTestId("usage-stop")).toBeVisible();
   await page.keyboard.press("Escape");
 
   // Typed text never reaches the log: type a word into the command palette's search.
