@@ -53,6 +53,23 @@ export function ConfirmDialog({ title, body, confirm, onConfirm, onClose, busy, 
 }
 
 /**
+ * A file picked to bring back a missing one that is not that file (Android audit 2026-12-31: the person thought "Choose file" imported a new video).
+ * Says which file was picked and which one the project looks for, and offers both ways on: pick again, or add the picked file as a new clip.
+ */
+export function WrongPickDialog({ wanted, picked, kind, onAgain, onAdd, onClose }: { wanted: string; picked: string; kind: string; onAgain(): void; onAdd(): void; onClose(): void }) {
+  const { t } = useI18n();
+  return (
+    <Modal title={t("media.wrongPick.title", { kind })} titleId="wrong-pick-title" testId="wrong-pick" onClose={onClose} role="alertdialog">
+      <p className="export-note">{t("media.wrongPick.body", { picked, wanted })}</p>
+      <div className="export-actions">
+        <button className="export-secondary" onClick={onAdd} data-testid="wrong-pick-add">{t("media.wrongPick.add")}</button>
+        <button className="export-go" onClick={onAgain} data-testid="wrong-pick-again">{t("media.wrongPick.again", { kind })}</button>
+      </div>
+    </Modal>
+  );
+}
+
+/**
  * The project canvas: shape, resolution, frame rate. "Match first clip" is the zero-question default (the first import sets the size and rate);
  * choosing a shape or rate here fixes it. Applying is one `set_canvas` edit, so Undo takes it back.
  */

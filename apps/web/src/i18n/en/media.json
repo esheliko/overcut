@@ -127,5 +127,10 @@
   "collect.undoLabel": "collect media",
   "collect.cancel": "Cancel",
   "media.search": "Search media",
-  "media.importShort": "Import"
+  "media.importShort": "Import",
+  "media.wrongPick.title": "That's a different {kind, select, image {photo} audio {sound} other {video}}",
+  "media.wrongPick.body": "You picked {picked}. This project is looking for {wanted}.",
+  "media.wrongPick.again": "Pick the right {kind, select, image {photo} audio {sound} other {video}}",
+  "media.wrongPick.add": "Add it as a new clip",
+  "media.relinked": "{name} is back."
 }

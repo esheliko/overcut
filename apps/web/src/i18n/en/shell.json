@@ -8,9 +8,9 @@
   "engine.ready": "Engine {name} v{version} ({backend})",
   "engine.failed": "Engine failed to start: {message}",
   "project.name": "Project name",
+  "preview.missing": "Pick this project's {kind, select, image {photo} audio {sound} other {video}} again",
+  "preview.reopen": "Your browser doesn't keep picked files after a reload.",
   "preview.label": "Preview",
-  "preview.missing": "Media missing",
-  "preview.reopen": "Choose this file again",
   "preview.hint": "Import a video, photo or sound to see it here",
   "player.time": "Playhead time",
   "player.goTo": "Go to time",
@@ -336,5 +336,9 @@
   "usage.line.ready": "The app was ready after {seconds} s ({name})",
   "usage.line.hidden": "Left the app",
   "usage.line.shown": "Came back to the app",
-  "usage.times": "({n, plural, one {once} other {# times}})"
+  "usage.times": "({n, plural, one {once} other {# times}})",
+  "preview.missing.name": "{name} · {length}",
+  "preview.missing.why.kept": "Its copy on this device is gone.",
+  "preview.missing.why.moved": "It was moved, renamed or deleted.",
+  "preview.missing.pick": "Pick the same {kind, select, image {photo} audio {sound} other {video}}"
 }

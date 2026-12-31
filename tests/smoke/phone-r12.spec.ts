@@ -76,7 +76,8 @@ test("a project whose media is missing says so, with the one action that fixes i
   // r13 #247: the picture itself says which file to choose again and offers the way out (not plain black).
   const frame = page.getByTestId("media-missing");
   await expect(frame).toBeVisible();
-  await expect(frame).toContainText("Choose this file again");
+  await expect(frame).toContainText("Pick this project's video again");
+  await expect(frame).toContainText("doesn't keep picked files");
   await expect(frame).toContainText("flash_click");
   expect((await page.getByTestId("media-missing-choose").boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await note.getByRole("button", { name: "Dismiss" }).click();

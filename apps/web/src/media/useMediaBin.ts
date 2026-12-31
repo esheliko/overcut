@@ -74,6 +74,9 @@ export interface ImportOptions { place?: boolean; /** Where sound-only files sta
 
 interface Live { file: File; probed: Probed }
 
+/** How picking a file again for one media ended. */
+export type RelinkResult = "found" | "wrong-file" | "no-file";
+
 /**
  * The project's media list and the import flow. The engine owns the project and the shared store (`store/projectStore.ts`) mirrors it: every
  * change is an edit op through the store, so undo, redo and crash recovery cover imports and every panel follows. This hook owns the files,
@@ -388,15 +391,16 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
 
   /**
    * Reconnects a file whose bytes are not available (reopened project, revoked permission): the stored handle (asks for permission), or the
-   * `source` the user picked. It must be the same file (fingerprint, else size). A moved file's new location is recorded with `set_media`.
+   * `source` the user picked. It must be the same file (fingerprint, else name). A moved file's new location is recorded with `set_media`.
+   * Says how it ended: `found`, `wrong-file` (a different file was picked) or `no-file` (nothing to read).
    */
-  const relink = useCallback(async (id: string, source?: Source): Promise<boolean> => {
+  const relinkWhy = useCallback(async (id: string, source?: Source): Promise<RelinkResult> => {
     const ref = store.getState().project?.media.find((m) => m.id === id);
-    if (!ref || !engine || !ed) return false;
+    if (!ref || !engine || !ed) return "no-file";
     const file = source?.file ?? (await loadHandle(ref.uri, true));
-    if (!file) return false;
+    if (!file) return "no-file";
     const same = ref.hash ? (fingerprintSize(ref.hash) === file.size && (await fingerprintFile(engine, file)) === ref.hash) : file.name === ref.name;
-    if (!same) return false;
+    if (!same) return "wrong-file";
     const probed = (await probeFile(engine, file, ref.kind)).probed;
     live.current.set(id, { file, probed });
     if (source?.handle) {
@@ -406,8 +410,21 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
     }
     permission.current.delete(id);
     patch(id, { status: "ready", opening: undefined, size: file.size, needsPermission: false });
-    return true;
+    // Android audit (2026-12-31): a file picked again with no handle (phones, Safari, Firefox) was only held in memory, so the project was missing it
+    // again after every reload. Now it is kept on the device like a fresh import, when there is room.
+    if (source && !source.handle && !pathOf(file) && keptSupported() && (await canKeep(file.size))) {
+      const uri = `kept:${id}`;
+      if (uri !== ref.uri) await enqueue(() => store.apply({ op: "set_media", media: id, uri, hash: ref.hash ?? null })).catch(() => undefined);
+      void askPersistent();
+      patch(id, { keeping: 0, uri });
+      void keepCopy(file, id, (p) => patch(id, { keeping: p })).then((ok) => {
+        patch(id, { keeping: undefined });
+        if (!ok) void enqueue(() => store.apply({ op: "set_media", media: id, uri: `file:${file.name}:${file.size}`, hash: ref.hash ?? null })).catch(() => undefined);
+      });
+    }
+    return "found";
   }, [engine, ed, store, enqueue, patch]);
+  const relink = useCallback((id: string, source?: Source): Promise<boolean> => relinkWhy(id, source).then((r) => r === "found"), [relinkWhy]);
 
   /**
    * "Allow access": the browser kept every file's handle but asks again after a reload. One click asks for all of them at once (every prompt starts
@@ -431,19 +448,28 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
   }, [store, patch]);
 
   /**
-   * A reopened project's offline media, matched to the files the person picked by name (and size, from the fingerprint); each match is verified like
-   * a single relink. Returns how many came back.
+   * A reopened project's offline media, matched to the files the person picked: by name (and size, from the fingerprint), else by size alone, since a
+   * phone's picker can hand the same video back under another name (Android audit 2026-12-31). Each match is verified like a single relink (fingerprint).
+   * Returns how many came back.
    */
   const relinkMany = useCallback(async (sources: Source[]): Promise<number> => {
     let n = 0;
+    const used = new Set<Source>();
     for (const ref of store.getState().project?.media ?? []) {
       if (live.current.has(ref.id)) continue;
       const size = fingerprintSize(ref.hash ?? "");
-      const match = sources.find((s) => s.file.name.toLowerCase() === ref.name.toLowerCase() && (size === null || size === s.file.size));
-      if (match && (await relink(ref.id, match).catch(() => false))) n += 1;
+      const free = sources.filter((s) => !used.has(s));
+      const byName = free.filter((s) => s.file.name.toLowerCase() === ref.name.toLowerCase() && (size === null || size === s.file.size));
+      const bySize = ref.hash && size !== null ? free.filter((s) => s.file.size === size && !byName.includes(s)) : [];
+      for (const match of [...byName, ...bySize]) {
+        if ((await relinkWhy(ref.id, match).catch(() => "no-file" as const)) !== "found") continue;
+        used.add(match);
+        n += 1;
+        break;
+      }
     }
     return n;
-  }, [store, relink]);
+  }, [store, relinkWhy]);
 
   /** The file behind a media item (for the preview's decoders), or null while it is offline. */
   const fileOf = useCallback(async (id: string): Promise<File | null> => {
@@ -453,5 +479,5 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
 
   /** Ids of the media whose file is readable now (ready cards), as a stable string: consumers re-request derived data when it changes. */
   const readyIds = items.filter((i) => i.status === "ready").map((i) => i.id).sort().join(",");
-  return { items, readyIds, importSources, addToTimeline, addBlank, remove, relink, relinkMany, allowAccess, fileOf };
+  return { items, readyIds, importSources, addToTimeline, addBlank, remove, relink, relinkWhy, relinkMany, allowAccess, fileOf };
 }
