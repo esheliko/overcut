@@ -37,15 +37,14 @@ function VisitRow({ v, testId }: { v: Visit; testId: string }) {
 }
 
 /**
- * App menu > Privacy > Usage log (docs/features/usage-log.md): the switch (off by default, per device), a one-line summary, the whole log in
- * plain words, and Save / Copy / Delete. Nothing here sends anything.
+ * App menu > Privacy > Usage log (docs/features/usage-log.md): what it notes (it is always on and stays on this device), a one-line summary,
+ * the whole log in plain words, and Save / Copy / Delete. Nothing here sends anything.
  */
 export function UsageLog() {
   const { t } = useI18n();
   useSyncExternalStore(usageLog.subscribe, usageLog.version);
   const on = usageLog.enabled();
   const [show, setShow] = useState(false);
-  const [askOff, setAskOff] = useState(false); // turning it off deletes the log: asked first when there is something to lose
   const [status, setStatus] = useState<"" | "copied" | "manual" | "saved" | "save-failed">("");
   const area = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (status === "manual") { area.current?.focus(); area.current?.select(); } }, [status]);
@@ -65,23 +64,6 @@ export function UsageLog() {
     <section className="usage-log" data-testid="privacy-usage" aria-labelledby="privacy-usage-title">
       <h3 id="privacy-usage-title">{t("usage.title")}</h3>
       <p className="diag-muted">{t("usage.intro")}</p>
-      <label className="usage-switch">
-        <input type="checkbox" checked={on} onChange={(e) => {
-          if (!e.target.checked && visits.length > 0 && usageLog.visits().some((v) => v.lines.length > 0)) { setAskOff(true); return; }
-          usageLog.setEnabled(e.target.checked); setShow(false); setStatus(""); setAskOff(false);
-        }} data-testid="usage-keep" />
-        {t("usage.keep")}
-      </label>
-      {on && askOff && (
-        <div className="usage-ask" role="alert" data-testid="usage-off-ask">
-          <p>{t("usage.off.ask")}</p>
-          <div className="usage-actions">
-            <button type="button" className="export-secondary export-danger" data-testid="usage-off-confirm" onClick={() => { usageLog.setEnabled(false); setAskOff(false); setShow(false); setStatus(""); }}>{t("usage.off.confirm")}</button>
-            <button type="button" className="export-secondary" data-testid="usage-off-save" onClick={() => void save()}>{t("usage.save")}</button>
-            <button type="button" className="export-secondary" data-testid="usage-off-cancel" onClick={() => setAskOff(false)}>{t("usage.off.cancel")}</button>
-          </div>
-        </div>
-      )}
       {on && (
         <>
           <p role="status" data-testid="usage-summary">
@@ -103,32 +85,5 @@ export function UsageLog() {
         </>
       )}
     </section>
-  );
-}
-
-/**
- * Due once per device while the log is on. Automated test browsers (`navigator.webdriver`) skip it, so it never covers what they tap, unless
- * the URL asks for it (`usagenotice`).
- */
-export function usageNoticeDue(): boolean {
-  const q = typeof location === "undefined" ? "" : location.search;
-  if (typeof navigator !== "undefined" && navigator.webdriver && !/[?&]usagenotice\b/.test(q)) return false;
-  return usageLog.shouldTell();
-}
-
-/**
- * The one-time note that the log is on (it is on by default): what it keeps, that nothing is sent, and the way to Privacy to see it or turn
- * it off. Gone for good after OK or Settings.
- */
-export function UsageNotice({ onSettings }: { onSettings: () => void }) {
-  const { t } = useI18n();
-  useSyncExternalStore(usageLog.subscribe, usageLog.version);
-  if (!usageNoticeDue()) return null;
-  return (
-    <div className="persist-note usage-notice" role="status" data-testid="usage-notice">
-      <span>{t("usage.notice")}</span>
-      <button onClick={() => { usageLog.told(); onSettings(); }} data-testid="usage-notice-settings">{t("usage.notice.settings")}</button>
-      <button onClick={() => usageLog.told()} data-testid="usage-notice-ok">{t("usage.notice.ok")}</button>
-    </div>
   );
 }

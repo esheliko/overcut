@@ -305,11 +305,7 @@
   "capcut.done.later": "Later",
   "capcut.done.ok": "Done",
   "usage.title": "Usage log",
-  "usage.intro": "OverCut keeps this log unless you turn it off. It notes what happens on this device: the screens you open, the buttons you tap, edits and undos, errors, and moments the app froze, with the app version. It never notes your videos, file names, project names or anything you type. The log stays on this device; the oldest visits are removed to make room.",
-  "usage.notice": "OverCut keeps a usage log on this device to learn what to improve. It never notes your videos, names or typing, and sends nothing.",
-  "usage.notice.settings": "See or turn off",
-  "usage.notice.ok": "OK",
-  "usage.keep": "Keep a usage log on this device",
+  "usage.intro": "OverCut always keeps this log. It notes what happens on this device: the screens you open, the buttons you tap, edits and undos, errors, and moments the app froze, with the app version. It never notes your videos, file names, project names or anything you type. The log stays on this device and nothing is sent; the oldest visits are removed to make room. Delete the log empties it, and it starts again.",
   "usage.empty": "Nothing logged yet. Use OverCut as usual and it will show up here.",
   "usage.summary": "{visits, plural, one {# visit} other {# visits}}, {minutes} min in all: {edits, plural, one {# edit} other {# edits}}, {undos, plural, one {# undo} other {# undos}}, {errors, plural, one {# error} other {# errors}}, {freezes, plural, one {# freeze} other {# freezes}}",
   "usage.show": "Show the log",
@@ -353,8 +349,5 @@
   "usage.media.locate-failed": "Locate files: it failed",
   "usage.media.allow-found": "Allow access: {count, plural, one {# file} other {# files}} came back",
   "usage.media.allow-failed": "Allow access: it failed",
-  "usage.off.ask": "Turning this off deletes the log on this device. Save it first if you want to keep it.",
-  "usage.off.confirm": "Turn off and delete",
-  "usage.off.cancel": "Keep it on",
   "usage.times": "({n, plural, one {once} other {# times}})"
 }

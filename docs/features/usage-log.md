@@ -6,16 +6,13 @@ Hooks: `main.tsx` (`startUsageCapture`), `App.tsx` (engine ready, home/editor vi
 `errorScreen/crash.ts` (`noteProblem`) and `ErrorScreen.tsx` (crash). Tests: `tests/unit/usage-log.test.ts`, smoke step in `tests/smoke/usage-log.spec.ts`.
 
 ## Behaviour
-- **On by default, per device** (owner, 2026-12-31: "Make the usage log on by default"; before that it was off until turned on). It stays on
-  the device: nothing is sent, so the product rule against telemetry on by default holds (docs/PRODUCT.md). A one-time note at the bottom says
-  it is on, what it never notes, that nothing is sent, and offers "See or turn off" (opens Privacy) and OK; `overcut.usage.told` remembers it
-  (automated test browsers, `navigator.webdriver`, skip the note unless the URL has `usagenotice`). App menu > Privacy > Usage log > "Keep a usage log on this
-  device" turns it off. `overcut.usage.on`: absent = on by default, "1" = turned on, "0" = turned off (only "0" stops it, and it holds across
-  visits). Turning it off deletes everything kept, including the device id, so when there is anything to lose it first asks in place ("Turn
-  off and delete", "Save log", "Keep it on"). Someone who turned the log on and then off before this change left no trace of it, so they
-  start on again (only test devices did that; the note tells them).
-- **Uploading stays a separate yes** (#560): on by default never means sent. An upload must ask for its own clear agreement, also from a
-  device where the log came on by default.
+- **Always on** (owner, 2026-12-31: first "Make the usage log on by default", then "Remove usage log note and just keep it on always").
+  There is no switch and no note; App menu > Privacy > Usage log says plainly what it notes, that it is always on, that it stays on this
+  device and that nothing is sent. It runs wherever local storage works (private modes that block it: no log). The old switch's value
+  (`overcut.usage.on`) is removed when found. **Delete the log** empties it and it goes on. Nothing is sent, so the product rule against
+  telemetry on by default holds (docs/PRODUCT.md).
+- **Uploading stays a separate yes** (#560): always on never means sent. An upload must ask each person for its own clear agreement
+  before anything leaves the device.
 - **A visit** is one page load (a reload starts a new one). It holds: a random id, start/end time, app version, shell (browser / desktop /
   mobile), form (phone / tablet / computer, from the screen's short side), OS and browser family, UI language, and the lines.
 - **Lines** are `[ms since the visit began, kind, name, number?]`:
@@ -51,7 +48,7 @@ Hooks: `main.tsx` (`startUsageCapture`), `App.tsx` (engine ready, home/editor vi
 
 ## Saved file
 `{ overcut_usage_log: 1, device: "<random>", saved: "<ISO time>", visits: Visit[] }`, `Visit` as in `usageLog.ts`. The device id tells family
-devices apart without naming anyone; a new one is made each time the log is turned on.
+devices apart without naming anyone; it is made with the first visit and kept.
 
 ## Cost
 A click or key adds one array to memory; storage writes are debounced to one per 5 s. The freeze timer is one 500 ms interval while on and
@@ -60,8 +57,8 @@ visible. Nothing runs on the timeline's per-frame path.
 ## Test plan
 - Unit: off records nothing; lines and timing; off deletes all; caps by count and size; `safeName` / `safeKey` / `safeError` / `editName`;
   device classes; summary; the test id template scan.
-- Smoke: turn the log on in Privacy, do a few things, see the lines in plain words, check that a typed project name is not in the saved JSON;
-  turning it off asks first, and "Keep it on" keeps the log.
+- Smoke: the log is on from the start with no switch; do a few things, see the lines in plain words, check that a typed word is not in the
+  saved JSON; Delete empties it and the next visit is logged again.
 - Owner test 2026-12-31 (live, Android Chrome) found three gaps, now closed: the missing-file outcome, the project opening with missing
   files, and play/pause/panel close logged only as `in-panel-preview` / `in-panel-tool`. Controls that had no test id of their own were found
   by a scan of every panel at phone size and given one (player-play / -pause / -start / -end, preview-stage, sheet-close, details-tab-*,
