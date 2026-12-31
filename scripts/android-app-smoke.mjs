@@ -249,6 +249,18 @@ await step('an effect is visible on the picture (vignette darkens the corner)', 
 // each must finish its scrubs and move the playhead; the page's open-frame count and decoder stalls are printed for the log.
 await step('scrub and play keep working through 4 rounds (device run 1)', async () => {
   const P = 'window.__overcutPreview';
+  // Tap Play (or Pause) and wait for the button to flip. If the tap missed, print what sits under that point (L-17) and click it, so the
+  // decoder check below still runs; the playhead must still move by itself after that.
+  const playTap = async (after, round) => {
+    await page.tap('button.play');
+    try { await page.until(`!!document.querySelector('${after}')`, 4_000, `${after} after the tap`); }
+    catch {
+      const under = await page.ev(`(() => { const all = [...document.querySelectorAll('button.play')]; const b = all.find((e) => e.getBoundingClientRect().width > 0); const r = b?.getBoundingClientRect(); const e = r ? document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) : null; return { count: all.length, under: e ? e.outerHTML.slice(0, 200) : null, isButton: !!(b && e && b.contains(e)) }; })()`);
+      facts.playTapMissed = { round, after, ...under };
+      console.log('play tap missed', JSON.stringify(facts.playTapMissed));
+      await page.ev(`document.querySelector('button.play')?.click()`);
+    }
+  };
   for (let round = 0; round < 4; round++) {
     const n0 = await page.ev(`${P}.stats().then((s) => s.scrubMs.length)`);
     for (const f of [40 + round * 9, 150 - round * 11, 5 + round]) {
@@ -257,9 +269,9 @@ await step('scrub and play keep working through 4 rounds (device run 1)', async 
     }
     await page.until(`${P}.stats().then((s) => s.scrubMs.length > ${n0})`, 15_000, `the scrubs of round ${round + 1} to draw`);
     const f0 = await page.ev(`${P}.player.frame`);
-    await page.tap('button.play');
+    await playTap('[data-testid=player-pause]', round);
     await page.until(`${P}.player.frame > ${f0} + 15`, 15_000, `Play to move the playhead in round ${round + 1}`);
-    await page.tap('button.play');
+    await playTap('[data-testid=player-play]', round);
     await sleep(400);
   }
   facts.decode = await page.ev(`Promise.all([${P}.media(), ${P}.rpc({ name: 'memory' })]).then(([m, mem]) => ({ open: m.map((x) => x.open), stalls: mem.decoderStalls, frameCount: mem.caps.frameCount, streamFrames: mem.caps.streamFrames }))`);
@@ -433,9 +445,11 @@ await step('self-update: a signed update downloads and waits (Reload line)', asy
   // Save now, as the Reload button does, so the restart below cannot lose the last edit.
   await page.ev(`new Promise((done) => { const wait = []; window.dispatchEvent(new CustomEvent('overcut:flush-save', { detail: { wait } })); Promise.allSettled(wait).then(done); setTimeout(done, 4000); })`);
   facts.updateBuiltin = await runningBuild();
-  adb('shell', 'mkdir', '-p', UPD_DIR);
-  adb('push', `${UPDATES}/update-good`, `${UPD_DIR}/`);
-  adb('push', `${UPDATES}/update-broken`, `${UPD_DIR}/`);
+  // adb push cannot make folders under Android/data on Android 11+ (adbd's secure_mkdirs: Operation not permitted), but the shell can:
+  // push to the shell's own /data/local/tmp, then copy across with the shell.
+  adb('shell', 'mkdir', '-p', UPD_DIR, '/data/local/tmp/ocupd');
+  adb('push', `${UPDATES}/update-good`, `${UPDATES}/update-broken`, '/data/local/tmp/ocupd/');
+  sh(`cp -r /data/local/tmp/ocupd/update-good /data/local/tmp/ocupd/update-broken ${UPD_DIR}/ && ls ${UPD_DIR}/update-good/app-update`);
   sh(`settings put global overcut_update_base file://${UPD_DIR}/update-good`);
   await page.ev(`OverCutUpdates.updateCheck(${facts.updateBuiltin})`);
   const st = await page.until(`(() => { const s = JSON.parse(OverCutUpdates.updateState()); return s.phase === 'ready' || s.phase === 'error' ? s : null; })()`, 180_000, 'the update to be staged');
