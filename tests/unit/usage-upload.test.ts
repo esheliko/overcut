@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { KEY_UPLOAD, createUsageLog, type Store, type VisitInfo } from "../../apps/web/src/usage/usageLog";
-import { LIVE_ENDPOINT, batches, dayOf, uploadDue, usageEndpoint } from "../../apps/web/src/usage/upload";
+import { KEY_UPLOAD, createUsageLog, type Store, type Visit, type VisitInfo } from "../../apps/web/src/usage/usageLog";
+import { LIVE_ENDPOINT, MAX_EXIT_CHARS, batches, sendNew, usageEndpoint } from "../../apps/web/src/usage/upload";
 // @ts-expect-error plain .mjs function, no types
 import { USAGE_REPO, handle, parseUsage, resetLimits, usagePath } from "../../apps/web/server/report.mjs";
 
@@ -11,74 +11,81 @@ const memStore = (): Store & { data: Map<string, string> } => {
 };
 const info = (): VisitInfo => ({ app: "0.5.0", shell: "browser", form: "phone", os: "android", browser: "chrome", lang: "he" });
 const DAY = Date.parse("2026-12-30T10:00:00Z");
+const EP = { endpoint: "/api/report", online: true } as const;
 
-/** A log with three finished visits (page loads), agreed to the upload unless `agree` is false. */
+/** Two earlier visits (page loads) and the log of this one, agreed to sending unless `agree` is false. */
 function withVisits(store = memStore(), agree = true) {
   let t = DAY - 3 * 3600_000;
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 2; i++) {
     const log = createUsageLog({ store, info, now: () => t });
     if (i === 0 && agree) log.agreeToUpload();
-    log.record("tap", `export-go`); t += 1000; log.record("edit", "split");
+    log.record("tap", "export-go"); t += 1000; log.record("edit", "split");
     log.flush();
     t += 3600_000;
   }
-  return { store, log: createUsageLog({ store, info, now: () => t }) };
+  const log = createUsageLog({ store, info, now: () => t });
+  return { store, log, tick: (ms: number) => { t += ms; } };
 }
 
-const okFetch = (seen: string[]) => (async (_url: string, init: { body: string }) => {
-  seen.push(init.body);
+type Sent = { body: string; keepalive: boolean; type: string };
+const okFetch = (seen: Sent[]) => (async (_url: string, init: { body: string; keepalive?: boolean; headers: Record<string, string> }) => {
+  seen.push({ body: init.body, keepalive: !!init.keepalive, type: init.headers["content-type"]! });
   const ids = (JSON.parse(init.body) as { visits: { id: string }[] }).visits.map((v) => v.id);
   return { ok: true, status: 200, json: async () => ({ ok: true, visits: ids }) };
 }) as unknown as typeof fetch;
+const pieces = (b: string) => (JSON.parse(b) as { visits: Visit[] }).visits;
 
-test("uploads finished visits once a day, never the same visit twice", async () => {
+test("on leaving, only the lines since the last send go, once; nothing new, nothing sent", async () => {
   const { store, log } = withVisits();
-  log.record("tap", "menu-open"); // this page's visit is in progress: it waits for another day
-  const seen: string[] = [];
-  assert.equal(await uploadDue(log, { now: DAY, fetchImpl: okFetch(seen), endpoint: "/api/report", online: true }), "sent");
+  log.record("tap", "menu-open"); // this visit, in progress
+  const seen: Sent[] = [];
+  assert.equal(await sendNew(log, { ...EP, exit: true, fetchImpl: okFetch(seen) }), "sent");
   assert.equal(seen.length, 1);
-  assert.ok(seen[0]!.startsWith('{"v":1,"kind":"usage","device":'));
-  assert.equal((JSON.parse(seen[0]!) as { visits: unknown[] }).visits.length, 3);
-  assert.equal(await uploadDue(log, { now: DAY + 3600_000, fetchImpl: okFetch(seen), endpoint: "/api/report", online: true }), "done-today");
-  assert.equal(await uploadDue(log, { now: DAY + 86_400_000, fetchImpl: okFetch(seen), endpoint: "/api/report", online: true }), "nothing");
-  assert.equal(seen.length, 1);
-  assert.equal(log.sent().ok, "2026-12-30");
+  assert.ok(seen[0]!.body.startsWith('{"v":1,"kind":"usage","device":'));
+  assert.equal(seen[0]!.keepalive, true);
+  assert.match(seen[0]!.type, /^text\/plain/); // a simple request: no preflight from the app shells
+  assert.equal(pieces(seen[0]!.body).length, 3);
+  assert.equal(await sendNew(log, { ...EP, exit: true, fetchImpl: okFetch(seen) }), "nothing");
+  // More happens in the same visit: only the new line goes, with its offset.
+  log.record("edit", "trim_out");
+  assert.equal(await sendNew(log, { ...EP, exit: true, fetchImpl: okFetch(seen) }), "sent");
+  const [p] = pieces(seen[1]!.body);
+  assert.equal(p!.from, 1);
+  assert.deepEqual(p!.lines.map((l) => l[2]), ["trim_out"]);
   assert.equal(store.data.get(KEY_UPLOAD), "1");
+  assert.ok(log.sent().ok);
 });
 
-test("a failed try waits for the next day and keeps the visits", async () => {
+test("a send that fails or is lost goes again next time", async () => {
   const { log } = withVisits();
   const down = (async () => ({ ok: false, status: 503, json: async () => ({ ok: false, error: "not set up" }) })) as unknown as typeof fetch;
-  assert.equal(await uploadDue(log, { now: DAY, fetchImpl: down, endpoint: "/api/report", online: true }), "failed");
-  assert.equal(await uploadDue(log, { now: DAY + 60_000, fetchImpl: down, endpoint: "/api/report", online: true }), "done-today");
-  assert.equal(log.unsent().length, 3);
-  const seen: string[] = [];
-  assert.equal(await uploadDue(log, { now: DAY + 86_400_000, fetchImpl: okFetch(seen), endpoint: "/api/report", online: true }), "sent");
+  assert.equal(await sendNew(log, { ...EP, exit: true, fetchImpl: down }), "failed");
+  assert.equal(log.unsent().length, 2);
+  const seen: Sent[] = [];
+  assert.equal(await sendNew(log, { ...EP, fetchImpl: okFetch(seen) }), "sent"); // the next open
+  assert.equal(seen[0]!.keepalive, false);
   assert.equal(log.unsent().length, 0);
 });
 
 test("the log is always on, but nothing is sent until the person says yes, and Stop ends it", async () => {
   const { log } = withVisits(memStore(), false);
-  const seen: string[] = [];
+  const seen: Sent[] = [];
   assert.equal(log.enabled(), true);
   assert.equal(log.uploads(), false);
-  assert.equal(await uploadDue(log, { now: DAY, fetchImpl: okFetch(seen), endpoint: "/api/report", online: true }), "off");
+  assert.equal(await sendNew(log, { ...EP, exit: true, fetchImpl: okFetch(seen) }), "off");
   log.agreeToUpload();
-  assert.equal(await uploadDue(log, { now: DAY, fetchImpl: okFetch(seen), endpoint: "/api/report", online: true }), "sent");
-  assert.equal(seen.length, 1);
+  assert.equal(await sendNew(log, { ...EP, exit: true, fetchImpl: okFetch(seen) }), "sent");
   log.stopUpload();
-  assert.equal(log.uploads(), false);
-  assert.equal(await uploadDue(log, { now: DAY + 86_400_000, fetchImpl: okFetch(seen), endpoint: "/api/report", online: true }), "off");
+  log.record("tap", "export-go");
+  assert.equal(await sendNew(log, { ...EP, exit: true, fetchImpl: okFetch(seen) }), "off");
   assert.equal(seen.length, 1);
 });
 
-test("off, offline and no endpoint send nothing", async () => {
-  const seen: string[] = [];
-  const off = createUsageLog({ store: memStore(), info }); // on (it always is), never agreed
-  assert.equal(await uploadDue(off, { now: DAY, fetchImpl: okFetch(seen), endpoint: "/api/report", online: true }), "off");
+test("offline and no endpoint send nothing", async () => {
+  const seen: Sent[] = [];
   const { log } = withVisits();
-  assert.equal(await uploadDue(log, { now: DAY, fetchImpl: okFetch(seen), endpoint: "/api/report", online: false }), "offline");
-  assert.equal(await uploadDue(log, { now: DAY, fetchImpl: okFetch(seen), endpoint: null, online: true }), "off");
+  assert.equal(await sendNew(log, { endpoint: "/api/report", online: false, fetchImpl: okFetch(seen) }), "offline");
+  assert.equal(await sendNew(log, { endpoint: null, online: true, fetchImpl: okFetch(seen) }), "off");
   assert.equal(seen.length, 0);
 });
 
@@ -87,17 +94,30 @@ test("the endpoint: own site on the web, the live site from the app shells", () 
   assert.equal(usageEndpoint({ protocol: "http:", host: "tauri.localhost" }), LIVE_ENDPOINT);
   assert.equal(usageEndpoint({ protocol: "tauri:", host: "localhost" }), LIVE_ENDPOINT);
   assert.equal(usageEndpoint({ protocol: "file:", host: "" }), null);
-  assert.equal(dayOf(DAY), "2026-12-30");
 });
 
-test("batches stay under the cap", () => {
+test("batches stay under the cap and cut a long visit into pieces with offsets", async () => {
   const { log } = withVisits();
+  for (let i = 0; i < 1500; i++) log.record("edit", i % 2 ? "split" : "move_clip");
   const vs = log.unsent();
-  const one = batches("dev-123456", vs);
-  assert.equal(one.length, 1);
-  const tight = batches("dev-123456", vs, one[0]!.length - 1);
-  assert.equal(tight.length, 2);
-  for (const b of tight) assert.ok(b.length <= one[0]!.length - 1);
+  const all = batches("dev-123456", vs);
+  assert.equal(all.length, 1);
+  const small = batches("dev-123456", vs, MAX_EXIT_CHARS / 10);
+  assert.ok(small.length > 2);
+  for (const b of small) assert.ok(b.body.length <= MAX_EXIT_CHARS / 10);
+  // Every line is in exactly one piece, in order.
+  const big = vs.find((v) => v.lines.length >= 1500)!;
+  const got = small.flatMap((b) => b.pieces).filter((p) => p.id === big.id);
+  let next = 0;
+  for (const p of got) { assert.equal(p.from, next); next += p.lines.length; }
+  assert.equal(next, big.lines.length);
+  // A send on leaving is one request under 60 KB (even a full log of short names fits); anything left goes at the next open.
+  const seen: Sent[] = [];
+  assert.equal(await sendNew(log, { ...EP, exit: true, fetchImpl: okFetch(seen) }), "sent");
+  assert.equal(seen.length, 1);
+  assert.ok(seen[0]!.body.length <= MAX_EXIT_CHARS);
+  await sendNew(log, { ...EP, fetchImpl: okFetch(seen) });
+  assert.equal(log.unsent().length, 0);
 });
 
 // ---- the server side (apps/web/server/report.mjs) ----
@@ -131,7 +151,9 @@ test("the server refuses without a token, from other sites, and anything that is
   assert.equal(((await handle(req(upload([])), { OVERCUT_USAGE_TOKEN: "t" }, { log })) as Out).status, 400);
   assert.equal(parseUsage({ device: "x", visits: [visit()] }).error, "no device");
   assert.equal(parseUsage({ device: "dev-1a2b3c", visits: [visit({ app: "Noa's phone" })] }).visits[0].app, "?");
-  // Media lines (missing files, relink results) are fixed words with a count.
+  // A piece keeps its offset; media lines (missing files, relink results) are fixed words with a count.
+  assert.equal(parseUsage({ device: "dev-1a2b3c", visits: [visit({ from: 12 })] }).visits[0].from, 12);
+  assert.equal(parseUsage({ device: "dev-1a2b3c", visits: [visit({ from: "x" })] }).visits[0].from, undefined);
   assert.deepEqual(parseUsage({ device: "dev-1a2b3c", visits: [visit({ lines: [[0, "media", "missing", 2]] })] }).visits[0].lines, [[0, "media", "missing", 2]]);
   // A desktop or phone app may post too.
   resetLimits();

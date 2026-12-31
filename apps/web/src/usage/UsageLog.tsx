@@ -50,7 +50,7 @@ export function UsageLog() {
   useEffect(() => { if (status === "manual") { area.current?.focus(); area.current?.select(); } }, [status]);
   const visits = on ? usageLog.visits() : [];
   const sent = usageLog.sent();
-  const sentLine = sent.ok ? t("usage.sentOn", { day: new Date(`${sent.ok}T12:00:00Z`).toLocaleDateString([], { day: "numeric", month: "short" }) }) : t("usage.notSent");
+  const sentLine = sent.ok && !Number.isNaN(Date.parse(sent.ok)) ? t("usage.sentOn", { when: new Date(sent.ok).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) }) : t("usage.notSent");
   const all = summarizeAll(visits);
   const text = () => JSON.stringify(usageLog.file());
   const copy = async () => { try { await navigator.clipboard.writeText(text()); setStatus("copied"); } catch { setStatus("manual"); } };

@@ -37,7 +37,7 @@ test("a clip that comes back after a reload never shows as missing on the way", 
       if (document.querySelector('[data-testid="bin-item"][data-status="offline"]')) seen.push("bin offline");
       if (document.querySelector('[data-testid="media-missing"]')) seen.push("preview missing");
       if (document.querySelector('[data-testid="offline-note"]')) seen.push("offline note");
-      if (/File not found|Media missing/.test(document.body?.innerText ?? "")) seen.push("text");
+      if (/File not found|Media missing|Pick this project/.test(document.body?.innerText ?? "")) seen.push("text");
     };
     new MutationObserver(check).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
   });

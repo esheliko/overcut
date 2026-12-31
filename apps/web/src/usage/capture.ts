@@ -2,7 +2,7 @@
  * Feeds the usage log (usageLog.ts) from the running app. Installed once before the first render; without local storage every hook returns at
  * once and the freeze timer does not run. Fails soft: the log is a courtesy and never takes the app down.
  */
-import { uploadDue } from "./upload";
+import { sendNew } from "./upload";
 import { createUsageLog, deviceOf, editName, isMediaName, safeError, safeKey, safeName, type MediaName, type UsageKind } from "./usageLog";
 
 let app = "unknown";
@@ -32,8 +32,8 @@ export function usageReady(version: string, backend: string, ms: number, shellKi
     usageLog.setInfo({ app, shell }); // the visit may have begun before the engine said its version
     usageLog.record("ready", safeName(backend) ?? "", ms);
   });
-  // The daily upload, a while after the app is up (never while it is starting): only where the person agreed, at most once a day.
-  if (!uploadTimer && typeof window !== "undefined") uploadTimer = window.setTimeout(() => void uploadDue(usageLog), UPLOAD_DELAY_MS);
+  // Where the person said yes: what a closing page could not send goes a while after the app is up (never while it is starting).
+  if (!uploadTimer && typeof window !== "undefined") uploadTimer = window.setTimeout(() => void sendNew(usageLog), UPLOAD_DELAY_MS);
 }
 
 /** The app view (home, editor). Dialogs are noticed on their own (`open` on a `<dialog>` with a test id). */
@@ -132,7 +132,8 @@ export function startUsageCapture(): void {
     }).observe(document.documentElement, { attributes: true, attributeFilter: ["open"], attributeOldValue: true, subtree: true });
     // Errors arrive through crash.ts (`noteProblem`: unhandled rejections, failed imports) and the crash screen (`usageCrash`).
     let away = false; // visibilitychange and pagehide both fire on the way out: one line
-    const hide = () => { if (!usageLog.enabled() || away) return; away = true; record("hidden"); safe(() => usageLog.flush()); };
+    // Leaving OverCut (another app, a closed tab): kept, and where the person said yes, the new lines are sent (nothing new, nothing sent).
+    const hide = () => { if (!usageLog.enabled() || away) return; away = true; record("hidden"); safe(() => usageLog.flush()); void sendNew(usageLog, { exit: true }); };
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden") hide();
       else if (away) { away = false; record("shown"); }

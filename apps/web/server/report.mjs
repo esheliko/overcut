@@ -4,7 +4,7 @@
 // GitHub issue on the app's repository when OVERCUT_REPORT_TOKEN is set (a fine-grained token with Issues: write on that repository only), and
 // always writes it to the function log. No dependencies; a report costs a few milliseconds of CPU.
 
-// It also takes the opt-in usage log's daily upload (docs/features/usage-log.md): `{ v: 1, kind: 'usage', ... }` is written as one JSON file
+// It also takes the opt-in usage log's uploads, sent each time a person who said yes leaves OverCut (docs/features/usage-log.md): `{ v: 1, kind: 'usage', ... }` is written as one JSON file
 // to the private repository USAGE_REPO with OVERCUT_USAGE_TOKEN (a fine-grained token with Contents: write on that repository only). Kept in
 // this one function so the deploy needs no second one.
 
@@ -14,8 +14,8 @@ export const MAX_BODY = 48 * 1024;
 /** A usage upload is bigger than a report (a day of visits); the client splits anything larger. */
 export const MAX_USAGE_BODY = 512 * 1024;
 export const USAGE_REPO = 'esheliko/overcut-usage';
-/** Per running instance: a family's devices upload once a day each; this only stops a loop. */
-export const USAGE_LIMITS = { perIpPerHour: 6 };
+/** Per running instance and address: a family on one Wi-Fi sends a small piece each time someone leaves the app; this only stops a loop. */
+export const USAGE_LIMITS = { perIpPerHour: 120 };
 const MAX_REPORT = 40 * 1024;
 const MAX_NOTE = 1000;
 /** Per running instance (there is no shared store): enough for a family, a ceiling against a runaway loop. */
@@ -80,7 +80,7 @@ export function parseUsage(body) {
       const name = WORD.test(l[2]) ? l[2] : '?'; // a key such as "/" is fine to drop; nothing but plain words is stored
       lines.push(l.length === 4 ? [l[0], l[1], name, l[3]] : [l[0], l[1], name]);
     }
-    visits.push({ id: v.id, start: v.start, end: v.end, ...info, lines, ...(Number.isFinite(v.dropped) ? { dropped: v.dropped } : {}) });
+    visits.push({ id: v.id, start: v.start, end: v.end, ...info, ...(Number.isInteger(v.from) && v.from >= 0 ? { from: v.from } : {}), lines, ...(Number.isFinite(v.dropped) ? { dropped: v.dropped } : {}) });
   }
   return { device: body.device, visits };
 }

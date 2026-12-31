@@ -159,7 +159,9 @@ test("UX-22: the bin card says what the smooth-editing copy does in plain words 
   await expect(progress).toContainText(/Preparing smooth playback \d+%/, { timeout: 60_000 });
   const h0 = (await card.boundingBox())!.height;
   const heights: number[] = [];
-  while (await progress.count()) { heights.push((await card.boundingBox())!.height); await page.waitForTimeout(150); if (heights.length > 600) break; }
+  // A sample counts only if the progress line is still there after it was taken: on a busy runner the copy can finish between the check and the
+  // measure, and the card then rightly shrinks (CI on PR 564: 132.5 px with the line already gone, against 170.5 px while it showed).
+  while (await progress.count()) { const h = (await card.boundingBox())!.height; if (await progress.count()) heights.push(h); await page.waitForTimeout(150); if (heights.length > 600) break; }
   for (const h of heights) expect(Math.abs(h - h0)).toBeLessThanOrEqual(0.5); // while it is made the card never changes height
   expect((await card.boundingBox())!.height).toBeLessThanOrEqual(h0 + 0.5); // M5 FU-13b: when it is done the status row leaves (the switch lives in Details), the card never grows
   // M5 FU-13b: the card keeps no switch; it is in the clip's Details, in plain words.

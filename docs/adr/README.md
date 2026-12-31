@@ -27,7 +27,7 @@ Format: Context, Decision, Consequences, Status (`proposed` -> `accepted` -> may
 | [0021](0021-media-copies.md) | Keeping copies of imported media on the device (UX r16 F) | **accepted** (owner approved: within a 2 GB / half-quota budget, with a way to free space) |
 | [0022](0022-effect-format.md) | Effect and transition format (EF-20) and the golden-frame harness (M4 spike S-EF) | accepted 2026-12-05 by the M4 lead (owner may overrule; bars met: 2/255 on Vulkan, GL, WebGL2, WebGPU) |
 | [0023](0023-mobile-shell.md) | Mobile shell: the web engine inside the system webview | proposed (M5 lead, 2026-12-12) |
-| [0025](0025-usage-upload.md) | Usage log upload: once a day, opt-in, to a private repository (XT-06c) | **accepted** 2026-12-30 (owner: "Yes, separate log repo") |
+| [0025](0025-usage-upload.md) | Usage log upload: each time the app is left, opt-in, to a private repository (XT-06c) | **accepted** 2026-12-30 (owner: "Yes, separate log repo") |
 | [0024](0024-interchange.md) | Interchange: importing other editors' projects (CapCut first), crate `app-interchange` | accepted (engineering, 2026-12-18; additive) |
 
 ## Open decisions (do not silently pick one)
