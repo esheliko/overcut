@@ -49,6 +49,8 @@ export function UsageLog() {
   const area = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (status === "manual") { area.current?.focus(); area.current?.select(); } }, [status]);
   const visits = on ? usageLog.visits() : [];
+  const sent = usageLog.sent();
+  const sentLine = sent.ok && !Number.isNaN(Date.parse(sent.ok)) ? t("usage.sentOn", { when: new Date(sent.ok).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) }) : t("usage.notSent");
   const all = summarizeAll(visits);
   const text = () => JSON.stringify(usageLog.file());
   const copy = async () => { try { await navigator.clipboard.writeText(text()); setStatus("copied"); } catch { setStatus("manual"); } };
@@ -64,6 +66,19 @@ export function UsageLog() {
     <section className="usage-log" data-testid="privacy-usage" aria-labelledby="privacy-usage-title">
       <h3 id="privacy-usage-title">{t("usage.title")}</h3>
       <p className="diag-muted">{t("usage.intro")}</p>
+      {/* Sending is its own yes, per person (ADR 0025): the log being always on never implies it. */}
+      {on && !usageLog.uploads() && (
+        <div className="usage-agree" data-testid="usage-local-only">
+          <p>{t("usage.localOnly")}</p>
+          <button type="button" className="export-secondary" data-testid="usage-agree" onClick={() => usageLog.agreeToUpload()}>{t("usage.agree")}</button>
+        </div>
+      )}
+      {on && usageLog.uploads() && (
+        <div className="usage-agree" data-testid="usage-sending">
+          <p data-testid="usage-sent">{sentLine}</p>
+          <button type="button" className="export-secondary" data-testid="usage-stop" onClick={() => usageLog.stopUpload()}>{t("usage.stop")}</button>
+        </div>
+      )}
       {on && (
         <>
           <p role="status" data-testid="usage-summary">

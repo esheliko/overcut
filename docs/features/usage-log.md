@@ -11,8 +11,17 @@ Hooks: `main.tsx` (`startUsageCapture`), `App.tsx` (engine ready, home/editor vi
   device and that nothing is sent. It runs wherever local storage works (private modes that block it: no log). The old switch's value
   (`overcut.usage.on`) is removed when found. **Delete the log** empties it and it goes on. Nothing is sent, so the product rule against
   telemetry on by default holds (docs/PRODUCT.md).
-- **Uploading stays a separate yes** (#560): always on never means sent. An upload must ask each person for its own clear agreement
-  before anything leaves the device.
+- **Sending: its own yes, per person** (ADR 0025, `upload.ts`; owner 2026-12-31: "Publish, send on exit"). The log being always on never
+  means it is sent. Privacy > Usage log asks: "Send it to OverCut's developer too? Each time you leave OverCut, what it logged since the last
+  time ... Nothing is sent until you say yes." with **Yes, send it** (`overcut.usage.upload` = "1"); once agreed it shows when it was last
+  sent and **Stop sending**. Each time the person leaves (page hidden or closed) the lines since the last confirmed send go to `/api/report`
+  in one keepalive request (60 KB at most, `text/plain`, so the phone and desktop apps, which use the live site's URL, need no preflight);
+  nothing new, nothing sent. What a closing page could not confirm goes again 30 s after the next open. `overcut.usage.sent` keeps, per kept
+  visit, how many lines are sent. The function writes one file per request to the private repo `esheliko/overcut-usage` under
+  `logs/<day>/<device>-<time>.json`; each visit in it is a piece with `from` (its first line's offset), and a piece can arrive twice, so join
+  pieces by visit id and offset. Needs `OVERCUT_USAGE_TOKEN` on Vercel (fine-grained, Contents read and write on that repo only); without it
+  the server answers 503, stores nothing, and the lines go next time. Read the logs: `gh api repos/esheliko/overcut-usage/contents/logs/<day>`
+  (the session needs that repo added).
 - **A visit** is one page load (a reload starts a new one). It holds: a random id, start/end time, app version, shell (browser / desktop /
   mobile), form (phone / tablet / computer, from the screen's short side), OS and browser family, UI language, and the lines.
 - **Lines** are `[ms since the visit began, kind, name, number?]`:
@@ -43,8 +52,6 @@ Hooks: `main.tsx` (`startUsageCapture`), `App.tsx` (engine ready, home/editor vi
   newest first, opens to its lines in plain words: "18:42:03 Tapped export go", "Edit: split", "The app froze for 2.1 s"), **Save log**
   (`overcut-usage-<date>.json`), **Copy log** (same JSON) and **Delete the log**. Also on `/diagnostics` (it shows the Privacy log).
 - **Where it runs**: the web app and the Android/desktop app shells alike (same code, local storage in the webview).
-- **Nothing is sent.** Uploading (for example once a day to a private store) is a separate decision for the owner; it would need its own
-  endpoint, a deploy-script change (process session) and a token, and must stay within the free Vercel and GitHub limits.
 
 ## Saved file
 `{ overcut_usage_log: 1, device: "<random>", saved: "<ISO time>", visits: Visit[] }`, `Visit` as in `usageLog.ts`. The device id tells family
@@ -58,7 +65,9 @@ visible. Nothing runs on the timeline's per-frame path.
 - Unit: off records nothing; lines and timing; off deletes all; caps by count and size; `safeName` / `safeKey` / `safeError` / `editName`;
   device classes; summary; the test id template scan.
 - Smoke: the log is on from the start with no switch; do a few things, see the lines in plain words, check that a typed word is not in the
-  saved JSON; Delete empties it and the next visit is logged again.
+  saved JSON; Delete empties it and the next visit is logged again; the upload question shows and nothing is requested without a yes.
+- Upload (`tests/unit/usage-upload.test.ts`): nothing sent without the yes, Stop ends it, only new lines, nothing new nothing sent, a lost
+  send goes next time, the exit send stays under 60 KB, endpoint per platform, batching and cutting long visits; the server's file path, token, origin, shape checks, media lines and app-shell origins.
 - Owner test 2026-12-31 (live, Android Chrome) found three gaps, now closed: the missing-file outcome, the project opening with missing
   files, and play/pause/panel close logged only as `in-panel-preview` / `in-panel-tool`. Controls that had no test id of their own were found
   by a scan of every panel at phone size and given one (player-play / -pause / -start / -end, preview-stage, sheet-close, details-tab-*,

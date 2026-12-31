@@ -23,7 +23,7 @@ import { Home } from "./Home";
 import { capturePoster } from "./posterSource";
 import { createProject, deleteProject, duplicateProject, getRegistry, loadProjects, projectBytes, setArchived } from "./projects";
 import { isArchived, startScreen, autoProjectName } from "./projectsView";
-import { CanvasDialog, ConfirmDialog, PrivacyDialog, AboutDialog } from "./ProjectDialogs";
+import { CanvasDialog, ConfirmDialog, PrivacyDialog, AboutDialog, WrongPickDialog } from "./ProjectDialogs";
 import { CollectDialog } from "./media/CollectDialog";
 import { ModelsHost } from "./models/ModelsHost";
 import { openModels } from "./models/manager";
@@ -499,8 +499,10 @@ function Editor({ store }: { store: ProjectStore }) {
   const project = useProjectStore((s) => s.project);
 
   // ---- media import (M1-032) ----
-  /** EP-18: set while a file picked from the overlay picker is importing; the import's result puts it on as the overlay. */
+  /** EP-18: set while a file picked from the overlay picker (or added after a wrong relink pick) is importing; the import's result puts it where it was asked for. */
   const overlayLand = useRef<((ids: string[]) => void) | null>(null);
+  /** A file picked to bring back a missing one that is a different file: the dialog that says so (Android audit 2026-12-31). */
+  const [wrongPick, setWrongPick] = useState<{ id: string; source: Source } | null>(null);
   const addMediaRef = useRef<(id: string, overlay: boolean, tick: number) => void>(() => undefined);
   const blankSelect = useRef<string | null>(null);
   const media = useMediaBin(core, editing, !!persistence.session, t("app.untitled"), {
@@ -760,13 +762,16 @@ function Editor({ store }: { store: ProjectStore }) {
     },
     onRelinkAll: () => void locate(),
     onAllow: () => void allow(),
-    onRelink: (id) => void media.relink(id).then(async (ok) => {
-      if (ok) { usageMedia("relink-found"); return; }
+    onRelink: (id) => void media.relinkWhy(id).then(async (first) => {
+      if (first === "found") { usageMedia("relink-found"); return; }
       const picked = await pickOne(); // no stored permission: choose the file again
-      if (!picked) { usageMedia("relink-cancelled"); setToast(t("media.relinkFailed")); return; }
+      if (!picked) { usageMedia("relink-cancelled"); return; } // cancelled: nothing went wrong, nothing to say
       const why = await media.relinkWhy(id, picked).catch(() => "no-file" as const);
       usageMedia(why === "found" ? "relink-found" : why === "wrong-file" ? "relink-wrong-file" : "relink-failed");
-      if (why !== "found") setToast(t("media.relinkFailed"));
+      const name = store.getState().project?.media.find((m) => m.id === id)?.name ?? "";
+      if (why === "found") setToast(t("media.relinked", { name }));
+      else if (why === "wrong-file") setWrongPick({ id, source: picked });
+      else setToast(t("media.relinkFailed"));
     }).catch(() => { usageMedia("relink-failed"); setToast(t("media.relinkFailed")); }),
   };
   const seq = sequenceView(project);
@@ -1099,7 +1104,6 @@ function Editor({ store }: { store: ProjectStore }) {
   // Files from a plain file input cannot be kept across a reload (no browser allows it): they are not "missing", they only need choosing again (UX r15 D4).
   const reopen = media.items.filter((i) => i.status === "offline" && !i.needsPermission && offlineReason(i.uri) === "reopen").length;
   const waiting = media.items.filter((i) => i.status === "offline" && i.needsPermission).length; // the browser kept these: they only need "Allow access"
-  const reopenIds = useMemo(() => new Set(media.items.filter((i) => i.status === "offline" && !i.needsPermission && offlineReason(i.uri) === "reopen").map((i) => i.id)), [media.items]);
   const missingMedia = useMemo(() => new Map(media.items.filter((i) => i.status === "offline" && !i.uri?.startsWith("fixture:")).map((i) => [i.id, i.name] as const)), [media.items]);
   // One click, every file: the permission prompts all start inside this click handler (before any await).
   const allow = () => {
@@ -1365,7 +1369,7 @@ function Editor({ store }: { store: ProjectStore }) {
           {active.id === "edit" ? <Details /> : <Library tool={active} bin={binProps} onCollapse={() => setLibCollapsed(true)} onTool={setTool} />}
         </section>
 
-        {openId !== null ? <PreviewPanel missing={missingMedia} reopen={reopenIds} onRelink={binProps.onRelink} handlesOn engine={core} fileOf={media.fileOf} readyIds={media.readyIds} hasMedia={media.items.length > 0} onImport={binProps.onImport} playing={playing} onCanvas={() => setDialog("canvas")} onPlaying={setPlaying} pictureOf={(id) => { const m = media.items.find((x) => x.id === id); return m?.width && m?.height ? { width: m.width, height: m.height } : undefined; }} /> : <section className="stage" aria-label={t("preview.label")} data-testid="panel-preview"><div className="stage-view"><div className="canvas" style={{ aspectRatio: "1.78" }} /></div><div className="player-bar" /></section>}
+        {openId !== null ? <PreviewPanel missing={missingMedia} onRelink={binProps.onRelink} posterOf={(id) => media.items.find((x) => x.id === id)?.poster} handlesOn engine={core} fileOf={media.fileOf} readyIds={media.readyIds} hasMedia={media.items.length > 0} onImport={binProps.onImport} playing={playing} onCanvas={() => setDialog("canvas")} onPlaying={setPlaying} pictureOf={(id) => { const m = media.items.find((x) => x.id === id); return m?.width && m?.height ? { width: m.width, height: m.height } : undefined; }} /> : <section className="stage" aria-label={t("preview.label")} data-testid="panel-preview"><div className="stage-view"><div className="canvas" style={{ aspectRatio: "1.78" }} /></div><div className="player-bar" /></section>}
 
         {wide && DETAILS_READY && (
           <section className="inspector" data-collapsed={inspFolded ? "true" : undefined} aria-label={t("details.title")} data-testid="panel-inspector">
@@ -1426,7 +1430,25 @@ function Editor({ store }: { store: ProjectStore }) {
       {palette && <Palette onClose={() => setPalette(false)} />}
       <EffectClipboard />
       {overlayAt !== null && <OverlayPicker items={media.items} onClose={() => setOverlayAt(null)} onPick={(id) => { const at = overlayAt; setOverlayAt(null); addMediaItem(id, true, at); }}
-        onFiles={(files) => { const at = overlayAt; setOverlayAt(null); overlayLand.current = (ids) => { if (ids[0]) addMediaRef.current(ids[0], true, at); }; void importFiles(files.map((file) => ({ file }))).finally(() => { overlayLand.current = null; }); }} />}
+        onFiles={(files) => {
+          const at = overlayAt; setOverlayAt(null);
+          // An empty timeline takes the file onto the main track by itself (the import rule): putting it on as an overlay too made two clips of one file.
+          const empty = !(store.getState().project?.sequences[0]?.tracks.some((tr) => tr.clips.length > 0));
+          overlayLand.current = empty ? null : (ids) => { if (ids[0]) addMediaRef.current(ids[0], true, at); };
+          void importFiles(files.map((file) => ({ file }))).finally(() => { overlayLand.current = null; }); }} />}
+      {wrongPick && (() => {
+        const ref = project?.media.find((m) => m.id === wrongPick.id);
+        const kind = ref?.kind ?? "video";
+        return <WrongPickDialog wanted={ref?.name ?? ""} picked={wrongPick.source.file.name} kind={kind} onClose={() => setWrongPick(null)}
+          onAgain={() => { const id = wrongPick.id; setWrongPick(null); binProps.onRelink(id); }}
+          onAdd={() => {
+            const source = wrongPick.source; setWrongPick(null);
+            // A new clip at the playhead, like the bin's + (what the person meant to do: Android audit 2026-12-31).
+            usageMedia("relink-wrong-added");
+            overlayLand.current = (ids) => { if (ids[0]) binProps.onAdd(ids[0]); };
+            void importFiles([source]).finally(() => { overlayLand.current = null; });
+          }} />;
+      })()}
       {dialog && typeof dialog === "object" && <ConfirmDialog title={dialog.title} body={dialog.body} confirm={dialog.confirm} danger={dialog.danger} onClose={() => setDialog(null)} onConfirm={() => { const run = dialog.run; setDialog(null); void run(); }} />}
       {dragging && <div className="drop-overlay" aria-hidden="true" data-testid="drop-overlay"><Icon name="upload" size={40} /><strong>{t("media.dropNow")}</strong></div>}
       </>}

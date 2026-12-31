@@ -127,5 +127,10 @@
   "collect.undoLabel": "איסוף הקבצים",
   "collect.cancel": "ביטול",
   "media.search": "חיפוש קבצים",
-  "media.importShort": "הוספה"
+  "media.importShort": "הוספה",
+  "media.wrongPick.title": "זה {kind, select, image {קובץ} audio {קובץ} other {סרטון}} אחר",
+  "media.wrongPick.body": "בחרת את {picked}. הפרויקט מחפש את {wanted}.",
+  "media.wrongPick.again": "לבחור את {kind, select, image {הקובץ} audio {הקובץ} other {הסרטון}} הנכון",
+  "media.wrongPick.add": "להוסיף אותו כקליפ חדש",
+  "media.relinked": "{name} חזר."
 }

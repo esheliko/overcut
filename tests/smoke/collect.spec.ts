@@ -98,7 +98,7 @@ test("collect 3 files into a folder; after a reload every clip plays from the co
   await cardsReady(page);
   for (const name of FILES) await expect(page.getByRole("button", { name: `Choose ${name} again` })).toHaveCount(0); // no relink for the collected files
   await expect(page.getByTestId("bin-needs-permission")).toHaveCount(0);
-  await expect(page.getByText("Choose this file again")).toHaveCount(0); // the preview reads the clip under the playhead from its copy
+  await expect(page.getByTestId("media-missing")).toHaveCount(0); // the preview reads the clip under the playhead from its copy
   expect(await uris(page)).toEqual(after);
 });
 

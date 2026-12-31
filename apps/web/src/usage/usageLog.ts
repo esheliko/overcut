@@ -41,6 +41,8 @@ export interface Visit {
   lines: UsageLine[];
   /** Lines not kept because the visit reached MAX_LINES. */
   dropped?: number;
+  /** In an upload only: these lines start at this line of the visit (a visit is sent in pieces as it grows; readers join them by id and offset). */
+  from?: number;
 }
 
 export interface UsageFile {
@@ -60,6 +62,12 @@ export const MAX_CHARS = 400_000;
 export const KEY_ON = "overcut.usage.on";
 export const KEY_VISITS = "overcut.usage.visits";
 export const KEY_DEVICE = "overcut.usage.device";
+/** "1" once this person agreed to send the log each time they leave OverCut (the log itself is always on and stays on the device until then). */
+export const KEY_UPLOAD = "overcut.usage.upload";
+/** `{ ok, marks }`: when an upload last worked (ISO time), and for each kept visit how many of its lines are already sent. */
+export const KEY_SENT = "overcut.usage.sent";
+
+export interface SentState { ok: string; marks: Record<string, number> }
 
 export type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 const localStore = (): Store | null => { try { return typeof localStorage === "undefined" ? null : localStorage; } catch { return null; } };
@@ -140,6 +148,16 @@ export function deviceOf(nav: { userAgent?: string; language?: string; maxTouchP
 export interface UsageLog {
   /** Always on wherever there is local storage to keep it in. */
   enabled(): boolean;
+  /** This person agreed to send the log (a separate, clear yes: never implied by the log being on). */
+  uploads(): boolean;
+  agreeToUpload(): void;
+  /** Stops sending; the log stays on the device. */
+  stopUpload(): void;
+  sent(): SentState;
+  /** The lines not sent yet, oldest visit first, the one in progress included: each a copy of its visit with `from` and only the new lines. */
+  unsent(): Visit[];
+  /** After the server stored `pieces` (as `unsent` gave them, possibly cut shorter) at `at` (ISO time). */
+  markSent(pieces: readonly Pick<Visit, "id" | "from" | "lines">[], at: string): void;
   record(kind: UsageKind, name?: string, n?: number): void;
   /** The app version and shell, once known: set on the current visit (visits begun from now on get them through `info`). */
   setInfo(info: Partial<VisitInfo>): void;
@@ -176,6 +194,15 @@ export function createUsageLog(opts: { store?: Store | null; now?: () => number;
   // Always on (owner, 2026-12-31: "just keep it on always"); it stays on the device. The old switch's value is tidied away.
   try { store?.removeItem(KEY_ON); } catch { /* none */ }
   const on = () => !!store;
+  const readSent = (): SentState => {
+    try {
+      const v = JSON.parse(store?.getItem(KEY_SENT) ?? "null") as Partial<SentState> | null;
+      const marks: Record<string, number> = {};
+      if (v?.marks && typeof v.marks === "object") for (const [k, n] of Object.entries(v.marks)) if (Number.isInteger(n) && n > 0) marks[k] = n;
+      return { ok: typeof v?.ok === "string" ? v.ok : "", marks };
+    } catch { return { ok: "", marks: {} }; }
+  };
+  const agreed = () => { try { return on() && store!.getItem(KEY_UPLOAD) === "1"; } catch { return false; } };
   const stored = (): Visit[] => {
     try {
       const v = JSON.parse(store?.getItem(KEY_VISITS) ?? "[]") as unknown;
@@ -191,6 +218,30 @@ export function createUsageLog(opts: { store?: Store | null; now?: () => number;
 
   return {
     enabled: on,
+    uploads: agreed,
+    agreeToUpload() { try { store?.setItem(KEY_UPLOAD, "1"); } catch { /* storage blocked */ } changed(); },
+    stopUpload() { try { store?.removeItem(KEY_UPLOAD); } catch { /* storage blocked */ } changed(); },
+    sent: readSent,
+    unsent() {
+      if (!on()) return [];
+      const { marks } = readSent();
+      const all = [...(current && current.lines.length > 0 ? [current] : []), ...stored().filter((v) => v.id !== current?.id)];
+      const out: Visit[] = [];
+      for (const v of all) {
+        const from = Math.min(marks[v.id] ?? 0, v.lines.length);
+        if (from < v.lines.length) out.push({ ...v, from, lines: v.lines.slice(from) });
+      }
+      return out.reverse();
+    },
+    markSent(pieces, at) {
+      const s = readSent();
+      const kept = new Set([...(current ? [current.id] : []), ...stored().map((v) => v.id)]);
+      const marks: Record<string, number> = {};
+      for (const [k, n] of Object.entries(s.marks)) if (kept.has(k)) marks[k] = n; // visits removed to make room are forgotten
+      for (const p of pieces) marks[p.id] = Math.max(marks[p.id] ?? 0, (p.from ?? 0) + p.lines.length);
+      try { store?.setItem(KEY_SENT, JSON.stringify({ ok: pieces.length > 0 ? at : s.ok, marks } satisfies SentState)); } catch { /* sent again next time */ }
+      changed();
+    },
     record(kind, name = "", n) {
       if (!on()) return;
       const v = current ?? begin();

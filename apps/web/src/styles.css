@@ -124,6 +124,9 @@ h2, p { margin: 0; }
 .preview-problem { margin: 0; padding: 4px 12px; font-size: var(--text-xs); color: var(--danger); text-align: center; }
 .media-missing { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px; background: var(--stage); color: var(--stage-fg); font-size: var(--text-sm); text-align: center; border-radius: inherit; }
 .media-missing-name { max-width: 90%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.85; }
+.media-missing-poster { block-size: clamp(28px, 22%, 72px); aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius-sm); box-shadow: 0 0 0 1px color-mix(in srgb, var(--stage-fg) 25%, transparent); }
+.media-missing-why { max-width: 36ch; opacity: 0.75; font-size: var(--text-xs, 0.75rem); line-height: 1.3; }
+.media-missing strong { font-size: var(--text-md, 1rem); }
 .canvas-hint { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--stage-fg); font-size: var(--text-sm); text-align: center; padding: 8px; }
 /* T2-07: a project with only sound shows a waveform and a note over the (empty) picture. */
 .canvas-sound { position: absolute; inset: 0; justify-content: center; max-inline-size: 100%; }
@@ -777,6 +780,9 @@ kbd.menu-hint, .palette-row kbd { margin-inline-start: auto; flex: none; padding
 .usage-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--space-2); margin-block: var(--space-2) var(--space-1); }
 .usage-actions > button { min-block-size: 48px; padding: 0 var(--space-3); font-size: var(--text-sm); font-weight: 600; }
 .usage-actions > button:disabled { opacity: var(--disabled-opacity); cursor: default; }
+.usage-agree { display: grid; gap: var(--space-2); justify-items: start; margin-block: var(--space-2); padding: var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius); }
+.usage-agree > p { margin: 0; }
+.usage-agree > button { min-block-size: 44px; padding: 0 var(--space-4); font-size: var(--text-sm); font-weight: 600; }
 .usage-scroll { max-block-size: 50dvh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 10px; }
 .usage-visit { border-block-end: 1px solid var(--line); }
 .usage-visit:last-child { border-block-end: 0; }
