@@ -205,3 +205,13 @@ Measured 2026-12-12, **container only** (headless Chromium, software decode, 108
 Undo history: ~113 bytes per op serialized, 1000 simple steps well under 1 MB (Rust test `undo_step_cost_is_small_enough_to_report`); caps 300 / 1000 / unlimited steps per tier, journal never trimmed.
 
 The 5 min 1080p phone journey (peak process memory, wasm heap) needs the S24 / 4 GB emulator device run; the frame cache was the largest rebuildable RAM holder in the container (the page JS heap is small because frames live in the Worker). Not measured yet: wasm heap and undo history (state, never shed).
+
+## The Workers' engine build is built for size (2027-01-01)
+A first visit waits for the compositing Workers' package (`wasm-pkg/gpu`) before the first picture shows: 12.5 s after an import on slow 4G (1.6 Mbit/s,
+4x CPU), 26 s on 3G (impatient-persona pass; the stage says "Getting the picture ready…", PR 570). `scripts/build-wasm.mjs` now builds that package at
+`opt-level = "z"` except the per-frame crates (app-render, app-fx, app-audio, app-media, app-timeline, app-export, app-text stay at 3), in its own target
+dir (`target/gpu`). Raw 7.56 -> 6.30 MB; brotli 11 1.73 -> 1.51 MB (-13%). First picture after the import: slow 4G 12.5 -> 11.0 s, 3G 26.5 -> 23.2 s.
+`npm run perf` twice each side: preview fps, drops, late p95, scrub, export speed and timeline fps unchanged within run-to-run noise; export parity,
+fx golden, transition pixels smoke unchanged (no fast-math, the same pixels). The UI thread's package is unchanged. Undo: remove `sizeFirst` from
+the build script. Bigger cuts need an ADR (a WebGPU-only package without naga and wgpu-core, about 1.8 MB raw of 6.3; or the preview Worker
+without the export encoders and CapCut import).
