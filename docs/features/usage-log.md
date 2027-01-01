@@ -41,7 +41,16 @@ Hooks: `main.tsx` (`startUsageCapture`), `App.tsx` (engine ready, home/editor vi
     `locate-found` (count) / `locate-none` / `locate-cancelled` / `locate-failed`: "Locate files". `allow-found` (count) / `allow-failed`.
   - `freeze`: the page did not respond for at least 1.5 s while visible (a 500 ms timer that notices late ticks; works in every browser,
     unlike long-task timing).
-  - `ready`: the engine came up (backend, ms since page start). `hidden` / `shown`: the app went to the background and came back.
+  - `ready`: the engine came up (backend, ms since page start); `ready preview-<webgpu|webgl2>`: the preview could draw (ms since page start, once per
+    page; until then an imported clip has no picture: PR 570).
+  - Waits, slow answers, scrolling and zooming (owner, 2027-01-01: "Yes, add to Overcut log"; numbers and fixed words only):
+    `wait` (a fixed word from `WAIT_NAMES`, ms): `import` (a pick until every file is read and placed), `sample` (Try the sample), `open` (a project
+    tapped until it is loaded, also the first one at start), `export` / `export-failed` / `export-cancelled` (the job from queued to its end).
+    `slow`: a tap or key whose answer took 500 ms or more to reach the screen (Event Timing, Chrome and Android only), named like a tap, or `key`, with ms.
+    `scroll`: one gesture series in one area (ended by 1.5 s of quiet, `MOVE_QUIET_MS`) that went at least 1.5 screens or turned back at least twice:
+    the area (`timeline`, or a list's or sheet's test id) and how far in % of its visible size; followed by `turns` (how often it changed direction, a
+    change counts after 24 px the other way) when it turned. The timeline counts only moves the person made (pan, fling, wheel, the overview bar), never
+    playback or seeks. `zoom`: the timeline zoom in one series, the new zoom as % of the old (50 = twice as much shows). `hidden` / `shown`: the app went to the background and came back.
 - **Never logged**: typed text, file names, project names, track names, saved look/preset names, media, error messages, the user agent string.
   `NAME_TAIL` in `usageLog.ts` cuts the named part of known test ids (mixer and track controls, saved looks, effect presets); the unit test scans
   every `data-testid` template in `apps/web/src` and fails when a name-like variable would reach the log.
@@ -59,7 +68,8 @@ devices apart without naming anyone; it is made with the first visit and kept.
 
 ## Cost
 A click or key adds one array to memory; storage writes are debounced to one per 5 s. The freeze timer is one 500 ms interval while on and
-visible. Nothing runs on the timeline's per-frame path.
+visible. The timeline's per-frame path makes one call with four numbers (a map lookup and a few comparisons; nothing allocated unless the view
+moved); list scrolls are one passive listener; slow answers one Event Timing observer.
 
 ## Test plan
 - Unit: off records nothing; lines and timing; off deletes all; caps by count and size; `safeName` / `safeKey` / `safeError` / `editName`;

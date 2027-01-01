@@ -16,10 +16,15 @@ export type UsageKind =
   | "freeze" // the page did not respond for `n` ms
   | "ready" // the engine is up: `name` is the backend, `n` ms since the page started
   | "media" // a media file's state or a reconnect result: a fixed word from MEDIA_NAMES (`n` = how many files), never a file name
+  | "wait" // something the person waited for (a fixed word from WAIT_NAMES): `n` ms from asking to done
+  | "slow" // a tap or key whose answer took `n` ms (500 or more) to reach the screen: `name` is what was tapped, or `key`
+  | "scroll" // one scroll gesture series (ended by 1.5 s of quiet) that went far or back and forth: `name` the area, `n` how far, in % of its height (or width)
+  | "turns" // how many times that series changed direction (`n`), right after its scroll line
+  | "zoom" // the timeline zoom changed in one series: `n` = new zoom as % of the old (50 = twice as much shows)
   | "hidden" // the app went to the background
   | "shown"; // and came back
 
-/** One line: [ms since the visit began, kind, name, number?]. Arrays keep the stored log small. The number is ms for freeze and ready,
+/** One line: [ms since the visit began, kind, name, number?]. Arrays keep the stored log small. The number is ms for freeze, ready, wait and slow,
  * how many times in a row for tap and key (absent = once), and how many files for media. */
 export type UsageLine = [number, UsageKind, string, number?];
 
@@ -306,6 +311,70 @@ export const MEDIA_NAMES = [
   "allow-found", "allow-failed",
 ] as const;
 export type MediaName = (typeof MEDIA_NAMES)[number];
+
+/** What a `wait` line names: fixed words, never what was imported, opened or exported. */
+export const WAIT_NAMES = ["import", "sample", "open", "export", "export-failed", "export-cancelled"] as const;
+export type WaitName = (typeof WAIT_NAMES)[number];
+export const isWaitName = (s: string): s is WaitName => (WAIT_NAMES as readonly string[]).includes(s);
+
+/** A scroll or zoom series ends after this much quiet. */
+export const MOVE_QUIET_MS = 1500;
+/** A series is logged when it went at least this many screens, or turned back at least twice (hunting for a place). */
+export const SCROLL_MIN_SCREENS = 1.5;
+export const SCROLL_MIN_TURNS = 2;
+/** A turn counts once the content moved this far (px) the other way: a finger's jitter is not a turn. */
+export const TURN_PX = 24;
+
+type MoveKind = "scroll" | "turns" | "zoom";
+interface Burst { dist: number; screen: number; dir: number; run: number; opp: number; turns: number; z0: number; z1: number; last: number }
+
+/**
+ * Turns per-frame positions of a scrolling area (`pos` px, `zoom` any scale, `screen` its visible size px) into one line per gesture series: how
+ * far it went (in screens) and how often it turned back, and how much the zoom changed. `person` false = the app moved it (playback, a seek): not
+ * counted. Pure: the caller gives the time and calls `idle` a moment after the last move.
+ */
+export function createMoveTracker(emit: (kind: MoveKind, area: string, n: number) => void) {
+  const prev = new Map<string, { pos: number; zoom: number }>();
+  const bursts = new Map<string, Burst>();
+  const end = (area: string, b: Burst) => {
+    bursts.delete(area);
+    const screens = b.dist / Math.max(1, b.screen);
+    if (screens >= SCROLL_MIN_SCREENS || b.turns >= SCROLL_MIN_TURNS) {
+      emit("scroll", area, Math.round(screens * 100));
+      if (b.turns > 0) emit("turns", area, b.turns);
+    }
+    const r = b.z1 / b.z0;
+    if (Number.isFinite(r) && r > 0 && Math.abs(r - 1) >= 0.1) emit("zoom", area, Math.round(r * 100));
+  };
+  return {
+    move(area: string, pos: number, zoom: number, screen: number, person: boolean, at: number): void {
+      const p = prev.get(area);
+      if (!p) { prev.set(area, { pos, zoom }); return; }
+      const was = p.zoom, zoomed = zoom !== was, dx = pos - p.pos;
+      p.pos = pos; p.zoom = zoom; // kept in place: the timeline calls this every frame
+      if (prev.size > 50) prev.clear();
+      if (!zoomed && (!person || dx === 0)) return;
+      let b = bursts.get(area);
+      if (b && at - b.last > MOVE_QUIET_MS) { end(area, b); b = undefined; }
+      if (!b) { b = { dist: 0, screen, dir: 0, run: 0, opp: 0, turns: 0, z0: was, z1: was, last: at }; bursts.set(area, b); }
+      b.last = at;
+      b.screen = screen;
+      if (zoomed) { b.z1 = zoom; return; } // a zoom moves the content too: not a scroll
+      b.dist += Math.abs(dx);
+      const d = Math.sign(dx);
+      if (b.dir === 0) { b.run += dx; if (Math.abs(b.run) >= TURN_PX) b.dir = Math.sign(b.run); }
+      else if (d === b.dir) b.opp = 0;
+      else { b.opp += Math.abs(dx); if (b.opp >= TURN_PX) { b.turns++; b.dir = d; b.opp = 0; } }
+    },
+    /** Ends the series that have been quiet long enough; true while some are still going. */
+    idle(at: number): boolean {
+      for (const [area, b] of [...bursts]) if (at - b.last > MOVE_QUIET_MS) end(area, b);
+      return bursts.size > 0;
+    },
+    /** Ends every series now (the app goes to the background). */
+    flush(): void { for (const [area, b] of [...bursts]) end(area, b); },
+  };
+}
 export const isMediaName = (s: string): s is MediaName => (MEDIA_NAMES as readonly string[]).includes(s);
 
 // ---- reading it back in plain words ----

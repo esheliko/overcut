@@ -22,6 +22,7 @@ import { COMMAND_EVENT } from "../commands/palette";
 import { onHintBelow } from "./hintSlot";
 import { toolCursor } from "./cursors";
 import { CUE_MS, onCue } from "./commitCue";
+import { usageTimelineView } from "../usage/capture";
 import { cueAt, cueScroll, flingRest, FLING_TAU_MS, isPalm, newPalm, notePen, panDetent, trimCues } from "./touch";
 import { haptic } from "./haptics";
 import { TICKS_PER_SECOND, type Scene } from "./scene";
@@ -235,6 +236,8 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
   };
   /** Centre mode: set when the person scrolled (wheel, page keys, overview bar) since the last frame. Pans, flings and edge auto-scroll count while they run. */
   const scrollFree = useRef(false);
+  /** The last frame's scroll came from the person (set by followCentre in centre mode): the usage log counts only those. */
+  const personScroll = useRef(false);
   /** Centre mode (T2-05), once per frame: while the person scrolls the time under the centre line becomes the playhead (a scrub); otherwise the scroll is derived
    *  from the playhead, so playback, zoom and seeks move the content and never the line. */
   const followCentre = useCallback(() => {
@@ -243,6 +246,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     // content keeps following playback instead of turning the time under the line into a seek, which would pause.
     const free = scrollFree.current || g.mode === "pan" || g.fling !== 0 || (edgeRaf.current !== 0 && !l.playing);
     scrollFree.current = false;
+    personScroll.current = free;
     if (!free) { v.scrollX = centreScroll(v, fr.current / l.fps); return; }
     const want = v.scrollX;
     clampScroll(v, lengthSec(), l.scene.trackCount);
@@ -337,6 +341,7 @@ export function TimelineCanvas({ scene, fps, frame: frameProp = 0, playhead, end
     c.dataset.pps = view.current.pps.toFixed(view.current.pps < 10 ? 3 : 1); // test hook: the current zoom
     c.dataset.gutter = String(gut(view.current)); // test hook: width of the track-header column
     c.dataset.scrollx = String(Math.round(view.current.scrollX)); // test hook: horizontal scroll (edge auto-scroll)
+    usageTimelineView(view.current.scrollX, view.current.pps, view.current.width - gut(view.current), view.current.centre ? personScroll.current : !l.playing);
     c.dataset.cues = view.current.compact ? trimCues(live.current.scene, view.current, flags.current).map((q) => q.side).join(",") : ""; // test hook: the off-screen-edge buttons ("left,right")
     c.dataset.reorder = gest.current.k === "reorder" ? `${gest.current.from}>${gest.current.to}` : ""; // test hook: the collapsed reorder strip
     c.dataset.scrolly = String(Math.round(view.current.scrollY)); // test hook: vertical scroll (the add-track row in reach, R19)

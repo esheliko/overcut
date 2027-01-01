@@ -51,7 +51,7 @@ import { loadSafeAreas, saveSafeAreas } from "./preview/safeAreas";
 import { loopStore } from "./preview/loopStore";
 import { setLutChecker, setLutForgetter, type LutCheck } from "./luts/checker";
 import { cancelPick, finishPick, setPixelSampler, usePicking } from "./effects/eyedropper";
-import { usageProblem } from "./usage/capture";
+import { usagePreviewReady, usageProblem, usageWait } from "./usage/capture";
 
 const IDLE = { rate: { num: 30, den: 1 } as Rate, size: { width: 1920, height: 1080 }, endTicks: 60 * TICKS_PER_SECOND };
 
@@ -264,9 +264,10 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
   const [sampleFailed, setSampleFailed] = useState(false);
   const trySample = useCallback(async () => {
     setSampleBusy(true); setSampleFailed(false);
+    const t0 = performance.now();
     try { await runSampleEdit(store, onImport, t); } catch { // M5P-49: the finished little edit; the plain clip when the shots cannot be painted
       try { await onImport([{ file: await sampleClipFile(t("guide.sample.clipName")) }]); } catch { setSampleFailed(true); }
-    } finally { setSampleBusy(false); }
+    } finally { setSampleBusy(false); usageWait("sample", performance.now() - t0); }
   }, [onImport, t, store]);
   const noGpu = useRef(t("preview.noGpu"));
   // The red note under the picture is an error for the usage log too: which kind, never the words.
@@ -344,7 +345,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
     setPixelSampler(async (u, v) => { const px = await host.rpc<number[]>({ name: "pixel", u, v }); return px.length >= 3 ? [px[0]! / 255, px[1]! / 255, px[2]! / 255] : null; });
     setHostVersion((v) => v + 1);
     setDrawing(false);
-    void host.ready.then((info) => { setDrawing(true); recordRenderer(info); }, () => setProblem(noGpu.current));
+    void host.ready.then((info) => { setDrawing(true); recordRenderer(info); usagePreviewReady(info.backend); }, () => setProblem(noGpu.current));
     const hook = window as unknown as { __overcutPreview?: unknown };
     hook.__overcutPreview = {
       player: host.player,

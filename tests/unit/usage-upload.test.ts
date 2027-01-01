@@ -177,6 +177,9 @@ test("the server refuses without a token, from other sites, and anything that is
   assert.equal(parseUsage({ device: "dev-1a2b3c", visits: [visit({ from: 12 })] }).visits[0].from, 12);
   assert.equal(parseUsage({ device: "dev-1a2b3c", visits: [visit({ from: "x" })] }).visits[0].from, undefined);
   assert.deepEqual(parseUsage({ device: "dev-1a2b3c", visits: [visit({ lines: [[0, "media", "missing", 2]] })] }).visits[0].lines, [[0, "media", "missing", 2]]);
+  // Waits, slow answers, scrolling and zooming (2027-01-01): fixed words with a number.
+  const moves: [number, string, string, number][] = [[1, "wait", "import", 820], [2, "slow", "strip-media", 640], [3, "scroll", "timeline", 340], [3, "turns", "timeline", 3], [4, "zoom", "timeline", 25], [5, "ready", "preview-webgl2", 12400]];
+  assert.deepEqual(parseUsage({ device: "dev-1a2b3c", visits: [visit({ lines: moves })] }).visits[0].lines, moves);
   // A desktop or phone app may post too.
   resetLimits();
   const fetch = async () => ({ ok: true, status: 201, json: async () => ({}) });

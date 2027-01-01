@@ -1,4 +1,5 @@
 import { MediaDecodeError, fingerprintFile, fingerprintSize, newProject, type Editing, type Engine, type MediaKind, type Op, type Project } from "@app/engine-client";
+import { usageWait } from "../usage/capture";
 import { markFirstImport } from "./importBatch";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { probeFile } from "./probe";
@@ -221,6 +222,7 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
       return;
     }
     const t = textRef.current;
+    const t0 = performance.now(); // the usage log's "import" wait: from the pick to every file read and placed
     // Show every card at once, probe them one after another so the first import is deterministic.
     const rows = sources.map((s) => ({ s, kind: classify(s.file.name, s.file.type), id: newId() }));
     for (const r of rows) if (!r.kind) t.refused?.(t.notMedia(r.s.file.name));
@@ -315,6 +317,7 @@ export function useMediaBin(engine: Engine | null, ed: Editing | null, opened: b
     // Only what really came in, and never over the top of a refusal: a refused file announced why, and a count would replace that for a screen reader.
     if (imported > 0 && refused === 0) t.announce(t.imported(imported));
     if (imported > 0) t.result?.({ ids, names, placed, binOnly: binOnly.filter((x) => ids.includes(x)) });
+    if (imported > 0) usageWait("import", performance.now() - t0);
   }, [engine, ed, store, enqueue, patch]);
 
   importRef.current = importSources;
