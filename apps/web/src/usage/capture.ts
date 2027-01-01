@@ -71,7 +71,7 @@ function moved(area: string, pos: number, zoom: number, screen: number, person: 
  * wheel, the overview bar) rather than the app (playback, a seek, undo). Only numbers; a few comparisons per frame.
  */
 export function usageTimelineView(scrollX: number, pps: number, width: number, person: boolean): void {
-  safe(() => moved("timeline", scrollX, pps, width, person));
+  try { moved("timeline", scrollX, pps, width, person); } catch { /* never break the timeline for the log */ } // no closure: this runs every frame
 }
 
 /** The app view (home, editor). Dialogs are noticed on their own (`open` on a `<dialog>` with a test id). */

@@ -349,13 +349,14 @@ export function createMoveTracker(emit: (kind: MoveKind, area: string, n: number
   return {
     move(area: string, pos: number, zoom: number, screen: number, person: boolean, at: number): void {
       const p = prev.get(area);
-      prev.set(area, { pos, zoom });
-      if (!p) return;
-      const zoomed = zoom !== p.zoom, dx = pos - p.pos;
+      if (!p) { prev.set(area, { pos, zoom }); return; }
+      const was = p.zoom, zoomed = zoom !== was, dx = pos - p.pos;
+      p.pos = pos; p.zoom = zoom; // kept in place: the timeline calls this every frame
+      if (prev.size > 50) prev.clear();
       if (!zoomed && (!person || dx === 0)) return;
       let b = bursts.get(area);
       if (b && at - b.last > MOVE_QUIET_MS) { end(area, b); b = undefined; }
-      if (!b) { b = { dist: 0, screen, dir: 0, run: 0, opp: 0, turns: 0, z0: p.zoom, z1: p.zoom, last: at }; bursts.set(area, b); }
+      if (!b) { b = { dist: 0, screen, dir: 0, run: 0, opp: 0, turns: 0, z0: was, z1: was, last: at }; bursts.set(area, b); }
       b.last = at;
       b.screen = screen;
       if (zoomed) { b.z1 = zoom; return; } // a zoom moves the content too: not a scroll
