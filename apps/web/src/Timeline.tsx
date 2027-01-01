@@ -50,7 +50,7 @@ import { nameSynthetic } from "./nested/adjustModel";
 import { NestBar, nestCommand } from "./nested/NestBar";
 import { selectedNested } from "./nested/nestModel";
 import { globalCommand, type Command } from "./timeline/shortcuts";
-import { AUTO_MIN_PPS, clampPps, fitPps, formatTick, gut, ppsToSlider, shouldAutoFit, sliderToPps } from "./timeline/view";
+import { clampPps, fitPps, LONG_SEC, phoneOpenPps, formatTick, gut, ppsToSlider, shouldAutoFit, sliderToPps } from "./timeline/view";
 import { CUE_INSET } from "./timeline/touch";
 import { loadZoom, saveZoom, zoomStore } from "./timeline/zoomStore";
 import { clipMenuItems } from "./timeline/clipMenu";
@@ -262,12 +262,14 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
   const sceneRef = useRef(scene);
   sceneRef.current = scene;
   // On a phone Fit fits the picture (O1). A first import on a phone (the centred playhead shows half a screen of it at 0:00) never goes below a comfortable
-  // AUTO_MIN_PPS, the scale CapCut opens at: an 8 s clip is a thumb's width, not 66 px; Fit by hand still shows everything.
+  // AUTO_MIN_PPS, the scale CapCut opens at: an 8 s clip is a thumb's width, not 66 px; Fit by hand still shows everything. A long project (over LONG_SEC)
+  // opens at the Fit zoom instead: at 24 px/s three minutes were 12 phone screens to swipe through (slow-spots pass, 2027-01-01).
   const fitTo = useCallback((source: "fit" | "auto") => {
     const h = canvasHandle.current;
     if (!h) return;
-    const pps = fitPps(h.view, h.view.centre ? fitSeconds(sceneRef.current, lengthRef.current) : lengthRef.current); // a desktop Fit shows the whole project
-    zoomStore.set(source === "auto" && h.view.centre ? Math.max(pps, AUTO_MIN_PPS) : pps, source);
+    const sec = h.view.centre ? fitSeconds(sceneRef.current, lengthRef.current) : lengthRef.current; // a desktop Fit shows the whole project
+    const pps = fitPps(h.view, sec);
+    zoomStore.set(source === "auto" && h.view.centre ? phoneOpenPps(pps, sec) : pps, source);
   }, []);
   const fit = useCallback(() => fitTo("fit"), [fitTo]);
   /** M5A-1: the phone's Length shows the clip's two ends (the white handles) on screen. With the centred playhead the playhead goes inside the clip
@@ -308,9 +310,18 @@ export function Timeline({ playing, onNotice, onReady, fps = FPS, endFrame = END
     if (zoomedFor.current === projectId) return;
     zoomedFor.current = projectId;
     const saved = loadZoom(projectId);
-    if (saved !== null) zoomStore.set(saved, "user");
-    else zoomStore.set(40, "fit"); // never zoomed by hand: the default zoom (the existing auto-fit still widens it when clips outgrow the view)
-  }, [projectId]);
+    if (saved !== null) { zoomStore.set(saved, "user"); return; }
+    zoomStore.set(40, "fit"); // never zoomed by hand: the default zoom (the existing auto-fit still widens it when clips outgrow the view)
+    // A long project reopened on a phone shows the whole video, as its first import did. The canvas may mount a frame after the project: wait for it.
+    let tries = 0, raf = 0;
+    const open = () => {
+      const h = canvasHandle.current;
+      if (!h) { if (++tries < 30) raf = requestAnimationFrame(open); return; }
+      if (h.view.centre && fitSeconds(sceneRef.current, lengthRef.current) > LONG_SEC) { fitTo("fit"); h.invalidate(); }
+    };
+    open();
+    return () => cancelAnimationFrame(raf);
+  }, [projectId, fitTo]);
   useEffect(() => {
     if (projectId === null) return;
     let timer = 0;

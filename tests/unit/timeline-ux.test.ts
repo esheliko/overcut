@@ -5,7 +5,7 @@ import { mediaToAdd } from "../../apps/web/src/timeline/addMedia";
 import { pointerDown, pointerMove, TOUCH_SLOP, SLOP, type Ctx, type PEvent } from "../../apps/web/src/timeline/interact";
 import { buildScene } from "../../apps/web/src/timeline/scene";
 import { sampleProject } from "../../apps/web/src/timeline/fixture";
-import { formatBadge, formatDur, GUTTER_WIDE, LANE, RULER, shouldAutoFit, WHEEL_NOTCH, wheelZoomFactor, type View } from "../../apps/web/src/timeline/view";
+import { AUTO_MIN_PPS, formatBadge, formatDur, GUTTER_WIDE, LANE, LONG_SEC, phoneOpenPps, RULER, shouldAutoFit, WHEEL_NOTCH, wheelZoomFactor, type View } from "../../apps/web/src/timeline/view";
 import { flagsOf, indicesOf } from "../../apps/web/src/timeline/edit";
 import { zoomStore } from "../../apps/web/src/timeline/zoomStore";
 import type { Clip, Project } from "@app/engine-client";
@@ -146,4 +146,14 @@ test("A7/K5: a press on the edge of a sliver of a clip selects it first (no trim
   const xs = g + sc.start[i]! * small.pps + 2;
   assert.equal(handleAt(sc, small, none, xs, y, false, true)?.clip === i, false, "a sliver is picked, not trimmed, on the first press");
   assert.equal(handleAt(sc, small, picked, xs, y, false, true)?.clip, i, "once selected its edge is a handle");
+});
+
+test("a phone opens a long project with the whole video in view, a short one never below AUTO_MIN_PPS", () => {
+  // 3 minutes on a 360 px phone: the Fit zoom (about 1.2 px/s), not 24 px/s (14 screens to swipe through).
+  assert.equal(phoneOpenPps(1.2, 184), 1.2);
+  // Just over a minute is long; a minute or less keeps the comfortable working zoom.
+  assert.equal(phoneOpenPps(3, LONG_SEC + 1), 3);
+  assert.equal(phoneOpenPps(3.6, LONG_SEC), AUTO_MIN_PPS);
+  // A short clip that fits wider than the floor keeps its own fit.
+  assert.equal(phoneOpenPps(40, 5), 40);
 });
