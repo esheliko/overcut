@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { applyUpdate, exportRunning, flushSaves, FLUSH_EVENT } from "../../apps/web/src/update/apply";
+import { newestWaiting } from "../../apps/web/src/update/state";
 import { isMetered } from "../../apps/web/src/models/metered";
 
 const deps = (over: Partial<Parameters<typeof applyUpdate>[0]> = {}) => {
@@ -57,4 +58,30 @@ test("isMetered: cellular or Data Saver only; no API means no question", () => {
   assert.equal(isMetered({ connection: { saveData: true } }), true);
   assert.equal(isMetered({ connection: { type: "wifi" } }), false);
   assert.equal(isMetered({}), false);
+});
+
+// ---- the newest build at the tap (state.ts), seen in the first usage log: an old waiting build, then the line again ----
+
+type FakeWorker = ServiceWorker & { fire(state: ServiceWorkerState): void };
+const worker = (state: ServiceWorkerState): FakeWorker => {
+  const ls: (() => void)[] = [];
+  const w = { state, addEventListener: (_: string, l: () => void) => void ls.push(l), postMessage: () => undefined, fire(s: ServiceWorkerState) { w.state = s; ls.forEach((l) => l()); } };
+  return w as unknown as FakeWorker;
+};
+
+test("Reload takes the newest build: a newer one found at the tap is waited for, not the one that waited for hours", async () => {
+  const old = worker("installed"), fresh = worker("installing");
+  const reg = { waiting: old as ServiceWorker | null, installing: null as ServiceWorker | null, update: async () => { reg.installing = fresh; setTimeout(() => { fresh.fire("installed"); reg.installing = null; reg.waiting = fresh; }, 20); return reg as unknown as ServiceWorkerRegistration; } };
+  assert.equal(await newestWaiting(reg, 1000, 1000), fresh);
+});
+
+test("Reload still goes on when the check fails or a newer build hangs", async () => {
+  const old = worker("installed");
+  const failing = { waiting: old as ServiceWorker | null, installing: null, update: async () => { throw new Error("offline"); } };
+  assert.equal(await newestWaiting(failing, 50, 50), old);
+  const stuck = worker("installing");
+  const slow = { waiting: old as ServiceWorker | null, installing: stuck as ServiceWorker | null, update: () => new Promise<ServiceWorkerRegistration>(() => undefined) };
+  const t = Date.now();
+  assert.equal(await newestWaiting(slow, 30, 30), old);
+  assert.ok(Date.now() - t < 500);
 });
