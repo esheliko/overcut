@@ -41,7 +41,7 @@ Hooks: `main.tsx` (`startUsageCapture`), `App.tsx` (engine ready, home/editor vi
     `locate-found` (count) / `locate-none` / `locate-cancelled` / `locate-failed`: "Locate files". `allow-found` (count) / `allow-failed`.
   - `freeze`: the page did not respond for at least 1.5 s while visible (a 500 ms timer that notices late ticks; works in every browser,
     unlike long-task timing).
-  - `ready`: the engine came up (backend, ms since page start). `hidden` / `shown`: the app went to the background and came back.
+  - `ready`: the engine came up (backend, ms since page start); `ready preview-<webgpu|webgl2>`: the preview could draw (ms since page start, once per page; until then an imported clip has no picture). `hidden` / `shown`: the app went to the background and came back.
 - **Never logged**: typed text, file names, project names, track names, saved look/preset names, media, error messages, the user agent string.
   `NAME_TAIL` in `usageLog.ts` cuts the named part of known test ids (mixer and track controls, saved looks, effect presets); the unit test scans
   every `data-testid` template in `apps/web/src` and fails when a name-like variable would reach the log.

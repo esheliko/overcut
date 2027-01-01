@@ -51,7 +51,7 @@ import { loadSafeAreas, saveSafeAreas } from "./preview/safeAreas";
 import { loopStore } from "./preview/loopStore";
 import { setLutChecker, setLutForgetter, type LutCheck } from "./luts/checker";
 import { cancelPick, finishPick, setPixelSampler, usePicking } from "./effects/eyedropper";
-import { usageProblem } from "./usage/capture";
+import { usagePreviewReady, usageProblem } from "./usage/capture";
 
 const IDLE = { rate: { num: 30, den: 1 } as Rate, size: { width: 1920, height: 1080 }, endTicks: 60 * TICKS_PER_SECOND };
 
@@ -240,6 +240,9 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
   const restartedHost = useRef<PreviewHost | null>(null);
   const [speed, setSpeed] = useState(1);
   const [problem, setProblem] = useState<string | null>(null);
+  // The renderer is up (its Worker loaded the engine's drawing part and opened the GPU). On a first visit over a slow connection that download takes
+  // 10-25 s after the rest of the app, and until then the picture is black: the stage says so instead of looking broken (impatient-persona pass, 2027-01-01).
+  const [drawing, setDrawing] = useState(false);
   const [prep, setPrep] = useState<number | null>(null);
   // "Preparing smooth scrubbing" is a quiet ring in the player bar: it appears only after a moment and once there is progress, never on the picture (UX r15 FIRST-8, PHONE-11, DESK-21).
   const [prepShown, setPrepShown] = useState(false);
@@ -340,7 +343,8 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
     setLutForgetter((key) => void host.rpc<null>({ name: "lut-remove", key }).catch(() => undefined));
     setPixelSampler(async (u, v) => { const px = await host.rpc<number[]>({ name: "pixel", u, v }); return px.length >= 3 ? [px[0]! / 255, px[1]! / 255, px[2]! / 255] : null; });
     setHostVersion((v) => v + 1);
-    void host.ready.then((info) => recordRenderer(info), () => setProblem(noGpu.current));
+    setDrawing(false);
+    void host.ready.then((info) => { setDrawing(true); recordRenderer(info); usagePreviewReady(info.backend); }, () => setProblem(noGpu.current));
     const hook = window as unknown as { __overcutPreview?: unknown };
     hook.__overcutPreview = {
       player: host.player,
@@ -620,6 +624,12 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
                 </>
               )}
               {sampleFailed && <span role="alert" data-testid="preview-sample-failed">{t("guide.sample.failed")}</span>}
+            </div>
+          )}
+          {view.has && !drawing && !soundOnly && !problem && !(missingUp && missing) && (
+            <div className="canvas-hint canvas-wait" role="status" data-testid="preview-waiting">
+              <span className="wait-ring" aria-hidden="true" />
+              <span>{t("preview.waiting")}</span>
             </div>
           )}
           {soundOnly && (
