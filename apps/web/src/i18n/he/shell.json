@@ -327,7 +327,6 @@
   "usage.line.error": "שגיאה: {name}",
   "usage.line.freeze": "האפליקציה נתקעה ל-{seconds} שנ׳",
   "usage.line.ready": "האפליקציה הייתה מוכנה אחרי {seconds} שנ׳ ({name})",
-  "usage.line.picture": "התמונה הייתה מוכנה אחרי {seconds} שנ׳ ({name})",
   "usage.line.hidden": "יציאה מהאפליקציה",
   "usage.line.shown": "חזרה לאפליקציה",
   "usage.line.media": "מדיה: {name}",

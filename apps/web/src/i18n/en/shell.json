@@ -335,7 +335,6 @@
   "usage.line.error": "Error: {name}",
   "usage.line.freeze": "The app froze for {seconds} s",
   "usage.line.ready": "The app was ready after {seconds} s ({name})",
-  "usage.line.picture": "The picture was ready after {seconds} s ({name})",
   "usage.line.hidden": "Left the app",
   "usage.line.shown": "Came back to the app",
   "usage.line.media": "Media: {name}",

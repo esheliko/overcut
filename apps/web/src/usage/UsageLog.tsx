@@ -13,7 +13,6 @@ function Line({ v, line }: { v: Visit; line: UsageLine }) {
   const [at, kind, name, n] = line;
   const words = kind === "freeze" ? t("usage.line.freeze", { seconds: ((n ?? 0) / 1000).toFixed(1) })
     : kind === "media" ? (isMediaName(name) ? t(`usage.media.${name}`, { count: n ?? 0 }) : t("usage.line.media", { name: readable(name) }))
-    : kind === "ready" && name?.startsWith("preview-") ? t("usage.line.picture", { seconds: ((n ?? 0) / 1000).toFixed(1), name: name.slice(8) })
     : kind === "ready" ? t("usage.line.ready", { seconds: ((n ?? 0) / 1000).toFixed(1), name: name || "?" })
     : t(`usage.line.${kind}`, { name: kind === "key" ? name : readable(name) }) + (n && n > 1 && (kind === "tap" || kind === "key") ? ` ${t("usage.times", { n })}` : "");
   return <li className={kind === "error" || kind === "freeze" ? "diag-bad" : undefined}><time>{clock(v.start + at)}</time> {words}</li>;

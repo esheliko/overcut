@@ -36,18 +36,6 @@ export function usageReady(version: string, backend: string, ms: number, shellKi
   if (!uploadTimer && typeof window !== "undefined") uploadTimer = window.setTimeout(() => void sendNew(usageLog), UPLOAD_DELAY_MS);
 }
 
-/**
- * The preview's renderer is up (its Worker loaded the drawing part of the engine and opened the GPU): until then an imported clip shows no picture.
- * `ms` since the page started, like the engine's line, so a slow first visit shows in the log. Once per page: a renderer restarted after a lost GPU
- * is already noted as an error.
- */
-let previewNoted = false;
-export function usagePreviewReady(backend: string): void {
-  if (previewNoted || typeof performance === "undefined") return;
-  previewNoted = true;
-  record("ready", `preview-${/^(webgpu|webgl2)$/.test(backend) ? backend : "gpu"}`, Math.round(performance.now()));
-}
-
 /** The app view (home, editor). Dialogs are noticed on their own (`open` on a `<dialog>` with a test id). */
 export const usageScreen = (name: string): void => record("screen", safeName(name) ?? "screen");
 

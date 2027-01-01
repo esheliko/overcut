@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 /**
  * Impatient-persona pass (2027-01-01): on a first visit over a slow connection the preview's renderer (the engine's drawing build, about 2 MB
  * compressed) arrives 10-25 s after the rest of the app, and an imported clip showed a black picture with no word why. Now the stage says
- * "Getting the picture ready…" until the renderer is up, and the usage log notes when the picture was ready.
+ * "Getting the picture ready…" until the renderer is up.
  * The drawing build is held back here by size: it is the larger of the two engine builds (about 7.5 MB; the engine itself is about 3.3 MB).
  */
 const CLIP = resolve("tests/fixtures/solid-red.mp4");
@@ -29,8 +29,6 @@ test("the picture says it is getting ready while the renderer loads, then shows 
   expect(heldOne).toBe(true);
   release();
   await expect(page.getByTestId("preview-waiting")).toHaveCount(0, { timeout: 30_000 });
-  // The usage log keeps when the picture was ready (written within 5 s).
-  await expect.poll(() => page.evaluate(() => /"ready","preview-(webgpu|webgl2|gpu)",\d+/.test(localStorage.getItem("overcut.usage.visits") ?? "")), { timeout: 10_000 }).toBe(true);
 });
 
 test("a device that is already drawing never shows the note", async ({ page }) => {

@@ -51,7 +51,7 @@ import { loadSafeAreas, saveSafeAreas } from "./preview/safeAreas";
 import { loopStore } from "./preview/loopStore";
 import { setLutChecker, setLutForgetter, type LutCheck } from "./luts/checker";
 import { cancelPick, finishPick, setPixelSampler, usePicking } from "./effects/eyedropper";
-import { usagePreviewReady, usageProblem } from "./usage/capture";
+import { usageProblem } from "./usage/capture";
 
 const IDLE = { rate: { num: 30, den: 1 } as Rate, size: { width: 1920, height: 1080 }, endTicks: 60 * TICKS_PER_SECOND };
 
@@ -344,7 +344,7 @@ export function PreviewPanel({ engine, fileOf, readyIds, hasMedia, onImport, pla
     setPixelSampler(async (u, v) => { const px = await host.rpc<number[]>({ name: "pixel", u, v }); return px.length >= 3 ? [px[0]! / 255, px[1]! / 255, px[2]! / 255] : null; });
     setHostVersion((v) => v + 1);
     setDrawing(false);
-    void host.ready.then((info) => { setDrawing(true); recordRenderer(info); usagePreviewReady(info.backend); }, () => setProblem(noGpu.current));
+    void host.ready.then((info) => { setDrawing(true); recordRenderer(info); }, () => setProblem(noGpu.current));
     const hook = window as unknown as { __overcutPreview?: unknown };
     hook.__overcutPreview = {
       player: host.player,
