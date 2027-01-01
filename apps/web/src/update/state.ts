@@ -5,6 +5,7 @@
  */
 const subs = new Set<() => void>();
 let ready: ServiceWorker | null = null;
+let registration: Pick<ServiceWorkerRegistration, "update" | "installing" | "waiting"> | null = null;
 
 /**
  * What the bottom line offers. `reload`: a new version is staged (a waiting service worker on the web, a downloaded copy in the Android
@@ -43,6 +44,7 @@ const RECHECK_MS = 60 * 60 * 1000;
 
 /** Call once with the registration. A worker that installs while another controls the page is an update; the first install is not. */
 export function watchRegistration(reg: ServiceWorkerRegistration, sw: Pick<ServiceWorkerContainer, "controller">, doc: Document = document): void {
+  registration = reg;
   const consider = (w: ServiceWorker | null) => { if (w && sw.controller) setWaiting(w); };
   consider(reg.waiting);
   reg.addEventListener("updatefound", () => {
@@ -57,10 +59,34 @@ export function watchRegistration(reg: ServiceWorkerRegistration, sw: Pick<Servi
   });
 }
 
-/** Tells the waiting worker to take over; resolves when it controls the page (`controllerchange`). */
-export function activateWaiting(sw: ServiceWorkerContainer = navigator.serviceWorker): Promise<void> {
-  const w = ready;
-  if (!w) return Promise.reject(new Error("no update waiting"));
+type Reg = Pick<ServiceWorkerRegistration, "update" | "installing" | "waiting">;
+const within = <T>(p: Promise<T>, ms: number) => Promise.race([p.then(() => undefined, () => undefined), new Promise<void>((r) => setTimeout(r, ms))]);
+/** Resolves once `w` is done installing (installed, or gone because a newer one replaced it or it failed), or after `ms`. */
+const installed = (w: ServiceWorker, ms: number) => within(new Promise<void>((resolve) => {
+  const done = () => { if (w.state !== "installing") resolve(); };
+  w.addEventListener("statechange", done);
+  done();
+}), ms);
+
+/**
+ * The newest build, at the moment of the tap. A version can wait here for hours (it installed when the tab came back) while newer ones are
+ * published: activating that one would reload into an old build and show the line again at once (seen in the usage log, 2026-12-31: Reload
+ * tapped twice in 5 s). So check the server first, and wait for a newer build to finish installing (bounded: a slow network still reloads).
+ */
+export async function newestWaiting(reg: Reg | null = registration, checkMs = 5000, installMs = 15000): Promise<ServiceWorker | null> {
+  if (reg) {
+    await within(reg.update(), checkMs);
+    const w = reg.installing;
+    if (w) await installed(w, installMs);
+  }
+  return reg?.waiting ?? ready;
+}
+
+/** Tells the newest waiting worker to take over; resolves when it controls the page (`controllerchange`). */
+export async function activateWaiting(sw: ServiceWorkerContainer = navigator.serviceWorker, reg: Reg | null = registration): Promise<void> {
+  if (!ready) throw new Error("no update waiting");
+  const w = await newestWaiting(reg);
+  if (!w) throw new Error("no update waiting");
   return new Promise<void>((resolve, reject) => {
     const t = setTimeout(() => reject(new Error("the update did not start")), 8000);
     sw.addEventListener("controllerchange", () => { clearTimeout(t); resolve(); }, { once: true });
