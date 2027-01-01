@@ -10,8 +10,12 @@ interchange row (EDL, FCPXML, OpenTimelineIO: PM-14) stays in M7; this is the Ca
   - `draft_meta_info.json` has the project's name (`draft_name`). `template-2.tmp` is a mirror of the draft.
   - 8.7 and later can hold several timelines: `Timelines/project.json` names the main one (`main_timeline_id`) and
     `Timelines/<id>/draft_info.json` (or `draft_content.json`) is the one CapCut opens; the root file may be stale.
-- **Cannot be read**: projects made on a phone (inside the CapCut app's private storage; the way out is CapCut's cloud space, then open it in
-  CapCut desktop and import that folder), JianYing (Chinese CapCut) 6 and later and CapCut template projects (the draft is encrypted: the
+- **Cannot be read**: projects made on a phone (owner asked 2026-12-18 for a direct phone transfer; checked: CapCut's phone apps have no
+  "export project file" or share-a-draft-file option; on iPhone the drafts are inside CapCut's sandbox; on Android they are under
+  `Android/data/com.lemon.lvoverseas`, which Android 11+ closes to every other app, our Android app included, and Android 13+ also to file
+  managers; only a USB cable to a computer may still show it, unverified, and the phone draft format is unverified). The working way is
+  CapCut's own: on the phone ⋯ > Upload to space, then CapCut desktop (same account) > Space > ⋯ > Download, then import that folder. CapCut's
+  free cloud allowance varies by account (new CapCut Web spaces start at 0 GB), so a big project may need the media trimmed first. JianYing (Chinese CapCut) 6 and later and CapCut template projects (the draft is encrypted: the
   file does not start with `{`; we say so plainly), CapCut 10 (not verified: if it still writes plain JSON it works).
 - CapCut's own library media (stock clips, music, stickers) lives in CapCut's cache folders; we read the paths but cannot fetch it.
 
