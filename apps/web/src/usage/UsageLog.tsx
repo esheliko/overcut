@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useI18n } from "../i18n";
 import { saveFile } from "../export/deliver";
 import { usageLog } from "./capture";
-import { isMediaName, readable, summarizeAll, summarizeVisit, usageFileName, type UsageLine, type Visit } from "./usageLog";
+import { isMediaName, isWaitName, readable, summarizeAll, summarizeVisit, usageFileName, type UsageLine, type Visit } from "./usageLog";
 
 const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const mins = (m: number) => (m < 1 ? "<1" : String(Math.round(m)));
@@ -13,9 +13,15 @@ function Line({ v, line }: { v: Visit; line: UsageLine }) {
   const [at, kind, name, n] = line;
   const words = kind === "freeze" ? t("usage.line.freeze", { seconds: ((n ?? 0) / 1000).toFixed(1) })
     : kind === "media" ? (isMediaName(name) ? t(`usage.media.${name}`, { count: n ?? 0 }) : t("usage.line.media", { name: readable(name) }))
+    : kind === "ready" && name.startsWith("preview-") ? t("usage.line.picture", { seconds: ((n ?? 0) / 1000).toFixed(1), name: name.slice(8) })
     : kind === "ready" ? t("usage.line.ready", { seconds: ((n ?? 0) / 1000).toFixed(1), name: name || "?" })
+    : kind === "wait" ? t(`usage.wait.${isWaitName(name) ? name : "other"}`, { seconds: ((n ?? 0) / 1000).toFixed(1) })
+    : kind === "slow" ? t("usage.line.slow", { name: readable(name), seconds: ((n ?? 0) / 1000).toFixed(1) })
+    : kind === "scroll" ? t("usage.line.scroll", { name: readable(name), screens: ((n ?? 0) / 100).toFixed(1) })
+    : kind === "turns" ? t("usage.line.turns", { count: n ?? 0 })
+    : kind === "zoom" ? t("usage.line.zoom", { name: readable(name), percent: n ?? 100 })
     : t(`usage.line.${kind}`, { name: kind === "key" ? name : readable(name) }) + (n && n > 1 && (kind === "tap" || kind === "key") ? ` ${t("usage.times", { n })}` : "");
-  return <li className={kind === "error" || kind === "freeze" ? "diag-bad" : undefined}><time>{clock(v.start + at)}</time> {words}</li>;
+  return <li className={kind === "error" || kind === "freeze" || kind === "slow" ? "diag-bad" : undefined}><time>{clock(v.start + at)}</time> {words}</li>;
 }
 
 function VisitRow({ v, testId }: { v: Visit; testId: string }) {

@@ -19,6 +19,8 @@ test("captions: model missing opens AI models at its entry, then captions with E
   await pickFiles(page, CLIP, "ControlOrMeta+I");
   await expect(page.locator("#tl-summary")).toContainText("1 clip", { timeout: 30_000 });
   await page.keyboard.press("Alt+4"); // FD-7: the Captions panel, focus inside it
+  // The shell moves focus a moment later (App focusIn waits for the panel): Tab before it lands starts from the page and wraps past the button.
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[data-testid="panel-tool"][data-tool="captions"]'))).toBe(true);
   const run = page.getByTestId("captions-run");
   await tabTo(page, run);
 

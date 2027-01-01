@@ -4,6 +4,7 @@ import { audioBitrate, fitsCap, isCancel, learnOvershoot, nextPass, overshootNow
 import { finishedNotice } from "./notify";
 import { setLivePicture } from "./LivePicture";
 import { withoutSubtitles } from "../subtitles/subtitleModel";
+import { usageWait } from "../usage/capture";
 
 export type ExportState =
   | { phase: "idle" }
@@ -115,6 +116,8 @@ export function useExport(engine: Engine | null, sources: (sequence: string) => 
   /** Finished files waiting in the queue panel (a second export finished while the first was still shown), by queue item id. */
   const waiting = useRef(new Map<number, ExportResult>());
   const seen = useRef(new Set<number>());
+  /** When each job was first seen (the usage log's export wait runs from there to done, failed or cancelled). */
+  const firstSeen = useRef(new Map<number, number>());
   const jobs = useRef(new Map<number, ExportJob>());
   const alive = useRef(true);
   const cb = useRef(onPhase);
@@ -150,8 +153,12 @@ export function useExport(engine: Engine | null, sources: (sequence: string) => 
     if (!alive.current) return;
     setItems(list);
     for (const it of list) {
+      if (!firstSeen.current.has(it.id)) firstSeen.current.set(it.id, performance.now());
       if (seen.current.has(it.id) || (it.state !== "done" && it.state !== "failed" && it.state !== "cancelled" && it.state !== "paused")) continue;
       seen.current.add(it.id);
+      const began = firstSeen.current.get(it.id)!;
+      firstSeen.current.delete(it.id);
+      if (it.state !== "paused") usageWait(it.state === "done" ? "export" : it.state === "cancelled" || isCancel(it.error) ? "export-cancelled" : "export-failed", performance.now() - began);
       jobs.current.delete(it.id);
       if (it.state === "paused") {
         // A paused job is a stored job like one a reload interrupted: it moves to the "Resume" list (ADR 0018), which survives a reload too.

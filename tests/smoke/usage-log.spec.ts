@@ -70,3 +70,33 @@ test("the usage log records named actions only, on the device", async ({ page, c
   await expect(page.getByTestId("usage-summary")).toContainText(/\d+ visits?/);
   expect(sent, "the usage log must never make a request").toEqual([]);
 });
+
+// Owner 2027-01-01 ("Yes, add to Overcut log"): waits, the picture's ready time and scrolling, as numbers and fixed words only.
+test("the usage log notes waits and long scrolling, in numbers only", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/?e2e=bare");
+  await expect(page.getByTestId("preview-import")).toBeEnabled({ timeout: 30_000 });
+  const clips = ["solid-red.mp4", "solid-blue.mp4", "vfr-step.mp4", "scenes-talk.mp4"].map((f) => `tests/fixtures/${f}`);
+  await page.getByTestId("preview-input").setInputFiles(clips);
+  await expect(page.locator(".canvas")).toHaveAttribute("data-loaded", "true", { timeout: 20_000 });
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __overcutStore: { getState(): { project: { sequences: { tracks: { clips: unknown[] }[] }[] } } } }).__overcutStore.getState().project.sequences[0]!.tracks.reduce((n, t) => n + t.clips.length, 0)), { timeout: 30_000 }).toBeGreaterThan(3);
+  // Zoom in so the project is several screens wide, then scroll it by the overview bar's arrow keys and back (the person moving it).
+  const tl = page.getByTestId("timeline-canvas");
+  await tl.hover();
+  for (let i = 0; i < 8; i++) { await page.keyboard.down("Control"); await page.mouse.wheel(0, -300); await page.keyboard.up("Control"); await page.waitForTimeout(40); }
+  await page.waitForTimeout(1800); // the zoom series ends; now scroll sideways, far and back
+  for (let i = 0; i < 12; i++) { await page.mouse.wheel(400, 0); await page.waitForTimeout(30); }
+  for (let i = 0; i < 6; i++) { await page.mouse.wheel(-400, 0); await page.waitForTimeout(30); }
+  await page.waitForTimeout(2500); // the series ends after 1.5 s of quiet
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide"))); // writes the log now
+  const lines = await page.evaluate(() => (JSON.parse(localStorage.getItem("overcut.usage.visits") ?? "[]") as { lines: [number, string, string, number?][] }[]).flatMap((v) => v.lines));
+  const of = (k: string) => lines.filter((l) => l[1] === k);
+  expect(of("wait").some((l) => l[2] === "import" && typeof l[3] === "number")).toBe(true);
+  expect(of("ready").some((l) => /^preview-/.test(l[2]))).toBe(true);
+  expect(of("zoom").length).toBeGreaterThan(0);
+  const scroll = of("scroll").find((l) => l[2] === "timeline");
+  expect(scroll?.[3]).toBeGreaterThan(150);
+  expect(of("turns").find((l) => l[2] === "timeline")?.[3]).toBeGreaterThanOrEqual(1);
+  // Nothing but fixed words and numbers: no file name reached the log.
+  expect(JSON.stringify(lines)).not.toMatch(/solid|vfr|scenes|\.mp4/);
+});
