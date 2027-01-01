@@ -22,6 +22,11 @@ export const compactFor = (width: number): boolean => width < 560 || (typeof mat
 export const END_PAD = 96;
 /** The least zoom a first import opens at on a phone (centred playhead): an 8 s clip about 190 px wide, near CapCut's opening scale (audit 3, O1). */
 export const AUTO_MIN_PPS = 24;
+/** A project longer than this (seconds of picture) is "long" on a phone: at AUTO_MIN_PPS a minute is already 4 screens of a 360 px phone, so a long project opens
+ *  with the whole video in view (the Fit zoom) instead, and the person pinches in to work. A project they zoomed by hand keeps their zoom. */
+export const LONG_SEC = 60;
+/** The zoom a phone opens at (centred playhead): the Fit zoom `fit` for a long project, else never below AUTO_MIN_PPS. Pure. */
+export const phoneOpenPps = (fit: number, fitSec: number): number => (fitSec > LONG_SEC ? fit : Math.max(fit, AUTO_MIN_PPS));
 
 export interface View {
   /** Pixels per second. */
