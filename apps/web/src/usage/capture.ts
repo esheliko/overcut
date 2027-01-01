@@ -3,7 +3,7 @@
  * once and the freeze timer does not run. Fails soft: the log is a courtesy and never takes the app down.
  */
 import { sendNew } from "./upload";
-import { createUsageLog, deviceOf, editName, isMediaName, safeError, safeKey, safeName, type MediaName, type UsageKind } from "./usageLog";
+import { createMoveTracker, createUsageLog, deviceOf, editName, isMediaName, isWaitName, MOVE_QUIET_MS, safeError, safeKey, safeName, type MediaName, type UsageKind, type WaitName } from "./usageLog";
 
 let app = "unknown";
 let uploadTimer = 0;
@@ -34,6 +34,44 @@ export function usageReady(version: string, backend: string, ms: number, shellKi
   });
   // Unless the person stopped sending: what a closing page could not send goes a while after the app is up (never while it is starting).
   if (!uploadTimer && typeof window !== "undefined") uploadTimer = window.setTimeout(() => void sendNew(usageLog), UPLOAD_DELAY_MS);
+}
+
+// ---- waits, slow answers, scrolling and zooming (owner, 2027-01-01: "Yes, add to Overcut log"): numbers and fixed words only ----
+
+/**
+ * The preview's renderer is up (its Worker loaded the drawing part of the engine and opened the GPU): until then an imported clip shows no picture.
+ * `ms` since the page started, like the engine's line. Once per page: a renderer restarted after a lost GPU is already noted as an error.
+ */
+let previewNoted = false;
+export function usagePreviewReady(backend: string): void {
+  if (previewNoted || typeof performance === "undefined") return;
+  previewNoted = true;
+  record("ready", `preview-${/^(webgpu|webgl2)$/.test(backend) ? backend : "gpu"}`, Math.round(performance.now()));
+}
+
+/** Something the person waited for, from asking to done (`ms`). */
+export function usageWait(name: WaitName, ms: number): void {
+  if (isWaitName(name) && Number.isFinite(ms) && ms >= 0) record("wait", name, ms);
+}
+
+const moves = createMoveTracker((kind, area, n) => record(kind, area, n));
+let moveTimer = 0;
+function moveCheck(): void {
+  moveTimer = 0;
+  safe(() => { if (moves.idle(performance.now())) moveTimer = window.setTimeout(moveCheck, MOVE_QUIET_MS / 2); });
+}
+function moved(area: string, pos: number, zoom: number, screen: number, person: boolean): void {
+  if (!usageLog.enabled()) return;
+  moves.move(area, pos, zoom, screen, person, performance.now());
+  if (!moveTimer && typeof window !== "undefined") moveTimer = window.setTimeout(moveCheck, MOVE_QUIET_MS + 100);
+}
+
+/**
+ * The timeline's view, once per drawn frame: scroll (px), zoom (px per second), visible width (px), and whether the person moved it (a pan, fling,
+ * wheel, the overview bar) rather than the app (playback, a seek, undo). Only numbers; a few comparisons per frame.
+ */
+export function usageTimelineView(scrollX: number, pps: number, width: number, person: boolean): void {
+  safe(() => moved("timeline", scrollX, pps, width, person));
 }
 
 /** The app view (home, editor). Dialogs are noticed on their own (`open` on a `<dialog>` with a test id). */
@@ -130,10 +168,35 @@ export function startUsageCapture(): void {
         }
       }
     }).observe(document.documentElement, { attributes: true, attributeFilter: ["open"], attributeOldValue: true, subtree: true });
+    // A list or sheet scrolled (the Media bin, the effects grid, a dialog): its area's test id and how far, never what is in it.
+    document.addEventListener("scroll", (ev) => {
+      if (!usageLog.enabled()) return;
+      const el = ev.target instanceof Element ? ev.target : document.scrollingElement;
+      if (!el) return;
+      const area = safeName(el.closest("[data-testid]")?.getAttribute("data-testid")) ?? (el === document.scrollingElement ? "page" : null);
+      if (!area) return;
+      const down = el.scrollHeight > el.clientHeight;
+      moved(area, down ? el.scrollTop : el.scrollLeft, 1, down ? el.clientHeight : el.clientWidth, true);
+    }, { capture: true, passive: true });
+    // A tap or key whose answer took 500 ms or more to reach the screen (Event Timing: Chrome and Android; other browsers note nothing).
+    if (typeof PerformanceObserver !== "undefined" && (PerformanceObserver.supportedEntryTypes ?? []).includes("event")) {
+      const seen = new Set<number>();
+      new PerformanceObserver((list) => {
+        if (!usageLog.enabled()) return;
+        for (const e of list.getEntries() as (PerformanceEntry & { interactionId?: number; target?: Node | null })[]) {
+          const id = e.interactionId ?? 0;
+          if (!id || e.duration < 500 || seen.has(id)) continue;
+          seen.add(id);
+          if (seen.size > 500) seen.clear();
+          const name = e.name.startsWith("key") ? "key" : e.target instanceof Element ? tapName(e.target) ?? "page" : "page";
+          record("slow", name, e.duration);
+        }
+      }).observe({ type: "event", durationThreshold: 500, buffered: false } as PerformanceObserverInit);
+    }
     // Errors arrive through crash.ts (`noteProblem`: unhandled rejections, failed imports) and the crash screen (`usageCrash`).
     let away = false; // visibilitychange and pagehide both fire on the way out: one line
     // Leaving OverCut (another app, a closed tab): kept, and unless the person stopped sending, the new lines are sent (nothing new, nothing sent).
-    const hide = () => { if (!usageLog.enabled() || away) return; away = true; record("hidden"); safe(() => usageLog.flush()); void sendNew(usageLog, { exit: true }); };
+    const hide = () => { if (!usageLog.enabled() || away) return; away = true; safe(() => moves.flush()); record("hidden"); safe(() => usageLog.flush()); void sendNew(usageLog, { exit: true }); };
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden") hide();
       else if (away) { away = false; record("shown"); }

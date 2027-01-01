@@ -7,7 +7,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useS
 import { announce } from "./a11y/announcer";
 import { useRovingTabindex } from "./a11y/roving";
 import { buildCrashReport, importFailure, reportAppInfo, reportCapsSource } from "./errorScreen/crash";
-import { usageMedia, usageReady, usageScreen } from "./usage/capture";
+import { usageMedia, usageReady, usageScreen, usageWait } from "./usage/capture";
 import { SendReport } from "./errorScreen/ReportActions";
 import { reportFatal } from "./errorScreen/ErrorScreen";
 import { useI18n } from "./i18n";
@@ -573,6 +573,8 @@ function Editor({ store }: { store: ProjectStore }) {
   // M5 lane AM: a voice-over cut short (a crash, a killed tab, a flat battery) was written to the device as it recorded; it lands now, as the take
   // would have, and the person is told (`record/pending.ts`).
   const projectOpen = project !== null && persistence.ready;
+  const openAt = useRef(0);
+  useEffect(() => { if (projectOpen && openAt.current) { usageWait("open", performance.now() - openAt.current); openAt.current = 0; } }, [projectOpen]);
   useEffect(() => {
     if (!projectOpen || !openId || recorder.get().phase !== "idle") return;
     let alive = true;
@@ -937,6 +939,7 @@ function Editor({ store }: { store: ProjectStore }) {
   // ---- the projects list (PM-06, docs/features/projects.md) ----
   const refreshList = async () => { const l = await (await getRegistry()).list(); setList(l); return l; };
   const openEntry = (e: { id: string; name: string }) => {
+    openAt.current = performance.now(); // the usage log's "open" wait: until the project is loaded
     setFromEditor(false);
     setName(e.name || null);
     clean.current = null;

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
+  createMoveTracker, isWaitName, MOVE_QUIET_MS, TURN_PX,
   KEY_DEVICE, KEY_ON, KEY_VISITS, MAX_CHARS, MAX_LINES, MAX_VISITS, MEDIA_NAMES, createUsageLog, isMediaName, deviceOf, editName, readable, safeError, safeKey, safeName, summarizeAll, type Store, type VisitInfo,
 } from "../../apps/web/src/usage/usageLog";
 
@@ -180,4 +181,45 @@ test("media lines are fixed words with a count, and every one has words in both 
   log.record("media", "missing", 3);
   const last = log.visits()[0]!.lines.at(-1)!;
   assert.deepEqual(last.slice(1), ["media", "missing", 3]);
+});
+
+// ---- scroll and zoom series (owner 2027-01-01: "Yes, add to Overcut log"): numbers only ----
+
+test("move tracker: a long scroll is one line in screens; a short one is nothing; the app's own moves do not count", () => {
+  const out: [string, string, number][] = [];
+  const m = createMoveTracker((k, a, n) => out.push([k, a, n]));
+  m.move("timeline", 0, 24, 300, true, 0);
+  for (let i = 1; i <= 20; i++) m.move("timeline", i * 30, 24, 300, true, i * 16); // 600 px = 2 screens, one way
+  assert.equal(m.idle(20 * 16 + 100), true); // still going
+  assert.equal(m.idle(20 * 16 + MOVE_QUIET_MS + 1), false);
+  assert.deepEqual(out, [["scroll", "timeline", 200]]);
+  out.length = 0;
+  m.move("timeline", 700, 24, 300, true, 10_000); // 100 px: under the 1.5 screens floor
+  m.move("timeline", 5000, 24, 300, false, 10_016); // playback moved it: not the person
+  m.flush();
+  assert.deepEqual(out, []);
+});
+
+test("move tracker: back and forth hunting is logged with its turns even when short; jitter is not a turn", () => {
+  const out: [string, string, number][] = [];
+  const m = createMoveTracker((k, a, n) => out.push([k, a, n]));
+  let x = 0, t = 0;
+  m.move("media-list", x, 1, 400, true, t);
+  for (const d of [60, -60, 60, -60]) { x += d; t += 50; m.move("media-list", x, 1, 400, true, t); } // three turns, 240 px in all
+  x += TURN_PX - 4; t += 50; m.move("media-list", x, 1, 400, true, t); x -= 4; t += 50; m.move("media-list", x, 1, 400, true, t); // a wobble smaller than a turn
+  m.flush();
+  assert.deepEqual(out.map((l) => l[0]), ["scroll", "turns"]);
+  assert.equal(out[1]![2], 3);
+});
+
+test("move tracker: a zoom is one line with the new zoom as a share of the old, and its scroll is not counted", () => {
+  const out: [string, string, number][] = [];
+  const m = createMoveTracker((k, a, n) => out.push([k, a, n]));
+  m.move("timeline", 0, 24, 300, true, 0);
+  m.move("timeline", 900, 12, 300, true, 16);
+  m.move("timeline", 1800, 6, 300, true, 32);
+  m.flush();
+  assert.deepEqual(out, [["zoom", "timeline", 25]]);
+  assert.equal(isWaitName("import"), true);
+  assert.equal(isWaitName("my-video"), false);
 });
